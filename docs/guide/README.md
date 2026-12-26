@@ -43,10 +43,11 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 27. [The sky, the light and the fog](environment-lighting.md): run the demo's 3D scene with its sky, read the one node that makes it, change the sky, its turn and the fog in the editor, and cook a sky of your own.
 28. [A level from Blender](blender-level.md): lay a level out from repeating pieces, export each piece once with a layout of their places, import it into a scene, and import it again after you moved things.
 29. [Plants in the wind](vegetation.md): build a field of plants that sway and let the sun through their leaves, make such a plant in Blender, add the wind, keep the stones still, and grow a field in your own app.
+30. [Decals](decals.md): lay a mark on the floor or a wall of a 3D scene, say what takes it, order two that overlap, and fade it by angle and by distance.
 
 ## Where to start
 
-**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your app has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump, and "The sky, the light and the fog" when it is a 3D scene, with "A level from Blender" when you lay it out there and "Plants in the wind" when it has grass or trees.
+**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your app has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump, and "The sky, the light and the fog" when it is a 3D scene, with "A level from Blender" when you lay it out there and "Plants in the wind" when it has grass or trees, and "Decals" for road markings, stains and signs.
 
 **You write Python (tools, bots, tests).** "Run the demo" shows the app you will drive, then "The C++ rules" for the code you will read next to it, then "Config and reflection", "Input actions", "The control API from Python" and "Test an app", and "Where the data lives" when you touch content.
 

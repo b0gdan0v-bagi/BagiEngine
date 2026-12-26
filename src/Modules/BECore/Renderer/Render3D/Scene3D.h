@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/Billboard.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
+#include <BECore/Renderer/Render3D/Decal.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
@@ -36,6 +37,8 @@ namespace BECore {
         /// Names this thing from picture to picture, so that its own movement (`model` and the pose) gets motion vectors; one instance of a picture
         /// each. 0: none, the camera's motion alone
         uint64_t motionId = 0;
+        /// Scene3D::decals are laid over it, when it is opaque or cut out: a see-through instance takes none either way
+        bool receiveDecals = true;
     };
 
     /// The MeshInstance::motionId of part @p part of the thing that @p owner, above 0, names: two different pairs give two different ids
@@ -96,6 +99,8 @@ namespace BECore {
      * covers it.
      *
      * The instance sets are drawn group by group before the instances of the list, in the order of `instanceSets`.
+     *
+     * With a decal in view over something that takes it, what takes decals is drawn first, the decals over it, and then everything else.
      */
     struct Scene3D {
         Camera3D camera;
@@ -125,6 +130,9 @@ namespace BECore {
         /// renderer lowers it to what the device can
         uint32_t anisotropy = 1;
         TemporalFrame temporal;
+        /// Boxes that lay a material over what takes decals (MeshInstance::receiveDecals, InstanceSet::receiveDecals) inside them, in the order of
+        /// Decal::order; they cast and take no shadow of their own
+        Vector<Decal> decals;
     };
 
 }  // namespace BECore

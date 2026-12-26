@@ -97,6 +97,7 @@ namespace BECore {
         /// Cull the skinned meshes by their box in the pose, taken over every joint each frame, and not by the box of every pose of the model made
         /// at its first draw (ModelRenderData::AppendInstances()): for a model whose layers, fades or a pose set by code reach past that box
         BE_REFLECT_FIELD bool _exactBounds = false;
+        BE_REFLECT_FIELD bool _receiveDecals = true;  ///< MeshInstance::receiveDecals of what it draws
 
     private:
         void ComputeMatrices();

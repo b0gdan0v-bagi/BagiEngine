@@ -78,7 +78,7 @@ namespace BECore::Tests {
         constexpr Array<StringView, 2> kWithoutShippedFile = {"AppsConfig", "TextureLibrary"};
 
         /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name, the two of the SDL GPU module and those of the stock materials
-        constexpr Array<StringView, 61> kShippedShaders = {"Draw2D",
+        constexpr Array<StringView, 63> kShippedShaders = {"Draw2D",
                                                            "Lit3D",
                                                            "Lit3DShadowed",
                                                            "ShadowDepth3D",
@@ -138,7 +138,9 @@ namespace BECore::Tests {
                                                            "SpriteDissolve",
                                                            "SpriteGrayscale",
                                                            "Terrain",
-                                                           "TerrainShadowed"};
+                                                           "TerrainShadowed",
+                                                           "Decal3D",
+                                                           "Decal3DShadowed"};
 
         Path EngineConfig() {
             return Path(__FILE__).Parent().Parent().Parent() / "config";
@@ -305,7 +307,7 @@ namespace BECore::Tests {
               "SpriteDissolve.slang", "SpriteGrayscale.slang", "Fxaa.slang",          "ColorGrade.slang",   "Srgb.slangh",           "ShaderBindings.slangh", "LocalLights.slangh",
               "Pbr.slangh",           "Skinning.slangh",       "Sprite2D.slangh",     "Shadows.slangh",     "SceneDepthView.slang",  "SceneDepth.slangh",     "DepthOfField.slang",
               "DepthOfField.slangh",  "CameraMotion.slang",    "Motion.slangh",       "ObjectMotion.slang", "TemporalResolve.slang", "TemporalSharpen.slang", "Temporal.slangh",
-              "MotionBlur.slang",     "MotionBlur.slangh"}) {
+              "MotionBlur.slang",     "MotionBlur.slangh",     "Decal3D.slang",       "LitShading.slangh"}) {
             EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}", source))).outcome, CookOutcome::Skipped) << String(source).c_str();
         }
         const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());

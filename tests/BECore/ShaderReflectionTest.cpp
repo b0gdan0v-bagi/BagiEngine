@@ -66,7 +66,9 @@ namespace BECore::Tests {
                     ShaderIds::motionReactiveBillboard,
                     ShaderIds::upscale,
                     ShaderIds::ambientOcclusion,
-                    ShaderIds::ambientOcclusionBlur};
+                    ShaderIds::ambientOcclusionBlur,
+                    ShaderIds::decal3D,
+                    ShaderIds::decal3DShadowed};
         }
 
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {

@@ -71,6 +71,13 @@
     <item component="ColliderComponent" field="reportContacts" text="Sends the collider a PhysicsContactEvent about its touches and hits." />
     <item component="ColliderComponent" field="restitution" text="Bounce, no unit: 0 does not bounce, 1 bounces back at the speed it came. A 3D body has one, that of its first collider." />
     <item component="ColliderComponent" field="sensor" text="Detects shapes that enter it, and neither pushes nor is pushed. A 3D world makes no sensor shape yet." />
+    <item component="DecalComponent" field="angleFadeEnd" text="Degrees between the surface normal and the +Y of the box from which the decal is gone, so it does not smear down the sides of what it lies on." />
+    <item component="DecalComponent" field="angleFadeStart" text="Degrees between the surface normal and the +Y of the box up to which the decal is whole; it fades out from here to Angle Fade End." />
+    <item component="DecalComponent" field="drawDistance" text="Metres from the camera beyond which the decal is not drawn. 0: no limit." />
+    <item component="DecalComponent" field="fadeRange" text="Metres before Draw Distance over which the decal fades out; 0: it goes at once. Not read without a Draw Distance." />
+    <item component="DecalComponent" field="material" text="The picture: a sprite of the Sprite Library, which wins, or an image file, times the tint. A material file gives the normal map, roughness and the blend (Alpha is lit; Multiply and Add keep the shading of the surface)." />
+    <item component="DecalComponent" field="order" text="A decal of a higher order lies on top of one of a lower." />
+    <item component="DecalComponent" field="size" text="The box in world units before the node&apos;s scale: x by z is the picture, y the depth it reaches. It projects along -Y, so a node with no turn marks a floor." />
     <item component="DirectionalLightComponent" field="ambientColor" text="The colour of the light every surface gets from all sides." />
     <item component="DirectionalLightComponent" field="ambientIntensity" text="The strength of the ambient light." />
     <item component="DirectionalLightComponent" field="castShadow" text="The meshes cast shadows on each other: within the shadow box, or with Shadow Cascades up to Shadow Distance from the camera." />
@@ -98,6 +105,7 @@
     <item component="MeshRendererComponent" field="faceMaterial" text="A material of its own for the +Y side of a box; without one the face looks like the rest. A plane and a sphere do not use it." />
     <item component="MeshRendererComponent" field="material" text="The tint and the texture: a sprite of the Sprite Library, which wins, or an image file. A material file gives the rest; the tint multiplies its, and a texture here replaces its baseColor." />
     <item component="MeshRendererComponent" field="radius" text="The radius of the rounded edges of a RoundedBox, at most half the smallest side." />
+    <item component="MeshRendererComponent" field="receiveDecals" text="Decals are laid over this mesh. A see-through one takes none either way." />
     <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox or a Sphere is." />
     <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, a sphere, or a flat plane that faces +Y." />
     <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z, a sphere fills it (an ellipsoid when the sides differ). A change builds a new mesh, so animate the scale." />
@@ -105,6 +113,7 @@
     <item component="ModelRendererComponent" field="exactBounds" text="Cull the animated parts by where they are in this frame, not by a box made at its first draw around every clip. Costs more each frame; turn it on when layers, fades or a pose set by code take the model past that box and it disappears at the edge of the view." />
     <item component="ModelRendererComponent" field="materialPath" text="A material file every part of the model is drawn with; textures it does not name stay the model&apos;s. Empty draws the model&apos;s own materials." />
     <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an AnimatorComponent moves it; empty shows nothing." />
+    <item component="ModelRendererComponent" field="receiveDecals" text="Decals are laid over this model. Its see-through parts take none either way." />
     <item component="ModelScatterComponent" field="area" text="The sides of the area the copies are placed over, along the X and Z of the node (y here), centred on it. Not read with a list of places." />
     <item component="ModelScatterComponent" field="bend" text="How far the top of a copy leans in a wind of strength 1, as a share of its height above the model's origin: the wind of a WindComponent sways it from there. 0: the copies stand still." />
     <item component="ModelScatterComponent" field="density" text="The share of the copies that is drawn, from 0 to 1, spread evenly. A lower value takes copies away and moves none of those that stay." />
@@ -117,6 +126,7 @@
     <item component="ModelScatterComponent" field="minScale" text="The smallest factor a copy is scaled by." />
     <item component="ModelScatterComponent" field="models" text="The model files (.glb) to copy, each with a weight: how often it is chosen next to the others." />
     <item component="ModelScatterComponent" field="places" text="Copies written by hand: position, turn, scale and the index of the model (-1 lets the weights choose). Not empty: these are all there is." />
+    <item component="ModelScatterComponent" field="receiveDecals" text="Decals are laid over the copies too. Off by default, so that a mark on the ground does not paint the grass beside it." />
     <item component="ModelScatterComponent" field="seed" text="Which random field this is: the same seed places the same copies on every computer, another one places others." />
     <item component="ModelScatterComponent" field="shadowDistance" text="Groups farther than this from the camera cast no shadow; 0: the copies cast none." />
     <item component="ModelScatterComponent" field="spacing" text="One candidate is placed in every square of this side, at a random point of it: smaller means denser." />
@@ -183,6 +193,7 @@
     <item component="TerrainComponent" field="material" text="The tint and the texture of the ground, as a mesh renderer takes them; a material file gives the rest. The texture runs once over the whole tile." />
     <item component="TerrainComponent" field="maxHeight" text="The height of a sample of 65535 in the height map, above the node." />
     <item component="TerrainComponent" field="minHeight" text="The height of a sample of 0 in the height map, above the node." />
+    <item component="TerrainComponent" field="receiveDecals" text="Decals are laid over this ground." />
     <item component="TerrainComponent" field="size" text="Metres the tile covers along X and Z (y here), centred on the node. Only the position of the node places it: a turn or a scale is not read." />
     <item component="TerrainComponent" field="strips" text="Lines that roads lie along, in the node&apos;s space: the ground under each is cut and filled to its height minus depth, over width and a little beyond, and blends back over shoulder. A later strip wins." />
     <item component="TextComponent" field="align" text="Where each line stands horizontally in the node's rect." />

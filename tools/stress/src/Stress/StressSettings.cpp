@@ -198,6 +198,7 @@ namespace BECore::Stress {
             ReadNumber(commandLine, StressFlags::kPhysicsThreads, 1, kMaxPhysicsThreads, settings.load.physicsThreads),
             ReadChoice(commandLine, StressFlags::kPhysicsShape, kPhysicsShapeNames, settings.load.physicsShape),
             ReadChoice(commandLine, StressFlags::kPhysicsFloor, kPhysicsFloorNames, settings.load.physicsFloor),
+            ReadNumber(commandLine, StressFlags::kDecals, 1, kMaxDecals, settings.load.decals),
         };
         for (const auto& error : errors) {
             if (error) {

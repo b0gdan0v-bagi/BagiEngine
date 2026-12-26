@@ -19,7 +19,7 @@ before it exits: that is not an error here but the line `skip: <the app's own wo
 `perf.py` reports as a skipped benchmark. Any other early exit stays an error. `--no-batching` passes `--stress-no-batching`, `--budget-ms`
 passes `--stress-budget-ms` (the frame time a `--ramp` holds; the app checks the value). `--sprite-size`, `--world`, `--churn` and `--mix`,
 the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn` of the `physics` scene and `--world` of `cubes` too), and `--physics-mode` and
-`--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, are passed only when given and checked by the
+`--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, and `--decals` of `cubes`, are passed only when given and checked by the
 app too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
 `--scene cubes`, `crowd`, `vegetation` and `terrain` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
@@ -110,6 +110,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append(f"--stress-sprite-size={args.sprite_size}")
     if args.world is not None:
         flags.append(f"--stress-world={args.world}")
+    if args.decals is not None:
+        flags.append(f"--stress-decals={args.decals}")
     if args.churn is not None:
         flags.append(f"--stress-churn={args.churn}")
     if args.mix:
@@ -256,6 +258,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--sprite-size", help="the side of every sprite of the sprites scene (the app's default: 16..48 by sprite)")
     parser.add_argument("--world", help="views per side of the field of the sprites scene, with an emulated camera, and of the cubes scene (the app's default: 1)")
     parser.add_argument("--churn", help="objects replaced by new ones every frame in the sprites scene, every fixed step in the physics scenes (the app's default: none)")
+    parser.add_argument("--decals", help="decals laid in a grid on the floor of the cubes scene, most of a large count off screen (the app's default: none)")
     parser.add_argument("--mix", action="store_true", help="make the objects of the sprites scene sprites, texts, shapes and particle emitters on several layers")
     parser.add_argument("--physics-mode", choices=PHYSICS_MODES, help="what the balls of the physics scenes do (the app's default: shaken)")
     parser.add_argument("--physics-threads", help="threads of the physics world of the physics scenes (the app's default: the engine's setting)")

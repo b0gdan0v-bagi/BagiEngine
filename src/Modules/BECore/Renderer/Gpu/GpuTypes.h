@@ -97,6 +97,10 @@ namespace BECore {
         static constexpr auto motionBlurTileY = "MotionBlurTileY"_intern;
         static constexpr auto motionBlurNeighbors = "MotionBlurNeighbors"_intern;
         static constexpr auto motionBlurGather = "MotionBlurGather"_intern;
+        // The decals over the lit depth (DecalPass): config/shaders/Decal3D.slang, the back faces of a box per decal, and the same compiled with
+        // SHADOWED
+        static constexpr auto decal3D = "Decal3D"_intern;
+        static constexpr auto decal3DShadowed = "Decal3DShadowed"_intern;
     };
 
     /// The type of one vertex attribute

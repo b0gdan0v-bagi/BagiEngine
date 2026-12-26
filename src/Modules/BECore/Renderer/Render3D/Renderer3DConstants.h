@@ -385,6 +385,53 @@ namespace BECore {
         return layout;
     }
 
+    /// ConstantsSlot::Draw of the decal pipelines (`config/shaders/Decal3D.slang`), whose Frame block is LitFrameConstants: what rebuilds the
+    /// point of a pixel from the lit pass's depth, and how the decals of one draw are blended
+    struct DecalDrawConstants {
+        SceneDepthConstants camera;  ///< of the depth the lit pass wrote, its texel size included
+        Vec4 right;                  ///< xyz: the camera's right, unit; w: how far the lit pass drew to the right of where it would without jitter, in UV
+        Vec4 up;                     ///< xyz: the camera's up, unit; w: the same downwards
+        Vec4 forward;                ///< xyz: the way the camera looks, unit; w is not read
+        Vec4 blending;               ///< x: 1 when the scene's light falls on them (BlendMode::Alpha), y: 1 to weigh the colour by the alpha (Multiply)
+    };
+    static_assert(sizeof(DecalDrawConstants) == 96 && offsetof(DecalDrawConstants, right) == 32 && offsetof(DecalDrawConstants, blending) == 80, "the layout of the decal shaders' Draw block");
+    static_assert(sizeof(DecalDrawConstants) <= kMaxDrawConstantsBytes && std::is_standard_layout_v<DecalDrawConstants> && std::is_trivially_copyable_v<DecalDrawConstants>,
+                  "the bytes are copied to the device");
+
+    /// One element of the instance buffer of the decal pipelines: a Decal as the shader reads it
+    struct DecalInstanceData {
+        /// The rows of the matrix from the world to the box of side 1; w: the translation
+        Array<Vec4, 3> toLocal{};
+        Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};    ///< linear rgb and the alpha as 0 to 1
+        Vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};  ///< in UV: xy where the part of the texture starts, zw its size
+        Vec4 lights{};                        ///< ObjectLights::indices
+        Vec4 surface{};                       ///< x: metallic, y: roughness, z: the alpha cutoff, 0 for none, w: the scale of the normal map, 0 without one
+        /// x: the cosine against the box's +Y at which the decal is gone, y: one over the way from there to where it is whole; z: the distance
+        /// from the camera at which it is gone, w: one over the way to there
+        Vec4 fade{};
+        Vec4 extra{};  ///< x: how many local lights `lights` names
+    };
+    static_assert(sizeof(DecalInstanceData) == 144 && std::is_standard_layout_v<DecalInstanceData> && std::is_trivially_copyable_v<DecalInstanceData>, "DecalInstanceData goes to the GPU as it is");
+
+    /// The vertices of the decal pipelines: the corners of a box of side 1 about its centre
+    [[nodiscard]] inline VertexLayout MakeDecalBoxLayout() {
+        VertexLayout layout;
+        layout.stride = sizeof(Vec3);
+        layout.AddAttribute(0, VertexFormat::Float3, 0);
+        return layout;
+    }
+
+    /// The instance buffer layout of DecalInstanceData: its members from location 1 on, in order
+    [[nodiscard]] inline VertexLayout MakeDecalInstanceLayout() {
+        VertexLayout layout;
+        layout.stride = sizeof(DecalInstanceData);
+        for (uint32_t vector = 0; vector < sizeof(DecalInstanceData) / sizeof(Vec4); ++vector) {
+            layout.AddAttribute(1 + vector, VertexFormat::Float4, static_cast<uint32_t>(vector * sizeof(Vec4)));
+        }
+        return layout;
+    }
+    static_assert(sizeof(DecalInstanceData) / sizeof(Vec4) <= kMaxVertexAttributes, "a layout has no more attributes");
+
     /// The local lights of one picture, at most. The shaders' copy is in `config/shaders/LocalLights.slangh`
     constexpr uint32_t kMaxLocalLights = 32;
     /// The local lights one instance takes, at most

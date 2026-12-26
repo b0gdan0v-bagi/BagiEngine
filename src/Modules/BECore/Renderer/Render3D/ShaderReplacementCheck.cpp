@@ -4,6 +4,7 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/DecalPass.h>
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
@@ -66,6 +67,9 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::upscale)) {
                 return UpscalePass::MakePipelineDesc();
+            }
+            if (id == PoolString(ShaderIds::decal3D) || id == PoolString(ShaderIds::decal3DShadowed)) {
+                return DecalPass::MakePipelineDesc(id == PoolString(ShaderIds::decal3DShadowed), BlendMode::Alpha, ColorFormat::Output);
             }
             if (id == PoolString(ShaderIds::sky)) {
                 return Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output);

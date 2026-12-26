@@ -46,6 +46,7 @@ def test_a_load_of_the_sprites_scene_is_passed_only_when_asked_for():
     assert "--stress-world=4" in stress_frames.stress_flags(make_args("--world=4"))
     assert "--stress-churn=100" in stress_frames.stress_flags(make_args("--churn=100"))
     assert "--stress-mix" in stress_frames.stress_flags(make_args("--mix"))
+    assert "--stress-decals=64" in stress_frames.stress_flags(make_args("--decals=64"))
     assert not any(flag.startswith(("--stress-sprite-size", "--stress-world", "--stress-churn", "--stress-mix")) for flag in stress_frames.stress_flags(make_args()))
 
 
