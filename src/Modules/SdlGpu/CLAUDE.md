@@ -87,7 +87,7 @@ A steady frame reads 0 allocations (`FrameStats::allocCount`). What Metal, or a 
 - **The swapchain image** is acquired in `Present()`, last: SDL cancels no command buffer that holds one. The wait for it and for the slot's fence is `FrameStage::Wait`. No image (a window that shows nothing) just submits.
 - A window's capture of its back buffer is opaque; a render target keeps its alpha.
 - The SDL GPU API has no timestamp queries, so `FrameStats::gpuMs` has no value.
-- No gtest drives a window: `BagiStressControlSmoke` draws in a hidden one.
+- No gtest drives a window: `BagiStressControlSmoke.sdl-gpu-api` draws in a hidden one.
 
 ## ImGui
 
@@ -105,7 +105,7 @@ The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream 
 
 ## Checking by hand
 
-`BagiStressControlSmoke` sees no window on the screen. After a change of the window or of ImGui, run `BagiStress` or `BagiDemo` with `--backend=sdl-gpu-api`:
+`BagiStressControlSmoke.sdl-gpu-api` sees no window on the screen. After a change of the window or of ImGui, run `BagiStress` or `BagiDemo` with `--backend=sdl-gpu-api`:
 
 - The window cases and the editor of `../Vulkan/CLAUDE.md`, "Checking by hand": resize and minimize, a high-density display, a docked panel and a floating window of the same colour, the viewport as bright as the app, Ctrl+Shift+E there and back.
 - Against Vulkan: `tools/control/bagi_backends.py <exe> <scenario> --out <folder> --backends vulkan,sdl-gpu-api` (`tools/control/CLAUDE.md`).
