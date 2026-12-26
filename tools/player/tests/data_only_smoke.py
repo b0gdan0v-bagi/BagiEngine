@@ -52,6 +52,8 @@ FOLLOWED = (
     ("commands", "playing"),
     ("playtest", "write-and-run-a-scenario"),
     ("playtest", "record-a-scenario"),
+    ("playtest", "walk-a-character-to-a-node"),
+    ("scripts", "walk-a-character-to-a-point"),
     ("art", "order-a-picture-a-sound-or-a-model"),
     ("art", "a-model-from-a-picture"),
     ("art", "accept-a-variant"),
@@ -73,6 +75,11 @@ GROUND_NODE = "Ground"  # the nodes of the ground's recipe that the probe asks a
 HERO_NODE = "Hero"
 PROBE_NODE = "Probe"
 PROBE_SCRIPT = "assets/scripts/probe.luau"
+SHOP_NODE = "Shop"
+WALLED_NODE = "Walled"  # a second walker inside four walls
+PEN_CENTER = (-3.5, 3.0)  # x, z on the flat disc of the ground
+PEN_HALF = 1.5
+WALK_STEPS = 60  # calls of step, enough for the walk of the script's recipe
 SETTLE_STEPS = 8  # steps of the playing recipe, more than the walker's fall takes
 # Runs the block of the queries' recipe as it is written: the check gives it the names it reads and keeps what it met.
 # It also counts what the game hears of the touch button
@@ -202,6 +209,12 @@ class Server:
         text = "\n".join(item["text"] for item in answer["result"]["content"] if item["type"] == "text")
         check(not answer["result"].get("isError"), f"{why}: {tool} {json.dumps(arguments)} was refused: {text}")
         return text
+
+    def refusal(self, tool: str, arguments: dict, why: str) -> str:
+        """The text of the refusal of a call that has to fail."""
+        answer = self._request("tools/call", {"name": tool, "arguments": arguments})
+        check("result" in answer and answer["result"].get("isError"), f"{why}: {tool} {json.dumps(arguments)} was not refused: {answer}")
+        return "\n".join(item["text"] for item in answer["result"]["content"] if item["type"] == "text")
 
     def ask(self, tool: str, arguments: dict | None = None, why: str = "the check") -> dict:
         return json.loads(self.text(tool, arguments or {}, why))
@@ -380,6 +393,59 @@ def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
     check(not errors, f"{queries.name}: its block failed: {errors}")
     check(state.get("ground") == "OnGround", f"the walker does not stand on the ground: {state}")
     check(state.get("hitNode") == GROUND_NODE, f"the probe's ray meets {state.get('hitNode')!r}, not {GROUND_NODE!r}")
+
+
+def add_pen(server: Server) -> None:
+    """A walker closed in by four static walls, from which there is no way to the shop. The walker inside, not the target: a search from
+    outside covers the whole ground before it gives up."""
+    x, z = PEN_CENTER
+    server.ask("scene_add_node", {"name": WALLED_NODE, "components": [
+        {"type": "TransformComponent", "x": x, "y": 4, "z": z},
+        {"type": "CharacterControllerComponent"},
+        {"type": "CapsuleColliderComponent", "radius": 0.3, "height": 1.8}]})
+    length = 2 * PEN_HALF + 0.5
+    sides = ((0, -PEN_HALF, length, 0.5), (0, PEN_HALF, length, 0.5), (-PEN_HALF, 0, 0.5, length), (PEN_HALF, 0, 0.5, length))
+    for index, (dx, dz, width, depth) in enumerate(sides):
+        server.ask("scene_add_node", {"name": f"Pen{index}", "components": [
+            {"type": "TransformComponent", "x": x + dx, "y": 4, "z": z + dz},
+            {"type": "RigidBodyComponent", "bodyType": "Static"},
+            {"type": "BoxColliderComponent", "size": {"x": width, "y": 3, "z": depth}}]})
+
+
+def walk_in_script(server: Server, recipes: dict[str, Recipe]) -> None:
+    """The script of the recipe walks the hero to the shop. Its node goes again, so that no later play walks by itself."""
+    recipe, playing = recipes["walk-a-character-to-a-point"], recipes["playing"]
+    recipe.run("script_write", {"text": recipe.block("lua")})
+    recipe.run("scene_add_node")
+    node = recipe.arguments("scene_add_node")["name"]
+    playing.run("play", paused=True)
+    state: dict = {}
+    for _ in range(WALK_STEPS):
+        server.ask("step", {"frames": 10})
+        state = server.ask("script_state", {"node": node})["state"]
+        if state.get("state") == "Arrived":
+            break
+    printed = server.ask("script_log", {"mark": 0})["lines"]
+    check(state.get("state") == "Arrived" and state.get("walking") is True and state.get("points", 0) > 1,
+          f"{recipe.name}: the hero did not walk to the shop: {state}, {printed}")
+    playing.run("stop")
+    server.ask("scene_remove_node", {"node": node})
+
+
+def walk_to_node(server: Server, recipes: dict[str, Recipe]) -> None:
+    """The walk of the recipe, in a play and as a scenario, and a walker that is closed in."""
+    recipe, playing = recipes["walk-a-character-to-a-node"], recipes["playing"]
+    recipe.run("play", paused=True)
+    recipe.run("step")
+    walked = recipe.run("walk_to")
+    check(walked["arrived"] is True, f"{recipe.name}: the hero did not arrive: {walked}")
+    refused = server.refusal("walk_to", {"node": WALLED_NODE, "target": SHOP_NODE}, recipe.name)
+    check("no_path" in refused, f"{recipe.name}: a walled-in walker was refused otherwise: {refused}")
+    playing.run("stop")
+
+    written = recipe.block("jsonl").replace("<app>", PROJECT_NAME)
+    passed = run_scenario(recipes["write-and-run-a-scenario"], "walk", written)
+    check(passed["state"] == "succeeded" and passed["result"]["passed"] == 1, f"{recipe.name}: the scenario did not pass: {passed}")
 
 
 def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], what: str) -> dict:
@@ -657,9 +723,16 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             recipes = follow(server)
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
+            nodes = recipes["walk-a-character-to-a-node"]
+            for name in (SHOP_NODE, "Wall"):
+                nodes.run("scene_add_node", name=name)
+            add_pen(server)
             check_and_save(recipes)
             play(server, recipes, made)
             play_touch(server, recipes, made)
+            walk_in_script(server, recipes)
+            server.ask("scene_save")
+            walk_to_node(server, recipes)
             play_scenario(recipes, made)
             record_scenario(recipes, made)
             check_export(server, recipes)

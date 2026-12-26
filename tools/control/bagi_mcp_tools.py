@@ -117,6 +117,7 @@ EDITOR_RUN_TOOLS = (
     "play",
     "stop",
     "step",
+    "walk_to",
     "state_dump",
     "state_load",
     "status",

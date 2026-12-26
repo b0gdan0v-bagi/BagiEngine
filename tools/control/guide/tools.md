@@ -640,6 +640,18 @@ Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock aft
 - A script that stopped with an error since your last call that moved the game is in the answer: `scriptErrors`, the first line of each, oldest first, the newest 5 (`moreScriptErrors`: how many older ones are left out; `script_log` has them all). Each is told once, by the next `step`, `play`, `stop`, click, drag, key or text call, whichever comes first; no member means no new error. A handler that fails inside a click is in that click's answer.
 - Warnings of scripts (`warn`, and the engine's own) come the same way as `scriptWarnings` (`moreScriptWarnings`); they stop nothing.
 
+## walk_to
+<!-- keywords: walk_to, walk to a node, pathfinding, navigation, hero walks -->
+
+Walks a character of the playing app to a node or a point, on foot around what is solid and static, and answers when the walk ends: `{arrived: true, frames, seconds, distance, position}` and the clock of `step`. Recipe: topic `playtest`, "Walk a character to a node".
+
+- `node` is the walker, a node with a `CharacterControllerComponent` that a step has made a character of. Give either `target`, a node, or `to`, a point `{x, y, z}`; a target that moves is followed.
+- The walk replaces the field `moveVelocity`, which a game's script writes, until it ends. It turns nothing.
+- `{arrived: false, reason: "interrupted"}`: the game took over (the walker or the target removed, another scene, the walk stopped by a script).
+- `timeout` is game seconds. A client gives up on a call after about 60 seconds: after `walk_timeout` call again, and the walker goes on from where it is.
+- `distance` is horizontal, from the walker to the target.
+- Errors, each with the walk stopped: `not_walker`, `no_path` (says how near the search came), `walk_stuck`, `walk_timeout`, `no_active_app`, `node_not_found`, `invalid_params`.
+
 ## status
 <!-- keywords: status, status, run mode, frame, app state -->
 

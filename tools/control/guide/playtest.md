@@ -17,6 +17,23 @@ A scenario is a file `scenarios/<name>.jsonl` of the project: the calls of a pla
 
 `within` is seconds of game time: the call is repeated until the expectation holds (only for reads). `find` looks for an object anywhere in the answer, so it names a UI element by `name` and not by its place.
 
+## Walk a character to a node
+<!-- keywords: walk_to, walk to a node, pathfinding, walk around walls, navigation -->
+
+`walk_to` walks a hero on foot round walls in place of a write of its transform. It needs a walker (topic `scripts`, "Third-person hero: the walk"; here `Hero`), floor and walls that are `Static` bodies with colliders, and one `PhysicsWorld3DComponent`. A target is any node with a `TransformComponent`. A shop behind a wall, on a floor whose top is at `y` 3:
+
+`scene_add_node(name="Shop", components=[{"type": "TransformComponent", "y": 3, "z": -5}])`, `scene_add_node(name="Wall", components=[{"type": "TransformComponent", "y": 4, "z": -2.5}, {"type": "RigidBodyComponent", "bodyType": "Static"}, {"type": "BoxColliderComponent", "size": {"x": 5, "y": 2, "z": 0.5}}])`.
+
+Then `play(paused=true)`, `step(frames=90)` for the hero to stand, `walk_to(node="Hero", target="Shop")`, which answers `arrived`, and `stop()`. In a scenario it is one line:
+
+```jsonl
+{"scenario": 1, "app": "<app>", "title": "The hero walks to the shop"}
+{"method": "step", "params": {"frames": 90}}
+{"method": "walk_to", "params": {"node": "Hero", "target": "Shop"}, "expect": {"equal": {"arrived": true}, "logNoErrors": true}}
+```
+
+`no_path`: the way is closed, or the target stands inside something (`reach`).
+
 ## Record a scenario
 <!-- keywords: record scenario, record a playtest, recording, scenario.record, stop recording -->
 
@@ -33,4 +50,4 @@ Header: `scenario` (1), `app` (the running app's name; the `name` of `project.xm
 
 `expect` members, all must hold: `error` (the code), `result`, `equal` (top-level members), `pointers` (`{"/state/score": 10}` of `script_state`), `find` (`where`, then `equal` or `count`; `"count": 0` means gone), `atMost` and `atLeast` (`{"/pointer": number}`), `event` (`{"name": ..., "timeout": 5}`), `logNoErrors`, `logClean` (no warning either), `reference` (`{"png": ...}` on a `viewport_screenshot` line; `scenario_run` with `update` writes it).
 
-A line may call the input calls (`ui_click`, `click_at`, `drag_at`, `key_down`, `input_play`, `mouse_move`), `step`, the reads (`ui_tree`, `scene_get`, `script_state`, `viewport_screenshot`) and `state_load`; a call that writes a file is refused with its line.
+A line may call the input calls (`ui_click`, `click_at`, `drag_at`, `key_down`, `input_play`, `mouse_move`), `step`, `walk_to`, the reads (`ui_tree`, `scene_get`, `script_state`, `viewport_screenshot`) and `state_load`; a call that writes a file is refused with its line.

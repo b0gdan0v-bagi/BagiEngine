@@ -39,6 +39,7 @@
 #include <Common/EngineEnvironment.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <LuauHost/ScriptControl.h>
+#include <Physics/PhysicsWalkControl.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
@@ -103,6 +104,7 @@ namespace BECore::Tests {
         RegisterAgentChangesControl(service, changes);
         RegisterJobsControl(service);
         RegisterStateDumpControl(service);
+        RegisterPhysicsWalkControl(service);
         const auto assets = New<AssetInspectorWidget>();
         RegisterAssetFilesControl(service, *assets);
         RegisterTerrainFilesControl(service, *assets);

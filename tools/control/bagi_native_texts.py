@@ -236,6 +236,10 @@ TEXTS: dict[str, Text] = {
         "Runs frames. The app runs between calls unless play(paused=true) holds it.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
+    "walk_to": Text(
+        "Walks a character there, running frames.",
+        {"target": "or give `to`", "to": "{x,y,z}", "timeout": "game s, 30, max 60"},
+    ),
     "state_dump": Text("Saves the playing app's moment to a file.", {"path": "ends in .state.xml"}),
     "state_load": Text("Returns the app to a state_dump file."),
     "status": Text("Clock, playState, runMode, window and log counts."),

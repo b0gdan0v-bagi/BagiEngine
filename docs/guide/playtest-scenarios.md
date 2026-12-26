@@ -29,6 +29,17 @@ A scenario is a file `scenarios/<name>.jsonl` in the folder of your project. The
 
 You can also ask your coding agent to write it: "Connect your coding agent" ([agent-setup.md](agent-setup.md)) sets that up.
 
+## Walk to a node
+
+A game with a 3D hero can walk it to a place in one step, round walls, instead of pressing keys for a counted time. The hero needs a character controller and a capsule collider, and the floor and walls have to be static bodies. A scenario line names the hero and the node to reach:
+
+<!-- illustration: the names of the hero and the shop are made up -->
+```jsonl
+{"method": "walk_to", "params": {"node": "Hero", "target": "Shop"}, "expect": {"equal": {"arrived": true}}}
+```
+
+The step fails when there is no way to the node. Give the hero a moment to stand first, with a `step` line. When your coding agent walks the hero with this call, a recording keeps it as one line; a walk you do by the keys is recorded as keys.
+
 ## Run it
 
 1. Open your project in the editor.

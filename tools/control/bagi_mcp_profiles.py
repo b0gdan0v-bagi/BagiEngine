@@ -565,6 +565,21 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("step", params)
 
     @reports_refusals
+    def walk_to(
+        node: bagi_mcp.NodeRef,
+        target: bagi_mcp.OptionalNodeRef = None,
+        to: dict[str, float] | None = None,
+        speed: float | None = None,
+        reach: float | None = None,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        """Walks a character of the running app on foot around what is solid and static, running the frames, and answers when the walk ends.
+
+        node: the walker, a node with a CharacterControllerComponent. Give either target, a node, or to, a point {x, y, z}. speed: units a second (4). reach: how near ends the walk, horizontally. timeout: game seconds (30, at most 60). Answers {arrived, frames, seconds, distance, position}, arrived false when the game took over. Refused with not_walker, no_path, walk_stuck or walk_timeout.
+        """
+        return call("walk_to", bagi_mcp.given(node=node, target=target, to=to, speed=speed, reach=reach, timeout=timeout))
+
+    @reports_refusals
     def state_dump(path: str) -> dict[str, Any]:
         """Saves the moment of the running app to a file for state_load: {app, path, unsaved: [{what, why}]}; `unsaved` does not come back.
 
@@ -727,7 +742,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, walk_to, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 
