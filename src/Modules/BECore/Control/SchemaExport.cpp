@@ -348,6 +348,7 @@ namespace BECore {
                 break;
             case TypeKind::Object:
             case TypeKind::Pointer:
+            case TypeKind::Component:
                 if (!desc.ObjectName().empty()) {
                     result->object = ToText(desc.ObjectName());
                 }
@@ -390,6 +391,12 @@ namespace BECore {
             }
             default:
                 break;
+        }
+        if (desc.nodeId) {
+            result->object = TextView("NodeId");  // a `uint64` that a script holds as a node
+        }
+        if (desc.constPointee) {
+            result->constPointee = true;
         }
         if (desc.element != nullptr) {
             result->element = MakeTypeSchemaDesc(*desc.element);

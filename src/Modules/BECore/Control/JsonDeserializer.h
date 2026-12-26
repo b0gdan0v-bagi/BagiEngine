@@ -4,6 +4,7 @@
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/LinearArena.h>
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 
 namespace BECore {
 
@@ -64,6 +65,22 @@ namespace BECore {
         void SetDegreeTurns(bool takes) {
             _degreeTurns = takes;
         }
+
+        /// The node an id of a link names, or null when there is none to give
+        using NodeResolver = MoveOnlyFunction<SceneNode*(uint64_t id)>;
+
+        /**
+         * @brief Lets the reader take links: a node is its id, a component `{"node": id, "component": "TypeName"}` whose class may be left out when
+         * the pointer says it
+         *
+         * Without a resolver a link is an error. A setting, so Load() keeps it.
+         */
+        void SetNodeResolver(NodeResolver resolver) {
+            _resolveNode = eastl::move(resolver);
+        }
+
+        bool ReadNodeLink(StringView name, SceneNode*& outNode) override;
+        bool ReadComponentLink(StringView name, StringView typeName, IComponent*& outComponent) override;
 
         bool IsTurnMember(StringView name) const override;
         bool ReadTurn(StringView name, Quat& outValue) override;
@@ -186,6 +203,15 @@ namespace BECore {
         bool ReadText(StringView name, String& outValue);
         bool ReadPoolString(StringView name, PoolString& outValue);
 
+        /// Whether the open scope is a list element that is itself what is asked as @p name: an object with no member of that name
+        bool IsElementItself(StringView name) const;
+
+        /// The node of @p id; null, with an error under @p name, when there is none or the reader has no resolver
+        SceneNode* ResolveNode(StringView name, uint64_t id);
+
+        /// The component that the members of the open object name, of the class @p typeName unless they name one; null with an error
+        IComponent* ReadComponentMembers(StringView typeName);
+
         /// Starts a document: closes every scope and forgets the errors, the findings and the asked names, then opens the root
         void Reset(const JsonTape& tape, JsonView rootView);
 
@@ -201,6 +227,7 @@ namespace BECore {
         const JsonTape* _tape = &_ownTape;
         /// A string that has escapes is decoded here before it is quoted, interned or compared; the capacity is kept between reads
         String _decoded;
+        NodeResolver _resolveNode;
         bool _degreeTurns = false;
         /// ExpectForm() of the read to come, and of the read under way
         StringView _expectedForm;

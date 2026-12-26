@@ -2,6 +2,8 @@
 
 `CharacterControllerComponent` (`../../Components/`, whose header says what the fields mean) on Jolt's `CharacterVirtual`. A character is no rigid body: it is moved by casts of its shape, once a step, and the rest of the world meets the inner body below.
 
+A script calls `Jump`, `GetVelocity`, `GetGroundState` (the name of the value), `GetGroundNormal` and `GetGroundNode` on the component, and **walks it by writing the field `moveVelocity`**: no method is marked for that, as the write already reaches the world.
+
 ## What it is made of
 
 - **Shape, offset, layer and mask are a collider's:** the first enabled one of the node that is no sensor. It has a collider record as any other, whose `character` is set in place of an `owner`, so its shape is made, remade and scaled as a body's and placed in the space of the node. Every other collider of the node, and every collider below it down to the next body, takes no part and says so: none of them may join a body above.

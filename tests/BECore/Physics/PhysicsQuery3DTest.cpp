@@ -41,6 +41,18 @@ namespace BECore::Tests {
             return names;
         }
 
+        PhysicsQueryFilter OnLayers(Span<const PoolString> layers) {
+            PhysicsQueryFilter filter;
+            filter.layers.assign(layers.begin(), layers.end());
+            return filter;
+        }
+
+        PhysicsQueryFilter Ignoring(const SceneNode& body) {
+            PhysicsQueryFilter filter;
+            filter.ignoreBody = &body;
+            return filter;
+        }
+
         class PhysicsQuery3DTest : public PhysicsModelScene3DTest {
         protected:
             void LoadStepped(StringView nodes) {
@@ -173,11 +185,11 @@ namespace BECore::Tests {
         const Array<PoolString, 1> unknown{"Water"_intern};
 
         EXPECT_EQ(RayNames(kAbove, kBelow), (Vector<String>{"Wall", "Plain", "Glass"}));
-        EXPECT_EQ(RayNames(kAbove, kBelow, {.layers = walls}), (Vector<String>{"Wall"}));
-        EXPECT_EQ(RayNames(kAbove, kBelow, {.layers = plain}), (Vector<String>{"Plain"}));
-        EXPECT_EQ(RayNames(kAbove, kBelow, {.layers = both}), (Vector<String>{"Wall", "Glass"}));
-        EXPECT_TRUE(RayNames(kAbove, kBelow, {.layers = unknown}).empty());
-        EXPECT_EQ(Require(Physics3D().RayCast(kAbove, kBelow, {.layers = plain})).node, &Node("Plain")) << "a nearer collider of another layer was not passed";
+        EXPECT_EQ(RayNames(kAbove, kBelow, OnLayers(walls)), (Vector<String>{"Wall"}));
+        EXPECT_EQ(RayNames(kAbove, kBelow, OnLayers(plain)), (Vector<String>{"Plain"}));
+        EXPECT_EQ(RayNames(kAbove, kBelow, OnLayers(both)), (Vector<String>{"Wall", "Glass"}));
+        EXPECT_TRUE(RayNames(kAbove, kBelow, OnLayers(unknown)).empty());
+        EXPECT_EQ(Require(Physics3D().RayCast(kAbove, kBelow, OnLayers(plain))).node, &Node("Plain")) << "a nearer collider of another layer was not passed";
     }
 
     TEST_F(PhysicsQuery3DTest, TheBodyOfTheCasterAndSensorsAreLeftOut) {
@@ -186,7 +198,7 @@ namespace BECore::Tests {
         const Vec3 to{-2.0f, 0.0f, 0.0f};
 
         EXPECT_EQ(RayNames(from, to), (Vector<String>{"Left", "Under"}));
-        const PhysicsQueryFilter filter{.ignoreBody = &Node("Rig")};
+        const PhysicsQueryFilter filter = Ignoring(Node("Rig"));
         EXPECT_EQ(RayNames(from, to, filter), (Vector<String>{"Under"}));
         EXPECT_EQ(Require(Physics3D().RayCast(from, to, filter)).node, &Node("Under"));
     }
@@ -294,11 +306,11 @@ namespace BECore::Tests {
         const auto met = [&](const PhysicsQueryFilter& filter) { return Require(Physics3D().ShapeCast(ball, from, to, filter)).node; };
 
         EXPECT_EQ(met({}), &Node("Left"));
-        EXPECT_EQ(met({.layers = walls}), &Node("Under"));
-        EXPECT_EQ(met({.ignoreBody = &Node("Rig")}), &Node("Under"));
+        EXPECT_EQ(met(OnLayers(walls)), &Node("Under"));
+        EXPECT_EQ(met(Ignoring(Node("Rig"))), &Node("Under"));
         EXPECT_EQ(OverlapNames(all, {}), (Vector<String>{"Left", "Right", "Under"}));
-        EXPECT_EQ(OverlapNames(all, {}, {.layers = walls}), (Vector<String>{"Under"}));
-        EXPECT_EQ(OverlapNames(all, {}, {.ignoreBody = &Node("Rig")}), (Vector<String>{"Under"}));
+        EXPECT_EQ(OverlapNames(all, {}, OnLayers(walls)), (Vector<String>{"Under"}));
+        EXPECT_EQ(OverlapNames(all, {}, Ignoring(Node("Rig"))), (Vector<String>{"Under"}));
 
         Node("Left").RemoveComponent("SphereColliderComponent"_intern);
         EXPECT_EQ(met({}), &Node("Under"));
@@ -367,8 +379,8 @@ namespace BECore::Tests {
         const Array<PoolString, 2> layers{"Wall"_intern, "Default"_intern};
         Vector<PhysicsQueryHit> hits;
         const auto query = [&] {
-            Physics3D().RayCastAll(kRigLeftEnd, kRigRightEnd, {.layers = layers}, hits);
-            static_cast<void>(Physics3D().RayCast(kAbove, kBelow, {.layers = layers}));
+            Physics3D().RayCastAll(kRigLeftEnd, kRigRightEnd, OnLayers(layers), hits);
+            static_cast<void>(Physics3D().RayCast(kAbove, kBelow, OnLayers(layers)));
         };
         query();
         ASSERT_EQ(hits.size(), 3u);

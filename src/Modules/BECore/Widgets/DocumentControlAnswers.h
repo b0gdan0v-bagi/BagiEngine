@@ -33,6 +33,24 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<DocumentRowAnswer> documents;
     };
 
+    /// A row of `doc_list {creatable: true}`: `create` or `reason`
+    struct NewContentKindAnswer {
+        BE_CLASS(NewContentKindAnswer)
+
+        BE_REFLECT_FIELD Optional<TextView> create;
+        BE_REFLECT_FIELD Optional<ArenaVector<PoolString>> of;
+        /// The one file, or a pattern
+        BE_REFLECT_FIELD TextView path;
+        BE_REFLECT_FIELD Optional<TextView> reason;
+    };
+
+    /// `doc_list {creatable: true}`
+    struct NewContentListAnswer {
+        BE_CLASS(NewContentListAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<NewContentKindAnswer> kinds;
+    };
+
     /// `doc_save`
     struct DocumentSaveAnswer {
         BE_CLASS(DocumentSaveAnswer)

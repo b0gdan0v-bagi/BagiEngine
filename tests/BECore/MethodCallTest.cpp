@@ -22,8 +22,9 @@ namespace BECore::MethodCallData {
         return true;
     }
 
-    void McCounter::Fill(Vector<int32_t>& out) {
+    int32_t McCounter::Fill(Vector<int32_t>& out) {
         out.push_back(total);
+        return total;
     }
 
     McCounter* McCounter::Self() {

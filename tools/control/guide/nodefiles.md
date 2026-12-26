@@ -18,4 +18,4 @@ The row answers `ran: true` even when it changed nothing: read the reason with `
 ## Change the file afterwards
 <!-- keywords: edit node file, doc_open, config, instance, overrides -->
 
-`doc_open(path="config/<ref>.xml")` edits the file; every instance follows it when the file is saved. A change made to one instance in the scene stays an override of that instance.
+`doc_open(path="config/<ref>.xml")` edits the file; every instance follows it when the file is saved. A change made to one instance in the scene stays an override of that instance. A new file with one empty node is `doc_open(path, create="node")` (topic `content`, recipe "Make a new file").

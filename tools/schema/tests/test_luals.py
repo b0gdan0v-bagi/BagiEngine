@@ -73,9 +73,63 @@ def test_only_the_ascii_blanks_of_a_tooltip_are_folded(script_schema):
 
 
 def test_only_what_a_script_can_call_has_a_stub(stubs):
-    # Reset is a field of the parent, Equip takes an object, Rebase a Mat4d, Inventory gives a list, Hidden is not callable
-    for name in ("Reset", "Equip", "Rebase", "Inventory", "Hidden"):
+    # Reset is a field of the parent, Rebase takes a Mat4d, Hidden is not callable
+    for name in ("Reset", "Rebase", "Hidden"):
         assert f":{name}(" not in stubs
+
+
+def test_a_struct_and_a_list_cross_to_a_script(stubs):
+    assert "    ---@param weapon Weapon\n    function Player:Equip(weapon) end\n" in stubs
+    assert "    ---@return string[]\n    function Player:Inventory() end\n" in stubs
+
+
+def test_links_and_the_types_that_hold_them_follow_the_rule_of_the_host():
+    node = {"kind": "node"}
+    const_node = {"kind": "node", "constPointee": True}
+
+    def held(name: str) -> dict:
+        return {"kind": "object", "object": name}
+
+    def listed(element: dict) -> dict:
+        return {"kind": "list", "element": element}
+
+    def method(name: str, params: dict, result: dict) -> dict:
+        return {"name": name, "callable": True, "params": [{"name": key, "type": desc} for key, desc in params.items()], "result": result}
+
+    def entry(name: str, fields: dict, methods: list | None = None) -> dict:
+        return {"name": name, "fields": [{"name": key, "type": desc} for key, desc in fields.items()], "methods": methods or []}
+
+    door = {"kind": "component", "object": "DoorComponent"}
+    void = {"kind": "void"}
+    methods = [
+        method("Cast", {"skip": const_node}, listed(held("Hit"))),
+        method("Open", {"by": {"kind": "uint64", "object": "NodeId"}}, door),
+        method("Grow", {"from": held("Branch")}, node),
+        method("Owner", {}, const_node),
+        method("Owners", {}, listed(held("Seen"))),
+        method("Pack", {"sack": held("Sack")}, void),
+        method("Lost", {"what": held("Nowhere")}, void),
+    ]
+    types = [
+        entry("Hit", {"node": node, "trail": listed(node), "near": {"kind": "optional", "element": node}}),
+        entry("Branch", {"children": listed(held("Branch"))}),
+        entry("Bag", {"counts": {"kind": "map", "key": {"kind": "string"}, "element": {"kind": "int32"}}}),
+        entry("Sack", {"bags": listed(held("Bag"))}),
+        entry("Seen", {"by": const_node}),
+        entry("DoorComponent", {}),
+        entry("World", {}, methods),
+    ]
+
+    text = luals.build_stubs({"version": 1, "types": types})
+
+    assert "    ---@param skip ScriptNode\n    ---@return Hit[]\n    function World:Cast(skip) end\n" in text
+    assert "    ---@param by ScriptNode\n    ---@return DoorComponent|nil\n    function World:Open(by) end\n" in text
+    assert "    ---@param from Branch\n    ---@return ScriptNode|nil\n    function World:Grow(from) end\n" in text
+    for name in ("Owner", "Owners", "Pack", "Lost"):
+        assert f":{name}(" not in text
+    assert "---@field node ScriptNode|nil\n" in text
+    assert "---@field trail ScriptNode[] # " in text
+    assert "---@field near ScriptNode|nil\n" in text
 
 
 @pytest.mark.parametrize("line", ["---@class ScriptSelf", "function ScriptSelf:component(type, script) end", "function ScriptSelf:find(path, type, script) end", "function ScriptSelf:on(event, handler) end"])
@@ -96,7 +150,7 @@ def test_the_node_class_and_the_calls_that_give_one_are_declared(stubs):
 def test_the_calls_between_scripts_and_the_element_by_name_are_declared(stubs):
     lines = lines_of(stubs)
     for line in ("function ScriptSelf:listen(name, handler) end", "function ScriptSelf:emit(name, ...) end", "function ScriptNode:call(method, ...) end", "function ScriptNode:callScript(script, method, ...) end",
-                 "function ScriptNode:element(name) end", "function ScriptSelf:element(name) end"):
+                 "function ScriptNode:element(name) end", "function ScriptSelf:element(name) end", "function ScriptSelf:sceneSystem(name) end"):
         assert line in lines
     assert lines.index("local ScriptNode = {}") < lines.index("function ScriptNode:call(method, ...) end")
 

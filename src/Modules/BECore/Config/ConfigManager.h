@@ -158,6 +158,18 @@ namespace BECore {
          */
         bool CreateConfig(PoolString name, StringView text);
 
+        /**
+         * @brief CreateConfig for a document of a content root: `<mount>/<folder>/<type folder>/<id><suffix>` of the top layer of the root's mount gets
+         *        @p text, and the config `<root>/<type folder>/<id>` holds it
+         *
+         * Emits ConfigEvents::ConfigChangedEvent with the cause `Added`. False, one `LOG_ERROR` and nothing written for a loaded name, a document of
+         * either form in a layer, a text that does not parse, a failed write and an @p id the mount would list under another spelling.
+         */
+        bool CreateContentDocument(const ContentRoot& root, size_t typeIndex, StringView id, StringView text);
+
+        /// The virtual path of the file of a content root's document, or empty for any other config and an unknown name
+        StringView GetContentDocumentPath(PoolString name) const;
+
         /// Replaces the cached document with the file's current content and emits ConfigEvents::ConfigChangedEvent; an XmlNode taken before is stale after it. A `.bin` config is not reloaded: false,
         /// one `LOG_ERROR`
         bool ReloadConfig(PoolString name);
@@ -187,6 +199,7 @@ namespace BECore {
             uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, SaveConfig, SaveConfigText and ReloadConfig
             BinaryContent content;  ///< a `.bin`: the validated file, never replaced; a deserializer borrows its `bytes` and `strings` (a `Vector`'s block stays when the entry is moved)
             bool binary = false;
+            String contentPath;  ///< The virtual path of a content root's document; empty for a config of the `config` mount
         };
 
         /// An XML or a binary deserializer over @p entry, or nullptr when the entry is null or cannot be read

@@ -16,7 +16,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 ## The texture list
 
-`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list behind the Sprite Library view's `textures` rows; the pickers of the editor list through a catalog of their own (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). Its extensions are the `Texture` rows of the catalog's table. It is apart from the catalog and from the file watch: a mount is listed at its first read and then only on a rescan, which every reader sees through the list's version. A new Sprite Library model lists the files again.
+`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list behind the Sprite Library view's `textures` rows; the pickers of the editor list through a catalog of their own (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). It is apart from the catalog and from the file watch: a mount is listed at its first read and then only on a rescan, which every reader sees through the list's version.
 
 ## Model and refresh
 
@@ -29,13 +29,13 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 ## Window and slots
 
-`AssetBrowserSlots` (ImGui, a member of the model; `AssetBrowserAssetTest` draws the shipped asset over a content root of its own).
+`AssetBrowserSlots` (ImGui, a member of the model).
 
 - **A slot notes, the model applies.** A click in the tree or on a tile goes to `NoteFolderClick` / `NoteAssetClick` and is applied in `EndUpdate`, so the shown list never changes while it is walked.
 - **A double click on a tile** selects it and asks for its window: `NoteAssetOpen`, sent in `EndUpdate` as `AssetOpenRequestEvent` (`AssetEvents.h`), which the asset inspectors answer (`src/Widgets/AssetInspector/CLAUDE.md`).
 - **The selection is told:** `EndUpdate` sends `AssetSelectedEvent` (`AssetEvents.h`, the asset's virtual path, empty for none) when the selected path differs from the one last told, so a click, a rename that moves the selection and a delete that clears it are one event each and a steady frame sends none. The Todo tab reads it (`src/Widgets/Todo/CLAUDE.md`, "The context").
-- **The tree** starts with a root row, "All content" (the empty folder path), above the mounts; the root and the mounts start open. A tree node's ImGui id is the folder's path.
-- **Only a tile in view loads a texture**: the grid is clipped by rows, and a tile outside the clip rect draws and loads nothing. The thumbnails are a `SpriteTextureCache` (an evicted texture is loaded again; a failed load is remembered and shows a warning icon until the catalog is made again, by a file change or Rescan). Closing the panel lets every thumbnail go. A tile's id is the file's path under the label `##<file name>`, which the control API finds it by.
+- **The tree** starts with a root row, "All content" (the empty folder path), above the mounts.
+- **Only a tile in view loads a texture**: the grid is clipped by rows. The thumbnails are a `SpriteTextureCache` (an evicted texture is loaded again; a failed load is remembered and shows a warning icon until the catalog is made again, by a file change or Rescan). Closing the panel lets every thumbnail go. The control API finds a tile by its label `##<file name>`.
 
 ## Drag and drop
 
@@ -74,17 +74,20 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 - **No replace.** A name any layer has, ASCII case ignored (`CheckAssetNameFree`, the check of a rename), is `asset_exists`: replacing a file needs the reload of everything that uses it, which only the Generate panel's accept does.
 - **A sprite entry** (a picture only) is `AcceptedSpriteEntry` stored with `StoreSpriteEntry` and the library's save; a taken sprite name is `sprite_exists` before anything is written, and a failed save removes the copied file.
 - **Not here.** The person's Import button and a native file dialog. The agent's door is the control method `asset_import`, which takes the path, not an `editor_commands` row.
-- **Listing.** `ListAssets` (`AssetListing.{h,cpp}`; `AssetListingTest`) answers the content files by `AssetKind` name (ASCII case ignored), folder below, name substring and limit, sorted by path with `total` and `truncated`; a picture also names the library entries that use it. It runs a fresh `AssetCatalog::Rebuild` per call, so it reads the disk each time (a large project stalls a frame) and sees what the panel has not rescanned yet.
+- **Listing.** `ListAssets` (`AssetListing.{h,cpp}`; `AssetListingTest`) answers the content files by `AssetKind` name (ASCII case ignored), folder below, name substring and limit, sorted by path with `total` and `truncated`; a picture also names the library entries that use it. Each call lists the disk afresh, so a large project stalls a frame and the answer is ahead of a panel that has not rescanned.
 
 ## Making a file
 
 `AssetMake.{h,cpp}` (no ImGui, no `CoreManager`; `AssetMakeTest`) draws a simple shape into a PNG or synthesizes a simple sound into a 16-bit mono WAV, for a placeholder where there is no file to bring in. It places and writes through the import's own steps (`CheckAssetNames`, `PlaceAsset`, `WriteAsset`), so names, refusals and the sprite entry are those above. A member that belongs to the other sort (`pitch` of a picture) is refused, not ignored. The same request gives the same bytes: noise is drawn from a fixed seed. A picture's edge is smoothed over one pixel and its colour channels are the same outside the shape, so filtering leaves no dark fringe.
 
-The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `AssetMakeView` that shows the fields of the picked kind's sort, with Create and Cancel as `assetBrowser.confirm` and `cancel`. A refusal stays in the popup; a new file is selected in its folder, with the search and the type filter cleared so that nothing hides it (`AssetBrowserPanelModelTest`).
+The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `AssetMakeView`, with Create and Cancel as `assetBrowser.confirm` and `cancel`. A refusal stays in the popup; a new file is selected in its folder, with the search and the type filter cleared so that nothing hides it (`AssetBrowserPanelModelTest`).
+
+- **The kinds** are the shapes and sounds, then the rows of `ContentDocuments::AppendNewKinds`, so a new content kind needs no change here. Left out: a file that is there, and the reason rows of kinds that are no document. A document nothing makes is disabled, its reason the tooltip.
+- **A content kind** takes a path (fixed for a kind of one file) and, when it has choices, one of them, and is made by `ContentDocuments::Create` as an agent's `doc_open` is. A screen, material or node file is closed again, since nobody edits it yet; a config, bindings or strings document stays open, its source having no `Close`. Then the file's window is asked for.
 
 ## Delete and rename
 
-`AssetFileOps.{h,cpp}` (no ImGui; `AssetFileOpsTest`) is the one place that decides and does it. It destroys and moves the owner's files, so a case it cannot be sure of is refused, with a sentence for the user and the disk unchanged. A delete is permanent.
+`AssetFileOps.{h,cpp}` (no ImGui; `AssetFileOpsTest`) is the one place that decides and does it. It destroys and moves the owner's files, so a case it cannot be sure of is refused with a sentence, the disk unchanged. A delete is permanent.
 
 - **Which file** (`ResolveContentRootFile`). An asset of a mount point whose top file lies in that mount folder of `GetRootPath()` itself: an app never changes the engine's file, although the engine's checkout lies below the app's root. No symbolic link between the root and the file. Never with a content overlay, which cannot express a removal.
 - **Which kinds.** `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model`, `Material` and `Other`. A config and a scene file stay: code reads them by name, which no reference check sees. A `.luau` of `assets/`, which the browser does not list, may go too (`asset_delete`).

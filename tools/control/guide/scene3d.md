@@ -41,9 +41,9 @@
 ## Terrain
 <!-- keywords: terrain, ground, height map, hills, landscape, road, land -->
 
-- `TerrainComponent` is a tile of ground centred on its node: `size` (metres, x by z), `heightMap` (a `.r16` file: raw little-endian 16-bit, square, 2^m + 1 samples a side, first row the -Z edge) and `minHeight` / `maxHeight` for its 0 and 65535. Only the node's position places it: turn and scale are not read.
+- `TerrainComponent` is a tile of ground centred on its node: `size` (metres, x by z), `heightMap` (a `.r16` file: raw little-endian 16-bit, square, 2^m + 1 samples a side, first row the -Z edge; no tool here makes one) and `minHeight` / `maxHeight` for its 0 and 65535. Only the node's position places it: turn and scale are not read.
 - Larger land is several nodes side by side, whose border samples agree.
-- `material.materialPath` names a `.material.xml` of the shader `Terrain`: `weightMap` (red, green, blue: layers 1 to 3 over the tile) and `layer0` to `layer3` (tiled, with `wrapU` and `wrapV` `Repeat`).
+- `material.materialPath` names a `.material.xml` of the shader `Terrain` (doc_open `create="material"`, `of="Terrain"`): `weightMap` (red, green, blue: layers 1 to 3 over the tile) and `layer0` to `layer3` (tiled, with `wrapU` and `wrapV` `Repeat`).
 - Roads: `strips` cuts and fills a bed along `points` (node space, y the height of the road), `width`, `depth` below the line, `shoulder`. Lay the road's own mesh along the same points.
 - Heights: a script calls `GetHeightAt(x, z)` of the component with world numbers, nil off the tile. To make things rest on it: `TerrainColliderComponent` and a `Static` `RigidBodyComponent` on the node, in a scene with `PhysicsWorld3DComponent`.
 
@@ -60,6 +60,13 @@
 - One node of the scene has `PhysicsWorld3DComponent`. On the model's node, `RigidBodyComponent` and `ConvexHullColliderComponent`: the collider takes the model of the node's renderer.
 - A model with collision parts (nodes named `UCX_*` in the `.glb`, which the art pipeline's cleanup makes) collides as one hull per part, with no field to set. Without them it is one hull, so a hollow is filled in. Parts are never drawn.
 - Ground and scenery that never move may use `MeshColliderComponent` instead (`bodyType` `Static`): the drawn triangles, parts left out.
+
+## A character that walks in 3D
+<!-- keywords: character controller, third person, walk, jump, hero, CharacterControllerComponent -->
+
+- `CharacterControllerComponent` makes its node a character: it stops at what is solid and pushes dynamic bodies. It needs `PhysicsWorld3DComponent` in the scene, a collider on its node (a `CapsuleColliderComponent`) and no `RigidBodyComponent`; the node is the middle of the capsule.
+- `moveVelocity` walks it, in scene units a second (y not used). `maxSlope` (degrees) and `stepHeight` (scene units) say what it climbs; `gravityScale`, `mass` (kg) and `maxPushForce` (N) how it falls, weighs and pushes.
+- Walking by the keys, jumping and a camera that stops at walls take scripts: where there are script tools, the topic `scripts` has them (recipes "Third-person hero").
 
 ## Turn a 3D camera from a script
 <!-- keywords: turn camera, orbit, rotate, script, luau, quaternion -->

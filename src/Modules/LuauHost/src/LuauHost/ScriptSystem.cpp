@@ -85,6 +85,24 @@ namespace BECore {
         IntrusivePtr<IComponent> _component;
     };
 
+    /// A scene system as a script holds it: looked up at each access, and nothing once the scene is gone
+    class SystemScriptObject final : public IScriptObject {
+    public:
+        /// @p scene is the runtime's, which outlives the host that holds this
+        SystemScriptObject(Scene* const& scene, const TypeInfo& type) : _scene(scene), _type(type) {}
+
+        TypedRef Resolve() override {
+            return _scene != nullptr ? _scene->FindScriptObject(_type.Name()) : TypedRef{};
+        }
+
+        /// A system has no hook that a write by reflection would have to call
+        void OnWritten(StringView /*field*/) override {}
+
+    private:
+        Scene* const& _scene;
+        const TypeInfo& _type;
+    };
+
     /// Marks whose code runs while a hook or a handler is called, for what a script may do from it
     class ScriptCallScope {
     public:
@@ -249,7 +267,7 @@ namespace BECore {
     std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
         const ScriptHookScope scope(_class->ProfileOf(event.Type()));
         const ScriptCallScope running(*_runtime, *this);
-        return _runtime->GetVm().CallWithEvent(function, _self, event, _id);
+        return _runtime->GetVm().CallWithEvent(function, _self, event);
     }
 
     std::expected<void, String> ScriptInstance::CallListener(const LuauRef& function, LuauArguments arguments) {
@@ -318,7 +336,9 @@ namespace BECore {
         _listening.clear();
     }
 
-    ScriptRuntime::ScriptRuntime() : _host(CoreManager::GetControlService().Roots()), _vm(_host, this) {}
+    ScriptRuntime::ScriptRuntime(Scene& scene) : _scene(&scene), _host(CoreManager::GetControlService().Roots()), _vm(_host, this) {
+        _host.SetLinks(this);
+    }
 
     ScriptRuntime::~ScriptRuntime() = default;
 
@@ -419,9 +439,14 @@ namespace BECore {
     }
 
     void ScriptRuntime::ReleaseHandles() {
+        _scene = nullptr;
         _elements.Clear();
         _nodes.Clear();
         _spawner.Clear();
+        for (const auto& [type, handle] : _systemHandles) {
+            (void)_host.Detach(handle);
+        }
+        _systemHandles.clear();
         // Taken out first: a component that dies here finds no entry of its own
         const auto followed = std::exchange(_followed, {});
         for (const auto& [component, entry] : followed) {
@@ -458,6 +483,25 @@ namespace BECore {
             return Optional<ScriptHandle>(*own);
         }
         return ComponentOf(*node, type, script);
+    }
+
+    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::FindSceneSystem(uint32_t instance, StringView name) {
+        if (_instances.find(instance) == _instances.end()) {
+            return InstanceGone();
+        }
+        const TypedRef object = _scene != nullptr ? _scene->FindScriptObject(name) : TypedRef{};
+        if (!object) {
+            return Optional<ScriptHandle>{};
+        }
+        if (const auto found = _systemHandles.find(object.type); found != _systemHandles.end()) {
+            return Optional<ScriptHandle>(found->second);
+        }
+        const auto handle = _host.Follow(New<SystemScriptObject>(_scene, *object.type), true);
+        if (!handle) {
+            return std::unexpected(handle.error());
+        }
+        _systemHandles[object.type] = *handle;
+        return Optional<ScriptHandle>(*handle);
     }
 
     std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::ComponentOf(SceneNode& node, StringView type, Optional<StringView> script) {
@@ -523,24 +567,39 @@ namespace BECore {
         return _nodes.HandOut(node);
     }
 
-    void ScriptRuntime::HandOutById(uint32_t instance, uint64_t node) {
+    void ScriptRuntime::HandOutById(uint64_t node) {
         // The walk of the tree is for a node no value was made of yet, and for one that left it
-        if (_nodes.Resolve(node) != nullptr) {
+        if (_nodes.Resolve(node) != nullptr || _scene == nullptr) {
             return;
         }
-        const auto found = _instances.find(instance);
-        SceneNode* const owner = found != _instances.end() ? found->second->GetOwner().TryGetNode() : nullptr;
-        Scene* const scene = owner != nullptr ? owner->TryGetScene() : nullptr;
-        if (scene == nullptr) {
-            return;
-        }
-        if (SceneNode* const named = FindNodeByRuntimeId(scene->GetRootNode(), node)) {
+        if (SceneNode* const named = FindNodeByRuntimeId(_scene->GetRootNode(), node)) {
             (void)_nodes.HandOut(*named);
         }
     }
 
     SceneNode* ScriptRuntime::ResolveNode(uint64_t node) {
         return _nodes.Resolve(node);
+    }
+
+    SceneNode* ScriptRuntime::FindNode(NodeId id) {
+        SceneNode* const node = _nodes.Resolve(id.value);
+        return node != nullptr && node->TryGetScene() == _scene ? node : nullptr;
+    }
+
+    Optional<NodeId> ScriptRuntime::HandOutNode(SceneNode& node) {
+        if (_scene == nullptr || node.TryGetScene() != _scene || node.IsPendingRemoval()) {
+            return std::nullopt;
+        }
+        return NodeId{_nodes.HandOut(node)};
+    }
+
+    Optional<ScriptHandle> ScriptRuntime::HandOutComponent(IComponent& component) {
+        const SceneNode* const node = component.TryGetNode();
+        if (_scene == nullptr || node == nullptr || node->TryGetScene() != _scene || node->IsPendingRemoval()) {
+            return std::nullopt;
+        }
+        const auto handle = HandleOf(component);
+        return handle ? Optional<ScriptHandle>(*handle) : std::nullopt;
     }
 
     LuauAllowance ScriptRuntime::AllowanceOf(ScriptHook hook) const {
@@ -845,7 +904,7 @@ namespace BECore {
         _pruneAt = std::max(kMinPruneSize, _followed.size() * 2);
     }
 
-    ScriptSystem::ScriptSystem(Scene& /*scene*/) : _runtime(New<ScriptRuntime>()) {}
+    ScriptSystem::ScriptSystem(Scene& scene) : _runtime(New<ScriptRuntime>(scene)) {}
 
     ScriptSystem::~ScriptSystem() {
         _runtime->ReleaseHandles();

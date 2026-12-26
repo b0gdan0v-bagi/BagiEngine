@@ -2,6 +2,7 @@
 
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <Widgets/AssetBrowser/AssetBrowserPanelModel.h>
 
 namespace BECore::Tests {
@@ -14,6 +15,9 @@ namespace BECore::Tests {
             if (fileSystem != nullptr) {  // the test of the type registry makes one of every type
                 SetFileSystem(*fileSystem);
             }
+            if (contentDocuments != nullptr) {
+                SetContentDocuments(*contentDocuments);
+            }
             instance = this;
         }
 
@@ -24,6 +28,8 @@ namespace BECore::Tests {
         }
 
         inline static const FileSystem* fileSystem = nullptr;
+        /// CoreManager's when null
+        inline static ContentDocuments* contentDocuments = nullptr;
         /// The model the hosted asset made last; null once it is gone
         inline static AssetBrowserTestModel* instance = nullptr;
     };

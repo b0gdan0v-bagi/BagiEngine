@@ -266,6 +266,8 @@ namespace BECore::Fuzz {
             return _kind;
         }
 
+        void AppendNewKinds(Vector<NewContentKind>& /*out*/) override {}
+
         void AppendFiles(Vector<EditorDocumentState>& out) override {
             for (const UniquePtr<MemoryDocument>& document : _documents) {
                 out.push_back(document->info);
