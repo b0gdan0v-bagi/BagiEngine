@@ -2,6 +2,16 @@
 
 A scenario is a short script of a play: what to click or press, and what has to be on the screen after it. The editor runs it for you and says which step failed. Use one to check that a change did not break the game.
 
+## Record one
+
+1. Open your project in the editor and stop the game if it plays.
+2. Run the command **Scenarios** (Find, Ctrl+P, or the App menu).
+3. Type a name in the field and press **Record**. The editor starts its own play.
+4. Play in the Viewport: click, type, press keys.
+5. Press **Stop recording**. The editor writes `scenarios/<name>.jsonl` and stops the play.
+
+A scenario of the same name is replaced. The file holds what you did and how long you waited, and fails if the game logs an error. It does not yet say what has to be on the screen: add `expect` lines by hand, or ask your coding agent to. A gamepad and a button held down in the game world are not recorded.
+
 ## Write one
 
 A scenario is a file `scenarios/<name>.jsonl` in the folder of your project. The name takes letters, digits, `_` and `-`. Every line is one JSON object. The first line is a header, each next line is one step.

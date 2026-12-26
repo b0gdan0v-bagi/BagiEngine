@@ -30,6 +30,10 @@ Additive to protocol version 2. The file format and what a run does: `src/Module
 
 `scenario_run` answers at once. The job (`control-jobs-api.md`, kind `scenario`) is the run: `job_status {id, wait}` follows it, `job_cancel` ends it after the line under way. One line per ended scenario (a failed one has kind `error`); it ends `succeeded` when every scenario passed, `failed` when one did not, `cancelled` when the run was ended early (the person's Stop included).
 
+## Recording
+
+There is no method of its own: the editor commands `scenario.record` (argument: the name) and `scenario.stopRecording` of the Scenarios panel (`control-editor-api.md`), which has to be open.
+
 ## The report, the job's `result`
 
 `{cancelled, passed, failed, scenarios: [{name, passed, frames, seconds, worstFrameMs, pictures?, updated?, ...}]}`, the scenarios that ran, in order. `pictures` are the files of the pictures the lines took (in the temp folder), `updated` the references an `update` wrote, `worstFrameMs` the longest work time of a game frame of the lines. A failed one has `line` (of the file; 1 for the header and the start of the run, 0 for the file as a whole), `expectation`, `expected`, `actual`, and where there is something to say `method`, `params`, `error` (`code: message` of the line's call) and `log` (the first Error lines of its run). Long texts are cut.

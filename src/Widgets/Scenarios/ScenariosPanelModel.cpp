@@ -46,7 +46,7 @@ namespace BECore {
     ScenariosPanelModel::State ScenariosPanelModel::ReadState() const {
         const ScenarioControl& scenarios = Scenarios();
         const ScenarioProgress progress = scenarios.GetProgress();
-        return {scenarios.GetRunSerial(), scenarios.GetWriteSerial(), progress.scenario, progress.step, scenarios.CountEnded(), scenarios.IsRunning()};
+        return {scenarios.GetRunSerial(), scenarios.GetWriteSerial(), progress.scenario, progress.step, scenarios.CountEnded(), scenarios.IsRunning(), scenarios.IsRecording()};
     }
 
     void ScenariosPanelModel::Update() {
@@ -54,6 +54,8 @@ namespace BECore {
         if (!_built || state != _shown) {
             Rebuild(state);
         }
+        // The field writes the view itself, so this follows it in every frame
+        _view.canRecord = !state.running && !state.recording && !_view.recordName.empty();
     }
 
     void ScenariosPanelModel::OnOpenChanged(bool open) {
@@ -75,17 +77,31 @@ namespace BECore {
             if (one) {
                 name = argument;
             }
-            const std::expected<void, ControlError> started = Scenarios().Run(name);
-            _view.error.clear();
-            if (!started) {
-                _view.error = started.error().message;
+            ShowError(Scenarios().Run(name));
+        } else if (id == EditorCommandIds::kScenarioRecord.View()) {
+            const StringView name = argument.empty() ? StringView(_view.recordName) : argument;
+            _recorded.clear();
+            ShowError(Scenarios().StartRecording(name));
+        } else if (id == EditorCommandIds::kScenarioStopRecording.View()) {
+            const String name = Scenarios().GetRecordingName();
+            const std::expected<void, ControlError> stopped = Scenarios().StopRecording();
+            if (stopped) {
+                _recorded = name;
             }
-            _view.hasError = !_view.error.empty();
+            ShowError(stopped);
         } else {
             return false;
         }
         Update();
         return true;
+    }
+
+    void ScenariosPanelModel::ShowError(const std::expected<void, ControlError>& result) {
+        _view.error.clear();
+        if (!result) {
+            _view.error = result.error().message;
+        }
+        _view.hasError = !_view.error.empty();
     }
 
     void ScenariosPanelModel::Rebuild(const State& state) {
@@ -96,14 +112,16 @@ namespace BECore {
         if (state.runSerial != _shown.runSerial) {
             _view.error.clear();
             _view.hasError = false;
+            _recorded.clear();
         }
         _built = true;
         _shown = state;
         NoteResults(state.ended);
         _view.running = state.running;
+        _view.recording = state.recording;
         _view.hasRows = !_view.rows.empty();
         _view.showEmpty = _view.rows.empty();
-        _view.canRunAll = !state.running && _view.hasRows;
+        _view.canRunAll = !state.running && !state.recording && _view.hasRows;
         MakeRows(state);
         MakeStatus(state);
         MakeReport(state.ended);
@@ -136,7 +154,7 @@ namespace BECore {
         const Vector<ScenarioResult>& results = Scenarios().GetReport().scenarios;
         const String* const underWay = state.running && state.scenario < results.size() ? &results[state.scenario].name : nullptr;
         for (ScenarioPanelRow& row : _view.rows) {
-            row.canRun = !state.running;
+            row.canRun = !state.running && !state.recording;
             row.result.clear();
             row.style = PanelTextStyle::Normal;
             if (underWay != nullptr && row.name == *underWay) {
@@ -155,7 +173,11 @@ namespace BECore {
         const ScenarioControl& scenarios = Scenarios();
         const ScenarioReport& report = scenarios.GetReport();
         _view.status.clear();
-        if (state.running) {
+        if (state.recording) {
+            AppendFormat(_view.status, "Recording {}: play in the Viewport, then press Stop recording", scenarios.GetRecordingName());
+        } else if (!_recorded.empty()) {
+            AppendFormat(_view.status, "Recorded {}", _recorded);
+        } else if (state.running) {
             const ScenarioProgress progress = scenarios.GetProgress();
             AppendFormat(_view.status, "Running {} of {}: {} of {} call(s) passed", std::min(progress.scenario + 1, progress.scenarioCount), progress.scenarioCount, progress.step, progress.stepCount);
         } else if (state.runSerial > 0) {

@@ -395,6 +395,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kScenarioRun, "scenario.run", CATEGORY = App);
         BE_EDITOR_COMMAND(kScenarioRunAll, "scenario.runAll", CATEGORY = App);
         BE_EDITOR_COMMAND(kScenarioStop, "scenario.stop", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioRecord, "scenario.record", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioStopRecording, "scenario.stopRecording", CATEGORY = App);
         /// Show and hide the Particle Editor panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewParticleEditor, "view.particleEditor", CATEGORY = Scene);
         /// The buttons of the Particle Editor: ParticleEditorModel pauses or resumes the preview of the selected emitter, restarts it and bursts it, only

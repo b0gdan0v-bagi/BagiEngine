@@ -10,6 +10,13 @@
         <element type="PanelButton" id="stop" icon="square" text="Stop" command="scenario.stop" enableWhen="scenarios.running" tooltip="End the run after the call under way"/>
       </elements>
     </element>
+    <element type="PanelRow" id="recorder">
+      <elements>
+        <element type="PanelInput" id="recordName" bind="scenarios.recordName" hint="Name of a new scenario" width="20" enableWhen="!scenarios.recording" submitCommand="scenario.record" tooltip="1 to 64 of A-Z a-z 0-9 _ -; a scenario of the same name is replaced"/>
+        <element type="PanelButton" id="record" icon="circle-dot" text="Record" command="scenario.record" enableWhen="scenarios.canRecord" visible="!scenarios.recording" tooltip="Start a play and write down what you do in it"/>
+        <element type="PanelButton" id="stopRecording" icon="square" text="Stop recording" command="scenario.stopRecording" visible="scenarios.recording" tooltip="Write the scenario and stop the play"/>
+      </elements>
+    </element>
     <element type="PanelEmptyState" id="nothing" icon="list-checks" text="The project has no scenario: a file scenarios/&lt;name>.jsonl is one" visible="scenarios.showEmpty"/>
     <element type="PanelTable" id="list" source="scenarios.rows" scrollRows="10" visible="scenarios.hasRows">
       <columns>

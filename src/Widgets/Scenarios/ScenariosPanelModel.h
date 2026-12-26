@@ -9,6 +9,7 @@
 namespace BECore {
 
     class ScenarioControl;
+    struct ControlError;
 
     /// A scenario of the list
     struct ScenarioPanelRow {
@@ -27,6 +28,9 @@ namespace BECore {
 
         BE_REFLECT_FIELD bool running = false;
         BE_REFLECT_FIELD bool canRunAll = false;
+        BE_REFLECT_FIELD bool recording = false;
+        BE_REFLECT_FIELD bool canRecord = false;
+        BE_REFLECT_FIELD String recordName;  ///< written by the field
         BE_REFLECT_FIELD bool hasRows = false;
         BE_REFLECT_FIELD bool showEmpty = false;
         BE_REFLECT_FIELD bool hasError = false;
@@ -41,7 +45,8 @@ namespace BECore {
     /**
      * @brief The model of the Scenarios panel asset: a view over the runs of `ScenarioControl`, so a run an agent started shows too
      *
-     * Commands: `scenario.run` (the argument is the name), `scenario.runAll` and `scenario.stop`. The scenario files are read when the panel opens or takes
+     * Commands: `scenario.run` (the argument is the name), `scenario.runAll`, `scenario.stop`, `scenario.record` (the argument is the name, without one the
+     * field `recordName`) and `scenario.stopRecording`. The scenario files are read when the panel opens or takes
      * the focus and when a run starts or `scenario_write` writes one, so a file changed by hand shows after the focus returns. A steady frame reads only
      * counters and allocates nothing.
      */
@@ -72,6 +77,7 @@ namespace BECore {
             size_t step = 0;
             size_t ended = 0;
             bool running = false;
+            bool recording = false;
 
             bool operator==(const State&) const = default;
         };
@@ -91,10 +97,13 @@ namespace BECore {
         void MakeRows(const State& state);
         void MakeStatus(const State& state);
         void MakeReport(size_t ended);
+        /// Shows why @p result refused, or takes the old reason away
+        void ShowError(const std::expected<void, ControlError>& result);
 
         ScenariosPanelView _view;
         ScenarioControl* _scenarios = nullptr;
         Vector<Result> _results;
+        String _recorded;  ///< the scenario the last recording wrote, until a run or another recording
         State _shown;
         bool _built = false;
     };

@@ -257,6 +257,8 @@ namespace BECore {
                 {kScenarioRun, "Scenarios: Run One", std::nullopt, false},
                 {kScenarioRunAll, "Scenarios: Run All", std::nullopt, false},
                 {kScenarioStop, "Scenarios: Stop", std::nullopt, false},
+                {kScenarioRecord, "Scenarios: Record", std::nullopt, false},
+                {kScenarioStopRecording, "Scenarios: Stop Recording", std::nullopt, false},
                 InMenu({kViewParticleEditor, "Particle Editor", std::nullopt, true}),
                 {kParticlesPause, "Particles: Pause Or Resume Preview", std::nullopt, false},
                 {kParticlesRestart, "Particles: Restart Preview", std::nullopt, false},

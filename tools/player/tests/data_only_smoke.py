@@ -51,6 +51,7 @@ FOLLOWED = (
     ("format", "export-an-android-app"),
     ("commands", "playing"),
     ("playtest", "write-and-run-a-scenario"),
+    ("playtest", "record-a-scenario"),
     ("art", "order-a-picture-a-sound-or-a-model"),
     ("art", "a-model-from-a-picture"),
     ("art", "accept-a-variant"),
@@ -555,7 +556,11 @@ def play_touch(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
 def run_scenario(recipe: Recipe, name: str, text: str) -> dict:
     """The ended job of the scenario `name`, written and run by the recipe."""
     recipe.run("scenario_write", {"<name>": name, "text": text})
-    started = recipe.run("scenario_run", {"<name>": name})
+    return ended_run(recipe, recipe.run("scenario_run", {"<name>": name}))
+
+
+def ended_run(recipe: Recipe, started: dict) -> dict:
+    """The job of a started scenario run once it ended, followed by the calls of `recipe`."""
     deadline = time.monotonic() + SCENARIO_SECONDS
     while True:
         job = recipe.run("job_status", {"id": started["job"]})
@@ -577,6 +582,30 @@ def play_scenario(recipes: dict[str, Recipe], made: Made) -> None:
     check(failed["state"] == "failed" and len(rows) == 1 and not rows[0]["passed"], f"{recipe.name}: the scenario did not fail: {failed}")
     check(LABEL_MISSED in rows[0].get("expected", "") and LABEL_SHOWN in rows[0].get("actual", ""),
           f"{recipe.name}: the report does not say what was expected and what came: {rows[0]}")
+
+
+def record_scenario(recipes: dict[str, Recipe], made: Made) -> None:
+    """A click of the project's button, recorded by the recipe, is in the written file, and the file passes."""
+    recipe, runs = recipes["record-a-scenario"], recipes["write-and-run-a-scenario"]
+    fill = {"<name>": "recorded"}
+
+    def command(command_id: str) -> None:
+        answer = recipe.run("editor_command", fill, id=command_id)
+        refused = [row["value"] for row in answer["watch"] if row["bind"] == "scenarios.error" and row["value"]]
+        check(not refused, f"{recipe.name}: {command_id} was refused: {refused}")
+
+    if not any(panel["id"] == "ScenariosPanel" and panel["open"] for panel in recipe.run("editor_panels")["panels"]):
+        recipe.run("editor_command", id="view.scenarios")
+    command("scenario.record")
+    recipe.run("step")
+    recipes["playing"].run("ui_click", {"name": made.button})
+    recipe.run("step")
+    command("scenario.stopRecording")
+
+    text = recipe.run("scenario_list", fill)["text"]
+    check(made.button in text, f"{recipe.name}: the click of {made.button!r} is not in the recording: {text}")
+    played = ended_run(runs, recipe.run("scenario_run", fill))
+    check(played["state"] == "succeeded" and played["result"]["passed"] == 1, f"{recipe.name}: the recording did not pass: {played}")
 
 
 def write_layout(project: Path, recipe: Recipe) -> None:
@@ -632,6 +661,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             play(server, recipes, made)
             play_touch(server, recipes, made)
             play_scenario(recipes, made)
+            record_scenario(recipes, made)
             check_export(server, recipes)
             choose_source(server, recipes["choose-where-art-is-made"])
             accepted = order_art(server, recipes, art)

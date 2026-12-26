@@ -78,6 +78,11 @@ namespace BECore {
             return _recorder.IsRecording();
         }
 
+        /// The scenario being recorded, empty outside a recording
+        [[nodiscard]] const String& GetRecordingName() const {
+            return _recorder.GetName();
+        }
+
         /// ScenarioRunner::SetPictureCodec()
         void SetPictureCodec(const ScenarioPictureCodec& codec) {
             _runner.SetPictureCodec(codec);

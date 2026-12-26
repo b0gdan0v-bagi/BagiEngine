@@ -5,10 +5,14 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Scenario/ScenarioControl.h>
 #include <BECore/Scenario/ScenarioHost.h>
 #include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -35,7 +39,7 @@ namespace BECore::Tests {
                 return false;
             }
             double GetFrameSeconds() const override {
-                return 0.0;
+                return frameSeconds;
             }
             Optional<double> GetLastGameFrameMs() const override {
                 return std::nullopt;
@@ -45,6 +49,7 @@ namespace BECore::Tests {
             }
 
             bool playing = false;
+            double frameSeconds = 0.0;
         };
 
         constexpr int kMaxCycles = 1000;
@@ -55,6 +60,10 @@ namespace BECore::Tests {
 
         class ScenariosPanelTest : public ::testing::Test {
         protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
             void SetUp() override {
                 files.SetRootPath(project.Root());
                 service.SetManualClock(true);
@@ -83,6 +92,7 @@ namespace BECore::Tests {
                     });
                 });
                 scenarios = MakeUnique<ScenarioControl>(service, host, files);
+                scenarios->SetInputDoors(CoreManager::GetUIInput(), CoreManager::GetInputMap());
                 model = New<ScenariosPanelModel>();
                 model->SetScenarios(*scenarios);
             }
@@ -98,6 +108,16 @@ namespace BECore::Tests {
 
             void Run(PoolString command, StringView argument = {}) {
                 EXPECT_TRUE(model->RunCommand(command.ToStringView(), argument));
+            }
+
+            /// Two frames of game time of the play a recording started: the app starts in the first and is named after the second
+            void PlayFrames() {
+                host.frameSeconds = 1.0 / 60.0;
+                for (int i = 0; i < 2; ++i) {
+                    service.Drain();
+                    service.EndFrame();
+                }
+                service.Drain();
             }
 
             /// Cycles of the application's loop on the manual clock until the run has ended
@@ -195,6 +215,40 @@ namespace BECore::Tests {
         Finish();
 
         EXPECT_TRUE(StringView(Updated().status).starts_with("Stopped: ")) << Updated().status.c_str();
+    }
+
+    TEST_F(ScenariosPanelTest, RecordsUnderTheNameOfTheFieldAndListsWhatItWrote) {
+        EXPECT_FALSE(Updated().canRecord);
+        static_cast<ScenariosPanelView*>(model->GetObject().Address())->recordName = "walk";
+        EXPECT_TRUE(Updated().canRecord);
+
+        Run(EditorCommandIds::kScenarioRecord);
+        EXPECT_FALSE(model->GetView().hasError) << model->GetView().error.c_str();
+        EXPECT_TRUE(model->GetView().recording);
+        EXPECT_FALSE(model->GetView().canRecord);
+        EXPECT_TRUE(StringView(model->GetView().status).starts_with("Recording walk")) << model->GetView().status.c_str();
+        PlayFrames();
+
+        Run(EditorCommandIds::kScenarioStopRecording);
+        PlayFrames();
+
+        const ScenariosPanelView& view = Updated();
+        EXPECT_FALSE(view.hasError) << view.error.c_str();
+        EXPECT_FALSE(view.recording);
+        EXPECT_FALSE(host.playing);
+        EXPECT_EQ(view.status, "Recorded walk");
+        ASSERT_EQ(view.rows.size(), 1u);
+        EXPECT_EQ(view.rows[0].name, "walk");
+        EXPECT_TRUE(view.rows[0].canRun);
+    }
+
+    TEST_F(ScenariosPanelTest, ARefusedRecordingSaysWhy) {
+        Run(EditorCommandIds::kScenarioRecord, "no spaces");
+        EXPECT_TRUE(model->GetView().hasError);
+        EXPECT_FALSE(model->GetView().recording);
+
+        Run(EditorCommandIds::kScenarioStopRecording);
+        EXPECT_TRUE(model->GetView().hasError);
     }
 
     TEST_F(ScenariosPanelTest, AFrameWithNothingNewAllocatesNothing) {

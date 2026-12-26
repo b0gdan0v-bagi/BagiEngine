@@ -17,6 +17,15 @@ A scenario is a file `scenarios/<name>.jsonl` of the project: the calls of a pla
 
 `within` is seconds of game time: the call is repeated until the expectation holds (only for reads). `find` looks for an object anywhere in the answer, so it names a UI element by `name` and not by its place.
 
+## Record a scenario
+<!-- keywords: record scenario, record a playtest, recording, scenario.record, stop recording -->
+
+The editor can write the file from a play: yours or the person's. The Scenarios panel has to be open: `editor_command(id="view.scenarios")` toggles it, so skip it when the row `ScenariosPanel` of `editor_panels()` says `open`.
+
+`editor_command(id="scenario.record", argument="<name>")` starts a play of its own, so it is refused while one runs; a scenario of the same name is replaced. `step()` once to start the app, do the input (`ui_click`, `key_down`, `key_up`, `mouse_move`) with `step()` between, then `editor_command(id="scenario.stopRecording")`: it writes `scenarios/<name>.jsonl` and stops the play. `watch` of each of the two answers says what happened, `scenarios.error` why not.
+
+The file holds the input, the `step` frames between and a last line that fails on an error in the log. Add what has to be on the screen: read it with `scenario_list(name="<name>")`, add `expect` and `within` to it and write it back with `scenario_write`. `scenario_run(name="<name>")` plays it.
+
 ## The scenario format
 <!-- keywords: scenario format, expect, find, pointers, header, reference picture -->
 
