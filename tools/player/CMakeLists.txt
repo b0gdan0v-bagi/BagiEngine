@@ -61,6 +61,18 @@ if(ENGINE_BUILD_TESTS)
             LABELS "smoke;extended"
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
         )
+        # A project made and played through the editor's MCP tools alone, by the recipes of its guide (tools/control/CLAUDE.md,
+        # "The guide"): the built program in every run, the flat package of the editor in the full one
+        set(DATA_ONLY ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/data_only_smoke.py --exe $<TARGET_FILE:BagiPlayer>)
+        add_test(NAME BagiPlayerDataOnly COMMAND ${DATA_ONLY})
+        add_test(NAME BagiPlayerDataOnlySealed COMMAND ${DATA_ONLY} --sealed)
+        set_tests_properties(BagiPlayerDataOnly BagiPlayerDataOnlySealed PROPERTIES
+            SKIP_RETURN_CODE 77
+            RESOURCE_LOCK bagi_control_smoke
+            ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
+        )
+        set_tests_properties(BagiPlayerDataOnly PROPERTIES TIMEOUT 120 LABELS "smoke")
+        set_tests_properties(BagiPlayerDataOnlySealed PROPERTIES TIMEOUT 300 LABELS "smoke;extended")
     elseif(NOT BE_EDITOR_ENABLED)
         # A skip of a smoke test would redden a full run (tools/alltests), so they are left out instead
         message(STATUS "BagiPlayer: the smoke tests of the editor's packages need the editor, none is registered in this build")
