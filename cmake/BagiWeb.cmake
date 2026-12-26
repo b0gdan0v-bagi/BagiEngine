@@ -70,6 +70,9 @@
 #   be_web_preload_project(<target> <folder>)
 #       Packs the project folder <folder> (tools/player/CLAUDE.md) into the page of <target> at BE_WEB_PROJECT_ROOT and relinks when
 #       its files change, as the content roots do. One folder a page; call it after be_add_app_executable().
+#   be_web_load_project_pack(<target>)
+#       The page of <target> packs no project and loads the one beside it, project.json and project.data, into BE_WEB_PROJECT_ROOT
+#       (web/project_pack.js, --pre-js; web/CLAUDE.md, "A packed project"). In place of be_web_preload_project, called likewise.
 include_guard(GLOBAL)
 
 # The page the link produces is <target>.html next to <target>.js, <target>.wasm and <target>.data
@@ -124,6 +127,8 @@ set(BE_WEB_EDITS_JS "${BE_WEB_DIR}/edits.js")
 set(BE_WEB_WEBGPU_DEVICE_JS "${BE_WEB_DIR}/webgpu_device.js")
 # The script that brings the files of the streamed folders into the page (web/streamed.js, --pre-js in every page)
 set(BE_WEB_STREAMED_JS "${BE_WEB_DIR}/streamed.js")
+# The script that loads the project of a page that is built with none (web/project_pack.js, --pre-js: be_web_load_project_pack)
+set(BE_WEB_PROJECT_PACK_JS "${BE_WEB_DIR}/project_pack.js")
 
 function(be_web_preload_args)
     cmake_parse_arguments(ARG "EDITOR" "OUT;ENGINE_ROOT;APP_ROOT;WEB_ROOT;APP_WEB_ROOT;COOKED_DIR;SHADER_DIR;MISSING;STREAMED;SPLIT_ARGS;SPLIT_INPUTS" "" ${ARGN})
@@ -540,6 +545,11 @@ function(be_web_preload_project TARGET_NAME FOLDER)
     string(REPLACE "@" "@@" _source "${FOLDER}")
     target_link_options(${TARGET_NAME} PRIVATE "SHELL:--preload-file \"${_source}@${BE_WEB_PROJECT_ROOT}\"")
     _be_web_follow_content(${TARGET_NAME} "${FOLDER}" "${BE_WEB_PROJECT_ROOT}")
+endfunction()
+
+function(be_web_load_project_pack TARGET_NAME)
+    target_link_options(${TARGET_NAME} PRIVATE "SHELL:--pre-js \"${BE_WEB_PROJECT_PACK_JS}\"")
+    set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_PROJECT_PACK_JS}")
 endfunction()
 
 # Optimisation of the web configurations (see be_web_link_options). They are plain variables, set where this file is included, so

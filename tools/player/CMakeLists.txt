@@ -16,7 +16,13 @@ be_add_app_executable(BagiPlayer
 )
 
 if(ENGINE_TARGET_WEB)
-    be_web_preload_project(BagiPlayer ${CMAKE_CURRENT_SOURCE_DIR}/projects/sample)
+    # A bare page is the ready player of tools/export, which puts a project's pack beside it
+    option(BAGI_PLAYER_WEB_BARE "The web page of BagiPlayer packs no project and loads project.json and project.data from beside it" OFF)
+    if(BAGI_PLAYER_WEB_BARE)
+        be_web_load_project_pack(BagiPlayer)
+    else()
+        be_web_preload_project(BagiPlayer ${CMAKE_CURRENT_SOURCE_DIR}/projects/sample)
+    endif()
 endif()
 
 if(ENGINE_BUILD_TESTS)

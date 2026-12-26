@@ -18,6 +18,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchSetting.h>
 #include <BECore/FileSystem/PackagedContent.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Logger/ConsoleSink.h>
@@ -111,10 +112,17 @@ namespace BECore {
             CoreManager::GetScriptStore().SetLocationResolver([sessionRun] {
                 const CommandLine& commandLine = CoreManager::GetCommandLine();
                 const FileSystem& fileSystem = CoreManager::GetFileSystem();
+                String packedName;
+                if (IsProjectFromPagePack()) {
+                    if (auto manifest = ReadProjectManifest(fileSystem.GetProjectFolder())) {
+                        packedName = std::move(manifest->_name);
+                    }
+                }
                 const ScriptStoreSurroundings surroundings{.sessionRun = sessionRun,
                                                            .webDirectory = PersistentSaveDirectory(),
                                                            .contentOverlay = commandLine.Find(kContentOverlayFlag) ? fileSystem.GetContentOverlay() : Path(),
                                                            .projectFolder = fileSystem.GetProjectFolder(),
+                                                           .packedName = packedName,
                                                            .programPath = commandLine.GetProgramPath()};
                 return ResolveScriptStoreLocation(surroundings, [](const char* application) { return PackageUserDirectory(application); });
             });
