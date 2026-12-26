@@ -51,6 +51,7 @@ FOLLOWED = (
     ("format", "export-an-android-app"),
     ("commands", "playing"),
     ("art", "order-a-picture-a-sound-or-a-model"),
+    ("art", "a-model-from-a-picture"),
     ("art", "accept-a-variant"),
     ("art", "cancel-an-order"),
     ("art", "what-has-arrived"),
@@ -103,6 +104,7 @@ ART = (
 )
 # The done order another computer left on the server: (id, subject, seed, the sprite it is accepted as)
 ARRIVED = ("order-elsewhere", "a blue ring", 7, "ring")
+ART_FROM_PICTURE = "idol"  # the name of the model ordered from the first of ART, the picture
 ART_SOUND = player_smoke.ENGINE_DIR / "tests" / "BECore" / "AudioData" / "mono-24bit.flac"
 ART_MODEL = player_smoke.ENGINE_DIR / "tests" / "BECore" / "ModelData" / "sample_rig.glb"
 ART_SECONDS = 60.0  # the editor looks at an order every few seconds
@@ -385,8 +387,8 @@ def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], 
 
 
 def order_art(server: Server, recipes: dict[str, Recipe], art: FakeArtServer) -> list[str]:
-    """A picture, a sound and a model ordered, followed and accepted by the recipes, and one order cancelled. Answers the files the project has to
-    hold."""
+    """A picture, a sound, a model and a model from the accepted picture ordered, followed and accepted by the recipes, and one order
+    cancelled. Answers the files the project has to hold."""
     order, accept, cancel = (recipes[slug] for slug in ("order-a-picture-a-sound-or-a-model", "accept-a-variant", "cancel-an-order"))
     state = order.run("artgen_state")
     check(state.get("gpu", {}).get("state") == "ready", f"{order.name}: the editor is not signed in: {state.get('gpu')}")
@@ -398,13 +400,19 @@ def order_art(server: Server, recipes: dict[str, Recipe], art: FakeArtServer) ->
         check(run["state"] == "Done" and run["variants"], f"{order.name}: the {preset} run ended so: {run}")
         accept.run("artgen_accept", {"seed": run["variants"][0]["seed"], "<name>": name}, **{member: "<name>"})
 
+    picture = recipes["a-model-from-a-picture"]
+    picture.run("artgen_generate", {"<subject>": "a red idol", "<image>": ART[0][4]})
+    run = follow_run(server, order, lambda run: run["state"] in ("Done", "Failed", "Cancelled"), "over")["run"]
+    check(run["state"] == "Done" and run["variants"], f"{picture.name}: the run ended so: {run}")
+    accept.run("artgen_accept", {"seed": run["variants"][0]["seed"], "<name>": ART_FROM_PICTURE}, name="<name>")
+
     order.run("artgen_generate", {"<preset>": ART[0][0], "<subject>": HELD_SUBJECT})
     follow_run(server, order, lambda run: run.get("ahead") == 1, "in the server's queue")
     cancel.run("artgen_cancel")
     follow_run(server, cancel, lambda run: run["state"] == "Cancelled", "cancelled")
     held = [item.state for item in art.orders.values() if item.subject == HELD_SUBJECT]
     check(held == ["canceled"], f"{cancel.name}: the server was not told: {held}")
-    return [file for *_, file in ART]
+    return [*(file for *_, file in ART), f"assets/artgen/{ART_FROM_PICTURE}.glb"]
 
 
 def accept_arrived(server: Server, recipe: Recipe, art: FakeArtServer) -> str:
@@ -429,12 +437,12 @@ def accept_arrived(server: Server, recipe: Recipe, art: FakeArtServer) -> str:
     return f"assets/artgen/{name}.png"
 
 
-def sign_in(editor_folder: Path, url: str) -> None:
+def sign_in(editor_folder: Path, url: str, token: str = TOKEN) -> None:
     """The login file as the panel's "Paste token" writes it."""
     editor_folder.mkdir(exist_ok=True)
     login = editor_folder / LOGIN_FILE
     login.touch(mode=0o600)
-    login.write_text(json.dumps({"url": url, "token": TOKEN}), encoding="utf-8")
+    login.write_text(json.dumps({"url": url, "token": token}), encoding="utf-8")
 
 
 def check_and_save(recipes: dict[str, Recipe]) -> None:

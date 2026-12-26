@@ -4,7 +4,8 @@ The generation step of the `artgen` CI pipeline of an app or of the engine (tool
 
     ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --app-root . --preset <name> --count 4
                                           [--subject-file <file>] [--any-app] [--seed N] [--out <folder>]
-                                          [--generator comfyui|fake] [--url URL]
+                                          [--generator comfyui|fake] [--url URL] [--blender PATH] [--cancel-file PATH]
+                                          [--max-order-bytes N]
 
 The subject comes from the environment, or from a file. In the env form a person's free text goes through
 `env = { ARTGEN_SUBJECT = ... }` and no command line: a step runs without a shell, so the text would become arguments split at spaces;
@@ -23,7 +24,8 @@ of no 3D model still leaves the scene's and the models' folders, which that pipe
 With `--any-app` a subject file with the marker line of an order (ci/order/CLAUDE.md) is no subject. The order is written into a
 temporary folder that goes with the run, and that folder is where presets, workflows, sketches and references are read from (the
 engine's starters come after them); the order's preset replaces `--preset`, its objects are the subject, and its `app`, when it has
-one, must be ARTGEN_APP. Without `--any-app` such a file is refused.
+one, must be ARTGEN_APP. Without `--any-app` such a file is refused. `--max-order-bytes` lets a caller that did not get the order
+from the CI give a larger one; a plain subject stays at MAX_FILE_BYTES.
 
 A subject file whose text has a line `subjects:` orders many objects in one run: every line after it (blank and `#` lines aside)
 is `- name: text` or `- name [preset]: text` (the dash is optional; without a preset the run's). `--count` pictures are made of each,
@@ -36,14 +38,19 @@ A run of model presets (tools/artgen/ci/CLAUDE.md, "Model runs") generates into 
 images' folder and the two named after it, all three empty or new. It needs a Blender and no object of another kind. Their progress
 lines start `pictures:` or `scene:`.
 
+One art job of a machine uses the GPU at a time (artgen_gpu_lock.py): a run that passed every refusal waits for the others, says
+so once, and holds the lock until ComfyUI is down and the Blender work of a model run is done. `--cancel-file` ends a run, also a
+waiting one, once that file exists: the generator is told at once, a phase that cannot be told (the start of ComfyUI, one model in
+Blender) ends first.
+
 A picture that fails is made again (ATTEMPTS in all) and then left out with a `warning:` line; MAX_LOST_IN_A_ROW left out in a row,
 or an error of a later service run, ends the run early. A run that made any picture exits 0, so the CI hands them on.
 
 Exit codes: 0 done (a failed check or a lost picture is data, not an error), 1 the run could not be made (ComfyUI not installed, not
-reachable or not started, an error before the first picture, no image, no model with a picture), 2 a refusal before anything ran
-(bad subject, a subject file that is missing, too big, no UTF-8, with a control character or empty, bad count, preset or folder, a
-paid preset, a missing or bad ARTGEN_APP with --any-app, a refused order or one for another app, models mixed with another kind,
-models without a Blender; nothing is written), 130 cancelled.
+reachable or not started, the GPU lock cannot be opened, an error before the first picture, no image, no model with a picture), 2 a
+refusal before anything ran (bad subject, a subject file that is missing, too big, no UTF-8, with a control character or empty, bad
+count, preset or folder, a paid preset, a missing or bad ARTGEN_APP with --any-app, a refused order or one for another app, models
+mixed with another kind, models without a Blender; nothing is written), 130 cancelled (Ctrl+C or `--cancel-file`).
 
 ComfyUI is brought up here and taken down after (`bring_up`): a local one that is installed but not running is started and stopped when
 the run ends (a `finally`: success, failure, Ctrl+C; a CI cancel or timeout kills the step, so none runs, and the next run stops
@@ -65,7 +72,6 @@ import random
 import re
 import sys
 import tempfile
-import threading
 import unicodedata
 import urllib.parse
 from collections import namedtuple
@@ -77,6 +83,7 @@ import artgen  # noqa: E402
 import artgen_blender  # noqa: E402
 import artgen_ci  # noqa: E402
 import artgen_ci_models  # noqa: E402
+import artgen_gpu_lock  # noqa: E402
 import artgen_order  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
@@ -110,6 +117,8 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_REFUSED = 2
 EXIT_CANCELLED = 130
+# A caller reads it from the output to tell a waiting run from a working one
+WAITING_LINE = "waiting for the GPU: another art job of this machine uses it"
 
 
 class Refusal(Exception):
@@ -138,19 +147,24 @@ def app_of(environ):
     return value
 
 
-def read_subject_file(path):
-    """The text of a subject file as it is written (UTF-8, a BOM dropped); a Refusal for a file that cannot be read or holds no text."""
+def read_subject_file(path, max_order_bytes=MAX_FILE_BYTES):
+    """The text of a subject file as it is written (UTF-8, a BOM dropped); a Refusal for a file that cannot be read or holds no text.
+    A plain subject is at most MAX_FILE_BYTES, an order at most `max_order_bytes`."""
+    largest = max(MAX_FILE_BYTES, max_order_bytes)
     try:
         with open(path, "rb") as file:
-            raw = file.read(MAX_FILE_BYTES + 1)
+            raw = file.read(largest + 1)
     except OSError as error:
         raise Refusal(f"--subject-file {path} cannot be read: {error.strerror or error}") from error
-    if len(raw) > MAX_FILE_BYTES:
-        raise Refusal(f"--subject-file {path} is over {MAX_FILE_BYTES} bytes")
+    if len(raw) > largest:
+        raise Refusal(f"--subject-file {path} is over {largest} bytes")
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as error:
         raise Refusal(f"--subject-file {path} is not UTF-8 text ({error.reason} at byte {error.start})") from error
+    limit = max_order_bytes if artgen_order.is_order(text) else MAX_FILE_BYTES
+    if len(raw) > limit:
+        raise Refusal(f"--subject-file {path} is over {limit} bytes")
     if "\0" in text:
         raise Refusal(f"--subject-file {path} holds a NUL character")
     if any(unicodedata.category(char) == "Cc" and char not in "\t\r\n" for char in text):
@@ -304,7 +318,7 @@ def requests_of(args, items, count, presets, folder):
     seed = args.seed
     if seed is None and not plain:
         seed = random.randrange(artgen_service.SEED_RANGE)
-    blender = artgen_blender.find_blender()
+    blender = artgen_blender.find_blender(args.blender)
     requests = []
     for item in items:
         preset = presets[item.preset]
@@ -329,8 +343,24 @@ def models_run(items, presets):
     return all(models)
 
 
+class CancelFile:
+    """The cancel of a run, asked like a threading.Event (`is_set`): set from the moment the file `path` exists, never without a path."""
+
+    def __init__(self, path):
+        self.path = path
+        self._set = False
+
+    def is_set(self):
+        self._set = self._set or (bool(self.path) and os.path.exists(self.path))
+        return self._set
+
+
+def cancelled():
+    print("cancelled", file=sys.stderr)
+    return EXIT_CANCELLED
+
+
 def run(args, requests):
-    cancel = threading.Event()
     planned = sum(request.count for request in requests)
     made = failing = lost = lost_in_a_row = 0
     before = 0  # pictures of the requests already over
@@ -359,15 +389,13 @@ def run(args, requests):
 
     try:
         for request in requests:
-            artgen_service.generate(request, artgen.generator_for(args, request.preset.provider), progress, cancel, on_error=on_error)
+            if args.cancel.is_set():
+                return cancelled()
+            artgen_service.generate(request, artgen.generator_for(args, request.preset.provider), progress, args.cancel,
+                                    on_error=on_error)
             before = made
-    except KeyboardInterrupt:
-        cancel.set()
-        print("cancelled", file=sys.stderr)
-        return EXIT_CANCELLED
-    except Cancelled:
-        print("cancelled", file=sys.stderr)
-        return EXIT_CANCELLED
+    except (KeyboardInterrupt, Cancelled):
+        return cancelled()
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError) as error:
         print(f"error: {error}", file=sys.stderr)
         if not made:
@@ -378,7 +406,7 @@ def run(args, requests):
         return EXIT_FAILED
     left_out = f", {lost} left out after errors" if lost else ""
     print(f"made {made} images, {made - failing} pass their checks{left_out}", flush=True)
-    return EXIT_OK
+    return cancelled() if args.cancel.is_set() else EXIT_OK
 
 
 def generate_into(args, items, count, presets, destination):
@@ -388,10 +416,11 @@ def generate_into(args, items, count, presets, destination):
     try:
         if args.generator == "comfyui" and not bring_up(args, owned):
             return EXIT_FAILED
+        if args.cancel.is_set():
+            return cancelled()
         return run(args, requests_of(args, items, count, presets, destination()))
     except KeyboardInterrupt:
-        print("cancelled", file=sys.stderr)
-        return EXIT_CANCELLED
+        return cancelled()
     finally:
         take_down(args, owned)
 
@@ -415,14 +444,31 @@ def told(stage):
     return lambda line: print(f"{stage}: {line}", flush=True)
 
 
-def hand_on_models(store, pictures, tell_picture):
+def unless_cancelled(tell, cancel):
+    """`tell` that ends the work it reports on once `cancel` is set. By KeyboardInterrupt, which stops the running Blender and which
+    no `except Exception` on the way swallows."""
+
+    def tell_unless_cancelled(line):
+        tell(line)
+        if cancel.is_set():
+            raise KeyboardInterrupt
+
+    return tell_unless_cancelled
+
+
+def hand_on_models(store, pictures, tell_picture, blender=None, cancel=None):
     """The three folders of a model run from its store folder; the exit code. `tell_picture` prints the progress lines of the
     pictures as they are to reach the CI."""
+    cancel = cancel or CancelFile(None)
+    if cancel.is_set():
+        return cancelled()
     try:
-        answer = artgen_ci_models.hand_on(store, pictures, artgen_blender.find_blender(), tell_picture, told("scene"))
+        answer = artgen_ci_models.hand_on(store, pictures, artgen_blender.find_blender(blender),
+                                          unless_cancelled(tell_picture, cancel), unless_cancelled(told("scene"), cancel))
     except KeyboardInterrupt:
-        print("cancelled", file=sys.stderr)
-        return EXIT_CANCELLED
+        return cancelled()
+    if cancel.is_set():
+        return cancelled()
     if answer["error"]:
         print(f"error: {answer['error']}", file=sys.stderr)
         return EXIT_FAILED
@@ -446,7 +492,7 @@ def run_models(args, items, count, presets, pictures):
         for store in stores:
             drop_raw_files(store)
     # Only now is ComfyUI's video memory free for Blender
-    return hand_on_models(stores[0], pictures, told("pictures")) if code == EXIT_OK else code
+    return hand_on_models(stores[0], pictures, told("pictures"), args.blender, args.cancel) if code == EXIT_OK else code
 
 
 def order_of(args, text, held):
@@ -476,6 +522,10 @@ def main(argv=None, environ=None):
     parser.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
     parser.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
     parser.add_argument("--keep-comfyui", action="store_true", help="leave the ComfyUI this run started (or found left) running, also when `start --auto-stop` armed it")
+    parser.add_argument("--blender", help="the Blender program of a model run (default: local.json, PATH, the standard places)")
+    parser.add_argument("--cancel-file", help="end the run, also a waiting one, once this file exists (exit 130)")
+    parser.add_argument("--max-order-bytes", type=int, default=MAX_FILE_BYTES,
+                        help=f"the largest subject file that is an order (default {MAX_FILE_BYTES})")
     args = parser.parse_args(argv)
     with contextlib.ExitStack() as held:
         return step(args, os.environ if environ is None else environ, held)
@@ -489,7 +539,7 @@ def step(args, environ, held):
         args.source_root = None if args.any_app else Path(args.app_root)
         items = order = None
         if args.subject_file:
-            text = read_subject_file(args.subject_file)
+            text = read_subject_file(args.subject_file, args.max_order_bytes)
             if artgen_order.is_order(text):
                 order = order_of(args, text, held)
                 items = list(order.items)
@@ -511,7 +561,7 @@ def step(args, environ, held):
         presets.update({item.preset: preset_of(args.source_root, item.preset) for item in items if item.preset})
         folder = Path(args.out) if args.out else Path(args.app_root).joinpath(*CI_OUT.split("/"))
         models = models_run(items, presets)
-        if models and artgen_blender.find_blender() is None:
+        if models and artgen_blender.find_blender(args.blender) is None:
             raise Refusal(f"a run of 3D models needs Blender and none is found: install it or set "
                           f"\"{artgen_blender.BLENDER_SETTING}\" in tools/artgen/local.json")
         # The pipeline of an app with a model preset, and the engine's, declare the scene and the models for every run of them
@@ -520,6 +570,23 @@ def step(args, environ, held):
             beside = [artgen_ci_models.scene_folder(folder), artgen_ci_models.models_folder(folder)]
         for each in (folder, *beside):
             check_folder(each)
+    except Refusal as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_REFUSED
+    args.cancel = CancelFile(args.cancel_file)
+    lock = artgen_gpu_lock.FileLock(artgen_gpu_lock.gpu_lock_path())
+    held.callback(lock.release)
+    try:
+        if not lock.acquire(args.cancel, on_wait=lambda: print(WAITING_LINE, flush=True)):
+            return cancelled()
+    except KeyboardInterrupt:
+        return cancelled()
+    except OSError as error:
+        print(f"error: the GPU lock {lock.path} cannot be taken: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    try:
+        for each in (folder, *beside):
+            check_folder(each)  # again: a run given the same folders may have filled them while this one waited
     except Refusal as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_REFUSED

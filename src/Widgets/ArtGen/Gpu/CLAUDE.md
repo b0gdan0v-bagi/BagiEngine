@@ -4,19 +4,23 @@ The editor's way to order art from the owner's machine with ComfyUI through a se
 
 ## The server's API
 
-This is the contract a server must implement. **No server implements the contract yet**; the first one will be the generation service on the GPU machine. Base `<url>/api/art/v1`, `Authorization: Bearer <token>`, JSON; a refusal is `{"detail": "..."}`.
+This is the contract of a server; the one that implements it is the generation service of the machine with the GPU (`tools/artgen/server/CLAUDE.md`). Base `<url>/api/art/v1`, `Authorization: Bearer <token>`, JSON; a refusal is `{"detail": "..."}`.
 
 | Request | Answer |
 |---|---|
 | `GET /status` | `{"machine": {"state": "online" or "busy" or "offline", "note"}, "presets": [names]}` |
 | `POST /orders` `{"app", "count", "key", "order": "artgen-order: 1\n{...}\n", "preset"}` | `{"id"}`; the same `key` again answers the same id, so a lost answer is safe. 401/403 token, 422 order refused, 409/429 refused |
-| `GET /orders` | `{"orders": [{"id", "key", "app", "state"}]}`, this token's kept ones |
-| `GET /orders/{id}` | `{"id", "state": "queued" or "running" or "done" or "failed" or "canceled", "ahead"?, "percent"?, "note"?, "files": [{"n", "artifact", "name", "size", "sha256", "provenance"}]}`; `files` when done |
+| `GET /orders` | `{"orders": [{"id", "key", "app", "state", "preset", "subject", "created"}]}`, the kept ones the token sees |
+| `GET /orders/{id}` | `{"id", "state": "queued" or "running" or "done" or "failed" or "canceled", "preset", "subject", "created", "ahead"?, "percent"?, "note"?, "files": [{"n", "artifact", "name", "size", "sha256", "provenance", "choice"?}]}`; `files` when done |
 | `GET /orders/{id}/files/{n}` | 200 with the bytes, never a redirect; 410 when they are gone |
 | `POST /orders/{id}/cancel` `{}` | `{}` |
+| `POST /orders/{id}/choice` `{"files": {"<n>": "chosen" or "rejected" or "none"}}` | `{}`. Only the named files change, all or none of them; `none` clears. 404 unknown order or `n`, 409 the order is not `done`, 422 a bad body or word |
+
+- A token is of one of two kinds. **order:** every request, and only the orders of the token's **name** (a token issued again under one name sees them; another name's order is a 404). **choose:** status, list, look, files and choice of **every** order; `POST /orders` and cancel are a 403.
+- `created` is ISO 8601 with its offset (UTC). `choice` is `chosen` or `rejected`, absent while undecided; the client ignores it, as it does `preset`, `subject` and `created`.
 
 - An `id` is 1 to 64 of `A-Z a-z 0-9 _ -`. `artifact` is `art` or `models`; `name` is a plain file name; `sha256` is hex of the file's bytes; `provenance` is the file's `.artgen.json` record as an object.
-- What any server owes the client behind the API: it runs `order` as the job `generate` of the engine's pipeline `artgen` does (`tools/artgen/ci/CLAUDE.md`, "The engine's pipeline"), with no gate `pick` and no `pack`; it takes `app` and `count` as that job's params; it lists pictures and sounds as the artifact `art` and models as `models`; it serves the files' bytes itself; and it issues and revokes a token that can do only this.
+- What any server owes the client behind the API: it runs `order` as the job `generate` of the engine's pipeline `artgen` does (`tools/artgen/ci/CLAUDE.md`, "The engine's pipeline"), with no gate `pick` and no `pack`; it takes `app` and `count` as that job's params; it lists pictures and sounds as the artifact `art` and models as `models`; it serves the files' bytes itself; and it issues and revokes tokens that can do only this.
 
 ## Reading an answer
 
@@ -34,7 +38,9 @@ This is the contract a server must implement. **No server implements the contrac
 - **What an order carries leaves this computer.** Every file of the project (preset, workflow, picture) is followed through its links, and one that leads out of the project is not read.
 - The run's own reference (the panel's) replaces that of every preset of the order, so an engine starter is carried with it; a picture named by an absolute path inside the project is renamed from its folder.
 - It refuses what would send a wrong file or what the form can put right; node types, sizes and params are the server's to judge.
-- A text over `kMaxArtGenOrderBytes` has its pictures halved as the Python writer halves them (`ArtGenOrderPictures`). The PNG writer is its own (`ArtGenOrderPng`): the linked one writes RGBA only, and a grey or an opaque picture must lose the channels it does not use. The shrunk bytes are not the Python writer's.
+- **A model may be ordered from a picture** (`reference` of the mode `source`, the run's or the preset's own): it travels in `files` like any reference picture. The mode goes to model presets alone and every other mode to image presets alone, refused here so that no picture leaves for a server that would refuse it. A workflow the engine maps to the mode stays behind, a project's own travels.
+- **Two limits.** A text is held to `kMaxArtGenOrderBytes`, the CI's, but with a `source` reference to `kMaxArtGenSourceOrderBytes`, the server's: a picture shrunk to the CI's limit makes a poor model, and such an order never travels through an entry.
+- A text over its limit has its pictures halved as the Python writer halves them (`ArtGenOrderPictures`). The PNG writer is its own (`ArtGenOrderPng`): the linked one writes RGBA only, and a grey or an opaque picture must lose the channels it does not use. The shrunk bytes are not the Python writer's.
 
 ## The sign-in
 

@@ -300,6 +300,27 @@ def test_a_refused_order_writes_nothing(checkout, capsys, change, any_app, reaso
     assert not list(checkout.iterdir()) and not artgen_store.root().exists() and not temporary_files(checkout)
 
 
+def test_an_order_over_the_entrys_limit_runs_only_when_the_caller_allows_it(checkout, capsys):
+    long_title = "a long line above the order\n" * (ci_generate.MAX_FILE_BYTES // 20)
+    size = len(text_of(good_order(), title=long_title).encode("utf-8"))
+    assert size > ci_generate.MAX_FILE_BYTES
+    subject = checkout.parent / "long.txt"
+    subject.write_text(text_of(good_order(), title=long_title), encoding="utf-8", newline="\n")
+
+    def started(*extra):
+        return ci_generate.main(["--app-root", str(checkout), "--any-app", "--preset", "sprite", "--count", "1", "--generator", "fake",
+                                 "--subject-file", str(subject), *extra])
+
+    for extra in ((), ("--max-order-bytes", str(size - 1))):
+        assert started(*extra) == ci_generate.EXIT_REFUSED
+        assert "bytes" in capsys.readouterr().err and not list(checkout.iterdir())
+    assert started("--max-order-bytes", str(size)) == ci_generate.EXIT_OK
+    # The larger limit is an order's alone
+    subject.write_text("a gem " * (ci_generate.MAX_FILE_BYTES // 5), encoding="utf-8")
+    assert started("--max-order-bytes", str(size * 4), "--out", str(checkout / "plain")) == ci_generate.EXIT_REFUSED
+    assert f"over {ci_generate.MAX_FILE_BYTES} bytes" in capsys.readouterr().err
+
+
 def test_the_orders_folder_is_removed_when_the_run_fails(checkout, monkeypatch):
     seen = []
 

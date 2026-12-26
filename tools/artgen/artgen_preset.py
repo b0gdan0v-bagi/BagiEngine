@@ -203,7 +203,8 @@ def parse_preset(data, name, app_root=None, label=None, path=None, source=SOURCE
     kind, settings = spec.check_preset(data, label, app_root)
     if kind == KIND_MODEL:
         for key in MODEL_REFUSED_KEYS:
-            if key in data:
+            # The one reference a model takes is the picture it is made from, which an order can carry only inside a preset
+            if key in data and not (key == REFERENCE_KEY and artgen_reference.is_of_model(data[key])):
                 raise PresetError(f"{label}: a model has no \"{key}\"")
     cleanup = None
     if CLEANUP_KEY in data:
@@ -212,7 +213,7 @@ def parse_preset(data, name, app_root=None, label=None, path=None, source=SOURCE
         cleanup = _parse_cleanup(data[CLEANUP_KEY], label)
     reference = None
     if REFERENCE_KEY in data:
-        if kind != KIND_IMAGE:
+        if kind == KIND_AUDIO:
             raise PresetError(f"{label}: a sound has no \"{REFERENCE_KEY}\"")
         reference = artgen_reference.parse_reference(data[REFERENCE_KEY], label, spec)
         spec.check_preset_reference(reference["mode"], settings, label)

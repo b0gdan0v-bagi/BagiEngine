@@ -29,6 +29,8 @@ def no_cloud(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(artgen_spend, "LEDGER_FILE", machine / "spend.json")
     # The CI's model store is under the runner's home, and nothing there is ever removed
     monkeypatch.setenv("BAGI_CI_HOME", str(machine / "bagi-ci"))
+    # A test's run neither waits for a real art job of this machine nor makes one wait
+    monkeypatch.setenv("BAGI_GPU_LOCK", str(machine / "gpu.lock"))
     look_up = socket.getaddrinfo
 
     def refuse_the_cloud(host, *args, **kwargs):
