@@ -394,6 +394,60 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(RenderQualityTest, APreviewDrawsWithoutChangingTheAppsLevel) {
+        RenderQualitySettings settings;
+        settings._low._fxaa = false;
+        RenderQuality quality;
+        quality.Initialize(std::move(settings));
+
+        quality.SetPreview(QualityLevel::Low);
+        EXPECT_EQ(quality.GetLevel(), QualityLevel::High);
+        EXPECT_EQ(quality.GetShownLevel(), QualityLevel::Low);
+        EXPECT_FALSE(quality.GetLimits()._fxaa);
+
+        quality.SetLevel(QualityLevel::Medium);
+        EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(QualityLevel::Low)) << "the app's choice does not end a preview";
+        EXPECT_FALSE(quality.GetLimits()._fxaa);
+
+        quality.SetPreview(std::nullopt);
+        EXPECT_EQ(quality.GetShownLevel(), QualityLevel::Medium);
+        EXPECT_TRUE(quality.GetLimits()._fxaa);
+    }
+
+    TEST_F(RenderQualityTest, TheControlApiPreviewsALevelOrThatOfAPlatform) {
+        RenderQualitySettings settings;
+        settings._android = QualityLevel::Low;
+        settings._ios = QualityLevel::Medium;
+        settings._low._fxaa = false;
+        RenderQuality quality;
+        quality.Initialize(std::move(settings));
+        ControlService service;
+        RegisterRenderQualityControl(service, quality);
+
+        ControlReply reply = CallControlText(service, 1, "render_quality_preview");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str();
+        EXPECT_FALSE(quality.GetPreview().has_value()) << "a call with no member reads";
+        EXPECT_FALSE(reply.Result().Find("preview").has_value());
+        EXPECT_EQ(StringOf(MemberOf(reply.Result(), "platforms"), "android"), "low");
+        EXPECT_EQ(StringOf(MemberOf(reply.Result(), "platforms"), "ios"), "medium");
+
+        reply = CallControlText(service, 2, "render_quality_preview", R"({"platform":"android"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str();
+        EXPECT_EQ(StringOf(reply.Result(), "preview"), "low");
+        EXPECT_EQ(StringOf(reply.Result(), "level"), "high");
+        EXPECT_EQ(BoolOf(MemberOf(reply.Result(), "limits"), "fxaa"), Optional<bool>(false));
+
+        for (const char* refused : {R"({"level":"ultra"})", R"({"level":2})", R"({"platform":"switch"})", R"({"level":"off","platform":"web"})", R"({"platforms":"web"})"}) {
+            EXPECT_EQ(CallControlText(service, 3, "render_quality_preview", refused).ErrorCode(), "invalid_params") << refused;
+            EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(QualityLevel::Low)) << refused;
+        }
+
+        reply = CallControlText(service, 4, "render_quality_preview", R"({"level":"off"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str();
+        EXPECT_FALSE(quality.GetPreview().has_value());
+        EXPECT_FALSE(reply.Result().Find("preview").has_value());
+    }
+
     /// A loaded scene under the running level of CoreManager
     class RenderQualitySceneTest : public ::testing::Test {
     protected:

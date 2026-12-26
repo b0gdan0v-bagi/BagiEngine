@@ -119,6 +119,7 @@ EDITOR_RUN_TOOLS = (
     "status",
     "frame_stats",
     "frame_costs",
+    "render_quality_preview",
     "script_profile",
     "script_state",
     "screenshot",

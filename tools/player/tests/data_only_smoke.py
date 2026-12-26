@@ -449,6 +449,9 @@ def sign_in(editor_folder: Path, url: str, token: str = TOKEN) -> None:
 
 def check_frame_costs(recipe: Recipe) -> None:
     """A headless editor draws no 3D, which the recipe's call has to say rather than fail on."""
+    previewed = recipe.run("render_quality_preview", platform="android")
+    check(previewed.get("preview") == previewed["platforms"]["android"], f"{recipe.name}: the preview answers {previewed}")
+    recipe.run("render_quality_preview", level="off")
     costs = recipe.run("frame_costs", limit=10)
     check(costs["drawn"] is False and "draws no 3D" in costs.get("note", ""), f"{recipe.name}: the ground's scene answers {costs}")
 

@@ -86,14 +86,35 @@ namespace BECore {
 
         [[nodiscard]] QualityLevel GetDefaultLevel() const;
 
-        /// The limits of the current level
+        [[nodiscard]] QualityLevel GetDefaultLevel(RenderPlatform platform) const {
+            return _settings.DefaultLevel(platform);
+        }
+
+        /**
+         * @brief Draws with the limits of another level, as a look at what another device shows; an empty @p level ends it.
+         *
+         * The app does not see it: GetLevel() stays, and SetLevel() does not end it. It is kept in memory alone.
+         */
+        void SetPreview(Optional<QualityLevel> level);
+
+        [[nodiscard]] Optional<QualityLevel> GetPreview() const {
+            return _preview;
+        }
+
+        /// The level the picture is drawn at: the preview's while there is one
+        [[nodiscard]] QualityLevel GetShownLevel() const {
+            return _preview.value_or(_level);
+        }
+
+        /// The limits of the shown level
         [[nodiscard]] const RenderQualityLimits& GetLimits() const {
-            return _settings.LimitsOf(_level);
+            return _settings.LimitsOf(GetShownLevel());
         }
 
     private:
         RenderQualitySettings _settings;
         QualityLevel _level = QualityLevel::High;
+        Optional<QualityLevel> _preview;
     };
 
     /// The name of a level for the control API and scripts: `low`, `medium` or `high`

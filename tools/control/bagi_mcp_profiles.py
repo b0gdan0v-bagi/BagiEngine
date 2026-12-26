@@ -583,6 +583,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("frame_costs", bagi_mcp.given(limit=limit, sort=sort))
 
     @reports_refusals
+    def render_quality_preview(level: str | None = None, platform: str | None = None) -> dict[str, Any]:
+        """Draws the editor at another quality level, unsaved; the app's level stays: {level, default, preview?, limits, platforms}.
+
+        level: low, medium, high or off. platform: desktop, android, ios or web, for its default level. Neither: reads.
+        """
+        return call("render_quality_preview", bagi_mcp.given(level=level, platform=platform))
+
+    @reports_refusals
     def script_profile(enable: bool | None = None, reset: bool | None = None, limit: int | None = None) -> dict[str, Any]:
         """Where the time of scripts goes: {enabled, functions, hooks}, hottest first. Off at start: enable=True, play, step, then call again."""
         return call("script_profile", bagi_mcp.given(enable=enable, reset=reset, limit=limit))
@@ -722,7 +730,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, state_dump, state_load, status, frame_stats, frame_costs, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, state_dump, state_load, status, frame_stats, frame_costs, render_quality_preview, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

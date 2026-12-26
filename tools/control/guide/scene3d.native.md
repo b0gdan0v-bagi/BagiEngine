@@ -33,3 +33,4 @@ While the scene is shown in the Viewport (`play()` first for what only the runni
 2. Many `triangles` of one model with `levels: 1`: give it levels (topic `scene3d`, "Levels of detail for a heavy model"), then `frame_costs` again.
 3. Many `drawCalls`: `frame_costs(sort="drawCalls")`. Copies of one mesh or model with one material are drawn together, so give the look-alikes one material.
 4. Large `shadowTriangles`: on the `DirectionalLightComponent` lower `shadowCascades` or `shadowDistance` with `scene_set` (`castShadow` false takes the shadow map away) and compare.
+5. A phone draws less than the desktop: `render_quality_preview(platform="android")`, then `screenshot()` and `frame_costs` again; `render_quality_preview(level="off")` ends it.

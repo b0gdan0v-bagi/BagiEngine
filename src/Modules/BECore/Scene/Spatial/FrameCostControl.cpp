@@ -142,7 +142,7 @@ namespace BECore {
             }
             FrameCostsAnswer answer;
             answer.scene = scene->GetName();
-            answer.quality = QualityLevelName(wait.quality->GetLevel());
+            answer.quality = QualityLevelName(wait.quality->GetShownLevel());
             const FrameCosts& costs = *wait.costs;
             if (!costs.IsDone()) {
                 answer.note = DescribeNotDrawn(*scene);

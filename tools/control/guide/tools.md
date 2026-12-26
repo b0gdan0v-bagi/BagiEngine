@@ -653,6 +653,15 @@ What is heavy in one drawn frame of the 3D of the active scene: `{drawn, note?, 
 - `drawn: false` is no error: `note` says why no 3D was drawn (a headless editor, a hidden Viewport, no camera) and what to do.
 - Errors: `invalid_params`, `no_scene`.
 
+## render_quality_preview
+<!-- keywords: render_quality_preview, quality level, preview android, phone picture, low end device -->
+
+Draws the editor, edit and Play alike, as a weaker device would: `{level, default, preview?, limits, platforms: {desktop, android, ios, web}}`.
+
+- `level` is `low`, `medium`, `high` or `off`; `platform` is `desktop`, `android`, `ios` or `web` and previews that platform's starting level of `RenderQualityConfig`. Give one; neither reads.
+- `level` in the answer stays the app's own, `preview` is absent when off, `limits` are those drawn with. Nothing is saved, and a script does not see the preview.
+- It is the level's limits, not the device: its GPU, drivers and texture formats are not shown.
+
 ## script_profile
 <!-- keywords: script_profile, slow script, performance, hot function, profiling -->
 

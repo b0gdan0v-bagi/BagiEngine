@@ -16,6 +16,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Renderer/Render3D/RenderQualityControl.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
@@ -85,6 +86,7 @@ namespace BECore::Tests {
         RegisterScenePickControl(service, scene, [] { return false; });
         RegisterSceneClickControl(service, scene);
         RegisterFrameCostControl(service, scene, CoreManager::GetRenderQuality(), CoreManager::GetFrameStats());
+        RegisterRenderQualityControl(service, CoreManager::GetRenderQuality());
         RegisterAudioControl(service, audio);
         RegisterSceneUndoControl(service, scene, history, {&documents, &panels, editor});
         RegisterDocumentControl(service, documents, panels, editor);

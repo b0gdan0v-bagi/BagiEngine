@@ -136,6 +136,7 @@ namespace BECore {
     void RenderQuality::Initialize(RenderQualitySettings settings) {
         _settings = std::move(settings);
         _level = GetDefaultLevel();
+        _preview.reset();
     }
 
     void RenderQuality::SetLevel(QualityLevel level) {
@@ -143,6 +144,14 @@ namespace BECore {
             return;
         }
         _level = level;
+        CoreManager::GetFrameDemand().Request();
+    }
+
+    void RenderQuality::SetPreview(Optional<QualityLevel> level) {
+        if (level == _preview) {
+            return;
+        }
+        _preview = level;
         CoreManager::GetFrameDemand().Request();
     }
 
