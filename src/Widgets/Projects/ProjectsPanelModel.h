@@ -6,8 +6,10 @@
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/Projects/Builds/ProjectFetch.h>
+#include <Widgets/Projects/ProjectFingerprintJob.h>
 #include <Widgets/Projects/ProjectLibrary.h>
 #include <Widgets/Projects/ProjectOpen.h>
+#include <Widgets/Projects/ProjectSides.h>
 
 namespace BECore {
 
@@ -20,10 +22,15 @@ namespace BECore {
 
         BE_REFLECT_FIELD String name;
         BE_REFLECT_FIELD String folder;
-        /// Says that this editor has the project open
+        /// Says that this editor has the project open, and where the folder stands against the builds (ProjectSides.h)
         BE_REFLECT_FIELD String mark;
         BE_REFLECT_FIELD PanelTextStyle style = PanelTextStyle::Normal;
         BE_REFLECT_FIELD bool canOpen = true;
+        /// The sent project the folder came from or was sent as; empty without a record
+        BE_REFLECT_FIELD String project;
+        /// The builds hold a newer version and nothing changed here
+        BE_REFLECT_FIELD bool canGetNewer = false;
+        BE_REFLECT_FIELD bool canSend = false;
     };
 
     /// The build of one sent project that was sent last
@@ -36,7 +43,7 @@ namespace BECore {
         BE_REFLECT_FIELD String machine;
         BE_REFLECT_FIELD String note;
         BE_REFLECT_FIELD String engineVersion;
-        /// Says that the version is here already, or that this editor is too old for it
+        /// Says what of the project is on this computer, or that this editor is too old for the version
         BE_REFLECT_FIELD String mark;
         BE_REFLECT_FIELD PanelTextStyle style = PanelTextStyle::Normal;
     };
@@ -76,7 +83,8 @@ namespace BECore {
      * Its commands (`EditorCommandIds`) are `project.open` with no argument, `project.lists`, `project.lists.close`,
      * `project.lists.folder` (it only closes the dialog: the system one is NewAppPanelModel's), `project.lists.openLocal`,
      * `project.lists.openBuild`, `project.lists.refresh`, `project.lists.cancel` and `project.fetch`.
-     * The lists are read when the dialog opens and at a refresh, never per frame. `openBuild` is a person's click and opens what it
+     * The lists are read when the dialog opens and at a refresh, never per frame. The files of the folders with a record are read off the
+     * main thread when the dialog opens and after a fetch, and only while it is open. `openBuild` is a person's click and opens what it
      * fetched; `project.fetch` opens nothing and also works on a closed dialog. Either waits for a list that is being read, and reads
      * one first where the kept list does not name the project.
      */
@@ -104,7 +112,7 @@ namespace BECore {
             _fetchRunner = std::move(fetch);
         }
 
-        /// Where the files of a downloaded project are read; before the first fetch
+        /// Where the files of the projects are read; before the first use
         void SetFingerprintThread(FingerprintThread thread) {
             _fingerprintThread = thread;
         }
@@ -132,11 +140,26 @@ namespace BECore {
         }
 
     private:
+        /// One project of the last reading of the library, and what is known of its files
+        struct LocalProject {
+            LibraryProject project;
+            ProjectEdits edits = ProjectEdits::Unknown;
+            bool checking = false;
+        };
+
         /// Once per model: records the open project, or opens the dialog where none is
         void Start();
         void Open();
         void CloseDialog();
-        void ListLocal(const Vector<LibraryProject>& projects);
+        /// Reads the library, keeping what is known of the files of a folder whose record stayed
+        void ReadLocal();
+        /// Starts reading the files of the folders that have a record
+        void CheckLocal();
+        void PollCheck();
+        void DropCheck();
+        /// Both lists, from what is known now
+        void ShowSides();
+        void ShowLocal();
         void OpenLocal(StringView folder);
         /// Opens the project of @p folder in a second program, or says why not
         void OpenInProgram(StringView folder);
@@ -147,7 +170,8 @@ namespace BECore {
         void DropBuilds();
         void ShowBuilds();
         /// Marks the rows of the builds by the projects of this computer
-        void MarkBuilds(const Vector<LibraryProject>& projects);
+        void MarkBuilds();
+        [[nodiscard]] const BagiCiBuild* FindLatest(StringView project) const;
         /// The one path of both fetches: @p opens is a person's click
         void Fetch(StringView project, bool opens);
         void StartFetch(StringView project);
@@ -170,6 +194,9 @@ namespace BECore {
         /// Until the first fetch, which hands it to `_fetch`
         UniquePtr<IBagiCiRunner> _fetchRunner;
         UniquePtr<ProjectFetch> _fetch;
+        Vector<LocalProject> _local;
+        /// Made at the first use, when the thread it reads on is known
+        UniquePtr<ProjectFingerprintJob> _check;
         /// The last list the program gave, one build per project
         Vector<BagiCiBuild> _builds;
         /// The project of `project.fetch` that waits for the list

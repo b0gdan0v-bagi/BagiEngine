@@ -10,6 +10,9 @@ namespace BECore::Tests {
     class FakeBagiCiRunner final : public IBagiCiRunner {
     public:
         std::expected<void, String> Start(Vector<String> arguments) override {
+            if (refusal) {
+                return std::unexpected(*refusal);
+            }
             started.push_back(std::move(arguments));
             running = true;
             cancelled = false;
@@ -44,6 +47,8 @@ namespace BECore::Tests {
         Vector<Vector<String>> started;
         MoveOnlyFunction<void(const Vector<String>&)> onStart;
         Optional<BagiCiAnswer> answer;
+        /// Makes Start fail with this text
+        Optional<String> refusal;
         BagiCiProgress progress;
         bool running = false;
         bool cancelled = false;

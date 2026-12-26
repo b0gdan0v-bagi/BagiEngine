@@ -27,10 +27,12 @@ The editor's "New app" dialog (a project made from a template, without an agent 
 - **A send takes the saved files**, so its dialog names the unsaved documents of the open project and blocks nothing on them, as an export does. An agent sends the open project only: `project.send` takes no argument from one.
 - **One send at a time**, outliving the dialog like a download. The warning about a newer version is read from the list when the dialog opens and blocks nothing; a list that fails shows nothing.
 
+- **The two sides are compared, never merged** (`ProjectSides.h`): the folder's record, whether its files still are the recorded ones, and the latest build of the record's project. Unchanged here under a newer build offers "Get the newer one", which is a new folder; anything else but "same" offers a send. A folder with no record, or one whose files cannot be told, is the person's own work: it shows no state, and a fetch goes beside it. Nothing is downloaded or sent without a click or a command, and no path writes into a folder that exists.
+
 ## The projects of this computer
 
 `ProjectLibrary` (`projects.json` of the editor's user folder, so it is personal and never travels with a project) holds the folders this editor opened, fetched or sent, and nothing else about them: which sent build a folder came from is the folder's own record (`BECore/FileSystem/SentProject.h`), so it moves and is deleted with the folder. The list is those folders plus the ones directly below `Bagi/` (`ProjectFolders.h`).
 
 `Builds/ProjectFetch` makes a sent build one of them: a folder that records that build is opened as it is, newer content is refused before the download, anything else goes into a new folder, never over one, since what a folder holds may be the person's own edits. It answers only after the downloaded files were read for the record (`ProjectFingerprintJob`, off the main thread), a cancel that came after the download included, so no downloaded project lacks its record. The program itself: `Builds/CLAUDE.md`.
 
-Tests: `ProjectsPanelTest`, `SendProjectPanelTest`, `NewProjectPanelTest` (the models, with a fake launcher and folder dialog), `EditorCommandControlTest` (the ending rows), `ProjectFolderTest` (the check) and the "new app dialog" case of `BagiPlayerControlSmoke`. Not covered: the system folder dialog and the program that opens.
+Tests: `ProjectsPanelTest`, `ProjectSidesTest`, `SendProjectPanelTest`, `NewProjectPanelTest` (the models, with a fake launcher and folder dialog), `EditorCommandControlTest` (the ending rows), `ProjectFolderTest` (the check) and the "new app dialog" case of `BagiPlayerControlSmoke`. Not covered: the system folder dialog and the program that opens.

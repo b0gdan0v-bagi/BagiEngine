@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/FileSystem/SentProject.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/ScopedEditorHost.h>
@@ -66,6 +67,30 @@ namespace BECore::Tests {
                 WriteFile(folder / kProjectManifestFile, Format("<project name=\"{}\" startScene=\"Main\"/>\n", name));
                 WriteFile(folder / "config" / "SceneConfig.xml", "<SceneManager/>\n");
                 return folder;
+            }
+
+            /// A project that records build @p build of its own name; one below the ids of Builds() was sent before them
+            Path WriteSentProject(StringView folderName, StringView name, int64_t build) {
+                const Path folder = WriteProject(folderName, name);
+                const auto files = HashProjectFiles(folder);
+                EXPECT_TRUE(files.has_value());
+                if (files) {
+                    const ProjectBuildRecord record{String(name), build, "ab", "mac", build >= 7 ? "2026-12-01T10:20:30Z" : "2026-11-01T10:00:00Z", files->fingerprint, files->stamp};
+                    EXPECT_TRUE(WriteProjectBuildRecord(folder, record).has_value());
+                }
+                return folder;
+            }
+
+            static void Edit(const Path& folder) {
+                WriteFile(folder / "config" / "SceneConfig.xml", "<SceneManager><!-- edited --></SceneManager>\n");
+            }
+
+            const LocalProjectRow& LocalRow(const Path& folder) const {
+                const Vector<LocalProjectRow>& rows = View().local;
+                const auto found = std::find_if(rows.begin(), rows.end(), [&folder](const LocalProjectRow& row) { return StringView(row.folder) == folder.View(); });
+                EXPECT_NE(found, rows.end()) << String(folder.View()).c_str();
+                static const LocalProjectRow none;
+                return found != rows.end() ? *found : none;
             }
 
             /// The report of `builds` with one row per name, id from 7 up
@@ -341,6 +366,93 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().busy);
         EXPECT_FALSE(View().hasReady);
         EXPECT_TRUE(_launched.empty());
+    }
+
+    TEST_F(ProjectsPanelTest, EveryProjectOfThisComputerSaysWhereItStandsAndWhatItOffers) {
+        const Path same = WriteSentProject("Same", "Same", 7);
+        const Path older = WriteSentProject("Older", "Older", 2);
+        const Path edited = WriteSentProject("Edited", "Edited", 9);
+        const Path both = WriteSentProject("Both", "Both", 2);
+        const Path own = WriteProject("Own", "Own");
+        Edit(edited);
+        Edit(both);
+
+        OpenWithBuilds(Builds({"Same", "Older", "Edited", "Both"}));
+
+        EXPECT_EQ(LocalRow(same).mark, "same as in builds");
+        EXPECT_FALSE(LocalRow(same).canSend);
+        EXPECT_FALSE(LocalRow(same).canGetNewer);
+        EXPECT_EQ(LocalRow(older).mark, "newer in builds");
+        EXPECT_TRUE(LocalRow(older).canGetNewer);
+        EXPECT_TRUE(LocalRow(older).canSend);
+        EXPECT_EQ(LocalRow(older).project, "Older");
+        EXPECT_EQ(LocalRow(edited).mark, "changed here");
+        EXPECT_TRUE(LocalRow(edited).canSend);
+        EXPECT_FALSE(LocalRow(edited).canGetNewer);
+        EXPECT_EQ(LocalRow(both).mark, "changed here and in builds");
+        EXPECT_FALSE(LocalRow(both).canGetNewer);
+        EXPECT_TRUE(LocalRow(own).mark.empty());
+        EXPECT_TRUE(LocalRow(own).canSend);
+
+        ASSERT_EQ(View().builds.size(), 4u);
+        EXPECT_EQ(View().builds[0].mark, "on this computer");
+        EXPECT_EQ(View().builds[1].mark, "newer than yours");
+        EXPECT_EQ(View().builds[2].mark, "on this computer, changed there");
+        EXPECT_EQ(View().builds[3].mark, "changed here and in builds");
+    }
+
+    TEST_F(ProjectsPanelTest, AnEditedFolderOfTheLatestBuildOpensAsItIs) {
+        const Path cats = WriteSentProject("Cats", "Cats", 7);
+        Edit(cats);
+        OpenWithBuilds(Builds({"Cats"}));
+        EXPECT_EQ(View().builds[0].mark, "on this computer, changed there");
+
+        Run(EditorCommandIds::kProjectListsOpenBuild, "Cats");
+
+        EXPECT_TRUE(_fetch->started.empty());
+        ASSERT_EQ(_launched.size(), 3u) << View().status.c_str();
+        EXPECT_EQ(_launched[2], Format("--project={}", cats.View()));
+    }
+
+    TEST_F(ProjectsPanelTest, ANewerBuildOfAnEditedProjectGoesIntoAFolderBesideIt) {
+        const Path cats = WriteSentProject("Cats", "Cats", 2);
+        Edit(cats);
+        const String kept = ReadFile(cats / "config" / "SceneConfig.xml");
+        OpenWithBuilds(Builds({"Cats"}));
+        MakeProjectAtGet();
+
+        Run(EditorCommandIds::kProjectFetch, "Cats");
+        _model.Update();
+
+        ASSERT_TRUE(View().hasReady) << View().status.c_str();
+        EXPECT_NE(View().ready, String(cats.View()));
+        EXPECT_EQ(ReadFile(cats / "config" / "SceneConfig.xml"), kept);
+        EXPECT_EQ(View().builds[0].mark, "on this computer");
+        EXPECT_EQ(LocalRow(cats).mark, "changed here and in builds");
+    }
+
+    TEST_F(ProjectsPanelTest, ARowSendsNothingItselfAndTheDialogMakesWayForTheSend) {
+        const Path cats = WriteSentProject("Cats", "Cats", 2);
+        OpenWithBuilds(Builds({"Cats"}));
+
+        Run(EditorCommandIds::kProjectSend, cats.View());
+
+        EXPECT_FALSE(View().open);
+        EXPECT_TRUE(_fetch->started.empty());
+    }
+
+    TEST_F(ProjectsPanelTest, AListThatCannotStartAgainEndsTheWaitingFetch) {
+        _model.Update();
+        Run(EditorCommandIds::kProjectListsClose);
+        Run(EditorCommandIds::kProjectFetch, "Cats");
+        EXPECT_TRUE(View().busy);
+
+        _list->refusal = String("no more processes");
+        _list->answer = BagiCiAnswer{1, {}, "stopped"};
+        _model.Update();
+
+        EXPECT_FALSE(View().busy);
+        EXPECT_NE(View().status.find("no more processes"), String::npos) << View().status.c_str();
     }
 
 }  // namespace BECore::Tests

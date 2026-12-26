@@ -19,6 +19,13 @@ namespace BECore {
 
         constexpr StringView kOpenMark = "open now";
         constexpr StringView kHereMark = "on this computer";
+        constexpr StringView kChangedThereMark = "on this computer, changed there";
+        constexpr StringView kNewerThanYoursMark = "newer than yours";
+        constexpr StringView kBothChangedMark = "changed here and in builds";
+        constexpr StringView kSameMark = "same as in builds";
+        constexpr StringView kNewerInBuildsMark = "newer in builds";
+        constexpr StringView kChangedHereMark = "changed here";
+        constexpr StringView kCheckingMark = "checking";
         constexpr StringView kNewerMark = "update the editor";
         constexpr StringView kNoProgramLine = "This computer has no bagi-ci, so the projects sent to builds are not listed";
         constexpr StringView kReadingLine = "Reading the builds...";
@@ -42,6 +49,24 @@ namespace BECore {
             String line(text);
             std::replace_if(line.begin(), line.end(), [](char symbol) { return symbol == '\n' || symbol == '\r' || symbol == '\t'; }, ' ');
             return line;
+        }
+
+        /// What a row of this computer says about its side; nothing where nothing is known
+        StringView SideMark(ProjectSide side, bool listed) {
+            switch (side) {
+                case ProjectSide::Same:
+                    // With no build to compare with, "same" would claim what nobody knows
+                    return listed ? kSameMark : StringView();
+                case ProjectSide::NewerInBuilds:
+                    return kNewerInBuildsMark;
+                case ProjectSide::EditedHere:
+                    return kChangedHereMark;
+                case ProjectSide::BothChanged:
+                    return kBothChangedMark;
+                case ProjectSide::Unknown:
+                    break;
+            }
+            return {};
         }
 
         /// Over the models of a run: a switch of the run mode makes a new one, which does not bring the dialog back
@@ -69,7 +94,8 @@ namespace BECore {
         }
         PollBuilds();
         PollFetch();
-        if (_listRunner->IsRunning() || (_fetch && _fetch->IsRunning())) {
+        PollCheck();
+        if (_listRunner->IsRunning() || (_fetch && _fetch->IsRunning()) || (_check && _check->IsRunning())) {
             CoreManager::GetFrameDemand().WakeAt(std::chrono::steady_clock::now() + kPollPeriod);
         }
     }
@@ -103,6 +129,7 @@ namespace BECore {
 
     void ProjectsPanelModel::CloseDialog() {
         _view.open = false;
+        DropCheck();
         // Nobody waits for the list any more, but a fetch may; a download goes on
         if (!_waiting) {
             DropBuilds();
@@ -129,22 +156,105 @@ namespace BECore {
         _view.error.clear();
         _view.hasError = false;
         _view.open = true;
-        ListLocal(Library().List());
+        ReadLocal();
+        CheckLocal();
+        ShowSides();
         ReadBuilds();
     }
 
-    void ProjectsPanelModel::ListLocal(const Vector<LibraryProject>& projects) {
+    void ProjectsPanelModel::ReadLocal() {
+        Vector<LocalProject> read;
+        for (LibraryProject& project : Library().List()) {
+            LocalProject& entry = read.emplace_back();
+            entry.project = std::move(project);
+            const Optional<ProjectBuildRecord>& record = entry.project.record;
+            const auto kept = std::find_if(_local.begin(), _local.end(), [&entry](const LocalProject& old) { return old.project.folder == entry.project.folder; });
+            if (record && kept != _local.end() && kept->project.record && kept->project.record->files == record->files && kept->project.record->stamp == record->stamp) {
+                entry.edits = kept->edits;
+                entry.checking = kept->checking;
+            }
+        }
+        _local = std::move(read);
+    }
+
+    void ProjectsPanelModel::CheckLocal() {
+        Vector<FingerprintTarget> targets;
+        for (LocalProject& local : _local) {
+            // A record with no fingerprint has nothing to compare the files with
+            local.checking = local.project.record && !local.project.record->files.empty();
+            if (local.checking) {
+                targets.push_back({local.project.folder, local.project.record->stamp});
+            }
+        }
+        if (!_check) {
+            _check = MakeUnique<ProjectFingerprintJob>(_fingerprintThread);
+        }
+        _check->Start(std::move(targets));
+    }
+
+    void ProjectsPanelModel::PollCheck() {
+        if (!_check) {
+            return;
+        }
+        const Optional<Vector<ProjectFingerprint>> read = _check->Poll();
+        if (!read) {
+            return;
+        }
+        for (const ProjectFingerprint& result : *read) {
+            const auto local = std::find_if(_local.begin(), _local.end(), [&result](const LocalProject& entry) { return entry.project.folder == result.folder; });
+            if (local == _local.end() || !local->checking) {
+                continue;
+            }
+            local->checking = false;
+            if (!result.error.empty()) {
+                local->edits = ProjectEdits::Unknown;
+            } else {
+                local->edits = result.unchanged || result.files.fingerprint == local->project.record->files ? ProjectEdits::Unchanged : ProjectEdits::Edited;
+            }
+        }
+        ShowSides();
+    }
+
+    void ProjectsPanelModel::DropCheck() {
+        if (_check) {
+            _check->Cancel();
+        }
+        for (LocalProject& local : _local) {
+            local.checking = false;
+        }
+    }
+
+    void ProjectsPanelModel::ShowSides() {
+        ShowLocal();
+        MarkBuilds();
+    }
+
+    void ProjectsPanelModel::ShowLocal() {
         const Path open = ComparableFolder(Files().GetProjectFolder());
+        const bool hasProgram = GetBagiCi().has_value();
         _view.local.clear();
-        for (const LibraryProject& project : projects) {
+        for (const LocalProject& local : _local) {
+            const LibraryProject& project = local.project;
             LocalProjectRow& row = _view.local.emplace_back();
             row.name = project.name;
             row.folder = String(project.folder.View());
+            row.project = project.record ? project.record->project : String();
+            const BagiCiBuild* latest = project.record ? FindLatest(project.record->project) : nullptr;
+            const ProjectSide side = CompareProjectSides(project.record, local.edits, latest);
+            const StringView mark = local.checking ? kCheckingMark : SideMark(side, latest != nullptr);
             if (project.folder == open) {
                 row.mark = String(kOpenMark);
                 row.style = PanelTextStyle::Success;
                 row.canOpen = false;
             }
+            if (!mark.empty()) {
+                row.mark += Format("{}{}", row.mark.empty() ? "" : ", ", mark);
+            }
+            if (side == ProjectSide::NewerInBuilds || side == ProjectSide::BothChanged) {
+                row.style = PanelTextStyle::Warning;
+            }
+            row.canGetNewer = hasProgram && side == ProjectSide::NewerInBuilds;
+            row.canSend = hasProgram && side != ProjectSide::Same;
         }
         _view.noLocal = _view.local.empty();
     }
@@ -165,6 +275,7 @@ namespace BECore {
             ShowError(Format("'{}' could not be opened: {}", folder, opened.error()));
         } else {
             _view.open = false;
+            DropCheck();
         }
     }
 
@@ -193,6 +304,11 @@ namespace BECore {
             // Asked for again while the cancel was on its way
             if (_view.open || _waiting) {
                 ReadBuilds();
+            }
+            if (_waiting && !_listRunner->IsRunning()) {
+                _waiting.reset();
+                _view.busy = false;
+                SetStatus(_view.buildsLine);
             }
             return;
         }
@@ -236,25 +352,52 @@ namespace BECore {
             row.note = OnOneLine(build.note);
             row.engineVersion = OnOneLine(build.engineVersion);
         }
-        MarkBuilds(Library().List());
+        ReadLocal();
+        ShowSides();
         _view.hasBuilds = !_view.builds.empty();
     }
 
-    void ProjectsPanelModel::MarkBuilds(const Vector<LibraryProject>& projects) {
+    void ProjectsPanelModel::MarkBuilds() {
         for (size_t index = 0; index < _view.builds.size() && index < _builds.size(); ++index) {
             const BagiCiBuild& build = _builds[index];
             BuildProjectRow& row = _view.builds[index];
-            if (FindBuildFolder(projects, build.id)) {
-                row.mark = String(kHereMark);
+            bool here = false;
+            bool hereEdited = false;
+            bool older = false;
+            bool olderEdited = false;
+            for (const LocalProject& local : _local) {
+                const Optional<ProjectBuildRecord>& record = local.project.record;
+                if (!record) {
+                    continue;
+                }
+                const bool edited = local.edits == ProjectEdits::Edited;
+                if (record->build == build.id) {
+                    here = true;
+                    hereEdited = hereEdited || edited;
+                } else if (record->project == build.project && IsNewerBuild(*record, build)) {
+                    older = true;
+                    olderEdited = olderEdited || edited;
+                }
+            }
+            if (here) {
+                row.mark = String(hereEdited ? kChangedThereMark : kHereMark);
                 row.style = PanelTextStyle::Success;
             } else if (build.contentVersion && *build.contentVersion > kContentVersion) {
                 row.mark = String(kNewerMark);
+                row.style = PanelTextStyle::Warning;
+            } else if (older) {
+                row.mark = String(olderEdited ? kBothChangedMark : kNewerThanYoursMark);
                 row.style = PanelTextStyle::Warning;
             } else {
                 row.mark.clear();
                 row.style = PanelTextStyle::Normal;
             }
         }
+    }
+
+    const BagiCiBuild* ProjectsPanelModel::FindLatest(StringView project) const {
+        const auto found = std::find_if(_builds.begin(), _builds.end(), [project](const BagiCiBuild& build) { return StringView(build.project) == project; });
+        return found != _builds.end() ? &*found : nullptr;
     }
 
     void ProjectsPanelModel::Fetch(StringView project, bool opens) {
@@ -334,11 +477,11 @@ namespace BECore {
         _view.ready = String(fetched->View());
         _view.hasReady = true;
         SetStatus(Format("The project is in '{}'", fetched->View()));
-        const Vector<LibraryProject> projects = Library().List();
+        ReadLocal();
         if (_view.open) {
-            ListLocal(projects);
+            CheckLocal();
         }
-        MarkBuilds(projects);
+        ShowSides();
         if (_opens) {
             OpenInProgram(_view.ready);
         }

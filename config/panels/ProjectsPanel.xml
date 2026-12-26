@@ -13,6 +13,8 @@
             <element type="PanelTable" id="local" source="projects.local" header="false" visible="!projects.noLocal">
               <columns>
                 <item type="Button" id="openLocal" icon="folder-open" tooltip="Open this project in a new window of this program" command="project.lists.openLocal" argument="folder" enableField="canOpen"/>
+                <item type="Button" id="getNewer" icon="download" tooltip="Get the newer one: download it into a new folder, this one stays as it is" command="project.lists.openBuild" argument="project" enableField="canGetNewer"/>
+                <item type="Button" id="sendLocal" icon="upload" tooltip="Send this project to builds" command="project.send" argument="folder" enableField="canSend"/>
                 <item type="Text" id="name" field="name" styleField="style" tooltipField="folder"/>
                 <item type="Text" id="folder" field="folder" styleField="style"/>
                 <item type="Text" id="mark" field="mark" styleField="style"/>
