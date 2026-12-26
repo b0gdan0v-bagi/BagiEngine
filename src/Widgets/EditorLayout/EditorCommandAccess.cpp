@@ -77,6 +77,8 @@ namespace BECore {
             {"artgen.reference", Literal("what the button of a reference slot does", kArtGenReferenceValues)},
             {"artgen.run", Literal("what the Generate button does", kArtGenRunValues)},
             {"artgen.accept", Literal("which kind of variant is accepted", kArtGenAcceptValues)},
+            {"artInbox.select", Text("the id of an order of the Art Inbox (`id` of its row)")},
+            {"artInbox.get", Text("the id of a remote order of the Art Inbox (`id` of its row)")},
             {"project.open", Text("the full path of the folder of a project, which takes the place of this editor's")},
             {"project.new.chooseFolder", Text("the full path of a folder: an empty one takes the project, any other gets a folder of its own in it")},
             {"project.new.create", Literal("`here` opens the new project in place of this editor, `only` makes it and opens nothing", kProjectCreateValues)},

@@ -285,6 +285,10 @@ Then pick a preset, type what you want into the subject field and press **Genera
 
 **Sign out** forgets the token. An agent you connected (step 5) can order, follow, cancel and accept for you once you have signed in: ask it, for example, "make me a sprite of a red apple".
 
+### What has arrived
+
+**Assets**, then **Art Inbox**, lists the art that is in your project's `artgen/out` folder, whoever ordered it: your orders that finished while the editor was closed, those another computer made with your token, and an archive of records you unzipped there. Pick an order to see its pictures, hear its sounds or turn its models, then choose, reject or **Accept** one into the project. An order made for another project says so, and is taken from the server only when you press **Get files**. Your choice stays on this computer. A connected agent can do the same.
+
 ## Update it
 
 When the program knows a newer release, the menu button gets a dot and holds the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)

@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -132,7 +133,7 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
         "play", "stop", "step", "state_dump", "state_load", "status", "frame_stats", "script_profile", "script_state", "screenshot", "audio_state", "audio_set", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "drag_at", "scene_click", "scene_pick",
         "key_down", "key_up", "input_action", "mouse_move", "input_play", "input_state", "log_mark", "log_since",
     )  # fmt: skip
-    art = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept")
+    art = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept", "artgen_inbox")
     changes = ("editor_changes", "editor_change_settle")
     assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + assets + changes + EDITOR_CONTEXT_TOOLS + commands + jobs + art + run + GUIDE_TOOLS + ("howto",)
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it
@@ -169,3 +170,20 @@ def test_the_built_in_tools_of_claude_code_are_denied():
         "SlashCommand",
         "ExitPlanMode",
     }
+
+
+def test_the_inbox_tools_send_only_what_was_given():
+    pytest.importorskip("mcp")
+    import bagi_mcp_profiles
+
+    sent = []
+    link = SimpleNamespace(session=SimpleNamespace(call=lambda method, params: sent.append((method, params)) or {}))
+    tools = bagi_mcp_profiles.make_art_tools(lambda: link)
+    tools["artgen_inbox"]()
+    tools["artgen_inbox"](order="gpu-1#0a", seed=7, choice="rejected")
+    tools["artgen_accept"](7, sprite="ring", order="gpu-1#0a")
+    assert sent == [
+        ("artgen_inbox", {}),
+        ("artgen_inbox", {"order": "gpu-1#0a", "seed": 7, "choice": "rejected"}),
+        ("artgen_accept", {"seed": 7, "sprite": "ring", "order": "gpu-1#0a"}),
+    ]

@@ -273,6 +273,19 @@ namespace BECore {
         /// Sign in to and out of "My GPU machine" in the Generate panel: the token comes from the clipboard. Both are the person's (EditorCommandAccess)
         BE_EDITOR_COMMAND(kArtGenPasteToken, "artgen.pasteToken", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenSignOut, "artgen.signOut", CATEGORY = Assets);
+        /// Shows and hides the Art Inbox panel: the `command` of config/panels/ArtInboxPanel.xml
+        BE_EDITOR_COMMAND(kViewArtInbox, "view.artInbox", CATEGORY = Assets);
+        /// The Art Inbox panel's buttons: ArtInboxPanelModel runs them only while its panel is open. The argument of `select` is the id of an order,
+        /// of `get` the id of a remote one; the others act on the picked order or variant
+        BE_EDITOR_COMMAND(kArtInboxRefresh, "artInbox.refresh", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxSelect, "artInbox.select", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxGet, "artInbox.get", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxChoose, "artInbox.choose", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxReject, "artInbox.reject", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxUnmark, "artInbox.unmark", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxRejectOrder, "artInbox.rejectOrder", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxListen, "artInbox.listen", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxAccept, "artInbox.accept", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
         /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu

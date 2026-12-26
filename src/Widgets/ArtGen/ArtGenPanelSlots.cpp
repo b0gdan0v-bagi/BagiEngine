@@ -3,6 +3,7 @@
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxWaveform.h>
 #include <Widgets/ArtGen/Reference/ArtGenReferencePanel.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetPanel.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -26,18 +27,6 @@ namespace BECore {
         constexpr float kWaveformWidth = 220.0f;
         constexpr float kWaveformHeight = 40.0f;
 
-        void DrawWaveform(ImDrawList* drawList, ImVec2 origin, const Vector<float>& waveform, ImU32 background, ImU32 color) {
-            drawList->AddRectFilled(origin, ImVec2(origin.x + kWaveformWidth, origin.y + kWaveformHeight), background);
-            const size_t buckets = waveform.size() / 2;
-            const float middle = origin.y + kWaveformHeight * 0.5f;
-            const float half = kWaveformHeight * 0.5f;
-            for (size_t i = 0; i < buckets; ++i) {
-                const float x = origin.x + kWaveformWidth * (static_cast<float>(i) + 0.5f) / static_cast<float>(buckets);
-                const float low = std::clamp(waveform[i * 2], -1.0f, 1.0f);
-                const float high = std::clamp(waveform[i * 2 + 1], -1.0f, 1.0f);
-                drawList->AddLine(ImVec2(x, middle - high * half), ImVec2(x, middle - low * half + 1.0f), color);
-            }
-        }
         constexpr size_t kChoiceTextSize = 160;
         constexpr size_t kInputTextSize = 512;
         constexpr const char* kNumberFormat = "%.3f";
@@ -87,7 +76,7 @@ namespace BECore {
             ItemTooltip("Click to pick it for Accept");
             ImDrawList* drawList = ImGui::GetWindowDrawList();
             const ImU32 waveColor = ImGui::GetColorU32(playing ? palette.accent : palette.text);
-            DrawWaveform(drawList, origin, row.waveform, ImGui::GetColorU32(palette.frameBg), waveColor);
+            DrawArtGenWaveform(drawList, origin, ImVec2(kWaveformWidth, kWaveformHeight), row.waveform, ImGui::GetColorU32(palette.frameBg), waveColor);
             if (selected == variant.seed) {
                 drawList->AddRect(origin, ImVec2(origin.x + kWaveformWidth, origin.y + kWaveformHeight), ImGui::GetColorU32(palette.accent), 0.0f, 0, kSelectedBorder);
             }

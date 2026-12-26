@@ -103,7 +103,7 @@ ASSET_TOOLS = ("asset_list", "asset_import", "asset_make", "asset_delete", "mode
 
 # Art from the owner's GPU machine or the art service, control methods of the same names (`control-artgen-api.md`), registered by the Generate panel's
 # model. Editor-only: the gateway serves no art. Signing in has no method, so it stays the person's
-ART_TOOLS = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept")
+ART_TOOLS = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept", "artgen_inbox")
 
 # Those of ART_TOOLS that write what an edit group covers (a node's sprite, clip or model under `useOnSelected`), so the table marks them `writes`
 ART_WRITE_TOOLS = ("artgen_accept",)

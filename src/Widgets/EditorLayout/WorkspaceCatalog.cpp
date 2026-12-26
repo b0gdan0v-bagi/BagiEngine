@@ -45,7 +45,7 @@ namespace BECore {
 
     Span<const WorkspacePanel> GetWorkspacePanels() {
         using namespace EditorPanelIds;
-        static const Array<WorkspacePanel, 17> panels = {{
+        static const Array<WorkspacePanel, 18> panels = {{
             {kViewport, "Viewport"},
             {kSceneEditor, "Scene Editor"},
             {kAssetBrowser, "Files###AssetBrowser"},
@@ -53,6 +53,7 @@ namespace BECore {
             {kProfiler, "Profiler###Profiler"},
             {kPoolStrings, "Pool Strings###PoolStrings"},
             {kGenerate, "Generate###Generate"},
+            {kArtInbox, "Art Inbox###ArtInbox"},
             {kAppPanel, "App###AppPanel"},
             {kFileChanges, "File changes###FileChanges"},
             {kFieldHelp, "Field Help###FieldHelp"},

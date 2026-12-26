@@ -19,3 +19,14 @@ A preset and a subject become pictures, sounds or 3D models; the one chosen beco
 <!-- keywords: cancel, stop generating, order, wrong subject -->
 
 `artgen_cancel()` cancels the run in work; `run.state` of `artgen_state()` turns `Cancelled`, at once or when the server says so. A server out of reach: a second `artgen_cancel()` ends the order on this computer.
+
+## What has arrived
+<!-- keywords: what has arrived, inbox, finished orders, another computer, ci art, choose, reject -->
+
+Art that nobody has looked at yet: orders that finished while the editor was closed, those another computer made with the same token, and records unzipped under `artgen/out/`. The person has the same in the Art Inbox panel (`editor_command(id="view.artInbox")`).
+
+1. `artgen_inbox(refresh=true)`: `orders`, the newest first, `seen` false for what the person has not opened. `remote` lists finished orders of the server that are not here: one with `fetching` comes by itself, so ask again in a few seconds; another project's is taken with `artgen_inbox(get="<id>")`.
+2. `artgen_inbox(order="<order>")`: its `variants`, each with `seed` and `path`.
+3. `artgen_accept(order="<order>", seed=..., sprite="<name>")` for a picture, `name="<name>"` for a sound or a model. `madeFor` says the order was made for another project.
+4. `artgen_inbox(order="<order>", seed=..., choice="rejected")` puts a variant aside; `chosen` marks one without writing it into the app.
+

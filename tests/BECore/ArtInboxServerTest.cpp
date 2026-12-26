@@ -1,0 +1,328 @@
+#include <BECore/Control/JsonWriter.h>
+#include <BECore/File/File.h>
+#include <Common/ArtGenGpuAnswers.h>
+#include <Common/FakeArtGenGpuServer.h>
+#include <Common/JsonDoc.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuClient.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxControl.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        using std::chrono::seconds;
+
+        constexpr StringView kUrl = "https://build.example.org";
+
+        struct Row {
+            String id;
+            String app = "project";
+            String state = "done";
+            String key = "another-editor";
+        };
+
+        /// The answer of `GET /orders`
+        String ListAnswer(const Vector<Row>& rows) {
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            writer.Key("orders");
+            writer.BeginArray();
+            for (const Row& row : rows) {
+                writer.BeginObject();
+                writer.Member("id", StringView(row.id));
+                writer.Member("key", StringView(row.key));
+                writer.Member("app", StringView(row.app));
+                writer.Member("state", StringView(row.state));
+                writer.EndObject();
+            }
+            writer.EndArray();
+            writer.EndObject();
+            return text;
+        }
+
+        class ArtInboxServerTest : public ::testing::Test {
+        protected:
+            void SetUp() override {
+                ASSERT_TRUE(CreateDirectories(Project().View()).has_value());
+                Start();
+                SignIn(kArtGenGpuTestToken);
+            }
+
+            Path User() const {
+                return Path(_folder.PathOf("user"));
+            }
+
+            Path Project(const char* name = "project") const {
+                return Path(_folder.PathOf(name));
+            }
+
+            Path Output(StringView id, StringView name) const {
+                return ArtGenGpuOutputFolder(Project(), id) / name;
+            }
+
+            bool Exists(StringView id, StringView name) const {
+                return GetFileInfo(Output(id, name).View()).has_value();
+            }
+
+            /// A new run of the editor over the same folders
+            void Start() {
+                _session.reset();
+                _session = MakeUnique<ArtGenSession>();
+                _session->EnableGpu(MakeUnique<FakeArtGenGpuServer>(), User(), Path(_folder.PathOf("engine")));
+                _session->SetAppRoot(Project().View());
+                auto server = MakeUnique<FakeArtGenGpuServer>();
+                _server = server.get();
+                _session->EnableArtInboxServer(std::move(server), User());
+            }
+
+            void SignIn(StringView token) {
+                ASSERT_TRUE(_session->SignInGpu(kUrl, TodoSecret(String(token))).has_value());
+            }
+
+            void List(const Vector<Row>& rows) {
+                _server->Answer(ArtGenGpuMethod::Get, kArtGenGpuOrdersPath, 200, ListAnswer(rows));
+            }
+
+            /// A done order of the pictures @p names, whose bytes are their names
+            void Order(StringView id, const Vector<String>& names) {
+                Vector<ArtGenGpuMadeFile> files;
+                for (const String& name : names) {
+                    files.push_back({name, name, static_cast<int64_t>(files.size()) + 1});
+                }
+                _server->Answer(ArtGenGpuMethod::Get, ArtGenGpuOrderPath(id), 200, ArtGenGpuOrderAnswer(id, "done", files));
+                for (size_t n = 0; n < names.size(); ++n) {
+                    _server->Answer(ArtGenGpuMethod::Get, ArtGenGpuFilePath(id, static_cast<uint32_t>(n)), 200, names[n]);
+                }
+            }
+
+            /// Frames at one moment, until everything that is due has been asked and answered
+            void Pump() {
+                constexpr int kFrames = 16;
+                for (int frame = 0; frame < kFrames; ++frame) {
+                    _session->TickArtInbox(_now);
+                }
+            }
+
+            void PumpAfter(seconds wait) {
+                _now += wait;
+                Pump();
+            }
+
+            size_t Asked(StringView path) const {
+                return static_cast<size_t>(std::count_if(_server->GetSeen().begin(), _server->GetSeen().end(), [path](const auto& seen) { return StringView(seen.path) == path; }));
+            }
+
+            ArtInboxAnswer Inbox(StringView params = "{}") {
+                auto answer = _session->HandleInbox(JsonDoc(params));
+                EXPECT_TRUE(answer.has_value()) << (answer ? "" : answer.error().message.c_str());
+                return answer ? std::move(*answer) : ArtInboxAnswer{};
+            }
+
+            ArtInboxServer& Reader() {
+                return *_session->GetArtInboxServer();
+            }
+
+            TestTempFolder _folder{"art_inbox_server"};
+            UniquePtr<ArtGenSession> _session;
+            FakeArtGenGpuServer* _server = nullptr;
+            ArtGenGpuClock::time_point _now = ArtGenGpuClock::time_point(seconds(1000));
+        };
+
+    }  // namespace
+
+    TEST_F(ArtInboxServerTest, AnOrderAnotherEditorMadeIsTakenAndListed) {
+        List({{"o1"}, {"o2", "project", "running"}});
+        Order("o1", {"a.png", "b.png"});
+
+        Pump();
+
+        EXPECT_TRUE(Exists("o1", "a.png"));
+        EXPECT_TRUE(Exists("o1", "b.artgen.json"));
+        EXPECT_EQ(Asked(ArtGenGpuOrderPath("o2")), 0u);
+        const ArtInboxAnswer answer = Inbox();
+        ASSERT_EQ(Require(answer.orders).size(), 1u);
+        EXPECT_EQ(Require(answer.orders)[0].count, 2u);
+        EXPECT_FALSE(answer.remote.has_value());
+        EXPECT_FALSE(answer.notice.has_value());
+    }
+
+    TEST_F(ArtInboxServerTest, ARestartDownloadsNothingAgain) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        Pump();
+        // What the person threw away stays away
+        ASSERT_TRUE(RemoveTree(ArtGenGpuOutputFolder(Project(), "o1").View()).has_value());
+
+        Start();
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        Pump();
+
+        EXPECT_EQ(Asked(kArtGenGpuOrdersPath), 1u);
+        EXPECT_EQ(_server->GetSeen().size(), 1u);
+    }
+
+    TEST_F(ArtInboxServerTest, TheOpenOrderOfTheClientIsLeftToIt) {
+        ArtGenGpuProjectOrders orders;
+        orders.open.emplace();
+        orders.open->key = "my-key";
+        orders.open->url = String(kUrl);
+        orders.open->id = "mine";
+        orders.open->app = "project";
+        orders.open->preset = "sprite";
+        ASSERT_TRUE(SaveArtGenGpuOrders(User(), Project().View(), orders).has_value());
+        // The second row is the order whose `POST` is not answered yet: only its key tells
+        List({{"mine"}, {"unnamed", "project", "done", "my-key"}, {"o1"}});
+        Order("o1", {"a.png"});
+
+        Pump();
+
+        EXPECT_EQ(Asked(ArtGenGpuOrderPath("mine")), 0u);
+        EXPECT_EQ(Asked(ArtGenGpuOrderPath("unnamed")), 0u);
+        EXPECT_TRUE(Exists("o1", "a.png"));
+    }
+
+    TEST_F(ArtInboxServerTest, AnOrderOfAnotherAppIsTakenOnlyWhenAskedFor) {
+        List({{"o1", "korovani"}});
+        Order("o1", {"a.png"});
+        Pump();
+
+        const ArtInboxAnswer listed = Inbox();
+        ASSERT_EQ(Require(listed.remote).size(), 1u);
+        EXPECT_EQ(Require(listed.remote)[0].madeFor, Optional<String>(String("korovani")));
+        EXPECT_FALSE(Require(listed.remote)[0].fetching);
+        EXPECT_EQ(Asked(ArtGenGpuOrderPath("o1")), 0u);
+        const auto unknown = _session->HandleInbox(JsonDoc(R"({"get":"o7"})"));
+        ASSERT_FALSE(unknown.has_value());
+        EXPECT_EQ(unknown.error().code, kArtInboxNoOrderCode);
+
+        EXPECT_TRUE(Require(Inbox(R"({"get":"o1"})").remote)[0].fetching);
+        Pump();
+
+        EXPECT_TRUE(Exists("o1", "a.png"));
+        EXPECT_FALSE(Inbox().remote.has_value());
+    }
+
+    TEST_F(ArtInboxServerTest, AFileThatIsNotTheOnePromisedIsAskedAgainAndThenLeftOut) {
+        List({{"o1"}});
+        Order("o1", {"a.png", "b.png"});
+        _server->Answer(ArtGenGpuMethod::Get, ArtGenGpuFilePath("o1", 0), 200, "a.pnh");
+
+        Pump();
+        EXPECT_TRUE(Inbox().notice.has_value());
+        EXPECT_FALSE(Exists("o1", "a.png"));
+        PumpAfter(kArtGenGpuFirstRetry);
+        PumpAfter(kArtGenGpuFirstRetry * 2);
+
+        EXPECT_EQ(Asked(ArtGenGpuFilePath("o1", 0)), size_t{kArtGenGpuFileAttempts});
+        EXPECT_FALSE(Exists("o1", "a.png"));
+        EXPECT_FALSE(Exists("o1", "a.artgen.json"));
+        EXPECT_TRUE(Exists("o1", "b.png"));
+        EXPECT_TRUE(Inbox().notice.has_value());
+        const size_t asked = _server->GetSeen().size();
+        Inbox(R"({"refresh":true})");
+        Pump();
+        EXPECT_EQ(_server->GetSeen().size(), asked + 1);  // the list alone
+    }
+
+    TEST_F(ArtInboxServerTest, AFileTheServerDroppedLeavesASentenceAndNoFile) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        _server->Answer(ArtGenGpuMethod::Get, ArtGenGpuFilePath("o1", 0), 410, {});
+
+        Pump();
+
+        EXPECT_FALSE(Exists("o1", "a.png"));
+        EXPECT_TRUE(Inbox().notice.has_value());
+        EXPECT_FALSE(Inbox().remote.has_value());
+        PumpAfter(kArtGenGpuMaxRetry);
+        EXPECT_EQ(Asked(ArtGenGpuFilePath("o1", 0)), 1u);
+    }
+
+    TEST_F(ArtInboxServerTest, ARefusedTokenStopsEveryRequestUntilTheNextSignIn) {
+        SignIn("not-the-token");
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+
+        Pump();
+        EXPECT_TRUE(Inbox(R"({"refresh":true})").notice.has_value());
+        PumpAfter(kArtGenGpuMaxRetry);
+        EXPECT_EQ(_server->GetSeen().size(), 1u);
+        EXPECT_FALSE(Reader().GetNextRequestTime().has_value());
+
+        SignIn(kArtGenGpuTestToken);
+        Pump();
+        EXPECT_TRUE(Exists("o1", "a.png"));
+        EXPECT_FALSE(Inbox().notice.has_value());
+    }
+
+    TEST_F(ArtInboxServerTest, WithNoConnectionItWaitsAndTriesAgain) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        _server->SetOffline(true);
+
+        Pump();
+        EXPECT_TRUE(Inbox().notice.has_value());
+        _server->SetOffline(false);
+        Pump();
+        EXPECT_EQ(_server->GetSeen().size(), 1u);
+        PumpAfter(kArtGenGpuFirstRetry);
+
+        EXPECT_TRUE(Exists("o1", "a.png"));
+        EXPECT_FALSE(Inbox().notice.has_value());
+    }
+
+    TEST_F(ArtInboxServerTest, ASwitchOfTheProjectDropsTheRequestInFlightAndSigningOutSendsNothing) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        _server->Hold(true);
+        Pump();
+        ASSERT_TRUE(CreateDirectories(Project("second").View()).has_value());
+
+        _session->SetAppRoot(Project("second").View());
+        Pump();
+
+        EXPECT_EQ(_server->GetCancels(), 1);
+        EXPECT_EQ(Asked(kArtGenGpuOrdersPath), 2u);
+        ASSERT_TRUE(_session->SignOutGpu().has_value());
+        Pump();
+        EXPECT_EQ(_server->GetCancels(), 2);
+        EXPECT_EQ(_server->GetSeen().size(), 2u);
+        EXPECT_FALSE(Exists("o1", "a.png"));
+    }
+
+    TEST_F(ArtInboxServerTest, TheListIsAskedAgainOnlyWhileThePanelIsOpen) {
+        List({});
+        Pump();
+        PumpAfter(kArtInboxListInterval);
+        EXPECT_EQ(Asked(kArtGenGpuOrdersPath), 1u);
+        EXPECT_FALSE(Reader().GetNextRequestTime().has_value());
+
+        Reader().SetPanelOpen(true);
+        Pump();
+        EXPECT_EQ(Asked(kArtGenGpuOrdersPath), 2u);
+        EXPECT_EQ(Reader().GetNextRequestTime(), Optional<ArtGenGpuClock::time_point>(_now + kArtInboxListInterval));
+        PumpAfter(kArtInboxListInterval);
+        EXPECT_EQ(Asked(kArtGenGpuOrdersPath), 3u);
+    }
+
+    TEST_F(ArtInboxServerTest, ARunThatMadeModelsGivesOnlyThem) {
+        List({{"o1"}});
+        Order("o1", {"chair.png", "chair.glb", "chair.raw.glb"});
+
+        Pump();
+
+        EXPECT_TRUE(Exists("o1", "chair.glb"));
+        EXPECT_EQ(Asked(ArtGenGpuFilePath("o1", 0)), 0u);
+        EXPECT_EQ(Asked(ArtGenGpuFilePath("o1", 2)), 0u);
+        EXPECT_FALSE(Inbox().notice.has_value());
+    }
+
+}  // namespace BECore::Tests
