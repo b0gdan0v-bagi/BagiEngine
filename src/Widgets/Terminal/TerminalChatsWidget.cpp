@@ -8,6 +8,7 @@
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Terminal/PtyProcess.h>
+#include <Widgets/Terminal/TerminalChatsHost.h>
 #include <Widgets/Todo/TodoEvents.h>
 
 namespace BECore {
@@ -39,14 +40,24 @@ namespace BECore {
             _settingsFile = folder.Empty() ? Path() : folder / kTerminalSettingsFile;
         }
         LoadAsset();
-        _settings = LoadTerminalSettings(_settingsFile);
-        _chats.Restore(_settings.chats, _settings.nextChatId);
-        for (size_t i = 0; i < _chats.GetCount(); ++i) {
-            AddWindow(_chats.GetView(i).id, false);
+        TerminalChatsHost& host = TerminalChatsHost::GetInstance();
+        host.Open(_settingsFile);
+        const TerminalChats& chats = host.GetChats();
+        for (size_t i = 0; i < chats.GetCount(); ++i) {
+            AddWindow(chats.GetView(i).id, false);
         }
-        // What was just read is what the file holds
-        _savedVersion = _chats.GetVersion();
+        host.SetShown(true);
         return true;
+    }
+
+    TerminalChatsWidget::~TerminalChatsWidget() {
+        if (TerminalChatsHost::IsInstanceCreated()) {
+            TerminalChatsHost::GetInstance().SetShown(false);
+        }
+    }
+
+    TerminalChats& TerminalChatsWidget::GetChats() {
+        return TerminalChatsHost::GetInstance().GetChats();
     }
 
     void TerminalChatsWidget::SetSettingsFile(Path file) {
@@ -111,7 +122,7 @@ namespace BECore {
     }
 
     TerminalChatWindow& TerminalChatsWidget::AddWindow(TerminalChatId id, bool begin) {
-        _windows.push_back(MakeUnique<TerminalChatWindow>(_chats, id, _asset, begin));
+        _windows.push_back(MakeUnique<TerminalChatWindow>(GetChats(), id, _asset, begin));
         TerminalChatWindow& window = *_windows.back();
         if (!_lastAsset.empty()) {
             window.GetModel().SetSelectedAsset(_lastAsset);
@@ -131,14 +142,15 @@ namespace BECore {
             EditorToastEvent::Emit(ToastLevel::Warning, kNotSupportedText);
             return;
         }
-        const std::expected<TerminalChatId, String> added = _chats.Add(event.kind);
+        TerminalChatsHost& host = TerminalChatsHost::GetInstance();
+        const std::expected<TerminalChatId, String> added = host.GetChats().Add(event.kind);
         if (!added) {
             EditorToastEvent::Emit(ToastLevel::Warning, added.error());
             return;
         }
-        _settings.launcher = event.kind;
+        host.SetLauncher(event.kind);
         AddWindow(*added, true);
-        Persist();
+        host.Persist();
     }
 
     // Answers with no panel open. The id is pasted into the program once its screen is quiet and no Enter is pressed: the person reads it there and submits it
@@ -151,13 +163,14 @@ namespace BECore {
             EditorToastEvent::Emit(ToastLevel::Warning, kNoEntryIdText);
             return;
         }
-        const std::expected<TerminalChatId, String> added = _chats.Add(_settings.launcher);
+        TerminalChatsHost& host = TerminalChatsHost::GetInstance();
+        const std::expected<TerminalChatId, String> added = host.GetChats().Add(host.GetLauncher());
         if (!added) {
             EditorToastEvent::Emit(ToastLevel::Warning, added.error());
             return;
         }
         AddWindow(*added, true).GetModel().PasteWhenQuiet(event.entryId);
-        Persist();
+        host.Persist();
     }
 
     void TerminalChatsWidget::EraseClosedWindows() {
@@ -168,30 +181,14 @@ namespace BECore {
         }
     }
 
-    void TerminalChatsWidget::Persist() {
-        _savedVersion = _chats.GetVersion();
-        if (_settingsFile.Empty()) {
-            return;
-        }
-        const TerminalChatsSnapshot snapshot = _chats.Snapshot();
-        _settings.chats = snapshot.chats;
-        _settings.nextChatId = snapshot.nextChatId;
-        if (const auto written = WriteTerminalSettings(_settingsFile, _settings); !written) {
-            LOG_WARNING("Terminal: the chats were not remembered: {}", written.error());
-        }
-    }
-
     void TerminalChatsWidget::Update() {
         ApplyPendingReload();
         if (!_active) {
             return;
         }
-        _chats.Update();
+        TerminalChatsHost::GetInstance().Update();
         // Not inside a draw: a window's chat may have closed in the update above, and its session with it
         EraseClosedWindows();
-        if (_chats.GetVersion() != _savedVersion) {
-            Persist();
-        }
         for (const UniquePtr<TerminalChatWindow>& window : _windows) {
             window->Update();
         }

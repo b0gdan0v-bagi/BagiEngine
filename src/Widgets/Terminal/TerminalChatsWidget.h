@@ -10,7 +10,6 @@
 #include <Widgets/Terminal/TerminalChatEvents.h>
 #include <Widgets/Terminal/TerminalChatWindow.h>
 #include <Widgets/Terminal/TerminalChats.h>
-#include <Widgets/Terminal/TerminalSettings.h>
 
 namespace BECore {
 
@@ -18,21 +17,22 @@ namespace BECore {
     struct TodoStartAgentRequestEvent;
 
     /**
-     * @brief The editor's chats: the list `TerminalChats`, a dock window per chat, and what brings a chat about (the "New chat" dialog, the Todo card's Start agent)
+     * @brief The editor's chats on screen: a dock window per chat and what brings a chat about (the "New chat" dialog, the Todo card's Start agent)
      *
-     * `<widget type="TerminalChatsWidget"/>`; it registers no panel in `EditorPanelRegistry` (a chat window is not a workspace panel). At `Initialize` it reads
-     * `terminal.json` of the user folder and puts the chats of the last run back as windows that have not begun. It answers `TerminalChatRequestEvent` (a new
+     * `<widget type="TerminalChatsWidget"/>`; it registers no panel in `EditorPanelRegistry` (a chat window is not a workspace panel). The chats themselves are
+     * `TerminalChatsHost`'s: at `Initialize` the widget opens it (the first time, `terminal.json` of the user folder brings the chats of the last run back, not
+     * begun) and makes a window per chat, which begins nothing. It answers `TerminalChatRequestEvent` (a new
      * chat of that kind, remembered as the last choice; the window begins it at once when the MCP server listens) and `TodoStartAgentRequestEvent` (a chat of
      * the remembered kind; the entry's id is pasted into its program when the screen is quiet, no Enter). The windows are built in `Update`, as every panel's: `Draw` is empty.
      *
-     * `terminal.json` is written when the list changes (add, close) and never at the destructor: a mode switch destroys the widget, which ends every program
-     * and revokes every token, and the next one brings the same windows back. Inert (no windows, a toast for a request) where there are no pseudo-terminals
-     * and in a browser editor.
+     * The destructor ends no program: a mode switch destroys the widget, and the next one shows the same chats. Inert (no windows, a toast for a request) where
+     * there are no pseudo-terminals and in a browser editor.
      */
     class TerminalChatsWidget : public IWidget {
         BE_CLASS(TerminalChatsWidget)
     public:
         TerminalChatsWidget() = default;
+        ~TerminalChatsWidget() override;
 
         bool Initialize(IDeserializer& deserializer) override;
         void Update() override;
@@ -43,10 +43,8 @@ namespace BECore {
         /// Before `Initialize`: the config manager the asset is read from instead of the one of `CoreManager` (a test)
         void SetConfigManager(const ConfigManager& configs);
 
-        /// The list, for the seams of a test (`SetProgram`, `SetEnvironmentSource`, ...)
-        [[nodiscard]] TerminalChats& GetChats() {
-            return _chats;
-        }
+        /// The host's list, for the seams of a test (`SetProgram`, `SetEnvironmentSource`, ...); makes the host when there is none
+        [[nodiscard]] TerminalChats& GetChats();
 
         [[nodiscard]] size_t GetWindowCount() const {
             return _windows.size();
@@ -71,8 +69,6 @@ namespace BECore {
         /// A window for chat @p id; @p begin is a new chat (its window begins it at once when it can), not a restored one
         TerminalChatWindow& AddWindow(TerminalChatId id, bool begin);
         void EraseClosedWindows();
-        /// Writes the list and the last choice; a failure is one warning, and the list counts as written so it is not tried every frame
-        void Persist();
 
         const ConfigManager* _configs = nullptr;
         Path _settingsFile;
@@ -82,11 +78,8 @@ namespace BECore {
         String _pendingFailure;
         bool _failurePending = false;
         String _lastAsset;
-        TerminalSettings _settings;
-        uint32_t _savedVersion = 0;
         PanelAssetHolder _asset;
-        // The windows hold the list and the asset: they are destroyed first, then the list ends every program and revokes every token
-        TerminalChats _chats;
+        // The windows hold the asset, so they are destroyed before it, and the list of `TerminalChatsHost`, which outlives the widget
         Vector<UniquePtr<TerminalChatWindow>> _windows;
     };
 

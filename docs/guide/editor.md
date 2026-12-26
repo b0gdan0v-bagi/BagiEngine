@@ -92,6 +92,7 @@ A chat is a real program in a window of its own: your shell, or Claude Code, Ope
 - **Show calls and Revert.** **Show calls** opens the Console on the chat's calls. **Revert** undoes the newest steps of the History window that the chat's agent made, only while nothing of yours is on top of them.
 - **The insert buttons** (**Node path**, **Asset path**, **Editor context**) in the top row paste the path of the selected node, of the last picked asset or the editor's context straight into the program, without Enter, so you read it there first; they are grey while there is nothing to paste or the program does not run. **File** hands the chat's title to the Todo panel as a new entry when that panel exists; it does not open the panel for you.
 - **The mouse.** The wheel scrolls back through a chat's output. A program that asks for the mouse, as full-screen ones often do, gets the wheel and the clicks instead.
+- **A chat stays while you try the app.** Switching to the app with `Ctrl+Shift+E` does not end a chat: its program goes on working, and it is where you left it when you return. Quitting the editor ends the programs.
 - **The windows come back.** At the next start the chats you had open return as windows that have not begun: each shows a **Begin** button (**Start MCP and begin** while the server is off), and no program runs until you press it.
 - **Nothing is saved until you ask.** The agent saves the scene or a content file only when you tell it to. Its scene changes are unsaved changes of the scene, and **Undo** takes them back.
 
