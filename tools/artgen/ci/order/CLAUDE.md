@@ -16,6 +16,7 @@ artgen-order: 1
 ```
 
 - `preset` is required: an order's own or an engine starter. Exactly one of `subject` (text) and `subjects` (`name`, `text`, optionally a `preset` of its own), under the rules of a listed subject file (`../CLAUDE.md`, "Many objects in one run"); nothing is cut, a text that is too long refuses the order.
+- `seed` (optional, an integer from 0, below 2**63) is the first seed of a run that is given no `--seed`.
 - `app` (optional) names the project the order was written from, under the rule of the page's parameter (`artgen_store.is_app_name`).
 - `presets` and `workflows` are what `<app>/artgen/presets/<name>.json` and `<app>/artgen/workflows/<name>.json` with its `.inputs.json` hold. They win over the engine's of the same name. `files` are the pictures a preset or a sketch needs, by the path they have in the app.
 - A line that is `artgen-order: <number>` alone makes the text an order: another number is refused, never read as a subject. No other key is allowed at any level this page names.
@@ -33,11 +34,13 @@ python <engine>/tools/artgen/artgen.py order --app-root . --preset <name> (--sub
 - Before anything is written the text is parsed, laid out in a temporary folder and its presets loaded as the run does it, so what the run would refuse is refused here.
 - The text goes to `--out` or stdout; stderr gets the `todo.py add` that files it (area `artgen`, tag `engine`).
 
+The editor is the second writer, for a machine with no Python (`src/Widgets/ArtGen/Gpu/CLAUDE.md`, "The order"): of one project the two write the same text while no picture has to be made smaller, and only the editor writes a `seed`.
+
 ## The run
 
 `ci_generate.py --any-app --subject-file <file>` takes a file with the marker line as an order, after the same file checks as a subject's (UTF-8, at most 64 KiB, no control character). The order is written into a temporary folder that is removed however the run ends; that folder is the run's app root for presets, workflows, sketches and references, and nothing else is read from the checkout. The outputs and the model store are where any run of the engine's pipeline puts them.
 
-- The order's `preset` replaces the page's (the run says so); `--count` and `--seed` stay the run's.
+- The order's `preset` replaces the page's (the run says so); `--count` stays the run's, and so does `--seed` when one is given.
 - A sketch `artgen/sketches/<name>.png` among `files` is the shape of the listed object `<name>`, as in an app.
 - An `app` in the order must equal `ARTGEN_APP`: an entry run for another project is caught.
 - A preset is checked by the ordinary load, a paid one is refused, and a refusal of either exits 2 with nothing written. An app's own pipeline (no `--any-app`) takes no order.

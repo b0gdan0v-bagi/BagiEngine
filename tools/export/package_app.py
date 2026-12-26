@@ -49,6 +49,9 @@ WEB_PLAYER_PAGE_FILES = ("manifest.json", "index.html")
 ANDROID_PLAYER_FOLDER = "android-player"
 # The game's templates of new projects lie beside its config/ and assets/ (BECore/FileSystem/ProjectTemplates.h)
 TEMPLATES_FOLDER = "templates"
+# The presets and workflows the editor lists and orders art with by itself (src/Widgets/ArtGen/Gpu/CLAUDE.md); the scripts beside them,
+# the generation service among them, need Python and stay out
+ARTGEN_FOLDERS = ("tools/artgen/presets", "tools/artgen/workflows")
 # An app made from a project keeps the manifest in its content root, where the program reads its name and start scene
 # (BECore/FileSystem/ProjectFolder.h)
 PROJECT_MANIFEST = "project.xml"
@@ -285,8 +288,14 @@ def copy_app_content(manifest: Manifest, content: Path, checkpoint: Callable[[],
 
 
 def copy_editor_content(manifest: Manifest, content: Path, checkpoint: Callable[[], None]) -> None:
-    """Copies the content of the two roots into `content`, the app's templates of new projects among it."""
+    """Copies the content of the two roots into `content`, the app's templates of new projects and the engine's art starters among it."""
     package_desktop.copy_content(manifest.engine_root, content / ENGINE_FOLDER, checkpoint)
+    for folder in ARTGEN_FOLDERS:
+        for file in sorted((manifest.engine_root / folder).glob("*.json")):
+            checkpoint()
+            target = content / ENGINE_FOLDER / folder / file.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, target)
     package_desktop.copy_content(manifest.app_root, content / APP_FOLDER, checkpoint, (*package_desktop.MOUNT_FOLDERS, TEMPLATES_FOLDER))
 
 

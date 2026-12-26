@@ -23,13 +23,15 @@ A set is **active** while a job is `Pending` or `Running` (`IsActive`); a failed
  "count", "seed" (the first seed of every job), "processing" (an image set: null | {"settings", "frame"}),
  "reference" (null | {"mode", "image", "moreImages"?, "weight"?}), "atlas" (null | a group name),
  "jobs": [{"name", "subject", "state", "error", "variants": [{"seed", "file", "provenance", "kind"}],
-           "pick": seed|null, "accepted": null | {"as", "date", "kept"}, "more": null | {"seed", "count" (1..16)}}]}
+           "pick": seed|null, "accepted": null | {"as", "date", "kept"}, "more": null | {"seed", "count" (1..16)}}],
+ "target"? ("gpu")}
 ```
 
 - `processing` is the frame of an image set (`ArtGenSetProcessing`), null until the first Accept all ("Accept all"); a manifest without the key reads as null.
 - `atlas` is the group an image set's sprites join (`artgen_enqueue`'s, else the preset's; only an image set has one) and `reference` the picture every job's run starts from or is styled after (`Reference/CLAUDE.md`). Both are taken at enqueue, never changed, and additive, so the format stays: an older manifest reads as none, an older editor ignores the key. A malformed `reference` is an error that names it and its key.
 - A job with `accepted` and not `kept` is **live**: the app holds its pick and the other variants are alternatives to switch to. `kept` is written always; a manifest from before it existed has `accepted` without the key and reads as **kept**, so nothing becomes live by itself.
 - `file` and `provenance` are relative to the set folder with `/`, so the folder can be moved.
+- `target` is written only for a set whose jobs run on "My GPU machine" (`../Gpu/CLAUDE.md`, "In the session"), so the key is additive too; a value this editor does not know is an error.
 - Reading is checked: a wrong type, a bad or duplicate job name, an unknown job state, a `pick` that is not a seed of the job's variants or another `manifest` number is an error that says where, never an abort; unknown keys are ignored, so a later writer of the same format can add keys; of two equal keys the first is read, a UTF-8 BOM is skipped; a job without `more` reads as none.
 
 ## On disk
@@ -44,7 +46,8 @@ A set is **active** while a job is `Pending` or `Running` (`IsActive`); a failed
 
 The session runs the sets through the one run it already has; the service's poll gets the usual `request` with `outDir` and `name`.
 
-- **One job at a time, first in first out** (`PumpSets`; a retried set with nothing waiting goes behind the others). It runs from the poll and from the end of a run, never from `EnqueueSet`: **no poll, no job**. A set that waits for its provider (`ArtGen/Provider/CLAUDE.md`, "Readiness") keeps its place and holds back no other.
+- A set of "My GPU machine" needs no service: its jobs start from `TickGpu`, one order each, and it waits for the sign-in as another waits for its provider.
+- **One job at a time, first in first out** (`PumpSets`; a retried set with nothing waiting goes behind the others). It runs from the poll, from `TickGpu` and from the end of a run, never from `EnqueueSet`: **no poll, no job of the service**. A set that waits for its provider (`ArtGen/Provider/CLAUDE.md`, "Readiness") keeps its place and holds back no other.
 - While a set is active, `Request`, `RequestSetup` and `artgen_generate` refuse (`IsBusy`); `EnqueueSet` does not. A set that only waits for a provider the polling service says is not ready refuses nothing, so a provider without a key or not installed locks nobody out: it goes once its provider is ready and no run or setup is in work.
 - **Cancel.** A `Pending` job is cancelled at once, the running job through `Cancel` (`ArtGen/CLAUDE.md`, "The contract"); cancelling a set cancels its pending jobs first, so the line moves on to the next set. **Disconnect** ends only the running job; the others stay `Pending`.
 - **Retry** forgets the earlier try: the new one writes the same files under the same seeds.

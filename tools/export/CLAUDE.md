@@ -66,7 +66,7 @@ Only the libraries the manifest lists travel: an app that links shared libraries
 | In the output | What |
 |---------------|------|
 | `BagiEngine.app/Contents/MacOS/` | the executable and its libraries, nothing else: code is signed, content is sealed |
-| `BagiEngine.app/Contents/Resources/` | `bagi-package.txt` (its second line `editor` keeps the program's writes out of the app: `src/Modules/BECore/FileSystem/CLAUDE.md`), `content/engine`, `content/app` (with the app's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt`, `AppIcon.icns` |
+| `BagiEngine.app/Contents/Resources/` | `bagi-package.txt` (its second line `editor` keeps the program's writes out of the app: `src/Modules/BECore/FileSystem/CLAUDE.md`), `content/engine` (with the JSON of `tools/artgen/presets/` and `workflows/`, which the editor orders art with: `src/Widgets/ArtGen/Gpu/CLAUDE.md`; no script), `content/app` (with the app's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt`, `AppIcon.icns` |
 | `BagiEngine.app/Contents/Resources/web-player/` | with `--web-player`, the ready web player (`web/CLAUDE.md` of this folder) |
 | `BagiEngine.app/Contents/Resources/android-player/` | with `--android-player`, the ready Android player (`android/CLAUDE.md`) |
 | `BagiEngine-<engine version>-macos-arm64.zip` | the app, zipped by `ditto` so that executable bits and the signature survive |

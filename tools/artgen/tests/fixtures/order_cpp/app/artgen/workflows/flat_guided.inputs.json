@@ -1,0 +1,13 @@
+{
+  "prompt": ["6", "text"],
+  "negative": ["7", "text"],
+  "seed": ["3", "seed"],
+  "width": ["5", "width"],
+  "height": ["5", "height"],
+  "steps": ["3", "steps"],
+  "cfg": ["3", "cfg"],
+  "reference_image": ["20", "image"],
+  "denoise": ["3", "denoise"],
+  "control_strength": ["3", "denoise"],
+  "output": "9"
+}

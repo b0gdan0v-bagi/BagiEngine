@@ -7,6 +7,7 @@
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuStage.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <Widgets/ArtGen/Reference/ArtGenReferencePanel.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
@@ -105,8 +106,35 @@ namespace BECore {
             }
         }
 
+        /// The bar of an order on "My GPU machine": where it is, and what holds it up
+        void DrawGpuProgress(const ArtGenSession& session) {
+            const ArtGenRun& run = session.GetRun();
+            char stage[kLabelSize];
+            FormatArtGenGpuStage(session, stage, sizeof(stage));
+            if (run.state == ArtGenRunState::Queued) {
+                ImGui::TextDisabled("%s: %s", run.jobName.c_str(), stage);
+            } else {
+                char overlay[kLabelSize];
+                std::snprintf(overlay, sizeof(overlay), "%s: %s", run.jobName.c_str(), stage);
+                ImGui::ProgressBar(run.GetFraction(), ImVec2(-1.0f, 0.0f), overlay);
+            }
+            if (!run.note.empty()) {
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextDisabled("%s", run.note.c_str());
+                ImGui::PopTextWrapPos();
+            }
+            if (run.cancelRequested) {
+                ImGui::TextDisabled("Cancelling...");
+            }
+        }
+
         /// The bar of the run in work: image n of N, step a of b
-        void DrawRunProgress(const ArtGenRun& run) {
+        void DrawRunProgress(const ArtGenSession& session) {
+            const ArtGenRun& run = session.GetRun();
+            if (run.target == ArtGenTarget::Gpu) {
+                DrawGpuProgress(session);
+                return;
+            }
             if (run.state == ArtGenRunState::Queued) {
                 ImGui::TextDisabled("Waiting for the service to take the job...");
                 return;
@@ -291,6 +319,14 @@ namespace BECore {
         const bool inWork = session.IsRunInWork() && StringView(session.GetRun().setName) == StringView(set.name);
         if (inWork || CountJobs(set, ArtGenSetJobState::Pending) == 0) {
             return false;
+        }
+        if (set.target == ArtGenTarget::Gpu) {
+            if (session.CanStartJobOf(set)) {
+                return false;
+            }
+            const ArtGenProvider* row = session.FindProvider(kArtGenGpuProvider);
+            std::snprintf(out, size, "Its jobs wait for My GPU machine: %s", row != nullptr && !row->reason.empty() ? row->reason.c_str() : "it is not available here");
+            return true;
         }
         if (!session.IsServiceConnected()) {
             std::snprintf(out, size, "Its jobs wait for the generation service");
@@ -513,7 +549,7 @@ namespace BECore {
 
         const ArtGenRun& run = session.GetRun();
         if (StringView(run.setName) == StringView(set.name) && (run.state == ArtGenRunState::Queued || run.state == ArtGenRunState::Running)) {
-            DrawRunProgress(run);
+            DrawRunProgress(session);
         }
 
         char wait[kWaitSize];

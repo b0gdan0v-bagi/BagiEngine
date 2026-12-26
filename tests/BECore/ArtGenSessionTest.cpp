@@ -189,12 +189,14 @@ namespace BECore::Tests {
             gAccepted = AcceptCall{};
             gSoundAccepted = SoundAcceptCall{};
             gModelAccepted = ModelAcceptCall{};
-            session.SetAppRoot("D:/Games/Chess");
+            session.SetAppRoot(appRoot.Root().View());
             session.RegisterControl(service);
         }
 
         double now = 100.0;
         ControlService service;
+        // Declared before the session, so removed after it
+        TestTempFolder appRoot{"artgen_session_root"};
         ArtGenSession session;
         IntrusivePtr<ControlClient> caller;  // who Call() asks as; none by default
 
@@ -205,7 +207,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenSessionTest, APollReportsTheServiceAndHandsTheRequestOverOnce) {
         EXPECT_FALSE(session.IsServiceConnected());
         ControlReply poll = Call("artgen_poll", kReadyPoll);
-        EXPECT_EQ(StringOf(poll.Result(), "appRoot"), "D:/Games/Chess");
+        EXPECT_EQ(StringOf(poll.Result(), "appRoot"), appRoot.Root().View());
         EXPECT_FALSE(poll.Result().Find("request").has_value());
         EXPECT_TRUE(session.IsServiceConnected());
         ASSERT_EQ(session.GetServiceStatus().presets.size(), 2u);
@@ -796,15 +798,15 @@ namespace BECore::Tests {
         ASSERT_TRUE(session.RequestDraft("wood", draft, "knight", 2, Optional<int64_t>(3), false, ArtGenReference{"init", "x.png", Optional<double>(0.25)}).has_value());
         const auto reply = session.HandlePoll(JsonDoc(kReadyPoll));
         ASSERT_TRUE(reply.has_value());
-        EXPECT_EQ(*reply, Format(R"({{"appRoot":"D:/Games/Chess","request":{{"count":2,"id":{},"preset":{},"presetName":"wood","reference":{{"image":"x.png","mode":"init","weight":0.25}},)"
+        EXPECT_EQ(*reply, Format(R"({{"appRoot":"{}","request":{{"count":2,"id":{},"preset":{},"presetName":"wood","reference":{{"image":"x.png","mode":"init","weight":0.25}},)"
                                  R"("seed":3,"subject":"knight"}}}})",
-                                 session.GetRun().id, draft));
+                                 appRoot.Root().View(), session.GetRun().id, draft));
 
         Call("artgen_done", Report(session.GetRun().id, R"("status":"ok")"));
         ASSERT_TRUE(session.Request("wood", "rook", 1, Optional<int64_t>()).has_value());
         const auto byName = session.HandlePoll(JsonDoc(kReadyPoll));
         ASSERT_TRUE(byName.has_value());
-        EXPECT_EQ(*byName, Format(R"({{"appRoot":"D:/Games/Chess","request":{{"count":1,"id":{},"preset":"wood","seed":null,"subject":"rook"}}}})", session.GetRun().id));
+        EXPECT_EQ(*byName, Format(R"({{"appRoot":"{}","request":{{"count":1,"id":{},"preset":"wood","seed":null,"subject":"rook"}}}})", appRoot.Root().View(), session.GetRun().id));
     }
 
     TEST_F(ArtGenSessionTest, ADraftTextThatIsNotAPresetObjectIsRefused) {

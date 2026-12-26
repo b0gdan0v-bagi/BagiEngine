@@ -43,7 +43,11 @@ namespace BECore {
 
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
-        constexpr StringView kNeedsArtGenBridge[] = {"view.generate", "artgen."};
+        /// What only the generation service does, which the editor runs from the engine's bridge script
+        constexpr StringView kNeedsArtGenBridge[] = {"artgen.setup", "artgen.service"};
+        /// The rest of Generate works over the service or over "My GPU machine", which takes sockets and no script
+        constexpr StringView kNeedsArtGen[] = {"view.generate", "artgen."};
+        constexpr bool kHasGpuTarget = BE_WITH_REMOTE_CONTROL;
 
         struct UnofferedRow {
             StringView id;
@@ -123,11 +127,12 @@ namespace BECore {
             return GetExportPackage().has_value();
         }
 
-        /// Whether the script of every tool that @p commandId runs lies below a content root, which a package's content does not. An export
-        /// needs no script in a package that exports by itself
+        /// Whether the script of every tool that @p commandId cannot do without lies below a content root, which a package's content does not.
+        /// An export needs no script in a package that exports by itself
         bool HasEngineTool(StringView commandId) {
             const bool exports = IsListed(kNeedsExportScript, commandId);
-            if (!exports && !IsListed(kNeedsArtGenBridge, commandId)) {
+            const bool bridged = IsListed(kNeedsArtGenBridge, commandId) || (!kHasGpuTarget && IsListed(kNeedsArtGen, commandId));
+            if (!exports && !bridged) {
                 return true;
             }
             if (exports && HasExportPackage()) {

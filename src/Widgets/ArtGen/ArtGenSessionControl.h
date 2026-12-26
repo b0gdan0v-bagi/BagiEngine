@@ -55,6 +55,21 @@ namespace BECore::ArtGenControl {
         return text;
     }
 
+    /// The `provider` of a request: where a comfyui preset runs. None when it is absent
+    inline std::expected<Optional<ArtGenTarget>, String> ReadTargetParam(JsonView params) {
+        if (!IsGiven(params, "provider")) {
+            return Optional<ArtGenTarget>();
+        }
+        const Optional<String> name = GetParamString(params, "provider");
+        if (name && StringView(*name) == kArtGenGpuProvider) {
+            return Optional<ArtGenTarget>(ArtGenTarget::Gpu);
+        }
+        if (name && StringView(*name) == kArtGenDefaultProvider) {
+            return Optional<ArtGenTarget>(ArtGenTarget::Service);
+        }
+        return std::unexpected(String("'provider' must be \"gpu\" or \"comfyui\""));
+    }
+
     /// Wraps a handler of the session as a control method: a value is the reply, an error the failure. A handler answers the compact text of a
     /// document written by hand (a `String`, src/Widgets/ArtGen/CLAUDE.md, "The contract") or a reflected struct of ArtGenAnswers.h, which writes itself
     template <auto Method>

@@ -6,13 +6,16 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Time/FrameDemand.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
 #include <Generated/ArtGenPanelModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenAtlasAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuTransport.h>
 #include <Widgets/ArtGen/Model3D/ArtGenModelAccept.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
@@ -33,6 +36,8 @@ namespace BECore {
         constexpr StringView kStartingText = "Starting the generation service...";
         constexpr StringView kRunProgressText = "Generating art";
         constexpr StringView kSetProgressText = "Generating an art set";
+        constexpr StringView kGpuRunProgressText = "Generating art on My GPU machine";
+        constexpr StringView kGpuSetProgressText = "Generating an art set on My GPU machine";
         constexpr StringView kStartControlTip = "Turn on the editor's control API and run the generation service for it; it stops when the editor closes";
         constexpr StringView kStartBridgeTip = "Run tools/artgen/artgen_bridge.py of the engine for this editor; it stops when the editor closes";
 
@@ -50,6 +55,14 @@ namespace BECore {
             // The bridge judges a model with the editor's own program; a path that cannot be told leaves models without checks
             const auto executable = ResolveExportExecutable(CoreManager::GetCommandLine().GetProgramPath());
             return LaunchArtGenBridge(*script, port, ArtGenBridgeLogPath(EditorUserDirectory()), error, executable ? StringView(*executable) : StringView());
+        }
+
+        void EnableEditorGpu(ArtGenSession& session) {
+            const Vector<Path> layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::config);
+            session.SetLocalServiceAvailable(FindArtGenBridge(layers).has_value());
+            if (const Path user = EditorUserDirectory(); !user.Empty()) {
+                session.EnableGpu(MakeArtGenGpuTransport(), user, FindArtGenEngineFolder(layers));
+            }
         }
 
         StringView DoingOf(ArtGenSetupAction action) {
@@ -78,6 +91,10 @@ namespace BECore {
     }
 
     ArtGenPanelModel::~ArtGenPanelModel() {
+        // Nothing ticks the order until the next model: its request must not stay in flight
+        if (_services.session == nullptr && ArtGenSession::IsInstanceCreated()) {
+            ArtGenSession::GetInstance().SuspendGpu();
+        }
         StopSound();
         DropThumbnails();
         DropSounds();
@@ -114,6 +131,11 @@ namespace BECore {
         session.SetAtlasPacker(&PackAtlasForControl);
         session.SetFrameMeasurer(&MeasureFrameForControl);
         session.SetAcceptBatch(&BeginAcceptBatch, &EndAcceptBatch);
+        // A session that was handed in (a test) reads no sign-in of this computer and reaches no server
+        if (_services.session == nullptr) {
+            EnableEditorGpu(session);
+        }
+        Subscribe<RenderEvents::NewFrameEvent, &ArtGenPanelModel::OnNewFrame>(this);
         ControlService& service = _services.control != nullptr ? *_services.control : CoreManager::GetControlService();
         session.RegisterControl(service);
         _runJobHandle = service.Jobs().RegisterKind(kArtGenRunJobKind, _runJobKind);
@@ -124,11 +146,7 @@ namespace BECore {
 
     Optional<EditorProgress> ArtGenPanelModel::ReadProgress() {
         const ArtGenSession& session = GetSession();
-        // With no service nothing is worked on: a queued request waits for one, and a service that fell silent reports no more
-        if (!session.IsServiceConnected()) {
-            return {};
-        }
-        if (session.IsSetupBusy()) {
+        if (session.IsServiceConnected() && session.IsSetupBusy()) {
             const ArtGenSetup& setup = session.GetSetup();
             return EditorProgress{DoingOf(setup.action), setup.GetFraction()};
         }
@@ -136,7 +154,13 @@ namespace BECore {
             return {};
         }
         const ArtGenRun& run = session.GetRun();
-        EditorProgress progress{run.setName.empty() ? kRunProgressText : kSetProgressText, {}};
+        const bool gpu = run.target == ArtGenTarget::Gpu;
+        // With nobody to talk to nothing is worked on: a queued request waits for a service, an order for a sign-in, and a service that fell
+        // silent reports no more
+        if (gpu ? !session.IsProviderReady(kArtGenGpuProvider) : !session.IsServiceConnected()) {
+            return {};
+        }
+        EditorProgress progress{run.setName.empty() ? (gpu ? kGpuRunProgressText : kRunProgressText) : (gpu ? kGpuSetProgressText : kSetProgressText), {}};
         if (run.state == ArtGenRunState::Running) {
             progress.fraction = run.GetFraction();
         }
@@ -152,8 +176,21 @@ namespace BECore {
         GetSession().SetSelectedNode(event.nodes.empty() ? IntrusivePtr<SceneNode>() : IntrusivePtr<SceneNode>(event.nodes.back()));
     }
 
+    void ArtGenPanelModel::OnNewFrame(const RenderEvents::NewFrameEvent& /*event*/) {
+        ArtGenSession& session = GetSession();
+        session.TickGpu(std::chrono::steady_clock::now());
+        if (const auto next = session.GetNextGpuRequestTime()) {
+            CoreManager::GetFrameDemand().WakeAt(*next);
+        }
+    }
+
+    double ArtGenPanelModel::Now() {
+        return _services.clock ? _services.clock() : SteadySeconds();
+    }
+
     void ArtGenPanelModel::Update() {
         ArtGenSession& session = GetSession();
+        TakePastedToken();
         ApplyPresetEdits();
         LoadFirstPreset();
         if (_presetStale || _presetVersion != session.Version() || _formRevision != _form.GetRevision()) {
@@ -203,6 +240,7 @@ namespace BECore {
             _serviceProvider = _form.GetProvider();
             _stale = true;
         }
+        KeepGpuStatusFresh();
         if (!_stale && _version == session.Version() && _control == control && _connected == connected && _starting == starting) {
             return;
         }
@@ -213,6 +251,7 @@ namespace BECore {
         _starting = starting;
         RefreshService(control, starting);
         RefreshSetup();
+        RefreshGpu();
     }
 
     void ArtGenPanelModel::EndUpdate() {
@@ -225,6 +264,10 @@ namespace BECore {
     void ArtGenPanelModel::OnOpenChanged(bool open) {
         if (!open) {
             ReleaseSetTab();
+            // A closed panel signs nobody in later
+            _paste = {};
+        } else {
+            _gpuAskedAt.reset();
         }
     }
 
@@ -232,8 +275,7 @@ namespace BECore {
         if (_bridgeStartedAt < 0.0) {
             return false;
         }
-        const double now = _services.clock ? _services.clock() : SteadySeconds();
-        return now - _bridgeStartedAt < kBridgeStartSeconds;
+        return Now() - _bridgeStartedAt < kBridgeStartSeconds;
     }
 
     void ArtGenPanelModel::StartBridge(uint16_t port) {
@@ -241,7 +283,7 @@ namespace BECore {
         _stale = true;
         const bool launched = _services.launchBridge ? _services.launchBridge(port, _bridgeError) : LaunchEngineBridge(port, _bridgeError);
         if (launched) {
-            _bridgeStartedAt = _services.clock ? _services.clock() : SteadySeconds();
+            _bridgeStartedAt = Now();
         }
     }
 
@@ -262,7 +304,12 @@ namespace BECore {
         view.setupBusy = session.IsSetupBusy();
         view.runBusy = session.IsBusy();
         SetText(view.startTip, control.listening ? kStartBridgeTip : kStartControlTip);
-        if (!control.listening) {
+        const bool onGpu = RunsOnGpu();
+        if (onGpu) {
+            view.localSetup = false;
+            view.startedHere = false;
+            view.line = ArtGenServiceLine::Gpu;
+        } else if (!control.listening) {
             view.line = ArtGenServiceLine::ControlOff;
         } else if (!_connected) {
             view.line = starting ? ArtGenServiceLine::Starting : ArtGenServiceLine::NotConnected;
@@ -306,7 +353,7 @@ namespace BECore {
         view.hasBridgeError = !_bridgeError.empty();
         // The default provider without a row has the service's own reason; another one without a row has none
         const StringView reason = provider != nullptr ? StringView(provider->reason) : (ofDefault ? StringView(status.reason) : StringView());
-        view.hasReason = _connected && !view.ready && !reason.empty();
+        view.hasReason = !onGpu && _connected && !view.ready && !reason.empty();
         view.reason = view.hasReason ? String(reason) : String();
     }
 
@@ -315,7 +362,8 @@ namespace BECore {
         ArtGenSetupView& view = _view.setup;
         view = ArtGenSetupView{};
         view.canAct = !session.IsBusy();
-        if (!_connected) {
+        // On "My GPU machine" there is nothing to set up, but an install that runs keeps its progress and Cancel
+        if (!_connected || (RunsOnGpu() && !session.IsSetupBusy())) {
             return;
         }
         const ArtGenSetup& setup = session.GetSetup();
@@ -406,6 +454,14 @@ namespace BECore {
         }
         if (is(EditorCommandIds::kArtGenListen)) {
             RunListen();
+            return true;
+        }
+        if (is(EditorCommandIds::kArtGenPasteToken)) {
+            PasteGpuToken();
+            return true;
+        }
+        if (is(EditorCommandIds::kArtGenSignOut)) {
+            SignOutGpu();
             return true;
         }
         return false;

@@ -270,6 +270,9 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtGenRun, "artgen.run", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenAccept, "artgen.accept", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenListen, "artgen.listen", CATEGORY = Assets);
+        /// Sign in to and out of "My GPU machine" in the Generate panel: the token comes from the clipboard. Both are the person's (EditorCommandAccess)
+        BE_EDITOR_COMMAND(kArtGenPasteToken, "artgen.pasteToken", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtGenSignOut, "artgen.signOut", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
         /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu

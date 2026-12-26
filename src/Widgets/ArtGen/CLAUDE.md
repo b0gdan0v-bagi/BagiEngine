@@ -2,9 +2,9 @@
 
 ## Overview
 
-The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenPanelModel`, command `view.generate`, View → Generate Art): a style preset of the app and a subject become image variants, and a chosen one becomes a sprite of the app. The images come from the art generation service (`tools/artgen/CLAUDE.md`), a Python **client of the control API**; the editor knows no model, and a provider only as the service describes it. Editor only.
+The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenPanelModel`, command `view.generate`, View → Generate Art): a style preset of the app and a subject become image variants, and a chosen one becomes a sprite of the app. The images come from the art generation service (`tools/artgen/CLAUDE.md`), a Python **client of the control API**, or from the owner's GPU machine through a server (`Gpu/CLAUDE.md`); the editor knows no model, and a provider only as the service describes it. Editor only.
 
-The editor's side of the contract is `ArtGenSession`, a `Singleton` that outlives the panel; Accept is `ArtGenAccept`. Subfolders with their own docs: `Model3D/` (3D models, kind `model`), `Provider/` (what the editor knows of a provider, money), `Reference/` (the reference picture of a run), `Sets/` (a preset over a list of subjects, run as a queue of jobs).
+The editor's side of the contract is `ArtGenSession`, a `Singleton` that outlives the panel; Accept is `ArtGenAccept`. Subfolders with their own docs: `Gpu/` (orders to the owner's GPU machine through a server), `Model3D/` (3D models, kind `model`), `Provider/` (what the editor knows of a provider, money), `Reference/` (the reference picture of a run), `Sets/` (a preset over a list of subjects, run as a queue of jobs).
 
 ## The contract
 
@@ -16,6 +16,7 @@ The answers are the reflected structs of `ArtGenAnswers.h`, written by the gener
 
 The service **pulls**: a request made before the service connects is not lost, and the polls are how the editor knows the service is alive (`kServiceTimeoutSeconds` silent: gone). No push events (`Publish` is lost when nobody listens). Every method answers at once; a run is never a deferred call.
 
+- **The target** of a run is the service or "My GPU machine" (provider `gpu`), beside the preset's `provider`: only a `comfyui` preset has the choice, and a preset file never holds `gpu`. A run of the machine never reaches the service (`Gpu/CLAUDE.md`, "In the session").
 - **One run at a time.** A request is `Queued` until a poll hands it over (`Running`), then `Done`, `Failed` or `Cancelled` by `artgen_done`. A report whose `id` is not the running one is answered `{"stale": true}` and changes nothing.
 - **Cancel.** A queued run is cancelled at once; a running one when the service, after it saw `cancel` in a poll, answers `artgen_done` `cancelled`.
 - **Setup actions** (`ArtGenSetup`) travel the same way and never beside a run (`RequestSetup` and `Request` refuse each other's time). Install is offered only under the plan: the service downloads without asking.
@@ -24,14 +25,15 @@ The service **pulls**: a request made before the service connects is not lost, a
 
 ## Lifetime and threads
 
-The control API cannot drop a handler and the panel is re-created at every switch of the run mode, so the session registers the methods (`RegisterControl`, once per `ControlService`, from the model's `Initialize`) and they capture it, never the widget. Before the panel exists the service gets `unknown_method`. Main thread only. No method or poll needs a frame: the whole flow runs in `--editor --headless --manual-clock` with no `step` (`tools/artgen/headless_check.py`).
+The control API cannot drop a handler and the panel is re-created at every switch of the run mode, so the session registers the methods (`RegisterControl`, once per `ControlService`, from the model's `Initialize`) and they capture it, never the widget. Before the panel exists the service gets `unknown_method`. Main thread only. No method or poll needs a frame: the whole flow runs in `--editor --headless --manual-clock` with no `step` (`tools/artgen/headless_check.py`). An order on "My GPU machine" is moved by `TickGpu`, which the model calls on every frame, open or not, with the real clock.
 
 ## The panel
 
 - **The model** is made with its `AssetPanelWidget`, open or not; `Update` runs while open. A slot notes a click, the model applies it in `EndUpdate`; a frame that did not draw `artgenSetTab`, and a close, give the Set tab's pictures and sound back.
-- **Tabs.** Above them, shared: the service line and setup, both of the form's provider (`Provider/CLAUDE.md`, "Readiness"), and the preset form. **Generate** has the run form and the run view, **Set** (`ArtGenSetPanel`) the queue and the sets (`Sets/CLAUDE.md`, "The panel"). Generate is off while a set is active (one that only waits for its provider aside) or the form's provider is not ready; it says its price first (`Provider/CLAUDE.md`, "Price").
+- **Tabs.** Above them, shared: the service line and setup, both of the form's provider (`Provider/CLAUDE.md`, "Readiness"; on "My GPU machine" its line and sign-in instead), and the preset form. **Generate** has the run form and the run view, **Set** (`ArtGenSetPanel`) the queue and the sets (`Sets/CLAUDE.md`, "The panel"). Generate is off while a set is active (one that only waits for its provider aside) or the form's provider is not ready; it says its price first (`Provider/CLAUDE.md`, "Price").
+- **"My GPU machine"** is a row of the Provider combo that moves the session's target and leaves the preset a `comfyui` one. While the form's run goes there, the panel has no setup and no price, Generate is off with the row's reason while the machine cannot take orders, and the model asks the server about the machine while the panel is open. Signing in is the person's alone: the address is typed, the token is read from the clipboard by a button and held by no field, and the command table and the panel access list keep both from agents.
 - **The preset form** (`ArtGenPresetForm`): picking another preset drops unsaved edits. Save makes an engine starter the app's copy. What its settings offer follows the provider (`Provider/CLAUDE.md`, "The panel").
-- **Start the service** first turns the control API on when it is off (`StartControlServerRequestEvent`), then, once it listens, runs the engine's bridge (`ArtGenLaunch`); its log is `artgen-bridge.log` in the editor's user folder, none without that folder.
+- **Start the service** first turns the control API on when it is off (`StartControlServerRequestEvent`), then, once it listens, runs the engine's bridge (`ArtGenLaunch`); its log is `artgen-bridge.log` in the editor's user folder, none without that folder. With no bridge script (a package of the editor) the panel offers neither the service nor setup, and a run goes to "My GPU machine" (`Widgets/EditorLayout/CLAUDE.md`, "The editor in a browser").
 - **Set up** (`not_installed`; a provider with `localSetup`) shows the service's plan before anything is downloaded. **Stop ComfyUI** is offered only for one started from the panel (`startedHere`); **Disconnect** stops the service itself.
 - Thumbnails are loaded from the reported paths and **evicted** when the run is replaced or the model dies, and so are the clips of a sound run.
 - **Jobs** (`ArtGenJobKinds`; `.claude/rules/control-jobs-api.md`): `artgen.run` follows the Generate tab's run (a set's job run is the Set tab's: no job), `artgen.setup` a setup action.

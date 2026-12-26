@@ -255,7 +255,7 @@ namespace BECore::Tests {
             services.startControl = [this] { ++controlStarts; };
             model.SetServices(std::move(services));
             model.Initialize();
-            session.SetAppRoot("D:/Games/Chess");
+            session.SetAppRoot(appRoot.Root().View());
         }
 
         /// One control call through the service, as the bridge makes it
@@ -384,6 +384,8 @@ namespace BECore::Tests {
         String launchError;
         int controlStarts = 0;
         ControlService service;
+        // Not TempGame's prefix: that is the same folder, which TempGame clears. Declared before the session, so removed after it
+        TestTempFolder appRoot{"artgen_panel_root"};
         ArtGenSession session;
         ArtGenPanelModel model;
 
