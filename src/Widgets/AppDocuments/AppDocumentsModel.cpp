@@ -41,15 +41,21 @@ namespace BECore {
         } else if (is(kDocumentOpen)) {
             RequestOpen(argument);
         } else if (is(kDocumentSave)) {
-            Report(documents.Save());
+            ReportSave(documents.Save());
         } else if (is(kDocumentClose)) {
             Report(documents.RequestClose());
         } else if (is(kDocumentUnsavedSave)) {
-            Report(documents.AnswerSave());
+            ReportSave(documents.AnswerSave());
         } else if (is(kDocumentUnsavedDiscard)) {
             Report(documents.AnswerDiscard());
         } else if (is(kDocumentUnsavedCancel)) {
             documents.AnswerCancel();
+        } else if (is(kDocumentReload)) {
+            AnswerRefusedSave(false);
+        } else if (is(kDocumentSaveOverDisk)) {
+            AnswerRefusedSave(true);
+        } else if (is(kDocumentSaveRefusedCancel)) {
+            documents.DismissSaveRefusal();
         } else if (AppDocumentCommandEntry* const command = documents.FindCommand(id)) {
             if (command->run) {
                 Report(documents.Run(*command, argument));
@@ -125,7 +131,9 @@ namespace BECore {
         }
         const String& sentence = result.error();
         LOG_WARNING("Documents: {}", sentence);
-        if (_view.confirmOpen && AppDocuments::GetInstance().HasQuestion()) {
+        if (_view.saveRefusedOpen && AppDocuments::GetInstance().IsSaveRefusedByDisk()) {
+            _view.saveRefusedMessage = sentence;
+        } else if (_view.confirmOpen && AppDocuments::GetInstance().HasQuestion()) {
             _view.confirmError = sentence;
             _view.hasConfirmError = true;
         } else if (_view.browseOpen) {
@@ -134,6 +142,33 @@ namespace BECore {
         } else {
             EditorToastEvent::Emit(ToastLevel::Warning, sentence);
         }
+    }
+
+    void AppDocumentsModel::ReportSave(const AppDocumentResult& result) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        if (result || !documents.IsSaveRefusedByDisk()) {
+            Report(result);
+            return;
+        }
+        LOG_WARNING("Documents: {}", result.error());
+        documents.AnswerCancel();
+        _view.browseOpen = false;
+        _view.saveRefusedMessage = result.error();
+        _view.saveRefusedOpen = true;
+    }
+
+    void AppDocumentsModel::AnswerRefusedSave(bool overDisk) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        const IAppDocument* const active = documents.GetActive();
+        if (active == nullptr) {
+            return;
+        }
+        // Without a refused save these would drop edits, or another writer's work, that nobody was asked about
+        if (!documents.IsSaveRefusedByDisk() && (overDisk || active->IsDirty())) {
+            Report(std::unexpected(String("No save was refused for a change on disk: save the document first.")));
+            return;
+        }
+        Report(overDisk ? documents.SaveOverDisk() : documents.Reload());
     }
 
     void AppDocumentsModel::SyncQuestion() {
@@ -149,6 +184,7 @@ namespace BECore {
             _view.browseOpen = false;
         }
         _view.confirmOpen = asks;
+        _view.saveRefusedOpen = _view.saveRefusedOpen && !asks && documents.IsSaveRefusedByDisk();
     }
 
 }  // namespace BECore

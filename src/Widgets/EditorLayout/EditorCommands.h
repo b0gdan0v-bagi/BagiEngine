@@ -142,6 +142,10 @@ namespace BECore {
         /// The argument is `kind/name`
         BE_EDITOR_COMMAND(kDocumentOpen, "document.open", CATEGORY = File);
         BE_EDITOR_COMMAND(kDocumentSave, "document.save", CATEGORY = File);
+        /// The answers to a save refused for a change on disk
+        BE_EDITOR_COMMAND(kDocumentReload, "document.reload", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentSaveOverDisk, "document.saveOverDisk", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentSaveRefusedCancel, "document.saveRefusedCancel", CATEGORY = File);
         BE_EDITOR_COMMAND(kDocumentClose, "document.close", CATEGORY = File);
         /// The answers to the question about unsaved changes
         BE_EDITOR_COMMAND(kDocumentUnsavedSave, "document.unsavedSave", CATEGORY = File);
