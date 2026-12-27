@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import runlog  # noqa: E402
-from junit_fixture import JUNIT  # noqa: E402
+from junit_fixture import JUNIT, STOPPED_JUNIT  # noqa: E402
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the fake tools are POSIX scripts")
 
@@ -72,7 +72,7 @@ def test_ctest_gets_the_junit_and_size_options_and_its_exit_code_and_output_pass
     assert "--test-output-size-passed" in argv and "--test-output-size-failed" in argv
     assert "ctest output" in capfd.readouterr().out
     assert run["kind"] == "test" and run["result"] == "failed"
-    assert run["command"] == "test p entries=6 cases=7"
+    assert run["command"] == "test p entries=6 cases=7 crash=1"
 
 
 def test_the_counts_are_over_the_items(world):
@@ -80,7 +80,7 @@ def test_the_counts_are_over_the_items(world):
     kinds = [item["result"] for item in run["items"]]
     assert run["result"] == "passed"
     assert (run["passed"], run["failed"], run["skipped"]) == (kinds.count("passed"), kinds.count("failed"), kinds.count("skipped"))
-    assert run["failed"] == 2 and run["skipped"] == 2
+    assert run["failed"] == 3 and run["skipped"] == 2
 
 
 def test_the_temp_folder_with_the_junit_file_is_removed(world):
@@ -107,13 +107,34 @@ def test_a_missing_junit_file_is_recorded_without_items(world):
 
 def test_the_deadline_goes_through_run_ctest(world):
     code, run = run_test(world, "--preset", "p", "--deadline", "60")
-    assert code == 0 and calls(world)[0][:2] == ["--preset", "p"] and run["command"] == "test p entries=6 cases=7"
+    assert code == 0 and calls(world)[0][:2] == ["--preset", "p"] and run["command"] == "test p entries=6 cases=7 crash=1"
     argv = runlog.test_command(
         runlog.make_parser().parse_args(["test", "--preset", "p", "--deadline", "60"]), ["-R", "x"], Path("j.xml")
     )
     assert argv[1].endswith(os.path.join("CI", "scripts", "run_ctest.py"))
     assert argv[2:5] == ["--deadline", "60", "--"] and argv[5:7] == ["--preset", "p"] and argv[-2:] == ["-R", "x"]
     assert Path(argv[1]).is_file()
+
+
+def test_a_failed_run_keeps_its_junit_file_and_names_it_and_a_green_one_leaves_none(world, monkeypatch, capfd):
+    (world.state / "junit.xml").write_text(STOPPED_JUNIT)
+    monkeypatch.setenv("FAKE_CTEST_RC", "8")
+    _, run = run_test(world, "--preset", "p-all")
+    kept = world.repo / "build" / "p" / runlog.KEPT_JUNIT_NAME
+    assert kept.read_text() == STOPPED_JUNIT
+    assert f"junit: {kept.resolve()}" in capfd.readouterr().err
+    assert run["command"] == "test p-all entries=3 cases=4 timeout=1 crash=2 notrun=6"
+    monkeypatch.setenv("FAKE_CTEST_RC", "0")
+    run_test(world, "--preset", "p")
+    assert not kept.exists()
+
+
+def test_a_failed_run_names_the_junit_file_the_caller_asked_for(world, monkeypatch, capfd):
+    monkeypatch.setenv("FAKE_CTEST_RC", "8")
+    mine = world.repo / "mine.xml"
+    assert runlog.main(["test", "--preset", "p", "--", "--output-junit", str(mine)]) == 8
+    assert f"junit: {mine}" in capfd.readouterr().err
+    assert not (world.repo / "build" / "p" / runlog.KEPT_JUNIT_NAME).exists()
 
 
 def test_a_recorder_failure_does_not_change_the_exit_code(world, monkeypatch):

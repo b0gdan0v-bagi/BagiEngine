@@ -129,7 +129,7 @@ def inside_git_work_tree(folder: Path) -> bool:
     while not probe.exists():
         probe = probe.parent
     try:
-        done = subprocess.run(["git", "-C", str(probe), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
+        done = subprocess.run(["git", "-C", str(probe), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return False  # no git: nothing it could be a work tree of
     return done.stdout.strip() == "true"

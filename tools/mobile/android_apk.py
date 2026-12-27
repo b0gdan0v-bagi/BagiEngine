@@ -304,7 +304,7 @@ def run_tool(command: Sequence[str], runner: Runner | None = None) -> subprocess
 
 
 def _run(command: Sequence[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(list(command), capture_output=True, text=True, check=False)
+    return subprocess.run(list(command), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
 
 
 # ----------------------------------------------------------------------------- the APK
@@ -578,7 +578,7 @@ def _with_passwords(runner: Runner | None, signing: Signing) -> Runner:
 
     def run(command: Sequence[str]) -> subprocess.CompletedProcess:
         environment = dict(os.environ, BAGI_APK_STORE_PASS=signing.store_password, BAGI_APK_KEY_PASS=signing.key_password)
-        return subprocess.run(list(command), capture_output=True, text=True, check=False, env=environment)
+        return subprocess.run(list(command), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, env=environment)
 
     return run
 

@@ -10,6 +10,9 @@ Three counts: the ctest entries of the test preset (its label filter applies), t
 mostly shards, whose number stays when cases or whole source files go) and the pytest cases collected in each of `PYTEST_SUITES`.
 pytest is the one of the interpreter that runs this script, so run it with the venv's Python. A `null` floor never fails.
 
+`--junit <file>`, the `ctest --output-junit` file of a run of that preset with whole outputs, also prints the cases skipped
+inside its entries by reason, and names what is over the preset's row of `CI/expected_skips.json`. It never changes the exit code.
+
 Standard library only. Exit code: 0 no count is below its floor, 1 one is, 2 a count could not be taken or the preset has no row.
 """
 
@@ -21,6 +24,10 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "runlog"))
+
+import parsers  # noqa: E402
 
 PYTEST_SUITES = ("tools/control/tests", "tools/todo/tests")
 # Only a hang reaches it: each command lists or collects, none runs a test
@@ -146,11 +153,23 @@ class Report:
         return 2 if self.uncounted else 1 if self.below else 0
 
 
+def print_skips(junit: Path, preset: str, listed: Path) -> None:
+    try:
+        entries = parsers.parse_junit(junit.read_text(encoding="utf-8", errors="replace"))
+        expected = listed.read_text(encoding="utf-8") if listed.is_file() else ""
+    except OSError as error:
+        print(f"skipped cases: cannot read: {error}", file=sys.stderr, flush=True)
+        return
+    counts = parsers.skip_counts(skip for entry in entries for skip in parsers.skipped_cases(entry["name"], entry["output"]))
+    print("\n".join(parsers.skip_lines(preset, counts, parsers.expected_skips(expected, preset))), flush=True)
+
+
 def main(argv: list[str] | None = None, runner=subprocess.run) -> int:
     parser = argparse.ArgumentParser(description="Fail when a configured and built preset registers fewer tests than its floor.")
     parser.add_argument("--preset", required=True, help="the test preset, configured and built")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2], help="the engine checkout")
     parser.add_argument("--floor", type=Path, help="the floor file (default: <root>/CI/test_count_floor.json)")
+    parser.add_argument("--junit", type=Path, help="the JUnit file of a run of the preset, to count its skipped cases")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     floor_file = args.floor or root / "CI" / "test_count_floor.json"
@@ -183,6 +202,9 @@ def main(argv: list[str] | None = None, runner=subprocess.run) -> int:
             report.count(f"pytest {suite}", pytest_cases(suite, root, runner), row["pytest"][suite])
         except CountError as error:
             report.fail(f"pytest {suite}", error)
+
+    if args.junit:
+        print_skips(args.junit, args.preset, root / parsers.EXPECTED_SKIPS)
 
     if report.below:
         print(f"Tests are missing: find which, or lower the floor in {floor_file} in the commit that removes them.", file=sys.stderr)

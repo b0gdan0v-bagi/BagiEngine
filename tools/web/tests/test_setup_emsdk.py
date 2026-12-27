@@ -50,7 +50,7 @@ class FakeRunner:
         self.calls: list[list[str]] = []
         self.environments: list[dict | None] = []
 
-    def __call__(self, command, cwd=None, check=False, capture_output=False, text=False, env=None):
+    def __call__(self, command, cwd=None, check=False, capture_output=False, text=False, encoding=None, errors=None, env=None):
         self.calls.append(list(command))
         self.environments.append(env)
         if command[0] == self.cannot_start:

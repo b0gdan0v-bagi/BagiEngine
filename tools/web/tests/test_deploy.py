@@ -589,7 +589,7 @@ class AlltestsRunner(FakeRunner):
             self.calls.append((list(command), Path(cwd)))
             if self.status:
                 data = alltests_results.load(self.results, "checkout")
-                data["results"][self.commit] = {"status": self.status, "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+                data["results"][self.commit] = {"status": self.status, "preset": "macos-debug-all", "presets": ["macos-debug-all", "macos-profile-all"],
                                                 "finished": "2026-11-25T10:00:00Z", "failed": self.failed}
                 alltests_results.save(self.results, data)
             return SimpleNamespace(returncode=self.code if self.code is not None else (0 if self.status == "green" else 3))
@@ -608,7 +608,7 @@ class GateRunsTestsTest(DeployTestCase):
 
     def record(self, commit: str, status: str, failed=()):
         data = alltests_results.load(self.results, "checkout")
-        data["results"][commit] = {"status": status, "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+        data["results"][commit] = {"status": status, "preset": "macos-debug-all", "presets": ["macos-debug-all", "macos-profile-all"],
                                    "finished": "2026-11-25T09:00:00Z", "failed": list(failed)}
         alltests_results.save(self.results, data)
 
@@ -915,9 +915,9 @@ class AlltestsGateTest(DeployTestCase):
         super().setUp()
         self.results = Path(self._temp.name) / "results.json"
         data = alltests_results.empty_results("source")
-        data["results"][GREEN_COMMIT] = {"status": "green", "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+        data["results"][GREEN_COMMIT] = {"status": "green", "preset": "macos-debug-all", "presets": ["macos-debug-all", "macos-profile-all"],
                                         "finished": "2026-11-19T10:00:00Z", "failed": []}
-        data["results"][OTHER_COMMIT] = {"status": "red", "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+        data["results"][OTHER_COMMIT] = {"status": "red", "preset": "macos-debug-all", "presets": ["macos-debug-all", "macos-profile-all"],
                                         "finished": "2026-11-19T11:00:00Z", "failed": ["Core.Sorts"]}
         alltests_results.save(self.results, data)
         (self.source / "dist").mkdir()

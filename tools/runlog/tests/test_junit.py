@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import parsers  # noqa: E402
-from junit_fixture import CRASHING_SHARD, FAILING_SHARD, JUNIT, PASSING_SHARD  # noqa: E402
+from junit_fixture import CRASHING_SHARD, FAILING_SHARD, JUNIT, PASSING_SHARD, STOPPED_JUNIT, STOPPED_SHARD  # noqa: E402
 
 
 def test_junit_entries_have_their_status_time_and_unescaped_output():
@@ -69,3 +69,29 @@ def test_a_shard_with_no_case_is_an_item_itself_and_a_failed_one_with_only_passe
     quiet = [{"name": "Exe.Shard0", "seconds": 4.0, "status": "failed", "output": "[ RUN      ] A.B\n[       OK ] A.B (1 ms)\n"}]
     items, _, _ = parsers.test_items("p", quiet)
     assert [(i["name"], i["result"]) for i in items] == [("p:Exe:A.B", "passed"), ("p:Exe.Shard0", "failed")]
+
+
+def test_a_timeout_a_crash_and_an_assertion_are_told_apart():
+    assert parsers.failure_kind("Timeout", STOPPED_SHARD) == "timeout"
+    for message in ("SEGFAULT", "Subprocess aborted", "Subprocess killed", "Bus error", "SIGTRAP", "Exit code 0xc0000409\n"):
+        assert parsers.failure_kind(message, "") == "crash"
+    assert parsers.failure_kind("Failed", FAILING_SHARD) == "failed"
+    assert parsers.failure_kind("Failed", CRASHING_SHARD) == "crash"
+    assert parsers.failure_kind("Failed", CRASHING_SHARD + parsers.OUTPUT_CUT_MARK) == "failed"
+
+
+def test_a_shard_that_stopped_is_an_item_of_its_own_and_its_unstarted_cases_are_counted():
+    entries = parsers.parse_junit(STOPPED_JUNIT)
+    assert [e["message"] for e in entries] == ["Timeout", "SEGFAULT", "Subprocess aborted"]
+    items, _, _ = parsers.test_items("p", entries)
+    assert {"name": "p:AlphaTests.Shard0", "durationMs": 600000, "result": "failed"} in items
+    assert {"name": "p:AlphaTests.Shard1", "durationMs": 1500, "result": "failed"} in items
+    assert parsers.failure_summary(entries) == {"timeout": 1, "crash": 2, "notrun": 6}
+
+
+def test_a_shard_with_a_failed_assertion_only_is_its_cases():
+    entries = parsers.parse_junit(JUNIT)
+    items, _, _ = parsers.test_items("p", entries)
+    assert "p:AlphaTests.Shard1" not in [item["name"] for item in items]
+    assert "p:AlphaTests.Shard2" in [item["name"] for item in items]
+    assert parsers.failure_summary(entries) == {"timeout": 0, "crash": 1, "notrun": 0}

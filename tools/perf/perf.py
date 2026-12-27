@@ -169,7 +169,7 @@ def expand(command: list[str], root: Path, preset: str, trace: str = "") -> list
 def requirement_failure(command: list[str], root: Path) -> str | None:
     """Runs a `requires` command: None when it exits 0, else why the benchmark cannot run here (the first line of its output, the OS error or the timeout)."""
     try:
-        process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+        process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=True)
     except OSError as error:
         return f"requires cannot start: {command[0]}: {error.strerror or error}"  # the text of the error names no program on Windows
     try:
@@ -215,7 +215,7 @@ def check_requirements(benches: list[dict], bench_set: dict, root: Path) -> tupl
 
 
 def git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
 
 
 def commit_of(root: Path) -> str:
@@ -276,12 +276,12 @@ def needs_configure(root: Path, preset: str, sources: list[Path]) -> bool:
 def build(root: Path, preset: str, targets: list[str]) -> None:
     sources = list_sources(root, source_paths(root))
     if needs_configure(root, preset, sources):
-        done = subprocess.run(["cmake", "--preset", preset], cwd=root, capture_output=True, text=True)
+        done = subprocess.run(["cmake", "--preset", preset], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if done.returncode != 0:
             raise PerfError(f"the configure failed:\n{done.stdout[-3000:]}{done.stderr[-2000:]}")
         (root / "build" / preset / SOURCES_STAMP).write_text("\n".join(path.relative_to(root).as_posix() for path in sources), encoding="utf-8")
     command = ["cmake", "--build", "--preset", preset] + (["--target", *targets] if targets else [])
-    done = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    done = subprocess.run(command, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
         raise PerfError(f"the build failed:\n{done.stdout[-3000:]}{done.stderr[-2000:]}")
 
@@ -344,7 +344,7 @@ def run_command(bench: dict, root: Path, command: list[str], what: str, cwd: Pat
     The output is the program's own bytes (a test may print binary): a byte that is not UTF-8 is replaced, it never ends the run."""
     timeout = bench.get("timeoutSeconds", DEFAULT_TIMEOUT_SECONDS)
     try:
-        process = subprocess.Popen(command, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+        process = subprocess.Popen(command, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=True)
     except OSError as error:
         raise PerfError(f"{bench['name']}: cannot run {' '.join(command)}: {error}") from error
     try:

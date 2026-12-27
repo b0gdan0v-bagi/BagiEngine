@@ -162,3 +162,17 @@ def test_a_collection_that_did_not_finish_cannot_count(tmp_path, code, collected
     fakes.collected[CONTROL] = collected
 
     assert check(tmp_path, fakes=fakes) == 2
+
+
+def test_junit_prints_the_skipped_cases_and_leaves_the_exit_code(tmp_path, capsys):
+    (tmp_path / "CI").mkdir()
+    (tmp_path / "CI" / "expected_skips.json").write_text(json.dumps({"presets": {"p": {}}}), encoding="utf-8")
+    junit = tmp_path / "ctest.xml"
+    junit.write_text('<testsuite><testcase name="A.Shard0" status="run"><system-out>[ RUN      ] Gpu.Draws\n'
+                     "/src/Gpu.cpp:4: Skipped\nno GPU\n\n[  SKIPPED ] Gpu.Draws (0 ms)\n</system-out></testcase></testsuite>", encoding="utf-8")
+    args = ["--preset", "p", "--root", str(tmp_path), "--floor", str(floor_file(tmp_path, COUNTS)), "--junit", str(junit)]
+
+    assert check_test_count.main(args, Fakes(tmp_path).run) == 0
+
+    out = capsys.readouterr().out
+    assert "skipped cases (p): 1" in out and "new reason 'no GPU' x1" in out

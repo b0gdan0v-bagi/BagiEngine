@@ -75,7 +75,7 @@ def _macos_candidates(exe_name: str) -> list[Path]:
         result.extend(sorted(opt.glob("llvm@*/bin/" + exe_name), reverse=True))
 
     try:
-        out = subprocess.run(["xcrun", "--find", "clang-format"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run(["xcrun", "--find", "clang-format"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         if out.returncode == 0 and out.stdout.strip():
             result.append(Path(out.stdout.strip()))
     except (subprocess.TimeoutExpired, FileNotFoundError):
@@ -107,7 +107,7 @@ def find_clang_format(project_root: Path) -> Path | None:
 def get_version(clang_format: Path) -> str:
     """First line of `clang-format --version`, or an empty string if it cannot be run."""
     try:
-        out = subprocess.run([str(clang_format), "--version"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run([str(clang_format), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     except (subprocess.TimeoutExpired, OSError):
         return ""
     return out.stdout.strip().splitlines()[0] if out.stdout.strip() else ""
@@ -120,7 +120,7 @@ def get_changed_files(project_root: Path, ignore_patterns: list[str]) -> list[Pa
             ["git", "diff", "--name-only", "HEAD"],
             cwd=project_root,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=30,
         )
         if out.returncode != 0:
@@ -212,7 +212,7 @@ def main() -> int:
                 [str(clang_format), "-i", str(path)],
                 cwd=project_root,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=10,
                 creationflags=creationflags,
             )

@@ -186,7 +186,7 @@ def main() -> int:
     log_copy = out / "game.log"
     if process.log_path.is_file():
         shutil.copyfile(process.log_path, log_copy)
-    lines = log_copy.read_text(errors="replace").splitlines() if log_copy.is_file() else []
+    lines = log_copy.read_text(encoding="utf-8", errors="replace").splitlines() if log_copy.is_file() else []
     findings = validation_lines(lines)
     pictures = written_pictures(shot_dir)
 

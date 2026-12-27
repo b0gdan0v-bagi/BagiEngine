@@ -149,7 +149,7 @@ def app_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
 def logged_line(log_path: Path, marker: str) -> str | None:
     """The app's first log line that holds `marker` (without its time stamp), or None."""
     try:
-        text = log_path.read_text(errors="replace")
+        text = log_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
     for line in text.splitlines():
@@ -182,7 +182,7 @@ def last_json_line(text: str) -> str | None:
 
 def read_line(log_path: Path) -> str | None:
     try:
-        return last_json_line(log_path.read_text(errors="replace"))
+        return last_json_line(log_path.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return None
 

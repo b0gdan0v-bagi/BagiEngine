@@ -15,15 +15,16 @@ The steps, in order (each command is printed before it runs; its output goes to 
      initialised in the repository is cloned from that local copy, so nothing is fetched from a remote; the repository's .venv
      (and engine/.venv of an app) is linked into it, so the configure finds the Python of the reflection generator;
   2. cmake --preset <p>, cmake --build --preset <p> (every target), ctest --preset <p>-all (<p>-<suite> with --suite), and once
-     more with --rerun-failed: a test that passes the second time is reported as flaky and is not a failure. A full run does the
-     same again with the profile preset of the OS (PROFILE_PRESETS; on macOS macos-profile, which counts the allocations) when
+     more with --rerun-failed -j1: a test that passes alone is flaky and not a failure, unless it crashed. A full run does the
+     same again with the profile preset of the OS (PROFILE_PRESETS; it counts the allocations) when
      the commit declares its test preset (with the profile preset as <p>, again with the default one of the OS); the second
      preset's logs go to <work>/logs/<preset>/, and a name that fails in either preset is failed;
   3. the result of the commit goes to <work>/results.json (alltests_results.py), which the deploy scripts read; a suite's result
      is kept apart from the full run's and passes no gate that asks for the full run;
   4. each failure adds or updates the todo entry alltests-<test> (alltests-<area>-<test> for an area other than engine; actor alltests): the range of commits since the last green run
      and the failure text. A failing build is alltests-build. An entry the store does not take (it cannot be used, or it refuses the
-     write) is left as <work>/logs/entries/<id>.md (entries-<suite>/ in a suite run), and the result is recorded all the same. A green run calls no store.
+     write) is left as <work>/logs/entries/<id>.md (entries-<suite>/ in a suite run), and the result is recorded all the same. A flaky test
+     files its entry too, in a green run as well; a run with nothing failed or flaky calls no store.
 <work> is ~/.cache/bagi-alltests/<repository> (BAGI_ALLTESTS_HOME moves the parent; --work-dir names another).
 Exit code 0 green, 3 red, 1 an error (no result is recorded). Standard library only, Python 3.10+. Never fetches, pulls or pushes.
 """
@@ -46,15 +47,22 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Appended, so that a module of runlog never shadows one of the program that imports this file
+sys.path.append(str(Path(__file__).resolve().parents[1] / "runlog"))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "artgen"))
 
 import alltests_host as host  # noqa: E402
 import alltests_results as results  # noqa: E402
 from alltests_results import GitError, git  # noqa: E402
+import parsers  # noqa: E402
+from artgen_gpu_lock import FileLock  # noqa: E402
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 TODO_SCRIPT = TOOLS_DIR / "todo" / "todo.py"
 ACTOR = "alltests"
 ENTRY_PREFIX = "alltests-"
+# The titles of a test's entry: failed, flaky
+OWN_TITLES = ("alltests: {} fails", "alltests: {} is flaky")
 STORE_REFUSED_EXIT = 2  # todo.py: the store refused (no such entry, a stale version, no right)
 STORE_TIMEOUT_S = 120  # a hung call must not hang the run; the first call of a checkout also downloads the served CLI
 DRAFTS_FOLDER = "entries"  # in the logs folder
@@ -62,7 +70,7 @@ DEFAULT_BASE = "main"
 DEFAULT_AREA = "engine"
 DEFAULT_PRESETS = {"Darwin": "macos-debug", "Windows": "windows-clang-debug"}
 # What a full run builds and tests after its main preset: the build that counts allocations, so the checks of them run
-PROFILE_PRESETS = {"Darwin": "macos-profile"}
+PROFILE_PRESETS = {"Darwin": "macos-profile", "Windows": "windows-clang-profile-editor"}
 PRESETS_FILE = "CMakePresets.json"
 # The test preset of the full run is <preset>-all, so no suite takes the name
 FULL_RUN_PRESET = "all"
@@ -75,6 +83,9 @@ SPECIAL_IDS = {BUILD_FAILURE: "build", MANY_FAILURES: "many-failures"}
 # More failing tests than this are one broken thing more often than many: one entry lists them instead of one entry each
 DEFAULT_MAX_ENTRIES = 10
 LOCK_FILE = "alltests.lock"
+# Added to the lock's name: the file whose OS lock makes the holder unique. Not the lock file itself, as a Windows lock is
+# mandatory and would stop its readers.
+LOCK_GUARD_SUFFIX = ".guard"
 # How often a run started with --wait looks whether the run ahead of it has ended
 WAIT_POLL_S = 5.0
 # Win32: the least right to ask a process anything, the exit code of one that has not ended, and the refusal to open one that exists
@@ -121,15 +132,26 @@ class Tools(NamedTuple):
     todo: list[str]
 
 
+class Flake(NamedTuple):
+    """A failure that did not come back: ctest's reason and the output of the run that failed."""
+
+    reason: str
+    text: str
+
+
 class Outcome(NamedTuple):
     status: str
     failed: list[str]
-    flaky: list[str]
+    flaky: dict[str, Flake]
     tests: int
     texts: dict[str, str]
     skipped: list[str]
     # The names that passed at the first go
     passed: list[str]
+    # The names that crashed in either run
+    crashed: set[str]
+    # The cases skipped inside the entries of the first go, by reason (parsers.skip_counts)
+    skipped_cases: dict[str, int]
 
 
 class Merged(NamedTuple):
@@ -141,18 +163,30 @@ class Merged(NamedTuple):
     tests: int
     # Each failed name: the output of every preset it failed in
     failures: dict[str, dict[str, str]]
+    # Each flaky name: what every preset it was flaky in saw
+    flakes: dict[str, dict[str, Flake]]
     skipped: list[str]
     outcomes: dict[str, Outcome]
 
 
 class Junit(NamedTuple):
+    """The names are ctest's, but a gtest shard is known by its cases, `<Exe>:<Suite.Case>`, since a changed case count moves a
+    case to another shard. A failed shard keeps its own name only when no case of its output can be named."""
+
     failed: list[str]
+    # The ctest entries
     tests: int
     texts: dict[str, str]
     skipped: list[str]
     # The skipped tests labelled `smoke`, with their output
     smoke_skipped: dict[str, str]
     passed: list[str]
+    # ctest's reason for each failed name
+    reasons: dict[str, str]
+    # The failed names that ended their process rather than an assertion (parsers.failure_kind)
+    crashed: set[str]
+    # `(case, reason)` of parsers.skipped_cases
+    skipped_cases: list[tuple[str, str]]
 
 
 def now() -> str:
@@ -191,10 +225,16 @@ def declares_test_preset(root: Path, name: str) -> bool:
     return False
 
 
+def profile_preset(worktree: Path) -> str:
+    """The profile preset of this OS when the commit that `worktree` is at declares its test preset, else ""."""
+    profile = PROFILE_PRESETS.get(platform.system(), "")
+    return profile if profile and declares_test_preset(worktree, ctest_preset(profile)) else ""
+
+
 def run_presets(worktree: Path, preset: str, suite: str) -> list[str]:
     """The configure presets of a run of the commit that `worktree` is at, the main one first."""
-    profile = PROFILE_PRESETS.get(platform.system())
-    if suite or not profile or not declares_test_preset(worktree, ctest_preset(profile)):
+    profile = "" if suite else profile_preset(worktree)
+    if not profile:
         return [preset]
     # The gate asks for both builds, so a run that names the profile preset adds the default one
     return [preset, DEFAULT_PRESETS[platform.system()] if preset == profile else profile]
@@ -235,7 +275,9 @@ def run_logged(command: list[str], cwd: Path, log: Path, show: bool = False) -> 
             with subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
                 for line in process.stdout:
                     stream.write(line)
-                    print(line.decode("utf-8", "replace"), end="", flush=True)
+                    # A piped stdout on Windows takes only the locale's characters, and a print that cannot ends the run
+                    own = sys.stdout.encoding or "utf-8"
+                    print(line.decode("utf-8", "replace").encode(own, "replace").decode(own), end="", flush=True)
             return process.returncode
         except OSError as error:
             raise RunError(f"cannot start `{command[0]}`: {error}") from error
@@ -324,24 +366,38 @@ def has_commit(repo: Path, commit: str) -> bool:
 
 
 def read_junit(path: Path) -> Junit:
-    """The failed test names in the file's order, the count of tests, the output of each failed one, the skipped names and, with
-    their output, the skipped smoke tests that fail a run.
+    """The failed names in the file's order, the count of tests, the output of each failed one, the skipped names, with their
+    output the skipped smoke tests that fail a run, and the passed names. The output of a case is its own lines of its shard's.
 
     Read with patterns rather than an XML parser: ctest writes a fixed form, and the parser needs pyexpat, which a Homebrew Python
     can lack (a library of the OS older than the one it was built against)."""
     if not path.is_file():
         raise RunError(f"ctest wrote no {path.name}: see the log beside it")
-    cases = list(JUNIT_CASE.finditer(path.read_text(encoding="utf-8", errors="replace")))
-    junit = Junit([], len(cases), {}, [], {}, [])
-    for match in cases:
+    entries = list(JUNIT_CASE.finditer(path.read_text(encoding="utf-8", errors="replace")))
+    junit = Junit([], len(entries), {}, [], {}, [], {}, set(), [])
+    for match in entries:
         attributes = {key: html.unescape(value) for key, value in JUNIT_ATTRIBUTE.findall(match["attributes"])}
         content = match["content"] or ""
         name = attributes.get("name", "")
         output = JUNIT_OUTPUT.search(content)
         text = html.unescape(output[1]) if output else ""
+        shard = parsers.GTEST_SHARD_ENTRY.match(name)
+        cases = [(f"{shard['exe']}:{case}", case, result) for case, _, result in parsers.gtest_cases(text)] if shard else []
         if attributes.get("status") == "fail" or "<failure" in content or "<error" in content:
-            junit.failed.append(name)
-            junit.texts[name] = text
+            message = parsers.JUNIT_FAILURE_MESSAGE.search(content)
+            reason = html.unescape(message[1]) if message else "Failed"
+            kind = parsers.failure_kind(reason, text)
+            blocks = parsers.gtest_blocks(text) if cases else {}
+            failed = {full: blocks.get(case, "") for full, case, result in cases if result == "failed"}
+            running = parsers.gtest_running(text) if cases else None
+            # A shard that crashed or timed out between two cases, or at its exit, has no case that says so
+            if not failed or (cases and running is None and kind != "failed"):
+                failed[name] = text
+            if kind == "crash":
+                junit.crashed.add(f"{shard['exe']}:{running}" if running is not None else name)
+            junit.failed.extend(failed)
+            junit.texts.update(failed)
+            junit.reasons.update(dict.fromkeys(failed, reason))
         elif attributes.get("status") in JUNIT_NOT_RUN or "<skipped" in content:
             junit.skipped.append(name)
             labels = JUNIT_LABELS.search(content)
@@ -349,6 +405,8 @@ def read_junit(path: Path) -> Junit:
                 junit.smoke_skipped[name] = text
         else:
             junit.passed.append(name)
+        junit.passed.extend(full for full, _, result in cases if result == "passed")
+        junit.skipped_cases.extend(parsers.skipped_cases(name, text))
     return junit
 
 
@@ -358,25 +416,42 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
     for step, command in (("configure", [*tools.cmake, "--preset", preset]), ("build", [*tools.cmake, "--build", "--preset", preset])):
         if run_logged(command, worktree, logs / f"{step}.log", show):
             text = (logs / f"{step}.log").read_text(encoding="utf-8", errors="replace")
-            return Outcome(results.RED, [BUILD_FAILURE], [], 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [], [])
+            return Outcome(results.RED, [BUILD_FAILURE], {}, 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [], [], set(), {})
     test_preset = ctest_preset(preset, suite)
-    code = run_logged([*tools.ctest, "--preset", test_preset, "--output-junit", str(logs / "ctest.xml")], worktree, logs / "ctest.log", show)
+    # Whole outputs: the cases of a shard are read from them
+    whole = [part for option in parsers.CTEST_OUTPUT_OPTIONS for part in (option, str(parsers.CTEST_OUTPUT_LIMIT_BYTES))]
+    ctest = [*tools.ctest, "--preset", test_preset, *whole]
+    code = run_logged([*ctest, "--output-junit", str(logs / "ctest.xml")], worktree, logs / "ctest.log", show)
     first = read_junit(logs / "ctest.xml")
     # A suite is a filter a repository writes: one that matches nothing would be a green that tested nothing
     if suite and not first.tests:
         raise RunError(f"the test preset {test_preset} ran no test: see its filter and {logs / 'ctest.log'}")
     if code and not first.failed:
-        raise RunError(f"ctest failed with exit code {code} and no failed test: {tail((logs / 'ctest.log').read_text(errors='replace'), 10)}")
+        raise RunError(f"ctest failed with exit code {code} and no failed test: {tail((logs / 'ctest.log').read_text(encoding='utf-8', errors='replace'), 10)}")
     # A skipped smoke test is a failure of its own: it is not run again, as nothing on the machine changes between the two runs
     smoke = {name: f"{SMOKE_SKIPPED}\n{text}" for name, text in first.smoke_skipped.items()}
+    skipped_cases = parsers.skip_counts(first.skipped_cases)
     if not first.failed:
-        return Outcome(results.RED if smoke else results.GREEN, list(smoke), [], first.tests, smoke, first.skipped, first.passed)
-    # Once more alone: a case that is only slow under the load of a full run passes here, and the second output is the one filed
-    run_logged([*tools.ctest, "--preset", test_preset, "--rerun-failed", "--output-junit", str(logs / "rerun.xml")], worktree, logs / "rerun.log", show)
+        return Outcome(results.RED if smoke else results.GREEN, list(smoke), {}, first.tests, smoke, first.skipped, first.passed, set(),
+                       skipped_cases)
+    # Once more, one at a time: a case that is only slow under the load of a full run passes here
+    run_logged([*ctest, "--rerun-failed", "-j1", "--output-junit", str(logs / "rerun.xml")], worktree, logs / "rerun.log", show)
     again = read_junit(logs / "rerun.xml")
-    still = [name for name in first.failed if name in again.failed] + list(smoke)
-    flaky = [name for name in first.failed if name not in again.failed]
-    return Outcome(results.RED if still else results.GREEN, still, flaky, first.tests, {**again.texts, **smoke}, first.skipped, first.passed)
+    # A crash is never cleared. Another failure of the first go is flaky only by passing now; one that shows only now is flaky when
+    # it passed at the first go and failed when it did not run then (a crash or a timeout before it).
+    crashed = first.crashed | again.crashed
+    failed, flaky = [], {}
+    for name in dict.fromkeys(first.failed + again.failed):
+        seen, other = (first, again) if name in first.failed else (again, first)
+        if name not in crashed and name in other.passed:
+            flaky[name] = Flake(seen.reasons[name], seen.texts[name])
+        else:
+            failed.append(name)
+    # The second output is the one filed, where it shows the failure
+    texts = {name: again.texts[name] if name in again.failed else first.texts[name] for name in failed}
+    failed += list(smoke)
+    return Outcome(results.RED if failed else results.GREEN, failed, flaky, first.tests, {**texts, **smoke}, first.skipped, first.passed,
+                   crashed, skipped_cases)
 
 
 def merge(outcomes: dict[str, Outcome]) -> Merged:
@@ -386,10 +461,11 @@ def merge(outcomes: dict[str, Outcome]) -> Merged:
         for name in outcome.failed:
             failures.setdefault(name, {})[preset] = outcome.texts.get(name, "")
     flaky = dict.fromkeys(name for outcome in outcomes.values() for name in outcome.flaky if name not in failures)
+    flakes = {name: {preset: outcome.flaky[name] for preset, outcome in outcomes.items() if name in outcome.flaky} for name in flaky}
     skipped = dict.fromkeys(name for outcome in outcomes.values() for name in outcome.skipped)
     status = results.RED if any(outcome.status == results.RED for outcome in outcomes.values()) else results.GREEN
     tests = sum(outcome.tests for outcome in outcomes.values())
-    return Merged(status, list(failures), list(flaky), tests, failures, list(skipped), outcomes)
+    return Merged(status, list(failures), list(flaky), tests, failures, flakes, list(skipped), outcomes)
 
 
 # --- The todo entries ----------------------------------------------------------------------------------------------------------
@@ -397,10 +473,10 @@ def merge(outcomes: dict[str, Outcome]) -> Merged:
 
 def last_green(repo: Path, data: dict, commit: str, suite: str = "") -> str | None:
     """The newest green commit that is an ancestor of `commit`: of the full runs, and for a suite of its own runs too. For the full
-    run a record without `presets` is no green: it may not have run the profile preset."""
+    run only a full record is a green (`results.is_full_record`)."""
     ledgers = [data, results.ledger(data, suite)] if suite else [data]
     greens = sorted(((r.get("finished", ""), sha) for held in ledgers for sha, r in held["results"].items()
-                     if r.get("status") == results.GREEN and sha != commit and (suite or "presets" in r)), reverse=True)
+                     if r.get("status") == results.GREEN and sha != commit and (suite or results.is_full_record(r))), reverse=True)
     for _, sha in greens:
         try:
             git(repo, "merge-base", "--is-ancestor", sha, commit)
@@ -443,6 +519,45 @@ def quoted_presets(presets: list[str], suite: str) -> str:
     return ", ".join(f"`{ctest_preset(preset, suite)}`" for preset in presets)
 
 
+def reproduce(test: str, preset: str, suite: str) -> str:
+    build = f"cmake --preset {preset} && cmake --build --preset {preset}"
+    # A case of a gtest shard is `<Exe>:<Suite.Case>` (Junit); no ctest name of the repository holds a colon
+    exe, _, case = test.partition(":")
+    if case:
+        return f"- Reproduce: `{build}` on that commit, then `bin/{exe} --gtest_filter='{case}'` from `build/{preset}`."
+    return (f"- Reproduce: `{build} && ctest --preset {ctest_preset(preset, suite)} -R '^{re.escape(test)}$' "
+            "--output-on-failure` on that commit.")
+
+
+def output_blocks(test: str, texts: dict[str, str], suite: str) -> list[str]:
+    blocks = []
+    for preset, text in texts.items():
+        label = preset if test == BUILD_FAILURE else ctest_preset(preset, suite)
+        blocks += [f"`{label}`:", "", fenced(tail(text) or "(no output)"), ""]
+    return blocks
+
+
+def flaky_text(context: Context, test: str, flakes: dict[str, Flake]) -> tuple[str, str]:
+    """The title and the body of the entry of a flaky `test`; `flakes` by configure preset."""
+    suite, presets = context.suite, list(flakes)
+    run_words = f"the `{suite}` suite run" if suite else "the full test run"
+    reasons = ", ".join(f"`{flake.reason}` (`{ctest_preset(preset, suite)}`)" for preset, flake in flakes.items())
+    body = "\n".join([
+        f"**What is wrong:** `{test}` is flaky: it failed once and passed once in {run_words} ({quoted_presets(presets, suite)}) of "
+        f"`{context.repo_name}` at `{context.commit[:12]}`.",
+        "",
+        f"- ctest's reason: {reasons}.",
+        f"- Last seen at `{context.commit[:12]}` ({now()}, base `{context.base}`).",
+        *[reproduce(test, preset, suite) for preset in presets],
+        "- Filed by `alltests` (`tools/alltests/CLAUDE.md`): a flaky failure leaves the run green; the next one updates this entry.",
+        "",
+        f"**Failure text** (the last {FAILURE_TEXT_LINES} lines of the run that failed):",
+        "",
+        *output_blocks(test, {preset: flake.text for preset, flake in flakes.items()}, suite),
+    ])
+    return OWN_TITLES[1].format(test), body
+
+
 def entry_text(context: Context, test: str, since: str, texts: dict[str, str], range_text: str, outcome: Merged) -> tuple[str, str]:
     """The title and the body of the entry of `test`; `texts` is its output in each preset it failed in."""
     short, suite, presets = context.commit[:12], context.suite, list(texts)
@@ -461,8 +576,10 @@ def entry_text(context: Context, test: str, since: str, texts: dict[str, str], r
         again = [f"- Reproduce: `{build[preset]} && ctest --preset {ctest_preset(preset, suite)}` on that commit; "
                  "so many failures are usually one cause." for preset in presets]
     else:
-        title = f"alltests: {test} fails"
-        wrong = f"`{test}` fails twice in a row in {run_words} ({quoted_presets(presets, suite)}) of `{context.repo_name}` at `{short}`."
+        title = OWN_TITLES[0].format(test)
+        wrong = f"`{test}` fails in {run_words} ({quoted_presets(presets, suite)}) of `{context.repo_name}` at `{short}`."
+        if any(test in outcome.outcomes[preset].crashed for preset in presets):
+            wrong += " It crashed, which a pass of the second run does not clear."
         # A preset whose build failed says nothing about the test
         others = {preset: held for preset, held in outcome.outcomes.items() if preset not in texts and BUILD_FAILURE not in held.failed}
         passed = [preset for preset, held in others.items() if test in held.passed]
@@ -471,12 +588,7 @@ def entry_text(context: Context, test: str, since: str, texts: dict[str, str], r
         for words, named in (("It does not fail with", passed), ("It is flaky with", flaky), ("It was not run with", not_run)):
             if named:
                 wrong += f" {words} {quoted_presets(named, suite)}."
-        again = [f"- Reproduce: `{build[preset]} && ctest --preset {ctest_preset(preset, suite)} -R '^{re.escape(test)}$' "
-                 "--output-on-failure` on that commit." for preset in presets]
-    blocks = []
-    for preset, text in texts.items():
-        label = preset if test == BUILD_FAILURE else ctest_preset(preset, suite)
-        blocks += [f"`{label}`:", "", fenced(tail(text) or "(no output)"), ""]
+        again = [reproduce(test, preset, suite) for preset in presets]
     body = "\n".join([
         f"**What is wrong:** {wrong}",
         "",
@@ -485,16 +597,16 @@ def entry_text(context: Context, test: str, since: str, texts: dict[str, str], r
         *again,
         "- Filed by `alltests` (`tools/alltests/CLAUDE.md`): the next failure of the same test updates this entry; a green run does not close it.",
         "",
-        f"**Failure text** (the last {FAILURE_TEXT_LINES} lines of the second run):",
+        f"**Failure text** (the last {FAILURE_TEXT_LINES} lines, of the second run where it fails there):",
         "",
-        *blocks,
+        *output_blocks(test, texts, suite),
     ])
     return title, body
 
 
 def last_line(done: subprocess.CompletedProcess) -> str:
     """The last line the CLI printed: its loader may put a warning before the error."""
-    lines = (done.stderr.strip() or done.stdout.strip()).splitlines()
+    lines = ((done.stderr or "").strip() or (done.stdout or "").strip()).splitlines()
     return lines[-1] if lines else f"exit code {done.returncode}"
 
 
@@ -502,7 +614,7 @@ def todo(context: Context, *args: str, body: str | None = None) -> subprocess.Co
     """One call of the todo CLI, which ends with 0 or with the store's refusal; anything else raises StoreUnavailable."""
     command = [*context.tools.todo, "--actor", ACTOR, *args]
     try:
-        done = subprocess.run(command, cwd=context.repo, input=body, capture_output=True, text=True, check=False, timeout=STORE_TIMEOUT_S)
+        done = subprocess.run(command, cwd=context.repo, input=body, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=STORE_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         raise StoreUnavailable(f"the todo CLI gave no answer within {STORE_TIMEOUT_S} s") from None
     except (OSError, ValueError) as error:
@@ -521,7 +633,7 @@ def file_entry(context: Context, test: str, title: str, body: str) -> str:
         done = "filed"
     else:
         try:
-            data = json.loads(shown.stdout)
+            data = json.loads(shown.stdout or "")
         except ValueError:
             raise StoreUnavailable(f"todo show {entry} printed no JSON: {last_line(shown)}") from None
         data = data.get("entry", data)
@@ -529,6 +641,9 @@ def file_entry(context: Context, test: str, title: str, body: str) -> str:
             # Not ours to write (a name that two areas' ids reach, or an entry filed by hand): the run keeps a draft
             raise StoreRefused(f"{entry} belongs to the area {data['area']}, not {context.area}; it is left as it is")
         args = ["edit", entry, "--body-file", "-"]
+        # A title of this script follows what the test does now; one that a person wrote stays
+        if data.get("title") != title and data.get("title") in [own.format(test) for own in OWN_TITLES]:
+            args += ["--title", title]
         if str(data.get("version", "")):
             args += ["--expected-version", str(data["version"])]
         done = "updated"
@@ -550,7 +665,8 @@ def write_draft(folder: Path, entry: str, title: str, body: str) -> None:
 
 
 def file_entries(context: Context, data: dict, outcome: Merged, max_entries: int) -> list[str]:
-    """Files the failures of the run and marks them failing in the run's ledger of `data`; returns one line per entry.
+    """Files the failures of the run and marks them failing in the run's ledger of `data`, and files up to `max_entries` of its flaky
+    names, which are not marked; returns one line per entry.
 
     The store never ends the run: an entry it does not take becomes a draft, and once it cannot be used it is not asked again."""
     failing = results.ledger(data, context.suite)["failing"]
@@ -562,14 +678,9 @@ def file_entries(context: Context, data: dict, outcome: Merged, max_entries: int
     shutil.rmtree(context.drafts, ignore_errors=True)
     done, drafted = [], []
     unavailable, refusal = "", ""
-    for test in failed:
-        since = failing.get(test, {}).get("since", context.commit)
-        if test == MANY_FAILURES:
-            listed = {preset: "\n".join(name for name in outcome.failed if preset in outcome.failures[name]) for preset in outcome.outcomes}
-            texts = {preset: names for preset, names in listed.items() if names}
-        else:
-            texts = outcome.failures[test]
-        title, body = entry_text(context, test, since, texts, range_text, outcome)
+
+    def file_or_draft(test: str, title: str, body: str) -> None:
+        nonlocal unavailable, refusal
         entry = entry_id(test, context.area)
         what = ""
         if not unavailable:
@@ -584,7 +695,20 @@ def file_entries(context: Context, data: dict, outcome: Merged, max_entries: int
             drafted.append(entry)
             what = "not filed"
         done.append(f"{entry} ({what})")
-        failing[test] = {"since": since, "entry": entry}
+
+    for test in failed:
+        since = failing.get(test, {}).get("since", context.commit)
+        if test == MANY_FAILURES:
+            listed = {preset: "\n".join(name for name in outcome.failed if preset in outcome.failures[name]) for preset in outcome.outcomes}
+            texts = {preset: names for preset, names in listed.items() if names}
+        else:
+            texts = outcome.failures[test]
+        file_or_draft(test, *entry_text(context, test, since, texts, range_text, outcome))
+        failing[test] = {"since": since, "entry": entry_id(test, context.area)}
+    for test in outcome.flaky[:max_entries]:
+        file_or_draft(test, *flaky_text(context, test, outcome.flakes[test]))
+    if len(outcome.flaky) > max_entries:
+        print(f"alltests: no entry for the flaky tests past --max-entries: {', '.join(outcome.flaky[max_entries:])}", flush=True)
     if drafted:
         why = f"the todo store cannot be used: {unavailable}" if unavailable else f"the todo store refused: {refusal}"
         print(f"alltests: not filed: {', '.join(drafted)} ({why}); drafts in {context.drafts}, file them with /todo-add", flush=True)
@@ -632,38 +756,62 @@ def running_commit(work: Path, suite: str = "") -> str | None:
 
 class Lock:
     """One run per work folder: the worktree and the build folder are shared by every run of the repository. With `wait`, a
-    second run waits for the first to end instead of failing (an APK build's run in the background and Publish meet here)."""
+    second run waits for the first to end instead of failing (an APK build's run in the background and Publish meet here).
+
+    The holder is whoever has the OS lock of the guard file, for as long as it lives. The lock file says who that is, is written
+    and removed only under the guard, and alone also holds the folder while its process lives: a run of an older engine takes
+    no guard."""
 
     def __init__(self, path: Path, commit: str = "", wait: bool = False, *, suite: str = ""):
         self.path, self.commit, self.wait, self.suite = path, commit, wait, suite
+        self.guard = FileLock(path.with_name(path.name + LOCK_GUARD_SUFFIX))
 
     def __enter__(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         told = False
-        while True:
+        while not self._take():
             pid, commit, _ = read_lock(self.path)
-            if pid and pid_alive(pid):
-                if not self.wait:
-                    raise RunError(f"another alltests run (pid {pid}) holds {self.path}")
-                if not told:
-                    print(f"alltests: waiting for the run of {commit[:12] or 'another commit'} (pid {pid}) to end", flush=True)
-                    told = True
-                pause(WAIT_POLL_S)
-                continue
-            self.path.unlink(missing_ok=True)
-            try:
-                handle = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            except FileExistsError:
-                # Another waiter took the stale lock between the read and the open
-                if not self.wait:
-                    raise RunError(f"another alltests run holds {self.path}") from None
-                continue
-            with os.fdopen(handle, "w") as stream:
-                stream.write(f"{os.getpid()}\n{self.commit}\n" + (f"{self.suite}\n" if self.suite else ""))
-            return self
+            # A holder that has not written the lock file yet has no pid to name
+            holder = f" (pid {pid})" if pid and pid_alive(pid) else ""
+            if not self.wait:
+                raise RunError(f"another alltests run{holder} holds {self.path}")
+            if not told:
+                print(f"alltests: waiting for the run of {commit[:12] or 'another commit'}{holder} to end", flush=True)
+                told = True
+            pause(WAIT_POLL_S)
+        return self
+
+    def _take(self) -> bool:
+        if not self.guard.try_acquire():
+            return False
+        written = False
+        try:
+            written = self._write()
+        finally:
+            if not written:
+                self.guard.release()
+        return written
+
+    def _write(self) -> bool:
+        pid = read_lock(self.path)[0]
+        if pid and pid_alive(pid):
+            return False
+        self.path.unlink(missing_ok=True)
+        try:
+            handle = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            # A run that takes no guard came first
+            return False
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(f"{os.getpid()}\n{self.commit}\n" + (f"{self.suite}\n" if self.suite else ""))
+        return True
 
     def __exit__(self, *exc):
-        self.path.unlink(missing_ok=True)
+        try:
+            # A run that takes no guard may have replaced the file, and it is that run's then
+            if read_lock(self.path)[0] == os.getpid():
+                self.path.unlink(missing_ok=True)
+        finally:
+            self.guard.release()
 
 
 def windows_pid_alive(pid: int) -> bool:
@@ -773,7 +921,7 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
             folder = logs if preset == args.preset else logs / preset
             outcomes[preset] = build_and_test(tools, work / "worktree", preset, folder, suite, args.show_output)
         outcome = merge(outcomes)
-        entries = file_entries(context, data, outcome, args.max_entries) if outcome.status == results.RED else []
+        entries = file_entries(context, data, outcome, args.max_entries) if outcome.status == results.RED or outcome.flaky else []
         ledger = results.ledger(data, suite)
         forget_passing(ledger, outcome, args.max_entries)
         # A green full run proves every suite green
@@ -784,17 +932,28 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
             "status": outcome.status, "preset": test_preset, "base": args.base, "finished": now(),
             "failed": outcome.failed, "flaky": outcome.flaky, "entries": entries, "tests": outcome.tests,
             "skipped": outcome.skipped,
+            "skippedCases": {ctest_preset(preset, suite): run.skipped_cases for preset, run in outcome.outcomes.items()},
+            "flakyWhy": {name: {ctest_preset(preset, suite): flake.reason for preset, flake in held.items()} for name, held in outcome.flakes.items()},
         }
         if suite:
             ledger["results"][commit]["suite"] = suite
         else:
             ledger["results"][commit]["presets"] = [ctest_preset(preset) for preset in outcome.outcomes]
             ledger["results"][commit]["failedIn"] = {name: [ctest_preset(preset) for preset in held] for name, held in outcome.failures.items()}
+            if not profile_preset(work / "worktree"):
+                ledger["results"][commit]["profile"] = results.NO_PROFILE
         if args.dry_run:
             print(f"dry run: {results_file} is not written", flush=True)
         else:
             results.save(results_file, data)
+        # Read under the lock: the next run moves the worktree
+        listed = work / "worktree" / parsers.EXPECTED_SKIPS
+        expected = listed.read_text(encoding="utf-8", errors="replace") if listed.is_file() else ""
+        skip_report = [line for preset, run in outcome.outcomes.items()
+                       for line in parsers.skip_lines(ctest_preset(preset, suite), run.skipped_cases, parsers.expected_skips(expected, preset))]
     report(outcome, suite, commit, entries, results_file, logs)
+    for line in skip_report:
+        print(f"alltests: {line}", flush=True)
     return EXIT_GREEN if outcome.status == results.GREEN else EXIT_RED
 
 
@@ -817,7 +976,7 @@ def report(outcome: Merged, suite: str, commit: str, entries: list[str], results
     if smoke:
         print(f"alltests: red because smoke tests were skipped (exit 77: no product or no Python): {', '.join(smoke)}", flush=True)
     if outcome.flaky:
-        print(f"alltests: flaky (failed once, passed alone): {', '.join(outcome.flaky)}", flush=True)
+        print(f"alltests: flaky (failed once, passed once): {', '.join(outcome.flaky)}", flush=True)
     if entries:
         print(f"alltests: entries: {', '.join(entries)}", flush=True)
     print(f"alltests: results {results_file}, logs {logs}", flush=True)

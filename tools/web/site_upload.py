@@ -136,7 +136,7 @@ def main_checkout(folder: Path) -> Path:
     """The folder whose `.env` holds the secrets of `folder`: the main checkout when `folder` is a linked worktree of a repository (a CI job
     builds in a worktree it cleans each time, so no `.env` survives there), else `folder` itself (no git, a submodule)."""
     completed = subprocess.run(["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                               capture_output=True, text=True, check=False)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     common = Path(completed.stdout.strip()) if completed.returncode == 0 and completed.stdout.strip() else None
     return common.parent if common is not None and common.name == ".git" else Path(folder)
 
@@ -339,7 +339,7 @@ def drive_put(page: str, path: Path, sha256: str, size: int, which=shutil.which,
     error text is built from fixed words, the exit code and the type of the error, never from what the command printed."""
     command = [find_bagi_ci(which), "drive", "put", page, str(path)]
     try:
-        completed = runner(command, stdout=subprocess.PIPE, text=True, errors="replace", check=False)
+        completed = runner(command, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError as error:
         raise UploadError(f"cannot run {BAGI_CI}: {_error_text(error)}") from None
     if completed.returncode != 0:

@@ -246,7 +246,7 @@ class EditorSession:
         assert process is not None
         deadline = time.monotonic() + self.timeouts.startup
         while time.monotonic() < deadline:
-            for line in process.log_path.read_text(errors="replace").splitlines():
+            for line in process.log_path.read_text(encoding="utf-8", errors="replace").splitlines():
                 position = line.find(ADDRESS_PATTERN)
                 if position >= 0:
                     return line[position + len(ADDRESS_PATTERN):].split()[0]
@@ -283,7 +283,7 @@ class EditorSession:
         process.stop(self.timeouts.shutdown)
         self._process = None
         self.problems = process.log_problems()
-        log = process.log_path.read_text(errors="replace") if process.log_path.exists() else ""
+        log = process.log_path.read_text(encoding="utf-8", errors="replace") if process.log_path.exists() else ""
         if self.token and self.token in log:
             self.problems.append(TOKEN_IN_LOG_PROBLEM)
             log = log.replace(self.token, "<token>")

@@ -214,7 +214,7 @@ class RoomServer:
             raise SmokeFailure(code)
 
     def output(self) -> str:
-        return self.log_path.read_text(errors="replace")
+        return self.log_path.read_text(encoding="utf-8", errors="replace")
 
     def kill(self) -> None:
         """Takes the server away without a word (no close frames); its exit code is then no longer checked."""
@@ -246,7 +246,7 @@ class RoomServer:
         while time.monotonic() < deadline:
             if self._process.poll() is not None:
                 raise ServerExitedEarly(self._process.returncode, self.output(), log_tail(self.log_path))
-            match = LISTENING_PATTERN.search(self.log_path.read_text(errors="replace"))
+            match = LISTENING_PATTERN.search(self.log_path.read_text(encoding="utf-8", errors="replace"))
             if match:
                 return int(match.group(1))
             time.sleep(STARTUP_POLL_SECONDS)
@@ -295,7 +295,7 @@ class Probe:
         self._log_dir.cleanup()
 
     def output(self) -> str:
-        return self.log_path.read_text(errors="replace")
+        return self.log_path.read_text(encoding="utf-8", errors="replace")
 
     def wait_for_line(self, text: str, limit: float = STEP_LIMIT_SECONDS) -> None:
         assert self._process is not None
@@ -655,7 +655,7 @@ def scenario_accounts(server: RoomServer) -> None:
 
 def run_server_once(exe: Path, arguments: list[str], environment: dict[str, str]) -> tuple[int, str]:
     """A server process that is expected to end by itself: its exit code and everything it printed."""
-    done = subprocess.run([str(exe), *arguments], cwd=exe.parent, env=server_environment(environment), capture_output=True, text=True,
+    done = subprocess.run([str(exe), *arguments], cwd=exe.parent, env=server_environment(environment), capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=STARTUP_SECONDS)
     return done.returncode, done.stdout + done.stderr
 

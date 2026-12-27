@@ -96,3 +96,61 @@ def test_ccache_counts_of_a_broken_text_is_none():
     assert parsers.ccache_counts("[1]") is None
     assert parsers.ccache_counts('{"direct_cache_hit": "x", "cache_miss": 1}') is None
     assert parsers.ccache_counts("{}") is None
+
+
+GTEST_SKIPS = """[ RUN      ] Gpu.Draws
+/src/Gpu.cpp:41: Skipped
+no GPU device
+
+[  SKIPPED ] Gpu.Draws (0 ms)
+[ RUN      ] Gpu.Msvc
+D:\\src\\Gpu.cpp(41): Skipped
+no GPU device
+
+[12:00:00] a line of the engine's log
+[  SKIPPED ] Gpu.Msvc (0 ms)
+[ RUN      ] Shell/Runs.Script/0
+/src/Shell.cpp:9: Skipped
+
+[  SKIPPED ] Shell/Runs.Script/0, where GetParam() = 1 (0 ms)
+[ RUN      ] Gpu.Passes
+[       OK ] Gpu.Passes (1 ms)
+[  SKIPPED ] 3 tests, listed below:
+[  SKIPPED ] Gpu.Draws
+"""
+
+
+def test_a_gtest_skip_is_its_case_with_the_first_line_of_its_message():
+    assert parsers.skipped_cases("Exe.Shard3", GTEST_SKIPS) == [
+        ("Exe:Gpu.Draws", "no GPU device"),
+        ("Exe:Gpu.Msvc", "no GPU device"),
+        ("Exe:Shell/Runs.Script/0", ""),
+    ]
+
+
+def test_unittest_skips_are_read_from_verbose_lines():
+    output = """test_a (test_web.Shell.test_a) ... skipped 'node is not installed'
+test_b (test_web.Shell.test_b)
+What the second one does ... skipped "no browser, can't run"
+test_c (test_web.Shell) ... a warning of the test
+skipped 'node is not installed'
+test_d (test_web.Shell.test_d) ... ok
+OK (skipped=3)
+"""
+    assert parsers.skipped_cases("WebScript", output) == [
+        ("WebScript:test_web.Shell.test_a", "node is not installed"),
+        ("WebScript:test_web.Shell.test_b", "no browser, can't run"),
+        ("WebScript:test_web.Shell.test_c", "node is not installed"),
+    ]
+
+
+def test_a_new_or_more_frequent_skip_reason_is_named():
+    counts = {"no GPU device": 3, "no shell at /bin/sh": 2, "": 1}
+    expected = parsers.expected_skips('{"presets": {"p": {"no GPU": 2, "no shell": 2}, "q": null}}', "p")
+    over = parsers.skip_lines("p", counts, expected)[1]
+    assert "'no GPU' x3, listed x2" in over
+    assert "new reason (no reason) x1" in over
+    assert "no shell" not in over
+    # A preset that is not measured names nothing
+    assert parsers.expected_skips('{"presets": {"q": null}}', "q") is None
+    assert len(parsers.skip_lines("q", counts, None)) == 1

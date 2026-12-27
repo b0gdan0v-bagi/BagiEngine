@@ -156,7 +156,7 @@ def _new_folder(home: Path, task: str, now: float | None) -> Path:
 def _git(folder: Path, run, *arguments: str) -> str | None:
     """The output of `git -C folder ...`, or None for anything that is not a plain answer."""
     try:
-        done = run(["git", "-C", str(folder), *arguments], capture_output=True, text=True, timeout=GIT_SECONDS, stdin=subprocess.DEVNULL)
+        done = run(["git", "-C", str(folder), *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_SECONDS, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None
