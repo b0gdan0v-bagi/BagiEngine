@@ -10,6 +10,7 @@
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/SceneTestSupport.h>
 #include <Stress/Components/StressStateComponent.h>
 #include <Stress/StressGame.h>
 #include <gtest/gtest.h>
@@ -46,8 +47,7 @@ namespace BECore::Stress::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromFile(ShippedSceneConfig())) << ShippedSceneConfig().CStr();
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = BECore::Tests::LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             BECore::Tests::EngineEnvironment::UseSceneManager(_manager);

@@ -15,6 +15,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/Wait.h>
 #include <algorithm>
 #include <chrono>
@@ -50,8 +51,7 @@ namespace BECore::Tests {
             demand.Configure(params);
             XmlDeserializer deserializer;
             EXPECT_TRUE(deserializer.LoadFromString(sceneXml));
-            _scenes = New<SceneManager>();
-            _scenes->Deserialize(deserializer);
+            _scenes = LoadTestScenes(deserializer);
             EngineEnvironment::UseSceneManager(_scenes);
             _scenes->Initialize();
             FrameWake::SetWaiter(this);

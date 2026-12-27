@@ -65,8 +65,7 @@ namespace BECore::Tests {
         void LoadXml(StringView xml) {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml));
-            _manager = BECore::New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

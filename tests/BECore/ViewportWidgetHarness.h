@@ -11,6 +11,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SDLEvents.h>
 #include <SDL3/SDL_events.h>
 #include <Widgets/ImGuiTouchInput.h>
@@ -143,8 +144,7 @@ namespace BECore::Tests {
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             XmlDeserializer scenes;
             ASSERT_TRUE(scenes.LoadFromString(ScenesXml()));
-            _scenes = New<SceneManager>();
-            _scenes->Deserialize(scenes);
+            _scenes = LoadTestScenes(scenes);
             ASSERT_FALSE(scenes.HasErrors());
             _scenes->Initialize();
             _scenes->SetActiveScene("Main"_intern);

@@ -19,6 +19,7 @@
 #include <BECore/UI/UIVars.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/SceneTestSupport.h>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <type_traits>
@@ -178,8 +179,7 @@ namespace BECore::Tests {
             _canvas.Reset();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             if (Scene* main = _manager->GetSceneByName("Main"_intern); main != nullptr && !main->GetRootNode().GetChildren().empty()) {
