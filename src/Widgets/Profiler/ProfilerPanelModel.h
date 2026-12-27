@@ -16,6 +16,7 @@
 
 namespace BECore {
 
+    class ChromeTraceBackend;
     class IProfilerBackend;
     class ResourceManager;
 
@@ -116,7 +117,8 @@ namespace BECore {
      * `profiler.resetZoneAllocs` take none; an unknown or empty argument does nothing.
      *
      * `record` makes the process's Chrome trace the primary backend; `stop` and the destructor give back the one it replaced. A recording the panel did
-     * not start (`--trace=`, `--profiler=chrome`) is not theirs to end.
+     * not start (`--trace=`, `--profiler=chrome`) is not theirs to end. `write` calls the file `Written` only when the recorder dropped nothing since
+     * the session started (the panel's `record` or `restart`; otherwise since the recorder was made), and else says how many events it lacks.
      *
      * The slots (`ProfilerSlots`, registered in `Initialize`) read the history, the snapshot and the capture from here and report their clicks back through `SelectFrame`,
      * `OpenSpike`, `ShowLive` and `ShowWorstCall`.
@@ -142,6 +144,10 @@ namespace BECore {
 
         /// Snapshots this ring instead of the process's, also in a build that records no zones (a test); it must outlive the model. Null goes back
         void SetFrameRing(const FrameRingBackend* ring);
+
+        /// The trace commands drive this recorder instead of the process's, also in a build that records no zones (a test); it must outlive the model.
+        /// Null goes back
+        void SetTraceRecorder(ChromeTraceBackend* recorder);
 
         /// Whether `Update` holds the allocation counts paused until `EndUpdate` (default). A test that checks a frame allocates nothing turns it off,
         /// since the paused work would not be counted either way
@@ -246,6 +252,8 @@ namespace BECore {
         void WriteFrozen();
         [[nodiscard]] const FrameStatsCollector& GetStats() const;
         [[nodiscard]] const FrameRingBackend* GetRing() const;
+        /// Null in a build with no profiler and no recorder given
+        [[nodiscard]] ChromeTraceBackend* GetRecorder() const;
 
         ProfilerPanelView _view;
         ProfilerSlots _slots{*this};
@@ -256,6 +264,8 @@ namespace BECore {
         Optional<IProfilerBackend*> _replacedBackend;  // the primary before `record` (null: there was none); empty: no recording of this panel
         const FrameStatsCollector* _stats = nullptr;
         const FrameRingBackend* _ring = nullptr;
+        ChromeTraceBackend* _recorder = nullptr;
+        uint64_t _droppedAtStart = 0;  // the recorder counts for its whole life: what it had dropped when the panel started the session
         Vector<FrameStats> _history;
         RingSnapshot _snapshot;  // what the panels show
         // The ring is copied into this one and swapped with _snapshot, so both keep the capacity of their vectors and a steady frame allocates
