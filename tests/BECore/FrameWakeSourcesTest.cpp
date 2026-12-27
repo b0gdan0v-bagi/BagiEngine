@@ -4,6 +4,7 @@
 #include <BECore/Threading/Thread.h>
 #include <BECore/Time/FrameWake.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/HeldWorkers.h>
 #include <Common/Wait.h>
 #include <TaskSystem/TaskManager.h>
 #include <atomic>
@@ -25,6 +26,12 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
+                // A task of an earlier case reads as done before its worker has asked for the wake (CompletionEvent::Signal). Once every
+                // worker has taken a job of its own, each such wake has been sent and Consume() removes it
+                if (ThreadPool* pool = CoreManager::GetTaskManager().GetThreadPool()) {
+                    const HeldWorkers held(*pool, true);
+                    EXPECT_TRUE(held.AllHeld());
+                }
                 FrameWake::Consume();
             }
 
@@ -107,9 +114,8 @@ namespace BECore::Tests {
         EXPECT_FALSE(own.scheduler.HasQueuedWork());
 
         own.pool.Submit([&] { own.scheduler.Schedule([&ran] { ran.store(true); }, TaskPriority::Normal, ThreadType::MainThread); });
-        ASSERT_TRUE(WaitUntil([] { return FrameWake::IsRequested(); }));
+        ASSERT_TRUE(WaitUntil([&] { return FrameWake::IsRequested() && own.scheduler.HasQueuedWork(); }));
 
-        EXPECT_TRUE(own.scheduler.HasQueuedWork());
         own.scheduler.ProcessMainThreadTasks();
         EXPECT_TRUE(ran.load());
         EXPECT_FALSE(own.scheduler.HasQueuedWork());
@@ -125,9 +131,10 @@ namespace BECore::Tests {
 
             own.pool.Submit([&own, clock] { own.scheduler.ScheduleDelayed([] {}, 1h, TaskPriority::Normal, ThreadType::MainThread, clock); });
 
-            ASSERT_TRUE(WaitUntil([] { return FrameWake::IsRequested(); }));
-            EXPECT_EQ(own.scheduler.GetNextDelayedTime().has_value(), clock == DelayClock::WallClock);
-            EXPECT_EQ(own.scheduler.GetNextGameDelay().has_value(), clock == DelayClock::GameTime);
+            const bool wall = clock == DelayClock::WallClock;
+            ASSERT_TRUE(WaitUntil([&] { return FrameWake::IsRequested() && (wall ? own.scheduler.GetNextDelayedTime().has_value() : own.scheduler.GetNextGameDelay().has_value()); }));
+            EXPECT_EQ(own.scheduler.GetNextDelayedTime().has_value(), wall);
+            EXPECT_EQ(own.scheduler.GetNextGameDelay().has_value(), !wall);
         }
     }
 

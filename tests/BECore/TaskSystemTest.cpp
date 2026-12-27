@@ -603,28 +603,36 @@ namespace BECore::Tests {
         constexpr int kRounds = 20000;
         int inconsistent = 0;
 
-        for (int round = 0; round < kRounds; ++round) {
-            auto handle = New<TaskHandle<void>>(SimpleVoidTask());
-            std::atomic<int> arrived{0};
-            auto rendezvous = [&arrived] {
-                arrived.fetch_add(1);
-                while (arrived.load() < 2) {
-                    std::this_thread::yield();
-                }
-            };
+        IntrusivePtr<TaskHandle<void>> handle;
 
-            std::thread canceller([&] {
-                rendezvous();
+        // One canceller for every round, since a thread per round costs far more than the race. Both sides call meet() with the same
+        // numbers, and the call returns when the other side has made it too
+        std::atomic<int> arrivals{0};
+        const auto meet = [&arrivals](int meeting) {
+            arrivals.fetch_add(1);
+            while (arrivals.load() < 2 * meeting) {
+                std::this_thread::yield();
+            }
+        };
+        std::thread canceller([&] {
+            for (int round = 0; round < kRounds; ++round) {
+                meet(2 * round + 1);
                 handle->Cancel();
-            });
-            rendezvous();
+                meet(2 * round + 2);
+            }
+        });
+
+        for (int round = 0; round < kRounds; ++round) {
+            handle = New<TaskHandle<void>>(SimpleVoidTask());
+            meet(2 * round + 1);
             handle->Start();
-            canceller.join();
+            meet(2 * round + 2);
 
             if (handle->IsCancelled() != (handle->GetStatus() == TaskStatus::Cancelled)) {
                 ++inconsistent;
             }
         }
+        canceller.join();
 
         EXPECT_EQ(inconsistent, 0) << "Start() overwrote a concurrent Cancel(): cancelled flag and status disagree";
     }
