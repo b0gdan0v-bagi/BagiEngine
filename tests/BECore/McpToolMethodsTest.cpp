@@ -53,6 +53,8 @@
 #include <Widgets/Export/Device/ExportDeviceControl.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/AgentChangesControl.h>
+#include <Widgets/Feedback/ProjectHistoryControl.h>
+#include <Widgets/Feedback/ProjectHistorySession.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
 #include <Widgets/Viewport/ViewportCapture.h>
@@ -73,6 +75,7 @@ namespace BECore::Tests {
         ViewportCaptureSlot viewport;
         AudioManager audio;
         AgentChanges changes;
+        ProjectHistorySession projectHistory;
         ArtGenSession artGen;
         ExportDevice device;
         ControlService service;
@@ -113,6 +116,7 @@ namespace BECore::Tests {
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         RegisterPanelRootControl(service);
         RegisterAgentChangesControl(service, changes);
+        RegisterProjectHistoryControl(service, projectHistory);
         RegisterJobsControl(service);
         RegisterStateDumpControl(service);
         RegisterPhysicsWalkControl(service);
@@ -131,6 +135,7 @@ namespace BECore::Tests {
         UnregisterTerrainFilesControl(service);
         UnregisterAssetFilesControl(service);
         UnregisterAgentChangesControl(service);
+        UnregisterProjectHistoryControl(service);
         UnregisterPanelRootControl(service);
         UnregisterEditorCommandControl(service);
         UnregisterViewportControl(service);

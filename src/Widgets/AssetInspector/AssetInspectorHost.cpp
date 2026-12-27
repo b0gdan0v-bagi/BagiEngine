@@ -11,6 +11,7 @@
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
+#include <Widgets/AssetBrowser/AssetReload.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 
@@ -45,6 +46,10 @@ namespace BECore {
 
     void AssetInspectorHost::SetEviction(Eviction eviction) {
         _eviction = std::move(eviction);
+    }
+
+    void AssetInspectorHost::SetTakeIn(AssetTakeIn takeIn) {
+        _takeIn = std::move(takeIn);
     }
 
     void AssetInspectorHost::SetModelReload(ModelReload reload) {
@@ -258,6 +263,14 @@ namespace BECore {
             // A texture that reloads in place stays cached: an eviction would leave its holders on an object no later change reaches. It is
             // read now, because the watch may be late or lose the change
             CoreManager::GetResourceManager().Evict(virtualPath);
+        }
+    }
+
+    void AssetInspectorHost::TakeIn(PoolString path) {
+        if (_takeIn) {
+            _takeIn(path);
+        } else {
+            ReloadAsset(path);
         }
     }
 

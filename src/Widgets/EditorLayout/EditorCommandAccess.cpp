@@ -103,6 +103,8 @@ namespace BECore {
             {"fileChanges.apply", Text("the virtual path of a pending row")},
             {"activity.selectNode", Integer("the runtime id of the node of a row, a whole number")},
             {"history.jump", Integer("the position in the undo history to go to, a whole number")},
+            {"history.restore", Integer("the index of a restore point (`point` of its row), a whole number")},
+            {"history.restoreFile", Text("the path of a file of the open restore question")},
             {"scenario.run", Text("the name of a scenario (`name` of its row on the Scenarios panel, `scenario_list` gives them)")},
             {"scenario.record", OptionalText("the name of the new scenario; without one the panel's name field")},
             {"particles.applyPreset", Text("the name of a preset of the emitter")},

@@ -41,6 +41,8 @@
 #include <Widgets/EditorLayout/SaveAllModel.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/AgentChangesControl.h>
+#include <Widgets/Feedback/ProjectHistoryControl.h>
+#include <Widgets/Feedback/ProjectHistorySession.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
@@ -178,12 +180,14 @@ namespace BECore {
             UnregisterEditorCommandControl(CoreManager::GetControlService());
             UnregisterPanelRootControl(CoreManager::GetControlService());
             UnregisterAgentChangesControl(CoreManager::GetControlService());
+            UnregisterProjectHistoryControl(CoreManager::GetControlService());
         }
         if (_dock) {
             _dock->Shutdown();
         }
         TouchHighlights::GetInstance().Reset();
         AgentChanges::GetInstance().Reset();
+        ProjectHistorySession::GetInstance().Reset();
         SetActiveEditorLayout(DefaultEditorLayout());
         SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
         ClearPhonePageArea();
@@ -278,8 +282,11 @@ namespace BECore {
                                                  return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
                                              },
                                              &CoreManager::GetContentDocuments(), &CoreManager::GetControlService().FileTouches(),
-                                             []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; }});
+                                             []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; },
+                                             [this] { return _settings && _settings->GetPreferences().keepAgentChanges; }, [this](bool on) { SetKeepAgentChanges(on); }});
         RegisterAgentChangesControl(CoreManager::GetControlService(), AgentChanges::GetInstance());
+        ProjectHistorySession::GetInstance().Connect(CoreManager::GetControlService(), CoreManager::GetFileSystem());
+        RegisterProjectHistoryControl(CoreManager::GetControlService(), ProjectHistorySession::GetInstance());
         _commandControlRegistered = true;
         _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(EditorBackAction::ClosePopup); });
         // A guard, so that a script played with unsaved edits hears Back before the question
@@ -526,6 +533,14 @@ namespace BECore {
         NotifyPreferencesChanged();
     }
 
+    void EditorLayoutWidget::SetKeepAgentChanges(bool keep) {
+        EditorPreferences preferences = _settings->GetPreferences();
+        preferences.keepAgentChanges = keep;
+        _settings->SetPreferences(preferences);
+        _settings->SavePreferences();
+        NotifyPreferencesChanged();
+    }
+
     void EditorLayoutWidget::OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event) {
         // The viewport already shows this state, so the panels are not told again (no EditorPreferencesChangedEvent)
         EditorPreferences preferences = _settings->GetPreferences();
@@ -585,6 +600,7 @@ namespace BECore {
         // Before the panels that draw them, which come after this widget
         TouchHighlights::GetInstance().Update(ImGui::GetIO().DeltaTime);
         AgentChanges::GetInstance().Update();
+        ProjectHistorySession::GetInstance().Update();
         // Before the panels, which read the current page when they draw their windows
         SyncPhonePages();
         const bool paged = IsPagedLayout(GetActiveEditorLayout());
@@ -714,7 +730,7 @@ namespace BECore {
 
     bool EditorLayoutWidget::HasChatColumn() const {
         // Without a maker of chats the column is there for the cards of what agents changed
-        return (EditorChatWindows::GetInstance().HasSource() || AgentChanges::GetInstance().HasPending()) && !IsPagedLayout(GetActiveEditorLayout());
+        return (EditorChatWindows::GetInstance().HasSource() || AgentChanges::GetInstance().HasRows()) && !IsPagedLayout(GetActiveEditorLayout());
     }
 
     bool EditorLayoutWidget::IsChatColumnShown() const {

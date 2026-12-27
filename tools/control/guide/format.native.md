@@ -65,3 +65,14 @@ Sending needs a project open and `editor_commands(id="export.upload")` `availabl
 
 No `job` and `export.staleUpload` not empty: the project was saved after the package was made. Export again; only if the person wants the old package, `editor_command(id="export.uploadAnyway")`.
 
+## Go back to an earlier version
+<!-- keywords: undo, restore, history, earlier version, take back, script, deleted file -->
+
+The editor keeps restore points of the project's files: one when it opens, around each of your calls that changed a file, and after the person's save. `undo` covers scenes and documents; this also brings back a script or a deleted file.
+
+1. `project_history()` lists the points, newest first. A point holds the files as they are after what its `label` names, so take the one listed below the change you take back.
+2. `project_history(point=...)` names the files a point changed.
+3. `project_restore(point=..., paths=["<path>"])` puts those files back as that point holds them; without `paths`, every file of the project. The editor loads what it restored.
+4. The answer's `before` is the point of the files as they were: restore it to take the restore back.
+
+A restore is refused with unsaved edits (save or `undo` them) and in a Play (`stop` first). Ask the person before you take back what they saved.

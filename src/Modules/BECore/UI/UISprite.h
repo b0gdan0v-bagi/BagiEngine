@@ -4,6 +4,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/ITexture.h>
+#include <cstdint>
 
 namespace BECore {
 
@@ -18,11 +19,13 @@ namespace BECore {
         /**
          * @brief The texture to draw, or null when there is none.
          *
-         * Loads the sprite of @p name on the first call and again whenever the name changes, or when the resource cache no longer holds the texture
-         * (an Accept or a switch of the Generate panel rewrote the file and evicted the path): the library entry is read again too. A name the
-         * library does not know, or a texture that does not load, is logged once and gives null until the name changes.
+         * Loads the sprite of @p name on the first call and again whenever the name changes, when the library's entry of the name names another file or
+         * rect (a replaced picture, an atlas packed again, a restored library), or when the resource cache no longer holds the texture (an Accept or a
+         * switch of the Generate panel rewrote the file and evicted the path). A name the library does not know, or a texture that does not load, is
+         * logged once and gives null until the name or its entry changes.
          *
-         * Noticing an evict costs a shared lock and a lookup per call of a loaded sprite, no allocation. A texture given with SetTexture() is never checked.
+         * Noticing an evict costs a shared lock and a lookup per call of a loaded sprite, no allocation; a changed library costs a lookup more, once.
+         * A texture given with SetTexture() is never checked.
          */
         [[nodiscard]] ITexture* Resolve(PoolString name);
 
@@ -37,10 +40,14 @@ namespace BECore {
         [[nodiscard]] static Rect FitInto(const Rect& area, const Rect& source);
 
     private:
+        /// Whether the library changed since the last look and the entry of `_loadedName` now names another file or rect
+        [[nodiscard]] bool TakeEntryMove();
+
         IntrusivePtr<ITexture> _texture;
         Rect _source;
         PoolString _loadedName;
-        PoolString _loadedPath;  ///< the path `_texture` was loaded from; empty for none or a direct texture
+        PoolString _loadedPath;         ///< the path `_texture` was loaded from; empty for none or a direct texture
+        uint32_t _libraryRevision = 0;  ///< `TextureLibrary::GetRevision` at the last look at the entry
         bool _direct = false;
     };
 

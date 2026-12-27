@@ -131,7 +131,7 @@ def test_the_window_screenshot_is_an_image_with_the_size_renamed():
 def test_a_play_a_stop_a_load_a_command_and_the_changes_tools_end_an_open_edit_group_and_no_other_new_tool_does():
     ending = {tool["name"] for tool in table()["tools"] if tool["endsGroup"]}
     assert ending == set(GROUP_ENDING_TOOLS) & set(APP_TOOLS) | set(NATIVE_GROUP_ENDING_TOOLS)
-    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "state_load", "scenario_run", "editor_command", "editor_changes", "editor_change_settle"}
+    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "state_load", "scenario_run", "editor_command", "editor_changes", "editor_change_settle", "project_restore"}
 
 
 def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
@@ -146,7 +146,7 @@ def test_the_changes_tools_are_in_the_table_and_open_no_edit_group():
     tools = {tool["name"]: tool for tool in table()["tools"]}
     for name in CHANGE_TOOLS:
         assert tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and tools[name]["endsGroup"], name
-    assert tools["editor_change_settle"]["inputSchema"]["required"] == ["id", "action"]
+    assert tools["editor_change_settle"]["inputSchema"]["required"] == ["action"]
     assert tools["editor_change_settle"]["inputSchema"]["properties"]["action"]["enum"] == ["keep", "revert"]
     assert "required" not in tools["editor_changes"]["inputSchema"]
 

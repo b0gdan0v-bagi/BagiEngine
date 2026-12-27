@@ -76,7 +76,7 @@ A running script takes the new text of its file, or keeps the old code: `src/Lua
 `ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload`, `script_guide`, `script_profile` and `script_log`; why they are so:
 
 - `script_guide` is what an MCP server tells a model about this program's API (`ScriptGuide.h`): an index, or the annotation of one type, since every type's stubs are too large for a model.
-- A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back. It goes where the editor's saves go: with `--project` into the project folder, with `--content-overlay` into the copy. A client writes scripts and nothing else.
+- A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back: a restore point of the project's history does (`project_restore`). It goes where the editor's saves go: with `--project` into the project folder, with `--content-overlay` into the copy. A client writes scripts and nothing else.
 - `script_log` is what `log_since` does not keep: every line this module logged, `print` and `warn` included. A line is chosen by the folder of its log site, so what another module says about a script is not there.
 
 ## Events

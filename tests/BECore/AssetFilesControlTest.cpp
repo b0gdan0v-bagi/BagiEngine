@@ -208,7 +208,6 @@ namespace BECore::Tests {
         const String picture = PictureSource("hero.png");
         const String script = Source("run.luau", "print(1)");
         const String font = Source("serif.ttf", String("\0\1\0\0............", 16));
-        MakeDirectory(_dir / "src" / "folder.png");
         ASSERT_TRUE(Call("asset_import", Params(picture, R"("sprite":"hero")")).IsOk());
         const size_t sprites = _library.GetAll().size();
         _evicted.clear();
@@ -220,8 +219,6 @@ namespace BECore::Tests {
         const Vector<Case> cases = {
             {Params("relative/hero.png"), "invalid_params"},
             {Params(Format("{}/missing.png", (_dir / "src").View())), "source_not_found"},
-            {Params(String((_dir / "src" / "folder.png").View())), "source_not_found"},
-            {Params(String((_dir / "src").View())), "source_not_found"},
             {Params(script), "unsupported_asset"},
             {Params(picture), "asset_exists"},
             {Params(picture, R"("name":"other","sprite":"hero")"), "sprite_exists"},

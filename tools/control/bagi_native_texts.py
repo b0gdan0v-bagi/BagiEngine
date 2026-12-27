@@ -149,7 +149,7 @@ TEXTS: dict[str, Text] = {
     "script_list": Text("Lists the Luau script files."),
     "script_read": Text("Reads a Luau script file."),
     "script_write": Text(
-        'Writes a Luau script, with no undo; first guide("scripts") and script_guide.',
+        'Writes a Luau script; first guide("scripts") and script_guide.',
         {"path": "assets/...luau", "text": "the file, or the new piece", "old": "found once"},
     ),
     "script_reload": Text("Reloads changed scripts."),
@@ -165,15 +165,17 @@ TEXTS: dict[str, Text] = {
     ),
     "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("The Viewport's picture: no gizmos or panels."),
-    "editor_changes": Text("Lists agent changes nobody has kept or reverted."),
-    "editor_change_settle": Text("Keeps or reverts a row of editor_changes."),
+    "editor_changes": Text("Lists agent changes not kept or reverted."),
+    "editor_change_settle": Text("Keeps or reverts an editor_changes row, or all."),
+    "project_history": Text("Lists restore points, or one's files."),
+    "project_restore": Text("Restores project files to a point.", {"paths": "none: all"}),
     "asset_list": Text(
         "Lists content files by path.",
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
-        "Copies a picture, sound, font, model or .r16 into assets/; never replaces.",
-        {"source": "absolute path"},
+        "Copies a picture, sound, font, model or .r16 into assets/.",
+        {"source": "file or folder", "person_agreed": "they agreed"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
     "asset_make": Text(
@@ -181,7 +183,7 @@ TEXTS: dict[str, Text] = {
         {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin; heightmap", "color": "#RRGGBB"},
     ),
     "asset_delete": Text(
-        "Deletes an assets/ file for good: only yours, or on request.",
+        "Deletes an assets/ file: only yours, or on request.",
     ),
     "model_check": Text("Checks a .glb as import would.", {"source": "absolute path, or assets/..."}),
     "model_make_lods": Text("Writes levels of detail into an assets/ .glb.", {"levels": "1 removes them"}),

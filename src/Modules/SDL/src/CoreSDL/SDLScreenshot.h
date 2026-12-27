@@ -28,10 +28,22 @@ namespace BECore {
         Vector<uint8_t> bytes;
     };
 
-    /// The answer of `screenshot`; the string is moved in, so a picture of megabytes is not copied into a DOM
+    /// The camera of a 3D shot of `viewport_screenshot`
+    struct ScreenshotCamera {
+        BE_CLASS(ScreenshotCamera)
+
+        BE_REFLECT_FIELD Vector<float> position;
+        BE_REFLECT_FIELD Vector<float> target;
+    };
+
+    /// The answer of `screenshot` and `viewport_screenshot`; the string is moved in, so a picture of megabytes is not copied into a DOM
     struct ScreenshotAnswer {
         BE_CLASS(ScreenshotAnswer)
 
+        BE_REFLECT_FIELD Optional<ScreenshotCamera> camera;
+        BE_REFLECT_FIELD Optional<uint32_t> columns;  ///< of a strip, as `every` and `frames`
+        BE_REFLECT_FIELD Optional<uint32_t> every;
+        BE_REFLECT_FIELD Optional<uint32_t> frames;
         BE_REFLECT_FIELD uint32_t height = 0;
         BE_REFLECT_FIELD Optional<String> note;  ///< what the picture lacks (MakeUndrawn3DNote())
         BE_REFLECT_FIELD String png_base64;

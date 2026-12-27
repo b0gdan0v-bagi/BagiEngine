@@ -409,6 +409,12 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewHistory, "view.history", CATEGORY = Edit);
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open
         BE_EDITOR_COMMAND(kHistoryJump, "history.jump", CATEGORY = Edit);
+        /// The Project files tab of the History panel, which HistoryPanelModel runs the same way. restore asks about the point the argument names and
+        /// lists what would change; restoreConfirm then restores all of it, restoreFile the one file of that list the argument names, restoreCancel nothing
+        BE_EDITOR_COMMAND(kHistoryRestore, "history.restore", CATEGORY = Edit);
+        BE_EDITOR_COMMAND(kHistoryRestoreFile, "history.restoreFile", CATEGORY = Edit);
+        BE_EDITOR_COMMAND(kHistoryRestoreConfirm, "history.restoreConfirm", CATEGORY = Edit);
+        BE_EDITOR_COMMAND(kHistoryRestoreCancel, "history.restoreCancel", CATEGORY = Edit);
         /// Show and hide the Physics panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewPhysics, "view.physics", CATEGORY = App);
         /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open

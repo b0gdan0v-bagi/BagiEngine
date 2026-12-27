@@ -29,11 +29,15 @@ namespace BECore::Tests {
         // `artgen_sources` has its own: which place makes the art has no other read or write.
         // `device_screenshot` has its own: a picture reaches a client only as a tool's image, and no row had prose left to cut for it.
         // The three `scenario_*` have theirs: a project of data and scripts has no Python and no other way to write or run a playtest of its own
+        // `project_history` and `project_restore` have theirs: a script or a deleted file an agent wants back has no other call, `undo` reaching no file.
         // `walk_to` has its own: a person walks a hero by the keys while they look, which takes an agent a call per turn of the way and a wall between
-        // takes its own steering; the other rows have no prose left that the guide could take
-        constexpr size_t kToolsListBudget = 28400;
+        // takes its own steering; the other rows have no prose left that the guide could take.
+        // `replace` and `person_agreed` of `asset_import` have theirs: a file that content uses cannot be deleted and imported again, so no other calls replace it
+        // The camera, the framed node and `ui` of `viewport_screenshot` have theirs: a look from another side had no call but moving a camera node of the scene
+        // `frames` and `every` of it have theirs: movement shows in no single picture, and a `step` with a screenshot per moment costs a turn each
+        constexpr size_t kToolsListBudget = 29200;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 29650;
+        constexpr size_t kTotalBudget = 30450;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

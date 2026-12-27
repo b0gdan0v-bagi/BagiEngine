@@ -15,6 +15,7 @@ namespace BECore {
         };
 
         constexpr BindingDenial kBindingDenials[] = {
+            {"PreferencesPanel", "prefs.keepAgentChanges", "It is the person's consent to keep what an agent changes without asking: the person alone gives it."},
             {"PreferencesPanel", "prefs.externalEditor", "It names any program of the machine for the editor to run: the terminal by another door."},
             {"GeneratePanel", "art.preset.providerIndex", "A provider that charges per picture spends the money of the person's account: the person picks it, told the price first."},
             {"GeneratePanel", "art.gpu.address", "It says where the person's token is sent: the person types it."},

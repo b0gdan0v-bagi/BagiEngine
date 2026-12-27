@@ -447,6 +447,9 @@ namespace BECore {
     void UICanvasComponent::OnDraw() {
         BE_PROFILE_SCOPE("UICanvas::OnDraw");
         BE_MEM_TAG(UI);
+        if (_space != CanvasSpace::World && GetScene().GetShotOverride().hideScreenUI) {
+            return;
+        }
         // The draw order can change after attaching (a node added, a layer edited) and the input order follows it, also while hidden, so a canvas that is shown later (a modal dialog) already
         // has its place
         _input.Reorder(GetScene().GetInputOrder(*this));

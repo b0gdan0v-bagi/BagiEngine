@@ -452,6 +452,29 @@ namespace BECore::Tests {
         EXPECT_NE(TexturedCall(Draw(), sparkAfter->texture), nullptr) << "and the new texture is held";
     }
 
+    TEST_F(ParticleEmitterComponentTest, ASpriteTakesTheRectTheLibraryMovedItTo) {
+        const EvictProbeSprite probe("ParticleMovedProbe");
+        auto emitter = Emitter("Spark");
+        emitter->_effect.spriteId = probe.Name();
+        Frame();
+        emitter->Burst(0.0f, 0.0f);
+
+        const auto firstU = [this] {
+            for (const DrawCall& call : Draw()) {
+                if (call.texture != nullptr) {
+                    return call.vertices[0].u;
+                }
+            }
+            return -1.0f;
+        };
+        const float before = firstU();
+
+        probe.SetSource({8.0f, 0.0f, 8.0f, 8.0f});
+        Frame();
+
+        EXPECT_GT(firstU(), before);
+    }
+
     TEST_F(ParticleEmitterComponentTest, ATextureGivenDirectlyIsNotReplacedByAnEvict) {
         const EvictProbeSprite probe("ParticleEvictProbeDirect");
         auto emitter = Emitter("Spark");

@@ -288,6 +288,8 @@ namespace BECore {
 
     namespace {
 
+        constexpr float kFrameMargin = 1.1f;  // of a framed rect, so that it does not touch the edges
+
         // A node is drawn before the target when its layer is lower, or when it has the target's layer and the walk (scene order) reaches it first.
         // A draw group moves whole subtrees, so a walk that meets one gives up.
         struct RankWalk {
@@ -459,13 +461,15 @@ namespace BECore {
     }
 
     ViewTransform Scene::FindCameraTransform(const ActiveSceneView& view) const {
-        const SceneCamera2DSystem* const cameras = _camera2DIgnored ? nullptr : FindSystem<SceneCamera2DSystem>();
-        if (cameras == nullptr) {
-            return {};
-        }
         // As ViewTransform::Fit(): a view with one side only is no view size
         const bool sized = view.width > 0.0f && view.height > 0.0f;
-        return cameras->FindViewTransform(sized ? Vec2{view.width, view.height} : _drawOutputSize);
+        const Vec2 size = sized ? Vec2{view.width, view.height} : _drawOutputSize;
+        if (const Optional<Rect>& frame = _shot.frame2D; frame && frame->w > 0.0f && frame->h > 0.0f) {
+            const float zoom = std::min(size.x / frame->w, size.y / frame->h) / kFrameMargin;
+            return ViewTransform::Camera(frame->x + frame->w * 0.5f, frame->y + frame->h * 0.5f, zoom, size.x, size.y);
+        }
+        const SceneCamera2DSystem* const cameras = _camera2DIgnored ? nullptr : FindSystem<SceneCamera2DSystem>();
+        return cameras != nullptr ? cameras->FindViewTransform(size) : ViewTransform{};
     }
 
     float Scene::GetViewWidth() const {

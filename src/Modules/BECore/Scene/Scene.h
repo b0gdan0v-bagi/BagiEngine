@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Config/XmlNode.h>
+#include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Math/Vec3d.h>
@@ -8,6 +9,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/ViewTransform.h>
 #include <BECore/Scene/SceneDrawList.h>
 #include <BECore/Scene/SceneNode.h>
@@ -199,6 +201,22 @@ namespace BECore {
          * As SetViewOverride(): not saved, not reflected, and it changes nothing by itself until the next Draw().
          */
         void SetCamera2DIgnored(bool ignored);
+
+        /// What one picture of a tool shows instead of the scene's own choices; a default one changes nothing
+        struct ShotOverride {
+            Optional<Camera3D> eye;     ///< the 3D pass looks through it, with a camera in the scene or without
+            Optional<Rect> frame2D;     ///< scene units the 2D camera shows, whole and centered, instead of the scene's cameras
+            bool hideScreenUI = false;  ///< canvases that are not in the world draw nothing
+        };
+
+        /// As SetViewOverride(): set for one Draw() and cleared with a default one right after
+        void SetShotOverride(ShotOverride shot) {
+            _shot = std::move(shot);
+        }
+
+        [[nodiscard]] const ShotOverride& GetShotOverride() const {
+            return _shot;
+        }
 
         /**
          * @brief Map a mouse position in render output pixels (window or viewport-local) to scene units.
@@ -492,6 +510,7 @@ namespace BECore {
         uint32_t _announcedViewVersion = 0;  // the version Update() last sent SceneViewChangedEvent for
         Optional<int32_t> _viewOverride;     // a tool's forced view, see SetViewOverride(); never saved
         bool _camera2DIgnored = false;       // see SetCamera2DIgnored(); never saved
+        ShotOverride _shot;                  // see SetShotOverride(); never saved
         bool _active = false;
         uint32_t _drawPass = 0;
         bool _drawRanksValid = false;  // SceneNode::_drawRank is what the tree says: set by the draw system, cleared by every edit of the tree

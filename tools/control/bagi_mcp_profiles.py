@@ -69,7 +69,7 @@ Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_inser
 Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_type, ui_back, click_at, drag_at, key_down, input_play.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
-Scripts: guide("scripts") and script_guide first; a script is on disk at once, no undo. Art: artgen_*, guide("art"). Not served: the app's files.
+Scripts: guide("scripts") and script_guide first; a script is on disk at once. Art: artgen_*, guide("art"). Not served: the app's files.
 Each scene or doc write is its own step of the editor's history; undo takes one back.
 """
 
@@ -210,12 +210,27 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         return call("editor_selection", {})
 
     @reports_refusals
-    def viewport_screenshot(max_size: int = 1024) -> list[str | Image]:
+    def viewport_screenshot(
+        max_size: int = 1024,
+        node: bagi_mcp.OptionalNodeRef = None,
+        view: Literal["corner", "front", "back", "left", "right", "top"] | None = None,
+        position: list[float] | None = None,
+        target: list[float] | None = None,
+        ui: bool | None = None,
+        frames: int | None = None,
+        every: int | None = None,
+    ) -> list[str | Image]:
         """A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels, then a note when the picture lacks something (3D).
 
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
+        node: frame it, 3D by its meshes and models from `view` (world axes), 2D by its box. position and target: a 3D camera [x, y, z]. ui false: no screen canvases.
+        frames (2 to 16): one sheet of the app playing, `every` frames apart (6); not_playing while the scenes are edited.
         """
-        return _picture(call("viewport_screenshot", {"maxSize": max_size}), "the Viewport")
+        params: dict[str, Any] = {"maxSize": max_size}
+        params.update({key: value for key, value in (("node", node), ("view", view), ("position", position), ("target", target), ("frames", frames), ("every", every)) if value is not None})
+        if ui is not None:
+            params["ui"] = ui
+        return _picture(call("viewport_screenshot", params), "the Viewport")
 
     return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot}
 
@@ -288,18 +303,43 @@ def make_change_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
         """What agents changed that nobody has kept or reverted: {groups: [{id, author, document?, rows, total, revert: {possible, why?}, warnings}], files: [{id, path, author}], total, truncated?}, newest first.
 
         A group is a run of one author's steps of the scene, or of the document it names; a file row is a file made or deleted.
+        autoKeep: the person keeps changes without asking, and what was kept says kept: it cannot be settled.
         """
         return call("editor_changes", {})
 
     @reports_refusals
-    def editor_change_settle(id: str, action: Literal["keep", "revert"]) -> dict[str, Any]:
-        """Keeps or reverts one group or file row of editor_changes: {id, action}.
+    def editor_change_settle(action: Literal["keep", "revert"], id: str | None = None, all: bool | None = None) -> dict[str, Any]:
+        """Keeps or reverts one group or file row of editor_changes: {id, action}. all with keep and no id keeps every one: {action, kept}.
 
         revert takes the newest group of its history alone, and none of the scene during a Play or an open edit group; a file row is only kept. Revert never takes back a kept group.
         """
-        return call("editor_change_settle", {"id": id, "action": action})
+        return call("editor_change_settle", {key: value for key, value in {"id": id, "action": action, "all": all}.items() if value is not None})
 
     return {"editor_changes": editor_changes, "editor_change_settle": editor_change_settle}
+
+
+def make_history_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the restore points of the open project, control methods of the same names; a member left out is not sent."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def project_history(point: int | None = None, limit: int | None = None) -> dict[str, Any]:
+        """The restore points of the project's files, newest first: {points: [{point, label, author?, added, changed, removed, ageSeconds, timeMs}], total, truncated?}.
+
+        A point holds the files as they are after what its label names. point: that one alone, with the paths it changed.
+        """
+        return call("project_history", bagi_mcp.given(point=point, limit=limit))
+
+    @reports_refusals
+    def project_restore(point: int, paths: list[str] | None = None) -> dict[str, Any]:
+        """Makes the project's files, or those of `paths`, what they were at a point and has the editor load them: {point, before, written, removed, left}.
+
+        `before` is the point of the files as they were: restoring it takes this restore back.
+        """
+        return call("project_restore", bagi_mcp.given(point=point, paths=paths))
+
+    return {"project_history": project_history, "project_restore": project_restore}
 
 
 def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
@@ -317,14 +357,26 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         return call("asset_list", bagi_mcp.given(kind=kind, folder=folder, name=name, limit=limit))
 
     @reports_refusals
-    def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None, height_map: bool | None = None) -> dict[str, Any]:
-        """Copies a picture, sound, font, model or height map (.r16) of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+    def asset_import(
+        source: str | None = None,
+        folder: str | None = None,
+        name: str | None = None,
+        sprite: str | None = None,
+        height_map: bool | None = None,
+        replace: bool | None = None,
+        person_agreed: bool | None = None,
+        sources: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Copies a picture, sound, font, model or height map (.r16) of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary, replaced, restorePoint?, written, warnings?}.
 
-        source: the absolute path of the file. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
-        the name of a sprite entry for the whole file. height_map: a square 16-bit grayscale PNG with a side of 2^m + 1 becomes a .r16 height map. Never replaces a file. `path` is what a field
+        source: the absolute path of the file, or of a folder whose files are imported. sources: many paths instead. Many answer {results: [{source, ok, path?, error?}], imported, failed, skipped?,
+        restorePoint?, written}; they take no name, sprite or height_map. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
+        the name of a sprite entry for the whole file. height_map: a square 16-bit grayscale PNG with a side of 2^m + 1 becomes a .r16 height map. `path` is what a field
         takes; a field never takes a path of this machine.
+        replace: write over the app's file of the same path; what uses it follows. A file no agent made is needs_consent: ask the person, then person_agreed.
+        project_restore(point=restorePoint, paths=written) brings the old version back.
         """
-        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite, heightMap=height_map))
+        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite, heightMap=height_map, replace=replace, personAgreed=person_agreed, sources=sources))
 
     @reports_refusals
     def asset_make(
@@ -346,7 +398,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
 
     @reports_refusals
     def asset_delete(path: str) -> dict[str, Any]:
-        """Deletes a file of the app's assets/ for good, with no undo: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
+        """Deletes a file of the app's assets/, which `undo` does not take back: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
 
         path: virtual, as asset_list or script_list gives it. Refused, the disk untouched: a file that saved content or a script names (asset_in_use lists the users), any unsaved
         document (unsaved_changes), a file that is not the app's own (asset_protected), a check that could not read something (check_incomplete).
@@ -808,6 +860,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         **make_context_tools(current_link),
         **make_command_tools(current_link),
         **make_change_tools(current_link),
+        **make_history_tools(current_link),
         **make_job_tools(current_link),
         **make_art_tools(current_link),
         **make_asset_tools(current_link),

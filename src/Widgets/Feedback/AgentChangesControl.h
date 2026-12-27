@@ -59,6 +59,8 @@ namespace BECore {
         /// The document whose history holds the run; absent for the scene's
         BE_REFLECT_FIELD Optional<TextView> document;
         BE_REFLECT_FIELD TextView id;
+        /// Present (true) for a card kept without asking
+        BE_REFLECT_FIELD Optional<bool> kept;
         BE_REFLECT_FIELD AgentChangeRevertAnswer revert;
         BE_REFLECT_FIELD ArenaVector<AgentChangeRowAnswer> rows;
         /// Every row of the card, the cut ones too
@@ -71,6 +73,8 @@ namespace BECore {
 
         BE_REFLECT_FIELD TextView author;
         BE_REFLECT_FIELD TextView id;
+        /// Present (true) for a row kept without asking
+        BE_REFLECT_FIELD Optional<bool> kept;
         BE_REFLECT_FIELD TextView path;
     };
 
@@ -78,9 +82,11 @@ namespace BECore {
     struct AgentChangesAnswer {
         BE_CLASS(AgentChangesAnswer)
 
+        /// Present (true) while the person keeps changes without asking
+        BE_REFLECT_FIELD Optional<bool> autoKeep;
         BE_REFLECT_FIELD ArenaVector<AgentChangeFileAnswer> files;
         BE_REFLECT_FIELD ArenaVector<AgentChangeGroupAnswer> groups;
-        /// Every card, the cut ones too
+        /// Every card, the cut ones and the kept ones too
         BE_REFLECT_FIELD uint64_t total = 0;
         /// Present (true) when cards or file rows were left out
         BE_REFLECT_FIELD Optional<bool> truncated;
@@ -92,6 +98,15 @@ namespace BECore {
 
         BE_REFLECT_FIELD TextView action;
         BE_REFLECT_FIELD TextView id;
+    };
+
+    /// `editor_change_settle` with `all`
+    struct AgentChangesKeptAnswer {
+        BE_CLASS(AgentChangesKeptAnswer)
+
+        BE_REFLECT_FIELD TextView action;
+        /// The cards and file rows kept
+        BE_REFLECT_FIELD uint64_t kept = 0;
     };
 
     /**

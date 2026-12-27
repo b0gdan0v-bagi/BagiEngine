@@ -375,7 +375,7 @@ Writes a Luau script file, new or over the old one, and answers `{path, file, cr
 
 - `path` is `assets/...luau` (folders are made). `text` is the whole file, at most 64 KiB; `script_read` first when the file exists.
 - With `old`, only that piece of an existing file changes: `text` replaces it and the rest stays. `old` is copied from the file as it is, indents and line ends included, and has to be in it exactly once: take more lines around it when it is not.
-- The file is on disk at once: it is no edit of the scene, so no undo takes it back.
+- The file is on disk at once: it is no edit of the scene, so `undo` does not take it back; `project_restore` does, in an open project.
 - `created`: there was no such file. `swapped`: a running or loaded script took the new code. `error`: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so fix it and write again.
 - A script runs only when a ScriptComponent's field `script` names it (`scene_add_component`, `scene_set`) and the scene plays.
 - Errors: `invalid_params` (the path, the size, no file for `old`, or `old` not found exactly once; nothing is written), `write_failed`.
@@ -436,12 +436,13 @@ What agents changed that nobody has kept or reverted, the list the person sees: 
 - A group is a run of one author's undo steps of the scene, or of the `document` it names. `rows` are what the run changed in the end: `action`, `node` (a path the scene tools take), `component`, `field`, `before` and `after` for one value, `label`; at most 20 of `total`. At most 20 groups and 50 files (`truncated`).
 - `revert`: `{possible, why}`. `warnings`: the person's edit is inside the group, or the saved file holds some of it.
 - `files` are the files made or deleted (asset_import, asset_make, asset_delete, a new document): they are only kept. A file written with a tool of your own is in no list.
+- `autoKeep: true`: the person keeps changes without asking, so nothing waits. What was kept says `kept: true`, a rewritten file too, and has no `keep` or `revert`; `undo` still takes a step back, `project_restore` a file. Only the person turns this on or off.
 - The call ends your open edit group, so your latest writes are listed.
 
 ## editor_change_settle
 <!-- keywords: editor_change_settle, keep a change, revert a change, take back, accept changes -->
 
-Settles one group or file row of `editor_changes`: `{id, action}`, `keep` or `revert`.
+Settles one group or file row of `editor_changes`: `{id, action}`, `keep` or `revert`. `{action: "keep", all: true}` with no `id` keeps every group and file row, those past the list's limits too, and answers `{action, kept}`.
 
 - `keep` takes the row off the list; its steps stay, and no Revert passes them. `revert` undoes the group, which `redo` brings back.
 - `revert` takes the newest group of its history alone, and none of the scene during a Play or while an edit group is open (`edit_open`). `revert_blocked` says why; `unknown_change` is an id that is no longer listed.
@@ -453,7 +454,12 @@ Settles one group or file row of `editor_changes`: `{id, action}`, `keep` or `re
 A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels. The whole window is `screenshot`.
 
 - `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096.
-- Refused with `viewport_not_shown` when the Viewport is closed or off the screen.
+- `node`: a picture framing that node: a 3D one by the meshes and models below it from `view` (`corner` by default, `front`, `back`, `left`, `right`, `top`: world axes, front is from +Z), a 2D one by its box. No node is added for it.
+- `position` and `target` (`[x, y, z]`, both): a 3D camera of your own; the answer's `camera` says what a shot looked through.
+- `ui=false`: screen canvases are left out.
+- `frames` (2 to 16): a strip for judging an animation: one picture with the frames left to right and top to bottom, at most 4 a row, `every` frames of the app apart (6 by default, at most 120; `(frames - 1) * every` at most 600). Press `play` first (`not_playing` while the scenes are edited); a paused app is stepped and stays paused. The answer adds `frames`, `columns` and `every`; `max_size` bounds the whole sheet. It composes with the camera and `ui`.
+- A shot of any of these is not shown in the Viewport and changes nothing in the scene.
+- Refused with `viewport_not_shown` when the Viewport is closed or off the screen, `invalid_params` for a node with nothing to frame or a 3D camera in a scene with nothing 3D.
 
 ## editor_commands
 <!-- keywords: editor_commands, find command, list commands, command row, query, menu -->
@@ -513,6 +519,24 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 
 `{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` or a `scenario_run` started is a job: an export the person started with the button is not listed.
 
+## project_history
+<!-- keywords: project_history, restore points, earlier versions, what changed, file history -->
+
+The restore points of the open project's files, newest first: `{points: [{point, label, author?, added, changed, removed, ageSeconds, timeMs}], total, truncated?}`. The editor makes one when it opens, around each call of an agent that changed a file and after the person's save.
+
+- A point holds the files as they are after what `label` names; `author` is absent for changes no agent made.
+- `point`: that one alone, with the paths it `added`, `changed` and `removed`, and `notKept`, the files too large to keep. `limit`: points to list.
+- Errors: `no_history`, `unknown_point`, `invalid_params`.
+
+## project_restore
+<!-- keywords: project_restore, restore a file, bring back, take back a script, deleted file, roll back -->
+
+Makes the project's files what they were at `point` and has the editor load them: `{point, before, written, removed, left, truncated?}`.
+
+- `paths`: only these files (as `project_history` lists them); none: all of the project.
+- `before` is the point of the files as they were: restore it to take this restore back. `left` differ and were not touched.
+- Errors: `no_history`, `unknown_point`, `restore_blocked` (a Play or an attached program: `stop` first), `edit_open`, `unsaved_changes` (save or `undo` them), `restore_failed`, `invalid_params`.
+
 ## asset_list
 <!-- keywords: asset_list, list files, content files, textures, sounds, models, height maps, assets by kind -->
 
@@ -524,16 +548,18 @@ The content files of the app by kind: `{assets: [{kind, path, sprites?}], total,
 - Errors: `invalid_params` (an unknown `kind`, which lists the valid ones, a bad `limit` or `folder`).
 
 ## asset_import
-<!-- keywords: asset_import, import, file from disk, png, r16, font, sprite entry, copy into assets -->
+<!-- keywords: asset_import, import, file from disk, png, r16, font, sprite entry, replace a file -->
 
-Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
+Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary, replaced, restorePoint?, written, warnings?}`.
 
-- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` height map is `n x n` 16-bit samples, `n = 2^m + 1` up to 4097 (answered as `width`, `height`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, levels, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
-- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models` or `assets/terrain` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
-- `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
-- `height_map: true`: writes a square 16-bit grayscale PNG of such a side `n` as a `.r16`, values kept, top row the -Z edge; another depth, colour or size is `unsupported_asset`.
-- It never replaces a file; a failed call changes nothing. A field takes the answered `path` (`scene_set`, `doc_set`), never a path of this machine: `content_validate` calls one an error.
-- Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
+- `source`: the absolute path of the file, at most 64 MiB; it must be what its extension says (a `.r16` is `n x n` 16-bit samples, `n = 2^m + 1`). A `.glb` is read by the engine's own import (see `model_check`): a refused one is `unsupported_asset`, a good one answers `model`. A script is `script_write`'s; a scene, node file, screen, material or config the `doc_*` and `scene_*` tools'.
+- `folder`: `assets/<part>/...`; none: by kind. `name`: the file name without its extension; none: the source's.
+- `sprite` (a picture only): also adds a sprite library entry for the whole file and saves the library.
+- `height_map: true`: a square 16-bit grayscale PNG with a side of `2^m + 1` becomes a `.r16`.
+- A taken name is `asset_exists`. `replace: true` writes over the app's file of that path and its users follow (sprites of the whole picture take the new size, atlases are packed again; `warnings` names what did not). A file no agent made is `needs_consent`: ask the person, then `person_agreed: true`. `project_restore(point=restorePoint, paths=written)` brings the old one back.
+- Many: `source` naming a folder (its own files, the rest in `skipped`) or `sources: [...]`, at most 200, without `name`, `sprite`, `height_map`: `{results: [{source, ok, path?, error?}], imported, failed, skipped?, restorePoint?, written}`; a refused file stops no other.
+- A failed call changes nothing. A field takes the answered `path`, never a path of this machine.
+- Errors: `invalid_params`, `source_not_found`, `unsupported_asset`, `asset_exists`, `needs_consent`, `asset_protected`, `sprite_exists`, `import_failed`.
 
 ## asset_make
 <!-- keywords: asset_make, make a sprite, draw a shape, circle, placeholder art, make a sound, beep, coin sound -->
@@ -548,7 +574,7 @@ Makes a simple picture, sound or flat height map and writes it into the app's `a
 ## asset_delete
 <!-- keywords: asset_delete, delete a file, remove texture, remove sound, remove script, unused file -->
 
-Deletes a file of the app's `assets/` for good, with no undo: `{path, lowerLayerShows}`. Delete only a file you made or the person asked you to remove.
+Deletes a file of the app's `assets/`: `{path, lowerLayerShows}`. `undo` does not take it back; `project_restore` does, in an open project. Delete only a file you made or the person asked you to remove.
 
 - `path`: virtual, as `asset_list` or `script_list` gives it, in the same letters.
 - It takes a picture, sound, font, model, material, screen, script or another listed file of the app's own `assets/`. A file of the engine or reached through a link, a config, a scene file and a run with a content overlay are `asset_protected`.

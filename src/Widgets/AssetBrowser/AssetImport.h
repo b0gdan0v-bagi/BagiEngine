@@ -30,11 +30,14 @@ namespace BECore {
     /// The most folders below `assets` an import may name
     inline constexpr size_t kMaxImportFolderDepth = 8;
 
+    /// The most files one call of `asset_import` takes
+    inline constexpr size_t kMaxImportBatch = 200;
+
     /// The longest file name an import may give, extension not counted
     inline constexpr size_t kMaxImportNameLength = 100;
 
     /// What an import refused: a code for a client and a sentence for a person
-    CORE_ENUM(AssetImportCode, uint8_t, InvalidParams, SourceNotFound, UnsupportedAsset, AssetExists, SpriteExists, ImportFailed)
+    CORE_ENUM(AssetImportCode, uint8_t, InvalidParams, SourceNotFound, UnsupportedAsset, AssetExists, SpriteExists, AssetProtected, ImportFailed)
 
     struct AssetImportError {
         AssetImportCode code = AssetImportCode::InvalidParams;
@@ -49,6 +52,16 @@ namespace BECore {
         String sprite;  ///< a `TextureLibrary` entry for the picture (a picture only)
         /// Turns a square grayscale PNG of 16 bits with a side of 2^m + 1 into a `.r16`, its top row the -Z edge; a `.r16` source is taken as it is
         bool heightMap = false;
+        /// Writes over the app's own file of the same path. Whether the caller may do that is the caller's to decide
+        bool replace = false;
+    };
+
+    /// What a plan knows of the file it writes over
+    struct AssetReplacement {
+        const FileSystem* fileSystem = nullptr;  ///< the one the plan was made over
+        Vector<uint8_t> oldBytes;                ///< only for a plan with a sprite: put back when the entry is not saved
+        Optional<uint32_t> oldWidth;             ///< of a picture that read
+        Optional<uint32_t> oldHeight;
     };
 
     /// What `CheckAssetImport` decided: the whole import short of writing it
@@ -60,7 +73,8 @@ namespace BECore {
         Optional<uint32_t> width;  ///< of a picture, or the samples a side of a height map
         Optional<uint32_t> height;
         Optional<String> sprite;
-        Optional<ModelReport> model;  ///< a model only: what the engine's own import made of the bytes
+        Optional<ModelReport> model;          ///< a model only: what the engine's own import made of the bytes
+        Optional<AssetReplacement> replaced;  ///< the target is there and is written over
     };
 
     /// What an import did
@@ -73,6 +87,9 @@ namespace BECore {
         Optional<String> sprite;
         Optional<ModelReport> model;  ///< a model only
         bool savedLibrary = false;
+        bool replaced = false;
+        Vector<String> written;   ///< virtual: every file the call wrote, the asset first
+        Vector<String> warnings;  ///< what a replacement did not carry over
     };
 
     /// What `ImportAsset` needs besides the file system. The callables are called only during the call
@@ -81,6 +98,8 @@ namespace BECore {
         FunctionRef<bool()> saveLibrary;                ///< `TextureLibrary::Save` of the game's library
         FunctionRef<void(StringView)> evict;            ///< drops a virtual path from the resource cache or reads it again, so a failed earlier load of the name is not remembered
         FunctionRef<void(PoolString)> reloadHeightMap;  ///< has the ground built from a virtual `.r16` path read it again
+        /// Has every holder of a virtual path take in the file written over it (`ReloadAsset`); none: it is evicted
+        Optional<FunctionRef<void(PoolString)>> takeIn;
     };
 
     /// The folder an import of @p kind uses when none is named: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models`, `assets/terrain`; empty for a kind that is not imported
@@ -115,16 +134,27 @@ namespace BECore {
     /**
      * @brief Where the file of @p names lands, writing nothing: refused when the content has a file of the name, the library has the sprite, or the write would leave the assets folder
      *
-     * The plan holds no bytes yet.
+     * With @p replace the app's own file of the very path is the target instead (`AssetImportPlan::replaced`), and one the app may not change is
+     * `AssetProtected`. A name that differs in case alone stays `AssetExists`; in the extension alone, the file keeps its spelling. The plan holds no bytes yet.
      */
-    [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library);
+    [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library, bool replace = false);
 
     /**
      * @brief Writes the plan's bytes into its target and, when it names a sprite (which needs its width and height), stores and saves the entry
      *
-     * A height map is handed to `reloadHeightMap` once written: a tile may name the file before there is one.
+     * A height map is handed to `reloadHeightMap` once written: a tile may name the file before there is one. A replaced file is handed to `takeIn`
+     * with every atlas written again for it, after the library's entries follow the new picture.
      */
     [[nodiscard]] std::expected<AssetImported, AssetImportError> WriteAsset(AssetImportPlan plan, const AssetImportServices& services);
+
+    /// What a batch takes from a folder
+    struct ImportFolderListing {
+        Vector<String> sources;  ///< absolute, the files directly in the folder that an import takes, by name
+        Vector<String> skipped;  ///< names of what stays out: other files, and folders with a `/` behind them
+    };
+
+    /// The listing of the folder at the absolute @p folder; more than `kMaxImportBatch` files to take are `InvalidParams`
+    [[nodiscard]] std::expected<ImportFolderListing, AssetImportError> ListImportFolder(StringView folder);
 
     /// Whether an import with `heightMap` would make a height map of the picture at the absolute @p source; reads the file
     [[nodiscard]] bool IsHeightMapPicture(StringView source);
