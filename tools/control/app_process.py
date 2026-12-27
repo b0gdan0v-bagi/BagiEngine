@@ -65,7 +65,7 @@ def preset_executable(preset: str, app: str, root: Path | None = None) -> Path:
 
 def log_tail(log_path: Path, lines: int = LOG_TAIL_LINES) -> str:
     try:
-        text = log_path.read_text(errors="replace").splitlines()
+        text = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return "(no log)"
     return "\n".join(text[-lines:])
@@ -74,7 +74,7 @@ def log_tail(log_path: Path, lines: int = LOG_TAIL_LINES) -> str:
 def log_problems(log_path: Path) -> list[str]:
     """The lines of the app's log whose level is Warning, Error or Fatal (the colour codes are removed)."""
     try:
-        lines = log_path.read_text(errors="replace").splitlines()
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
     plain = (ANSI_COLOR.sub("", line) for line in lines)

@@ -87,7 +87,7 @@ def read_working_folders(pids: List[int]) -> dict:
     """pid -> working folder through lsof; a pid lsof does not answer for is left out."""
     try:
         result = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fpn", "-p", ",".join(map(str, pids))],
-                                capture_output=True, text=True, timeout=QUERY_TIMEOUT_SECONDS)
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=QUERY_TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired):
         return {}
     folders, pid = {}, None
@@ -101,7 +101,7 @@ def read_working_folders(pids: List[int]) -> dict:
 
 def scan(under: Optional[str] = None) -> List[Stuck]:
     """The stuck processes of this machine now; raises OSError or subprocess.TimeoutExpired when `ps` cannot be read."""
-    text = subprocess.run(PS_COMMAND, capture_output=True, text=True, timeout=QUERY_TIMEOUT_SECONDS, check=True).stdout
+    text = subprocess.run(PS_COMMAND, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=QUERY_TIMEOUT_SECONDS, check=True).stdout
     stuck = parse_ps(text)
     return filter_under(stuck, under, read_working_folders) if under else stuck
 

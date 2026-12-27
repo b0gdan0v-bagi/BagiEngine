@@ -130,7 +130,7 @@ def get_changed_files(project_root: Path, ignore_patterns: list[str]) -> list[Pa
             ["git", "diff", "--name-only", "HEAD"],
             cwd=project_root,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=30,
         )
         if out.returncode != 0:

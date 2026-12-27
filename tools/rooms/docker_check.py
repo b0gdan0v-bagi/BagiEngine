@@ -76,7 +76,7 @@ Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 def run_docker(arguments: list[str], capture: bool = True) -> "subprocess.CompletedProcess[str]":
     """The one place that calls docker (a test passes a fake). Not captured, the output goes to this console (a build runs for minutes)."""
-    return subprocess.run(["docker", *arguments], capture_output=capture, text=True, check=False)
+    return subprocess.run(["docker", *arguments], capture_output=capture, text=True, encoding="utf-8", errors="replace", check=False)
 
 
 def pick_free_port() -> int:

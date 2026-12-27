@@ -167,7 +167,7 @@ def first_error(output: str, code: int) -> str:
 def compile_header(compiler: str, flags: list[str], header: Path, cwd: Path) -> str | None:
     """None when `header` compiles alone, else the first error line."""
     command = [compiler, *ALWAYS_FLAGS, *flags, str(header)]
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)
+    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     if result.returncode == 0:
         return None
     return first_error(result.stderr or result.stdout, result.returncode)

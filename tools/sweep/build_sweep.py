@@ -133,7 +133,7 @@ def default_scan_parent() -> Path:
         result = subprocess.run(
             ["git", "-C", str(ENGINE_ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=GIT_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.SubprocessError):
@@ -155,7 +155,7 @@ def linked_worktrees(main: Path) -> list[Path]:
         result = subprocess.run(
             ["git", "-C", str(main), "worktree", "list", "--porcelain"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=GIT_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.SubprocessError):
@@ -230,7 +230,7 @@ class Process:
 
 def run_text(command: list[str]) -> str:
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=PROCESS_TIMEOUT_SECONDS)
+        result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PROCESS_TIMEOUT_SECONDS)
     except (OSError, subprocess.SubprocessError):
         return ""
     return result.stdout if result.returncode == 0 else ""
@@ -621,7 +621,7 @@ def prune_worktrees(checkouts: list[Checkout], apply: bool) -> list[Prune]:
             continue
         try:
             result = subprocess.run(
-                ["git", "-C", str(checkout.path), *command], capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS
+                ["git", "-C", str(checkout.path), *command], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT_SECONDS
             )
         except (OSError, subprocess.SubprocessError) as error:
             prunes.append(Prune(checkout.path, False, str(error)))

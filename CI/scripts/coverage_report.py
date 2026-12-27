@@ -114,7 +114,7 @@ def find_objects(folder: Path) -> list[Path]:
 def find_tool(name: str) -> str | None:
     # xcrun first on macOS: the profile format follows the compiler, so the tools must be those of Apple clang
     if sys.platform == "darwin" and shutil.which("xcrun"):
-        found = subprocess.run(["xcrun", "--find", name], capture_output=True, text=True, check=False)
+        found = subprocess.run(["xcrun", "--find", name], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
         if found.returncode == 0 and found.stdout.strip():
             return found.stdout.strip()
     return shutil.which(name)
@@ -134,7 +134,7 @@ def tool(name: str, explicit: str | None) -> str:
 
 def run_tool(command: list[str]) -> str:
     """The standard output of an llvm tool; its warnings go to standard error."""
-    result = subprocess.run(command, capture_output=True, text=True, errors="replace", check=False)
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     if result.returncode != 0:
         raise Stop(EXIT_TOOL_FAILED, f"{Path(command[0]).name} failed (exit {result.returncode}):\n{result.stdout}{result.stderr}")
     sys.stderr.write(result.stderr)
