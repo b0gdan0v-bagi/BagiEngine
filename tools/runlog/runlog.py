@@ -37,6 +37,10 @@ CCACHE_STATS_TIMEOUT_S = 30
 CTEST_OUTPUT_LIMIT_BYTES = 100_000_000
 CTEST_OUTPUT_OPTIONS = ("--test-output-size-passed", "--test-output-size-failed")
 JUNIT_OPTION = "--output-junit"
+# Where a failed run leaves its JUnit file, under the build folder
+KEPT_JUNIT_NAME = "runlog-failed-junit.xml"
+# The test presets of CMakePresets.json that share the build folder of the preset without the suffix
+TEST_PRESET_SUFFIXES = ("-all", "-fast", "-smoke", "-scenarios")
 RUN_CTEST = Path(__file__).resolve().parents[2] / "CI" / "scripts" / "run_ctest.py"
 STATSLOG_VARIABLE = "CCACHE_STATSLOG"
 
@@ -126,8 +130,8 @@ def finish(run, options, cwd, environ):
     return record.send(run, cwd, environ=environ)
 
 
-def report(run, status):
-    print(f"runlog: {run['kind']} {run['result']} in {run['durationMs'] / 1000:.1f}s, record: {status}", file=sys.stderr)
+def report(run, status, note=""):
+    print(f"runlog: {run['kind']} {run['result']} in {run['durationMs'] / 1000:.1f}s, record: {status}{note}", file=sys.stderr)
 
 
 def do_build(options, extra, cwd, environ):
@@ -251,18 +255,50 @@ def test_command(options, extra, junit):
     return ["ctest", *ctest]
 
 
+def test_build_dir(options, cwd):
+    """The build folder ctest runs in."""
+    if options.test_dir:
+        return cwd / options.test_dir
+    name = options.preset
+    for suffix in TEST_PRESET_SUFFIXES:
+        if name.endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    return cwd / "build" / name
+
+
+def junit_path(options, extra, junit, cwd):
+    """The file ctest writes: the caller's own (ctest takes a relative one from the build folder), else `junit`."""
+    given = option_value(extra, JUNIT_OPTION)
+    if not given:
+        return junit
+    return test_build_dir(options, cwd) / given
+
+
 def read_junit(options, extra, junit, cwd):
     """The ctest entries, or None when the file is missing or unreadable."""
-    given = option_value(extra, JUNIT_OPTION)
-    path = Path(given) if given else junit
+    path = junit_path(options, extra, junit, cwd)
     if path is None:
         return None
-    if not path.is_absolute():
-        path = (Path(options.test_dir) if options.test_dir else cwd / "build" / options.preset) / path
     try:
         return parsers.parse_junit(path.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return None
+
+
+def keep_junit(options, extra, junit, cwd, failed):
+    """The JUnit file a failed run leaves to be read, or None. A copy of an earlier run is removed first, so that the fixed path
+    never names another run's failures."""
+    kept = test_build_dir(options, cwd) / KEPT_JUNIT_NAME
+    kept.unlink(missing_ok=True)
+    source = junit_path(options, extra, junit, cwd)
+    if not failed or source is None or not source.is_file():
+        return None
+    if option_value(extra, JUNIT_OPTION):
+        return source
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, kept)
+    return kept
 
 
 def do_test(options, extra, cwd, environ):
@@ -280,24 +316,33 @@ def do_test(options, extra, cwd, environ):
         print(f"runlog: junit not read ({type(error).__name__}: {error})", file=sys.stderr)
     junit = scratch / "ctest.xml" if scratch else None
     entries = None
+    kept = None
     try:
         exit_code, interrupted = run_child(test_command(options, extra, junit), environ)
         try:
             entries = read_junit(options, extra, junit, cwd)
         except Exception as error:
             print(f"runlog: junit not read ({type(error).__name__}: {error})", file=sys.stderr)
+        try:
+            kept = keep_junit(options, extra, junit, cwd, exit_code != 0)
+        except Exception as error:
+            print(f"runlog: junit not kept ({type(error).__name__}: {error})", file=sys.stderr)
     finally:
         if scratch:
             shutil.rmtree(scratch, ignore_errors=True)
+    note = f", junit: {kept}" if kept else ""
     try:
         if context is not None:
-            record_test(options, cwd, environ, context, (started, time.monotonic() - clock), (exit_code, interrupted), entries)
+            record_test(options, cwd, environ, context, (started, time.monotonic() - clock), (exit_code, interrupted), entries, note)
+            note = ""
     except Exception as error:
         print(f"runlog: not recorded ({type(error).__name__}: {error})", file=sys.stderr)
+    if note:
+        print(f"runlog: test failed{note}", file=sys.stderr)
     return exit_code
 
 
-def record_test(options, cwd, environ, context, timing, outcome, entries):
+def record_test(options, cwd, environ, context, timing, outcome, entries, note=""):
     started, seconds = timing
     exit_code, interrupted = outcome
     name = options.preset or Path(options.test_dir).name
@@ -307,10 +352,11 @@ def record_test(options, cwd, environ, context, timing, outcome, entries):
     else:
         items, entry_count, case_count = parsers.test_items(name, entries)
         command = f"test {name} entries={entry_count} cases={case_count}"
+        command += "".join(f" {key}={count}" for key, count in parsers.failure_summary(entries).items() if count)
     result = "interrupted" if interrupted else ("passed" if exit_code == 0 else "failed")
     counts = {key: sum(1 for item in items if item["result"] == key) for key in ("passed", "failed", "skipped")}
     run = record.make_run("test", command, started, seconds, result, counts, items, context)
-    report(run, finish(run, options, cwd, environ))
+    report(run, finish(run, options, cwd, environ), note)
 
 
 def make_parser():

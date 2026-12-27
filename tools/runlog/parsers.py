@@ -113,9 +113,14 @@ JUNIT_CASE = re.compile(r"<testcase\b(?P<attributes>[^>]*?)(?:/>|>(?P<content>.*
 JUNIT_ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"')
 JUNIT_OUTPUT = re.compile(r"<system-out>(.*?)</system-out>", re.S)
 JUNIT_NOT_RUN = {"notrun", "disabled"}
+JUNIT_FAILURE_MESSAGE = re.compile(r'<(?:failure|error)\b[^>]*?\bmessage="([^"]*)"')
+# What ctest says of a test ended by a signal or an exception; an exit code of its own is `Failed`.
+CRASH_MESSAGE = re.compile(r"SEGFAULT|ILLEGAL|NUMERICAL|INTERRUPT|Bus error|Subprocess (?:aborted|killed|terminated)|Exit code 0x|SIG[A-Z]+")
+TIMEOUT_MESSAGE = "Timeout"
 # ctest cuts a test's output in the middle past `--test-output-size-*` and says so; the cut hides the end of a shard.
 OUTPUT_CUT_MARK = "This part of the test output was removed"
 
+GTEST_RUNNING = re.compile(r"^\[==========\] Running (\d+) tests? from ", re.M)
 GTEST_RUN = re.compile(r"^\[ RUN      \] (\S+?)(?:,.*)?$")
 GTEST_RESULT = re.compile(r"^\[ +(OK|FAILED|SKIPPED) +\] (\S+?)(?:,.*?)? \((\d+) ms\)$")
 GTEST_SHARD_ENTRY = re.compile(r"^(?P<exe>[A-Za-z0-9_\-]+)\.Shard\d+$")
@@ -123,7 +128,8 @@ GTEST_RESULTS = {"OK": "passed", "FAILED": "failed", "SKIPPED": "skipped"}
 
 
 def parse_junit(text):
-    """The entries of a ctest JUnit file: `{name, seconds, status, output}`, `status` one of `passed`, `failed`, `skipped`.
+    """The entries of a ctest JUnit file: `{name, seconds, status, message, output}`, `status` one of `passed`, `failed`,
+    `skipped`; `message` is ctest's reason for a failure (`Timeout`, `SEGFAULT`, `Failed`, ...), else empty.
 
     ctest's `fail` (or a `<failure>` / `<error>` element) is `failed`; `notrun`, `disabled` and a `<skipped>` element, which is
     what exit code 77 gives, are `skipped`; the rest ran and passed.
@@ -133,6 +139,7 @@ def parse_junit(text):
         attributes = {key: html.unescape(value) for key, value in JUNIT_ATTRIBUTE.findall(match["attributes"])}
         content = match["content"] or ""
         output = JUNIT_OUTPUT.search(content)
+        message = JUNIT_FAILURE_MESSAGE.search(content)
         if attributes.get("status") == "fail" or "<failure" in content or "<error" in content:
             status = "failed"
         elif attributes.get("status") in JUNIT_NOT_RUN or "<skipped" in content:
@@ -148,10 +155,63 @@ def parse_junit(text):
                 "name": attributes.get("name", ""),
                 "seconds": seconds,
                 "status": status,
+                "message": html.unescape(message[1]) if message else "",
                 "output": html.unescape(output[1]) if output else "",
             }
         )
     return entries
+
+
+def _gtest_run(output):
+    """`(cases, the case still running at the end or None, the number of `[ RUN      ]` lines)`."""
+    cases = []
+    running = None
+    started_count = 0
+    for line in output.splitlines():
+        started = GTEST_RUN.match(line)
+        if started:
+            running = started[1]
+            started_count += 1
+            continue
+        done = GTEST_RESULT.match(line)
+        if done:
+            cases.append((done[2], int(done[3]), GTEST_RESULTS[done[1]]))
+            running = None
+    return cases, running, started_count
+
+
+def failure_kind(message, output):
+    """How a failed ctest entry failed: `timeout`, `crash` or `failed`, from ctest's reason and the test's output.
+
+    A crash also shows as a gtest case that started and has no result (Windows' `abort` is a plain exit code to ctest); an output
+    ctest cut proves nothing that way.
+    """
+    if TIMEOUT_MESSAGE in message:
+        return "timeout"
+    if CRASH_MESSAGE.search(message) or (OUTPUT_CUT_MARK not in output and _gtest_run(output)[1] is not None):
+        return "crash"
+    return "failed"
+
+
+def cases_not_run(output):
+    """The cases a gtest run announced and never started; 0 when the output does not tell."""
+    announced = GTEST_RUNNING.search(output)
+    if announced is None or OUTPUT_CUT_MARK in output:
+        return 0
+    return max(int(announced[1]) - _gtest_run(output)[2], 0)
+
+
+def failure_summary(entries):
+    """`{timeout, crash, notrun}` of `parse_junit` entries: the failed entries of each kind and the gtest cases never started."""
+    summary = {"timeout": 0, "crash": 0, "notrun": 0}
+    for entry in entries:
+        if entry["status"] == "failed":
+            kind = failure_kind(entry["message"], entry["output"])
+            if kind != "failed":
+                summary[kind] += 1
+        if GTEST_SHARD_ENTRY.match(entry["name"]):
+            summary["notrun"] += cases_not_run(entry["output"])
+    return summary
 
 
 def gtest_cases(output):
@@ -162,17 +222,7 @@ def gtest_cases(output):
     result after it is a crash or a timeout and is a `failed` case with no time, except in an output ctest cut, where the end
     is missing for another reason.
     """
-    cases = []
-    running = None
-    for line in output.splitlines():
-        started = GTEST_RUN.match(line)
-        if started:
-            running = started[1]
-            continue
-        done = GTEST_RESULT.match(line)
-        if done:
-            cases.append((done[2], int(done[3]), GTEST_RESULTS[done[1]]))
-            running = None
+    cases, running, _ = _gtest_run(output)
     if running is not None and OUTPUT_CUT_MARK not in output:
         cases.append((running, 0, "failed"))
     return cases
@@ -183,8 +233,8 @@ def test_items(preset, entries):
 
     A gtest shard entry (`<Exe>.Shard<k>`) is its cases, `<preset>:<Exe>:<Suite.Case>`, because the time and the flakiness of
     a case is what a history can use and a shard name says nothing. Another ctest entry is `<preset>:<name>` with its own
-    time. A shard with no case in its output, or one that failed with no failed case (a non-zero exit of its own), is an item
-    itself so that a failure never goes unrecorded.
+    time. A shard with no case in its output, one that failed with no failed case (a non-zero exit of its own), or one that
+    timed out or crashed is an item itself, with the time of the whole shard, so that a failure never goes unrecorded.
     """
     items = []
     cases = 0
@@ -194,7 +244,9 @@ def test_items(preset, entries):
         if found:
             cases += len(found)
             items += [{"name": f"{preset}:{shard['exe']}:{name}", "durationMs": ms, "result": result} for name, ms, result in found]
-            if entry["status"] != "failed" or any(result == "failed" for _, _, result in found):
+            if entry["status"] != "failed" or (
+                any(result == "failed" for _, _, result in found) and failure_kind(entry["message"], entry["output"]) == "failed"
+            ):
                 continue
         items.append({"name": f"{preset}:{entry['name']}", "durationMs": round(entry["seconds"] * 1000), "result": entry["status"]})
     return items, len(entries), cases

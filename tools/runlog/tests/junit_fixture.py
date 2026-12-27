@@ -43,6 +43,14 @@ CRASHING_SHARD = """[==========] Running 2 tests from 1 test suite.
 """
 
 
+# A shard that announced more cases than it started: the second one hung or crashed
+STOPPED_SHARD = """[==========] Running 5 tests from 1 test suite.
+[ RUN      ] EpsilonTest.Fine
+[       OK ] EpsilonTest.Fine (2 ms)
+[ RUN      ] EpsilonTest.Stops
+"""
+
+
 def testcase(name, seconds, status="run", body="", output=""):
     out = f"<system-out>{output}</system-out>" if output else ""
     return f'\t<testcase name="{name}" classname="{name}" time="{seconds}" status="{status}">{body}{out}</testcase>\n'
@@ -60,5 +68,13 @@ JUNIT = (
     + testcase("AlphaControlSmoke", 0.25, "notrun", '<skipped message="Skipped"/>')
     + testcase("AlphaScenario.Open", 0.5)
     + testcase("AlphaTests.Shard3", 0.1, output="")
+    + "</testsuite>\n"
+)
+
+STOPPED_JUNIT = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="(empty)" tests="3">\n'
+    + testcase("AlphaTests.Shard0", 600.0, "fail", '<failure message="Timeout"/>', escape(STOPPED_SHARD))
+    + testcase("AlphaTests.Shard1", 1.5, "fail", '<failure message="SEGFAULT"/>', escape(STOPPED_SHARD))
+    + testcase("AlphaSmoke", 2.0, "fail", '<failure message="Subprocess aborted"/>')
     + "</testsuite>\n"
 )
