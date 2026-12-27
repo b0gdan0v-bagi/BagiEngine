@@ -29,10 +29,12 @@ namespace BECore::FontCheckDetail {
         constexpr uint32_t kMaxCompositeDepth = 16;
         // What the parser does for one composite: a step for each component at any depth and a vertex for each one it copies, again at each level
         constexpr uint64_t kMaxCompositeWork = 1 << 20;
+        // A repeated flag makes many points of two bytes, so the size of the file does not bound what this check walks
+        constexpr uint64_t kMaxFontPoints = 1 << 25;
         // The parser keeps a coordinate in 16 bits and casts a transformed one from float
         constexpr float kMaxCoordinate = 32767.0f;
 
-        enum class GlyphState : uint8_t { Unseen, Open, Done };  //-NoStd: the states of one walk, never printed
+        CORE_ENUM(GlyphState, uint8_t, Unseen, Open, Done)
 
         /// What the parser builds for a glyph
         struct GlyphCost {
@@ -139,6 +141,15 @@ namespace BECore::FontCheckDetail {
                     }
                     pointCount = last + 1;
                 }
+                // The parser's own bound of what it builds
+                cost.vertices = uint64_t{pointCount} + uint64_t{2} * contourCount;
+                if (cost.vertices > kMaxGlyphVertices) {
+                    return Refuse("a glyph has too many points");
+                }
+                _fontPoints += pointCount;
+                if (_fontPoints > kMaxFontPoints) {
+                    return Refuse("the glyphs have too many points together");
+                }
                 at += size_t{2} + _bytes.U16(at);
                 if (at > end) {
                     return Refuse("the instructions of a glyph do not fit in it");
@@ -198,8 +209,6 @@ namespace BECore::FontCheckDetail {
                 if (cost.sizeX > _maxSize || cost.sizeY > _maxSize) {
                     return Refuse("a glyph is larger than a glyph can be");
                 }
-                // The parser's own bound of what it builds
-                cost.vertices = uint64_t{pointCount} + uint64_t{2} * contourCount;
                 cost.work = cost.vertices;
                 return {};
             }
@@ -281,7 +290,7 @@ namespace BECore::FontCheckDetail {
                     if (cost.depth > kMaxCompositeDepth) {
                         return Refuse("the composite glyphs are nested too deeply");
                     }
-                    if (cost.work > kMaxCompositeWork) {
+                    if (cost.vertices > kMaxGlyphVertices || cost.work > kMaxCompositeWork) {
                         return Refuse("a composite glyph is too large");
                     }
                     // The parser multiplies each axis by the length of its column of the matrix once more
@@ -313,7 +322,8 @@ namespace BECore::FontCheckDetail {
             // The parser cuts a curve into pieces by its size in pixels, whatever box the glyph claims
             float _maxSize;
             Vector<GlyphCost> _costs;
-            Vector<uint8_t> _flags;  // of the points of the simple glyph at hand
+            Vector<uint8_t> _flags;    // of the points of the simple glyph at hand
+            uint64_t _fontPoints = 0;  // of the simple glyphs checked so far
         };
 
     }  // namespace

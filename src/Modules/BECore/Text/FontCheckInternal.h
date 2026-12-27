@@ -7,6 +7,9 @@
 
 namespace BECore::FontCheckDetail {
 
+    // What one glyph may be built of. The parser holds all of it in memory and cuts each curve by its size in pixels, so a few KB of a file would else cost seconds to draw
+    inline constexpr uint32_t kMaxGlyphVertices = 1 << 14;
+
     /// The answer of a check that does not accept the file; @p reason is a sentence with static storage
     [[nodiscard]] inline std::unexpected<StringView> Refuse(const char* reason) {
         return std::unexpected<StringView>(reason);
@@ -61,7 +64,7 @@ namespace BECore::FontCheckDetail {
 
     /**
      * @brief The TrueType outlines: every `loca` entry inside `glyf`, every glyph inside its own range, composites without a cycle and of bounded cost,
-     * no glyph or part of one larger than kMaxGlyphEms.
+     * no glyph of more than kMaxGlyphVertices, no glyph or part of one larger than kMaxGlyphEms, and a bounded number of points in the whole font.
      *
      * Both tables lie inside the file and @p glyphCount is that of `maxp`. The bytes the file has to be changed at are added to @p patches.
      */

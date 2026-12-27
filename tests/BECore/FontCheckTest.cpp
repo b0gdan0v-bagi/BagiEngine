@@ -23,6 +23,7 @@ namespace BECore::Tests {
         using Fuzz::MakePairPositioningTable;
         using Fuzz::MakeSimpleGlyph;
         using Fuzz::PutFontU16;
+        using Fuzz::PutFontU32;
 
         constexpr float kSize = 32.0f;
         // The units per em of the seed: at this size a kerning value reads as the font has it
@@ -55,6 +56,22 @@ namespace BECore::Tests {
 
         FuzzBytes Triangle() {
             return MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}});
+        }
+
+        /// A glyph of @p points that all lie at the origin, two bytes for each 256 of them
+        FuzzBytes ManyPointGlyph(uint32_t points) {
+            constexpr uint32_t kFlagRun = 256;
+            constexpr uint8_t kRepeatedPoint = 0x01 | 0x08 | 0x10 | 0x20;  // on the curve, repeated, where the one before it is
+            FuzzBytes glyph(14, uint8_t{0});                               // the header, one contour end and no instructions
+            PutFontU16(glyph, 0, 1);
+            PutFontU16(glyph, 10, static_cast<uint16_t>(points - 1));
+            for (uint32_t left = points; left > 0;) {
+                const uint32_t run = std::min(left, kFlagRun);
+                glyph.push_back(kRepeatedPoint);
+                glyph.push_back(static_cast<uint8_t>(run - 1));
+                left -= run;
+            }
+            return glyph;
         }
 
         /// The seed with a `kern` table, a `GPOS` table and a family name
@@ -225,6 +242,41 @@ namespace BECore::Tests {
         }
 
         ExpectRefused(WithGlyphs(glyphs), "too large");
+
+        // A part that draws nothing is still a step of the parser
+        Vector<FuzzBytes> empty{FuzzBytes()};
+        for (uint16_t level = 0; level < 7; ++level) {
+            empty.push_back(MakeCompositeGlyph(Vector<FontSeedComponent>(8, FontSeedComponent{level, 0, 0})));
+        }
+        ExpectRefused(WithGlyphs(empty), "too large");
+    }
+
+    // A small file, whose one glyph would take seconds and hundreds of MB to draw
+    TEST_F(FontCheckTest, AGlyphOfTooManyPointsIsRefused) {
+        const Vector<FontSeedComponent> eight(8, FontSeedComponent{0, 0, 0});
+
+        EXPECT_EQ(Refusal(WithGlyphs({ManyPointGlyph(8000), MakeCompositeGlyph({{0, 0, 0}, {0, 0, 0}})})), String());
+        ExpectRefused(WithGlyphs({ManyPointGlyph(65535)}), "too many points");
+        ExpectRefused(WithGlyphs({ManyPointGlyph(20000), MakeCompositeGlyph(eight)}), "too many points");
+        ExpectRefused(WithGlyphs({ManyPointGlyph(4000), MakeCompositeGlyph(eight)}), "too large");
+    }
+
+    TEST_F(FontCheckTest, GlyphsOfTooManyPointsTogetherAreRefused) {
+        // Each glyph is within its own limit; the offsets are long, since short ones end at 128 KB of outlines
+        constexpr uint32_t kGlyphs = 2200;
+        const FuzzBytes glyph = ManyPointGlyph(16000);
+        FontSeed seed = MakeFontSeed();
+        seed.SetGlyphs(Vector<FuzzBytes>(kGlyphs));
+        PutFontU16(seed.head, 50, 1);
+        seed.loca.assign(size_t{4} * (kGlyphs + 1), uint8_t{0});
+        for (uint32_t i = 0; i < kGlyphs; ++i) {
+            seed.glyf.insert(seed.glyf.end(), glyph.begin(), glyph.end());
+            PutFontU32(seed.loca, size_t{4} * (i + 1), static_cast<uint32_t>(seed.glyf.size()));
+        }
+
+        const String refusal = Refusal(seed.Build());
+
+        EXPECT_NE(refusal.find("together"), String::npos) << refusal.c_str();
     }
 
     TEST_F(FontCheckTest, ACompositeNestedTooDeeplyIsRefusedInAnyOrderOfTheGlyphs) {

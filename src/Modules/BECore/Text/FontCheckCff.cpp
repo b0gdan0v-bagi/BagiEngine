@@ -27,7 +27,6 @@ namespace BECore::FontCheckDetail {
 
         // What one glyph and the whole font may make the interpreter do, subroutines expanded
         constexpr uint32_t kMaxGlyphInstructions = 1 << 16;
-        constexpr uint32_t kMaxGlyphVertices = 1 << 14;
         constexpr uint64_t kMaxFontInstructions = 1 << 26;
         constexpr uint64_t kMaxFontVertices = 1 << 24;
         // The parser keeps a point in 16 bits and casts it from float
