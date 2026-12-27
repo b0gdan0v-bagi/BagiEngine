@@ -8,6 +8,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRendererBackend.h>
@@ -115,8 +116,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kSceneXml));
-            manager = New<SceneManager>();
-            manager->Deserialize(deserializer);
+            manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             manager->Initialize();
             canvas = manager->GetActiveScene()->GetRootNode().GetChildren().front()->GetComponent<UICanvasComponent>();

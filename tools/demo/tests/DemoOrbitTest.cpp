@@ -64,8 +64,7 @@ namespace BECore::Demo::Tests {
             CoreManager::GetTime().Reset();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(BECore::Tests::SceneConfigText(kNodes).c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = BECore::Tests::LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             BECore::Tests::EngineEnvironment::UseSceneManager(_manager);

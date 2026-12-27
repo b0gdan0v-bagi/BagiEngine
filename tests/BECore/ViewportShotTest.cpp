@@ -14,6 +14,7 @@
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportControl.h>
 #include <Widgets/Viewport/ViewportToolbarState.h>
@@ -89,8 +90,7 @@ namespace BECore::Tests {
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kWorld));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);

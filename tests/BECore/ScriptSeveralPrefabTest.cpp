@@ -6,6 +6,7 @@
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/ScriptSceneFixture.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -56,8 +57,7 @@ namespace BECore::Tests {
                 ASSERT_TRUE(result.warnings.empty()) << result.warnings.front().c_str();
                 XmlDeserializer reader;
                 ASSERT_TRUE(reader.LoadFromXmlNode(XmlNode{expanded.document_element()}));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(reader);
+                _manager = LoadTestScenes(reader);
                 ASSERT_FALSE(reader.HasErrors());
                 _manager->Initialize();
             }

@@ -12,6 +12,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
@@ -104,8 +105,7 @@ namespace BECore::Tests {
         void LoadScene() {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kSceneXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);

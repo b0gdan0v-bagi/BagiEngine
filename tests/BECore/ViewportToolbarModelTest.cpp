@@ -12,6 +12,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/Viewport/ViewportToolbarModel.h>
@@ -92,8 +93,7 @@ namespace BECore::Tests {
         IntrusivePtr<SceneManager> LoadScenes(const char* xml) {
             XmlDeserializer deserializer;
             EXPECT_TRUE(deserializer.LoadFromString(xml));
-            IntrusivePtr<SceneManager> manager = New<SceneManager>();
-            manager->Deserialize(deserializer);
+            IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
             EXPECT_FALSE(deserializer.HasErrors());
             manager->Initialize();
             return manager;

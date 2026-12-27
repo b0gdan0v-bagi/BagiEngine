@@ -3,6 +3,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/LogRecorder.h>
+#include <Common/SceneTestSupport.h>
 #include <Stress/Components/StressStateComponent.h>
 #include <Stress/StressContext.h>
 #include <Stress/StressNames.h>
@@ -35,8 +36,7 @@ namespace BECore::Stress::Tests {
                     R"(<SceneManager><scenes><scene type="Scene" name="{}"><nodes><node name="State"><components><component type="StressStateComponent"/></components></node></nodes></scene></scenes></SceneManager>)",
                     sceneName)
                     .c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = BECore::Tests::LoadTestScenes(deserializer);
             EXPECT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             const auto component = GetScene(sceneName).GetRootNode().GetChildren()[0]->GetComponent<StressStateComponent>();
