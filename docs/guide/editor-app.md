@@ -31,6 +31,15 @@ The demo's editor app is a showcase: you change the demo's content and ask the a
 
 An app of your own is made in the plain editor, which the rest of this page is about. The agent of the demo's editor app knows this and says so when you ask it for an app.
 
+An app with C++ sources of its own can give its editor app another name and bundle id, so that it lies in **Applications** beside the engine's. Its repository says so in `macos/editor.json`:
+
+<!-- illustration: the file of an app's repository, which the engine's content does not hold -->
+```json
+{"name": "My Editor", "bundleId": "com.example.myeditor"}
+```
+
+Both keys are needed. The app and its zip then take that name in the place of `BagiEngine` in what follows.
+
 ## 1. Make the package
 
 A ready Mac zip of the plain editor is on [its page](https://engine.bagiz.dev/editor-macos/). Make one yourself only when you want your own build, or a Windows one.

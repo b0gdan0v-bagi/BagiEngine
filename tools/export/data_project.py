@@ -22,7 +22,7 @@ import package_windows
 import pe_imports
 import pe_resources
 import scenes
-from package_desktop import PackageError, Runner
+from package_desktop import FORBIDDEN_CHARACTERS, MAX_NAME_LENGTH, PackageError, Runner
 
 # The program an app is made of (tools/player/CMakeLists.txt)
 PLAYER_TARGET = "BagiPlayer"
@@ -30,11 +30,8 @@ PLAYER_TARGET = "BagiPlayer"
 PLAYER_ROOT = Path("tools") / "player"
 MANIFEST_ELEMENT = "project"
 SCENE_CONFIG = Path("config") / scenes.XML_NAME
-# The program name is the file name of the bundle, the executable, the zip and the per-user folder
-FORBIDDEN_CHARACTERS = '/\\:*?"<>|'
 # ASCII alone, so that another language reads the rule the same way
 WHITE_SPACE = " \t\n\v\f\r"
-MAX_NAME_LENGTH = 64
 # The per-user folders of the player, the editor and the shader cache, the editor's bundle and zip name, and the folder of the person's
 # Android signing key (android_signing.py)
 RESERVED_NAMES = ("player", "editor", "shader-cache", "bagiengine", "android-signing")

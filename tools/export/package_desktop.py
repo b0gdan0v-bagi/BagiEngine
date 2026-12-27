@@ -32,6 +32,9 @@ NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
 # What the editor and the art pipeline keep beside the content and no game reads
 SKIPPED_NAMES = ("imgui.ini",)
 SKIPPED_SUFFIXES = (".artgen.json", ".blendsource.json")
+# What a name of an app cannot have, which is the file name of its bundle, executable, zip and per-user folder, and how long it may be
+FORBIDDEN_CHARACTERS = '/\\:*?"<>|'
+MAX_NAME_LENGTH = 64
 # The folders beside the output: the package while it is made, and the old one while the new one takes its place
 PARTIAL_SUFFIX = ".partial"
 PREVIOUS_SUFFIX = ".previous"
@@ -82,6 +85,14 @@ def read_manifest(path: Path) -> Manifest:
         if not file.is_file():
             raise PackageError(f"{file} is missing: build the target first")
     return manifest
+
+
+def manifest_app_root(path: Path) -> Path:
+    """The app's content root the manifest names, which a configure writes: unlike read_manifest it asks for nothing built."""
+    try:
+        return Path(json.loads(path.read_text(encoding="utf-8"))["appRoot"])
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise PackageError(f"cannot read the export manifest {path}: {error!r}") from error
 
 
 def _same_file(first: Path, second: Path) -> bool:

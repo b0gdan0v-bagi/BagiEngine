@@ -21,7 +21,7 @@ export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-clo
 
 ## Serving a web package
 
-`serve` listens on `127.0.0.1` (`--port`, default 0: a free one) through `make_server` of `tools/web/serve.py`, with the isolation headers `manifest.json` asks for and nothing else of that server (no password, sign-in or match store). It prints `== serve: http://127.0.0.1:<port>/` once it listens and with `--open` then opens that address in the system browser. It lives until cancelled ("Cancel") and so ends with `== export cancelled`; there is no `== export ok:`. A folder without the marker, or a desktop package, is refused.
+`serve` listens on `127.0.0.1` (`--port`, default 0: a free one) through `make_server` of `tools/web/serve.py`, with `manifest.json`'s isolation headers and nothing else of that server (no password, sign-in or match store). It prints `== serve: http://127.0.0.1:<port>/` once it listens and with `--open` then opens that address in the system browser. It lives until cancelled ("Cancel") and so ends with `== export cancelled`; there is no `== export ok:`. A folder that is no web package is refused.
 
 ## Output
 
@@ -61,7 +61,7 @@ Only the manifest's libraries travel: an app adds its own shared ones.
 
 ## The macOS app
 
-`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`, no `--play`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for one processor (`--arch`, `macos/CLAUDE.md`) and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
+`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`, no `--play`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for one processor (`--arch`, `macos/CLAUDE.md`) and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app` (an app may rename `BagiEngine`, `macos/CLAUDE.md`):
 
 | In the output | What |
 |---------------|------|
@@ -128,7 +128,7 @@ ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 
 `--exclude-scene` (once per scene) takes the names of the child elements of `<scenes>` in the `SceneConfig.xml` of the highest content root that has one, which is the file the app reads (`scenes.py`). Only those elements are cut from the **packaged** copy, before the cook; every asset still ships, because a name built in code cannot be seen. The sources are never touched.
 
-Refused, with the old package kept: an unknown name, the first scene (the app opens on it), a top file that is only a `.bin` (nothing to edit), no such file, and one that does not parse. A scene the app's code or content switches to by name is not checked.
+Refused, with the old package kept: an unknown name, the first scene (the app opens on it), a top file that is only a `.bin` (nothing to edit), no such file, and one that does not parse. A switch by name to a cut scene is not checked.
 
 `scenes.py` reads the file with patterns, not `xml.etree`: a Homebrew Python can lack a working `pyexpat`, and expat refuses a `--` inside a comment, which the engine accepts.
 

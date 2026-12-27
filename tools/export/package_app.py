@@ -18,12 +18,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "changelog"))
 
 import app_permissions  # noqa: E402
 import changelog  # noqa: E402
+import editor_identity  # noqa: E402
 import package_desktop  # noqa: E402
 import scenes  # noqa: E402
 from package_desktop import APP_FOLDER, BUNDLE_LINE, CONTENT_FOLDER, EDITOR_LINE, ENGINE_FOLDER, MARKER_NAME, NOTICES_NAME, Manifest, PackageError, Runner  # noqa: E402
 
 APP_NAME = "BagiEngine"
-BUNDLE_NAME = f"{APP_NAME}.app"  # the editor's
+BUNDLE_NAME = f"{APP_NAME}.app"  # the editor's, unless the app names its own (editor_identity.py)
 BUNDLE_ID = "dev.bagiengine.editor"
 # The editor apps that have a page on the site: the site checks CFBundleIdentifier against the page's id, and the ids differ so
 # that the apps' settings and permissions stay apart. A target not listed gets BUNDLE_ID, never a guessed one.
@@ -35,7 +36,7 @@ MINIMUM_SYSTEM = "26.0"
 # The processors a macOS app can be built for, one per app: CMAKE_OSX_ARCHITECTURES and the zip's name take the value as it is
 ARCHITECTURES = ("arm64", "x86_64")
 DEFAULT_ARCHITECTURE = "arm64"
-DOCUMENTS_USAGE = "BagiEngine opens and saves the project folders you choose."
+DOCUMENTS_USAGE = "{name} opens and saves the project folders you choose."
 # src/Modules/BECore/FileSystem/PackagedContent.h reads them
 PLATFORM_FOLDER = "platform"
 # The identity the macOS apps are signed with, the environment variable that names another one, and what codesign takes for none
@@ -136,8 +137,8 @@ def is_bundle_executable(name: str) -> bool:
     return "/".join(parts) == name and len(parts) == 4 and parts[0].endswith(".app") and parts[1:3] == ("Contents", "MacOS") and parts[3] != ".."
 
 
-def zip_name(version: str, architecture: str) -> str:
-    return f"{APP_NAME}-{version}-macos-{architecture}.zip"
+def zip_name(name: str, version: str, architecture: str) -> str:
+    return f"{name}-{version}-macos-{architecture}.zip"
 
 
 def play_zip_name(name: str, architecture: str) -> str:
@@ -257,7 +258,7 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: boo
     resources.mkdir()
     identifier = bundle_id or (play_bundle_id(app.stem) if play else editor_bundle_id(manifest.executable.name))
     plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=identifier,
-                       documents_usage=None if play else DOCUMENTS_USAGE, usage=usage)
+                       documents_usage=None if play else DOCUMENTS_USAGE.format(name=app.stem), usage=usage)
     (app / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
     binaries = []
     for library in manifest.libraries:
@@ -386,8 +387,9 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
             architecture: str = DEFAULT_ARCHITECTURE) -> Path:
     """Makes the app bundle and its zip from the manifest's target and returns `out_dir`, resolved.
 
-    Without `play` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `play` it
-    is the app's own macOS app, named after its executable, and `release` ships cooked config. `chat` (the editor's app only) has the editor
+    Without `play` it is the editor, `BagiEngine.app` unless the app's macos/editor.json names it, and `release_url` is the address it
+    asks for a newer release. With `play` it is the app's own macOS app, named after its executable, and `release` ships cooked
+    config. `chat` (the editor's app only) has the editor
     open the Chat workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
     `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives CFBundleVersion from the root of the
     app's repository (the engine's for the editor). `identity` names the certificate that signs, None signs ad hoc: the keychain
@@ -417,9 +419,10 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     play_config = play_application_config(manifest) if play else b""
     # The editor's app of an app too: it runs the app's code, and macOS ends a program that uses a protected device without the text
     usage = app_permissions.read(manifest.app_root).usage
-    name = manifest.executable.name if play else APP_NAME
+    own = None if play else editor_identity.read(manifest.app_root)
+    name = manifest.executable.name if play else own.name if own else APP_NAME
     bundle = f"{name}.app"
-    archive = archive_name or (play_zip_name(name, architecture) if play else zip_name(version, architecture))
+    archive = archive_name or (play_zip_name(name, architecture) if play else zip_name(name, version, architecture))
     out = out_dir.resolve()
     signer = identity or AD_HOC
     # The manifest lies in <build folder>/export/
@@ -429,7 +432,8 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         # First: it makes what a killed export leaves behind replaceable
         (partial / MARKER_NAME).write_text(f"{bundle}/Contents/MacOS/{manifest.executable.name}\n", encoding="utf-8")
         app = partial / bundle
-        binaries = _assemble(manifest, app, version, build, play, usage, bundle_id, web_player, android_player, checkpoint)
+        identifier = bundle_id or (own.bundle_id if own else None)
+        binaries = _assemble(manifest, app, version, build, play, usage, identifier, web_player, android_player, checkpoint)
         _relocate(binaries, runner, otool)
         # Before the cook: the system kills a program whose binary changed after it was signed
         for binary in binaries:
