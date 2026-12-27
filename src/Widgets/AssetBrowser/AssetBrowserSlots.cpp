@@ -164,6 +164,8 @@ namespace BECore {
     }
 
     void AssetBrowserSlots::Draw() {
+        // Before the early return: with nothing to list, what was drawn is unused too
+        _thumbnails.Trim();
         NoteEdits();
         // The slot is drawn whenever the panel is, so it is the one to say where the pointer is
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);

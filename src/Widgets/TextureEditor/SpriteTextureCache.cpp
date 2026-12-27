@@ -29,6 +29,7 @@ namespace BECore {
             return nullptr;
         }
         Slot& slot = _slots[path];
+        slot.lastUse = ++_uses;
         if (slot.failed) {
             return nullptr;
         }
@@ -55,6 +56,28 @@ namespace BECore {
                 ++it;
             }
         }
+    }
+
+    void SpriteTextureCache::Trim() {
+        const auto unused = [this](const Slot& slot) { return slot.handle && slot.lastUse <= _trimmedAt; };
+        uint64_t bytes = 0;
+        for (const auto& [path, slot] : _slots) {
+            if (unused(slot)) {
+                bytes += slot.handle->GetMemoryUsage();
+            }
+        }
+        while (bytes > kKeptUnusedBytes) {
+            auto oldest = _slots.end();
+            for (auto it = _slots.begin(); it != _slots.end(); ++it) {
+                if (unused(it->second) && (oldest == _slots.end() || it->second.lastUse < oldest->second.lastUse)) {
+                    oldest = it;
+                }
+            }
+            bytes -= oldest->second.handle->GetMemoryUsage();
+            Release(oldest->first, oldest->second.handle);
+            _slots.erase(oldest);
+        }
+        _trimmedAt = _uses;
     }
 
     void SpriteTextureCache::Clear() {

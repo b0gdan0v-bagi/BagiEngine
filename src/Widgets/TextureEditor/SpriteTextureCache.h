@@ -5,6 +5,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/ResourceCache.h>
 #include <BECore/Resource/ResourceHandle.h>
+#include <cstdint>
 
 namespace BECore {
 
@@ -19,17 +20,29 @@ namespace BECore {
     /**
      * @brief Textures of the Sprite Library's list and atlas preview, one handle per virtual path.
      *
-     * A texture is loaded once and kept; when the resource cache no longer holds it (Pack, Unpack and Accept evict the paths they
-     * rewrite) the next `Get` loads the path again, so the picture is never stale. A failed load is remembered, so a file that is
-     * gone logs once and not on every frame, until `ForgetFailed`.
+     * A texture is loaded once and kept until `Trim` or `Clear` lets it go; when the resource cache no longer holds it (Pack,
+     * Unpack and Accept evict the paths they rewrite) the next `Get` loads the path again, so the picture is never stale. A failed
+     * load is remembered, so a file that is gone logs once and not on every frame, until `ForgetFailed`.
      */
     class SpriteTextureCache {
     public:
-        /// @return The loaded texture of @p path, or null (empty path, a failed load). Valid until the next `Get`, `ForgetFailed` or `Clear`.
+        /// The most that pictures nobody has asked for lately stay held after `Trim`, by their `GetMemoryUsage()`
+        static constexpr uint64_t kKeptUnusedBytes = 32ull * 1024 * 1024;
+
+        /// @return The loaded texture of @p path, or null (empty path, a failed load). Valid until the next `Get`, `Trim`, `ForgetFailed` or `Clear`.
         [[nodiscard]] const ITexture* Get(PoolString path);
 
         /// Lets the paths that failed be tried again: after a change that may have made a file appear, and on Rescan
         void ForgetFailed();
+
+        /**
+         * @brief Releases the least lately asked for of the pictures not asked for since the `Trim` before, while together they are over
+         * `kKeptUnusedBytes`, so the resource cache's budget can act on them. Allocates nothing.
+         *
+         * The owner calls it once per draw, never twice without the draw's `Get`s in between: what is on screen would count as unused.
+         * A failed load stays remembered.
+         */
+        void Trim();
 
         void Clear();
 
@@ -37,11 +50,14 @@ namespace BECore {
         struct Slot {
             ResourceHandle<ITexture> handle;
             bool failed = false;
+            uint64_t lastUse = 0;
         };
 
         void Load(PoolString path, Slot& slot);
 
         UnorderedPoolMap<Slot> _slots;
+        uint64_t _uses = 0;       ///< counts the `Get`s, the order of `lastUse`
+        uint64_t _trimmedAt = 0;  ///< `_uses` at the last `Trim`
     };
 
 }  // namespace BECore

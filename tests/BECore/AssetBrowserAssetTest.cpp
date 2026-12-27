@@ -64,11 +64,19 @@ namespace BECore::Tests {
         public:
             static constexpr uint32_t kSide = 8;
 
-            ThumbnailProbe() : RecordedTexture(Vector<uint8_t>(static_cast<size_t>(kSide) * kSide * 4, 255), kSide, kSide) {}
+            /// @p bytes: the memory it claims; 0: that of its pixels
+            explicit ThumbnailProbe(uint64_t bytes = 0) : RecordedTexture(Vector<uint8_t>(static_cast<size_t>(kSide) * kSide * 4, 255), kSide, kSide), _bytes(bytes) {}
+
+            uint64_t GetMemoryUsage() const override {
+                return _bytes != 0 ? _bytes : RecordedTexture::GetMemoryUsage();
+            }
 
             void* GetNativeHandle() const override {
                 return const_cast<ThumbnailProbe*>(this);
             }
+
+        private:
+            uint64_t _bytes = 0;
         };
 
         bool IsDrawn(const ITexture& texture) {
@@ -194,8 +202,8 @@ namespace BECore::Tests {
         }
 
         /// A texture the resource cache holds under @p path, so a load of it succeeds
-        IntrusivePtr<ThumbnailProbe> CacheProbe(StringView path) {
-            IntrusivePtr<ThumbnailProbe> probe = New<ThumbnailProbe>();
+        IntrusivePtr<ThumbnailProbe> CacheProbe(StringView path, uint64_t bytes = 0) {
+            IntrusivePtr<ThumbnailProbe> probe = New<ThumbnailProbe>(bytes);
             const PoolString key = PoolString::Intern(path);
             // The manager has no way to hand it a resource, and the object behind the const view is not const
             const_cast<ResourceCache&>(CoreManager::GetResourceManager().GetCache()).Put(key, probe);
@@ -545,6 +553,51 @@ namespace BECore::Tests {
 
         Toggle();
         EXPECT_EQ(held(), 0);
+    }
+
+    TEST_F(AssetBrowserAssetTest, ThumbnailsGoneFromViewAreBoundedAndThoseInViewStay) {
+        constexpr int kFiles = 200;
+        constexpr int kStride = 20;
+        constexpr int kKeptProbes = 4;
+        Vector<IntrusivePtr<ThumbnailProbe>> probes;
+        for (int i = 0; i < kFiles; ++i) {
+            const String path = "assets/many/browser_probe_{:04}.png"_format(i);
+            WriteFile(_dir / "content" / path, "x");
+            probes.push_back(CacheProbe(path, SpriteTextureCache::kKeptUnusedBytes / kKeptProbes));
+        }
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        for (int i = 0; i < kFiles; i += kStride) {
+            ASSERT_TRUE(AssetBrowserTestModel::instance->Reveal("assets/many/browser_probe_{:04}.png"_format(i)));
+            Settle();
+        }
+
+        // The cache and this case hold a probe; a thumbnail is the third holder
+        const auto isHeld = [](const IntrusivePtr<ThumbnailProbe>& probe) { return probe->GetRefCount() > 2; };
+        Vector<size_t> drawn;
+        for (size_t i = 0; i < probes.size(); ++i) {
+            if (IsDrawn(*probes[i])) {
+                drawn.push_back(i);
+            }
+        }
+        ASSERT_FALSE(drawn.empty());
+        EXPECT_LE(eastl::count_if(probes.begin(), probes.end(), isHeld), static_cast<ptrdiff_t>(drawn.size()) + kKeptProbes);
+
+        const auto expectDrawnStay = [&] {
+            for (const size_t i : drawn) {
+                EXPECT_TRUE(isHeld(probes[i])) << i;
+                EXPECT_TRUE(IsDrawn(*probes[i])) << i;
+            }
+        };
+        Settle();
+        expectDrawnStay();
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+        expectDrawnStay();
     }
 
     TEST_F(AssetBrowserAssetTest, ThousandsOfFilesAreScrolledToAndOnlyTheRowsInViewAreDrawn) {
