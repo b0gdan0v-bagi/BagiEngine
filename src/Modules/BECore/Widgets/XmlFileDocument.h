@@ -38,6 +38,10 @@ namespace BECore {
 
         [[nodiscard]] std::expected<Vector<String>, ControlError> Save() final;
 
+        [[nodiscard]] bool LastSaveLostEdits() const final {
+            return _lastSaveLostEdits;
+        }
+
         /// The bytes of the file as it was last read or saved
         [[nodiscard]] const String& GetFileText() const {
             return _fileText;
@@ -189,6 +193,7 @@ namespace BECore {
         Vector<String> _pendingNotes;
         CommandHistory _history;
         uint64_t _revision = 0;
+        bool _lastSaveLostEdits = false;
     };
 
 }  // namespace BECore

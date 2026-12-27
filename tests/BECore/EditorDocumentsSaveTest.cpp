@@ -3,8 +3,10 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -172,6 +174,45 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(DirtyIds(CoreManager::GetEditorDocuments()).empty());
         EXPECT_NE(ReadFile(folder / "PanelConfig.xml").find("value=\"two\""), String::npos);
+        RemoveDirectory(folder);
+    }
+
+    TEST(EditorDocumentsSave, ADocumentWhoseEditsTheSaveDroppedForAChangedFileIsReportedLost) {
+        EngineEnvironment::EnsureCoreServices();
+        const Path folder = TestTempDirectory("editor_documents_lost");
+        MakeEmptyDirectory(folder);
+        const Path file = folder / "config" / "Cfg.xml";
+        WriteFile(file, "<Cfg name=\"x\"/>\n");
+        const XmlShape shape{.attributes = {{.name = "name"}}};
+        XmlShapeRegistry registry;
+        registry.Register({.stem = "Cfg", .rootElement = "Cfg", .shape = &shape});
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(folder);
+        fileSystem.Initialize();
+        XmlShapeDocumentSource source(fileSystem, registry);
+        const auto opened = source.Open("config/Cfg.xml");
+        ASSERT_TRUE(opened.has_value() && *opened != nullptr);
+        ContentAddress name;
+        name.path = "name";
+        const auto set = [&](StringView value) { return (*opened)->Set(name, PropertyValue(std::in_place_type<String>, value)).has_value(); };
+        EditorDocuments documents;
+        const EditorDocumentsHandle handle = documents.Add([&source](Vector<EditorDocumentState>& out) { source.AppendUnsaved(out); }, SaverOf(source, documents));
+
+        ASSERT_TRUE(set("saved"));
+        documents.SaveAll();
+        EXPECT_TRUE(documents.GetLost().empty());
+
+        // Another writer that wrote what the edit would have: nothing is lost
+        ASSERT_TRUE(set("same"));
+        WriteFile(file, "<Cfg name=\"same\"/>\n");
+        documents.SaveAll();
+        EXPECT_TRUE(documents.GetLost().empty());
+
+        ASSERT_TRUE(set("mine"));
+        WriteFile(file, "<Cfg name=\"theirs\"/>\n");
+        documents.SaveAll();
+        EXPECT_EQ(documents.GetLost(), (Vector<String>{"config:Cfg"}));
+        EXPECT_EQ(ReadFile(file), "<Cfg name=\"theirs\"/>\n");
         RemoveDirectory(folder);
     }
 

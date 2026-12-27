@@ -25,6 +25,23 @@ namespace BECore {
         constexpr const char* kSwitchText = "These have unsaved changes. The panels' changes are lost at the switch, the scene's go on into Play:";
         constexpr const char* kSaveFailedText = "Still not saved. During a Play, stop it first. Changes of one file in two editors are saved by neither: keep one of them. "
                                                 "A failed write is in the log.";
+        constexpr const char* kLostText = "These changed on disk, so their unsaved edits were dropped instead of saved:";
+
+        void DrawIds(const Vector<String>& ids) {
+            const size_t listed = eastl::min(ids.size(), kMaxListedDocuments);
+            for (size_t index = 0; index < listed; ++index) {
+                ImGui::BulletText("%s", ids[index].c_str());
+            }
+            if (listed < ids.size()) {
+                ImGui::Text("and %zu more", ids.size() - listed);
+            }
+        }
+
+        void DrawError(const char* text) {
+            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().error);
+            ImGui::TextUnformatted(text);
+            ImGui::PopStyleColor();
+        }
 
         Vector<String> ReadUnsavedIds() {
             return GetUnsavedEditIds(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty());
@@ -38,6 +55,7 @@ namespace BECore {
         }
         _action = action;
         _unsaved = ReadUnsavedIds();
+        _lost.clear();
         _saveFailed = false;
         _framesBlocked = 0;
         // With frames on demand nothing else may ask for the frame that shows the question
@@ -72,29 +90,30 @@ namespace BECore {
         const EditorLeaveAction action = *_action;
         const bool switching = action == EditorLeaveAction::SwitchMode;
         ImGui::PushTextWrapPos(PhonePopupWrapPos(ImGui::GetFontSize() * kWrapEm));
-        ImGui::TextUnformatted(switching ? kSwitchText : kQuitText);
-        const size_t listed = eastl::min(_unsaved.size(), kMaxListedDocuments);
-        for (size_t index = 0; index < listed; ++index) {
-            ImGui::BulletText("%s", _unsaved[index].c_str());
+        // Empty after a Save that left nothing unsaved but dropped edits
+        if (!_unsaved.empty()) {
+            ImGui::TextUnformatted(switching ? kSwitchText : kQuitText);
+            DrawIds(_unsaved);
         }
-        if (listed < _unsaved.size()) {
-            ImGui::Text("and %zu more", _unsaved.size() - listed);
+        if (!_lost.empty()) {
+            DrawError(kLostText);
+            DrawIds(_lost);
         }
         if (_saveFailed) {
-            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().error);
-            ImGui::TextUnformatted(kSaveFailedText);
-            ImGui::PopStyleColor();
+            DrawError(kSaveFailedText);
         }
         ImGui::PopTextWrapPos();
 
         Optional<EditorLeaveAnswer> answer;
         if (ImGui::Button("Save")) {
-            CoreManager::GetEditorDocuments().SaveAll();
-            if (!ShouldAskBeforeLeaving()) {
+            EditorDocuments& documents = CoreManager::GetEditorDocuments();
+            documents.SaveAll();
+            _lost = documents.GetLost();
+            _saveFailed = ShouldAskBeforeLeaving();
+            if (!_saveFailed && _lost.empty()) {
                 answer = EditorLeaveAnswer{action, false};
             } else {
                 _unsaved = ReadUnsavedIds();
-                _saveFailed = true;
             }
         }
         ImGui::SameLine();

@@ -141,6 +141,15 @@ namespace BECore {
         [[nodiscard]] virtual std::expected<Vector<String>, ControlError> Save() = 0;
 
         /**
+         * @brief Whether the last Save() dropped the unsaved edits for a change of the file instead of writing them
+         *
+         * Such a Save() answers success, with a note that a saver nobody reads would lose.
+         */
+        [[nodiscard]] virtual bool LastSaveLostEdits() const {
+            return false;
+        }
+
+        /**
          * @brief Adds to @p findings what is wrong with the document as it is, its unsaved edits included (`content_validate`)
          *
          * Writes no file and keeps the unsaved edits. A kind that does not override it answers `unsupported_kind`.
@@ -212,6 +221,13 @@ namespace BECore {
          */
         [[nodiscard]] virtual bool Close(StringView id);
     };
+
+    /**
+     * @brief The saver of a source of `editor_state` whose rows are the open documents of @p source
+     *
+     * A failed save is logged and leaves the row dirty; one that dropped the edits is reported to @p documents. Both outlive the saver.
+     */
+    [[nodiscard]] EditorDocuments::Saver SaverOf(ContentDocumentSource& source, EditorDocuments& documents);
 
     class ContentDocuments;
 

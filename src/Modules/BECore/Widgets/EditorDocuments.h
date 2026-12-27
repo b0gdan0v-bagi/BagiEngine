@@ -80,7 +80,8 @@ namespace BECore {
      *
      * A panel adds a source that appends the state of its documents when asked: the data is the panel's own flags, not drawn state, so a closed panel
      * keeps reporting. Its saver writes one of them by id; a document that stays unsaved (no saver, a refusal, a failed write) stays dirty in the
-     * source, which is how a caller learns of it. Main thread only.
+     * source, which is how a caller learns of it. A write that finds its file changed and drops the edits leaves a clean row with nothing written:
+     * the saver says so by ReportLost(), and GetLost() is how a caller learns of that. Main thread only.
      */
     class EditorDocuments {
     public:
@@ -108,6 +109,14 @@ namespace BECore {
          */
         void SaveAll();
 
+        /// For a saver: its write of @p id dropped the unsaved edits, as the file had changed
+        void ReportLost(StringView id);
+
+        /// The ids reported since the last SaveAll() started
+        [[nodiscard]] const Vector<String>& GetLost() const {
+            return _lost;
+        }
+
         /// What SaveAll() would write now and what it would leave. Allocates, so it is read after a cause and not on every frame
         [[nodiscard]] EditorUnsavedDocuments CollectUnsaved() const;
 
@@ -125,6 +134,7 @@ namespace BECore {
         void Remove(uint64_t token);
 
         Vector<Entry> _sources;
+        Vector<String> _lost;
         uint64_t _nextToken = 1;
     };
 

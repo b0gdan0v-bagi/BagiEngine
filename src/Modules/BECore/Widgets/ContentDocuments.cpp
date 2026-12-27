@@ -140,6 +140,20 @@ namespace BECore {
         return false;
     }
 
+    EditorDocuments::Saver SaverOf(ContentDocumentSource& source, EditorDocuments& documents) {
+        return [&source, &documents](StringView id) {
+            ContentDocument* const document = source.Find(id);
+            if (document == nullptr) {
+                return;
+            }
+            if (const auto saved = document->Save(); !saved) {
+                LOG_WARNING("Editor: {} not saved: {}", id, saved.error().message);
+            } else if (document->LastSaveLostEdits()) {
+                documents.ReportLost(id);
+            }
+        };
+    }
+
     ContentDocumentsHandle::~ContentDocumentsHandle() {
         Reset();
     }

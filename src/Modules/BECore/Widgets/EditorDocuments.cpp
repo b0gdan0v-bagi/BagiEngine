@@ -140,7 +140,12 @@ namespace BECore {
         return all;
     }
 
+    void EditorDocuments::ReportLost(StringView id) {
+        _lost.emplace_back(id);
+    }
+
     void EditorDocuments::SaveAll() {
+        _lost.clear();
         // Read before the first write, which changes what the sources report
         const Vector<Vector<EditorDocumentState>> rows = ReadRows();
         for (size_t i = 0; i < _sources.size(); ++i) {

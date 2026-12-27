@@ -115,10 +115,15 @@ namespace BECore {
     }
 
     std::expected<Vector<String>, ControlError> XmlFileDocument::Save() {
+        _lastSaveLostEdits = false;
+        const bool hadEdits = HasUnsavedEdits();
+        const uint64_t revision = _revision;
         const std::expected<Path, ControlError> file = ReadFile();
         if (!file) {
             return std::unexpected(file.error());
         }
+        // A file that now holds the edits also leaves none unsaved, but does not move the current form
+        _lastSaveLostEdits = hadEdits && !HasUnsavedEdits() && _revision != revision;
         if (!HasUnsavedEdits()) {
             return std::exchange(_pendingNotes, {});
         }
