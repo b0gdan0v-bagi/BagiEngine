@@ -15,7 +15,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 
+import bagi_env  # noqa: E402
 import site_upload  # noqa: E402
 import telemetry_crashes  # noqa: E402
 import telemetry_receiver  # noqa: E402
@@ -35,14 +37,9 @@ DEFAULT_FILING_LIMIT = 5
 
 def setting(name: str, environ: Mapping[str, str], cwd: Path) -> str | None:
     """The environment first, else `.env` of the current folder."""
-    if environ.get(name):
-        return environ[name]
-    env_file = cwd / site_upload.ENV_FILE
-    if not env_file.is_file():
-        return None
     try:
-        return site_upload.env_value(env_file, name) or None
-    except site_upload.UploadError as error:
+        return bagi_env.setting(name, environ, cwd)
+    except bagi_env.EnvError as error:
         raise SettingsError(str(error)) from None
 
 

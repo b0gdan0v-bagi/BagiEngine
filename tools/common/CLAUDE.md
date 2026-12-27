@@ -20,3 +20,11 @@ A tool never writes a file somebody else reads in place, and never calls `os.rep
 - An existing file keeps its mode, a new one gets what the umask allows; `mode=` sets it, from before the first byte.
 - `replace(source, target)`: for a source somebody else wrote (a program's output, a name a cleanup looks for). The source stays when it fails, so its owner removes it.
 - A refusal is retried for a bounded time, then the `PermissionError` is raised. `while_busy(action)` gives a reader of such a file the same retry, as a file being replaced may refuse to open.
+
+## Deploys (`bagi_deploy.py`)
+
+What the deploys of a page (`tools/web`) and of the room server (`tools/rooms`) must not differ in. `empty_stage` is the rule of which folder a deploy may delete: change it only there. Each script keeps its own steps and runner.
+
+## Settings (`bagi_env.py`)
+
+A tool reads a value of a `.env` with `env_value` or `setting`, never with a parser of its own: two parsers give one line two values. An error names the file and the line, never a value. `todo/bagitodo_cli.py` keeps its own reader, as it cannot import from here.

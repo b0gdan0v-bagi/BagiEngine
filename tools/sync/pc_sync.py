@@ -42,6 +42,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+
+import bagi_env  # noqa: E402
+
 MAIN = "main"
 REMOTE = "origin"
 KIT = "engine"  # the engine's name in rows, and the path of its submodule in an app
@@ -103,17 +107,11 @@ def changes(repo: Path) -> list[str]:
     return [line for line in lines if not (line[3:] == KIT and carries_engine(repo))]
 
 
-def read_env_file(path: Path) -> dict[str, str]:
-    values: dict[str, str] = {}
-    if not path.is_file():
-        return values
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.removeprefix("export ").partition("=")
-        values[key.strip()] = value.strip().strip("'\"")
-    return values
+def env_file_value(env_file: Path, name: str) -> str:
+    try:
+        return bagi_env.env_value(env_file, name) or "" if env_file.is_file() else ""
+    except bagi_env.EnvError as error:
+        raise SyncError(str(error)) from None
 
 
 def pc_branch(checkout: Path) -> str:
@@ -122,12 +120,11 @@ def pc_branch(checkout: Path) -> str:
     listed = git(checkout, "config", "--global", "--includes", "--get-regexp", r"^bagi\.(user|pc)$", check=False)
     machine = {key: value.strip() for key, _, value in (line.partition(" ") for line in listed.splitlines())}
     env_file = checkout / ".env"
-    local = read_env_file(env_file)
     names = []
     for var, key in zip(PC_VARS, PC_GIT_KEYS):
         value = os.environ.get(var, "").strip()
         if not value:
-            from_git, from_file = machine.get(key, ""), local.get(var, "").strip()
+            from_git, from_file = machine.get(key, ""), env_file_value(env_file, var).strip()
             if from_git and from_file and from_git != from_file:
                 raise SyncError(f"git config --global {key} is {from_git!r}, {var} in {env_file} is {from_file!r}: correct one of the two")
             value = from_git or from_file

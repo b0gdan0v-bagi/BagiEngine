@@ -35,12 +35,17 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tarfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+
+import bagi_env  # noqa: E402
+
 ENV_VARIABLE = "ENGINE_SITE_UPLOAD_TOKEN"
-ENV_FILE = ".env"
+ENV_FILE = bagi_env.ENV_FILE
 # Printable ASCII with no space: whatever the value holds ends up in one header line, so nothing that could end the line may pass
 TOKEN_PATTERN = re.compile(r"[!-~]{1,512}")
 PAGE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -105,31 +110,11 @@ def _clean_line(text: str, token: str | None = None) -> str:
 
 
 def env_value(path: Path, variable: str = ENV_VARIABLE) -> str | None:
-    """The value of `variable` in the `.env` file (the last one when it is repeated); None when the name is absent."""
+    """`bagi_env.env_value` with the error of an upload."""
     try:
-        text = path.read_text(encoding="utf-8-sig")
-    except UnicodeDecodeError:
-        raise UploadError(f"{path} is not UTF-8 text, so {variable} cannot be read from it") from None
-    except OSError as error:
-        raise UploadError(f"cannot read {path}: {type(error).__name__}") from None
-    value = None
-    for number, line in enumerate(text.splitlines(), 1):
-        line = line.strip()
-        if line.startswith("export "):
-            line = line[len("export "):].lstrip()
-        name, separator, raw = line.partition("=")
-        if not separator or name.strip() != variable:
-            continue
-        raw = raw.strip()
-        if raw[:1] in ("'", '"'):
-            closing = raw.find(raw[0], 1)
-            rest = raw[closing + 1:].strip() if closing > 0 else "-"
-            if closing < 0 or (rest and not rest.startswith("#")):
-                raise UploadError(f"line {number} of {path} is malformed: the quote of {variable} does not close cleanly")
-            value = raw[1:closing]
-        else:
-            value = re.split(r"\s#", raw, maxsplit=1)[0].strip()
-    return value
+        return bagi_env.env_value(path, variable)
+    except bagi_env.EnvError as error:
+        raise UploadError(str(error)) from None
 
 
 def main_checkout(folder: Path) -> Path:
