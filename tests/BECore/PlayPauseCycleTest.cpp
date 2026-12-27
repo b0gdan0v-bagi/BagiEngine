@@ -6,6 +6,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/TimeTest.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/Wait.h>
 #include <TaskSystem/Awaitables.h>
 #include <TaskSystem/Task.h>
@@ -70,8 +71,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kProbeSceneXml));
-            _manager = BECore::New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);

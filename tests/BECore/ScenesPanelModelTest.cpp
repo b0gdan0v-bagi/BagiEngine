@@ -60,8 +60,7 @@ namespace BECore::Tests {
         IntrusivePtr<SceneManager> LoadManager() {
             XmlDeserializer deserializer;
             EXPECT_TRUE(deserializer.LoadFromString(kThreeScenes));
-            auto manager = New<SceneManager>();
-            manager->Deserialize(deserializer);
+            auto manager = LoadTestScenes(deserializer);
             manager->Initialize();
             return manager;
         }

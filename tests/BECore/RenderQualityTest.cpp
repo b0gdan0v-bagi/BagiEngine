@@ -484,8 +484,7 @@ namespace BECore::Tests {
             const String model = _folder.Write("triangle.glb", String(reinterpret_cast<const char*>(file.data()), file.size()));
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(Format(kAskingSceneXml, model).c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

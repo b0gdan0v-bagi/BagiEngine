@@ -64,8 +64,7 @@ namespace BECore::Tests {
 
                 XmlDeserializer scenes;
                 ASSERT_TRUE(scenes.LoadFromString(kLayoutScenesXml));
-                _scenes = New<SceneManager>();
-                _scenes->Deserialize(scenes);
+                _scenes = LoadTestScenes(scenes);
                 ASSERT_FALSE(scenes.HasErrors());
                 _scenes->Initialize();
                 _scenes->SetActiveScene("Main"_intern);

@@ -10,6 +10,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SceneUpdatePassTest.gen.hpp>
 #include <gtest/gtest.h>
@@ -113,8 +114,7 @@ namespace BECore::Tests {
             _manager.Reset();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml));
-            _manager = BECore::New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

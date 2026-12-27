@@ -379,8 +379,7 @@ namespace BECore::Tests {
 
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(InlineScene({0, 1, 2}).c_str()));
-        auto plain = New<SceneManager>();
-        plain->Deserialize(deserializer);
+        auto plain = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         plain->Initialize();
 

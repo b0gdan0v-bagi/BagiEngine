@@ -90,8 +90,7 @@ namespace BECore::Tests {
                 if (!deserializer.LoadFromString(text)) {
                     return {};
                 }
-                auto manager = New<SceneManager>();
-                manager->Deserialize(deserializer);
+                auto manager = LoadTestScenes(deserializer);
                 EXPECT_FALSE(deserializer.HasErrors());
                 manager->Initialize();
                 return manager;

@@ -130,8 +130,7 @@ namespace BECore::Tests {
         static IntrusivePtr<SceneManager> Load() {
             XmlDeserializer deserializer;
             EXPECT_TRUE(deserializer.LoadFromString(kPlayedScene));
-            IntrusivePtr<SceneManager> manager = New<SceneManager>();
-            manager->Deserialize(deserializer);
+            IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
             manager->Initialize();
             return manager;
         }

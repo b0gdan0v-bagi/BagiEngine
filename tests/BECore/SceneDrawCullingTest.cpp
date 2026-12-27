@@ -164,8 +164,7 @@ namespace BECore::Tests {
         // A view of 400 x 200 in 800 x 600: twice the size, with bars of 100 pixels (50 units) above and below it
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="Bars" viewWidth="400" viewHeight="200"/></scenes></SceneManager>)"));
-        auto manager = BECore::New<SceneManager>();
-        manager->Deserialize(deserializer);
+        auto manager = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         manager->Initialize();
         Scene& scene = Require(manager->GetSceneByName("Bars"_intern));

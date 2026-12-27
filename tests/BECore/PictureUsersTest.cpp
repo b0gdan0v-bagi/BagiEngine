@@ -63,8 +63,7 @@ namespace BECore::Tests {
 
         XmlDeserializer scenes;
         ASSERT_TRUE(scenes.LoadFromString(kScenesXml));
-        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(scenes);
+        const IntrusivePtr<SceneManager> manager = LoadTestScenes(scenes);
         ASSERT_FALSE(scenes.HasErrors());
         manager->Initialize();
         manager->SetActiveScene("Main"_intern);

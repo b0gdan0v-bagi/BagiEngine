@@ -16,6 +16,7 @@
 #include <BECore/Time/PlayPause.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextHandler.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/Wait.h>
 #include <CoreSDL/SDLEventsProvider.h>
 #include <Events/ApplicationEvents.h>
@@ -521,8 +522,7 @@ namespace BECore::Tests {
     <component type="ClickableComponent" actionName="ProviderPad"/>
   </components></node>
 </nodes></scene></scenes></SceneManager>)"));
-        IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(deserializer);
+        IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         manager->Initialize();
         struct ActionCounter : SubscriptionHolder {
