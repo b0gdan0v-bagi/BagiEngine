@@ -886,6 +886,7 @@ namespace BECore {
 
     bool Renderer3D::PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
         if (settings.tonemap == Tonemap::None) {
+            _post.ReleaseTargets();
             return false;
         }
         const std::expected<void, String> prepared = _post.Prepare(renderer, device, width, height, settings);
@@ -893,6 +894,7 @@ namespace BECore {
             _postFailureReported = false;
             return true;
         }
+        _post.ReleaseTargets();
         if (!_postFailureReported) {
             _postFailureReported = true;
             LOG_WARNING("Renderer3D: the tonemap {} is not drawn, the picture is not tonemapped: {}", EnumUtils<Tonemap>::ToString(settings.tonemap), prepared.error());

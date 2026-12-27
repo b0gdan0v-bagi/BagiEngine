@@ -264,6 +264,20 @@ namespace BECore {
         }
     }
 
+    void PostChain::ReleaseTargets() {
+        _target = {};
+        _bloom.Release();
+        _bloomActive = false;
+        _ldr.Release();
+        _ldrActive = false;
+        _depthOfField.Release();
+        _depthOfFieldActive = false;
+        _motionBlur.Release();
+        _motionBlurActive = false;
+        _temporal.Release();
+        _temporalActive = false;
+    }
+
     void PostChain::Reset() {
         _target = {};
         _pipelines = {};
