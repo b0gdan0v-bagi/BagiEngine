@@ -1,5 +1,6 @@
 #include "RadianceImage.h"
 
+#include <BECore/Utils/ByteIO.h>
 #include <cmath>
 
 namespace BECore {
@@ -40,54 +41,23 @@ namespace BECore {
             return std::min(flat, kRunLengthRowHeaderBytes + kChannels * runs * kShortestChannelCodeBytes);
         }
 
-        class Reader {
+        /// The cursor with the lines of the header
+        class Reader : public ByteCursor {
         public:
-            explicit Reader(Span<const uint8_t> bytes) : _bytes(bytes) {}
-
-            [[nodiscard]] size_t Left() const {
-                return _bytes.size() - _position;
-            }
-
-            [[nodiscard]] bool ReadByte(uint8_t& value) {
-                if (Left() < 1) {
-                    return false;
-                }
-                value = _bytes[_position++];
-                return true;
-            }
-
-            [[nodiscard]] Optional<Span<const uint8_t>> Take(size_t count) {
-                if (Left() < count) {
-                    return std::nullopt;
-                }
-                const Span<const uint8_t> taken = _bytes.subspan(_position, count);
-                _position += count;
-                return taken;
-            }
-
-            [[nodiscard]] Optional<Span<const uint8_t>> Peek(size_t count) const {
-                if (Left() < count) {
-                    return std::nullopt;
-                }
-                return _bytes.subspan(_position, count);
-            }
+            using ByteCursor::ByteCursor;
 
             /// The text up to a newline (not included), within the header's limit; nothing when the line does not end
             [[nodiscard]] Optional<StringView> ReadLine() {
-                const size_t limit = std::min(_bytes.size(), kMaxHeaderBytes);
-                for (size_t at = _position; at < limit; ++at) {
-                    if (_bytes[at] == '\n') {
-                        const StringView line{reinterpret_cast<const char*>(_bytes.data() + _position), at - _position};
-                        _position = at + 1;
-                        return line;
+                const size_t window = std::min(Left(), kMaxHeaderBytes - std::min(Position(), kMaxHeaderBytes));
+                const Span<const uint8_t> ahead = *Peek(window);
+                for (size_t length = 0; length < ahead.size(); ++length) {
+                    if (ahead[length] == '\n') {
+                        static_cast<void>(Take(length + 1));
+                        return StringView{reinterpret_cast<const char*>(ahead.data()), length};
                     }
                 }
                 return std::nullopt;
             }
-
-        private:
-            Span<const uint8_t> _bytes;
-            size_t _position = 0;
         };
 
         /// Reads the token after @p text's current place as a positive number; the text is cut after it
@@ -130,7 +100,7 @@ namespace BECore {
                 uint32_t x = 0;
                 while (x < width) {
                     uint8_t count = 0;
-                    if (!reader.ReadByte(count)) {
+                    if (!reader.ReadU8(count)) {
                         return std::unexpected(String("the Radiance image is cut short in a row"));
                     }
                     const bool run = count > kRunFlag;
@@ -140,7 +110,7 @@ namespace BECore {
                     }
                     if (run) {
                         uint8_t value = 0;
-                        if (!reader.ReadByte(value)) {
+                        if (!reader.ReadU8(value)) {
                             return std::unexpected(String("the Radiance image is cut short in a row"));
                         }
                         for (uint32_t i = 0; i < length; ++i) {

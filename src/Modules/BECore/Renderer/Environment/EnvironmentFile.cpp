@@ -1,5 +1,6 @@
 #include "EnvironmentFile.h"
 
+#include <BECore/Utils/ByteIO.h>
 #include <BECore/Utils/Sha256.h>
 #include <bit>
 
@@ -16,29 +17,6 @@ namespace BECore {
         constexpr size_t kTexelBytes = sizeof(uint16_t);
         constexpr size_t kDigestBytes = sizeof(Sha256Digest);
         constexpr size_t kKeyLengthOffset = 5 * kWordBytes;
-
-        void PutU32(Vector<uint8_t>& out, uint32_t value) {
-            for (uint32_t shift = 0; shift < 32; shift += 8) {
-                out.push_back(static_cast<uint8_t>((value >> shift) & 0xFF));
-            }
-        }
-
-        void PutU16(Vector<uint8_t>& out, uint16_t value) {
-            out.push_back(static_cast<uint8_t>(value & 0xFF));
-            out.push_back(static_cast<uint8_t>(value >> 8));
-        }
-
-        [[nodiscard]] uint32_t GetU32(Span<const uint8_t> bytes, size_t offset) {
-            uint32_t value = 0;
-            for (uint32_t i = 0; i < kWordBytes; ++i) {
-                value |= static_cast<uint32_t>(bytes[offset + i]) << (8 * i);
-            }
-            return value;
-        }
-
-        [[nodiscard]] uint16_t GetU16(Span<const uint8_t> bytes, size_t offset) {
-            return static_cast<uint16_t>(bytes[offset] | (bytes[offset + 1] << 8));
-        }
 
         [[nodiscard]] bool HasMagic(Span<const uint8_t> file) {
             return file.size() >= kHeaderBytes && std::equal(kMagic.begin(), kMagic.end(), file.begin());
@@ -99,15 +77,15 @@ namespace BECore {
         if (!HasMagic(file)) {
             return std::unexpected(String("not a cooked environment of the engine, or cut short"));
         }
-        const uint32_t version = GetU32(file, kWordBytes);
+        const uint32_t version = LoadU32(file, kWordBytes);
         if (version != kEnvironmentFileVersion) {
             return std::unexpected(Format("the cooked environment has version {}, this build reads {}: cook it again", version, kEnvironmentFileVersion));
         }
         EnvironmentData data;
-        data.width = GetU32(file, 2 * kWordBytes);
-        data.height = GetU32(file, 3 * kWordBytes);
-        data.levelCount = GetU32(file, 4 * kWordBytes);
-        const uint32_t keyLength = GetU32(file, kKeyLengthOffset);
+        data.width = LoadU32(file, 2 * kWordBytes);
+        data.height = LoadU32(file, 3 * kWordBytes);
+        data.levelCount = LoadU32(file, 4 * kWordBytes);
+        const uint32_t keyLength = LoadU32(file, kKeyLengthOffset);
 
         // Every size below is checked against its limit before it is multiplied, and the total against the file's own length before any
         // allocation, so a damaged header cannot ask for memory the file does not hold
@@ -134,14 +112,14 @@ namespace BECore {
 
         size_t at = kHeaderBytes + keyLength;
         for (Vec3& coefficient : data.irradiance) {
-            coefficient.x = std::bit_cast<float>(GetU32(file, at));
-            coefficient.y = std::bit_cast<float>(GetU32(file, at + kWordBytes));
-            coefficient.z = std::bit_cast<float>(GetU32(file, at + 2 * kWordBytes));
+            coefficient.x = std::bit_cast<float>(LoadU32(file, at));
+            coefficient.y = std::bit_cast<float>(LoadU32(file, at + kWordBytes));
+            coefficient.z = std::bit_cast<float>(LoadU32(file, at + 2 * kWordBytes));
             at += 3 * kWordBytes;
         }
         data.texels.resize(static_cast<size_t>(texelBytes / kTexelBytes));
         for (uint16_t& texel : data.texels) {
-            texel = GetU16(file, at);
+            texel = LoadU16(file, at);
             at += kTexelBytes;
         }
         if (const auto valid = data.Validate(); !valid) {
@@ -154,7 +132,7 @@ namespace BECore {
         if (!HasMagic(file)) {
             return std::nullopt;
         }
-        const uint32_t keyLength = GetU32(file, kKeyLengthOffset);
+        const uint32_t keyLength = LoadU32(file, kKeyLengthOffset);
         if (keyLength > kEnvironmentMaxKeyLength || keyLength > file.size() - kHeaderBytes) {
             return std::nullopt;
         }

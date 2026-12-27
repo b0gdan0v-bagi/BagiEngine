@@ -2,6 +2,7 @@
 
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Profiler/Alloc/AllocRouting.h>
+#include <BECore/Utils/ByteIO.h>
 #include <climits>
 #include <cmath>
 #include <cstdlib>
@@ -489,19 +490,6 @@ namespace BECore {
         constexpr uint16_t kWavFmtSize = 16;
         constexpr size_t kWavHeaderSize = kRiffHeaderSize + kChunkHeaderSize + kWavFmtSize + kChunkHeaderSize;
         constexpr float kEncodeScale16 = 32767.0f;
-        constexpr uint32_t kByteMask = 0xFFU;
-        constexpr uint32_t kBitsPerWord = 32;
-
-        void PutU16(Vector<uint8_t>& out, uint16_t value) {
-            out.push_back(static_cast<uint8_t>(value & kByteMask));
-            out.push_back(static_cast<uint8_t>(value >> kBitsPerByte));
-        }
-
-        void PutU32(Vector<uint8_t>& out, uint32_t value) {
-            for (uint32_t shift = 0; shift < kBitsPerWord; shift += kBitsPerByte) {
-                out.push_back(static_cast<uint8_t>((value >> shift) & kByteMask));
-            }
-        }
 
         void PutTag(Vector<uint8_t>& out, const char* tag) {
             out.insert(out.end(), tag, tag + kTagSize);
