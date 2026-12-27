@@ -5,6 +5,7 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Common/DriverPresence.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
 #include <Common/VulkanDrivers.h>
@@ -51,6 +52,13 @@ namespace BECore::Tests {
         }
     }
 
+    /// What this process knows of @p driver
+    inline DriverPresence& SdlGpuDriverPresence(SdlGpuDriver driver) {
+        static DriverPresence metal;
+        static DriverPresence vulkan;
+        return driver == SdlGpuDriver::Metal ? metal : vulkan;
+    }
+
     /// Runs @p body for every driver that offers a device on this machine, with a backend started on it with a back buffer of @p width x
     /// @p height (in SDL's debug mode unless @p debugMode is false) and destroyed after @p body. Skips the case when no driver offers one.
     inline void ForEachSdlGpuBackend(uint32_t width, uint32_t height, FunctionRef<void(SdlGpuRendererBackend& backend, SdlGpuDriver driver)> body, bool debugMode = true) {
@@ -61,9 +69,15 @@ namespace BECore::Tests {
             const IntrusivePtr<SdlGpuRendererBackend> backend = New<SdlGpuRendererBackend>();
             const std::expected<void, SdlGpuError> started = backend->InitializeOffscreen(width, height, driver, debugMode);
             if (!started && started.error() == SdlGpuError::NoDriver) {
-                SDL_Log("SDL GPU driver %s: not offered on this machine", name);
+                if (SdlGpuDriverPresence(driver).MayBeAbsent(name)) {
+                    SDL_Log("SDL GPU driver %s: not offered on this machine", name);
+                } else {
+                    // Failed above: no skip on top of it
+                    offered = true;
+                }
                 continue;
             }
+            SdlGpuDriverPresence(driver).MarkSeen();
             offered = true;
             SCOPED_TRACE(::testing::Message() << "SDL GPU driver " << name);
             if (started) {

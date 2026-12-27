@@ -3,6 +3,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Common/DriverPresence.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
 #include <Common/VulkanDrivers.h>
@@ -19,6 +20,12 @@ namespace BECore::Tests {
     // ctest shows the entry as skipped when its output holds this text (CMakeLists.txt of this folder): print it only without a driver
     inline constexpr const char* kNoVulkanDriverMessage = "No Vulkan driver on this machine: the case needs one";
 
+    /// What this process knows of the machine's Vulkan drivers
+    inline DriverPresence& VulkanDriverPresence() {
+        static DriverPresence presence;
+        return presence;
+    }
+
     /// Runs @p body for every graphics device of the machine, with its index; skips the case without a driver
     inline void ForEachAdapter(FunctionRef<void(uint32_t adapter)> body) {
         // The shaders come from the library, which finds config/shaders through the file system of the services (Vulkan/CLAUDE.md, "Build")
@@ -33,10 +40,11 @@ namespace BECore::Tests {
             adapters = std::unexpected(instance.error());
         }
         device.Destroy();
-        if (!adapters && adapters.error() == VulkanDeviceError::NoDriver) {
+        if (!adapters && adapters.error() == VulkanDeviceError::NoDriver && VulkanDriverPresence().MayBeAbsent("Vulkan")) {
             GTEST_SKIP() << kNoVulkanDriverMessage;
         }
         ASSERT_TRUE(adapters.has_value());
+        VulkanDriverPresence().MarkSeen();
         for (uint32_t adapter = 0; adapter < adapters->size(); ++adapter) {
             SCOPED_TRACE(::testing::Message() << "Vulkan adapter " << adapter);
             body(adapter);

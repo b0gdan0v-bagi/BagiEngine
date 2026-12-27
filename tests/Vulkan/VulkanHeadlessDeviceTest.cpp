@@ -82,16 +82,17 @@ namespace BECore::Tests {
         for (size_t index = 0; index < adapterCount; ++index) {
             for (int round = 0; round < 2; ++round) {
                 const std::expected<void, VulkanDeviceError> instance = device.InitializeHeadlessInstance();
-                if (!instance && instance.error() == VulkanDeviceError::NoDriver) {
+                if (!instance && instance.error() == VulkanDeviceError::NoDriver && VulkanDriverPresence().MayBeAbsent("Vulkan")) {
                     GTEST_SKIP() << kNoVulkanDriverMessage;
                 }
                 ASSERT_TRUE(instance.has_value());
                 const std::expected<Vector<VkPhysicalDevice>, VulkanDeviceError> adapters = device.ListGraphicsDevices();
-                if (!adapters && adapters.error() == VulkanDeviceError::NoDriver) {
+                if (!adapters && adapters.error() == VulkanDeviceError::NoDriver && VulkanDriverPresence().MayBeAbsent("Vulkan")) {
                     device.Destroy();
                     GTEST_SKIP() << kNoVulkanDriverMessage;
                 }
                 ASSERT_TRUE(adapters.has_value());
+                VulkanDriverPresence().MarkSeen();
                 adapterCount = adapters->size();
                 ASSERT_LT(index, adapterCount);
                 const VkPhysicalDevice adapter = (*adapters)[index];

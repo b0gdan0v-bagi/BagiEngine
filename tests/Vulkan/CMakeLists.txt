@@ -6,7 +6,8 @@ file(GLOB VULKAN_TESTS_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
 )
 
-# One entry: the cases share the machine's GPU, and ctest reads "skipped" and a validation error off the output of the whole process.
+# One entry, and RESOURCE_LOCK bagi_gpu keeps it apart from BagiSdlGpuTests: the cases share the machine's GPU. ctest reads "skipped" and a
+# validation error off the output of the whole process.
 # SKIP_REGULAR_EXPRESSION outranks the exit code, so its text is the one a case prints only without a driver (VulkanTestSupport.h).
 # The Khronos validation layer reports on stdout; the loader ignores the variable where the layer is not installed.
 be_add_app_tests(BagiVulkanTests
@@ -16,6 +17,7 @@ be_add_app_tests(BagiVulkanTests
     PROPERTIES
         SKIP_REGULAR_EXPRESSION "No Vulkan driver on this machine"
         FAIL_REGULAR_EXPRESSION "Validation Error"
+        RESOURCE_LOCK bagi_gpu
         ENVIRONMENT_MODIFICATION "VK_INSTANCE_LAYERS=set:VK_LAYER_KHRONOS_validation"
 )
 be_deploy_vulkan_loader(BagiVulkanTests)

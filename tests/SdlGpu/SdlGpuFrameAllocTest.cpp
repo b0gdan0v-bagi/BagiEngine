@@ -107,6 +107,9 @@ namespace BECore::Tests {
             return noDevice || ::testing::ExitedWithCode(EXIT_SUCCESS)(status);
         };
         EXPECT_EXIT(RunSteadyFramesAndExit(), passedOrNoDevice, "");
+        for (const SdlGpuDriver driver : kSdlGpuDrivers) {
+            noDevice = noDevice && SdlGpuDriverPresence(driver).MayBeAbsent(SdlGpuRendererBackend::DriverName(driver));
+        }
         if (noDevice) {
             GTEST_SKIP() << kNoSdlGpuDeviceMessage;
         }
