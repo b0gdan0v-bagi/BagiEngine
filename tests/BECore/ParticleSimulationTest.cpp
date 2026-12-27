@@ -263,6 +263,27 @@ namespace BECore::Tests {
         EXPECT_NEAR(frames.GetParticles()[9].spawnTime, 1.0, 1e-9);
     }
 
+    TEST(ParticleSimulationTest, TurningLoopingOffEndsTheEmission) {
+        ParticleEffect effect = MakeFixedEffect();
+        effect.looping = true;
+        effect.rate = 8.0f;
+        effect.lifetimeMin = 0.5f;
+        effect.lifetimeMax = 0.5f;
+        ParticleSimulation sim;
+        sim.Play();
+        Step(sim, effect, kPointArea, kStep, 64);
+
+        effect.looping = false;
+        Step(sim, effect, kPointArea, kStep, 1);
+        EXPECT_FALSE(sim.IsEmitting());
+        Step(sim, effect, kPointArea, kStep, 32);
+        EXPECT_FALSE(sim.NeedsFrames());
+
+        effect.looping = true;
+        Step(sim, effect, kPointArea, kStep, 32);
+        EXPECT_EQ(sim.GetLiveCount(), 0u) << "only Play() starts it again";
+    }
+
     TEST(ParticleSimulationTest, ALoopingEmitterPlaysUntilStopped) {
         ParticleEffect effect = MakeFixedEffect();
         effect.looping = true;
