@@ -64,6 +64,12 @@ namespace BECore {
         /// `<Name N bytes: hex>`: a type the engine cannot print because nobody described it
         [[nodiscard]] String FormatOpaqueBytes(const TypeDesc& type, const void* bytes, size_t size);
 
+        /// The `why` of a value asked over a declaration it was not linked against
+        inline constexpr StringView kOtherDeclarationWhy = "the value was linked against another context declaration than this one";
+
+        /// Whether @p path of @p declaration is a field of @p type at @p slot, or a component of one (`caster.velocity.x`): what a `Slot` linked against it holds
+        [[nodiscard]] bool IsSlotOf(const ContextDecl& declaration, StringView path, SlotRef slot, const TypeDesc& type);
+
         /// The name of the level the context lacks, for `why`; `level 3` when the declaration has no such level
         [[nodiscard]] String MissingLevelText(const ContextDecl& declaration, LevelIndex level);
 
@@ -88,8 +94,9 @@ namespace BECore {
     /**
      * @brief Says what @p value is and, with @p context, what it is now and how it came to be
      *
-     * Never asserts on a context that lacks an object at a level the value reads: `hasValue` is then false and `why` names the level. @p declaration names the fields the instructions of a program
-     * read (`ExplainProgram`). Allocates; it runs when a person asks, never in a frame. A `Program` of a type no program computes (it cannot be made by `CompileValue`) has no value.
+     * Never asserts on a context that lacks an object at a level the value reads: `hasValue` is then false and `why` names the level. @p declaration is the one of the objects of @p context and
+     * names the fields a program reads (`ExplainProgram`). A value holds only levels and offsets, so under a declaration it was not linked against nothing is read: `hasValue` is false and `why`
+     * says so (`ProgramPool::IsCompiledFor`). Allocates; it runs when a person asks, never in a frame. A `Program` of a type no program computes (it cannot be made by `CompileValue`) has no value.
      */
     template <ValueType T>
     [[nodiscard]] ValueExplanation ExplainValue(const Value<T>& value, const Context& context, const ContextDecl& declaration) {
@@ -105,6 +112,10 @@ namespace BECore {
                 explanation.source = String(value.Path().ToStringView());
                 if (context.Object(value.Level()) == nullptr) {
                     explanation.why = Detail::MissingLevelText(declaration, value.Level());
+                    break;
+                }
+                if (!Detail::IsSlotOf(declaration, explanation.source, SlotRef{value.Level(), value.Offset()}, DescribeType<T>())) {
+                    explanation.why = String(Detail::kOtherDeclarationWhy);
                     break;
                 }
                 const T& current = value.Get(context);
@@ -126,6 +137,10 @@ namespace BECore {
                 }
                 if (program.ResultType() != *expected) {
                     explanation.why = Format("the program computes {}, not the type of this value", EnumUtils<ProgramType>::ToString(program.ResultType()));
+                    break;
+                }
+                if (!ProgramPool::IsCompiledFor(value.Id(), declaration)) {
+                    explanation.why = String(Detail::kOtherDeclarationWhy);
                     break;
                 }
                 explanation.trace = ExplainProgram(program, context, declaration);

@@ -486,7 +486,11 @@ namespace BECore {
             return std::unexpected(typed.error());
         }
         Lowering lowering(*typed, text, options.fuse);
-        return lowering.Compile();
+        auto compiled = lowering.Compile();
+        if (compiled.has_value() && compiled->kind == CompiledKind::Program) {
+            ProgramPool::NoteCompiled(compiled->program, declaration);
+        }
+        return compiled;
     }
 
     String FormatProgramError(StringView text, const ProgramError& error) {

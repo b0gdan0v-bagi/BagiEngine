@@ -175,6 +175,17 @@ namespace BECore {
 
         [[nodiscard]] static size_t Count();
 
+        /// Notes that the program of @p id, one `Intern` gave out, was compiled against @p declaration: what `IsCompiledFor` answers by
+        static void NoteCompiled(ProgramId id, const ContextDecl& declaration);
+
+        /**
+         * @brief Whether the levels the program of @p id reads have in @p declaration the types they had in a declaration it was compiled against
+         *
+         * A program holds only levels and offsets, so over other types it reads at random. One program may come from several declarations, and each of them counts. True for a program nobody
+         * noted (one assembled by hand). Takes the pool's lock and allocates nothing; it is not asked by `Run`.
+         */
+        [[nodiscard]] static bool IsCompiledFor(ProgramId id, const ContextDecl& declaration);
+
         /**
          * @brief The generated function bound to the program of @p id, or null (`Native/NativePrograms.h`)
          *
