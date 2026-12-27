@@ -5,6 +5,7 @@
 // The downsample is that of Bjorge's dual filter (Bloom.slang): the centre and the four diagonals a texel of the source away.
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 
 #if defined(SCREEN_REFLECTION_DOWNSAMPLE)
 // ScreenReflectionSourceConstants of Renderer3DConstants.h: the bytes arrive as they are
@@ -40,7 +41,7 @@ VertexOutput vsMain(VertexInput input) {
 
 [shader("fragment")]
 float4 fsMain(VertexOutput input) : SV_Target {
-    return float4(source.Sample(input.uv).rgb, 1.0);
+    return float4(HoldHdr(source.Sample(input.uv).rgb), 1.0);
 }
 
 #elif defined(SCREEN_REFLECTION_DOWNSAMPLE)

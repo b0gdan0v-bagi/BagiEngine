@@ -6,6 +6,7 @@
 // the threshold is the quadratic that Keijiro Takahashi's KinoBloom uses (it joins the hard cut at threshold + knee).
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 
 // BloomThresholdConstants and BloomSampleConstants of Renderer3DConstants.h: the bytes arrive as they are
 struct FrameConstants {
@@ -39,12 +40,16 @@ VertexOutput vsMain(VertexInput input) {
     return output;
 }
 
+float3 SampleHeld(float2 uv) {
+    return HoldHdr(source.Sample(uv).rgb);
+}
+
 #if defined(BLOOM_THRESHOLD)
 
 // What of one tap is above the threshold: brightness is the largest channel, and below threshold + knee the cut is a quadratic that
 // starts at 0 at threshold - knee, so the edge of the halo does not flicker as a pixel crosses the threshold
 float3 BrightPart(float2 uv) {
-    const float3 color = source.Sample(uv).rgb;
+    const float3 color = SampleHeld(uv);
     const float threshold = frame.params.z;
     const float knee = frame.params.w;
     const float brightness = max(color.r, max(color.g, color.b));
@@ -72,11 +77,11 @@ float4 fsMain(VertexOutput input) : SV_Target {
 float4 fsMain(VertexOutput input) : SV_Target {
     // The texel is the larger source's: the taps lie on its corners, where the sampler averages four texels each
     const float2 texel = frame.params.xy;
-    float3 sum = source.Sample(input.uv).rgb * 4.0;
-    sum += source.Sample(input.uv + float2(-texel.x, -texel.y)).rgb;
-    sum += source.Sample(input.uv + float2(texel.x, -texel.y)).rgb;
-    sum += source.Sample(input.uv + float2(-texel.x, texel.y)).rgb;
-    sum += source.Sample(input.uv + float2(texel.x, texel.y)).rgb;
+    float3 sum = SampleHeld(input.uv) * 4.0;
+    sum += SampleHeld(input.uv + float2(-texel.x, -texel.y));
+    sum += SampleHeld(input.uv + float2(texel.x, -texel.y));
+    sum += SampleHeld(input.uv + float2(-texel.x, texel.y));
+    sum += SampleHeld(input.uv + float2(texel.x, texel.y));
     return float4(sum / 8.0, 1.0);
 }
 
@@ -88,14 +93,14 @@ float4 fsMain(VertexOutput input) : SV_Target {
     // blends this into the larger level (add), so what the level held stays
     const float2 texel = frame.params.xy;
     const float2 diagonal = texel * 0.5;
-    float3 sum = source.Sample(input.uv + float2(-texel.x, 0.0)).rgb;
-    sum += source.Sample(input.uv + float2(texel.x, 0.0)).rgb;
-    sum += source.Sample(input.uv + float2(0.0, -texel.y)).rgb;
-    sum += source.Sample(input.uv + float2(0.0, texel.y)).rgb;
-    sum += source.Sample(input.uv + float2(-diagonal.x, -diagonal.y)).rgb * 2.0;
-    sum += source.Sample(input.uv + float2(diagonal.x, -diagonal.y)).rgb * 2.0;
-    sum += source.Sample(input.uv + float2(-diagonal.x, diagonal.y)).rgb * 2.0;
-    sum += source.Sample(input.uv + float2(diagonal.x, diagonal.y)).rgb * 2.0;
+    float3 sum = SampleHeld(input.uv + float2(-texel.x, 0.0));
+    sum += SampleHeld(input.uv + float2(texel.x, 0.0));
+    sum += SampleHeld(input.uv + float2(0.0, -texel.y));
+    sum += SampleHeld(input.uv + float2(0.0, texel.y));
+    sum += SampleHeld(input.uv + float2(-diagonal.x, -diagonal.y)) * 2.0;
+    sum += SampleHeld(input.uv + float2(diagonal.x, -diagonal.y)) * 2.0;
+    sum += SampleHeld(input.uv + float2(-diagonal.x, diagonal.y)) * 2.0;
+    sum += SampleHeld(input.uv + float2(diagonal.x, diagonal.y)) * 2.0;
     return float4(sum / 12.0 * frame.params.z, 1.0);
 }
 

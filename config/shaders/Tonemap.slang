@@ -3,6 +3,7 @@
 // on write, as for every other shader.
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 
 // TonemapConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
 struct FrameConstants {
@@ -84,6 +85,6 @@ float3 Tonemap(float3 color) {
 
 [shader("fragment")]
 float4 fsMain(VertexOutput input) : SV_Target {
-    const float3 color = hdr.Sample(input.uv).rgb * frame.params.x;
+    const float3 color = HoldHdr(hdr.Sample(input.uv).rgb) * frame.params.x;
     return float4(Tonemap(color), 1.0);
 }

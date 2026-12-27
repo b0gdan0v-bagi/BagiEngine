@@ -19,6 +19,7 @@
 // the vertex stage is that of the lit pass, so the depths agree.
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 #ifdef TERRAIN
 #include "Srgb.slangh"
 #endif
@@ -278,7 +279,7 @@ float3 MappedNormal(float3 surface, float3 world, float2 uv, float3 texel, float
     if (longest > 0.0) {
         const float3 map = texel * 2.0 - 1.0;
         const float2 lean = float2(map.x, -map.y) * (scale * rsqrt(longest));
-        normal = normalize(tangent * lean.x + bitangent * lean.y + surface * map.z);
+        normal = SafeNormalize(tangent * lean.x + bitangent * lean.y + surface * map.z);
     }
     return normal;
 }
@@ -303,7 +304,7 @@ float3 MixLayers(float2 uv, out float roughness) {
 [shader("fragment")]
 float4 fsMain(VertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target {
     const float4 texel = baseColor.Sample(input.uv);
-    float3 surface = normalize(input.normal);
+    float3 surface = SafeNormalize(input.normal);
     // Every read that needs derivatives comes before a discard, which takes them from the neighbours
     const float3 mapped = MappedNormal(surface, input.world, input.uv, normalMap.Sample(input.uv).rgb, input.params.y);
     const float3 metallicRoughnessTexel = metallicRoughnessMap.Sample(input.uv).rgb;
@@ -347,7 +348,7 @@ float4 fsMain(VertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target {
             added = PbrAmbientSpecularResponse(pbr, normal, toViewer) * difference * share;
         }
     }
-    return float4(added, 1.0);
+    return float4(HoldHdr(added), 1.0);
 }
 #else
 // The texel is already linear (an sRGB texture) and the target encodes on write, so all of this is linear light
@@ -368,7 +369,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #else
     const float4 tint = draw.tint;
 #endif
-    float3 surface = normalize(input.normal);
+    float3 surface = SafeNormalize(input.normal);
     float alpha = texel.a * tint.a;
 #ifdef SURFACE
     float3 normal = MappedNormal(surface, input.world, input.uv, normalMap.Sample(input.uv).rgb, input.params.y);
@@ -439,12 +440,12 @@ float4 fsMain(VertexOutput input) : SV_Target {
     shaded.lights = input.lights;
     shaded.lightCount = input.params.w;
     const float3 color = ApplyFrameFog(LitColor(environmentMap, shaded), input.world);
-    return float4(color, alpha);
+    return float4(HoldHdr(color), alpha);
 #else
     // LambertTerm() of Renderer3DConstants.h
     const float lambert = max(0.0, dot(normal, frame.lit.lightDirection.xyz));
     const float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
-    return float4(texel.rgb * tint.rgb * light, alpha);
+    return float4(HoldHdr(texel.rgb * tint.rgb * light), alpha);
 #endif
 }
 #endif

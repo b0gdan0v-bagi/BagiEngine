@@ -6,6 +6,7 @@
 // picture is symmetric under either mirror, so a flipped row, column or sign shows.
 
 #include <BECore/Math/Mat4.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <gtest/gtest.h>
+#include <numbers>
 
 namespace BECore::Tests::GpuMotion {
 
@@ -206,6 +208,32 @@ namespace BECore::Tests::GpuMotion {
         ExpectMotion(moved, 93, 60, PointMotion(scene.View(), scene.View(), point, point - way), "the part that is seen");
         ExpectMotion(moved, 70, 60, {}, "the wall before the bar");
         ExpectMotion(moved, 76, 40, {}, "the wall before the bar");
+    }
+
+    /// A mesh of a `cull="Front"` material, turned so that its back face is seen: that face is drawn, and it has the mesh's motion
+    inline void ExpectAFrontCulledMeshToWriteTheMotionOfTheFaceItShows(IRenderer& backend) {
+        ASSERT_TRUE(DrawsIntoFloatTargets(backend));
+        constexpr float kDepth = 4.0f;
+        MaterialAsset asset;
+        asset.cull = CullMode::Front;
+        const IntrusivePtr<MaterialResource> inside = MaterialResource::Create("inside.material.xml"_intern, asset);
+        Scene scene(backend);
+        scene.Add(kWholePicture, 8.0f);
+        MeshInstance& bar = scene.Add({70, 20, 90, 100}, kDepth);
+        bar.model = bar.model * Mat4::RotationY(std::numbers::pi_v<float>);
+        inside->Apply(bar.material);
+        bar.motionId = 1;
+        scene.Capture(backend);
+
+        const Vec3 way{0.12f, -0.08f, 0.0f};
+        scene.scene.instances[1].model = Mat4::Translation(way) * scene.scene.instances[1].model;
+        const PixelBuffer moved = scene.Capture(backend);
+
+        for (const auto& [x, y] : {Pair<uint32_t, uint32_t>{80, 40}, {87, 95}}) {
+            const Vec3 point = PointOfPixel(scene.scene.camera, x, y, kDepth);
+            ExpectMotion(moved, x, y, PointMotion(scene.View(), scene.View(), point, point - way), "the face that is seen");
+        }
+        ExpectMotion(moved, 20, 20, {}, "the background");
     }
 
     /// A see-through skinned quad bent by its upper joint: each height moves by its own share, and the quad is as reactive as it covers

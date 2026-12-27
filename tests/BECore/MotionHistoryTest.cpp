@@ -1,4 +1,5 @@
 #include <BECore/Math/Mat4.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
@@ -169,7 +170,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(f.batches.Draws().empty()) << "what stands still keeps the camera's motion";
     }
 
-    TEST(MotionBatchesTest, TheMovedAreDrawnByMeshAndSidednessAndOnlyWhereThePictureHasThem) {
+    TEST(MotionBatchesTest, TheMovedAreDrawnByMeshAndCullModeAndOnlyWhereThePictureHasThem) {
         BatchFixture f;
         Vector<MeshInstance> instances{BatchFixture::Instance(*f.cube, 1, 0.0f), BatchFixture::Instance(*f.other, 2, 0.0f), BatchFixture::Instance(*f.cube, 3, 0.0f, true),
                                        BatchFixture::Instance(*f.cube, 4, 0.0f), BatchFixture::Instance(*f.cube, 5, 0.0f)};
@@ -188,7 +189,7 @@ namespace BECore::Tests {
         EXPECT_EQ(XOf(f.batches.Instances()[draws[0].firstInstance].model), 1.0f);
         EXPECT_EQ(XOf(f.batches.Instances()[draws[0].firstInstance + 1].model), 4.0f);
         EXPECT_EQ(draws[1].mesh, f.other.Get());
-        EXPECT_TRUE(draws[2].doubleSided);
+        EXPECT_EQ(draws[2].cull, CullMode::None);
         EXPECT_EQ(XOf(f.batches.Instances()[draws[2].firstInstance].model), 3.0f);
 
         // Out of the picture it was still recorded: its next move is from where it was there
@@ -196,6 +197,23 @@ namespace BECore::Tests {
         f.Picture(instances);
         ASSERT_EQ(f.batches.Instances().size(), 1u);
         EXPECT_EQ(XOf(f.batches.Instances()[0].previousModel), 5.0f);
+    }
+
+    TEST(MotionBatchesTest, OneMeshCulledBackAndFrontIsTwoDraws) {
+        BatchFixture f;
+        MaterialAsset asset;
+        asset.cull = CullMode::Front;
+        const IntrusivePtr<MaterialResource> inside = MaterialResource::Create("inside.material.xml"_intern, asset);
+        Vector<MeshInstance> instances{BatchFixture::Instance(*f.cube, 1, 0.0f), BatchFixture::Instance(*f.cube, 2, 0.0f)};
+        inside->Apply(instances[1].material);
+        f.Picture(instances);
+        instances[0].model = At(1.0f);
+        instances[1].model = At(2.0f);
+        f.Picture(instances);
+
+        ASSERT_EQ(f.batches.Draws().size(), 2u);
+        EXPECT_EQ(f.batches.Draws()[0].cull, CullMode::Back);
+        EXPECT_EQ(f.batches.Draws()[1].cull, CullMode::Front);
     }
 
     TEST(MotionBatchesTest, AChangedPoseSendsBothPosesAndOneOfAnotherJointCountIsNoMotion) {

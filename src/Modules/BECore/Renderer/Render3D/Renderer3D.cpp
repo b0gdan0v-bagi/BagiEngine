@@ -5,6 +5,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
+#include <BECore/Renderer/Render3D/EnvironmentBinding.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
@@ -37,17 +38,12 @@ namespace BECore {
         constexpr size_t kFadeDoubleSidedVariant = 6;
         constexpr size_t kSkinnedFadeVariant = 7;
         constexpr size_t kSkinnedFadeDoubleSidedVariant = 8;
-        // The places of the shadow variants (Renderer3D::kShadowVariantCount)
-        constexpr size_t kPlainShadowVariant = 0;
-        constexpr size_t kDoubleSidedShadowVariant = 1;
-        constexpr size_t kSkinnedShadowVariant = 2;
-        constexpr size_t kSkinnedDoubleSidedShadowVariant = 3;
-        constexpr size_t kCutoutShadowVariant = 4;
-        constexpr size_t kCutoutDoubleSidedShadowVariant = 5;
-        constexpr size_t kWindShadowVariant = 6;
-        constexpr size_t kWindDoubleSidedShadowVariant = 7;
-        constexpr size_t kFadeShadowVariant = 8;
-        constexpr size_t kFadeDoubleSidedShadowVariant = 9;
+        // The kinds of shadow caster, each with a place per cull mode (Renderer3D::kShadowVariantCount)
+        constexpr size_t kPlainShadowKind = 0;
+        constexpr size_t kSkinnedShadowKind = 1;
+        constexpr size_t kCutoutShadowKind = 2;
+        constexpr size_t kWindShadowKind = 3;
+        constexpr size_t kFadeShadowKind = 4;
         constexpr Array<Vec2, 4> kBillboardCorners{Vec2{-0.5f, -0.5f}, Vec2{0.5f, -0.5f}, Vec2{0.5f, 0.5f}, Vec2{-0.5f, 0.5f}};
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
@@ -172,16 +168,17 @@ namespace BECore {
         }
 
         size_t LitVariantOf(const InstanceBatch& draw) {
+            const bool doubleSided = draw.cull == CullMode::None;
             if (draw.skinned && draw.fades) {
-                return draw.doubleSided ? kSkinnedFadeDoubleSidedVariant : kSkinnedFadeVariant;
+                return doubleSided ? kSkinnedFadeDoubleSidedVariant : kSkinnedFadeVariant;
             }
             if (draw.skinned) {
-                return draw.doubleSided ? kSkinnedDoubleSidedVariant : kSkinnedVariant;
+                return doubleSided ? kSkinnedDoubleSidedVariant : kSkinnedVariant;
             }
             if (draw.fades) {
-                return draw.doubleSided ? kFadeDoubleSidedVariant : kFadeVariant;
+                return doubleSided ? kFadeDoubleSidedVariant : kFadeVariant;
             }
-            if (draw.doubleSided) {
+            if (doubleSided) {
                 return kDoubleSidedVariant;
             }
             return draw.surface ? kSurfaceVariant : kPlainVariant;
@@ -210,22 +207,23 @@ namespace BECore {
             return desc;
         }
 
-        size_t ShadowVariantOf(const InstanceBatch& draw) {
+        size_t ShadowKindOf(const InstanceBatch& draw) {
             if (draw.skinned) {
-                return draw.doubleSided ? kSkinnedDoubleSidedShadowVariant : kSkinnedShadowVariant;
+                return kSkinnedShadowKind;
             }
             // One depth shader for every fading caster: it cuts out and bends too
             if (draw.fades) {
-                return draw.doubleSided ? kFadeDoubleSidedShadowVariant : kFadeShadowVariant;
+                return kFadeShadowKind;
             }
             // The depth shader of the cut-out casters bends them too
             if (draw.cutout) {
-                return draw.doubleSided ? kCutoutDoubleSidedShadowVariant : kCutoutShadowVariant;
+                return kCutoutShadowKind;
             }
-            if (draw.sways) {
-                return draw.doubleSided ? kWindDoubleSidedShadowVariant : kWindShadowVariant;
-            }
-            return draw.doubleSided ? kDoubleSidedShadowVariant : kPlainShadowVariant;
+            return draw.sways ? kWindShadowKind : kPlainShadowKind;
+        }
+
+        size_t ShadowVariantOf(const InstanceBatch& draw) {
+            return ShadowKindOf(draw) * EnumUtils<CullMode>::Count() + static_cast<size_t>(draw.cull);
         }
 
         /// Sets the pipeline of the draws of a pass, and with it the Frame block, which a change of pipeline drops
@@ -342,7 +340,7 @@ namespace BECore {
         void DrawSky(IGpuDevice& device, IGpuPipeline& pipeline, ITexture& environmentTexture, const SkyConstants& constants, uint32_t width, uint32_t height) {
             device.SetPipeline(pipeline);
             SetFrameConstants(device, constants);
-            device.SetTexture(kLitTextureSlot, environmentTexture);
+            BindEnvironment(device, kLitTextureSlot, environmentTexture);
             DrawFullScreenTriangle(device, width, height);
         }
 
@@ -1048,9 +1046,7 @@ namespace BECore {
         } else {
             desc = draw.sways ? MakeInstancedWindShadowDepthPipelineDesc() : MakeInstancedShadowDepthPipelineDesc();
         }
-        if (draw.doubleSided) {
-            desc.cullMode = CullMode::None;
-        }
+        desc.cullMode = draw.cull;
         return MakePipeline(device, desc, pipeline);
     }
 
@@ -1059,10 +1055,10 @@ namespace BECore {
         LitBinding binding;
         if (const MaterialResource* const material = draw.material) {
             if (!material->GetShader().Empty()) {
-                binding = _materialPipelines.FindOwnShader(device, *material, draw.skinned, shadowed, _cascades.count > 0, draw.doubleSided, format);
+                binding = _materialPipelines.FindOwnShader(device, *material, draw.skinned, shadowed, _cascades.count > 0, draw.cull, format);
             }
             if (binding.pipeline == nullptr) {
-                binding.pipeline = _materialPipelines.FindSurface(device, *material, MakeLitVariantDesc(shadowed, variant, format), variant, shadowed, draw.doubleSided);
+                binding.pipeline = _materialPipelines.FindSurface(device, *material, MakeLitVariantDesc(shadowed, variant, format), variant, shadowed, draw.cull);
             }
         }
         if (binding.pipeline == nullptr) {
@@ -1262,7 +1258,7 @@ namespace BECore {
                 continue;
             }
             if (name == EnvironmentTextureNames::environmentMap) {
-                device.SetTexture(slot, environmentTexture);
+                BindEnvironment(device, slot, environmentTexture);
                 continue;
             }
             if (name == AmbientOcclusionTextureNames::ambientOcclusionMap) {
@@ -1572,7 +1568,7 @@ namespace BECore {
                 }
             }
             const uint32_t environmentSlot = draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot;
-            gpu.SetTexture(environmentSlot, environmentTexture);
+            BindEnvironment(gpu, environmentSlot, environmentTexture);
             BindOcclusion(gpu, environmentSlot + 1, takesOcclusion);
         };
         const auto bindLit = [&](const InstanceBatch& draw) {

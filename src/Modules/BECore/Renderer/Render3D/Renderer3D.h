@@ -42,6 +42,9 @@ namespace BECore {
      * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
      * renderer is destroyed.
      *
+     * The passes that draw a mesh again (the shadow map, the ambient occlusion, the motion vectors) drop the faces the lit pass drops
+     * (InstanceBatches::CullOf()).
+     *
      * The point and spot lights of the scene reach the lit pass and the decals alone: at most kMaxLocalLights of them the picture, and each
      * instance and each decal at most kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines
      * below have none.
@@ -262,9 +265,9 @@ namespace BECore {
 
     private:
         /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one, that without culling, and
-        /// the skinned, the fading and the skinned fading one, each with and without culling
+        /// the skinned, the fading and the skinned fading one, each with and without culling (cull `Front` is a state of a material, MaterialPipelines)
         static constexpr size_t kLitVariantCount = 9;
-        static constexpr size_t kShadowVariantCount = 10;  ///< static, skinned, static cut out, static bent by the wind and fading, each with and without culling
+        static constexpr size_t kShadowVariantCount = 5 * EnumUtils<CullMode>::Count();  ///< static, skinned, static cut out, static bent by the wind and fading, per cull mode
 
         static constexpr size_t kCullChunkBlocks = 8;  ///< blocks of _bounds that one box in _chunkBounds stands for
         static constexpr size_t kCullChunkInstances = kCullChunkBlocks * AabbBlock::kLanes;

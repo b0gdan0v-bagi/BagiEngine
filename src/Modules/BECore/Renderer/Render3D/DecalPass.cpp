@@ -1,6 +1,7 @@
 #include "DecalPass.h"
 
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
+#include <BECore/Renderer/Render3D/EnvironmentBinding.h>
 
 namespace BECore {
 
@@ -104,7 +105,7 @@ namespace BECore {
                 if (shadowed) {
                     device.SetDepthTexture(slot++, *input.shadowMap);
                 }
-                device.SetTexture(slot++, *input.environment);
+                BindEnvironment(device, slot++, *input.environment);
                 if (input.occlusion != nullptr) {
                     device.SetTargetTexture(slot, *input.occlusion);
                 } else {

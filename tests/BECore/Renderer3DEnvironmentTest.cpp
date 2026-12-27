@@ -34,6 +34,7 @@ namespace BECore::Tests {
         constexpr size_t kPlainShadowedSlot = 2;
         constexpr size_t kSurfaceSlot = 5;
         constexpr size_t kSurfaceShadowedSlot = 6;
+        constexpr TextureSampling kRepeatingInU{.wrap = {.u = TextureWrap::Repeat, .v = TextureWrap::Clamp}};
 
         struct EnvironmentFixture {
             EnvironmentFixture() : device(New<RecordingGpuDevice>()) {
@@ -238,6 +239,8 @@ namespace BECore::Tests {
                 const ITexture* expected = withEnvironment ? f.texture.Get() : lit[0]->textures[0];
                 EXPECT_EQ(lit[0]->textures[shadowed ? kPlainShadowedSlot : kPlainSlot], expected);
                 EXPECT_EQ(lit[1]->textures[shadowed ? kSurfaceShadowedSlot : kSurfaceSlot], expected);
+                EXPECT_EQ(lit[0]->samplings[shadowed ? kPlainShadowedSlot : kPlainSlot], kRepeatingInU);
+                EXPECT_EQ(lit[1]->samplings[shadowed ? kSurfaceShadowedSlot : kSurfaceSlot], kRepeatingInU);
                 EXPECT_NE(lit[1]->textures[shadowed ? kSurfaceShadowedSlot - 1 : kSurfaceSlot - 1], f.texture.Get());
             }
         }
@@ -296,6 +299,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(IsSky(sky));
         EXPECT_FALSE(IsSky(f.device->draws[1]));
         EXPECT_EQ(sky.textures[0], f.texture.Get());
+        EXPECT_EQ(sky.samplings[0], kRepeatingInU);
         EXPECT_EQ(sky.constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(SkyConstants));
         const SkyConstants constants = sky.ConstantsAs<SkyConstants>(ConstantsSlot::Frame);
         const SkyConstants expected = Renderer3D::MakeSkyConstants(f.scene, static_cast<float>(kOutputWidth) / kOutputHeight);

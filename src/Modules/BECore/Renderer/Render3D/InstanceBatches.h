@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
@@ -19,10 +20,10 @@ namespace BECore {
         ITexture* texture = nullptr;  ///< null: the instances have none; a shadow draw has one only for a `cutout`
         uint32_t firstInstance = 0;
         uint32_t instanceCount = 0;
-        ITexture* normalMap = nullptr;  ///< as `texture`, but always null in a shadow draw, as every map below
-        bool surface = false;           ///< a surface material (Material); always false in a shadow draw
-        bool doubleSided = false;       ///< drawn without culling, in both passes
-        bool skinned = false;           ///< the mesh is: its instances read Joints() from params.x on
+        ITexture* normalMap = nullptr;   ///< as `texture`, but always null in a shadow draw, as every map below
+        bool surface = false;            ///< a surface material (Material); always false in a shadow draw
+        CullMode cull = CullMode::Back;  ///< the faces every pass drops (InstanceBatches::CullOf())
+        bool skinned = false;            ///< the mesh is: its instances read Joints() from params.x on
         /// The material content whose pipeline or parameter block the draw takes (MaterialResource::HasOwnPipeline()), null for what the
         /// surface pipelines do; always null in a shadow draw
         const MaterialResource* material = nullptr;
@@ -46,15 +47,15 @@ namespace BECore {
     /**
      * @brief Turns the instances of a Scene3D into one array of InstanceData and the instanced draws over it. Needs no device.
      *
-     * Instances without a mesh are left out. Those with an opaque tint or an alpha cutoff come first, gathered by mesh, within a mesh by sidedness
-     * (so that the shadow pass has one draw for each of the two), within that the solid ones before the cut-out ones (InstanceBatch::cutout,
-     * so that the solid ones stay one shadow draw) and then by (texture, maps, wraps, surface, material): meshes, sides and groups each in the
+     * Instances without a mesh are left out. Those with an opaque tint or an alpha cutoff come first, gathered by mesh, within a mesh by cull mode
+     * (so that the shadow pass has one draw for each), within that the solid ones before the cut-out ones (InstanceBatch::cutout,
+     * so that the solid ones stay one shadow draw) and then by (texture, maps, wraps, surface, material): meshes, cull modes and groups each in the
      * order of their first instance, list order within a group. The others follow in list order, so that blending sees the order of the list: so
      * does every instance of a material that keeps it (MaterialResource::KeepsListOrder()), whatever its tint. A material counts only when its
      * draws need their own pipeline or block.
      *
      * The order is that of the whole list, kept between builds and made again only when the sequence of what decides it changed (mesh, texture,
-     * maps, wraps, surface, material, sidedness, opaque, cutout). The data and the draws are written at every build from the instances a pass draws, so
+     * maps, wraps, surface, material, cull mode, opaque, cutout). The data and the draws are written at every build from the instances a pass draws, so
      * a build in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
      * run of Instances(), else those of the shadow pass follow those of the lit one.
      *
@@ -86,6 +87,10 @@ namespace BECore {
         /// Whether an instance of @p material is drawn before what is see-through: its draws need not keep the order of the list, and its tint
         /// has an alpha of 255 or it has an alpha cutoff
         [[nodiscard]] static bool IsOpaque(const Material& material);
+
+        /// The faces the lit pass drops of an instance of @p material, so the faces every other pass drops too: none of a `doubleSided` one,
+        /// else what its material content says, else the back ones
+        [[nodiscard]] static CullMode CullOf(const Material& material);
 
         /// What the lit pass binds for an instance of @p mesh and @p material: a batch without instances, as a build of such instances makes it
         [[nodiscard]] static InstanceBatch BindingOf(Mesh& mesh, const Material& material);
@@ -127,11 +132,11 @@ namespace BECore {
         [[nodiscard]] Span<const uint32_t> TranslucentInstances() const {
             return {_translucent.data(), _translucent.size()};
         }
-        /// Runs of one mesh, texture, maps, wraps, surface, material, sidedness, cutout and InstanceBatch::refusesDecals
+        /// Runs of one mesh, texture, maps, wraps, surface, material, cull mode, cutout and InstanceBatch::refusesDecals
         [[nodiscard]] Span<const InstanceBatch> LitDraws() const {
             return {_litDraws.data(), _litDraws.size()};
         }
-        /// Runs of one mesh and sidedness; those of a cutout also of one texture and its wrap
+        /// Runs of one mesh and cull mode; those of a cutout also of one texture and its wrap
         [[nodiscard]] Span<const InstanceBatch> ShadowDraws() const {
             return {_shadowDraws.data(), _shadowDraws.size()};
         }
@@ -150,7 +155,7 @@ namespace BECore {
             ITexture* occlusionMap = nullptr;
             ITexture* emissiveMap = nullptr;
             bool surface = false;
-            bool doubleSided = false;
+            CullMode cull = CullMode::Back;
             bool opaque = false;
             bool skinned = false;
             const MaterialResource* material = nullptr;
@@ -174,7 +179,7 @@ namespace BECore {
             Key key;
             uint32_t index = 0;       ///< in the list
             uint32_t meshFirst = 0;   ///< the first index of its mesh
-            uint32_t sideFirst = 0;   ///< the first index of its mesh and sidedness
+            uint32_t cullFirst = 0;   ///< the first index of its mesh and cull mode
             uint32_t groupFirst = 0;  ///< the first index of its whole group
         };
 

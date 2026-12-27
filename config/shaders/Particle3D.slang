@@ -5,6 +5,7 @@
 #include "ShaderBindings.slangh"
 #include "Srgb.slangh"
 #include "Environment.slangh"
+#include "Finite.slangh"
 #include "LocalLights.slangh"
 
 // How far past the side of a billboard the sun still reaches: a puff of smoke is no surface with a dark back
@@ -101,6 +102,6 @@ VertexOutput vsMain(VertexInput input) {
 float4 fsMain(VertexOutput input) : SV_Target {
     // The sampler of an sRGB texture decodes the texel
     float4 color = image.Sample(input.uv) * input.color;
-    color.rgb += input.fog;
+    color.rgb = HoldHdr(color.rgb + input.fog);
     return color;
 }

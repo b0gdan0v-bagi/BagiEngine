@@ -12,6 +12,7 @@
 // (Fxaa.slang says why).
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 #include "SceneDepth.slangh"
 #include "Motion.slangh"
 #include "MotionBlur.slangh"
@@ -141,7 +142,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float2 size = floor(1.0 / texel + 0.5);
     const float2 pixel = floor(input.uv / texel) + 0.5;
     const float2 uv = pixel * texel;
-    const float3 center = source.SampleLevel(uv, 0.0).rgb;
+    const float3 center = HoldHdr(source.SampleLevel(uv, 0.0).rgb);
     const float2 tile = floor(pixel / frame.shutter.w);
     const float2 neighbor = neighbors.SampleLevel((tile + 0.5) * frame.tileTexel.xy, 0.0).rg;
     const float neighborLength = length(neighbor);
@@ -179,7 +180,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
                 const float ownAlong = abs(dot(ownDirection, line));
                 const float tapAlong = abs(dot(tap / tapLength, line));
                 const float weight = max(front * Cone(distance, tapLength) * tapAlong, behind * Cone(distance, ownLength) * ownAlong);
-                sum += (source.SampleLevel(tapUv, 0.0).rgb - center) * weight;
+                sum += (HoldHdr(source.SampleLevel(tapUv, 0.0).rgb) - center) * weight;
                 total += weight;
             }
         }

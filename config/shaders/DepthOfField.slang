@@ -15,6 +15,7 @@
 // (Fxaa.slang says why).
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 #include "SceneDepth.slangh"
 #include "DepthOfField.slangh"
 
@@ -83,7 +84,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
     float nearest = frame.lens.z;
     for (int i = 0; i < 4; ++i) {
         const float2 uv = min(first + float2(float(i % 2), float(i / 2)), last) * texel;
-        color[i] = source.SampleLevel(uv, 0.0).rgb;
+        color[i] = HoldHdr(source.SampleLevel(uv, 0.0).rgb);
         coc[i] = StoredCircleOfConfusion(StoredDepth(sceneDepth, uv), frame.camera, frame.lens.xyz);
         nearest = min(nearest, coc[i]);
     }

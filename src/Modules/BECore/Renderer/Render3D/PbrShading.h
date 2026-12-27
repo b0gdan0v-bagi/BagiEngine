@@ -24,6 +24,8 @@ namespace BECore {
     constexpr float kMinNormalDotView = 0.0001f;
     /// The reflectance of a dielectric at normal incidence (glTF's 4 percent)
     constexpr float kDielectricF0 = 0.04f;
+    /// The largest colour a pass writes or takes from the HDR picture, under the largest half float
+    constexpr float kLargestHdrColor = 64000.0f;
 
     namespace PbrDetails {
         constexpr float kPi = std::numbers::pi_v<float>;
@@ -140,6 +142,11 @@ namespace BECore {
     /// What a surface gives off by itself with an emissive map: the factor times the texel (sRGB decoded to linear by the sampler), per channel
     [[nodiscard]] constexpr Vec3 PbrEmission(const PbrSurface& surface, const Vec3& texel) {
         return {surface.emissive.x * texel.x, surface.emissive.y * texel.y, surface.emissive.z * texel.z};
+    }
+
+    /// A colour that a float target keeps finite (`config/shaders/Finite.slangh`)
+    [[nodiscard]] constexpr Vec3 HoldHdr(const Vec3& color) {
+        return {std::min(color.x, kLargestHdrColor), std::min(color.y, kLargestHdrColor), std::min(color.z, kLargestHdrColor)};
     }
 
 }  // namespace BECore

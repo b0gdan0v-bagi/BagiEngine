@@ -76,4 +76,16 @@ namespace BECore::Tests {
         ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectInstancesWithDifferentMapsToShowTheirOwn(backend); });
     }
 
+    TEST(VulkanGpuPbrPixelTest, ASharpHighlightAboveTheHalfRangeStaysWhite) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectASharpHighlightAboveTheHalfRangeToStayWhite(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, WhatPassesTheHalfRangeStaysWhiteUnderBloom) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectWhatPassesTheHalfRangeToStayWhiteUnderBloom(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, AFlattenedMeshShowsTheAmbientLight) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectAFlattenedMeshToShowTheAmbientLight(backend); });
+    }
+
 }  // namespace BECore::Tests

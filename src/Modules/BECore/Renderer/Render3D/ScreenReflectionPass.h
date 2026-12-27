@@ -87,7 +87,7 @@ namespace BECore {
         static constexpr size_t kCullingCount = 2;  ///< back faces culled, none
 
         ScreenReflectionSource _source;
-        Array<IntrusivePtr<IGpuPipeline>, kCullingCount> _pipelines;  ///< by InstanceBatch::doubleSided
+        Array<IntrusivePtr<IGpuPipeline>, kCullingCount> _pipelines;  ///< by whether InstanceBatch::cull is None
         Vector<InstanceBatch> _draws;                                 ///< of the last Select(), cut to their opaque instances
     };
 
