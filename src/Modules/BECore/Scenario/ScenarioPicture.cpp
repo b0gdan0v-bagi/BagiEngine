@@ -2,6 +2,10 @@
 
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/File/File.h>
+#include <BECore/File/Path.h>
+#include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
+#include <EASTL/sort.h>
 #include <cmath>
 
 namespace BECore {
@@ -75,6 +79,14 @@ namespace BECore {
             return codec.decode({bytes->data(), bytes->size()}, kMaxReferenceSide);
         }
 
+        StringView ActualName(const ScenarioReferenceFiles& files) {
+            return files.actualPath.empty() ? StringView("not kept") : StringView(files.actualPath);
+        }
+
+        bool WriteMap(const ScenarioReferenceFiles& files, Span<const uint8_t> png) {
+            return files.store != nullptr ? files.store->Write(files.diffPath, png) : WriteFileAtomically(files.diffPath, png, WriteDurability::Flushed).has_value();
+        }
+
         ScenarioReferenceResult Fail(String expected, String actual) {
             return {{false, std::move(expected), std::move(actual)}, false};
         }
@@ -92,7 +104,63 @@ namespace BECore {
             return {{}, true};
         }
 
+        struct RunFolderAge {
+            int64_t modifyTimeNs = 0;
+            String path;
+        };
+
+        /// Removes the oldest run folders of @p base, so that with one more there are kKeptScenarioPictureRuns
+        void PruneRunFolders(StringView base) {
+            if (IsSymbolicLink(base)) {
+                return;
+            }
+            Vector<RunFolderAge> runs;
+            static_cast<void>(WalkDirectory(base, WalkMode::Folder, [&runs, base](StringView name, FileKind kind) {
+                if (kind == FileKind::Directory) {
+                    String path = "{}/{}"_format(base, name);
+                    // A link shows the kind of its target, which is not the runner's to remove
+                    if (const Optional<FileInfo> info = GetFileInfo(path); info && !IsSymbolicLink(path)) {
+                        runs.push_back({info->modifyTimeNs, std::move(path)});
+                    }
+                }
+                return true;
+            }));
+            eastl::sort(runs.begin(), runs.end(), [](const RunFolderAge& a, const RunFolderAge& b) { return a.modifyTimeNs > b.modifyTimeNs; });
+            for (size_t i = kKeptScenarioPictureRuns - 1; i < runs.size(); ++i) {
+                static_cast<void>(RemoveTree(runs[i].path));
+            }
+        }
+
     }  // namespace
+
+    void ScenarioPictureStore::Reset() {
+        _folder.clear();
+        _bytesLeft = _byteCap;
+        _warned = false;
+    }
+
+    const String& ScenarioPictureStore::RunFolder(StringView base) {
+        if (_folder.empty() && !base.empty()) {
+            PruneRunFolders(base);
+            _folder = "{}/{}"_format(base, ShaderCache::UniqueName());
+        }
+        return _folder;
+    }
+
+    bool ScenarioPictureStore::Write(const String& path, Span<const uint8_t> bytes) {
+        if (bytes.size() > _bytesLeft) {
+            if (!_warned) {
+                _warned = true;
+                LOG_WARNING("[Scenario] The pictures of this run are at their limit of {} bytes: what follows is compared and not written", _byteCap);
+            }
+            return false;
+        }
+        if (!WriteFileAtomically(path, bytes, WriteDurability::Flushed)) {
+            return false;
+        }
+        _bytesLeft -= bytes.size();
+        return true;
+    }
 
     ScenarioReference ReadScenarioReference(JsonView reference) {
         ScenarioReference spec;
@@ -138,7 +206,7 @@ namespace BECore {
             return Fail(wanted, "the reference {} cannot be read: {}"_format(files.reference, reference.error()));
         }
         if (reference->width != picture->width || reference->height != picture->height) {
-            return Fail(wanted, "size {}x{}, the reference is {}x{}; actual picture: {}"_format(picture->width, picture->height, reference->width, reference->height, files.actualPath));
+            return Fail(wanted, "size {}x{}, the reference is {}x{}; actual picture: {}"_format(picture->width, picture->height, reference->width, reference->height, ActualName(files)));
         }
         Box region{0, 0, reference->width - 1, reference->height - 1};
         if (spec.region) {
@@ -155,9 +223,9 @@ namespace BECore {
         }
         PixelBuffer map;
         Compare(*reference, *picture, region, spec.threshold, &map);
-        String saved = "actual picture: {}"_format(files.actualPath);
+        String saved = "actual picture: {}"_format(ActualName(files));
         const std::expected<Vector<uint8_t>, String> png = codec.encodePng(map);
-        if (png && WriteFileAtomically(files.diffPath, Span<const uint8_t>(png->data(), png->size()), WriteDurability::Flushed)) {
+        if (png && WriteMap(files, {png->data(), png->size()})) {
             saved += "; difference map: {}"_format(files.diffPath);
         }
         return Fail(wanted, "{}% changed ({} of {} px), box [{},{},{},{}]; {}"_format(share * 100.0, difference.changed, difference.compared, difference.box.x0, difference.box.y0, difference.box.x1,

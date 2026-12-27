@@ -2,6 +2,7 @@
 #include <BECore/Scenario/ScenarioPicture.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <gtest/gtest.h>
 
@@ -89,6 +90,47 @@ namespace BECore::Tests {
         EXPECT_TRUE(changed.updated);
         files.reference = files.updatedPath;
         EXPECT_TRUE(Check(Png(1, 1)).check.ok);
+    }
+
+    TEST_F(ScenarioPictureTest, ANewRunRemovesTheOldestRunFoldersAndNothingElse) {
+        const Path base = folder.Root() / "runs";
+        const Path outside = folder.Root() / "outside";
+        WriteFile(outside / "kept.txt", "x");
+        constexpr size_t kOld = kKeptScenarioPictureRuns + 2;
+        const auto runOf = [&base](size_t age) { return base / "run{}"_format(age).c_str(); };
+        for (size_t age = 0; age < kOld; ++age) {
+            WriteFile(runOf(age) / "walk/line1.png", "x");
+            SetWriteTime(runOf(age), -std::chrono::hours(age + 1));
+        }
+        WriteFile(base / "note.txt", "x");
+        CreateSymlink(base / "link", outside);
+
+        ScenarioPictureStore store;
+        EXPECT_FALSE(store.RunFolder(base.View()).empty());
+
+        for (size_t age = 0; age < kOld; ++age) {
+            // One place is left for the run under way
+            EXPECT_EQ(PathExists(runOf(age)), age + 1 < kKeptScenarioPictureRuns) << age;
+        }
+        EXPECT_TRUE(PathExists(base / "note.txt"));
+        EXPECT_TRUE(PathExists(base / "link"));
+        EXPECT_TRUE(PathExists(outside / "kept.txt"));
+    }
+
+    TEST_F(ScenarioPictureTest, PastTheByteCapOfARunAPictureIsComparedAndNotWritten) {
+        const Vector<uint8_t> picture = Png(3, 50);
+        ScenarioPictureStore store(picture.size());
+        const String first = folder.PathOf("first.png");
+        EXPECT_TRUE(store.Write(first, {picture.data(), picture.size()}));
+        EXPECT_FALSE(store.Write(files.actualPath, {picture.data(), picture.size()}));
+        EXPECT_FALSE(PathExists(Path(files.actualPath)));
+
+        files.store = &store;
+        EXPECT_FALSE(Check(picture).check.ok);
+        EXPECT_FALSE(PathExists(Path(files.diffPath)));
+
+        store.Reset();
+        EXPECT_TRUE(store.Write(files.actualPath, {picture.data(), picture.size()}));
     }
 
 }  // namespace BECore::Tests
