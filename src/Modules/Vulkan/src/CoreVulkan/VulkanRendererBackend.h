@@ -198,6 +198,12 @@ namespace BECore {
         // (the slot does not advance), marks the swapchain dirty and makes the slot's sync objects again
         void AbandonFrame(uint32_t frameIdx);
 
+        // Resets @p cmd and begins it
+        [[nodiscard]] VkResult RestartCommandBuffer(VkCommandBuffer cmd) const;
+        // Submits the passes the open frame recorded into render targets and goes on in the slot's other command buffer. Does nothing for a
+        // frame without such a pass, or one that wrote the swapchain image
+        void SubmitOffscreenPart();
+
         // Waits for the frame slot, acquires the next swapchain image (with a window) and opens the command buffer.
         // Called from OnNewFrame(), or from BeginFrame() without a window — BEFORE the swapchain render pass begins so that
         // ViewportWidget can insert an offscreen render pass first.
@@ -303,7 +309,8 @@ namespace BECore {
         Optional<std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView>> _captureOutcome;
 
         VkCommandPool _commandPool = VK_NULL_HANDLE;
-        Vector<VkCommandBuffer> _commandBuffers;
+        Vector<VkCommandBuffer> _commandBuffers;       // per slot, the one being recorded
+        Vector<VkCommandBuffer> _spareCommandBuffers;  // per slot, the one SubmitOffscreenPart() goes on in
 
         // Per in-flight frame
         Vector<VkSemaphore> _imageAvailableSemaphores;
@@ -337,6 +344,7 @@ namespace BECore {
         IntrusivePtr<VulkanRenderTarget> _boundTarget;
         // true when inside the 2D pass of _boundTarget; a pass of the GPU device suspends it
         bool _inOffscreenPass = false;
+        bool _recordedTargetPass = false;  // the buffer being recorded has a pass on a render target
         // The open pass of the GPU device draws into the back buffer
         bool _gpuPassOnBackBuffer = false;
         // A new one begins when a frame is abandoned: what it wrote into an image is not there

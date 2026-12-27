@@ -44,6 +44,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 
 `SdlGpuRenderTarget` is a colour attachment for passes and 2D draws that `ImGui::Image` samples: its ImGui id is the `SDL_GPUTexture*`, as that of a texture is its native handle.
 
+- A new target is cleared to opaque black in a command buffer of its own, since a floating ImGui window samples it also when no frame draws (a minimized main window). `IsWritten()` stays false until the engine writes it.
 - `SetRenderTarget()` clears the target at once, in a pass of its own, with the colour of the last `Clear()`, else opaque black; `Clear()` never fills the back buffer, as on Vulkan. Between frames and inside a pass of the device it binds nothing, since SDL opens no pass inside a pass.
 - A `Load` of a target nothing has written clears it to `PassDesc::clearColor`: it has no frame colour.
 - **Colour formats:** `ColorFormat::Rgba16Float` is `kSdlGpuFloatColorFormat` (`ToSdlGpuColorFormat()`); `SupportsColorFormat()` asks `SDL_GPUTextureSupportsFormat()` for colour target and sampler, and `CreatePipeline()` and `CreateColorTarget()` refuse a format it denies, since SDL asserts. A pipeline's colour format comes from its `PipelineDesc`, and `SetPipeline()` refuses one that is not the open pass's target's. `SetTargetTexture()` samples a written target of another pass with the texture sampler (one level, so linear and clamped). A float target is no `SetRenderTarget()` target (the 2D pipelines are the back buffer's format), has no capture (the read-back is four bytes a pixel) and no ImGui id. `GetOutputClearColor()` keeps the colours as given, beside the linear ones SDL takes.
@@ -64,7 +65,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - `InitializeOffscreen(width, height, driver)` (`SdlGpuDriver`: `Metal`, `Vulkan`) tells `SdlGpuError::NoDriver`, a fact about the machine (the video system cannot start, or SDL offers no device of that driver), from `Failed`. A failed start leaves nothing behind.
 - The offscreen device is in SDL's **debug mode** unless `InitializeOffscreen()` is told otherwise, a window's only without `NDEBUG`.
 - `Destroy()` releases every SDL object the backend made, cancels an open frame, answers a pending capture with an error and gives back its reference on the video subsystem; the backend can start again.
-- **Frames:** `BeginFrame()` waits for the fence of the frame slot (`kMaxFramesInFlight`) and takes a command buffer; `Present()` submits it with a fence. `EndFrame()` submits nothing. A frame that nothing wrote into the back buffer is cleared at `Present()`.
+- **Frames:** `BeginFrame()` waits for the fence of the frame slot (`kMaxFramesInFlight`) and takes a command buffer; `Present()` submits it with a fence (a first part may have gone before it: "ImGui"). `EndFrame()` submits nothing. A frame that nothing wrote into the back buffer is cleared at `Present()`.
 - **Capture:** the copy of the back buffer, or of the target of `RequestTargetCapture()`, goes into the same command buffer, into a download buffer made for it (a target may be larger than the back buffer); `Present()` waits for its fence and calls back (a stall). A target nothing has written is an error, and the ImGui shutdown answers a pending capture of a target with one.
 - **Colour:** the back buffer is `R8G8B8A8_UNORM_SRGB` (red first, so the read-back needs no swizzle), and the clear colour is handed to SDL linear.
 
@@ -94,7 +95,7 @@ A steady frame reads 0 allocations (`FrameStats::allocCount`). What Metal, or a 
 The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream `imgui_impl_sdlgpu3` (`src/Modules/imgui/`, unedited; `SdlGpuRendererBackendImGui.cpp`). ImGui goes into the back buffer, in a pass after the upload of its draw data, which SDL records outside any pass.
 
 - **Colour:** ImGui means sRGB values and every target here encodes on write, so it is drawn with a pipeline of the engine (`config/shaders/ImGui.slang`, the upstream shaders with the vertex colour made linear): one for the back buffer, one for the swapchain format of the windows outside the main one.
-- **Those windows** are drawn by a handler of the backend that replaces the upstream `Renderer_RenderWindow`, which knows only the upstream pipeline. It submits before the frame does, so a render target shown there is the one of the last frame, as on Vulkan.
+- **Those windows** are drawn by a handler of the backend that replaces the upstream `Renderer_RenderWindow`, which knows only the upstream pipeline. It submits before `Present()` does, so when such a window exists and the frame recorded a pass on a target, `OnImGuiRender()` submits the frame geometry and the command buffer so far and records on in a new one, as on Vulkan. No swapchain image is held then, so every such frame is split.
 - `Destroy()` stops ImGui's backends first, when nothing else has.
 
 ## Video and drivers

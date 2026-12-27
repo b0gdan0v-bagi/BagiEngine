@@ -267,6 +267,7 @@ namespace BECore {
                 _commandPool = VK_NULL_HANDLE;
             }
             _commandBuffers.clear();
+            _spareCommandBuffers.clear();
 
             _gpuTimer.Destroy(vkDevice);
 
@@ -507,25 +508,70 @@ namespace BECore {
         _backBufferLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         VkCommandBuffer cmd = _commandBuffers[frameIdx];
-        VkResult result = VK_SUCCESS;
-        {
-            BE_MEM_TAG(Driver);
-            result = vkResetCommandBuffer(cmd, 0);
-            if (result == VK_SUCCESS) {
-                VkCommandBufferBeginInfo beginInfo{};
-                beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-                result = vkBeginCommandBuffer(cmd, &beginInfo);
-            }
-        }
-        if (!FrameCallSucceeded(result, "beginning the command buffer")) {
+        if (!FrameCallSucceeded(RestartCommandBuffer(cmd), "beginning the command buffer")) {
             AbandonFrame(frameIdx);
             return;
         }
 
+        _recordedTargetPass = false;
         _gpuTimer.BeginFrame(cmd, frameIdx);
 
         _currentExtent = GetBackBufferExtent();  // what GetOutputWidth() answers before the first pass of the frame opens
         _frameAcquired = true;
+    }
+
+    VkResult VulkanRendererBackend::RestartCommandBuffer(VkCommandBuffer cmd) const {
+        BE_MEM_TAG(Driver);
+        const VkResult reset = vkResetCommandBuffer(cmd, 0);
+        if (reset != VK_SUCCESS) {
+            return reset;
+        }
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        return vkBeginCommandBuffer(cmd, &beginInfo);
+    }
+
+    void VulkanRendererBackend::SubmitOffscreenPart() {
+        // The part submitted here waits for no semaphore, so it may not touch the swapchain image: a frame that already wrote it is submitted
+        // whole by Present(), and a floating window then shows what a target held before this frame (a new one its clear)
+        const bool backBufferUntouched = !_inSwapchainPass && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED;
+        if (!_frameAcquired || !_recordedTargetPass || !backBufferUntouched || _boundTarget || IsGpuPassOpen()) {
+            return;
+        }
+        BE_PROFILE_SCOPE("Vulkan::SubmitOffscreenPart");
+        const uint32_t frameIdx = _currentFrame;
+        const VkCommandBuffer first = _commandBuffers[frameIdx];
+        VkResult result = VK_SUCCESS;
+        {
+            BE_MEM_TAG(Driver);
+            result = vkEndCommandBuffer(first);
+        }
+        if (!FrameCallSucceeded(result, "ending the offscreen part of the frame")) {
+            AbandonFrame(frameIdx);
+            return;
+        }
+
+        // No fence: the one of the slot, which the frame's last submit signals, covers what the queue was given before it
+        VkSubmitInfo submitInfo{};
+        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &first;
+        {
+            BE_MEM_TAG(Driver);
+            result = vkQueueSubmit(_device.GetGraphicsQueue(), 1, &submitInfo, VK_NULL_HANDLE);
+        }
+        if (!FrameCallSucceeded(result, "submitting the offscreen part of the frame")) {
+            AbandonFrame(frameIdx);
+            return;
+        }
+
+        // The frame goes on in the other buffer of the slot, which its fence has covered too
+        _commandBuffers[frameIdx] = _spareCommandBuffers[frameIdx];
+        _spareCommandBuffers[frameIdx] = first;
+        _recordedTargetPass = false;
+        if (!FrameCallSucceeded(RestartCommandBuffer(_commandBuffers[frameIdx]), "beginning the second part of the frame")) {
+            AbandonFrame(frameIdx);
+        }
     }
 
     void VulkanRendererBackend::BeginFrame(const Color& clearColor) {
@@ -664,6 +710,7 @@ namespace BECore {
         // A depth-only pass has no colour view: it writes neither the back buffer nor a target
         _gpuPassOnBackBuffer = target.colorView != VK_NULL_HANDLE && target.renderTarget == nullptr;
         if (target.renderTarget != nullptr) {
+            _recordedTargetPass = true;
             target.renderTarget->MarkWritten(_writeEpoch);
             target.renderTarget->SetGpuDevice(_gpuDevice);
         } else if (_gpuPassOnBackBuffer && _offscreen && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED) {
@@ -967,15 +1014,16 @@ namespace BECore {
     }
 
     bool VulkanRendererBackend::CreateCommandBuffers() {
-        _commandBuffers.resize(kMaxFramesInFlight);
-
         VkCommandBufferAllocateInfo allocInfo{};
         allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         allocInfo.commandPool = _commandPool;
         allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocInfo.commandBufferCount = static_cast<uint32_t>(_commandBuffers.size());
+        allocInfo.commandBufferCount = kMaxFramesInFlight;
 
-        return vkAllocateCommandBuffers(_device.GetDevice(), &allocInfo, _commandBuffers.data()) == VK_SUCCESS;
+        _commandBuffers.resize(kMaxFramesInFlight);
+        _spareCommandBuffers.resize(kMaxFramesInFlight);
+        return vkAllocateCommandBuffers(_device.GetDevice(), &allocInfo, _commandBuffers.data()) == VK_SUCCESS &&
+               vkAllocateCommandBuffers(_device.GetDevice(), &allocInfo, _spareCommandBuffers.data()) == VK_SUCCESS;
     }
 
     bool VulkanRendererBackend::CreateSyncObjects() {
@@ -1097,7 +1145,7 @@ namespace BECore {
         }
         auto target = New<VulkanRenderTarget>();
         // Without a window there is no ImGui backend to show the target
-        if (!target->Initialize(_device, _texturePipeline, GetRetireQueue(), ColorFormat::Output, GetBackBufferFormat(), width, height, !_offscreen)) {
+        if (!target->Initialize(_device, _commandPool, _texturePipeline, GetRetireQueue(), ColorFormat::Output, GetBackBufferFormat(), width, height, !_offscreen)) {
             LOG_ERROR("VulkanRendererBackend: CreateRenderTarget failed");
             return {};
         }
@@ -1109,7 +1157,7 @@ namespace BECore {
             return {};
         }
         auto target = New<VulkanRenderTarget>();
-        if (!target->Initialize(_device, _texturePipeline, GetRetireQueue(), format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
+        if (!target->Initialize(_device, _commandPool, _texturePipeline, GetRetireQueue(), format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
             LOG_ERROR("VulkanRendererBackend: CreateColorTarget failed");
             return {};
         }
@@ -1166,6 +1214,7 @@ namespace BECore {
         }
 
         _boundTarget->MarkWritten(_writeEpoch);
+        _recordedTargetPass = true;
         _currentExtent = ext;
         _inOffscreenPass = true;
         _painterNeedsNewPass = true;
@@ -1278,6 +1327,11 @@ namespace BECore {
     void VulkanRendererBackend::OnImGuiRender() {
         BE_PROFILE_SCOPE("Vulkan::ImGuiRender");
         Flush();  // ImGui's commands follow what the scene drew
+        // ImGui submits its windows outside the main one right after this event, and they sample the targets this frame drew into: Present()
+        // would submit those passes too late. The list is complete since ImGui::Render()
+        if (ImGui::GetPlatformIO().Viewports.Size > 1) {
+            SubmitOffscreenPart();
+        }
         // The ImGui draw is the first thing into the back buffer in a frame with nothing else drawn. A skipped frame has no command buffer
         // to record into, and an open offscreen pass is not the back buffer.
         if (_frameAcquired && !_inSwapchainPass && !_boundTarget && !IsGpuPassOpen()) {

@@ -358,6 +358,7 @@ namespace BECore {
                 return;
             }
             _backBufferWritten = false;
+            _recordedTargetPass = false;
             _gpuDevice->BeginFrame();
         }
         _frameClearColor = ColorToLinear(clearColor);
@@ -436,6 +437,33 @@ namespace BECore {
             SDL_EndGPURenderPass(_drawPass);
             _drawPass = nullptr;
         }
+    }
+
+    void SdlGpuRendererBackend::SubmitOffscreenPart() {
+        if (!_commands || !_recordedTargetPass) {
+            return;
+        }
+        BE_PROFILE_SCOPE("SdlGpu::SubmitOffscreenPart");
+        EndDrawPass();
+        _gpuDevice->SubmitFrameGeometry();
+        // No fence: the one of the frame's last submit covers what the device was given before it. The swapchain is acquired only in Present(),
+        // so the command buffer given up here holds no image
+        bool submitted = false;
+        {
+            BE_MEM_TAG(Driver);
+            submitted = SDL_SubmitGPUCommandBuffer(_commands);
+        }
+        if (!submitted) {
+            LOG_ERROR("SdlGpuRendererBackend: submitting the offscreen part of the frame failed: {}", SDL_GetError());
+        }
+        {
+            BE_MEM_TAG(Driver);
+            _commands = SDL_AcquireGPUCommandBuffer(_device);
+        }
+        if (!_commands) {
+            LOG_ERROR("SdlGpuRendererBackend: no command buffer for the rest of the frame: {}", SDL_GetError());
+        }
+        _recordedTargetPass = false;
     }
 
     void SdlGpuRendererBackend::Present() {
@@ -775,7 +803,7 @@ namespace BECore {
         EndDrawPass();
         _boundTarget = IntrusivePtr<SdlGpuRenderTarget>(sdlTarget);
         if (ClearColorTexture(sdlTarget->GetSdlTexture(), clearColor)) {
-            sdlTarget->MarkWritten();
+            MarkWritten(sdlTarget);
         }
     }
 

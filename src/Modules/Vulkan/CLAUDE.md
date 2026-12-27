@@ -33,6 +33,8 @@ With a window, driven by events, not by direct calls:
 3. `SetRenderTarget` / `UnsetRenderTarget` open and close an offscreen pass, which may come first; a GPU pass suspends it (`Gpu/CLAUDE.md`, "Targets").
 4. `RenderPresentEvent` → end the pass, submit, present. An offscreen pass still open at `Present()` is logged once and closed, else the window freezes.
 
+**A frame in two submits.** ImGui submits its windows outside the main one itself, right after `ImGuiRenderEvent` and so long before `Present()`, and they sample render targets. So when such a window exists and the frame recorded a pass on a target, `OnImGuiRender()` submits the command buffer so far (no semaphore, no fence: the slot's fence of the last submit covers it) and records on in the slot's second buffer. A frame that already wrote the swapchain image is not split, since the first submit does not wait for the acquire; a floating window then shows the targets as they were before the frame. A new render target is opaque black in the sampled layout from its creation on (a submit that is waited for), since a minimized main window records nothing while a floating one still samples it.
+
 `ApplicationCleanUpEvent` calls `Destroy()`. No gtest drives the window ("Checking by hand").
 
 ### Colour space

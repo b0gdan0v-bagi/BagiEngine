@@ -8,6 +8,29 @@ namespace BECore {
 
     namespace {
 
+        constexpr VkClearColorValue kNewTargetColor{{0.0f, 0.0f, 0.0f, 1.0f}};
+
+        // A floating ImGui window samples a target whether a frame has drawn into it or not (a minimized main window draws nothing), so the
+        // image gets a content and the layout it is sampled in as it is made
+        bool ClearNewTarget(const VulkanDevice& vulkanDevice, VkCommandPool commandPool, const VulkanGpuHandles& handles, VkExtent2D extent) {
+            const VkCommandBuffer cmd = vulkanDevice.BeginSingleTimeCommands(commandPool);
+            if (cmd == VK_NULL_HANDLE) {
+                return false;
+            }
+            VkClearValue clearValue{};
+            clearValue.color = kNewTargetColor;
+            VkRenderPassBeginInfo info{};
+            info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+            info.renderPass = handles.renderPass;
+            info.framebuffer = handles.framebuffer;
+            info.renderArea = {{0, 0}, extent};
+            info.clearValueCount = 1;
+            info.pClearValues = &clearValue;
+            vkCmdBeginRenderPass(cmd, &info, VK_SUBPASS_CONTENTS_INLINE);
+            vkCmdEndRenderPass(cmd);
+            return vulkanDevice.EndSingleTimeCommands(commandPool, cmd);
+        }
+
         // False (logged) on a failed step; @p handles then holds what the steps before it made
         bool MakeTargetHandles(const VulkanDevice& vulkanDevice, VulkanTexturePipeline& texturePipeline, VkFormat format, uint32_t width, uint32_t height, VulkanGpuHandles& handles) {
             const VkDevice device = vulkanDevice.GetDevice();
@@ -119,8 +142,8 @@ namespace BECore {
         }
     }
 
-    bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VulkanTexturePipeline& texturePipeline, VulkanRetireQueue& queue, ColorFormat colorFormat, VkFormat format, uint32_t width,
-                                        uint32_t height, bool shownByImGui) {
+    bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VkCommandPool commandPool, VulkanTexturePipeline& texturePipeline, VulkanRetireQueue& queue, ColorFormat colorFormat,
+                                        VkFormat format, uint32_t width, uint32_t height, bool shownByImGui) {
         _device = vulkanDevice.GetDevice();
         _colorFormat = colorFormat;
         _format = format;
@@ -129,8 +152,8 @@ namespace BECore {
         _shownByImGui = shownByImGui;
 
         VulkanGpuHandles handles;
-        if (!MakeTargetHandles(vulkanDevice, texturePipeline, format, width, height, handles)) {
-            // Never used by the GPU
+        if (!MakeTargetHandles(vulkanDevice, texturePipeline, format, width, height, handles) || !ClearNewTarget(vulkanDevice, commandPool, handles, {width, height})) {
+            // No frame has used them
             handles.Destroy(_device);
             return false;
         }

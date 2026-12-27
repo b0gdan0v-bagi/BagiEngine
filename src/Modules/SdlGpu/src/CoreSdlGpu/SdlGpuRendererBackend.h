@@ -181,10 +181,14 @@ namespace BECore {
         // True with the 2D pass of the output open: it is opened here, unless the frame has no command buffer or the device records a pass
         [[nodiscard]] bool EnsureDrawPass();
         void EndDrawPass();
+        // Submits what the open frame recorded, when it has a pass on a render target, and goes on in a new command buffer. A failure to get
+        // one leaves no open frame
+        void SubmitOffscreenPart();
         // Null is the back buffer
         void MarkWritten(SdlGpuRenderTarget* renderTarget) {
             if (renderTarget) {
                 renderTarget->MarkWritten();
+                _recordedTargetPass = true;
             } else {
                 _backBufferWritten = true;
             }
@@ -240,6 +244,8 @@ namespace BECore {
         Vec4 _frameClearColor;
         // Something of the open frame wrote the back buffer
         bool _backBufferWritten = false;
+        // The command buffer of the open frame has a pass on a render target
+        bool _recordedTargetPass = false;
         // Bound by SetRenderTarget(), null for the back buffer
         IntrusivePtr<SdlGpuRenderTarget> _boundTarget;
         // The colour of a Clear() that no SetRenderTarget() has taken yet, linear

@@ -10,8 +10,9 @@ struct SDL_GPUTexture;
 
 namespace BECore {
 
-    /// A colour attachment of its own, in kSdlGpuColorFormat or, for ColorFormat::Rgba16Float, kSdlGpuFloatColorFormat. Its content is undefined until something has written it, which IsWritten()
-    /// says. It may be held past the backend, which takes its SDL texture
+    /// A colour attachment of its own, in kSdlGpuColorFormat or, for ColorFormat::Rgba16Float, kSdlGpuFloatColorFormat. It is opaque black until
+    /// something writes it, which IsWritten() says; a load or a capture of an unwritten target counts it as empty. It may be held past the
+    /// backend, which takes its SDL texture
     class SdlGpuRenderTarget final : public IRenderTarget {
     public:
         SdlGpuRenderTarget(uint32_t width, uint32_t height, ColorFormat format, SdlGpuObjects& objects, const SdlGpuHandles& handles)
