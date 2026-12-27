@@ -24,4 +24,17 @@ namespace BECore::Utf8 {
     /// The longest start of @p text of at most @p maxBytes that does not end inside a UTF-8 sequence; a view of @p text
     [[nodiscard]] StringView CutToBytes(StringView text, size_t maxBytes);
 
+    /// @p text without the byte order mark at its start, a view of @p text. One mark only: a second one is text
+    [[nodiscard]] StringView WithoutByteOrderMark(StringView text);
+
+    /// Writes @p codePoint into @p out as `Append` does and returns the number of bytes written; no terminating zero
+    [[nodiscard]] size_t Encode(char (&out)[4], char32_t codePoint);
+
+    /// True when @p text holds a C0 control, DEL or a C1 control (a two-byte sequence)
+    [[nodiscard]] bool HasControlCharacter(StringView text);
+
+    /// A client's text made fit to quote in a message, a log line or a reply: cut to @p maxBytes between characters, each control
+    /// character replaced with one `?`, `...` appended when something was cut (so the result may be longer than @p maxBytes)
+    [[nodiscard]] String QuotableText(StringView text, size_t maxBytes);
+
 }  // namespace BECore::Utf8
