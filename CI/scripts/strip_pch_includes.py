@@ -37,6 +37,7 @@ if str(_script_dir) not in sys.path:
 from format_sources import (
     ENGINE_ROOT,
     SOURCE_EXTENSIONS,
+    GitError,
     get_all_source_files,
     get_changed_files,
     is_excluded,
@@ -173,7 +174,11 @@ def main() -> int:
 
     ignore_patterns = get_strip_pch_ignore_patterns(project_root)
     if args.changed:
-        files = get_changed_files(project_root, ignore_patterns)
+        try:
+            files = get_changed_files(project_root, ignore_patterns)
+        except GitError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
     else:
         files = get_all_source_files(project_root, ignore_patterns)
 
