@@ -10,17 +10,6 @@
 
 namespace BECore {
 
-    std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
-        if (!FindParam(params, key)) {
-            return fallback;
-        }
-        const Optional<int64_t> number = GetParamInt(params, key);
-        if (!number || *number < static_cast<int64_t>(smallest) || *number > static_cast<int64_t>(largest)) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be an integer from {} to {}", key, smallest, largest)));
-        }
-        return static_cast<size_t>(*number);
-    }
-
     std::expected<ComponentRequest, ControlError> ReadComponentRequest(JsonView params) {
         auto node = RequireParamNode(params);
         if (!node) {

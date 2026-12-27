@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlNode.h>
@@ -14,9 +15,6 @@ namespace BECore {
     class IComponent;
     class SceneEditCapture;
     class SceneEditHistory;
-
-    /// The integer member @p key from @p smallest to @p largest, @p fallback when the member is absent
-    [[nodiscard]] std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest);
 
     /// The component a request names: its node's `component`-th one of that type (`index`, 0 by default)
     struct ComponentRequest {
