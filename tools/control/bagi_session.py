@@ -32,7 +32,7 @@ from typing import Any, Callable, Sequence
 import scenario
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError
 from bagi_project import PROJECT_MANIFEST
-from app_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, preset_executable
+from app_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, launch_app, preset_executable
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shots"))
 
@@ -166,7 +166,8 @@ class AppSession:
         content_overlay: str | None = None,
         project: str | None = None,
     ) -> dict[str, Any]:
-        """Starts an app with the control API on a free port and connects to it. An app that this session started earlier is stopped.
+        """Starts an app with the control API on a free port and connects to it. An app that this session started earlier is stopped. A port
+        that another process took before the app bound it is replaced once (`launch_app`).
 
         The app is given either as `exe` (a path) or as `preset` + `app` (build/<preset>/bin/<app>, see preset_executable); exactly one of the two.
         `window` ("WxH" in window units) and `density` are the start size and pixel density of a headless window (`--window=`, `--density=`), which
@@ -196,25 +197,27 @@ class AppSession:
             hint = f"; build the preset '{preset}' first" if preset else ""
             raise SessionError(f"there is no app executable at {exe_path}{hint}")
 
-        port = free_port()
         editor_dir: tempfile.TemporaryDirectory | None = None
         env: dict[str, str] | None = None
         if (editor or EDITOR_FLAG in extra) and not headless and not os.environ.get(EDITOR_DIR_VARIABLE):
             editor_dir = tempfile.TemporaryDirectory(prefix=EDITOR_DIR_PREFIX, ignore_cleanup_errors=True)
             env = {**os.environ, EDITOR_DIR_VARIABLE: editor_dir.name}
-        process = AppProcess(build_app_command(exe_path, port, headless, manual_clock, (TEST_VALUES_FLAG, *window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent, env=env)
+        ports: list[int] = []
+
+        def command() -> list[str]:
+            ports.append(free_port())
+            return build_app_command(exe_path, ports[-1], headless, manual_clock, (TEST_VALUES_FLAG, *window_flags, *overlay_flags, *project_flags, *extra))
+
         try:
-            process.start()
-            client = process.connect(port, startup_timeout, self._client_name)
-        except (AppLaunchError, ConnectionClosed, ControlError, OSError) as error:  # the last three: the hello of a named session
-            process.stop(0)
+            process, client = launch_app(command, lambda app: app.connect(ports[-1], startup_timeout, self._client_name), cwd=exe_path.parent, env=env)
+        except AppLaunchError as error:
             if editor_dir is not None:
                 editor_dir.cleanup()
             raise SessionError(str(error)) from error
         client.timeout = CALL_TIMEOUT_SECONDS
         self._app, self._client, self._editor_dir = process, client, editor_dir
         self._begin_session(["--headless"] * headless + ["--manual-clock"] * manual_clock + window_flags + list(extra))
-        description = self._describe(port)
+        description = self._describe(ports[-1])
         if record is not None:
             self._start_recording_or_close(record, record_expect, description)
         return description

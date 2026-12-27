@@ -46,7 +46,6 @@ sys.path.insert(0, str(TOOLS_DIR / "shots"))
 import bagi_play  # noqa: E402
 import bagi_qa_checks as checks  # noqa: E402
 import bagi_qa_editor as editor  # noqa: E402
-import bagi_qa_repro as repro  # noqa: E402
 import bagi_qa_scene_file as scene_file  # noqa: E402
 import png_ops  # noqa: E402
 from bagi_qa import NoEditorError, QaSession  # noqa: E402
@@ -118,17 +117,8 @@ class Played:
 
 
 def launch(session: QaSession, exe: Path, flags: Sequence[str], content_overlay: Path | None = None) -> None:
-    """Starts the editor; once more on another port when `free_port()` lost the race. NoEditorError for a build without the editor."""
-    for attempt in range(2):
-        try:
-            session.launch(exe=str(exe), extra=flags, editor=True, content_overlay=content_overlay)
-            return
-        except NoEditorError:
-            raise
-        except SessionError as error:
-            if attempt == 0 and repro.PORT_TAKEN_MARKER in str(error):
-                continue
-            raise
+    """Starts the editor. NoEditorError for a build without the editor."""
+    session.launch(exe=str(exe), extra=flags, editor=True, content_overlay=content_overlay)
 
 
 def finish(name: str, session: QaSession) -> Played:

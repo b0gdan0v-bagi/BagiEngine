@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "schema"))
 
 from bagi_control_client import BagiControlClient, ControlError  # noqa: E402
-from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
+from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, launch_app  # noqa: E402
 from schema_to_luals import APP_LIBRARY, INPUT_LIBRARY, NODE_LIBRARY, SCRIPT_CALLS_LIBRARY, STORE_LIBRARY, TURN_LIBRARY, VARS_LIBRARY, class_block  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
@@ -342,10 +342,14 @@ def main() -> int:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             os.environ["BAGI_EDITOR_DIR"] = folder  # the editor keeps the token there, so nothing of the person's is read
             overlay = Path(folder) / "overlay"  # without it `script_write` writes into the checkout
-            port = free_port()
-            command = build_app_command(exe, port, headless=True, manual_clock=False, extra=["--editor", "--mcp", "--mcp-port=0", f"--content-overlay={overlay}"])
-            with AppProcess(command, cwd=exe.parent) as process:
-                client = process.connect(port)
+            ports: list[int] = []
+
+            def command() -> list[str]:
+                ports.append(free_port())
+                return build_app_command(exe, ports[-1], headless=True, manual_clock=False, extra=["--editor", "--mcp", "--mcp-port=0", f"--content-overlay={overlay}"])
+
+            process, client = launch_app(command, lambda app: app.connect(ports[-1]), cwd=exe.parent)
+            try:
                 url = wait_for_address(process)
                 token = (Path(folder) / TOKEN_FILE).read_text().strip()
                 check_refusals(url, token)
@@ -358,6 +362,8 @@ def main() -> int:
                 check_journal(Path(folder), token)
                 problems = [line for line in process.log_problems() if REFUSAL not in line and not is_asked_refusal(line)]
                 check(not problems, "warnings or errors in the log:\n" + "\n".join(problems))
+            finally:
+                process.stop()
     except (SmokeFailure, AppLaunchError, ControlError) as failure:
         print(f"FAIL: {failure}")
         return EXIT_FAILED

@@ -138,17 +138,8 @@ def save_picture(image: PngImage, path: Path, max_side: int) -> None:
 
 
 def launch(session: QaSession, exe: Path) -> None:
-    """Starts the editor; once more on another port when `free_port()` lost the race. NoEditorError for a build without the editor."""
-    for attempt in range(2):
-        try:
-            session.launch(exe=str(exe), extra=START_FLAGS, editor=True)
-            return
-        except NoEditorError:
-            raise
-        except SessionError as error:
-            if attempt == 0 and "cannot listen on" in str(error):
-                continue
-            raise
+    """Starts the editor. NoEditorError for a build without the editor."""
+    session.launch(exe=str(exe), extra=START_FLAGS, editor=True)
 
 
 def abandon(session: QaSession) -> None:

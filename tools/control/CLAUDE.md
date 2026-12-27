@@ -69,7 +69,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 ## The smoke test and the free port
 
-`free_port()` binds port 0 and releases it, so another process may take the number first. `play_with_retry` replays once on a new port when the log holds `cannot listen on 127.0.0.1:` (`PortTaken`); other failures and a hand-given `--port` are not retried. In ctest the `bagi_control_smoke` lock keeps two smoke tests apart. A smoke whose executable does not exist exits 77, which ctest reads as skipped; the frame benchmarks of `tools/perf` follow the same convention.
+`free_port()` binds port 0 and releases it, so another process may take the number first. `play_with_retry` replays once on a new port when the log holds `cannot listen on 127.0.0.1:` (`PortTaken`); other failures and a hand-given `--port` are not retried. The other starts share `launch_app` (`app_process.py`), which `AppSession.launch` and the package smokes use and which starts once more for the same line, of the control or the MCP port: nothing that wraps it retries again. In ctest the `bagi_control_smoke` lock keeps two smoke tests apart. A smoke whose executable does not exist exits 77, which ctest reads as skipped; the frame benchmarks of `tools/perf` follow the same convention.
 
 ## An app that does not exit
 

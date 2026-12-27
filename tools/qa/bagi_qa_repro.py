@@ -30,7 +30,6 @@ import scenario  # noqa: E402
 from bagi_qa import HEADLESS_FLAG, MANUAL_CLOCK_FLAG, QaSession  # noqa: E402
 from bagi_qa_checks import UI_TREE_METHOD, Finding, Invariants  # noqa: E402
 from bagi_session import SessionError  # noqa: E402
-from app_process import PORT_TAKEN_MARKER  # noqa: E402
 from scenario_shrink import shrink  # noqa: E402
 
 EXIT_NOTHING = bagi_play.EXIT_PASSED  # nothing found
@@ -358,15 +357,11 @@ def executable(args: argparse.Namespace) -> Path | None:
 
 
 def _launch(session: QaSession, exe: str | Path, app_flags: Sequence[str]) -> None:
-    """Starts the app; when it reports that a port `free_port()` chose was taken meanwhile, once more on another port."""
-    for attempt in range(2):
-        try:
-            session.launch(exe=str(exe), extra=app_flags, replay=True)
-            return
-        except SessionError as error:
-            if attempt == 0 and PORT_TAKEN_MARKER in str(error):
-                continue
-            raise ReproError(f"the app did not start: {error}") from error
+    """Starts the app for a replay; a failure to start is a ReproError."""
+    try:
+        session.launch(exe=str(exe), extra=app_flags, replay=True)
+    except SessionError as error:
+        raise ReproError(f"the app did not start: {error}") from error
 
 
 def _keep(run: ReplayRun, found: Sequence[Finding], index: int) -> None:

@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "artgen" / "tests")
 
 import app_smoke  # noqa: E402  (puts tools/control and tools/export on the path)
 import player_smoke  # noqa: E402
-from app_process import AppLaunchError, free_port  # noqa: E402
+from app_process import AppLaunchError  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
 from fake_art_server import HELD_SUBJECT, TOKEN, FakeArtServer, Order, picture  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
@@ -293,9 +293,9 @@ def follow(server: Server) -> dict[str, Recipe]:
 
 @contextlib.contextmanager
 def editor(package: app_smoke.Package, work: Path, flags: list[str]) -> Iterator[Server]:
-    port = free_port()
-    with app_smoke.running(package, work, ["--headless", "--mcp", f"--mcp-port={port}", *flags]) as (_client, _process):
-        yield Server(port, work / "editor" / "mcp-token")
+    ports: list[int] = []
+    with app_smoke.running(package, work, app_smoke.mcp_flags(ports, ["--headless", *flags])) as (_client, _process):
+        yield Server(ports[-1], work / "editor" / "mcp-token")
 
 
 def make_project(server: Server, folder: Path) -> None:
