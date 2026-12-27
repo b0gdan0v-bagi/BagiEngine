@@ -83,6 +83,9 @@ namespace BECore {
 
         [[nodiscard]] bool IsFading(uint32_t layer) const;
 
+        /// A layer is inside a cross-fade, to a clip or to none
+        [[nodiscard]] bool IsFading() const;
+
         /// Another Advance() can change what Evaluate() gives: in a layer of a weight above 0 a fade runs or a clip plays on
         [[nodiscard]] bool IsMoving() const;
 

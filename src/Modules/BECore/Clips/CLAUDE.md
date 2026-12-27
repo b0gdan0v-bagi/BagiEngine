@@ -128,4 +128,4 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 
 ## The layers of an animated component (`AnimationLayers.h`)
 
-`AnimatorComponent` and `SkeletonComponent` share it for their base clip and `layers`: the lookup by name, the fields a play writes, the checks of `content_validate` and the once-per-name record of unknown names. Their reflected layer structs and play options stay their own, so each keeps its content form.
+`AnimatorComponent` and `SkeletonComponent` share it for their base clip and `layers`: the lookup by name, the fields a play writes, the checks of `content_validate`, the once-per-name record of unknown names and the clip times of a state dump. Their reflected layer structs and play options stay their own, so each keeps its content form.

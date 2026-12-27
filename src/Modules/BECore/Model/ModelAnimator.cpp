@@ -106,6 +106,10 @@ namespace BECore {
         return _layers[layer].playing.IsFading();
     }
 
+    bool ModelAnimator::IsFading() const {
+        return eastl::any_of(_layers.begin(), _layers.end(), [](const Layer& layer) { return layer.playing.IsFading(); });
+    }
+
     bool ModelAnimator::IsMoving() const {
         return eastl::any_of(_layers.begin(), _layers.end(), [this](const Layer& layer) { return layer.weight > 0.0f && layer.playing.IsMoving(DurationOf(layer.playing.current)); });
     }

@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/RunStateNotes.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
 #include <Events/SceneEvents.h>
@@ -38,6 +39,26 @@ namespace BECore {
         }
     }
 
+    void AnimatorComponent::SaveRunState(ISerializer& serializer, RunStateNotes& notes) {
+        if (_player && _player->IsFading()) {
+            notes.CannotSave("the cross-fade of an animator layer", "a load puts each layer on its clip and fades no further");
+        }
+        _keptTimes.Save(serializer, _player ? _player->GetLayerCount() : 0, [this](uint32_t layer) { return _player->GetTime(layer); });
+    }
+
+    bool AnimatorComponent::ReadRunState(IDeserializer& deserializer) {
+        return _keptTimes.Read(deserializer);
+    }
+
+    void AnimatorComponent::ApplyRunState(const IComponent& dumped) {
+        _keptTimes = static_cast<const AnimatorComponent&>(dumped)._keptTimes;
+        // Without a player the times wait for the update that makes one. Through Bind(), so a player of a model the node no longer shows is made
+        // anew before the seek
+        if (_player) {
+            Bind();
+        }
+    }
+
     void AnimatorComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {
         for (size_t i = 0; i < _events.size(); ++i) {
             const AnimatorEvent& event = _events[i];
@@ -61,6 +82,7 @@ namespace BECore {
             ReportUnknown(AnimatorNameKind::Clip, clip);
             return false;
         }
+        _keptTimes.Forget(*index);
         const LayerClip played = ClipOf(*index);
         played.clip = clip;
         played.loop = options.loop;
@@ -77,6 +99,7 @@ namespace BECore {
         if (!index) {
             return false;
         }
+        _keptTimes.Forget(*index);
         ClipOf(*index).clip = {};
         MarkChanged();
         if (_player && Bind() != nullptr) {
@@ -184,7 +207,14 @@ namespace BECore {
             _isPoseStale = true;
             Build();
         }
+        SeekKeptTimes();
         return &*_player;
+    }
+
+    void AnimatorComponent::SeekKeptTimes() {
+        if (_keptTimes.Seek(_player->GetLayerCount(), [this](uint32_t layer, float time) { _player->SetTime(layer, time); })) {
+            MarkChanged();
+        }
     }
 
     void AnimatorComponent::Unbind() {

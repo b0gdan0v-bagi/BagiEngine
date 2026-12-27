@@ -146,7 +146,6 @@ namespace BECore {
 
         /// Moves the tracks of the player to the times a run state gave, once
         void SeekKeptTimes();
-        void ForgetKeptTime(uint32_t track);
 
         /// The masks and the weights of the layers
         void Configure();
@@ -191,7 +190,7 @@ namespace BECore {
         Vector<uint32_t> _skinIndices;
         Vector<SkeletonEvents::SkeletonClipEventFired> _emitting;
         UnknownNames<SkeletonNameKind> _reported;
-        Vector<float> _keptTimes;   // of a run state: seconds into each track's clip, until a player takes them
+        KeptLayerTimes _keptTimes;
         PoolString _boundSkeleton;  // the one last loaded or failed on: the inspector does not say which field it wrote
         bool _isPoseStale = false;
         bool _hasFailed = false;  // the skeleton did not load: not tried again before a write of `skeleton`

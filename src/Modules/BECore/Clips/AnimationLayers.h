@@ -3,10 +3,14 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cmath>
 #include <cstdint>
 
 namespace BECore {
+
+    class IDeserializer;
+    class ISerializer;
 
     // What AnimatorComponent and SkeletonComponent do alike with their base clip and the layers over it. A layer index is the player's:
     // 0 is the base, `layers[i]` is i + 1.
@@ -116,6 +120,25 @@ namespace BECore {
         };
 
         Vector<Unknown> _names;
+    };
+
+    /// The clip time of each layer in the run state of a state dump, kept from a load until a player takes it
+    class KeptLayerTimes {
+    public:
+        /// Writes the time @p timeOf gives for each of the @p playerLayers layers of a player; with 0, no player yet, the times still kept
+        void Save(ISerializer& serializer, uint32_t playerLayers, FunctionRef<float(uint32_t)> timeOf) const;
+
+        /// Keeps what Save() wrote. The text is untrusted: false, or an error of the reader, unless each time is a finite number from 0 up
+        [[nodiscard]] bool Read(IDeserializer& deserializer);
+
+        /// Gives @p seek, once, the time of each layer of a player of @p playerLayers that has one above 0; false when none was kept
+        bool Seek(uint32_t playerLayers, FunctionRef<void(uint32_t, float)> seek);
+
+        /// What layer @p layer plays is newer than its kept time
+        void Forget(uint32_t layer);
+
+    private:
+        Vector<float> _times;
     };
 
 }  // namespace BECore

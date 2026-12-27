@@ -81,6 +81,9 @@ namespace BECore {
         bool WantsInspectorWrites() const override {
             return true;
         }
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Cross-fades the layer to @p clip. False, with nothing changed, for a layer there is none of and for a clip the model lacks
@@ -124,6 +127,9 @@ namespace BECore {
         void Unbind();
         void Build();
 
+        /// Moves the layers of the player to the times a run state gave, once
+        void SeekKeptTimes();
+
         /// Puts into the player what a play does not carry: the layers with their masks and weights, the events, the root
         void Configure();
         void ConfigureEvents();
@@ -154,6 +160,7 @@ namespace BECore {
         Vector<AnimationEvents::AnimationClipEvent> _emitting;
         Vector<AnimatorEvent> _configuredEvents;  // what the player has, so its warnings are not said at every write
         UnknownNames<AnimatorNameKind> _reported;
+        KeptLayerTimes _keptTimes;
         uint32_t _loadCount = 0;  // of _renderer
         bool _isPoseStale = false;
         bool _hasWarnedNoRenderer = false;
