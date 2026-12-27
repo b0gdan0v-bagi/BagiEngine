@@ -9,6 +9,7 @@ A data-only app is a project folder that the program `BagiPlayer` opens. This is
 - `config/SceneConfig.xml`: the scenes. It takes the place of the program's own scene file as a whole.
 - `config/`: beside it, node files (`config/nodes/<name>.xml`, one node with its components), bindings documents and the other configs of the content.
 - `assets/`: pictures, sounds, screens (`<name>.ui.xml`) and scripts (`assets/scripts/<name>.luau`).
+- `sources/`: what assets are made from (generator scripts, `.blend` files). No part of the app: no export takes it, a send and the restore points do.
 - `.mcp.json`, `opencode.json`, `.gemini/settings.json`: they connect a terminal agent to the editor's MCP server through the environment and hold no token. Two short notes for agents in the root of the project say the same as this guide. Leave them be.
 - `.bagi-backup/`: the originals that an update of the format kept (below). No part of the app.
 

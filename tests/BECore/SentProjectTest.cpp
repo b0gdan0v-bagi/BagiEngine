@@ -48,6 +48,12 @@ namespace BECore::Tests {
             EXPECT_EQ(Stamp(), stamp);
         }
 
+        TEST_F(SentProjectTest, TheSourcesOfAssetsGoWithASend) {
+            const String before = Fingerprint();
+            WriteFile(_project / "sources" / "rock.blend", "x");
+            EXPECT_NE(Fingerprint(), before);
+        }
+
         TEST_F(SentProjectTest, WhatIsLeftOutAtTheTopOnlyCountsDeeper) {
             for (const StringView name : {StringView("assets/dist/a"), StringView("assets/.bagi-backup/a"), StringView("assets/env"), StringView("assets/settings.json")}) {
                 const String before = Fingerprint();

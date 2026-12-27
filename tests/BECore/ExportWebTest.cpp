@@ -183,9 +183,9 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(ExportWebTest, ThePageIsThePlayersWithTheProjectsPackNameAndStreamedFiles) {
-        for (const StringView keptOut :
-             {StringView("AGENTS.md"), StringView("macos/AppIcon.icns"), StringView("permissions.json"), StringView("web/config/Web.xml"), StringView("dist/old/file"), StringView("assets/.DS_Store"),
-              StringView("assets/art/hero.artgen.json"), StringView("assets/model.blendsource.json"), StringView("config/imgui.ini"), StringView("assets/Sea.slang")}) {
+        for (const StringView keptOut : {StringView("AGENTS.md"), StringView("macos/AppIcon.icns"), StringView("permissions.json"), StringView("web/config/Web.xml"), StringView("dist/old/file"),
+                                         StringView("assets/.DS_Store"), StringView("assets/art/hero.artgen.json"), StringView("assets/model.blendsource.json"), StringView("config/imgui.ini"),
+                                         StringView("assets/Sea.slang"), StringView("sources/make_rock.py")}) {
             Project(keptOut, "{}");
         }
         Project("config/ApplicationConfig.xml", "<root type=\"Fabric\" renderer=\"Desktop\" mode=\"Editor\"><clearColor r=\"7\"/></root>");

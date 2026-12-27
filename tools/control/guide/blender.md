@@ -38,6 +38,8 @@ If a step fails, say which and stop; do not model another one.
 ## Publish a linked model
 <!-- keywords: bagi_model, live link, linked, publish, update the model, reload -->
 
+A `.blend` or a generator script you make for the app goes into the project's `sources/`, not into `assets/`.
+
 A `.blend` the person linked to a model of the app needs no import: a publish replaces the app's `.glb`, and the editor reloads it by itself while it watches files (it does by default).
 
 - Collision parts made by hand (mesh objects named `UCX_...`, one convex piece each) go with the model through an export and a publish. The engine never draws them.
