@@ -77,12 +77,6 @@ namespace BECore {
         constexpr const char* kDiscardEditsOnPhoneText = "Discard everything you changed and saved in this app? The app closes, and the next start shows the content it came with. The editor's "
                                                          "preferences, hotkeys and layouts stay.";
 
-        /// True while a text or number field holds what was typed into it and has not committed it, so that no document knows of it yet
-        bool IsTypingIntoField() {
-            const ImGuiContext& context = *ImGui::GetCurrentContext();
-            return context.ActiveId != 0 && context.InputTextState.ID == context.ActiveId && context.ActiveIdHasBeenEditedBefore;
-        }
-
         /// The registry of the active game's editor tools; null when there is no game manager
         AppEditorTools* ActiveAppTools() {
             return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
