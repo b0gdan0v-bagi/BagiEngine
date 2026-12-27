@@ -48,6 +48,7 @@ namespace BECore {
                 problems.Add(ContentSeverity::Error, "events", "the event '{}' has a negative time and never fires"_format(event.event.ToStringView()));
             }
         }
+        ReportAnimationProblems(problems, _speed, _fade, _layers, &AnimatorLayer::joints, "joint");
     }
 
     bool AnimatorComponent::Play(PoolString clip, const AnimatorPlay& options, PoolString layer) {
@@ -60,16 +61,10 @@ namespace BECore {
             ReportUnknown(AnimatorNameKind::Clip, clip);
             return false;
         }
-        if (*index == 0) {
-            _clip = clip;
-            _loop = options.loop;
-            _speed = options.speed;
-        } else {
-            AnimatorLayer& played = _layers[*index - 1];
-            played.clip = clip;
-            played.loop = options.loop;
-            played.speed = options.speed;
-        }
+        const LayerClip played = ClipOf(*index);
+        played.clip = clip;
+        played.loop = options.loop;
+        played.speed = options.speed;
         MarkChanged();
         if (_player && Bind() != nullptr) {
             ApplyClip(*index, options.fade.value_or(_fade), options.restart);
@@ -82,7 +77,7 @@ namespace BECore {
         if (!index) {
             return false;
         }
-        (*index == 0 ? _clip : _layers[*index - 1].clip) = {};
+        ClipOf(*index).clip = {};
         MarkChanged();
         if (_player && Bind() != nullptr) {
             ApplyClip(*index, fade.value_or(_fade), false);
@@ -95,9 +90,8 @@ namespace BECore {
         if (!index || *index == 0) {
             return false;
         }
-        // Kept inside the range of the field, so a save of the scene loads again without a finding
         float& stored = _layers[*index - 1].weight;
-        stored = weight > 0.0f ? eastl::min(weight, 1.0f) : 0.0f;
+        stored = ClampLayerWeight(weight);
         MarkChanged();
         if (_player && Bind() != nullptr) {
             _player->SetLayerWeight(*index, stored);
@@ -180,7 +174,7 @@ namespace BECore {
             if (renderer->GetModel() != _resource) {
                 Unbind();
                 _resource = renderer->GetModel();
-                _reported.clear();
+                _reported.Clear();
                 Build();
             }
             _renderer = std::move(renderer);
@@ -254,30 +248,25 @@ namespace BECore {
     }
 
     void AnimatorComponent::ApplyClip(uint32_t layer, float fade, bool restart) {
-        const AnimatorLayer* const authored = layer > 0 ? &_layers[layer - 1] : nullptr;
-        const PoolString name = authored != nullptr ? authored->clip : _clip;
-        if (name.Empty()) {
+        const LayerClip authored = ClipOf(layer);
+        if (authored.clip.Empty()) {
             _player->Stop(layer, fade);
             return;
         }
-        const Optional<uint32_t> clip = FindClip(_resource->GetData(), name);
+        const Optional<uint32_t> clip = FindClip(_resource->GetData(), authored.clip);
         if (!clip) {
-            ReportUnknown(AnimatorNameKind::Clip, name);
+            ReportUnknown(AnimatorNameKind::Clip, authored.clip);
             return;
         }
-        _player->Play(layer, {.clip = *clip, .loop = authored != nullptr ? authored->loop : _loop, .speed = authored != nullptr ? authored->speed : _speed, .fade = fade, .restart = restart});
+        _player->Play(layer, {.clip = *clip, .loop = authored.loop, .speed = authored.speed, .fade = fade, .restart = restart});
+    }
+
+    LayerClip AnimatorComponent::ClipOf(uint32_t layer) {
+        return ClipOfLayer(layer, _clip, _loop, _speed, _layers);
     }
 
     Optional<uint32_t> AnimatorComponent::FindLayer(PoolString name) const {
-        if (name.Empty()) {
-            return 0u;
-        }
-        for (uint32_t i = 0; i < _layers.size(); ++i) {
-            if (_layers[i].name == name) {
-                return i + 1;
-            }
-        }
-        return std::nullopt;
+        return FindAnimationLayer(_layers, name);
     }
 
     Optional<uint32_t> AnimatorComponent::RequireLayer(PoolString name) {
@@ -289,12 +278,9 @@ namespace BECore {
     }
 
     void AnimatorComponent::ReportUnknown(AnimatorNameKind kind, PoolString name) {
-        for (const Unknown& known : _reported) {
-            if (known.kind == kind && known.name == name) {
-                return;
-            }
+        if (!_reported.Add(kind, name)) {
+            return;
         }
-        _reported.push_back({.kind = kind, .name = name});
         const SceneNode* const node = TryGetNode();
         LOG_ERROR("[AnimatorComponent] Node '{}': there is no {} named '{}'", node != nullptr ? node->GetName().ToStringView() : StringView{}, EnumUtils<AnimatorNameKind>::ToString(kind),
                   name.ToStringView());

@@ -125,3 +125,7 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 
 - It holds no pose: it knows a clip by index, the caller gives its duration, and sampling, mixing, masks, events and root motion stay with each player.
 - **An interrupting fade** calls the player's `freeze` before any field changes: the picture to keep is computed from the running fade.
+
+## The layers of an animated component (`AnimationLayers.h`)
+
+`AnimatorComponent` and `SkeletonComponent` share it for their base clip and `layers`: the lookup by name, the fields a play writes, the checks of `content_validate` and the once-per-name record of unknown names. Their reflected layer structs and play options stay their own, so each keeps its content form.

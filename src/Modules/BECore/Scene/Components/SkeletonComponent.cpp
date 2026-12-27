@@ -12,7 +12,6 @@
 #include <BECore/Time/FrameDemand.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SkeletonComponent.gen.hpp>
-#include <cmath>
 
 namespace BECore {
 
@@ -23,10 +22,6 @@ namespace BECore {
         constexpr StringView kTracksElement = "tracks";
         constexpr StringView kTrackElement = "track";
         constexpr StringView kTrackTime = "time";
-
-        bool IsFiniteAndNotNegative(float value) {
-            return std::isfinite(value) && value >= 0.0f;
-        }
 
     }  // namespace
 
@@ -45,36 +40,7 @@ namespace BECore {
                 problems.Add(ContentSeverity::Error, "skins", "a skin without a name selects nothing");
             }
         }
-        if (!IsFiniteAndNotNegative(_speed)) {
-            problems.Add(ContentSeverity::Error, "speed", "the speed must be a number from 0 up");
-        }
-        if (!IsFiniteAndNotNegative(_fade)) {
-            problems.Add(ContentSeverity::Error, "fade", "the fade must be a number from 0 up");
-        }
-        for (size_t i = 0; i < _layers.size(); ++i) {
-            const SkeletonLayer& layer = _layers[i];
-            if (layer.name.Empty()) {
-                problems.Add(ContentSeverity::Error, "layers", "a layer without a name cannot be played by code or named by an event");
-            } else {
-                for (size_t earlier = 0; earlier < i; ++earlier) {
-                    if (_layers[earlier].name == layer.name) {
-                        problems.Add(ContentSeverity::Error, "layers", "the layer '{}' is named twice: only the first can be played"_format(layer.name.ToStringView()));
-                        break;
-                    }
-                }
-            }
-            if (!IsFiniteAndNotNegative(layer.weight)) {
-                problems.Add(ContentSeverity::Error, "layers", "the weight of the layer '{}' must be a number from 0 up"_format(layer.name.ToStringView()));
-            }
-            if (!IsFiniteAndNotNegative(layer.speed)) {
-                problems.Add(ContentSeverity::Error, "layers", "the speed of the layer '{}' must be a number from 0 up"_format(layer.name.ToStringView()));
-            }
-            for (const PoolString bone : layer.bones) {
-                if (bone.Empty()) {
-                    problems.Add(ContentSeverity::Error, "layers", "a bone without a name in the layer '{}' masks nothing"_format(layer.name.ToStringView()));
-                }
-            }
-        }
+        ReportAnimationProblems(problems, _speed, _fade, _layers, &SkeletonLayer::bones, "bone");
     }
 
     void SkeletonComponent::OnDetached() {
@@ -125,16 +91,10 @@ namespace BECore {
             return false;
         }
         ForgetKeptTime(*track);
-        if (*track == 0) {
-            _clip = clip;
-            _loop = options.loop;
-            _speed = options.speed;
-        } else {
-            SkeletonLayer& played = _layers[*track - 1];
-            played.clip = clip;
-            played.loop = options.loop;
-            played.speed = options.speed;
-        }
+        const LayerClip played = ClipOf(*track);
+        played.clip = clip;
+        played.loop = options.loop;
+        played.speed = options.speed;
         MarkChanged();
         if (_player && Bind()) {
             ApplyClip(*track, options.fade.value_or(_fade), options.restart);
@@ -148,7 +108,7 @@ namespace BECore {
             return false;
         }
         ForgetKeptTime(*track);
-        (*track == 0 ? _clip : _layers[*track - 1].clip) = {};
+        ClipOf(*track).clip = {};
         MarkChanged();
         if (_player && Bind()) {
             ApplyClip(*track, fade.value_or(_fade), false);
@@ -161,9 +121,8 @@ namespace BECore {
         if (!track || *track == 0) {
             return false;
         }
-        // Kept inside the range of the field, so a save of the scene loads again without a finding
         float& stored = _layers[*track - 1].weight;
-        stored = weight > 0.0f ? eastl::min(weight, 1.0f) : 0.0f;
+        stored = ClampLayerWeight(weight);
         MarkChanged();
         if (_player && Bind()) {
             _player->SetTrackWeight(*track, stored);
@@ -271,7 +230,7 @@ namespace BECore {
             return false;
         }
         _resource = loaded.GetPtr();
-        _reported.clear();
+        _reported.Clear();
         const SkeletonData& data = _resource->GetData();
         _system = &GetScene().GetOrMakeSystem<SkeletonSpriteSystem>();
         SkeletonSpriteSet& sprites = _system->Acquire(_resource);
@@ -386,18 +345,21 @@ namespace BECore {
     }
 
     void SkeletonComponent::ApplyClip(uint32_t track, float fade, bool restart) {
-        const SkeletonLayer* const authored = track > 0 ? &_layers[track - 1] : nullptr;
-        const PoolString name = authored != nullptr ? authored->clip : _clip;
-        if (name.Empty()) {
+        const LayerClip authored = ClipOf(track);
+        if (authored.clip.Empty()) {
             _player->Stop(track, fade);
             return;
         }
-        const Optional<uint32_t> clip = _resource->GetData().FindClip(name);
+        const Optional<uint32_t> clip = _resource->GetData().FindClip(authored.clip);
         if (!clip) {
-            ReportUnknown(SkeletonNameKind::Clip, name);
+            ReportUnknown(SkeletonNameKind::Clip, authored.clip);
             return;
         }
-        _player->Play(track, {.clip = *clip, .loop = authored != nullptr ? authored->loop : _loop, .speed = authored != nullptr ? authored->speed : _speed, .fade = fade, .restart = restart});
+        _player->Play(track, {.clip = *clip, .loop = authored.loop, .speed = authored.speed, .fade = fade, .restart = restart});
+    }
+
+    LayerClip SkeletonComponent::ClipOf(uint32_t track) {
+        return ClipOfLayer(track, _clip, _loop, _speed, _layers);
     }
 
     void SkeletonComponent::ApplyClips(float fade, bool restart) {
@@ -407,15 +369,7 @@ namespace BECore {
     }
 
     Optional<uint32_t> SkeletonComponent::FindLayer(PoolString name) const {
-        if (name.Empty()) {
-            return 0u;
-        }
-        for (uint32_t i = 0; i < _layers.size(); ++i) {
-            if (_layers[i].name == name) {
-                return i + 1;
-            }
-        }
-        return std::nullopt;
+        return FindAnimationLayer(_layers, name);
     }
 
     Optional<uint32_t> SkeletonComponent::RequireLayer(PoolString name) {
@@ -471,12 +425,9 @@ namespace BECore {
     }
 
     void SkeletonComponent::ReportUnknown(SkeletonNameKind kind, PoolString name) {
-        for (const Unknown& known : _reported) {
-            if (known.kind == kind && known.name == name) {
-                return;
-            }
+        if (!_reported.Add(kind, name)) {
+            return;
         }
-        _reported.push_back({.kind = kind, .name = name});
         const SceneNode* const node = TryGetNode();
         LOG_ERROR("[SkeletonComponent] Node '{}': the skeleton has no {} named '{}'", node != nullptr ? node->GetName().ToStringView() : StringView{}, EnumUtils<SkeletonNameKind>::ToString(kind),
                   name.ToStringView());
