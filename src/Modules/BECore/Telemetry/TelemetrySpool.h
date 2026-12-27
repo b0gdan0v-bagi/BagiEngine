@@ -20,7 +20,8 @@ namespace BECore {
      * @brief The files of Telemetry in `<directory>/telemetry/`: the state, one file per sealed piece that waits and the crash reports
      *
      * The folder is the engine's: a file in it that is damaged, too large or not one of these is logged and removed. A failed
-     * write or removal is logged and otherwise ignored. Without a folder every call does nothing. Main thread only.
+     * write or removal is logged, and told to the caller only by a call that returns a result. Without a folder nothing is touched.
+     * Main thread only.
      */
     class TelemetrySpool {
     public:
@@ -56,7 +57,11 @@ namespace BECore {
         /// The stored state; the default one when there is no file, and when the file is damaged
         [[nodiscard]] TelemetryState LoadState();
 
-        void SaveState(const TelemetryState& state);
+        /// @return whether the state is stored; true without a folder, which has nothing to store it in
+        [[nodiscard]] bool SaveState(const TelemetryState& state);
+
+        /// @return whether no state file remains
+        [[nodiscard]] bool RemoveState();
 
         /// The stored pieces of both kinds, the oldest run first and a run's in the order of their indices
         [[nodiscard]] Vector<TelemetryPiece> LoadPieces(const TelemetryLimits& limits);
@@ -75,7 +80,7 @@ namespace BECore {
     private:
         [[nodiscard]] Vector<String> ListFiles() const;
         [[nodiscard]] Path PathOfPiece(const TelemetryPiece& piece) const;
-        void RemoveFileAt(const Path& path);
+        bool RemoveFileAt(const Path& path);
 
         Path _folder;
     };

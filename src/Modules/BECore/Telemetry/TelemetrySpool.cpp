@@ -105,9 +105,9 @@ namespace BECore {
         return {};
     }
 
-    void TelemetrySpool::SaveState(const TelemetryState& state) {
+    bool TelemetrySpool::SaveState(const TelemetryState& state) {
         if (_folder.Empty()) {
-            return;
+            return true;
         }
         String text;
         JsonWriter writer(text);
@@ -115,9 +115,18 @@ namespace BECore {
         const auto written = WriteFileAtomically(_folder / kStateFileName, StringView(text));
         if (!written) {
             LOG_WARNING("[Telemetry] the state is not kept: {}", written.error());
-            return;
+            return false;
         }
         NotifySaveChanged();
+        return true;
+    }
+
+    bool TelemetrySpool::RemoveState() {
+        if (_folder.Empty()) {
+            return true;
+        }
+        const Path path = _folder / kStateFileName;
+        return !GetFileInfo(path) || RemoveFileAt(path);
     }
 
     Vector<String> TelemetrySpool::ListFiles() const {
@@ -246,13 +255,14 @@ namespace BECore {
         }
     }
 
-    void TelemetrySpool::RemoveFileAt(const Path& path) {
+    bool TelemetrySpool::RemoveFileAt(const Path& path) {
         const auto removed = RemoveFile(path);
         if (!removed) {
             LOG_WARNING("[Telemetry] {}", removed.error());
-            return;
+            return false;
         }
         NotifySaveChanged();
+        return true;
     }
 
 }  // namespace BECore
