@@ -77,6 +77,10 @@ namespace BECore {
         /// Sends all of @p data; false when the connection is gone
         [[nodiscard]] bool SendAll(Span<const uint8_t> data);
 
+        /// One send that never waits, for a last word that is not worth a wait: true only when the system took all of
+        /// @p data at once; with false a part of it may have gone. Never beside a SendAll() on the same socket
+        [[nodiscard]] bool TrySend(Span<const uint8_t> data);
+
         /// Reads what has arrived, at most @p buffer.size() bytes (always at least one). Closed: the peer closed the connection or ShutdownBoth() was called
         [[nodiscard]] std::expected<size_t, SocketError> Receive(Span<uint8_t> buffer);
 

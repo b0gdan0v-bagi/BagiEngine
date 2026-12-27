@@ -167,7 +167,7 @@ namespace BECore {
         Thread _reader;                    // started by Open(), joined by the next Open() or the destructor
         Thread _writer;                    // started and joined by the reader
         std::random_device _random;        // the reader draws the handshake key, then the writer the masks: never both at once
-        std::atomic<bool> _cancel{false};  // wakes the connect and the TLS handshake
+        std::atomic<bool> _cancel{false};  // wakes the connect and the TLS handshake; declared before _stream, which keeps a pointer to it
         std::atomic<uint64_t> _bytesReceived{0};
 
         ClientStream _stream;                                      // published by the reader under _mutex once connected; closed only after the threads were joined

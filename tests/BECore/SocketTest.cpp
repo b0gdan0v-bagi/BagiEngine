@@ -146,6 +146,45 @@ namespace BECore::Tests {
         EXPECT_FALSE(sent.load());
     }
 
+    TEST(SocketTest, TrySendReachesThePeer) {
+        SocketPair pair;
+        ASSERT_NO_FATAL_FAILURE(MakePair(pair));
+        ASSERT_TRUE(pair.client.TrySend(AsBytes("bye")));
+
+        pair.accepted.SetReceiveTimeout(kWaitLimit);
+        String received;
+        Array<uint8_t, 16> buffer;
+        while (received.size() < 3) {
+            const auto count = pair.accepted.Receive(Span<uint8_t>(buffer.data(), buffer.size()));
+            ASSERT_TRUE(count.has_value());
+            received.append(reinterpret_cast<const char*>(buffer.data()), *count);
+        }
+        EXPECT_EQ(StringView(received), StringView("bye"));
+    }
+
+    TEST(SocketTest, TrySendDoesNotWaitForAPeerThatDoesNotRead) {
+        SocketPair pair;
+        ASSERT_NO_FATAL_FAILURE(MakePair(pair));
+
+        std::atomic<bool> ended{false};
+        std::atomic<bool> taken{true};
+        std::thread writer([&] {
+            const Vector<uint8_t> block(64 * 1024, 0x5A);
+            for (int i = 0; i < 4096 && taken; ++i) {
+                taken = pair.accepted.TrySend(Span<const uint8_t>(block.data(), block.size()));
+            }
+            ended = true;
+        });
+
+        const bool returned = WaitUntil([&] { return ended.load(); });
+        if (!returned) {
+            pair.accepted.ShutdownBoth();  // lets the test end when the send waits
+        }
+        writer.join();
+        EXPECT_TRUE(returned) << "TrySend() waited for the peer";
+        EXPECT_FALSE(taken.load()) << "the buffers never filled";
+    }
+
     TEST(SocketTest, ReceiveTimesOutWhenNothingComes) {
         SocketPair pair;
         ASSERT_NO_FATAL_FAILURE(MakePair(pair));

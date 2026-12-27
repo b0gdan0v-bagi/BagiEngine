@@ -28,7 +28,10 @@ namespace BECore {
         constexpr size_t kReceiveChunk = 16 * 1024;
         constexpr size_t kMaxIncomingBytes = 256 * 1024;  // a TLS record is at most 16 KiB plus its framing; more unread than this is a broken peer
 
-        /// What the handshake may take: the caller's single deadline and its cancel flag (a renegotiation has neither)
+        /// A server that asks for a renegotiation and then says nothing would hold Receive() for ever
+        constexpr std::chrono::seconds kRenegotiationLimit{10};
+
+        /// What a handshake may take: a deadline and the caller's cancel flag
         struct HandshakeLimits {
             std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
             const std::atomic<bool>* cancel = nullptr;
@@ -187,6 +190,8 @@ namespace BECore {
                 _host.assign(params.host.data(), params.host.size());
                 _target = Format("{}:{}", _host, params.port);
                 _anchors.assign(params.additionalTrustAnchorsDer.begin(), params.additionalTrustAnchorsDer.end());
+                _cancel = params.cancel;
+                _openingDeadline = params.handshakeDeadline;
                 if (_closing.load() || (params.cancel != nullptr && params.cancel->load())) {
                     return FailConnect(Format("connect to {} cancelled", _target));
                 }
@@ -590,8 +595,7 @@ namespace BECore {
                         // The server wants a new handshake (TLS 1.2) or sent a post-handshake message of TLS 1.3: the extra bytes are its message, and
                         // go to InitializeSecurityContext as input
                         KeepExtra(_incoming, extra);
-                        const HandshakeLimits unlimited;
-                        if (auto renegotiated = RunHandshake(unlimited, true); !renegotiated) {
+                        if (auto renegotiated = RunHandshake(RenegotiationLimits(), true); !renegotiated) {
                             SetFailure(renegotiated.error(), status);
                             return DecryptResult::Failed;
                         }
@@ -602,6 +606,18 @@ namespace BECore {
                     }
                     return DecryptResult::Failed;
                 }
+            }
+
+            /// A time of its own, cut to the opening's while that is ahead: a long-lived stream renegotiates after it too
+            HandshakeLimits RenegotiationLimits() const {
+                const auto now = std::chrono::steady_clock::now();
+                HandshakeLimits limits;
+                limits.cancel = _cancel;
+                limits.deadline = now + kRenegotiationLimit;
+                if (now < _openingDeadline) {
+                    limits.deadline = std::min(limits.deadline, _openingDeadline);
+                }
+                return limits;
             }
 
             /// Best effort, once: tells the server we are done (ApplyControlToken with SCHANNEL_SHUTDOWN, then the token InitializeSecurityContext
@@ -633,8 +649,8 @@ namespace BECore {
                 }
                 ContextBufferOwned token(outBuffer.pvBuffer);
                 if (status >= 0 && outBuffer.cbBuffer > 0 && outBuffer.pvBuffer != nullptr) {
-                    // Best effort: the connection ends either way, so a failed send of the alert is not reported
-                    (void)_socket.SendAll(Span<const uint8_t>(static_cast<const uint8_t*>(outBuffer.pvBuffer), outBuffer.cbBuffer));
+                    // Best effort and without a wait: the connection ends either way, and a peer that does not read must not hold Close()
+                    (void)_socket.TrySend(Span<const uint8_t>(static_cast<const uint8_t*>(outBuffer.pvBuffer), outBuffer.cbBuffer));
                 }
             }
 
@@ -728,6 +744,8 @@ namespace BECore {
             String _host;
             String _target;  // host:port, for the texts
             TlsTrustAnchors _anchors;
+            const std::atomic<bool>* _cancel = nullptr;  // the caller's, read again by a renegotiation
+            std::chrono::steady_clock::time_point _openingDeadline{};
 
             Socket _socket;
             CredHandle _credentials = {};

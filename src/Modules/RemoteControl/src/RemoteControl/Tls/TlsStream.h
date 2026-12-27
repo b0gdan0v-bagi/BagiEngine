@@ -30,7 +30,8 @@ namespace BECore {
         /// caller can spend what is left of it after Connect() on the next step
         std::chrono::steady_clock::time_point handshakeDeadline = std::chrono::steady_clock::time_point::max();
 
-        /// Read from the connecting thread, set from another: Connect() ends with "cancelled" within Socket::kWakeInterval after it became true
+        /// Read from the connecting thread, set from another: Connect() ends with "cancelled" within Socket::kWakeInterval after it became true.
+        /// It has to outlive the stream: a backend may read it in a later handshake (a renegotiation)
         const std::atomic<bool>* cancel = nullptr;
 
         /// Trusted in addition to the system's. The chain, the validity and the host name are still checked; this is no way around the check

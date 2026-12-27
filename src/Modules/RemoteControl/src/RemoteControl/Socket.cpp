@@ -149,6 +149,14 @@ namespace BECore {
         constexpr int kShutdownBoth = SHUT_RDWR;
         constexpr int kShutdownSend = SHUT_WR;
         constexpr int kNoWaitFlags = MSG_DONTWAIT;
+
+#ifdef PLATFORM_MACOS
+        /// Zero is "wait for ever"
+        bool SetSendTimeout(NativeSocket handle, suseconds_t microseconds) {
+            const timeval value{.tv_sec = 0, .tv_usec = microseconds};
+            return setsockopt(handle, SOL_SOCKET, SO_SNDTIMEO, &value, sizeof(value)) == 0;
+        }
+#endif
 #endif
 
         constexpr size_t kDiscardChunkBytes = 4096;
@@ -512,6 +520,24 @@ namespace BECore {
             sent += static_cast<size_t>(written);
         }
         return true;
+    }
+
+    bool Socket::TrySend(Span<const uint8_t> data) {
+        if (!IsValid() || _shutDown) {
+            return false;
+        }
+        const auto length = static_cast<int>(std::min<size_t>(data.size(), std::numeric_limits<int>::max()));
+#ifdef PLATFORM_MACOS
+        // Darwin's send() does not read MSG_DONTWAIT: the shortest send timeout stands in for it
+        if (!SetSendTimeout(ToNative(_handle), 1)) {
+            return false;
+        }
+#endif
+        const auto written = send(ToNative(_handle), reinterpret_cast<const char*>(data.data()), length, kSendFlags | kNoWaitFlags);
+#ifdef PLATFORM_MACOS
+        (void)SetSendTimeout(ToNative(_handle), 0);
+#endif
+        return written >= 0 && static_cast<size_t>(written) == data.size();
     }
 
     std::expected<size_t, SocketError> Socket::Receive(Span<uint8_t> buffer) {
