@@ -4,13 +4,17 @@
 
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/ScenePick.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/SceneReferenceCheckTest.h>
 #include <BECore/WorldStreamingFixture.h>
 #include <Common/ContentBinaryFiles.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/Wait.h>
 #include <EASTL/algorithm.h>
 #include <Generated/WorldStreamingTraversalTest.gen.hpp>
@@ -122,7 +126,7 @@ namespace BECore::Tests {
                 const auto step = [&] {
                     EXPECT_LE(CountedFrame(), static_cast<size_t>(kBudget));
                     for (const auto& piece : Node("World").GetChildren()) {
-                        EXPECT_TRUE(!piece->IsVisible() || CountSubtreeNodes(*piece) == kPieceNodes) << piece->GetName().CStr();
+                        EXPECT_TRUE(!piece->IsVisibleInTree() || CountSubtreeNodes(*piece) == kPieceNodes) << piece->GetName().CStr();
                     }
                 };
                 step();
@@ -148,7 +152,7 @@ namespace BECore::Tests {
                 }));
                 const SceneNode* const found = FindNodeBelow(Root(), piece);
                 ASSERT_NE(found, nullptr);
-                EXPECT_FALSE(found->IsVisible());
+                EXPECT_FALSE(found->IsVisibleInTree());
                 EXPECT_EQ(World().GetPendingCount(), 1);
             }
 
@@ -196,6 +200,9 @@ namespace BECore::Tests {
                 case WorldProbeAct::Disable:
                     world->SetEnabled(false);
                     break;
+                case WorldProbeAct::Hide:
+                    GetNode().SetVisible(false);
+                    break;
             }
             return;
         }
@@ -225,7 +232,7 @@ namespace BECore::Tests {
                 EXPECT_EQ(piece, nullptr);
             } else {
                 ASSERT_NE(piece, nullptr) << i;
-                EXPECT_TRUE(piece->IsVisible()) << i;
+                EXPECT_TRUE(piece->IsVisibleInTree()) << i;
                 EXPECT_EQ(scene.ToPlace(Require(piece->FindTransform()).GetPosition()), Vec3d(i * kStride, 0.0, 0.0)) << i;
             }
             int clips = 0;
@@ -303,7 +310,7 @@ namespace BECore::Tests {
         World().LoadNow();
 
         const SceneNode& piece = Node("Cell 0");
-        EXPECT_TRUE(piece.IsVisible());
+        EXPECT_TRUE(piece.IsVisibleInTree());
         EXPECT_EQ(CountSubtreeNodes(piece), kPieceNodes);
         EXPECT_TRUE(World().IsSettled());
     }
@@ -319,7 +326,7 @@ namespace BECore::Tests {
         Frame();
         Frame();
 
-        EXPECT_TRUE(Node("Cell 0").IsVisible());
+        EXPECT_TRUE(Node("Cell 0").IsVisibleInTree());
         EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
         EXPECT_EQ(InsertBrokenProbe(log), 1u);
     }
@@ -337,7 +344,7 @@ namespace BECore::Tests {
 
         World().SetEnabled(true);
         Settle();
-        EXPECT_TRUE(Node("Cell 0").IsVisible());
+        EXPECT_TRUE(Node("Cell 0").IsVisibleInTree());
         EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
     }
 
@@ -355,7 +362,7 @@ namespace BECore::Tests {
 
         MoveFocus(0.0f);
         World().LoadNow();
-        EXPECT_TRUE(Node("Cell 0").IsVisible());
+        EXPECT_TRUE(Node("Cell 0").IsVisibleInTree());
         EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
     }
 
@@ -379,6 +386,53 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(WorldStreamingTraversalTest, APieceThatHidesItsNodeAsItAttachesStaysHidden) {
+        WriteProbed("world_hides", R"(<component type="WorldAttachProbe" act="Hide"/>)", {});
+        // Whole in one update, then over several
+        for (const StringView fields : {StringView(), StringView(R"(nodesPerFrame="1")")}) {
+            SCOPED_TRACE(fields.empty() ? "one update" : "several updates");
+            LoadWorld(0.0f, {}, fields);
+            Add(0.0, "nodes/world_hides");
+
+            Settle();
+
+            EXPECT_EQ(Node("Cell 0").GetChildren().size(), 1u);
+            EXPECT_FALSE(Node("Cell 0").IsVisible());
+        }
+    }
+
+    TEST_F(WorldStreamingTraversalTest, AWriteOfVisibleNeitherShowsAHalfAddedPieceNorIsOverwritten) {
+        const IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        WriteProbed("world_quad", R"(<component type="RectComponent" width="100" height="100"/><component type="QuadRendererComponent"/>)", {});
+        LoadWorld(0.0f, {}, R"(nodesPerFrame="1")");
+        Add(0.0, "nodes/world_quad");
+        RunUntilHalf("Cell 0", 0);
+        SceneNode& piece = Node("Cell 0");
+        Scene& scene = Require(Root().TryGetScene());
+
+        piece.SetVisible(true);
+        renderer->ClearCalls();
+        scene.Draw();
+
+        EXPECT_FALSE(piece.IsVisibleInTree());
+        EXPECT_FALSE(SceneSpatialSystem::IsShown(Require(piece.FindTransform())));
+        EXPECT_EQ(renderer->calls.size(), 0u);
+        EXPECT_EQ(ScenePick::PickAt(scene, 10.0f, 10.0f).node, nullptr);
+
+        piece.SetVisible(false);
+        Settle();
+        EXPECT_FALSE(piece.IsVisible());
+
+        piece.SetVisible(true);
+        renderer->ClearCalls();
+        scene.Draw();
+
+        EXPECT_EQ(renderer->calls.size(), 1u);
+        EXPECT_EQ(ScenePick::PickAt(scene, 10.0f, 10.0f).node, &piece);
+        CoreManager::GetRendererManager().SetRenderer({});
+    }
+
     TEST_F(WorldStreamingTraversalTest, ACookedPieceGoesInItsChildrenAtATimeToo) {
         pugi::xml_document document;
         const String text = Format(R"(<node contentVersion="{}" name="Cell"><components><component type="TransformComponent"/></components><children>{}{}{}</children></node>)", kContentVersion,
@@ -392,7 +446,7 @@ namespace BECore::Tests {
         Settle();
 
         const SceneNode& piece = Node("Cell 0");
-        EXPECT_TRUE(piece.IsVisible());
+        EXPECT_TRUE(piece.IsVisibleInTree());
         EXPECT_EQ(CountSubtreeNodes(piece), kPieceNodes);
     }
 

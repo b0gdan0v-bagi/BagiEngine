@@ -40,7 +40,7 @@ namespace BECore::Tests {
             String Tree() {
                 Vector<String> pieces;
                 for (const auto& child : Node("World").GetChildren()) {
-                    pieces.push_back(Format("{}{} {}", child->GetName().ToStringView(), child->IsVisible() ? "" : " (hidden)", child->GetChildren().size()));
+                    pieces.push_back(Format("{}{} {}", child->GetName().ToStringView(), child->IsVisibleInTree() ? "" : " (hidden)", child->GetChildren().size()));
                 }
                 return SortedList(eastl::move(pieces));
             }

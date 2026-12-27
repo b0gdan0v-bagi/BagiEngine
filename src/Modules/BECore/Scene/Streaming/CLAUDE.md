@@ -22,11 +22,11 @@ A `WorldPiece` is a node file (the reference of `<node ref>`), the place it stan
 
 One update makes, attaches or removes at most `nodesPerFrame` nodes, counted together. A child of a piece's node goes whole, with all below it, so a child larger than the bound has an update of its own.
 
-- **In:** the node of the piece goes in hidden, then its children one `InsertNode` each, and it is shown after the last. An XML file is read into nodes a child at a time too; a cooked one comes whole in one update.
+- **In:** the node of the piece goes in withheld (`SceneNode::IsDrawn()`), then its children one `InsertNode` each, and it is shown after the last. Withholding is apart from the `visible` flag, which the piece's own components and scripts may write at any time and keep. An XML file is read into nodes a child at a time too; a cooked one comes whole in one update.
 - **So a component of a piece may look up as it attaches only its own subtree and the piece's node,** and one of the piece's node finds no children of the file then. A piece that needs more waits for its first update. The hidden children already update and collide.
 - **References between the parts** are checked once, after the last: the component holds `Scene::ReferenceCheckHold` while a piece is partly in (one goes in at a time), which holds the check of every other insert of the scene too.
 - **A piece never stays half in,** or the hold would last as long. Without a focus it still goes in (no other piece starts). A disabled component, which nothing updates, takes it back and removes at once what was already leaving, also when a component of the piece disabled it as it attached; enabled again, it streams the piece anew. `LoadNow()` on a disabled component still shows every wanted piece.
-- **Out:** the node is hidden, its children leave within the bound, the node last. A piece dropped half way in leaves the same way.
+- **Out:** the node is withheld, its children leave within the bound, the node last. A piece dropped half way in leaves the same way.
 - **The order of going in is not promised.** A piece does not wait for a nearer one that is still read, downloaded or preparing, so the children of the component's node stand in the order the pieces got ready (on one layer that is also their draw order). Of the pieces ready at once the nearest goes first.
 
 ## Assets

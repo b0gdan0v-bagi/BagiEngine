@@ -153,7 +153,7 @@ namespace BECore {
             return false;
         }
         for (const SceneNode* node = component.TryGetNode(); node != nullptr; node = node->GetParent()) {
-            if (!node->IsVisible() || node->HasEditorFlag(EditorFlags::Hidden)) {
+            if (!node->IsDrawn() || node->HasEditorFlag(EditorFlags::Hidden)) {
                 return false;
             }
         }

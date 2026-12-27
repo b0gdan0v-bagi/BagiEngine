@@ -635,7 +635,7 @@ namespace BECore {
             ++budget.used;
             // Placed now, since the origin of the scene may have moved since the node was made
             node->FindTransform()->SetPosition(GetScene().ToScene(_runs[piece].source.place));
-            node->SetVisible(false);
+            node->SetWithheld(true, {});
             if (!_hold) {
                 _hold.emplace(GetScene());
             }
@@ -669,7 +669,7 @@ namespace BECore {
         run.nextPart = 0;
         run.preparations.clear();  // the components of the piece hold its models from here on
         run.state = WorldPieceState::Shown;
-        node->SetVisible(true);
+        node->SetWithheld(false, {});
     }
 
     bool WorldStreamingComponent::IsStillAdding(size_t piece, const SceneNode& node) const {
@@ -692,7 +692,7 @@ namespace BECore {
         if (scene == nullptr || node.IsPendingRemoval()) {
             return;
         }
-        node.SetVisible(false);
+        node.SetWithheld(true, {});
         const auto& children = node.GetChildren();
         for (size_t i = children.size(); i-- > 0;) {
             SceneNode& child = *children[i];

@@ -213,7 +213,7 @@ namespace BECore {
         // Depth-first, a parent before its children: the traversal index is the scene order. The push_back does not allocate once the
         // vector has its capacity. A hidden node hides its whole subtree but keeps its rank. A node that clips appends its owner.
         void WriteDrawItems(SceneDrawList& list, SceneNode& node, Inherited inherited) {
-            inherited.hidden = inherited.hidden || !node.IsVisible() || node.HasEditorFlag(EditorFlags::Hidden);
+            inherited.hidden = inherited.hidden || !node.IsDrawn() || node.HasEditorFlag(EditorFlags::Hidden);
             const NodeParts parts = FindParts(node);
             if (parts.ClipsSubtree()) {
                 list.clips.push_back(SceneClipOwner{parts.transform, parts.rect, parts.clipRect, inherited.clipIndex});

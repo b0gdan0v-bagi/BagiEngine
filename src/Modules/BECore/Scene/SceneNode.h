@@ -19,6 +19,7 @@ namespace BECore {
     class Scene;
     class SceneIdIndex;
     class TransformComponent;
+    class WorldStreamingComponent;
 
     /// Editor-only state of a node (a bit set, so a plain enum with operators, not CORE_ENUM): never serialized, never saved, never copied by Scene::DuplicateNode
     enum class EditorFlags : uint8_t {
@@ -174,15 +175,20 @@ namespace BECore {
         void SetDrawKey(int32_t key);
 
         /**
-         * @brief False while this node and its subtree are not to be drawn: a pass leaves them out, so they take no pointer input, and ScenePick
-         * passes them over. They keep their draw rank and still update
+         * @brief The flag a script or a component writes: while false, this node and its subtree are not drawn, take no pointer input and are not
+         * picked. They keep their draw rank and still update
          *
-         * A run-time value like the draw key, and apart from EditorFlags::Hidden.
+         * A run-time value like the draw key, and apart from EditorFlags::Hidden. It alone does not say whether the node is drawn: IsDrawn() does.
          */
         [[nodiscard]] bool IsVisible() const;
         void SetVisible(bool visible);
 
-        /// True when this node and every node above it is visible
+        /// Visible and not withheld: what a draw, a pick and a test of being shown ask of each node on the way up
+        [[nodiscard]] bool IsDrawn() const;
+        /// Keeps the node and its subtree from being drawn whatever SetVisible() is given, for a streamed piece that is not whole. Never saved or copied
+        void SetWithheld(bool withheld, PassKey<WorldStreamingComponent>);
+
+        /// True when this node and every node above it IsDrawn()
         [[nodiscard]] bool IsVisibleInTree() const;
 
         /// True when a component of this node makes its subtree one block of the draw order (IComponent::IsDrawGroup())
@@ -305,6 +311,7 @@ namespace BECore {
         bool _spawned = false;
         bool _takenOut = false;  // set on the node RemoveChild() took out, for good: no scene takes it back
         bool _visible = true;
+        bool _withheld = false;
         bool _indexedById = false;     // the id index of a scene has pointed here
         bool _pendingRemoval = false;  // set by Scene::RemoveNodeLater() on the node it was asked for, for good
         BE_REFLECT_FIELD PoolString _name;
