@@ -1,4 +1,5 @@
 #include <BECore/File/File.h>
+#include <BECore/Reflection/BinaryFormat.h>
 #include <BECore/Save/SaveGame.h>
 #include <BECore/Save/SaveTestSupport.h>
 #include <BECore/Save/ScriptStore.h>
@@ -47,6 +48,26 @@ namespace BECore::Tests {
     protected:
         Path SlotFile(StringView slot = "scripts") const {
             return _saves / Format("{}.save", slot);
+        }
+
+        Path RefusedFile() const {
+            return _saves / "scripts.save.refused";
+        }
+
+        /// Makes the store's file one that cannot be read (over the size limit of the reader), its bytes still in front
+        void MakeUnreadable() const {
+            ResizeFile(SlotFile(), ReaderLimits::kMaxBinaryStreamBytes + 1);
+        }
+
+        /// A store file with the values "kept", "changed" and "dropped"; returns its bytes
+        String WriteGoodStore() const {
+            ScriptStore writer;
+            Place(writer, _saves);
+            EXPECT_TRUE(writer.Set("kept", 1.0).has_value());
+            EXPECT_TRUE(writer.Set("changed", 2.0).has_value());
+            EXPECT_TRUE(writer.Set("dropped", 3.0).has_value());
+            writer.Flush(WriteDurability::Flushed);
+            return ReadFile(SlotFile());
         }
     };
 
@@ -115,6 +136,7 @@ namespace BECore::Tests {
         writer.Flush(WriteDurability::Flushed);
         const String good = ReadFile(SlotFile());
 
+        String aside;  // what the file of the refused bytes holds, empty while there is none
         for (const String& damaged : {good.substr(0, good.size() / 2), String("not a save at all")}) {
             WriteFile(SlotFile(), damaged);
             {
@@ -123,14 +145,101 @@ namespace BECore::Tests {
                 EXPECT_EQ(store.Get("best"), nullptr);
                 store.Flush(WriteDurability::Synced);
                 EXPECT_EQ(ReadFile(SlotFile()), damaged);
+                EXPECT_EQ(PathExists(RefusedFile()) ? ReadFile(RefusedFile()) : String(), aside);
 
                 ASSERT_TRUE(store.Set("best", 8.0).has_value());
                 store.Flush(WriteDurability::Flushed);
             }
+            EXPECT_EQ(ReadFile(RefusedFile()), damaged);
+            aside = damaged;
             ScriptStore store;
             Place(store, _saves);
             EXPECT_EQ(Read<double>(store, "best"), 8.0);
         }
+    }
+
+    TEST_F(ScriptStoreTest, ARefusedFileThatCannotBeMovedAsideIsNotWrittenOver) {
+        WriteGoodStore();
+        const String damaged("not a save at all");
+        WriteFile(SlotFile(), damaged);
+        MakeDirectory(RefusedFile());
+
+        ScriptStore store;
+        Place(store, _saves);
+        ASSERT_TRUE(store.Set("best", 8.0).has_value());
+        store.Flush(WriteDurability::Flushed);
+        store.Flush(WriteDurability::Synced);
+        EXPECT_EQ(ReadFile(SlotFile()), damaged);
+
+        RemoveDirectory(RefusedFile());
+        store.Flush(WriteDurability::Synced);
+        EXPECT_EQ(ReadFile(RefusedFile()), damaged);
+        ScriptStore later;
+        Place(later, _saves);
+        EXPECT_EQ(Read<double>(later, "best"), 8.0);
+    }
+
+    TEST_F(ScriptStoreTest, AnUnreadableFileIsNotWrittenOverAndIsMergedOnceItCanBeRead) {
+        const String good = WriteGoodStore();
+        MakeUnreadable();
+
+        ScriptStore store;
+        Place(store, _saves);
+        EXPECT_EQ(store.Get("kept"), nullptr);
+        ASSERT_TRUE(store.Set("changed", 20.0).has_value());
+        ASSERT_TRUE(store.Set("added", 4.0).has_value());
+        EXPECT_FALSE(store.Remove("dropped"));
+        store.Flush(WriteDurability::Flushed);
+        store.Flush(WriteDurability::Synced);
+        const String untouched = ReadFile(SlotFile());
+        EXPECT_EQ(untouched.size(), ReaderLimits::kMaxBinaryStreamBytes + 1);
+        EXPECT_TRUE(StringView(untouched).starts_with(good));
+
+        WriteFile(SlotFile(), good);
+        ASSERT_TRUE(store.Set("added", 5.0).has_value());
+        store.Flush(WriteDurability::Flushed);
+        EXPECT_EQ(Read<double>(store, "kept"), 1.0);
+
+        ScriptStore later;
+        Place(later, _saves);
+        EXPECT_EQ(Read<double>(later, "kept"), 1.0);
+        EXPECT_EQ(Read<double>(later, "changed"), 20.0);
+        EXPECT_EQ(Read<double>(later, "added"), 5.0);
+        EXPECT_EQ(later.Get("dropped"), nullptr);
+    }
+
+    TEST_F(ScriptStoreTest, ARemovalFromAnUnreadableFileIsWrittenByTheSyncAtQuit) {
+        const String good = WriteGoodStore();
+        MakeUnreadable();
+
+        ScriptStore store;
+        Place(store, _saves);
+        EXPECT_FALSE(store.Remove("dropped"));
+        store.Flush(WriteDurability::Flushed);
+        WriteFile(SlotFile(), good);
+        store.Flush(WriteDurability::Synced);
+
+        ScriptStore later;
+        Place(later, _saves);
+        EXPECT_EQ(later.Get("dropped"), nullptr);
+        EXPECT_EQ(Read<double>(later, "kept"), 1.0);
+    }
+
+    TEST_F(ScriptStoreTest, AnUnreadableFileThatTurnsOutDamagedIsMovedAside) {
+        WriteGoodStore();
+        MakeUnreadable();
+
+        ScriptStore store;
+        Place(store, _saves);
+        ASSERT_TRUE(store.Set("best", 8.0).has_value());
+        const String damaged("not a save at all");
+        WriteFile(SlotFile(), damaged);
+        store.Flush(WriteDurability::Flushed);
+
+        EXPECT_EQ(ReadFile(RefusedFile()), damaged);
+        ScriptStore later;
+        Place(later, _saves);
+        EXPECT_EQ(Read<double>(later, "best"), 8.0);
     }
 
     TEST_F(ScriptStoreTest, EntriesOverALimitInTheFileAreDropped) {

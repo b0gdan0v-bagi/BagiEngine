@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
+#include <SDL3/SDL_timer.h>
 #include <cmath>
 
 namespace BECore {
@@ -13,6 +14,12 @@ namespace BECore {
         constexpr StringView kFolder = "saves";
         constexpr StringView kSharedSlot = "scripts";
         constexpr StringView kTestSlotSuffix = "-test";
+        constexpr StringView kRefusedSuffix = ".refused";
+
+        // A scanner or a sync client lets go of a file in a moment: the first read waits for it, with a pause that doubles up to the longest
+        constexpr uint64_t kReadRetryMs = 1000;
+        constexpr uint32_t kFirstReadPauseMs = 1;
+        constexpr uint32_t kMaxReadPauseMs = 16;
 
         // The names of the entries of the state
         constexpr StringView kValuesArray = "values";
@@ -199,25 +206,51 @@ namespace BECore {
     ScriptStore::SideValues& ScriptStore::Open() {
         Locate();
         SideValues& side = Values(_side);
-        if (!side.read) {
-            side.read = true;
+        if (side.file == ScriptStoreFile::Unread) {
             if (_service.IsInitialized()) {
-                Read(side);
+                ReadFirst(side);
+            } else {
+                side.file = ScriptStoreFile::Settled;
             }
         }
         return side;
     }
 
-    void ScriptStore::Read(SideValues& side) {
+    std::expected<void, SaveError> ScriptStore::Read(SideValues& side) {
         HashMap<String, ScriptStoreValue> values;
         const auto info = _service.Load(side.slot, kSchema, [&values](IDeserializer& reader) { ReadEntries(reader, values); });
-        if (!info) {
-            if (info.error().kind != SaveErrorKind::NotFound) {
-                LOG_WARNING("ScriptStore: {}", info.error().detail);
-            }
-            return;
+        if (!info && info.error().kind == SaveErrorKind::ReadFailed) {
+            side.file = ScriptStoreFile::Unreadable;
+            return std::unexpected(info.error());
         }
-        side.values = std::move(values);
+        if (info) {
+            for (auto& [name, value] : values) {
+                if (side.values.size() < ScriptStoreLimits::kMaxValues && !side.values.contains(name) && !side.removed.contains(name)) {
+                    side.values[name] = std::move(value);
+                }
+            }
+        }
+        side.removed.clear();
+        if (info || info.error().kind == SaveErrorKind::NotFound) {
+            side.file = ScriptStoreFile::Settled;
+            return {};
+        }
+        side.file = ScriptStoreFile::Refused;
+        return std::unexpected(info.error());
+    }
+
+    void ScriptStore::ReadFirst(SideValues& side) {
+        const uint64_t deadline = SDL_GetTicks() + kReadRetryMs;
+        uint32_t pauseMs = kFirstReadPauseMs;
+        auto read = Read(side);
+        while (side.file == ScriptStoreFile::Unreadable && SDL_GetTicks() < deadline) {
+            SDL_Delay(pauseMs);
+            pauseMs = eastl::min(pauseMs * 2, kMaxReadPauseMs);
+            read = Read(side);
+        }
+        if (!read) {
+            LOG_WARNING("ScriptStore: {}", read.error().detail);
+        }
     }
 
     void ScriptStore::MarkChanged(SideValues& side) {
@@ -253,6 +286,11 @@ namespace BECore {
 
     bool ScriptStore::Remove(StringView name) {
         SideValues& side = Open();
+        // The unread file may hold the name, so the removal is a change also when the run has no such value
+        if (side.file == ScriptStoreFile::Unreadable && name.size() <= ScriptStoreLimits::kMaxNameBytes && side.removed.size() < ScriptStoreLimits::kMaxValues && !side.removed.contains(name)) {
+            side.removed.insert(String(name.data(), name.size()));
+            MarkChanged(side);
+        }
         const auto found = side.values.find(name);
         if (found == side.values.end()) {
             return false;
@@ -266,7 +304,8 @@ namespace BECore {
         Locate();
         SideValues& cleared = Values(side);
         cleared.values.clear();
-        cleared.read = true;
+        cleared.removed.clear();
+        cleared.file = ScriptStoreFile::Settled;
         cleared.changed = false;
         cleared.unsynced = false;
         if (_service.Exists(cleared.slot) && !_service.Delete(cleared.slot)) {
@@ -293,6 +332,38 @@ namespace BECore {
         Write(_test, durability);
     }
 
+    void ScriptStore::WarnUnwritten(SideValues& side, StringView reason) {
+        if (!side.writeWarned) {
+            LOG_WARNING("ScriptStore: {}", reason);
+            side.writeWarned = true;
+        }
+    }
+
+    bool ScriptStore::PrepareWrite(SideValues& side) {
+        if (side.file == ScriptStoreFile::Unreadable) {
+            const auto read = Read(side);
+            if (side.file == ScriptStoreFile::Unreadable) {
+                WarnUnwritten(side, Format("{}. Nothing is written over it", read.error().detail));
+                return false;
+            }
+            if (!read) {
+                LOG_WARNING("ScriptStore: {}", read.error().detail);
+            }
+        }
+        if (side.file == ScriptStoreFile::Refused) {
+            // A refused file that is gone leaves nothing to keep
+            if (_service.Exists(side.slot)) {
+                const Path file = _service.GetDirectory() / Format("{}{}", side.slot, kSaveExtension);
+                if (const auto renamed = RenameFile(file.View(), Format("{}{}", file.View(), kRefusedSuffix)); !renamed) {
+                    WarnUnwritten(side, Format("{}. The refused file stays as it is", renamed.error()));
+                    return false;
+                }
+            }
+            side.file = ScriptStoreFile::Settled;
+        }
+        return true;
+    }
+
     void ScriptStore::Write(SideValues& side, WriteDurability durability) {
         const bool synced = durability == WriteDurability::Synced;
         if (!(synced ? side.unsynced : side.changed)) {
@@ -303,12 +374,12 @@ namespace BECore {
             side.unsynced = false;
             return;
         }
+        if (!PrepareWrite(side)) {
+            return;
+        }
         const auto written = _service.Save(side.slot, kSchema, [&side](ISerializer& writer) { WriteEntries(writer, side.values); }, durability);
         if (!written) {
-            if (!side.writeWarned) {
-                LOG_WARNING("ScriptStore: {}", written.error().detail);
-                side.writeWarned = true;
-            }
+            WarnUnwritten(side, written.error().detail);
             return;
         }
         side.writeWarned = false;
