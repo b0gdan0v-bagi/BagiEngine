@@ -425,6 +425,8 @@ def last_line(capsys) -> str:
     ["--app", "--zip-name", "..\\a.zip"],
     ["--app", "--zip-name", ".zip"],
     ["--require-identity"],
+    ["--arch", "arm64"],
+    ["--app", "--arch", "i386"],
     ["--web-player"],
     ["--app", "--play", "--web-player"],
     # The project here is not the engine's own editor
@@ -525,7 +527,7 @@ def test_the_command_passes_chat_and_the_zip_name_on(tmp_path):
     assert (out / "BagiEngine.app/Contents" / CHAT_CONFIG).is_file()
 
 
-@pytest.mark.parametrize("option", [["--chat"], ["--zip-name", "a.zip"], ["--require-identity"]])
+@pytest.mark.parametrize("option", [["--chat"], ["--zip-name", "a.zip"], ["--require-identity"], ["--arch", "x86_64"]])
 def test_the_options_of_the_macos_app_are_refused_on_windows(tmp_path, capsys, option):
     code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", *option, "--dry-run"],
                        system="Windows")
@@ -544,14 +546,21 @@ def test_a_dry_run_of_the_chat_app_is_the_dry_run_of_the_editor_app(tmp_path, ca
 
 
 @pytest.mark.parametrize("config, preset", [("release", "macos-release-editor"), ("debug", "macos-debug")])
-def test_a_dry_run_shows_the_build_of_the_app(tmp_path, capsys, config, preset):
-    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", "--dry-run"], system="Darwin")
+@pytest.mark.parametrize("option, architecture, suffix", [
+    ([], "arm64", "-app"),
+    (["--arch", "arm64"], "arm64", "-app"),
+    (["--arch", "x86_64"], "x86_64", "-app-x86_64"),
+])
+def test_a_dry_run_shows_the_build_of_the_app(tmp_path, capsys, config, preset, option, architecture, suffix):
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", *option, "--dry-run"],
+                       system="Darwin")
 
     output = capsys.readouterr().out
     assert code == 0
-    # A folder of the app's own, so what it defines does not reach the cache of a plain export
-    assert f"cmake --preset {preset} -B {tmp_path.resolve() / 'build' / 'export' / f'{preset}-app'} " in output
+    # A folder of the app's own, so what it defines does not reach the cache of a plain export, and one per processor
+    assert f"cmake --preset {preset} -B {tmp_path.resolve() / 'build' / 'export' / f'{preset}{suffix}'} " in output
     assert "-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0" in output
+    assert f"-DCMAKE_OSX_ARCHITECTURES={architecture}" in output
     assert str(Path("dist") / f"{TARGET}-app" / "BagiEngine.app") in output
 
 
@@ -568,6 +577,16 @@ def test_the_command_builds_and_packages_the_app(tmp_path):
 
     assert code == 0
     assert (game.project / "dist" / f"{TARGET}-app" / "BagiEngine.app" / "Contents" / "MacOS" / TARGET).is_file()
+
+
+@pytest.mark.parametrize("play, stem", [([], f"BagiEngine-{VERSION}"), (["--play"], TARGET)])
+def test_the_zip_of_an_intel_app_is_named_after_its_processor(tmp_path, play, stem):
+    game = make_game(tmp_path, preset="preset-app-x86_64")
+
+    code = export_app(game, FakeTools(), FakeSecurity(), "--arch", "x86_64", *play)
+
+    assert code == 0
+    assert [path.name for path in (game.project / "dist" / f"{TARGET}-app").glob("*.zip")] == [f"{stem}-macos-x86_64.zip"]
 
 
 def signers(tools: FakeTools) -> list[str]:

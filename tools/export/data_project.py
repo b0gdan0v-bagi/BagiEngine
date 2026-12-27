@@ -212,7 +212,8 @@ def shader_binaries(folders: list[Path]) -> list[Path]:
 def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bool, runner: Runner,
             otool: package_app.Otool = package_app.otool_output, checkpoint: Callable[[], None] = lambda: None,
             identity: str | None = None, archive_name: str | None = None,
-            build_number: Callable[[Path], int] = package_app.commit_count) -> Path:
+            build_number: Callable[[Path], int] = package_app.commit_count,
+            architecture: str = package_app.DEFAULT_ARCHITECTURE) -> Path:
     """Makes the macOS app of `project` out of the built player whose manifest is `manifest_file`, and returns `out_dir`, resolved.
     The other arguments are package_app.package's."""
     built = package_desktop.read_manifest(manifest_file)
@@ -229,7 +230,8 @@ def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bo
                                        release=release, checkpoint=checkpoint, identity=identity, archive_name=archive_name,
                                        build_number=lambda _root: build_number(project.folder),
                                        manifest=dataclasses.replace(built, executable=executable, app_root=staged),
-                                       bundle_id=bundle_id(project.name), sources=(project.folder, built.app_root))
+                                       bundle_id=bundle_id(project.name), sources=(project.folder, built.app_root),
+                                       architecture=architecture)
     except OSError as error:
         raise PackageError(f"cannot make the app of {project.folder}: {error}") from error
 

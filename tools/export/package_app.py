@@ -32,7 +32,9 @@ EDITOR_BUNDLE_IDS = {"BagiDemo": "dev.bagi.demoeditor", "BagiPlayer": "dev.bagi.
 APP_ID_PREFIX = "dev.bagiengine."
 # The content readers use floating std::from_chars, which Apple's libc++ has from this version
 MINIMUM_SYSTEM = "26.0"
-ARCHITECTURE = "arm64"
+# The processors a macOS app can be built for, one per app: CMAKE_OSX_ARCHITECTURES and the zip's name take the value as it is
+ARCHITECTURES = ("arm64", "x86_64")
+DEFAULT_ARCHITECTURE = "arm64"
 DOCUMENTS_USAGE = "BagiEngine opens and saves the project folders you choose."
 # src/Modules/BECore/FileSystem/PackagedContent.h reads them
 PLATFORM_FOLDER = "platform"
@@ -134,13 +136,13 @@ def is_bundle_executable(name: str) -> bool:
     return "/".join(parts) == name and len(parts) == 4 and parts[0].endswith(".app") and parts[1:3] == ("Contents", "MacOS") and parts[3] != ".."
 
 
-def zip_name(version: str) -> str:
-    return f"{APP_NAME}-{version}-macos-{ARCHITECTURE}.zip"
+def zip_name(version: str, architecture: str) -> str:
+    return f"{APP_NAME}-{version}-macos-{architecture}.zip"
 
 
-def play_zip_name(name: str) -> str:
+def play_zip_name(name: str, architecture: str) -> str:
     # No version: a CI job names the file it hands on beforehand (pipelines.toml)
-    return f"{name}-macos-{ARCHITECTURE}.zip"
+    return f"{name}-macos-{architecture}.zip"
 
 
 def play_bundle_id(name: str) -> str:
@@ -380,7 +382,8 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
             play: bool = False, release: bool = False, release_url: str | None = None, chat: bool = False, archive_name: str | None = None,
             checkpoint: Callable[[], None] = lambda: None, build_number: Callable[[Path], int] = commit_count,
             identity: str | None = None, manifest: Manifest | None = None, bundle_id: str | None = None,
-            sources: tuple[Path, ...] = (), web_player: Path | None = None, android_player: AndroidPlayer | None = None) -> Path:
+            sources: tuple[Path, ...] = (), web_player: Path | None = None, android_player: AndroidPlayer | None = None,
+            architecture: str = DEFAULT_ARCHITECTURE) -> Path:
     """Makes the app bundle and its zip from the manifest's target and returns `out_dir`, resolved.
 
     Without `play` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `play` it
@@ -391,7 +394,8 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     is never asked here. `manifest` takes the place of what `manifest_file` says, whose build folder stays protected, `bundle_id` that
     of the id the name gives, and `sources` are folders the output must keep clear of as of a content root. `web_player` (the
     editor's app only) is a packaged page of the player built with no project, which the app carries, and `android_player` (the
-    editor's app only) writes the ready Android player it carries. Whatever fails or raises, a package that was in `out_dir` stays
+    editor's app only) writes the ready Android player it carries. `architecture` is the processor the target was built for, which
+    the zip's default name carries. Whatever fails or raises, a package that was in `out_dir` stays
     as it was."""
     if release_url is not None:
         check_release_url(release_url)
@@ -415,7 +419,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     usage = app_permissions.read(manifest.app_root).usage
     name = manifest.executable.name if play else APP_NAME
     bundle = f"{name}.app"
-    archive = archive_name or (play_zip_name(name) if play else zip_name(version))
+    archive = archive_name or (play_zip_name(name, architecture) if play else zip_name(version, architecture))
     out = out_dir.resolve()
     signer = identity or AD_HOC
     # The manifest lies in <build folder>/export/

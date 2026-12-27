@@ -67,6 +67,19 @@ def project_arguments(folder: Path, *more: str) -> list[str]:
     return ["build", "--project", str(folder), "--config", "debug", *more]
 
 
+def test_the_intel_app_of_a_project_folder_is_built_apart_and_named_after_its_processor(tmp_path, monkeypatch):
+    built = MacGame(tmp_path, preset="macos-debug-app-x86_64", target="BagiPlayer")
+    write(built.engine_root / "config" / "ApplicationConfig.xml", '<root mode="Editor"/>')
+    monkeypatch.setattr(export, "ENGINE_DIR", built.project.resolve())
+    project = make_project(tmp_path / "data", name="My Game")
+
+    code = export.main(project_arguments(project, "--app", "--play", "--arch", "x86_64"), runner=lambda command, cwd, env, cancel: FakeTools()(command, cwd),
+                       system="Darwin", otool=FakeOtool(executable="My Game"), security=FakeSecurity())
+
+    assert code == 0
+    assert (project / "dist" / "My Game-app" / "My Game-macos-x86_64.zip").is_file()
+
+
 def test_a_project_folder_is_made_into_an_app_by_the_engines_player(tmp_path, capsys, engine):
     project = make_project(tmp_path / "data", name="My Game")
     tools = FakeTools()

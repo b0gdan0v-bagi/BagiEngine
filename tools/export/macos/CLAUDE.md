@@ -2,6 +2,14 @@
 
 What the macOS apps of `tools/export` need beyond `package_app.py`: signing, the ids of the site's pages and the publish of a zip. The layout of the apps is in `tools/export/CLAUDE.md` ("The macOS app", "An app's macOS app"). The folder also holds `AppIcon.icns` (the default icon) and `config/`, the platform layer of the editor's app.
 
+## The processor
+
+An app is built for one processor, `--arch` (`ARCHITECTURES` of `package_app.py`): `arm64` for Apple silicon, `x86_64` for Intel. There is no universal binary; each has a build folder of its own, since a CMake cache holds one.
+
+- The cook runs the program that was built. On Apple silicon an `x86_64` app is cooked under Rosetta, which must be installed; an Intel Mac cannot cook an `arm64` one, so it makes `x86_64` only.
+- `MINIMUM_SYSTEM` holds for both (floating `std::from_chars`), and only some Intel Macs run that macOS.
+- Never give an `x86_64` build the `--release-url` of an `arm64` page: its self-update would offer the `arm64` app.
+
 ## Signing
 
 A macOS app is signed with the certificate "BagiEngine Mac" of the keychain, or the one `BAGIENGINE_MAC_IDENTITY` names (`-`: ad hoc). `export.py` looks for it before the configure (never in a dry run or on Windows) and without it signs ad hoc and says so; `--require-identity`, which the pipelines `macos` and `editor` pass, makes that a failure. `package_app.package()` signs ad hoc unless given `identity=`, so the app smoke tests never use the key.

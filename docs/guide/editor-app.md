@@ -6,7 +6,7 @@ The first part of this page is for you, who build the zip. The rest is for the p
 
 | Package | It runs on |
 |---------|------------|
-| Mac | a Mac with Apple silicon (M1 or newer) and macOS 26 or newer |
+| Mac | a Mac with Apple silicon (M1 or newer) and macOS 26 or newer; an Intel Mac with macOS 26 takes a zip of its own, which you build ([On a Mac](#on-a-mac)) |
 | Windows | a 64-bit (x64) PC with Windows 10 version 1809 or newer |
 
 **The Windows package has not been built or run on Windows yet.** What this page says about Windows comes from the code, so a step there may go differently. Say so when you send the zip.
@@ -55,6 +55,15 @@ The first run is a full build in a folder of its own, so it takes a while. The l
 | `BagiEngine.app` | the editor, with the engine's content inside |
 | `BagiEngine-<version>-macos-arm64.zip` | the same app, ready to send |
 | `bagi-package.txt` | a marker for the next export, which replaces the folder |
+
+That app is for Apple silicon. For an Intel Mac add `--arch x86_64`:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --arch x86_64
+```
+
+It builds everything again, in another folder of its own, and the zip's name ends `-macos-x86_64.zip`. The new export replaces `dist/BagiPlayer-app`, so copy the first zip out before you run it. An Intel Mac needs this command: it cannot make the Apple silicon app. On a Mac with Apple silicon the export runs the Intel program on the way, so macOS needs Rosetta. Do not give an Intel zip the address of an Apple silicon release ([below](#tell-the-program-where-new-versions-are)): it would offer the wrong app.
 
 This editor makes no Android app until you put a ready player into it: one file that holds the program for the phone. Making that file needs [Android Studio](https://developer.android.com/studio) with the NDK, which you add in its SDK Manager, and it takes a while. Run both commands from the same commit, with the version from the name of the first one's file in the place of `<version>`:
 
@@ -417,7 +426,8 @@ A newer version may bring an older project up to date when it opens it, and keep
 
 ## What the package cannot do
 
-- It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
+- It runs on the systems in the table at the top only. There is no package for Linux or for Windows on ARM.
+- The downloads on the site are for Apple silicon only. An Intel Mac takes a zip built with `--arch x86_64` ([On a Mac](#on-a-mac)). Only some Intel Macs run macOS 26, and the graphics on a real Intel Mac are not confirmed.
 - A shader that your project adds is not compiled: the package has no shader tools.
 - The package makes no Windows app of your project: the Mac editor makes a Mac app, a web page and an Android app (step 6). A Windows app takes a Windows PC with the sources and tools of the engine ([On Windows](#on-windows)). From the folder of the engine, `python tools\export\export.py build --project <your project folder> --config release --app --play` makes `<Name>-windows-x64.zip` in `dist\<Name>-app` inside your project, with `windows\AppIcon.ico` of your project as the icon, when there is one. The friend who gets it extracts the zip and double clicks `<Name>.exe`. It has no signature, so when SmartScreen says that Windows protected their PC, they press **More info**, then **Run anyway**.
 - The Windows package makes no Android app of your project: that takes the sources of the engine ([step 6](#an-android-app-from-the-sources)).
