@@ -7,6 +7,7 @@
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 // clang-format on
+#include <Physics/Jolt/JoltRuntime.h>
 #include <Physics/Jolt/JoltWorld.h>
 #include <TaskSystem/ThreadPool.h>
 #include <cstring>
@@ -183,6 +184,51 @@ namespace BECore::Tests {
         AddFloor(first);
         StepMany(first, 2);
         EXPECT_EQ(first.GetSystem().GetNumBodies(), 1u);
+    }
+
+    TEST(JoltWorldTest, ASteadyStepOfADefaultWorldTakesNoLargeBlockThroughTheHook) {
+        constexpr int kMeasuredSteps = 10;
+        constexpr int kFewBoxes = 4;
+        // Far below the contact buffer a step takes when the world's temp block is too small for it
+        constexpr uint64_t kBytesBound = 1024 * 1024;
+        JoltWorld world;
+        world.Build(JoltWorldSettings{});
+        AddFloor(world);
+        for (int i = 0; i < kFewBoxes; ++i) {
+            AddBody(world, new JPH::BoxShape(JPH::Vec3::sReplicate(kHalfBox)), JPH::RVec3(3.0f * static_cast<float>(i), kHalfBox, 0.0f), JPH::EMotionType::Dynamic);
+        }
+        StepMany(world, 1);
+        const uint64_t before = JoltRuntime::GetMemoryStats().allocatedBytes;
+        StepMany(world, kMeasuredSteps);
+        EXPECT_LT(JoltRuntime::GetMemoryStats().allocatedBytes - before, kBytesBound);
+    }
+
+    TEST(JoltWorldTest, TheTempBlockOfASmallWorldHoldsAStepOfADensePile) {
+        constexpr uint32_t kMaxBodies = 1024;
+        constexpr int kSide = 5;
+        constexpr int kLayers = 4;
+        // Below the smallest array of a step that does not shrink with the world, its body pairs
+        constexpr uint64_t kBytesPerStepBound = 64 * 1024;
+        JoltWorldSettings settings;
+        settings.maxBodies = kMaxBodies;
+        JoltWorld world;
+        world.Build(settings);
+        AddFloor(world);
+        // Touching boxes are one island, large enough for Jolt to split it; a few of them sweep their motion
+        for (int i = 0; i < kSide * kSide * kLayers; ++i) {
+            const JPH::RVec3 position(2.0f * kHalfBox * static_cast<float>(i % kSide), kHalfBox + 2.0f * kHalfBox * static_cast<float>(i / (kSide * kSide)),
+                                      2.0f * kHalfBox * static_cast<float>(i / kSide % kSide));
+            JPH::BodyCreationSettings body(new JPH::BoxShape(JPH::Vec3::sReplicate(kHalfBox)), position, JPH::Quat::sIdentity(), JPH::EMotionType::Dynamic, JoltObjectLayers::kMoving);
+            body.mAllowSleeping = false;
+            body.mMotionQuality = i % kSide == 0 ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+            world.GetSystem().GetBodyInterface().CreateAndAddBody(body, JPH::EActivation::Activate);
+        }
+        StepMany(world, 1);
+        for (int i = 0; i < kSceneSteps; ++i) {
+            const uint64_t before = JoltRuntime::GetMemoryStats().allocatedBytes;
+            StepMany(world, 1);
+            ASSERT_LT(JoltRuntime::GetMemoryStats().allocatedBytes - before, kBytesPerStepBound) << "step " << i;
+        }
     }
 
 }  // namespace BECore::Tests
