@@ -78,7 +78,7 @@ namespace BECore {
          * @brief ProjectHistory::Restore() under the running editor, which then takes the files in (ProjectRestoreFollow.h)
          *
          * Refused during a Play, with an open edit group, unsaved documents or an attached program, so that no Save writes the undone state back.
-         * Content older than this editor writes is migrated; a point it cannot read is undone again and refused. Not to be called while a scene
+         * Content older than this editor writes is migrated; a point it cannot read, or whose scene file gives no scene, is undone again and refused. Not to be called while a scene
          * updates or draws. Run from a call of a control client, by whatever way it came, it is that client's: the points it makes have it as their
          * author and the files it writes or deletes are reported as its touches. A person's own restore has neither.
          */
@@ -96,6 +96,8 @@ namespace BECore {
         /// Nothing while neither the editor's state nor the scene forbids a restore
         [[nodiscard]] Optional<RestoreBlock> FindStateBlock() const;
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
+        /// Puts the files back to point @p before, from where the refused restore of @p point started
+        std::expected<ProjectRestore, String> UndoRestore(uint64_t point, uint64_t before, StringView author);
 
         ControlService* _service = nullptr;
         Optional<ProjectHistory> _history;

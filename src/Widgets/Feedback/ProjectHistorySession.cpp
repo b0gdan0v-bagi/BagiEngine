@@ -50,6 +50,12 @@ namespace BECore {
             }
         }
 
+        /// The answer to a restore of @p point the editor could not take, the files put back to point @p before when @p undone
+        ControlError RefusedRestore(uint64_t point, uint64_t before, bool undone, StringView why) {
+            return MakeControlError(ProjectHistoryErrors::kRestoreFailed, undone ? "nothing was restored from point {}: {}"_format(point, why)
+                                                                                 : "point {} is restored and cannot be read: {}; the files as they were are in point {}"_format(point, why, before));
+        }
+
         String JoinIds(const Vector<String>& ids) {
             String joined;
             for (const String& id : ids) {
@@ -185,6 +191,10 @@ namespace BECore {
         return std::move(*preview);
     }
 
+    std::expected<ProjectRestore, String> ProjectHistorySession::UndoRestore(uint64_t point, uint64_t before, StringView author) {
+        return _history->Restore(before, {}, author, "Restore of point {} undone"_format(point));
+    }
+
     std::expected<ProjectRestore, ControlError> ProjectHistorySession::Restore(uint64_t point, Span<const String> paths) {
         if (Optional<ControlError> refusal = FindRestoreRefusal()) {
             return std::unexpected(std::move(*refusal));
@@ -203,20 +213,29 @@ namespace BECore {
                 if (const auto stopped = _history->Point(**made)) {
                     Vector<String> written = stopped->added;
                     written.insert(written.end(), stopped->changed.begin(), stopped->changed.end());
-                    TakeInRestoredFiles(*_service, written, stopped->removed);
+                    if (const auto taken = TakeInRestoredFiles(*_service, written, stopped->removed); !taken) {
+                        LOG_WARNING("Project history: {}", taken.error());
+                    }
                     ReportRestored(*_service, written, stopped->removed);
                 }
             }
             return std::unexpected(MakeControlError(ProjectHistoryErrors::kRestoreFailed, std::move(restored.error())));
         }
         if (const auto current = BringContentUpToDate(_folder); !current) {
-            const auto undone = _history->Restore(restored->before, {}, author, "Restore of point {} undone"_format(point));
-            return std::unexpected(MakeControlError(ProjectHistoryErrors::kRestoreFailed,
-                                                    undone ? "nothing was restored from point {}: {}"_format(point, current.error())
-                                                           : "point {} is restored and cannot be read: {}; the files as they were are in point {}"_format(point, current.error(), restored->before)));
+            const auto undone = UndoRestore(point, restored->before, author);
+            return std::unexpected(RefusedRestore(point, restored->before, undone.has_value(), current.error()));
         }
         Capture(author, "Migrated point {}"_format(point));  // nothing new unless the content was older
-        TakeInRestoredFiles(*_service, restored->written, restored->removed);
+        if (const auto taken = TakeInRestoredFiles(*_service, restored->written, restored->removed); !taken) {
+            const auto undone = UndoRestore(point, restored->before, author);
+            if (undone) {
+                if (const auto back = TakeInRestoredFiles(*_service, undone->written, undone->removed); !back) {
+                    LOG_WARNING("Project history: {}", back.error());
+                }
+            }
+            _saveSeen = false;
+            return std::unexpected(RefusedRestore(point, restored->before, undone.has_value(), taken.error()));
+        }
         ReportRestored(*_service, restored->written, restored->removed);
         _saveSeen = false;
         return std::move(*restored);

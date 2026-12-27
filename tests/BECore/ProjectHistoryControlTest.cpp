@@ -1,5 +1,8 @@
 // The restore points of a project in the running editor: when a call of a control client makes one, and what a restore under the editor leaves.
 
+#include <BECore/Audio/AudioClip.h>
+#include <BECore/Audio/AudioDecode.h>
+#include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlBuiltins.h>
@@ -10,12 +13,15 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Format/Format.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -35,6 +41,17 @@ namespace BECore::Tests {
         constexpr StringView kScript = "assets/scripts/a.luau";
         constexpr StringView kSceneFile = "config/SceneConfig.xml";
 
+        constexpr StringView kSound = "assets/sounds/radio.wav";
+        constexpr StringView kGround = "assets/terrain/ground.r16";
+
+        /// A mono WAV of @p frames samples of silence, so that a test tells two clips apart by their length
+        String WavOfFrames(size_t frames) {
+            const Vector<float> samples(frames, 0.0f);
+            const AudioEncodeResult wav = EncodeWav({samples.data(), samples.size()}, AudioFormat{8000, 1}, WavSampleFormat::Pcm16);
+            EXPECT_TRUE(wav.has_value());
+            return wav ? String(reinterpret_cast<const char*>(wav->data()), wav->size()) : String();
+        }
+
         class ProjectHistoryControlTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -52,6 +69,11 @@ namespace BECore::Tests {
                 _fileSystem.AddContentRoot(_folder / "root");
                 ASSERT_TRUE(_fileSystem.SetProjectFolder(_project).has_value());
                 _fileSystem.Initialize();
+
+                // What the scenes load, they load through the engine's file system: the project is its top layer of assets for the test
+                FileSystem& engine = CoreManager::GetFileSystem();
+                _engineLayers = engine.GetMountLayers(MountPoints::assets);
+                ASSERT_TRUE(engine.Mount(MountPoints::assets, _project / "assets"));
 
                 auto configs = MakeUnique<ConfigManager>(_fileSystem);
                 configs->Initialize();
@@ -78,6 +100,12 @@ namespace BECore::Tests {
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
                 static_cast<void>(EngineEnvironment::UseConfigManager(std::move(_engineConfigs)));
+                CoreManager::GetResourceManager().ClearCache();
+                FileSystem& engine = CoreManager::GetFileSystem();
+                engine.Unmount(MountPoints::assets);
+                for (const Path& layer : _engineLayers) {
+                    engine.Mount(MountPoints::assets, layer);
+                }
                 RemoveDirectory(_folder);
             }
 
@@ -96,6 +124,11 @@ namespace BECore::Tests {
                         write(later.Params());
                         later.ReplyEmpty();
                     });
+                });
+                // A method of its own: a WAV is no text a request can carry
+                _service.RegisterHandler("write_sound", [this](ControlCall& call) {
+                    WriteFile(_project / kSound, WavOfFrames(16));
+                    call.ReplyEmpty();
                 });
                 _service.RegisterHandler("write_twice", [this, write](ControlCall& call) {
                     write(call.Params());
@@ -179,6 +212,24 @@ namespace BECore::Tests {
                 return Points().front().number;
             }
 
+            /// A point of the files as they are now, made by no client
+            [[nodiscard]] Optional<uint64_t> Capture() {
+                Call("write_file", WriteParams("marker.txt", Format("{}", ++_markers)));
+                return Newest();
+            }
+
+            /// The height of the terrain at the middle of the active scene
+            [[nodiscard]] float GroundHeight() {
+                const Optional<float> height = FindTerrainHeight(Require(_scenes->GetActiveScene()), 0.0f, 0.0f);
+                return height ? *height : -1.0f;
+            }
+
+            [[nodiscard]] size_t RadioFrames() {
+                SceneNode& radio = Require(FindNodeBelow(Require(_scenes->GetActiveScene()).GetRootNode(), "Radio"));
+                const auto source = radio.GetComponent<AudioSourceComponent>();
+                return source && source->GetLoadedClip() != nullptr ? source->GetLoadedClip()->GetFrameCount() : 0;
+            }
+
             [[nodiscard]] String Text(StringView path) {
                 const auto text = ReadTextFile((_project / path).View());
                 return text ? *text : String("<missing>");
@@ -196,6 +247,7 @@ namespace BECore::Tests {
             Path _folder;
             Path _project;
             FileSystem _fileSystem;
+            Vector<Path> _engineLayers;
             UniquePtr<ConfigManager> _engineConfigs;
             IntrusivePtr<SceneManager> _scenes;
             ControlService _service;
@@ -203,6 +255,7 @@ namespace BECore::Tests {
             IntrusivePtr<ControlClient> _agent;
             size_t _scriptReloads = 0;
             bool _parkOver = false;
+            uint32_t _markers = 0;
         };
 
         TEST_F(ProjectHistoryControlTest, ActingCallLeavesAPointOfItsClient) {
@@ -407,6 +460,58 @@ namespace BECore::Tests {
             ASSERT_TRUE(restored.IsOk()) << restored.ErrorMessage().c_str();
             EXPECT_NE(Text(kSceneFile).find(Format("contentVersion=\"{}\"", kContentVersion)), String::npos);
             EXPECT_FALSE(HasNode("Main", "Now"));
+        }
+
+        TEST_F(ProjectHistoryControlTest, ARestoredSoundIsLoadedByTheSourcesThatNameIt) {
+            WriteFile(_project / kSound, WavOfFrames(8));
+            WriteFile(_project / kSceneFile,
+                      SceneText(Format(
+                          R"(<scene type="Scene" name="Main"><nodes><node name="Radio"><components><component type="AudioSourceComponent" clip="{}"/></components></node></nodes></scene>)", kSound)));
+            const uint64_t before = *Capture();
+            ASSERT_TRUE(Call("write_sound").IsOk());
+            CoreManager::GetConfigManager().TakeInFile(kSceneFile);
+            ASSERT_TRUE(ReloadScenesFromConfig(*_scenes));
+            ASSERT_EQ(RadioFrames(), 16u);
+
+            ASSERT_TRUE(Restore(before).IsOk());
+            EXPECT_EQ(RadioFrames(), 8u);
+        }
+
+        TEST_F(ProjectHistoryControlTest, ARestoredHeightMapReachesTheTerrain) {
+            // 3 x 3 samples of two bytes, flat at the low and at the high end of the range
+            const String low(18, '\0');
+            const String high(18, '\xff');
+            WriteFile(_project / kGround, low);
+            WriteFile(
+                _project / kSceneFile,
+                SceneText(Format(
+                    R"(<scene type="Scene" name="Main"><nodes><node name="Land"><components><component type="TransformComponent"/><component type="TerrainComponent" heightMap="{}" minHeight="0" maxHeight="10"><size x="8" y="8"/></component></components></node></nodes></scene>)",
+                    kGround)));
+            const uint64_t before = *Capture();
+            AgentWrites(kScript, "return { raised = 1 }");
+            WriteFile(_project / kGround, high);
+            CoreManager::GetConfigManager().TakeInFile(kSceneFile);
+            ASSERT_TRUE(ReloadScenesFromConfig(*_scenes));
+            ASSERT_NEAR(GroundHeight(), 10.0f, 1e-3f);
+
+            ASSERT_TRUE(Restore(before).IsOk());
+            EXPECT_NEAR(GroundHeight(), 0.0f, 1e-3f);
+        }
+
+        TEST_F(ProjectHistoryControlTest, ARestoreWithNoSceneLeavesFilesAndScenesAsTheyWere) {
+            const String empty = SceneText("");
+            const String good = Text(kSceneFile);
+            WriteFile(_project / kSceneFile, empty);
+            const uint64_t broken = *Capture();
+            WriteFile(_project / kSceneFile, good);
+            AgentWrites(kScript, "return { kept = 1 }");
+
+            const ControlReply refused = Restore(broken);
+            EXPECT_STREQ(refused.ErrorCode().c_str(), "restore_failed");
+            EXPECT_NE(refused.ErrorMessage().find("gives no scene"), String::npos) << refused.ErrorMessage().c_str();
+            EXPECT_STREQ(Text(kSceneFile).c_str(), good.c_str());
+            EXPECT_STREQ(Text(kScript).c_str(), "return { kept = 1 }");
+            EXPECT_TRUE(HasNode("Main", "Board"));
         }
 
         TEST_F(ProjectHistoryControlTest, HistoryListsPointsAndTheFilesOfOne) {

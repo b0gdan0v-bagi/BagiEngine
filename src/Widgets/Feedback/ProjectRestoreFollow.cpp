@@ -8,15 +8,13 @@
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Model/ModelHotReload.h>
-#include <BECore/Model/ModelLoader.h>
-#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UIThemes.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
+#include <Widgets/AssetBrowser/AssetReload.h>
 
 namespace BECore {
 
@@ -30,22 +28,6 @@ namespace BECore {
 
         bool IsAsset(StringView path) {
             return PathIsUnder(path, PoolString(MountPoints::assets).ToStringView());
-        }
-
-        /// A cached picture or model takes the new file in place, so its holders show it; anything else is read again by its next load
-        void TakeInAsset(StringView path) {
-            ResourceManager& resources = CoreManager::GetResourceManager();
-            if (CoreManager::GetFileSystem().Exists(path)) {
-                const PoolString key = PoolString::Intern(path);
-                if (path.ends_with(kModelFileSuffix)) {
-                    static_cast<void>(CoreManager::GetModelHotReload().Reload(key));  // a refusal is logged there and the last model stays
-                    return;
-                }
-                if (const auto reloaded = resources.ReloadTexture(key); !reloaded || *reloaded) {
-                    return;
-                }
-            }
-            resources.Evict(path);
         }
 
         /// The services that hold a copy of a config and do not listen for its change
@@ -62,10 +44,11 @@ namespace BECore {
 
     }  // namespace
 
-    void TakeInRestoredFiles(ControlService& service, Span<const String> written, Span<const String> removed) {
+    std::expected<void, String> TakeInRestoredFiles(ControlService& service, Span<const String> written, Span<const String> removed) {
         const bool watched = CoreManager::GetFileWatcher().IsRunning();
         bool scripts = false;
         bool scenes = false;
+        bool sceneFile = false;
         Vector<StringView> paths;
         paths.reserve(written.size() + removed.size());
         for (const Span<const String> list : {written, removed}) {
@@ -79,7 +62,7 @@ namespace BECore {
             if (path.ends_with(kScriptSuffix)) {
                 scripts = true;
             } else if (IsAsset(path)) {
-                TakeInAsset(path);
+                ReloadAsset(PoolString::Intern(path));
                 scenes = scenes || !watched;  // without a watch nothing rebuilds what shows a screen or a material
             }
         }
@@ -95,19 +78,26 @@ namespace BECore {
             }
             configs.TakeInFile(path);
             TakeInHeldConfig(path);
+            sceneFile = sceneFile || path == kSceneFile;
             scenes = scenes || path == kSceneFile || PathIsUnder(path, kNodeFolder);
         }
 
         if (scripts) {
             service.Post(R"({"id":0,"method":"script_reload"})", [](const String&) {});
         }
+        std::expected<void, String> taken;
         if (scenes) {
             if (SceneManager* const manager = CoreManager::FindSceneManager(); manager != nullptr && !ReloadScenesFromConfig(*manager)) {
-                LOG_WARNING("Project history: the restored {} gives no scene, restart the editor", kSceneFile);
+                if (sceneFile) {
+                    taken = std::unexpected("{} of the point gives no scene"_format(kSceneFile));
+                } else {
+                    LOG_WARNING("Project history: {} gives no scene, the scenes are as before the restore", kSceneFile);
+                }
             }
         }
         // Whatever else watches a file is told now and not after the settle window
         CoreManager::GetFileWatcher().Apply(Span<const StringView>(paths.data(), paths.size()));
+        return taken;
     }
 
 }  // namespace BECore
