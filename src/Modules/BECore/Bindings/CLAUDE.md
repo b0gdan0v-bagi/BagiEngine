@@ -156,4 +156,4 @@ An app registers `CookableConfig<BindingsDocument>` for each stem, with strict v
 
 A document with any problem is refused as a whole, and every problem is reported as `Bindings '<document>': <where>: <what>`; `<where>` names a binding, or a machine, its state and the transition or action. The read is strict (values, unknown keys); when it fails, only its errors are reported, since a half-read document would add noise to the link. `LoadBindings` also refuses an XML config whose document element is not `Bindings`, and a cooked one stamped as another type, which a read by name would take for an empty document.
 
-Some global events cannot be bound, and the message says why: the scene's update events (its update list delivers them, not the channel a subscription by name reaches) and `AssertEvent` (threads share it).
+Some global events cannot be bound, and the message says why: `SceneUpdateEvent` and `SceneFixedUpdateEvent` (a document is not called every frame; it polls with a transition without `on`) and `AssertEvent` (threads share it). `SceneSimulationEvent` is not refused, since documents may name it.
