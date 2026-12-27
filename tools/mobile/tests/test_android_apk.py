@@ -206,7 +206,7 @@ def app_manifest(declarations: Declarations) -> str:
 def test_manifest_has_the_apps_features_and_permissions_with_their_conditions():
     lines = [line.strip() for line in app_manifest(BLUETOOTH).splitlines()]
 
-    start = lines.index('<uses-permission android:name="android.permission.VIBRATE" />') + 1
+    start = lines.index('<uses-permission android:name="android.permission.INTERNET" />') + 1
     assert lines[start:lines.index("", start)] == [
         '<uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />',
         '<uses-feature android:name="android.hardware.bluetooth" android:required="true" />',
@@ -223,7 +223,7 @@ def test_manifest_without_declarations_is_the_template_with_the_values_of_the_ar
         expected = expected.replace(name, value)
 
     assert app_manifest(Declarations()) == expected
-    assert '"android.permission.VIBRATE" />\n\n    <application' in expected
+    assert '"android.permission.INTERNET" />\n\n    <application' in expected
 
 
 @pytest.mark.parametrize("declarations", [
