@@ -119,6 +119,19 @@ namespace BECore {
         };
         constexpr ModeName kModeNames[] = {{"line", UIChartMode::Line}, {"points", UIChartMode::Points}, {"both", UIChartMode::Both}};
 
+        // Every `data-*` name the compile reads, so another one is a typo or a wish
+        constexpr StringView kDataAttributes[] = {
+            "data-action", "data-allowed", "data-badge",       "data-badge-kind",    "data-bind",    "data-close",   "data-counter",       "data-counter-time", "data-dim-time",  "data-filter",
+            "data-grid",   "data-heatmap", "data-icon",        "data-icon-position", "data-indent",  "data-label",   "data-legend",        "data-max",          "data-min",       "data-mode",
+            "data-multi",  "data-off",     "data-on",          "data-open",          "data-preview", "data-readout", "data-rename-action", "data-resizable",    "data-select",    "data-select-action",
+            "data-series", "data-sort",    "data-sort-action", "data-sort-key",      "data-state",   "data-step",    "data-value",         "data-value-max",    "data-value-min", "data-widget",
+            "data-width",  "data-x-max",   "data-x-min",       "data-x-title",       "data-y-max",   "data-y-min",   "data-y-title",       "data-zoom"};
+        constexpr StringView kDataPrefix = "data-";
+        // What makes a component or a state of an element, so it is lost on what makes no element
+        constexpr const char* kElementOnlyAttributes[] = {"data-badge", "data-counter", "data-state", "data-open", "data-close"};
+        // Properties whose zero or `none` is what an inline element has anyway
+        constexpr StringView kResettableProperties[] = {"margin", "padding", "border", "border-width", "background"};
+
         template <size_t N>
         bool IsKeyOf(const StringView (&keys)[N], StringView key) {
             return std::find(std::begin(keys), std::end(keys), key) != std::end(keys);
@@ -215,6 +228,22 @@ namespace BECore {
 
         bool IsLabelTag(StringView tag) {
             return IsOneOf(tag, {"span", "p", "h1", "h2", "h3", "h4", "h5", "h6", "label", "strong", "b", "i", "em", "small", "a", "code"});
+        }
+
+        /// Whether a declaration only says what an inline element has without it
+        bool IsReset(StringView property, StringView value) {
+            const String lower = AsciiText::ToLowerString(value);
+            if (property == "display") {
+                return lower != "none";
+            }
+            if (property == "visibility") {
+                return lower == "visible";
+            }
+            if (!IsKeyOf(kResettableProperties, property)) {
+                return false;
+            }
+            const auto words = UIWebText::SplitWords(lower);
+            return std::all_of(words.begin(), words.end(), [](StringView word) { return word == "none" || UIWebText::ParsePixels(word) == 0.0f; });
         }
 
         /// A tag that may sit inside the text of a label
@@ -1520,7 +1549,11 @@ namespace BECore {
             void ReadLink(const UIHtmlNode& link) {
                 const String* rel = link.FindAttribute("rel");
                 const String* href = link.FindAttribute("href");
-                if (rel == nullptr || href == nullptr || AsciiText::ToLowerString(*rel) != "stylesheet") {
+                const bool stylesheet = rel != nullptr && AsciiText::ToLowerString(*rel) == "stylesheet";
+                if (stylesheet != (href != nullptr)) {
+                    _report.AddOnce(kHtmlSource, link.line, "a <link> loads a style sheet only with rel=\"stylesheet\" and an href: this one is left out");
+                }
+                if (!stylesheet || href == nullptr) {
                     return;
                 }
                 Optional<String> css = _loader ? _loader(*href) : std::nullopt;
@@ -1890,8 +1923,9 @@ namespace BECore {
                 for (const int child : _document.nodes[htmlParent].children) {
                     const UIHtmlNode& html = _document.nodes[child];
                     if (!html.IsElement()) {
-                        if (parent != -1 && htmlParent != UIHtmlDocument::kRootIndex && !UIWebText::TrimSpace(html.text).empty() && _nodes[parent].kind != WebKind::Label) {
-                            _report.AddOnce(kHtmlSource, html.line, "text next to other elements is left out: put it in a <span>");
+                        if (!UIWebText::TrimSpace(html.text).empty() && (parent == -1 || _nodes[parent].kind != WebKind::Label)) {
+                            _report.AddOnce(kHtmlSource, html.line,
+                                            parent == -1 ? "text outside any element is left out: put it in a <span>" : "text next to other elements is left out: put it in a <span>");
                         }
                         continue;
                     }
@@ -1900,6 +1934,7 @@ namespace BECore {
                     }
                     if (IsTransparentTag(html.tag)) {
                         ReportUnreadComponent(html);
+                        ReportDataOfTransparent(html);
                         if (ScrollAxisOf(Resolve(base[child]))) {
                             _report.AddOnce(kHtmlSource, html.line, Format("overflow does not apply to <{}>, which makes no element: put it on a <div>", html.tag.c_str()));
                         }
@@ -2219,9 +2254,81 @@ namespace BECore {
                 }
             }
 
+            /// Nothing reads a `data-*` of `<html>` or `<body>`; those of kElementOnlyAttributes are ReportUnreadComponent's
+            void ReportDataOfTransparent(const UIHtmlNode& html) {
+                for (const UIHtmlAttribute& attribute : html.attributes) {
+                    if (StringView(attribute.name).substr(0, kDataPrefix.size()) == kDataPrefix && !IsElementOnly(attribute.name)) {
+                        _report.AddOnce(kHtmlSource, html.line, Format("{} on <{}> is left out: nothing reads it there", UIText::Excerpt(attribute.name).c_str(), html.tag.c_str()));
+                    }
+                }
+            }
+
+            [[nodiscard]] static bool IsElementOnly(StringView name) {
+                return std::any_of(std::begin(kElementOnlyAttributes), std::end(kElementOnlyAttributes), [name](const char* known) { return name == known; });
+            }
+
+            /// What the text of a label, a button or a toggle drops of the elements inside it: all but their characters
+            void ReportInlineContent(int htmlIndex, const char* owner) {
+                for (const int child : _document.nodes[htmlIndex].children) {
+                    const UIHtmlNode& html = _document.nodes[child];
+                    if (!html.IsElement() || IsIgnoredTag(html.tag)) {
+                        continue;
+                    }
+                    const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                    if (!IsInlineTag(html.tag)) {
+                        report(Format("a <{}> inside the text of a <{}> makes no element: only its characters are taken", html.tag.c_str(), owner));
+                        continue;
+                    }
+                    for (const UIHtmlAttribute& attribute : html.attributes) {
+                        const StringView name = attribute.name;
+                        const bool lost = name == "id" || name == "hidden" || name == "title" || (name.substr(0, kDataPrefix.size()) == kDataPrefix && !IsElementOnly(name));
+                        if (lost) {
+                            report(Format("{} on a <{}> inside the text of a <{}> is left out: it makes no element", UIText::Excerpt(name).c_str(), html.tag.c_str(), owner));
+                        }
+                    }
+                    if (HasOwnStyle(child)) {
+                        report(Format("the style of a <{}> inside the text of a <{}> is not applied: a text has one style", html.tag.c_str(), owner));
+                    }
+                    ReportInlineContent(child, owner);
+                }
+            }
+
+            /// Whether a declaration of the element's `style` or of any rule that can match it (in any `@media` block, pseudo-class or state) would change how it looks
+            [[nodiscard]] bool HasOwnStyle(int htmlIndex) {
+                const Vector<String>* const previous = _onStates;
+                Vector<String> states;
+                for (const auto& declared : _states.declared) {
+                    for (const UIWebDeclaredState& state : declared) {
+                        states.push_back(state.name);
+                    }
+                }
+                _onStates = &states;
+                const auto changes = [&](const UICssDeclaration& declaration) { return ChangesInline(htmlIndex, declaration); };
+                const bool styled =
+                    std::any_of(_inlineStyles[htmlIndex].begin(), _inlineStyles[htmlIndex].end(), changes) || std::any_of(_sheet.rules.begin(), _sheet.rules.end(), [&](const UICssRule& rule) {
+                        return std::any_of(rule.declarations.begin(), rule.declarations.end(), changes) &&
+                               std::any_of(rule.selectors.begin(), rule.selectors.end(), [&](const UICssSelector& selector) { return MatchesSelector(htmlIndex, selector); });
+                    });
+                _onStates = previous;
+                return styled;
+            }
+
+            [[nodiscard]] bool ChangesInline(int htmlIndex, const UICssDeclaration& declaration) const {
+                Resolved scratch;
+                if (ApplyDeclaration(scratch, declaration) != ApplyResult::Applied || IsReset(declaration.property, declaration.value)) {
+                    return false;
+                }
+                if (!IsInherited(declaration.property)) {
+                    return true;
+                }
+                const DeclarationList& inherited = _baseStyles[_document.nodes[htmlIndex].parent];
+                const auto last = std::find_if(inherited.rbegin(), inherited.rend(), [&](const UICssDeclaration* above) { return above->property == declaration.property; });
+                return last == inherited.rend() || AsciiText::ToLowerString((*last)->value) != AsciiText::ToLowerString(declaration.value);
+            }
+
             /// A badge or a counter written on what becomes no element would be lost in silence
             void ReportUnreadComponent(const UIHtmlNode& html) {
-                for (const char* attribute : {"data-badge", "data-counter", "data-state", kWindowButtonAttributes[0], kWindowButtonAttributes[1]}) {
+                for (const char* attribute : kElementOnlyAttributes) {
                     if (html.HasAttribute(attribute)) {
                         _report.AddOnce(kHtmlSource, html.line,
                                         Format("{} on a <{}> that makes no element of its own (<html>, <body>, or inside a text or a control) is left out", attribute, html.tag.c_str()));
@@ -2271,6 +2378,11 @@ namespace BECore {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
                 const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 const bool widget = IsWidgetKind(kind);
+                for (const UIHtmlAttribute& attribute : html.attributes) {
+                    if (StringView(attribute.name).substr(0, kDataPrefix.size()) == kDataPrefix && !IsKeyOf(kDataAttributes, attribute.name)) {
+                        report(Format("{} is not supported: nothing reads it", UIText::Excerpt(attribute.name).c_str()));
+                    }
+                }
                 if (const String* name = html.FindAttribute(kWidgetAttribute)) {
                     if (!widget) {
                         report(WidgetKindOf(*name) ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
@@ -2482,6 +2594,9 @@ namespace BECore {
                     BuildTree(htmlIndex, index, base);
                 } else {
                     ReportUnreadComponentsInside(htmlIndex);
+                }
+                if (IsTextKind(_nodes[index].kind)) {
+                    ReportInlineContent(htmlIndex, html.tag.c_str());
                 }
                 if (_nodes[index].kind == WebKind::List || _nodes[index].kind == WebKind::Tree) {
                     CheckItemTemplate(index, html.line);
@@ -3373,7 +3488,9 @@ namespace BECore {
 
             static void AddStack(Attrs& attrs, const Resolved& r, UIWebReport* report) {
                 if (!r.flex) {
-                    if (r.gap || r.padding || !r.flexDirection.empty() || r.wrapChildren || !r.alignItems.empty()) {
+                    // A zero is what there is anyway: a universal reset says it of every element
+                    const bool padded = r.padding && !(*r.padding == UIEdges{});
+                    if (r.gap || padded || !r.flexDirection.empty() || r.wrapChildren || !r.alignItems.empty()) {
                         Note(report, "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex");
                     }
                     return;

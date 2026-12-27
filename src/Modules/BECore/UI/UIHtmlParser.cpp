@@ -8,6 +8,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kHtmlSource = "html";
+        constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";  // UTF-8
         constexpr StringView kCommentOpen = "<!--";
         constexpr StringView kCommentClose = "-->";
         constexpr int kHexBase = 16;
@@ -422,6 +423,10 @@ namespace BECore {
 
     UIHtmlDocument UIHtmlParser::Parse(StringView html, UIWebReport& report) {
         UIHtmlDocument document;
+        // A byte order mark is how an editor wrote the file, not text of the page
+        if (html.substr(0, kByteOrderMark.size()) == kByteOrderMark) {
+            html.remove_prefix(kByteOrderMark.size());
+        }
         if (html.size() > kMaxDocumentBytes) {
             report.AddOnce(kHtmlSource, 1, Format("the document is longer than {} bytes: the rest is left out", kMaxDocumentBytes));
             report.broken = true;

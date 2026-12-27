@@ -179,4 +179,38 @@ namespace BECore::Tests {
         EXPECT_FALSE(Compile(R"(<div id="e" hidden></div>)", "#e { display: flex }")->report.HasIssues());
     }
 
+    TEST_F(UIWebReportTest, WhatATextDropsOfTheElementsInsideItIsReported) {
+        const auto image = Compile(R"(<button id="b"><img src="Coin">Buy</button>)");
+        EXPECT_EQ(image->IssuesMentioning("only its characters"), 1u);
+
+        const char* const gold = R"(<p id="p">Gold: <b class="gold">{gold}</b></p>)";
+        for (const char* css : {".gold { color: #fc0 }", "@media (orientation: portrait) { .gold { color: #fc0 } }", ".gold:hover { color: #fc0 }"}) {
+            EXPECT_EQ(Compile(gold, css)->IssuesMentioning("the style of a <b>"), 1u) << css;
+        }
+        EXPECT_EQ(Compile(R"(<p>a <b style="font-size: 30px">b</b></p>)")->IssuesMentioning("the style of a <b>"), 1u);
+        EXPECT_EQ(Compile(R"(<p data-state="on">a <b>b</b></p>)", ".on b { color: #fc0 }")->IssuesMentioning("the style of a <b>"), 1u);
+
+        const auto named = Compile(R"(<p>a <span id="s" hidden>b</span></p>)");
+        EXPECT_EQ(named->IssuesMentioning("id on a <span>"), 1u);
+        EXPECT_EQ(named->IssuesMentioning("hidden on a <span>"), 1u);
+
+        const auto quiet = Compile(R"(<p id="p">a <b class="c">b<br></b></p>)",
+                                   "* { box-sizing: border-box; margin: 0; padding: 0 } p { color: red; font-size: 20px } .c { color: red; display: inline; border: none }");
+        EXPECT_FALSE(quiet->report.HasIssues()) << quiet->report.issues[0].message.c_str();
+    }
+
+    TEST_F(UIWebReportTest, MarkupNothingReadsIsReported) {
+        for (const char* html : {"loose <div></div>", "<html><body>loose</body></html>"}) {
+            EXPECT_EQ(Compile(html)->IssuesMentioning("text outside any element"), 1u) << html;
+        }
+        const auto marked = Compile("\xEF\xBB\xBF<div></div>");
+        EXPECT_FALSE(marked->report.HasIssues()) << marked->report.issues[0].message.c_str();
+        EXPECT_EQ(Compile(R"(<button data-acton="Go">Go</button>)")->IssuesMentioning("data-acton is not supported"), 1u);
+        EXPECT_EQ(Compile(R"(<div data-steps="2"></div>)")->IssuesMentioning("data-steps is not supported"), 1u);
+        EXPECT_EQ(Compile(R"(<body data-bind="v"><div></div></body>)")->IssuesMentioning("data-bind on <body>"), 1u);
+        for (const char* link : {R"(<link href="a.css">)", R"(<link rel="styelsheet" href="a.css">)", R"(<link rel="stylesheet">)"}) {
+            EXPECT_EQ(Compile(link)->IssuesMentioning("<link>"), 1u) << link;
+        }
+    }
+
 }  // namespace BECore::Tests
