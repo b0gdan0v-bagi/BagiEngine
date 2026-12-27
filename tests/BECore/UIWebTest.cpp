@@ -646,6 +646,18 @@ button   { width: 124px; height: 48px; font-size: 24px; }
         EXPECT_EQ(doc.nodes[p.children.at(0)].text, "1 < 2 AB &unknown; &copy");
     }
 
+    TEST_F(UIWebTest, AnHtmlEntityLongerThanTheLimitStaysAsWritten) {
+        UIWebReport report;
+        const auto doc = UIHtmlParser::Parse("<p>&#x0000041; &#x00000041;</p>", report);
+        const UIHtmlNode& p = doc.nodes[doc.nodes[0].children.at(0)];
+        EXPECT_EQ(doc.nodes[p.children.at(0)].text, "A &#x00000041;");
+    }
+
+    TEST_F(UIWebTest, AnInheritedValueThatIsNotUnderstoodLeavesTheEarlierOneInEffect) {
+        const auto compiled = Compile(R"(<div id="a"><div id="b"><span id="t">T</span></div></div>)", "#a { color: #ff0000; color: bogus }");
+        EXPECT_EQ(compiled->ComponentAttr("t", "UITextComponent", "textColor"), "255,0,0,255");
+    }
+
     TEST_F(UIWebTest, HtmlVoidElementsCommentsAndDoctype) {
         UIWebReport report;
         const auto doc = UIHtmlParser::Parse("<!DOCTYPE html><!-- a <b> comment -->\n<div><img src=\"x\"><br><span>t</span></div>", report);
@@ -3005,8 +3017,37 @@ button:checked { background: var(--panel); }
             return hostile;
         }
 
+        /// Elements with no `;` and no end: text an entity search or an at-rule search must not read again from every start
+        String MakeAmpersandDocument() {
+            return Format("<p>{}</p>", String(UIHtmlParser::kMaxDocumentBytes - 16, '&'));
+        }
+
+        String MakeAtRuleSheet() {
+            constexpr StringView kAtRule = "@a{}";
+            return Repeat(String(kAtRule), UICssParser::kMaxSheetBytes / kAtRule.size());
+        }
+
+        /// Ten nested elements that each take every declaration of the sheet, and thousands of children under the innermost that would inherit all of them
+        HostileCascade MakeNestedHostileCascade() {
+            constexpr size_t kLevels = 10;
+            constexpr size_t kChildren = 8000;
+            const String rule = Format("div {{ {}}}\n", Repeat("color: red; ", UICssParser::kMaxDeclarationsPerRule).c_str());
+            HostileCascade hostile;
+            hostile.html = Format("{}{}{}", Repeat("<div>", kLevels).c_str(), Repeat("<div></div>", kChildren).c_str(), Repeat("</div>", kLevels).c_str());
+            hostile.css = Repeat(rule, UICssParser::kMaxDeclarations / UICssParser::kMaxDeclarationsPerRule);
+            return hostile;
+        }
+
         bool Mentions(const UIWebReport& report, const char* text) {
             return CountIssuesMentioning(report, text) > 0;
+        }
+
+        size_t CountWorkSpentEntries(const UIWebReport& report) {
+            size_t entries = 0;
+            for (const UIWebIssue& issue : report.issues) {
+                entries += issue.message.find("too large for this document") != String::npos ? 1 : 0;
+            }
+            return entries;
         }
 
     }  // namespace
@@ -3211,11 +3252,28 @@ button:checked { background: var(--panel); }
         const HostileCascade hostile = MakeHostileCascade();
         ASSERT_LE(hostile.css.size(), UICssParser::kMaxSheetBytes) << "the sheet must be read whole, or the cascade never has the work";
         const CompiledWithSheet compiled = CompileWithSheet(hostile.html, hostile.css);
-        size_t entries = 0;
-        for (const UIWebIssue& issue : compiled.report.issues) {
-            entries += issue.message.find("too large for this document") != String::npos ? 1 : 0;
-        }
-        EXPECT_EQ(entries, 1u);
+        EXPECT_EQ(CountWorkSpentEntries(compiled.report), 1u);
+    }
+
+    // The next three would run into the time limit of the test, or out of memory, with a quadratic reader or a child that copies what its ancestors matched
+    TEST_F(UIWebTest, AMegabyteOfAmpersandsWithoutASemicolonStaysText) {
+        const String html = MakeAmpersandDocument();
+        UIWebReport report;
+        const auto doc = UIHtmlParser::Parse(html, report);
+        const UIHtmlNode& p = doc.nodes[doc.nodes[0].children.at(0)];
+        EXPECT_EQ(doc.nodes[p.children.at(0)].text.size(), UIHtmlParser::kMaxDocumentBytes - 16);
+    }
+
+    TEST_F(UIWebTest, AMegabyteOfAtRulesWithoutASemicolonIsReported) {
+        const CompiledWithSheet compiled = CompileWithSheet("<div></div>", MakeAtRuleSheet());
+        EXPECT_TRUE(Mentions(compiled.report, "@a is not supported"));
+    }
+
+    TEST_F(UIWebTest, ChildrenOfElementsThatMatchedEveryDeclarationCompile) {
+        const HostileCascade hostile = MakeNestedHostileCascade();
+        ASSERT_LE(hostile.css.size(), UICssParser::kMaxSheetBytes);
+        const CompiledWithSheet compiled = CompileWithSheet(hostile.html, hostile.css);
+        EXPECT_EQ(CountWorkSpentEntries(compiled.report), 1u);
     }
 
     /// The perf set reads the line it prints (`.claude/rules/perf-project.md`, `ui-web-limits`)
@@ -3228,6 +3286,10 @@ button:checked { background: var(--panel); }
         (void)Compile(Format("{}{}", Repeat("<div>", 60), Repeat("</div>", 60)), Format("span {}div {{ width: 1px; }}", Repeat("div ", 14)));
         const HostileCascade hostile = MakeHostileCascade();
         (void)CompileWithSheet(hostile.html, hostile.css);
+        (void)Compile(MakeAmpersandDocument());
+        (void)CompileWithSheet("<div></div>", MakeAtRuleSheet());
+        const HostileCascade nested = MakeNestedHostileCascade();
+        (void)CompileWithSheet(nested.html, nested.css);
         std::printf("UIWebLimits total_ms=%.1f\n", watch.Seconds() * 1000.0);
     }
 
