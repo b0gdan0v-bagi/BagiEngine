@@ -15,7 +15,7 @@ namespace BECore {
     // no Python. `tools/export/data_project.py` with `package_app.py` makes the same app out of a build
 
     /// The processor this program is built for, as the zip of an exported app names it (`package_app.zip_name`): the app holds a copy of the
-    /// package's programs, so it runs on this one only
+    /// package's programs, so it is built for this processor too
 #if defined(__aarch64__) || defined(_M_ARM64)
     inline constexpr StringView kExportProcessor = "arm64";
 #else

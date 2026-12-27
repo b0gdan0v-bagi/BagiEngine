@@ -227,7 +227,7 @@ The folder is `dist/<Name>-app` inside your project, unless you named another on
 | File | What it is |
 |------|------------|
 | `<Name>.app` | your app: it starts on the start scene of the project |
-| `<Name>-macos-arm64.zip` | the same app, ready to send. From an editor built for Intel the name ends `-macos-x86_64.zip`, and the app runs on an Intel Mac only |
+| `<Name>-macos-arm64.zip` | the same app, ready to send. From an editor built for Intel the name ends `-macos-x86_64.zip`, and the app is for an Intel Mac; a Mac with Apple silicon runs it only with Rosetta |
 | `bagi-package.txt` | a marker for the next export, which replaces the folder |
 
 The app gets the icon `macos/AppIcon.icns` of your project, when there is one. The app only plays your project: **Ctrl+Shift+E** does not open the editor in it, and **Ctrl+Shift+P** opens no profiler in it.
