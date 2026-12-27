@@ -39,7 +39,8 @@ namespace BECore {
             return static_cast<size_t>(_rowBytes) * _height;
         }
 
-        WebGpuBufferPtr _buffer;
+        // Destroyed, not only released: a release leaves the port's copy of the mapped range in the wasm heap
+        WebGpuOwnBufferPtr _buffer;
         CaptureCallback _callback;
         uint32_t _width = 0;
         uint32_t _height = 0;
