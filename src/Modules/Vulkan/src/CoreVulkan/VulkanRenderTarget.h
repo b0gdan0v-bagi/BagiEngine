@@ -22,9 +22,11 @@ namespace BECore {
         ~VulkanRenderTarget() override;
 
         /// @p format is the Vulkan format of @p colorFormat. @p texturePipeline gives the set of GetDescriptorSet() and must outlive the target.
-        /// @p queue is initialized. @p shownByImGui makes GetImGuiTextureId() answer the set of GetDescriptorSet(), else null
-        bool Initialize(const VulkanDevice& vulkanDevice, VulkanTexturePipeline& texturePipeline, VulkanRetireQueue& queue, ColorFormat colorFormat, VkFormat format, uint32_t width, uint32_t height,
-                        bool shownByImGui);
+        /// @p queue is initialized. With a @p clearPool the image is cleared to opaque black by a submit from it that nobody waits for, and the pool
+        /// must live as long as the queue; with VK_NULL_HANDLE it has no content until a pass writes it. @p shownByImGui makes GetImGuiTextureId()
+        /// answer the set of GetDescriptorSet(), else null
+        bool Initialize(const VulkanDevice& vulkanDevice, VkCommandPool clearPool, VulkanTexturePipeline& texturePipeline, VulkanRetireQueue& queue, ColorFormat colorFormat, VkFormat format,
+                        uint32_t width, uint32_t height, bool shownByImGui);
 
         uint32_t GetWidth() const override {
             return _width;

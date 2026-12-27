@@ -309,6 +309,7 @@ namespace BECore {
         _loggedDrawInGpuPass = false;
         _loggedSetTargetInGpuPass = false;
         _loggedUnsetTargetInGpuPass = false;
+        _frameFailures = {};
         _loggedAcquireFailure = false;
         _targetClearColor.reset();
         _loggedBoundAtPresent = false;
@@ -332,7 +333,7 @@ namespace BECore {
         }
         BE_PROFILE_SCOPE("SdlGpu::WaitFence");
         const FrameStatsCollector::StageScope waitStage(CoreManager::GetFrameStats(), FrameStage::Wait);
-        if (!SDL_WaitForGPUFences(_device, true, &fence, 1)) {
+        if (!SDL_WaitForGPUFences(_device, true, &fence, 1) && _frameFailures.Fail()) {
             LOG_ERROR("SdlGpuRendererBackend: waiting for the GPU failed: {}", SDL_GetError());
         }
         SDL_ReleaseGPUFence(_device, fence);
@@ -348,16 +349,20 @@ namespace BECore {
             if (_window && !FollowWindow()) {
                 return;
             }
+            _frameFailures.BeginFrame();
             WaitForSlot(_currentFrame);
             {
                 BE_MEM_TAG(Driver);
                 _commands = SDL_AcquireGPUCommandBuffer(_device);
             }
             if (!_commands) {
-                LOG_ERROR("SdlGpuRendererBackend: no command buffer for the frame: {}", SDL_GetError());
+                if (_frameFailures.Fail()) {
+                    LOG_ERROR("SdlGpuRendererBackend: no command buffer for the frame: {}", SDL_GetError());
+                }
                 return;
             }
             _backBufferWritten = false;
+            _recordedTargetPass = false;
             _gpuDevice->BeginFrame();
         }
         _frameClearColor = ColorToLinear(clearColor);
@@ -389,7 +394,7 @@ namespace BECore {
             BE_MEM_TAG(Driver);
             pass = SDL_BeginGPURenderPass(_commands, &target, 1, nullptr);
         }
-        if (!pass) {
+        if (!pass && _frameFailures.Fail()) {
             LOG_ERROR("SdlGpuRendererBackend: cannot begin a pass on a colour target: {}", SDL_GetError());
         }
         return pass;
@@ -438,6 +443,33 @@ namespace BECore {
         }
     }
 
+    void SdlGpuRendererBackend::SubmitOffscreenPart() {
+        if (!_commands || !_recordedTargetPass) {
+            return;
+        }
+        BE_PROFILE_SCOPE("SdlGpu::SubmitOffscreenPart");
+        EndDrawPass();
+        _gpuDevice->SubmitFrameGeometry();
+        // No fence: the one of the frame's last submit covers what the device was given before it. The swapchain is acquired only in Present(),
+        // so the command buffer given up here holds no image
+        bool submitted = false;
+        {
+            BE_MEM_TAG(Driver);
+            submitted = SDL_SubmitGPUCommandBuffer(_commands);
+        }
+        if (!submitted && _frameFailures.Fail()) {
+            LOG_ERROR("SdlGpuRendererBackend: submitting the offscreen part of the frame failed: {}", SDL_GetError());
+        }
+        {
+            BE_MEM_TAG(Driver);
+            _commands = SDL_AcquireGPUCommandBuffer(_device);
+        }
+        if (!_commands && _frameFailures.Fail()) {
+            LOG_ERROR("SdlGpuRendererBackend: no command buffer for the rest of the frame: {}", SDL_GetError());
+        }
+        _recordedTargetPass = false;
+    }
+
     void SdlGpuRendererBackend::Present() {
         BE_PROFILE_SCOPE("SdlGpu::Present");
         Flush();
@@ -474,13 +506,16 @@ namespace BECore {
         }
         _commands = nullptr;
         if (!fence) {
-            LOG_ERROR("SdlGpuRendererBackend: submitting the frame failed: {}", SDL_GetError());
+            if (_frameFailures.Fail()) {
+                LOG_ERROR("SdlGpuRendererBackend: submitting the frame failed: {}", SDL_GetError());
+            }
             if (capture && capture->has_value()) {
                 SDL_ReleaseGPUTransferBuffer(_device, (*capture)->buffer);
             }
             _capture.Answer(std::unexpected(String("the frame was not submitted")));
             return;
         }
+        _frameFailures.Submit();
         _fences[_currentFrame] = fence;
         _currentFrame = (_currentFrame + 1) % kMaxFramesInFlight;
 
@@ -775,7 +810,7 @@ namespace BECore {
         EndDrawPass();
         _boundTarget = IntrusivePtr<SdlGpuRenderTarget>(sdlTarget);
         if (ClearColorTexture(sdlTarget->GetSdlTexture(), clearColor)) {
-            sdlTarget->MarkWritten();
+            MarkWritten(sdlTarget);
         }
     }
 

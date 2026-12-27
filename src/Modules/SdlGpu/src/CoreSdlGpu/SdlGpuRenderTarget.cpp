@@ -1,9 +1,35 @@
 #include "SdlGpuRenderTarget.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
+#include <SDL3/SDL_gpu.h>
 
 namespace BECore {
+
+    namespace {
+
+        // A floating ImGui window samples a target whether a frame has drawn into it or not (a minimized main window draws nothing), so the
+        // texture gets a content as it is made. False when SDL gave the GPU nothing
+        bool ClearNewTarget(SDL_GPUDevice& device, SDL_GPUTexture& texture) {
+            BE_MEM_TAG(Driver);
+            SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(&device);
+            if (!commands) {
+                return false;
+            }
+            SDL_GPUColorTargetInfo target{};
+            target.texture = &texture;
+            target.clear_color = SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f};
+            target.load_op = SDL_GPU_LOADOP_CLEAR;
+            target.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+            if (pass) {
+                SDL_EndGPURenderPass(pass);
+            }
+            return SDL_SubmitGPUCommandBuffer(commands) && pass;
+        }
+
+    }  // namespace
 
     IntrusivePtr<SdlGpuRenderTarget> SdlGpuRenderTarget::Create(SDL_GPUDevice& device, SdlGpuObjects& objects, uint32_t width, uint32_t height, ColorFormat format) {
         BE_PROFILE_SCOPE("SdlGpuRenderTarget::Create");
@@ -25,6 +51,11 @@ namespace BECore {
         handles.texture = SDL_CreateGPUTexture(&device, &info);
         if (!handles.texture) {
             LOG_ERROR("SDL GPU: a render target of {} x {} could not be made: {}", width, height, SDL_GetError());
+            return {};
+        }
+        if (!ClearNewTarget(device, *handles.texture)) {
+            LOG_ERROR("SDL GPU: a render target of {} x {} could not be cleared: {}", width, height, SDL_GetError());
+            SDL_ReleaseGPUTexture(&device, handles.texture);
             return {};
         }
         return New<SdlGpuRenderTarget>(width, height, format, objects, handles);

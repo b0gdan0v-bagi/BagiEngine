@@ -17,7 +17,8 @@ namespace BECore {
         [[nodiscard]] bool operator==(const CompiledShader&) const = default;
     };
 
-    /// `ReflectShader` and `CompileShaderForms` of one request: a shader whose interface cannot be read is not a compiled one
+    /// `ReflectShader` and `CompileShaderForms` of one request, over the files of a `ShaderSourceView`; a shader whose interface cannot be read is
+    /// not a compiled one, and an error names the real files
     [[nodiscard]] std::expected<CompiledShader, String> CompileShader(StringView name, const ShaderCompileRequest& request);
 
 }  // namespace BECore

@@ -22,14 +22,15 @@ namespace BECore::VulkanSwapchainPolicy {
 
     /// What the result of vkAcquireNextImageKHR / vkQueuePresentKHR means for the frame:
     /// Ok (success), Suboptimal (the call worked but the swapchain no longer matches the surface; recreate soon),
-    /// OutOfDate (the swapchain cannot be used any more; recreate it now), Failed (any other error: device lost,
-    /// surface lost, out of memory, ...)
-    CORE_ENUM(SwapchainStatus, uint8_t, Ok, Suboptimal, OutOfDate, Failed)
+    /// OutOfDate (the swapchain cannot be used any more; recreate it now), SurfaceLost (no swapchain can be made for the
+    /// surface any more), DeviceLost (terminal), Failed (any other error: out of memory, ...)
+    CORE_ENUM(SwapchainStatus, uint8_t, Ok, Suboptimal, OutOfDate, SurfaceLost, DeviceLost, Failed)
 
     /// What VulkanSwapchain::Recreate did:
     /// Done (the swapchain, image views and framebuffers are new), ZeroExtent (the size is zero, minimized: nothing
-    /// was touched), Failed (a Vulkan call failed or the surface no longer offers the format of the render pass; logged)
-    CORE_ENUM(SwapchainRecreateResult, uint8_t, Done, ZeroExtent, Failed)
+    /// was touched), SurfaceLost (the surface has to be made again first), Failed (a Vulkan call failed or the surface
+    /// no longer offers the format of the render pass; logged)
+    CORE_ENUM(SwapchainRecreateResult, uint8_t, Done, ZeroExtent, SurfaceLost, Failed)
 
     /// Where ImGui's vertex colours go: Direct (the swapchain is not sRGB, the colours are written as they are, the
     /// stock shader), Linearize (the swapchain is sRGB, the vertex shader turns the colours into linear values)
@@ -40,8 +41,10 @@ namespace BECore::VulkanSwapchainPolicy {
 
     /// What the frame does about a status (ActionAfter):
     /// Proceed (nothing to do), ProceedAndRecreateLater (the frame goes on, the swapchain is rebuilt before the next
-    /// one), RecreateAndRetry (rebuild now and acquire again; the frame has not begun), Fail (log, skip the frame)
-    CORE_ENUM(SwapchainAction, uint8_t, Proceed, ProceedAndRecreateLater, RecreateAndRetry, Fail)
+    /// one), RecreateAndRetry (rebuild now and acquire again; the frame has not begun), RemakeSurface (the surface and
+    /// the swapchain are made again before the next frame), DeviceLost (no frame is drawn from now on), Fail (log, skip
+    /// the frame)
+    CORE_ENUM(SwapchainAction, uint8_t, Proceed, ProceedAndRecreateLater, RecreateAndRetry, RemakeSurface, DeviceLost, Fail)
 
     /// The one place that turns a VkResult of acquire or present into a SwapchainStatus
     [[nodiscard]] constexpr SwapchainStatus ClassifyResult(VkResult result) {
@@ -52,9 +55,18 @@ namespace BECore::VulkanSwapchainPolicy {
                 return SwapchainStatus::Suboptimal;
             case VK_ERROR_OUT_OF_DATE_KHR:
                 return SwapchainStatus::OutOfDate;
+            case VK_ERROR_SURFACE_LOST_KHR:
+                return SwapchainStatus::SurfaceLost;
+            case VK_ERROR_DEVICE_LOST:
+                return SwapchainStatus::DeviceLost;
             default:
                 return SwapchainStatus::Failed;
         }
+    }
+
+    /// What a failed query of the surface means for a recreated swapchain
+    [[nodiscard]] constexpr SwapchainRecreateResult RecreateFailureOf(VkResult result) {
+        return result == VK_ERROR_SURFACE_LOST_KHR ? SwapchainRecreateResult::SurfaceLost : SwapchainRecreateResult::Failed;
     }
 
     /// A window of zero pixels (minimized) has no surface to draw into
@@ -74,6 +86,10 @@ namespace BECore::VulkanSwapchainPolicy {
                 return SwapchainAction::ProceedAndRecreateLater;
             case SwapchainStatus::OutOfDate:
                 return stage == SwapchainStage::Acquire ? SwapchainAction::RecreateAndRetry : SwapchainAction::ProceedAndRecreateLater;
+            case SwapchainStatus::SurfaceLost:
+                return SwapchainAction::RemakeSurface;
+            case SwapchainStatus::DeviceLost:
+                return SwapchainAction::DeviceLost;
             default:
                 return SwapchainAction::Fail;
         }
@@ -89,6 +105,11 @@ namespace BECore::VulkanSwapchainPolicy {
             return false;
         }
         return dirty || requested.width != static_cast<uint32_t>(pixelWidth) || requested.height != static_cast<uint32_t>(pixelHeight);
+    }
+
+    /// No swapchain may have such an extent: a minimized window's surface reports one
+    [[nodiscard]] constexpr bool IsZeroExtent(VkExtent2D extent) {
+        return extent.width == 0 || extent.height == 0;
     }
 
     /// The surface decides when it reports a fixed current extent; otherwise (UINT32_MAX) the pixel size of the

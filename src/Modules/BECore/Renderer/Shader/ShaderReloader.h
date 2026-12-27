@@ -57,6 +57,7 @@ namespace BECore {
         struct Built {
             ShaderId id;
             std::expected<CompiledShader, Vector<String>> result;
+            bool toolDidNotRun = false;
         };
 
         [[nodiscard]] static Task<Vector<Built>> Compile(Vector<ShaderReloadJob> jobs);

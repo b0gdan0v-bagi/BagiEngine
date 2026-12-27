@@ -46,6 +46,13 @@ namespace BECore {
     /// `slangc` and `spirv-cross` as `FindShaderTool` finds them; nullopt without `slangc` (the other may be empty, and a compile of the GLSL ES form says so)
     [[nodiscard]] Optional<ShaderToolPaths> FindShaderToolPaths();
 
+    /// Finds the shader tools for whoever compiles; the engine's own is `FindShaderToolPaths`, a test gives its own to have none
+    using ShaderToolLocator = Optional<ShaderToolPaths> (*)();
+
+    /// How often a library tries what failed because a tool did not run: a search for the tools, and the compile of one shader. Drawing asks at
+    /// every frame, and a hung tool blocks its caller for its whole time limit, so it is not for ever
+    inline constexpr uint32_t kMaxShaderToolAttempts = 3;
+
     /// Why @p environment cannot compile (a tool of a form it asks for is missing, a `slangc` below the minimum, no work folder), or an empty string; asks `slangc` its version, once per process when
     /// it answers (again at every call while it does not)
     [[nodiscard]] String CheckShaderCompileEnvironment(const ShaderCompileEnvironment& environment);
@@ -54,8 +61,8 @@ namespace BECore {
      * @brief The request that compiles the descriptor text @p descriptorText of the shader file @p descriptorFile
      *
      * The source is looked up in `config/shaders` through the layers of @p fs, the top layer first, and the include folders are the `shaders` folder of
-     * every layer, top first, so a game's file of a name wins for the source and for what it includes. The error is every finding, each starting with
-     * @p descriptorFile (no prefix when it is empty).
+     * every layer, top first, so a game's file of a name wins for the source and for what it includes, also for what lies beside an engine source
+     * (`ShaderSourceView.h`). The error is every finding, each starting with @p descriptorFile (no prefix when it is empty).
      */
     [[nodiscard]] std::expected<ShaderCompileRequest, Vector<String>> MakeShaderCompileRequest(const FileSystem& fs, StringView descriptorFile, StringView descriptorText,
                                                                                                const ShaderCompileEnvironment& environment);
@@ -125,15 +132,17 @@ namespace BECore {
          */
         void Index(const FileSystem& fs, ShaderCache* cache, ShaderCompileEnvironment environment, Vector<String>& findings);
 
-        /// `Index` for a program that runs: the tools of `FindShaderToolPaths` and `DesktopRunForms()` are found at the first compile, so a process
-        /// that compiles nothing starts no tool, and each compile works in a folder of its own that is removed when it is done
-        void IndexForRun(const FileSystem& fs, ShaderCache* cache, Vector<String>& findings);
+        /// `Index` for a program that runs: the tools of @p locate and `DesktopRunForms()` are found at the first compile, so a process
+        /// that compiles nothing starts no tool, and each compile works in a folder of its own that is removed when it is done. A search that
+        /// finds nothing is made again at a later compile, `kMaxShaderToolAttempts` times in all
+        void IndexForRun(const FileSystem& fs, ShaderCache* cache, Vector<String>& findings, ShaderToolLocator locate = &FindShaderToolPaths);
 
         /**
          * @brief The shader of @p id: the library's own, else the descriptor of that name compiled and added, else null
          *
          * An unknown name is null and says nothing. A descriptor that does not compile, or that cannot be compiled here, is one `LOG_ERROR` (the
          * name, the form, the stage and the tool's message) and is remembered as failed, so a frame that asks again does not run the tools again.
+         * A tool that did not run is no word about the descriptor: such a shader is tried again, and logged, up to `kMaxShaderToolAttempts` times.
          */
         [[nodiscard]] const CompiledShader* Resolve(ShaderId id);
 
@@ -168,9 +177,10 @@ namespace BECore {
         /**
          * @brief Remembers why @p id could not be built from its newest text, and logs each finding
          *
-         * The shader in use, when there is one, stays; without one the name counts as failed, so `Resolve` does not run the tools again.
+         * The shader in use, when there is one, stays; without one the name counts as failed, so `Resolve` does not run the tools again. With
+         * @p toolDidNotRun it counts as failed only at the `kMaxShaderToolAttempts`th such report, and while the tools are still searched for not at all.
          */
-        void ReportProblem(ShaderId id, Vector<String> findings);
+        void ReportProblem(ShaderId id, Vector<String> findings, bool toolDidNotRun = false);
 
         /// Sorted by the name of the shader; at most one per shader
         [[nodiscard]] const Vector<ShaderProblem>& GetProblems() const {
@@ -195,6 +205,8 @@ namespace BECore {
         UnorderedPoolMap<CompiledShader> _shaders;
         UnorderedPoolMap<String> _descriptors;
         UnorderedPoolMap<bool> _failed;
+        /// Per shader, the compiles a tool did not run for
+        UnorderedPoolMap<uint32_t> _toolFailures;
         /// The names a reload job was made for, which count as asked for while the job runs
         UnorderedPoolMap<bool> _prepared;
         UnorderedPoolMap<uint64_t> _revisions;
@@ -204,6 +216,10 @@ namespace BECore {
         const FileSystem* _fs = nullptr;
         ShaderCache* _cache = nullptr;
         ShaderCompileEnvironment _environment;
+        /// Set by `IndexForRun` alone: an environment that was given is not searched for
+        ShaderToolLocator _locate = nullptr;
+        uint32_t _toolSearches = 0;
+        /// Off while the tools are still to be searched for
         bool _environmentMade = false;
     };
 

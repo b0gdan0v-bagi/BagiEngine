@@ -88,12 +88,13 @@ namespace BECore {
         }
 
         /// The shader of the descriptor file @p file, compiled through @p cache when there is one; the error is findings, each starting with the file
-        std::expected<CompiledShader, Vector<String>> CompileDescriptorFile(const FileSystem& fs, StringView name, const String& file, const ShaderCompileEnvironment& environment,
-                                                                            ShaderCache* cache) {
+        std::expected<CompiledShader, Vector<String>> CompileDescriptorFile(const FileSystem& fs, StringView name, const String& file, const ShaderCompileEnvironment& environment, ShaderCache* cache,
+                                                                            bool* toolDidNotRun = nullptr) {
             auto input = ReadDescriptorInput(fs, file, environment);
             if (!input) {
                 return std::unexpected(std::move(input.error()));
             }
+            input->request.toolDidNotRun = toolDidNotRun;
             std::expected<CompiledShader, String> compiled = CompileShaderCached(cache, name, input->text, input->request);
             if (!compiled) {
                 return std::unexpected(Vector<String>{Format("{}: {}", file, compiled.error())});
@@ -144,7 +145,7 @@ namespace BECore {
 
     String CheckShaderCompileEnvironment(const ShaderCompileEnvironment& environment) {
         if (environment.tools.slangc.empty()) {
-            return Format("{} was not found: shaders cannot be compiled here (install the Vulkan SDK or put it on PATH)", kSlangcName);
+            return Format("{} was not found or did not run: shaders cannot be compiled here (install the Vulkan SDK or put it on PATH)", kSlangcName);
         }
         // A tool that does not say its version passes: the compile then says what is wrong with it
         if (const Optional<String> version = ShaderToolRun::AskVersion(environment.tools.slangc, ShaderToolRun::kSlangcVersionArgument)) {
@@ -153,7 +154,7 @@ namespace BECore {
             }
         }
         if (environment.tools.spirvCross.empty() && std::ranges::find(environment.forms, ShaderForm::GlslEs) != environment.forms.end()) {
-            return Format("{} was not found: the GLSL ES form cannot be made here", kSpirvCrossName);
+            return Format("{} was not found or did not run: the GLSL ES form cannot be made here", kSpirvCrossName);
         }
         if (environment.workFolder.empty()) {
             return "no work folder for the shader tools";
@@ -272,12 +273,16 @@ namespace BECore {
         _cache = cache;
         _environment = std::move(environment);
         _environmentMade = true;
+        _locate = nullptr;
+        _toolFailures.clear();
         LoadCooked(fs, findings);
         IndexDescriptors(fs);
     }
 
-    void ShaderLibrary::IndexForRun(const FileSystem& fs, ShaderCache* cache, Vector<String>& findings) {
+    void ShaderLibrary::IndexForRun(const FileSystem& fs, ShaderCache* cache, Vector<String>& findings, ShaderToolLocator locate) {
         Index(fs, cache, {}, findings);
+        _locate = locate;
+        _toolSearches = 0;
         _environmentMade = false;
     }
 
@@ -285,12 +290,19 @@ namespace BECore {
         if (_environmentMade) {
             return _environment;
         }
-        _environmentMade = true;
         _environment = {};
-        if (Optional<ShaderToolPaths> tools = FindShaderToolPaths()) {
-            _environment.tools = std::move(*tools);
-        }
         _environment.forms = DesktopRunForms();
+        if (_locate == nullptr) {
+            return _environment;
+        }
+        ++_toolSearches;
+        if (Optional<ShaderToolPaths> tools = _locate()) {
+            _environment.tools = std::move(*tools);
+            _environmentMade = true;
+        } else {
+            // An environment with no tools refuses this compile; the next one searches again, up to the bound
+            _environmentMade = _toolSearches >= kMaxShaderToolAttempts;
+        }
         return _environment;
     }
 
@@ -313,11 +325,14 @@ namespace BECore {
             withWork.workFolder = work.Folder();
             used = &withWork;
         }
-        auto compiled = CompileDescriptorFile(*_fs, id.ToStringView(), virtualPath, *used, _cache);
+        bool toolDidNotRun = false;
+        auto compiled = CompileDescriptorFile(*_fs, id.ToStringView(), virtualPath, *used, _cache, &toolDidNotRun);
         if (!compiled) {
-            ReportProblem(id, std::move(compiled.error()));
+            ReportProblem(id, std::move(compiled.error()), toolDidNotRun);
             return nullptr;
         }
+        _toolFailures.erase(id);
+        ForgetProblem(id);
         Add(std::move(*compiled));
         return Find(id);
     }
@@ -339,7 +354,12 @@ namespace BECore {
         }
         _shaders.clear();
         _failed.clear();
+        _toolFailures.clear();
         _prepared.clear();
+        if (_locate != nullptr && _environment.tools.slangc.empty()) {
+            _environmentMade = false;
+            _toolSearches = 0;
+        }
         if (!_problems.empty()) {
             _problems.clear();
             ++_problemsRevision;
@@ -362,16 +382,19 @@ namespace BECore {
         Add(std::move(shader));
         _revisions[id] = ++_revision;
         _failed.erase(id);
+        _toolFailures.erase(id);
         ForgetProblem(id);
         // Last: a listener reads the library as it is now
         RenderEvents::ShaderReplacedEvent::Emit(id);
     }
 
-    void ShaderLibrary::ReportProblem(ShaderId id, Vector<String> findings) {
+    void ShaderLibrary::ReportProblem(ShaderId id, Vector<String> findings, bool toolDidNotRun) {
         for (const String& finding : findings) {
             LOG_ERROR("Shader '{}' cannot be built: {}", id.ToStringView(), finding);
         }
-        if (Find(id) == nullptr) {
+        // A search that will be made again is bounded by its own count, so only a tool that was found and did not run is counted per shader
+        const bool searchesAgain = _locate != nullptr && !_environmentMade;
+        if (Find(id) == nullptr && !searchesAgain && (!toolDidNotRun || ++_toolFailures[id] >= kMaxShaderToolAttempts)) {
             _failed[id] = true;
         }
         const auto descriptor = _descriptors.find(id);
@@ -437,6 +460,7 @@ namespace BECore {
         for (const ShaderId id : described) {
             if (_descriptors.find(id) == _descriptors.end()) {
                 _failed.erase(id);
+                _toolFailures.erase(id);
                 ForgetProblem(id);
             }
             addOnce(id);

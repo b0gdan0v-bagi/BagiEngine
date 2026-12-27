@@ -85,6 +85,15 @@ namespace BECore {
         const ChildList& GetChildren() const;
 
         /**
+         * @brief A number that changes with every write of the child list and of the name of a child; no two writes in the process give the same one
+         *
+         * While a parent answers the number it did, its children are the same nodes under the same names, so a borrowed pointer to one is still good.
+         */
+        [[nodiscard]] uint64_t GetChildrenRevision() const {
+            return _childrenRevision;
+        }
+
+        /**
          * @brief Makes a child node at run time, appended to the children of this node
          *
          * The child is generated (IsGenerated()): the scene editor's Save leaves it out, because the component that made it makes it again at the next
@@ -287,6 +296,9 @@ namespace BECore {
         /// The next id of GetRuntimeId(); any thread may make a node
         [[nodiscard]] static uint64_t NextRuntimeId();
 
+        /// Takes a new GetChildrenRevision(): after every write of _children and of the _name of one of them
+        void MarkChildrenChanged();
+
         // The members that are not reflected sit where the alignment of their neighbours would leave padding: nodes are many
         EditorFlags _editorFlags = EditorFlags::None;
         bool _generated = false;
@@ -307,6 +319,7 @@ namespace BECore {
         TransformComponent* _transform = nullptr;  // FindTransform() and FindRect(); read only while the node has a scene
         RectComponent* _rect = nullptr;
         uint64_t _runtimeId = NextRuntimeId();
+        uint64_t _childrenRevision = 0;  // 0 until the first write: a list that was loaded has had none
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) ComponentList _components;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) ChildList _children;
     };

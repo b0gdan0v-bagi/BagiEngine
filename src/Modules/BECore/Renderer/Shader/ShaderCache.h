@@ -12,7 +12,7 @@ namespace BECore {
 
     /// Bumped with `kShaderBinaryVersion`, whenever a flag of `ShaderForms.h` changes and when a tool's output is rewritten another way: neither
     /// the tools' arguments nor that rewrite are part of the key
-    inline constexpr uint32_t kShaderCacheFormat = 6;
+    inline constexpr uint32_t kShaderCacheFormat = 7;
 
     /// Names the folder of the cache, over the default one (a test or a build machine keeps its own)
     inline constexpr StringView kShaderCacheEnvironmentVariable = "BAGI_SHADER_CACHE";
@@ -66,6 +66,10 @@ namespace BECore {
         /// The shader of @p name and @p key from the folder, else what @p compile makes, which is then written. An empty @p key or a cache with no folder only compiles
         [[nodiscard]] std::expected<CompiledShader, String> GetOrCompile(StringView name, StringView key, CompileFunction compile);
 
+        /// As above, but what @p compile makes is written only when @p isCurrent, asked after it, says that the inputs of @p key still stand:
+        /// the tools read the files themselves, so a file saved while they run may be in the result and not in the key
+        [[nodiscard]] std::expected<CompiledShader, String> GetOrCompile(StringView name, StringView key, CompileFunction compile, FunctionRef<bool()> isCurrent);
+
         /// Removes every file this cache holds; for a test
         void Clear();
 
@@ -93,7 +97,7 @@ namespace BECore {
      * @brief `CompileShader` of @p request through @p cache: what the library and the cook both do for a descriptor
      *
      * @p descriptorText is the descriptor as it was read. With no cache, or when a tool does not say its version or an input cannot be read into
-     * a key, the shader is compiled uncached, not refused.
+     * a key, the shader is compiled uncached, not refused. A shader whose inputs changed while the tools ran is returned and not stored.
      */
     [[nodiscard]] std::expected<CompiledShader, String> CompileShaderCached(ShaderCache* cache, StringView name, StringView descriptorText, const ShaderCompileRequest& request);
 

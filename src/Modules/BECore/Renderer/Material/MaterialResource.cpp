@@ -92,7 +92,7 @@ namespace BECore {
 
     void MaterialResource::LoadTextures() {
         for (const MaterialTexture& slot : _packed.textures) {
-            if (slot.name.Empty() || FindPicture(slot.name.ToStringView()) != nullptr) {
+            if (slot.name.Empty() || FindPicturePlace(slot.name)) {
                 continue;
             }
             const String owner = Format("Material '{}'", _path.ToStringView());
@@ -110,6 +110,7 @@ namespace BECore {
         ResolveShader();
         Pack();
         LoadTextures();
+        RefreshSurface();
     }
 
     bool MaterialResource::FitsSprite() {
@@ -165,6 +166,7 @@ namespace BECore {
             }
         }
         ReloadTextures();
+        RefreshSurface();
     }
 
     void MaterialResource::Pack() {
@@ -209,6 +211,7 @@ namespace BECore {
         if (newTextures) {
             ReloadTextures();
         }
+        RefreshSurface();
     }
 
     void MaterialResource::ReloadTextures() {
@@ -217,22 +220,22 @@ namespace BECore {
         LoadTextures();
     }
 
-    const MaterialResource::NamedPicture* MaterialResource::FindPicture(StringView name) const {
-        for (const NamedPicture& named : _pictures) {
-            if (named.name.ToStringView() == name) {
-                return &named;
+    Optional<size_t> MaterialResource::FindPicturePlace(PoolString name) const {
+        for (size_t place = 0; place < _pictures.size(); ++place) {
+            if (_pictures[place].name == name) {
+                return place;
             }
         }
-        return nullptr;
+        return {};
     }
 
     ITexture* MaterialResource::FindTexture(PoolString name) const {
-        const NamedPicture* const named = FindPicture(name.ToStringView());
+        const NamedPicture* const named = PictureAt(FindPicturePlace(name));
         return named != nullptr ? named->picture.texture.Get() : nullptr;
     }
 
     TextureWrapping MaterialResource::FindWrapping(PoolString name) const {
-        const NamedPicture* const named = FindPicture(name.ToStringView());
+        const NamedPicture* const named = PictureAt(FindPicturePlace(name));
         return named != nullptr ? named->wrap : TextureWrapping{};
     }
 
@@ -266,7 +269,30 @@ namespace BECore {
         } else {
             _written.push_back({name, value});
         }
+        RefreshSurface();
         return true;
+    }
+
+    void MaterialResource::RefreshSurface() {
+        _surface.baseColor = FindPicturePlace(SurfaceTextureNames::baseColor);
+        _surface.normalMap = FindPicturePlace(SurfaceTextureNames::normalMap);
+        _surface.metallicRoughnessMap = FindPicturePlace(SurfaceTextureNames::metallicRoughnessMap);
+        _surface.occlusionMap = FindPicturePlace(SurfaceTextureNames::occlusionMap);
+        _surface.emissiveMap = FindPicturePlace(SurfaceTextureNames::emissiveMap);
+        if (!_shader.Empty()) {
+            return;
+        }
+        const Array<float, 4> tint = ReadValue(kTintParameter);
+        const auto alpha = static_cast<uint8_t>(std::clamp(tint[3], 0.0f, 1.0f) * static_cast<float>(kByteMaxValue) + 0.5f);
+        _surface.tint = Color{LinearToSrgb(tint[0]), LinearToSrgb(tint[1]), LinearToSrgb(tint[2]), alpha};
+        _surface.normalScale = ReadValue(kNormalScaleParameter)[0];
+        _surface.alphaCutoff = ReadValue(kAlphaCutoffParameter)[0];
+        _surface.metallic = ReadValue(kMetallicFactorParameter)[0];
+        _surface.roughness = ReadValue(kRoughnessFactorParameter)[0];
+        const Array<float, 4> emissive = ReadValue(kEmissiveFactorParameter);
+        _surface.emissive = {emissive[0], emissive[1], emissive[2]};
+        _surface.occlusionStrength = ReadValue(kOcclusionStrengthParameter)[0];
+        _surface.translucency = ReadValue(kTranslucencyParameter)[0];
     }
 
     void MaterialResource::Apply(Material& material) {
@@ -277,7 +303,7 @@ namespace BECore {
         material.asset = this;
         material.doubleSided = material.doubleSided || _asset.cull == CullMode::None;
 
-        const NamedPicture* const base = FindPicture(SurfaceTextureNames::baseColor.View());
+        const NamedPicture* const base = PictureAt(_surface.baseColor);
         if (!material.texture && base != nullptr && base->picture.texture) {
             material.texture = base->picture.texture.GetPtr();
             material.uvRect = base->picture.uvRect;
@@ -286,8 +312,8 @@ namespace BECore {
         // One `uvRect` serves every map and the colour wins: a map in another part of its texture would be sampled at the wrong place. Without a
         // colour or a map the surface already has, the first map given sets the rect.
         bool rectIsSet = material.texture || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap;
-        const auto takeMap = [&](IntrusivePtr<ITexture>& map, TextureWrapping& wrap, PoolString name) {
-            const NamedPicture* const named = FindPicture(name.ToStringView());
+        const auto takeMap = [&](IntrusivePtr<ITexture>& map, TextureWrapping& wrap, Optional<size_t> place) {
+            const NamedPicture* const named = PictureAt(place);
             if (map || named == nullptr || !named->picture.texture) {
                 return;
             }
@@ -300,30 +326,27 @@ namespace BECore {
                 wrap = named->wrap;
             }
         };
-        takeMap(material.normalMap, material.wraps.normal, SurfaceTextureNames::normalMap);
-        takeMap(material.metallicRoughnessMap, material.wraps.metallicRoughness, SurfaceTextureNames::metallicRoughnessMap);
-        takeMap(material.occlusionMap, material.wraps.occlusion, SurfaceTextureNames::occlusionMap);
-        takeMap(material.emissiveMap, material.wraps.emissive, SurfaceTextureNames::emissiveMap);
+        takeMap(material.normalMap, material.wraps.normal, _surface.normalMap);
+        takeMap(material.metallicRoughnessMap, material.wraps.metallicRoughness, _surface.metallicRoughnessMap);
+        takeMap(material.occlusionMap, material.wraps.occlusion, _surface.occlusionMap);
+        takeMap(material.emissiveMap, material.wraps.emissive, _surface.emissiveMap);
 
         // Another shader reads its values from its own block
         if (!_shader.Empty()) {
             return;
         }
-        const Array<float, 4> tint = ReadValue(kTintParameter);
-        const auto alpha = static_cast<uint8_t>(std::clamp(tint[3], 0.0f, 1.0f) * static_cast<float>(kByteMaxValue) + 0.5f);
-        material.tint = Color{MultiplyBytes(material.tint.r, LinearToSrgb(tint[0])), MultiplyBytes(material.tint.g, LinearToSrgb(tint[1])), MultiplyBytes(material.tint.b, LinearToSrgb(tint[2])),
-                              MultiplyBytes(material.tint.a, alpha)};
-        material.normalScale *= ReadValue(kNormalScaleParameter)[0];
-        if (const float cutoff = ReadValue(kAlphaCutoffParameter)[0]; cutoff > 0.0f) {
-            material.alphaCutoff = cutoff;
+        material.tint = Color{MultiplyBytes(material.tint.r, _surface.tint.r), MultiplyBytes(material.tint.g, _surface.tint.g), MultiplyBytes(material.tint.b, _surface.tint.b),
+                              MultiplyBytes(material.tint.a, _surface.tint.a)};
+        material.normalScale *= _surface.normalScale;
+        if (_surface.alphaCutoff > 0.0f) {
+            material.alphaCutoff = _surface.alphaCutoff;
         }
         // The material is the content: it replaces the surface's values, and the defaults of the lit surface are those of `Material`
-        material.metallic = ReadValue(kMetallicFactorParameter)[0];
-        material.roughness = ReadValue(kRoughnessFactorParameter)[0];
-        const Array<float, 4> emissive = ReadValue(kEmissiveFactorParameter);
-        material.emissive = {emissive[0], emissive[1], emissive[2]};
-        material.occlusionStrength = ReadValue(kOcclusionStrengthParameter)[0];
-        material.translucency = ReadValue(kTranslucencyParameter)[0];
+        material.metallic = _surface.metallic;
+        material.roughness = _surface.roughness;
+        material.emissive = _surface.emissive;
+        material.occlusionStrength = _surface.occlusionStrength;
+        material.translucency = _surface.translucency;
     }
 
 }  // namespace BECore

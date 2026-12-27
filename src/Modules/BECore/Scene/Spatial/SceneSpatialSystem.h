@@ -203,7 +203,6 @@ namespace BECore {
 
     private:
         struct SharedMesh {
-            SpatialMeshKey key;
             IntrusivePtr<Mesh> body;  // both empty for a shape with no geometry, or one the renderer refused
             IntrusivePtr<Mesh> face;
             uint64_t lastFill = 0;  // the last Fill() that found a renderer component of this key
@@ -278,8 +277,8 @@ namespace BECore {
         Vector<const TerrainComponent*> _terrains;
         Vector<const DecalComponent*> _decals;
         Optional<TargetPick> _targetPick;
-        Vector<SharedMesh> _meshes;
-        Vector<SharedModel> _models;
+        HashMap<SpatialMeshKey, SharedMesh, SpatialMeshKeyHash> _meshes;
+        HashMap<const ModelResource*, SharedModel> _models;
         Vector<IntrusivePtr<ModelPreparation>> _preparations;  // one a model; only this holds one that was given up
         Optional<uint64_t> _uploadFrame;                       // of the last UploadPrepared() that uploaded
         ScatterSets _scatter;

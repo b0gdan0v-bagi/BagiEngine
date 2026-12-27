@@ -4,7 +4,6 @@
 #include <Events/RenderEvents.h>
 #include <SDL3/SDL_video.h>
 #include <WebGl/WebGlTestSupport.h>
-#include <backends/imgui_impl_sdl3.h>
 #include <imgui.h>
 
 namespace BECore::Tests {
@@ -42,7 +41,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 RenderEvents::ImGuiShutdownEvent::Emit();
-                ImGui_ImplSDL3_Shutdown();
+                EXPECT_FALSE(ImGui::GetIO().BackendPlatformUserData);
                 ImGui::DestroyContext();
                 ExpectNoGlError();
                 _backend->Destroy();

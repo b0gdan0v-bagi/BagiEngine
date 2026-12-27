@@ -11,6 +11,7 @@
 #include <BECore/Utils/PassKey.h>
 #include <CoreSdlGpu/SdlGpuDevice.h>
 #include <CoreSdlGpu/SdlGpuDriver.h>
+#include <CoreSdlGpu/SdlGpuFailureStreak.h>
 #include <CoreSdlGpu/SdlGpuObjects.h>
 #include <CoreSdlGpu/SdlGpuRenderTarget.h>
 #include <cstdint>
@@ -143,6 +144,10 @@ namespace BECore {
         void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles, uint32_t instances) {
             CountInstancedDraw(texture, triangles, instances);
         }
+        /// The streak that the device's failures of per-frame calls count into, together with the backend's own
+        [[nodiscard]] SdlGpuFailureStreak& GetFrameFailures(PassKey<SdlGpuDevice>) {
+            return _frameFailures;
+        }
         void CountGpuUpload(PassKey<SdlGpuDevice>, uint64_t bytes) {
             CountGeometryUpload(bytes);
         }
@@ -181,10 +186,14 @@ namespace BECore {
         // True with the 2D pass of the output open: it is opened here, unless the frame has no command buffer or the device records a pass
         [[nodiscard]] bool EnsureDrawPass();
         void EndDrawPass();
+        // Submits what the open frame recorded, when it has a pass on a render target, and goes on in a new command buffer. A failure to get
+        // one leaves no open frame
+        void SubmitOffscreenPart();
         // Null is the back buffer
         void MarkWritten(SdlGpuRenderTarget* renderTarget) {
             if (renderTarget) {
                 renderTarget->MarkWritten();
+                _recordedTargetPass = true;
             } else {
                 _backBufferWritten = true;
             }
@@ -240,6 +249,8 @@ namespace BECore {
         Vec4 _frameClearColor;
         // Something of the open frame wrote the back buffer
         bool _backBufferWritten = false;
+        // The command buffer of the open frame has a pass on a render target
+        bool _recordedTargetPass = false;
         // Bound by SetRenderTarget(), null for the back buffer
         IntrusivePtr<SdlGpuRenderTarget> _boundTarget;
         // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
@@ -255,6 +266,7 @@ namespace BECore {
         bool _loggedSetTargetInGpuPass = false;
         bool _loggedUnsetTargetInGpuPass = false;
         bool _loggedAcquireFailure = false;
+        SdlGpuFailureStreak _frameFailures;
         bool _uncapped = false;
         // The capture request not yet served; its target is an SdlGpuRenderTarget of this start
         PendingCapture _capture;

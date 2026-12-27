@@ -675,7 +675,7 @@ namespace BECore {
             const StringView stageName = EnumUtils<ShaderStage>::ToString(stage);
             const String jsonPath = files.Name(Format("Reflection.{}.json", stageName));
             const String spirvPath = files.Name(Format("Reflection.{}.spv", stageName));
-            const auto ran = ShaderToolRun::Run(ShaderToolRun::SlangArguments(request, ShaderForm::VulkanSpirv, stage, entry, spirvPath, jsonPath));
+            const auto ran = ShaderToolRun::Run(ShaderToolRun::SlangArguments(request, ShaderForm::VulkanSpirv, stage, entry, spirvPath, jsonPath), request.toolDidNotRun);
             if (!ran) {
                 return std::unexpected(Format("{} {} stage of {}: {}", EnumUtils<ShaderForm>::ToString(ShaderForm::VulkanSpirv), stageName, sourceName, ran.error()));
             }

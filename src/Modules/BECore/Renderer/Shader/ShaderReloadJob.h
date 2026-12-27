@@ -29,8 +29,9 @@ namespace BECore {
             return _id;
         }
 
-        /// The compiled shader, or the findings, each starting with the virtual path of the descriptor
-        [[nodiscard]] std::expected<CompiledShader, Vector<String>> Run() const;
+        /// The compiled shader, or the findings, each starting with the virtual path of the descriptor; @p toolDidNotRun, when not null, is set as
+        /// `ShaderCompileRequest::toolDidNotRun` says
+        [[nodiscard]] std::expected<CompiledShader, Vector<String>> Run(bool* toolDidNotRun = nullptr) const;
 
     private:
         ShaderId _id;

@@ -22,8 +22,9 @@ namespace BECore::ShaderToolRun {
     /// `<major>.<minor>` (a `v` before it or not) is let through, since a build from source may print anything
     [[nodiscard]] String FindSlangcVersionProblem(StringView slangcPath, StringView versionText);
 
-    /// Runs one tool; a non-zero exit is an error holding the tool's own message (`slangc exited with 1: ...`), cut at a length a person can read
-    [[nodiscard]] std::expected<void, String> Run(const Vector<String>& arguments);
+    /// Runs one tool; a non-zero exit is an error holding the tool's own message (`slangc exited with 1: ...`), cut at a length a person can read.
+    /// A tool that did not start or did not run to its end is an error too, and sets @p toolDidNotRun when there is one
+    [[nodiscard]] std::expected<void, String> Run(const Vector<String>& arguments, bool* toolDidNotRun = nullptr);
 
     /// Whether the compile can start: the descriptor is usable, the tools it needs were found, and the source and the work folder are named
     [[nodiscard]] std::expected<void, String> CheckRequest(const ShaderCompileRequest& request, bool needsSpirvCross);

@@ -9,6 +9,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Events/ModelEvents.h>
 #include <Events/SceneEvents.h>
 
 namespace BECore::Tests {
@@ -173,6 +174,91 @@ namespace BECore::Tests {
                 ASSERT_LT(Distance(PlaceOf("Tip"), JointPlace("Rope", "j2")), kPlaceTolerance) << i;
             }
         }
+    }
+
+    TEST_F(BoneAttachmentTest, FollowsWhatThePathNamesAfterTheTreeChanged) {
+        const String group = Format(R"(<node name="Group"><components><component type="TransformComponent"/></components><children>{}</children></node>)", Model("Player", R"(x="1")", ""));
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", group, Model("Spare", R"(x="3")", ""), Model("Third", R"(x="5")", ""), Follower("Cup", "Group/Player", "hand"))));
+        Scene& scene = Main();
+        SceneNode& holder = Node("Group");
+        const IntrusivePtr<SceneNode> first = holder.GetChildren().front();
+        const auto child = [&](StringView name) {
+            const auto found = eastl::find_if(scene.GetRootNode().GetChildren().begin(), scene.GetRootNode().GetChildren().end(),
+                                              [name](const IntrusivePtr<SceneNode>& node) { return node->GetName().ToStringView() == name; });
+            return *found;
+        };
+        const auto isOn = [this](float x) { return std::abs(PlaceOf("Cup").x - (x + 0.5f)) < kPlaceTolerance; };
+        Step();
+        ASSERT_TRUE(isOn(1.0f));
+        const IntrusivePtr<SceneNode> spare = child("Spare");
+        const IntrusivePtr<SceneNode> third = child("Third");
+
+        // Reparent: away and a node of another parent in its place
+        ASSERT_TRUE(scene.MoveNode(*first, nullptr));
+        ASSERT_TRUE(scene.MoveNode(*spare, &holder));
+        spare->SetName("Player"_intern);
+        Step();
+        EXPECT_TRUE(isOn(3.0f)) << "reparented and renamed";
+
+        spare->SetName("Spare"_intern);
+        ASSERT_TRUE(scene.MoveNode(*third, &holder));
+        third->SetName("Player"_intern);
+        Step();
+        EXPECT_TRUE(isOn(5.0f)) << "renamed";
+
+        spare->SetName("Player"_intern);
+        Step();
+        EXPECT_TRUE(isOn(3.0f)) << "a sibling before it took the same name";
+
+        ASSERT_TRUE(scene.MoveNode(*third, &holder, 0));
+        Step();
+        EXPECT_TRUE(isOn(5.0f)) << "reordered";
+
+        ASSERT_TRUE(scene.CopyNode(*first, holder, 0, "Player"_intern));
+        Step();
+        EXPECT_TRUE(isOn(1.0f)) << "a sibling of the same name inserted";
+
+        holder.RemoveChild(holder.GetChildren().front().Get());
+        Step();
+        EXPECT_TRUE(isOn(5.0f)) << "removed";
+
+        scene.GetRootNode().RemoveChild(&holder);
+        const Vec3 left = PlaceOf("Cup");
+        Step();
+        EXPECT_EQ(PlaceOf("Cup"), left) << "nothing to follow";
+    }
+
+    TEST_F(BoneAttachmentTest, FollowsWhatTheFieldsAndTheModelNowName) {
+        GlbBuilder builder;
+        const Vector<uint8_t> other = builder.Build(R"("nodes":[{"name":"rig","children":[1]},{"name":"hand","translation":[0,2,0]}])");
+        WriteModel("other.glb", String(reinterpret_cast<const char*>(other.data()), other.size()));
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", Model("Player", {}, ""), Model("Spare", R"(x="3")", ""), Follower("Cup", "Player", "hand"))));
+        Step();
+        BoneAttachmentComponent& attachment = Component<BoneAttachmentComponent>("Cup");
+
+        attachment._node = "Spare";
+        Step();
+        EXPECT_LT(Distance(PlaceOf("Cup"), JointPlace("Spare", "hand")), kPlaceTolerance);
+
+        attachment._joint = "arm"_intern;
+        Step();
+        EXPECT_LT(Distance(PlaceOf("Cup"), JointPlace("Spare", "arm")), kPlaceTolerance);
+
+        attachment._joint = "hand"_intern;
+        Step();
+        ModelRendererComponent& renderer = Component<ModelRendererComponent>("Spare");
+        renderer._model = PoolString::Intern(ModelFile("other.glb"));
+        renderer.OnPropertyWritten("model");
+        Step();
+        EXPECT_LT(Distance(PlaceOf("Cup"), {3.0f, 2.0f, 0.0f}), kPlaceTolerance) << "another model";
+
+        // A reload of the file is a new resource with the joint at another place
+        const Vector<uint8_t> moved = GlbBuilder{}.Build(R"("nodes":[{"name":"hand","translation":[0,4,0]}])");
+        WriteModel("other.glb", String(reinterpret_cast<const char*>(moved.data()), moved.size()));
+        CoreManager::GetResourceManager().ClearCache();
+        ModelEvents::ModelReloadedEvent::Emit(PoolString::Intern(ModelFile("other.glb")));
+        Step();
+        EXPECT_LT(Distance(PlaceOf("Cup"), {3.0f, 4.0f, 0.0f}), kPlaceTolerance) << "reloaded";
     }
 
     TEST_F(BoneAttachmentTest, ASteadyFrameAllocatesNothing) {

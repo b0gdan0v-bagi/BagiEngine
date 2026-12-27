@@ -1,4 +1,5 @@
 #include <BECore/Renderer/Shader/ShaderBinary.h>
+#include <BECore/Renderer/Shader/ShaderDiagnostics.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/LogRecorder.h>
@@ -14,6 +15,68 @@ namespace BECore::Tests {
         void WriteCooked(const CookTestTree& tree, size_t layer, StringView fileName, const CompiledShader& shader) {
             const Vector<uint8_t> bytes = WriteShaderBinary(shader);
             tree.Write(layer, Format("shaders/{}", fileName), StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        }
+
+        /// Takes a second and a third vertex input from the macros of two includes: `Direct.slangh`, which the source includes, and `Inner.slangh`,
+        /// which `Outer.slangh` includes
+        constexpr StringView kIncludingSource = "#include \"ShaderBindings.slangh\"\n"
+                                                "#include \"Direct.slangh\"\n"
+                                                "#include \"Outer.slangh\"\n"
+                                                R"(
+struct FrameConstants { float4x4 projection; };
+BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
+
+struct VertexInput {
+    [[vk::location(0)]] float2 position : POSITION;
+#ifdef DIRECT_INPUT
+    [[vk::location(1)]] float2 uv : TEXCOORD0;
+#endif
+#ifdef NESTED_INPUT
+    [[vk::location(2)]] float2 extra : TEXCOORD1;
+#endif
+};
+
+[shader("vertex")]
+float4 vsMain(VertexInput input) : SV_Position {
+    return mul(frame.projection, float4(input.position, 0.0, 1.0));
+}
+
+[shader("fragment")]
+float4 fsMain() : SV_Target {
+    return float4(1.0, 1.0, 1.0, 1.0);
+}
+)";
+
+        /// The lower layer's shader and includes, which define nothing, and the upper layer's includes of two of those names
+        void WriteOverriddenIncludes(const CookTestTree& tree) {
+            tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+            tree.Write(0, "shaders/Tiny.slang", kIncludingSource);
+            WriteTinyBindings(tree, 0);
+            tree.Write(0, "shaders/Direct.slangh", "");
+            tree.Write(0, "shaders/Outer.slangh", "#include \"Inner.slangh\"\n");
+            tree.Write(0, "shaders/Inner.slangh", "");
+            tree.Write(1, "shaders/Direct.slangh", "#define DIRECT_INPUT\n");
+            tree.Write(1, "shaders/Inner.slangh", "#define NESTED_INPUT\n");
+        }
+
+        /// What a locator, a function pointer with no state of its own, was asked
+        int toolSearches = 0;
+
+        Optional<ShaderToolPaths> FindNoTools() {
+            ++toolSearches;
+            return std::nullopt;
+        }
+
+        Optional<ShaderToolPaths> FindToolsAtTheSecondSearch() {
+            return ++toolSearches == 1 ? std::nullopt : TestShaderTools();
+        }
+
+        /// A `slangc` that no process can be started from
+        Optional<ShaderToolPaths> FindAToolThatCannotStart() {
+            ++toolSearches;
+            ShaderToolPaths tools;
+            tools.slangc = String((TestTempDirectory("nosuchtool") / "slangc").View());
+            return tools;
         }
 
         bool AnyFindingHas(const Vector<String>& findings, StringView part) {
@@ -123,6 +186,56 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(findings.empty()) << (findings.empty() ? "" : findings.front().c_str());
         EXPECT_EQ(Require(library.Find(PoolString::Intern(kTiny))).reflection.vertexLocations, (Vector<uint32_t>{0, 1}));
+    }
+
+    TEST(ShaderLibraryTest, ALayerAboveReplacesAnIncludeThatLiesBesideASourceOfTheLayerBelow) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        WriteOverriddenIncludes(tree);
+
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.CompileDescriptors(tree.Sources(), MakeEnvironment(tree), findings);
+
+        EXPECT_TRUE(findings.empty()) << (findings.empty() ? "" : findings.front().c_str());
+        EXPECT_EQ(Require(library.Find(PoolString::Intern(kTiny))).reflection.vertexLocations, (Vector<uint32_t>{0, 1, 2}));
+    }
+
+    TEST(ShaderLibraryTest, AShaderWithAnOverriddenIncludeHasOneSetOfBytesInEveryWorkFolder) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        WriteOverriddenIncludes(tree);
+        ShaderCompileEnvironment first = MakeEnvironment(tree);
+        first.forms = {kAllShaderForms.begin(), kAllShaderForms.end()};
+        ShaderCompileEnvironment second = first;
+        second.workFolder = String((tree.Root() / "other work").View());
+        MakeDirectory(tree.Root() / "other work");
+
+        ShaderLibrary one;
+        ShaderLibrary two;
+        Vector<String> findings;
+        one.CompileDescriptors(tree.Sources(), first, findings);
+        two.CompileDescriptors(tree.Sources(), second, findings);
+
+        ASSERT_TRUE(findings.empty()) << findings.front().c_str();
+        EXPECT_EQ(Require(one.Find(PoolString::Intern(kTiny))), Require(two.Find(PoolString::Intern(kTiny))));
+    }
+
+    TEST(ShaderLibraryTest, AnErrorInAnOverridingIncludeNamesTheFileOfItsLayer) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        WriteOverriddenIncludes(tree);
+        tree.Write(1, "shaders/Direct.slangh", "float broken() { return nope; }\n");
+
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.CompileDescriptors(tree.Sources(), MakeEnvironment(tree), findings);
+
+        const String file((tree.SourceConfig(1) / "shaders/Direct.slangh").View());
+        ASSERT_EQ(findings.size(), 1u);
+        const Vector<ShaderDiagnostic> diagnostics = ParseShaderDiagnostics(findings.front(), "config/shaders/Tiny.shader");
+        ASSERT_FALSE(diagnostics.empty());
+        EXPECT_EQ(diagnostics.front().file, file) << findings.front().c_str();
     }
 
     TEST(ShaderLibraryTest, ABadDescriptorOrSourceIsAFindingNamingTheFile) {
@@ -302,6 +415,60 @@ namespace BECore::Tests {
         LogEvent::Flush();
 
         EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny", "slangc was not found"}), 1u);
+    }
+
+    TEST(ShaderLibraryTest, AToolSearchThatFoundNothingIsMadeAgainUpToABound) {
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        ShaderLibrary library;
+        Vector<String> findings;
+        toolSearches = 0;
+        library.IndexForRun(tree.Sources(), nullptr, findings, &FindNoTools);
+        LogRecorder log;
+
+        for (uint32_t ask = 0; ask < kMaxShaderToolAttempts + 2; ++ask) {
+            EXPECT_EQ(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(toolSearches, static_cast<int>(kMaxShaderToolAttempts));
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny", "was not found or did not run"}), kMaxShaderToolAttempts);
+    }
+
+    TEST(ShaderLibraryTest, AShaderRefusedForWantOfToolsCompilesOnceALaterSearchFindsThem) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        WriteTinyBindings(tree, 0);
+        ShaderLibrary library;
+        Vector<String> findings;
+        toolSearches = 0;
+        library.IndexForRun(tree.Sources(), nullptr, findings, &FindToolsAtTheSecondSearch);
+
+        EXPECT_EQ(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        EXPECT_NE(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        EXPECT_TRUE(library.GetProblems().empty());
+    }
+
+    TEST(ShaderLibraryTest, ACompileWhoseToolCannotStartIsTriedAgainUpToABound) {
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        ShaderLibrary library;
+        Vector<String> findings;
+        toolSearches = 0;
+        library.IndexForRun(tree.Sources(), nullptr, findings, &FindAToolThatCannotStart);
+        LogRecorder log;
+
+        for (uint32_t ask = 0; ask < kMaxShaderToolAttempts + 2; ++ask) {
+            EXPECT_EQ(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(toolSearches, 1);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny", "VulkanSpirv Vertex stage"}), kMaxShaderToolAttempts);
     }
 
     TEST(ShaderLibraryTest, ACompileLeavesNoWorkFolderInTheCache) {

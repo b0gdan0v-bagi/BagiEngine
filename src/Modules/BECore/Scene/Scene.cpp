@@ -52,16 +52,19 @@ namespace BECore {
             node->_parent = _rootNode.Get();
             node->LinkSubtree();
             _rootNode->_children.push_back(node);
+            _rootNode->MarkChildrenChanged();
         }
         CheckReferences(*_rootNode);
         // Then the nodes join one at a time, which is how their components see the children of the root; references find all of them
         _rootNode->_children.clear();
+        _rootNode->MarkChildrenChanged();
         for (auto& node : _nodes) {
             _ids.Join(*node);
         }
         for (auto& node : _nodes) {
             node->AttachSubtree(this, _rootNode.Get());
             _rootNode->_children.push_back(node);
+            _rootNode->MarkChildrenChanged();
             _ids.Joined(*node);
         }
     }
@@ -76,9 +79,11 @@ namespace BECore {
             // Among the children for the check, so the paths it reports are those the nodes are about to have
             const auto at = parent._children.begin() + static_cast<ptrdiff_t>(eastl::min(index, parent._children.size()));
             const auto checked = parent._children.insert(at, node);
+            parent.MarkChildrenChanged();
             _ids.Attached(*node);
             CheckReferences(*node);
             parent._children.erase(checked);
+            parent.MarkChildrenChanged();
         }
 
         _ids.Join(*node);
@@ -86,6 +91,7 @@ namespace BECore {
         // Counted after the wiring: a component may have made children of the parent meanwhile
         const size_t place = eastl::min(index, parent._children.size());
         parent._children.insert(parent._children.begin() + static_cast<ptrdiff_t>(place), node);
+        parent.MarkChildrenChanged();
         _ids.Joined(*node);
         // With what the wiring gave the subtree
         _ids.Attached(*node);
@@ -534,6 +540,7 @@ namespace BECore {
         if (targetParent) {
             node->_parent = targetParent;
             targetParent->_children.push_back(node);
+            targetParent->MarkChildrenChanged();
         }
 
         return node;
@@ -625,9 +632,11 @@ namespace BECore {
         }
         IntrusivePtr<SceneNode> held = *it;  // keeps the node alive between the two lists
         oldSiblings.erase(it);
+        node._parent->MarkChildrenChanged();
 
         const size_t place = eastl::min(index, target->_children.size());
         target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), held);
+        target->MarkChildrenChanged();
         node._parent = target;
         node.InvalidateWorlds();
         _ids.SubtreeChanged(node);

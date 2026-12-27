@@ -10,7 +10,28 @@
 namespace BECore {
 
     bool VulkanSwapchain::Initialize(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight) {
-        if (!CreateSwapchain(device, surface, pixelWidth, pixelHeight, std::nullopt, VK_NULL_HANDLE, _chain)) {
+        VkSurfaceCapabilitiesKHR caps{};
+        if (!VulkanSucceeded(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.GetPhysicalDevice(), surface, &caps), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR")) {
+            return false;
+        }
+        if (VulkanSwapchainPolicy::IsZeroExtent(VulkanSwapchainPolicy::ChooseExtent(caps, pixelWidth, pixelHeight))) {
+            // The render pass needs the format only, and the pipelines are built against it before there is a swapchain
+            const Optional<VkSurfaceFormatKHR> surfaceFormat = ChooseSurfaceFormat(device, surface, std::nullopt);
+            if (!surfaceFormat) {
+                LOG_ERROR("Vulkan: the surface offers no formats");
+                return false;
+            }
+            _chain.format = surfaceFormat->format;
+            if (!CreateRenderPass(device)) {
+                LOG_ERROR("Vulkan: Failed to create render pass");
+                return false;
+            }
+            LOG_INFO("Vulkan: the surface has no size yet, the swapchain is made with the first frame that has one");
+            return true;
+        }
+
+        bool retiredOld = false;
+        if (!CreateSwapchain(device, surface, pixelWidth, pixelHeight, std::nullopt, VK_NULL_HANDLE, _chain, retiredOld)) {
             LOG_ERROR("Vulkan: Failed to create swapchain");
             return false;
         }
@@ -30,19 +51,16 @@ namespace BECore {
     }
 
     void VulkanSwapchain::Destroy(VulkanDevice& device) {
-        const VkDevice vkDevice = device.GetDevice();
-
-        // Framebuffers first (they reference the render pass and the views), the swapchain last
-        for (VkFramebuffer fb : _chain.framebuffers) {
-            vkDestroyFramebuffer(vkDevice, fb, nullptr);
-        }
-        _chain.framebuffers.clear();
+        // The framebuffers reference the render pass, so they go first
+        DestroyChain(device, _chain);
 
         if (_renderPass != VK_NULL_HANDLE) {
-            vkDestroyRenderPass(vkDevice, _renderPass, nullptr);
+            vkDestroyRenderPass(device.GetDevice(), _renderPass, nullptr);
             _renderPass = VK_NULL_HANDLE;
         }
+    }
 
+    void VulkanSwapchain::ReleaseSwapchain(VulkanDevice& device) {
         DestroyChain(device, _chain);
     }
 
@@ -74,22 +92,30 @@ namespace BECore {
 
         // The surface may report a zero extent before the window's pixel size does (a window that is being minimized)
         VkSurfaceCapabilitiesKHR caps{};
-        if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.GetPhysicalDevice(), surface, &caps) != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: Failed to query the surface capabilities for the recreated swapchain");
-            return SwapchainRecreateResult::Failed;
+        if (const VkResult queried = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.GetPhysicalDevice(), surface, &caps); queried != VK_SUCCESS) {
+            const SwapchainRecreateResult failure = VulkanSwapchainPolicy::RecreateFailureOf(queried);
+            // The caller logs a lost surface, once per streak
+            if (failure == SwapchainRecreateResult::Failed) {
+                LOG_ERROR("Vulkan: Failed to query the surface capabilities for the recreated swapchain, VkResult {}", static_cast<int>(queried));
+            }
+            return failure;
         }
-        const VkExtent2D extent = VulkanSwapchainPolicy::ChooseExtent(caps, pixelWidth, pixelHeight);
-        if (extent.width == 0 || extent.height == 0) {
+        if (VulkanSwapchainPolicy::IsZeroExtent(VulkanSwapchainPolicy::ChooseExtent(caps, pixelWidth, pixelHeight))) {
             return SwapchainRecreateResult::ZeroExtent;
         }
 
         Chain next;
-        if (!CreateSwapchain(device, surface, pixelWidth, pixelHeight, _chain.format, _chain.swapchain, next)) {
-            return SwapchainRecreateResult::Failed;
-        }
-        if (!CreateImageViews(device, next) || !CreateFramebuffers(device, next)) {
+        bool retiredOld = false;
+        bool made = CreateSwapchain(device, surface, pixelWidth, pixelHeight, _chain.format, _chain.swapchain, next, retiredOld);
+        if (made && (!CreateImageViews(device, next) || !CreateFramebuffers(device, next))) {
             LOG_ERROR("Vulkan: Failed to create image views or framebuffers for the recreated swapchain");
+            made = false;
+        }
+        if (!made) {
             DestroyChain(device, next);
+            if (retiredOld) {
+                DestroyChain(device, _chain);
+            }
             return SwapchainRecreateResult::Failed;
         }
 
@@ -99,16 +125,14 @@ namespace BECore {
         return SwapchainRecreateResult::Done;
     }
 
-    SwapchainStatus VulkanSwapchain::AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore, uint32_t& outImageIndex) {
+    VkResult VulkanSwapchain::AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore, uint32_t& outImageIndex) {
         BE_MEM_TAG(Driver);
-        const VkResult result = vkAcquireNextImageKHR(device.GetDevice(), _chain.swapchain,
-                                                      UINT64_MAX,  // no timeout
-                                                      imageAvailableSemaphore, VK_NULL_HANDLE, &outImageIndex);
-
-        return VulkanSwapchainPolicy::ClassifyResult(result);
+        return vkAcquireNextImageKHR(device.GetDevice(), _chain.swapchain,
+                                     UINT64_MAX,  // no timeout
+                                     imageAvailableSemaphore, VK_NULL_HANDLE, &outImageIndex);
     }
 
-    SwapchainStatus VulkanSwapchain::Present(VulkanDevice& device, VkSemaphore renderFinishedSemaphore, uint32_t imageIndex) {
+    VkResult VulkanSwapchain::Present(VulkanDevice& device, VkSemaphore renderFinishedSemaphore, uint32_t imageIndex) {
         VkPresentInfoKHR presentInfo{};
         presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
         presentInfo.waitSemaphoreCount = 1;
@@ -118,10 +142,11 @@ namespace BECore {
         presentInfo.pImageIndices = &imageIndex;
 
         BE_MEM_TAG(Driver);
-        return VulkanSwapchainPolicy::ClassifyResult(vkQueuePresentKHR(device.GetPresentQueue(), &presentInfo));
+        return vkQueuePresentKHR(device.GetPresentQueue(), &presentInfo);
     }
 
-    bool VulkanSwapchain::CreateSwapchain(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight, Optional<VkFormat> keepFormat, VkSwapchainKHR oldSwapchain, Chain& out) const {
+    bool VulkanSwapchain::CreateSwapchain(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight, Optional<VkFormat> keepFormat, VkSwapchainKHR oldSwapchain, Chain& out,
+                                          bool& outRetiredOld) const {
         VkSurfaceCapabilitiesKHR caps{};
         if (!VulkanSucceeded(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.GetPhysicalDevice(), surface, &caps), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR")) {
             return false;
@@ -172,6 +197,7 @@ namespace BECore {
         createInfo.clipped = VK_TRUE;
         createInfo.oldSwapchain = oldSwapchain;
 
+        outRetiredOld = oldSwapchain != VK_NULL_HANDLE;
         if (!VulkanSucceeded(vkCreateSwapchainKHR(device.GetDevice(), &createInfo, nullptr, &out.swapchain), "vkCreateSwapchainKHR")) {
             out.swapchain = VK_NULL_HANDLE;
             return false;

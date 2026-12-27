@@ -574,6 +574,50 @@ namespace BECore::Tests {
         EXPECT_EQ(FloatAt(material->GetConstants(), 4), 9.0f);
     }
 
+    TEST_F(MaterialResourceTest, ApplyShowsWhatWasSetAndReloadedAfterTheFirstOne) {
+        const IntrusivePtr<MaterialResource> material = Load("changed.material.xml", kLit);
+        Material before;
+        material->Apply(before);
+        ASSERT_TRUE(before.normalMap);
+
+        ASSERT_TRUE(material->SetParameter("metallicFactor"_intern, {0.5f}));
+        ASSERT_TRUE(material->SetParameter("normalScale"_intern, {4.0f}));
+        Material set;
+        material->Apply(set);
+        EXPECT_EQ(set.metallic, 0.5f);
+        EXPECT_EQ(set.normalScale, 4.0f);
+
+        MaterialAsset asset = material->GetAsset();
+        eastl::erase_if(asset.textures, [](const MaterialTexture& texture) { return texture.name == "normalMap"_intern; });
+        asset.parameters = {ValueOf("roughnessFactor"_intern, 0.25f)};
+        material->Reload(std::move(asset));
+        Material reloaded;
+        material->Apply(reloaded);
+        EXPECT_EQ(Packed(reloaded.tint), Packed(Color{255, 255, 255, 255}));
+        EXPECT_EQ(reloaded.roughness, 0.25f);
+        EXPECT_EQ(reloaded.normalScale, 1.0f);
+        EXPECT_TRUE(reloaded.texture);
+        EXPECT_FALSE(reloaded.normalMap);
+    }
+
+    TEST_F(MaterialResourceTest, ApplyTakesTheMapsOfAReplacedShader) {
+        ReplaceShader("MaterialFollowMaps", {}, {"foam"});
+        MaterialAsset asset;
+        asset.shader = "MaterialFollowMaps"_intern;
+        asset.textures = {PictureOf("foam"_intern, "evictprobe/MaterialFoam.evictprobe"_intern), PictureOf("baseColor"_intern, "evictprobe/MaterialBase.evictprobe"_intern)};
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("maps.material.xml"_intern, asset);
+        Material before;
+        material->Apply(before);
+        ASSERT_FALSE(before.texture);
+
+        // The new order moves the picture that was there
+        ReplaceShader("MaterialFollowMaps", {}, {"baseColor", "foam"});
+        Material after;
+        material->Apply(after);
+        ASSERT_TRUE(after.texture);
+        EXPECT_EQ(after.texture.Get(), material->FindTexture("baseColor"_intern));
+    }
+
     TEST_F(MaterialResourceTest, ADroppedMaterialFollowsNothing) {
         ReplaceShader("MaterialFollowDropped", {"speed"});
         MaterialAsset asset;

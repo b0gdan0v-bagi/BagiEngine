@@ -10,7 +10,7 @@ namespace BECore {
         if (!_window) {
             return;
         }
-        ImGui_ImplSDL3_InitForOther(_window);
+        _imguiPlatformStarted = ImGui_ImplSDL3_InitForOther(_window);
         WGPULimits limits = WGPU_LIMITS_INIT;
         // The start has read them once already
         if (wgpuDeviceGetLimits(_device.get(), &limits) != WGPUStatus_Success || !_imgui.Start(_device.get(), limits, _resources)) {
@@ -42,13 +42,12 @@ namespace BECore {
     }
 
     void WebGpuRendererBackend::ShutdownImGui() {
-        if (!_imgui.IsStarted()) {
-            return;
-        }
         _imgui.Stop();
-        if (ImGui::GetIO().BackendPlatformUserData) {
+        // Apart from the renderer: its start can fail after the platform backend's
+        if (_imguiPlatformStarted && ImGui::GetCurrentContext() && ImGui::GetIO().BackendPlatformUserData) {
             ImGui_ImplSDL3_Shutdown();
         }
+        _imguiPlatformStarted = false;
     }
 
 }  // namespace BECore
