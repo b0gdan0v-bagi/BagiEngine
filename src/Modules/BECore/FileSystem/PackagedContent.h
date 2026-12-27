@@ -42,8 +42,15 @@ namespace BECore {
     /// The variable that names a package's per-user folder instead of the system's, so a test run leaves the person's folder alone
     inline constexpr const char* kPackageUserDirectoryVariable = "BAGI_PACKAGE_USER_DIR";
 
-    /// The name the editor's package has its per-user folder under
+    /// The per-user folder of the player and of the plain editor, and the one that keeps the values of a project's scripts for either
     inline constexpr const char* kEditorUserApplication = "Player";
+
+    /// The program of the plain editor's package, the player
+    inline constexpr StringView kPlainEditorProgram = "BagiPlayer";
+
+    /// The name a package of the editor has its per-user folder under, from @p program, the marker's first line: kEditorUserApplication for the
+    /// plain editor, else `<program> Editor`, apart from the editor of another app and from that app's own game package
+    [[nodiscard]] String EditorApplicationName(StringView program);
 
     /**
      * @brief Whether the program of a package that takes no writes must not keep @p workingFolder as its working folder

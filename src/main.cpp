@@ -56,7 +56,8 @@ namespace {
     /// the whole package. A failure is logged and the program goes on
     void KeepWritesOutOfThePackage(const BECore::PackagedContentRoots& package, BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
         // An app's folder is its own, so that two apps share no files
-        const BECore::Path userFolder = package.perAppWrites ? BECore::PackageUserDirectory(BECore::PackageApplicationName(package.program).c_str()) : BECore::PackageUserDirectory();
+        const BECore::String application = package.editor ? BECore::EditorApplicationName(package.program) : BECore::PackageApplicationName(package.program);
+        const BECore::Path userFolder = BECore::PackageUserDirectory(application.c_str());
         if (userFolder.Empty()) {
             LOG_ERROR("Package: the system gives no per-user folder");
             return;

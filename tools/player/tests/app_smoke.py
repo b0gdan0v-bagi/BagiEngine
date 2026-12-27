@@ -37,6 +37,7 @@ import contextlib
 import functools
 import json
 import os
+import platform
 import plistlib
 import shutil
 import subprocess
@@ -534,7 +535,7 @@ def check_editor_export(editor: Package, work: Path, source: Path, picture: Path
     folder = export_in_editor(editor, work, source)
     name = data_project.read_project(source).name
     check(folder == source / "dist" / f"{name}-app", f"the export wrote into {folder}")
-    check((folder / f"{name}-macos-arm64.zip").is_file(), f"there is no zip of the app in {folder}")
+    check((folder / f"{name}-macos-{platform.machine()}.zip").is_file(), f"there is no zip of the app in {folder}")
     # After the export: the open of the older project migrated it, and the package lies in its dist folder
     source_before = files_under(source)
     app = bundle_of(folder / f"{name}.app")

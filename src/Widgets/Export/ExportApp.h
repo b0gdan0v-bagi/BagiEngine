@@ -14,6 +14,14 @@ namespace BECore {
     // The export a downloaded macOS editor makes by itself: a project folder into an app of the package's own player, with no compiler and
     // no Python. `tools/export/data_project.py` with `package_app.py` makes the same app out of a build
 
+    /// The processor this program is built for, as the zip of an exported app names it (`package_app.zip_name`): the app holds a copy of the
+    /// package's programs, so it runs on this one only
+#if defined(__aarch64__) || defined(_M_ARM64)
+    inline constexpr StringView kExportProcessor = "arm64";
+#else
+    inline constexpr StringView kExportProcessor = "x86_64";
+#endif
+
     struct ExportAppRequest {
         /// The folder of the editor's package, `<bundle>.app/Contents/Resources`
         Path package;

@@ -27,7 +27,7 @@ Two apps carry the editor. This page is about the first one. Look at the **File*
 
 Both apps are named `BagiEngine.app`, so if you move one into **Applications** over the other, it replaces it.
 
-The demo's editor app is a showcase: you change the demo's content and ask the agent for changes, and you do not make an app in it. A save goes to `~/Library/Application Support/BagiEngine/Player/no-project/<engine version>/`. Only that version of the app reads the folder. After an update the old changes are out of sight and the content starts again from what the new app ships; the old folder stays on disk, so you can still copy a file out of it.
+The demo's editor app is a showcase: you change the demo's content and ask the agent for changes, and you do not make an app in it. A save goes to `~/Library/Application Support/BagiEngine/BagiDemo Editor/no-project/<engine version>/`. Only that version of the app reads the folder. After an update the old changes are out of sight and the content starts again from what the new app ships; the old folder stays on disk, so you can still copy a file out of it.
 
 An app of your own is made in the plain editor, which the rest of this page is about. The agent of the demo's editor app knows this and says so when you ask it for an app.
 
@@ -227,7 +227,7 @@ The folder is `dist/<Name>-app` inside your project, unless you named another on
 | File | What it is |
 |------|------------|
 | `<Name>.app` | your app: it starts on the start scene of the project |
-| `<Name>-macos-arm64.zip` | the same app, ready to send |
+| `<Name>-macos-arm64.zip` | the same app, ready to send. From an editor built for Intel the name ends `-macos-x86_64.zip`, and the app runs on an Intel Mac only |
 | `bagi-package.txt` | a marker for the next export, which replaces the folder |
 
 The app gets the icon `macos/AppIcon.icns` of your project, when there is one. The app only plays your project: **Ctrl+Shift+E** does not open the editor in it, and **Ctrl+Shift+P** opens no profiler in it.
@@ -445,7 +445,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.
 
-When something goes wrong after a double click, the log is `engine.log`. It lies in `~/Library/Application Support/BagiEngine/Player/` on a Mac and in `%APPDATA%\BagiEngine\Player\` on Windows.
+When something goes wrong after a double click, the log is `engine.log`. It lies in `~/Library/Application Support/BagiEngine/Player/` on a Mac and in `%APPDATA%\BagiEngine\Player\` on Windows. The demo's editor app has its own folder, `BagiDemo Editor` in the place of `Player`.
 
 ## What you did
 
