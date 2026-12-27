@@ -46,7 +46,8 @@ namespace BECore {
 
         // A minimized window skips its frames; this sleep keeps the loop from spinning at full speed meanwhile
         constexpr uint32_t kMinimizedSleepMs = 16;
-        // The same after a swapchain that could not be rebuilt, so that a lasting failure does not log 60 times a second
+        // The same after a swapchain call that failed or a swapchain that could not be rebuilt, so that a lasting failure
+        // does not log 60 times a second
         constexpr uint32_t kRecreateFailedSleepMs = 100;
 
         using namespace VulkanSwapchainPolicy;
@@ -113,6 +114,8 @@ namespace BECore {
         if (!_swapchain.Initialize(_device, _surface, width, height) || !InitializeFrameResources()) {
             return false;
         }
+        // A surface of no size (a minimized start) has no swapchain yet: the first frame that finds a size builds it
+        _swapchainDirty = _swapchain.GetSwapchain() == VK_NULL_HANDLE;
 
         Subscribe<RenderEvents::NewFrameEvent, &VulkanRendererBackend::OnNewFrame>(this);
         Subscribe<RenderEvents::RenderPresentEvent, &VulkanRendererBackend::OnRenderPresent>(this);
@@ -306,6 +309,8 @@ namespace BECore {
         _deviceLost = false;
         _lastLoggedFailure = VK_SUCCESS;
         _swapchainDirty = false;
+        _surfaceLost = false;
+        _lastSwapchainFailure = VK_SUCCESS;
 
         // Last: the callback may call the renderer
         _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));
@@ -318,6 +323,15 @@ namespace BECore {
         // The framebuffers of GPU passes name the views that go; they are made again on demand
         if (_gpuDevice) {
             _gpuDevice->GetResources().GetFramebuffers().Clear();
+        }
+
+        if (_surfaceLost) {
+            if (!RemakeSurface()) {
+                SDL_Delay(kRecreateFailedSleepMs);
+                _swapchainDirty = true;
+                return false;
+            }
+            _surfaceLost = false;
         }
 
         switch (_swapchain.Recreate(_device, _surface, pixelWidth, pixelHeight)) {
@@ -335,6 +349,10 @@ namespace BECore {
             case SwapchainRecreateResult::ZeroExtent:
                 SDL_Delay(kMinimizedSleepMs);
                 break;
+            case SwapchainRecreateResult::SurfaceLost:
+                _surfaceLost = true;
+                SkipFailedSwapchainCall(VK_ERROR_SURFACE_LOST_KHR, "recreating the swapchain");
+                break;
             default:
                 // Recreate logged the cause. The swapchain stays dirty, so the next frame tries again
                 SDL_Delay(kRecreateFailedSleepMs);
@@ -344,8 +362,30 @@ namespace BECore {
         return false;
     }
 
-    SwapchainAction VulkanRendererBackend::HandleSwapchainStatus(SwapchainStatus status, SwapchainStage stage) {
-        const SwapchainAction action = ActionAfter(stage, status);
+    bool VulkanRendererBackend::RemakeSurface() {
+        BE_PROFILE_SCOPE("Vulkan::RemakeSurface");
+        // A surface may not be destroyed while a swapchain of it lives
+        _swapchain.ReleaseSwapchain(_device);
+        if (_surface != VK_NULL_HANDLE) {
+            vkDestroySurfaceKHR(_device.GetInstance(), _surface, nullptr);
+            _surface = VK_NULL_HANDLE;
+        }
+        if (!SDL_Vulkan_CreateSurface(_window, _device.GetInstance(), nullptr, &_surface)) {
+            _surface = VK_NULL_HANDLE;
+            LOG_ERROR("VulkanRendererBackend: the lost surface could not be made again: {}", SDL_GetError());
+            return false;
+        }
+        // The queues were picked for the old surface
+        if (!_device.CanPresentTo(_surface)) {
+            LOG_ERROR("VulkanRendererBackend: the queue picked at the start cannot present to the new surface");
+            return false;
+        }
+        return true;
+    }
+
+    SwapchainAction VulkanRendererBackend::HandleSwapchainResult(VkResult result, SwapchainStage stage) {
+        const SwapchainAction action = ActionAfter(stage, ClassifyResult(result));
+        const StringView call = stage == SwapchainStage::Acquire ? "acquiring a swapchain image" : "presenting a swapchain image";
         switch (action) {
             case SwapchainAction::Proceed:
                 break;
@@ -353,11 +393,31 @@ namespace BECore {
             case SwapchainAction::RecreateAndRetry:
                 _swapchainDirty = true;
                 break;
+            case SwapchainAction::RemakeSurface:
+                _surfaceLost = true;
+                _swapchainDirty = true;
+                SkipFailedSwapchainCall(result, call);
+                break;
+            case SwapchainAction::DeviceLost:
+                static_cast<void>(FrameCallSucceeded(result, call));
+                break;
             default:
-                LOG_ERROR("VulkanRendererBackend: {}", stage == SwapchainStage::Acquire ? "acquiring a swapchain image failed, so the frame is skipped" : "presenting a swapchain image failed");
+                SkipFailedSwapchainCall(result, call);
                 break;
         }
+        // Only a present that worked ends the streak: after a good acquire a present that keeps failing would log every frame
+        if (stage == SwapchainStage::Present && (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)) {
+            _lastSwapchainFailure = VK_SUCCESS;
+        }
         return action;
+    }
+
+    void VulkanRendererBackend::SkipFailedSwapchainCall(VkResult result, StringView call) {
+        if (VulkanFramePolicy::IsNewFailure(_lastSwapchainFailure, result)) {
+            LOG_ERROR("VulkanRendererBackend: {} failed with VkResult {}", call, static_cast<int>(result));
+        }
+        _lastSwapchainFailure = result;
+        SDL_Delay(kRecreateFailedSleepMs);
     }
 
     bool VulkanRendererBackend::FollowWindow(int& pixelWidth, int& pixelHeight) {
@@ -373,13 +433,13 @@ namespace BECore {
     bool VulkanRendererBackend::AcquireSwapchainImage(uint32_t frameIdx, int pixelWidth, int pixelHeight) {
         FrameStatsCollector& frameStats = CoreManager::GetFrameStats();
         const auto acquire = [&] {
-            SwapchainStatus status = SwapchainStatus::Failed;
+            VkResult result = VK_SUCCESS;
             {
                 BE_PROFILE_SCOPE("Vulkan::AcquireImage");
                 const FrameStatsCollector::StageScope waitStage(frameStats, FrameStage::Wait);
-                status = _swapchain.AcquireNextImage(_device, _imageAvailableSemaphores[frameIdx], _currentImageIndex);
+                result = _swapchain.AcquireNextImage(_device, _imageAvailableSemaphores[frameIdx], _currentImageIndex);
             }
-            return HandleSwapchainStatus(status, SwapchainStage::Acquire);
+            return HandleSwapchainResult(result, SwapchainStage::Acquire);
         };
         SwapchainAction action = acquire();
         if (action == SwapchainAction::RecreateAndRetry) {
@@ -806,12 +866,14 @@ namespace BECore {
             return;
         }
         BE_PROFILE_SCOPE("Vulkan::QueuePresent");
-        HandleSwapchainStatus(_swapchain.Present(_device, _renderFinishedSemaphores[_currentImageIndex], _currentImageIndex), SwapchainStage::Present);
+        HandleSwapchainResult(_swapchain.Present(_device, _renderFinishedSemaphores[_currentImageIndex], _currentImageIndex), SwapchainStage::Present);
     }
 
     void VulkanRendererBackend::RequestCapture(CaptureCallback callback) {
-        // Refused at once, so that the caller has the reason together with its request
-        if (const std::expected<CaptureOrder, StringView> order = FindCaptureOrder(); !order) {
+        // Refused at once, so that the caller has the reason together with its request. A window that has no swapchain yet
+        // has no images to judge by: the request waits, and the frame that answers it judges then
+        const bool noSwapchainYet = _started && !_offscreen && _swapchain.GetImageCount() == 0;
+        if (const std::expected<CaptureOrder, StringView> order = FindCaptureOrder(); !noSwapchainYet && !order) {
             callback(std::unexpected(String(order.error())));
             return;
         }

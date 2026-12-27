@@ -225,9 +225,14 @@ namespace BECore {
         // false for a size of zero (minimized) or a failure, and then the swapchain is still marked dirty.
         bool RecreateSwapchain(int pixelWidth, int pixelHeight);
 
-        // The one place that reads the status of an acquire or a present: marks the swapchain dirty when it must be
-        // rebuilt, logs a failure, and returns what the frame does next (VulkanSwapchainPolicy::ActionAfter)
-        VulkanSwapchainPolicy::SwapchainAction HandleSwapchainStatus(SwapchainStatus status, VulkanSwapchainPolicy::SwapchainStage stage);
+        // The one place that reads the result of an acquire or a present: marks the swapchain dirty when it must be
+        // rebuilt, the surface or the device lost, and returns what the frame does next (VulkanSwapchainPolicy::ActionAfter)
+        VulkanSwapchainPolicy::SwapchainAction HandleSwapchainResult(VkResult result, VulkanSwapchainPolicy::SwapchainStage stage);
+        // Logs the failure of a swapchain call (`call`), once per cause and streak, and sleeps as other skipped frames do
+        void SkipFailedSwapchainCall(VkResult result, StringView call);
+        // Destroys the swapchain and the surface and makes a new surface for the window. The device is idle and the
+        // framebuffers that name the swapchain's views are dropped. False (logged) when there is no usable surface
+        bool RemakeSurface();
 
         // true when a draw into the current pass can be recorded: opens the swapchain pass when the frame is acquired and no pass is open
         // (an offscreen pass counts as open). False in a skipped frame and inside a pass of the GPU device.
@@ -286,6 +291,10 @@ namespace BECore {
         VkExtent2D _requestedPixelExtent = {};
         // The swapchain must be rebuilt before the next frame (a window event, a suboptimal or out-of-date result)
         bool _swapchainDirty = false;
+        // The surface is made again before the swapchain is
+        bool _surfaceLost = false;
+        // The VkResult that was logged last in the going streak of acquire and present failures, VK_SUCCESS when there is none
+        VkResult _lastSwapchainFailure = VK_SUCCESS;
         // Started by InitializeOffscreen(): no window, surface, swapchain or semaphores
         bool _offscreen = false;
         // The capture request not yet served; its target is a VulkanRenderTarget of this device

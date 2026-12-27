@@ -148,6 +148,12 @@ namespace BECore {
         return {};
     }
 
+    bool VulkanDevice::CanPresentTo(VkSurfaceKHR surface) const {
+        VkBool32 supported = VK_FALSE;
+        return VulkanSucceeded(vkGetPhysicalDeviceSurfaceSupportKHR(_physicalDevice, _queueFamilies.presentFamily, surface, &supported), "vkGetPhysicalDeviceSurfaceSupportKHR") &&
+               supported == VK_TRUE;
+    }
+
     void VulkanDevice::Destroy() {
         if (_device != VK_NULL_HANDLE) {
             vkDestroyDevice(_device, nullptr);
