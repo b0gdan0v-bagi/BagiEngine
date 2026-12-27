@@ -1,6 +1,5 @@
-#include "ContentRootConfigTest.h"
-
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/ContentRootConfigTest.h>
 #include <BECore/Cook/ContentRoot.h>
 #include <BECore/Cook/ContentRootRead.h>
 #include <BECore/FileSystem/FileSystem.h>
