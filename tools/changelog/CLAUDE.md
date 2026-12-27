@@ -130,3 +130,20 @@ Turning it on:
 4. run `install-driver --root .` once per clone.
 
 The driver takes the higher of the two versions; `settle --root .` does for an app what it does for the engine.
+
+### What a merge writes
+
+What `todo-merge` does for an entry of an app, as section `Changelog and version` of the app's rules file. It is on when that section names the area and `changelog/version.txt` exists on `<base>`. `<changelog>` is `python3 engine/tools/changelog/changelog.py`, run in the app's root with `--root .`.
+
+- **Generated files (dry check).** A conflict in exactly `changelog/version.txt` and `CHANGELOG.md` is no conflict: `<changelog> install-driver --root .` and the dry run again.
+- **Draft.** For the app's users: plain words, no file names, English unless the app's rules say else. `Entry` and `Merge` as for the engine ("Fragments"), no `Content version`. An entry that no user notices (a refactor, tests, developer docs, the build) gets no draft: the report says why, and the bump question offers `No fragment`, then the proposed answer. With it no number is taken and nothing is committed.
+- **Forecast.** `propose`, then `add --draft <file> --bump <b> --version <forecast> --dry-run`, the forecast counted from `todo.py version get --counter <area>-version`. With no counter yet there is no forecast (dry-run without `--version`), and the report gives the owner's `version set` line.
+- **Merge.** When the base moved: merge with `--no-commit`, `<changelog> settle --root .`, `git commit --no-edit --cleanup=strip`; a failing `settle`: `git merge --abort`.
+- **Commit**, after the yes: `todo.py version next --counter <area>-version --bump <b> --entry <key>`, `add --draft <file> --bump <b> --version <number>`, `git add changelog CHANGELOG.md`, one commit `Changelog: <title> (<version>)`. A failed `next` stops this step only; no number is made up.
+
+The paragraph an app copies into section `Changelog and version` of its rules file, with its area for `<area>`:
+
+```
+On for an entry of the area `<area>` when `changelog/version.txt` exists on `<base>`: `todo-merge` does what
+`engine/tools/changelog/CLAUDE.md`, "An app's changelog", "What a merge writes" says, the counter `<area>-version`.
+```
