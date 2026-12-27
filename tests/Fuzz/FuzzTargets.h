@@ -111,6 +111,11 @@ namespace BECore::Fuzz {
     /// DecodeFlac (BECore/Audio, the vendored dr_flac) with a frame limit: a sound the engine plays or a refusal that says why, the same twice, the same
     /// samples read as a stream, and a lossless round trip through EncodeWav
     void FuzzAudioFlac(const uint8_t* data, size_t size);
+
+    /// DecodeOgg (BECore/Audio, the vendored stb_vorbis) with a frame limit, its decoder in scratch memory and on the heap: a sound the engine plays
+    /// or a refusal that says why, the same from both, and finite samples from the stream and after its rewind
+    void FuzzAudioOgg(const uint8_t* data, size_t size);
+
     /// Font::CreateFromMemory (BECore/Text, CheckFontData before the vendored stb_truetype) and every query over what loads: metrics, glyph boxes and
     /// pictures, kerning and the family name, all of them finite and no larger than the font may make them
     void FuzzFontFile(const uint8_t* data, size_t size);
