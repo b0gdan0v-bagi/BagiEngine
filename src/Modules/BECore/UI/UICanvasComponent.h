@@ -29,6 +29,10 @@ namespace BECore {
     class Scene;
     class UIDocumentHotReload;
 
+    namespace SceneEvents {
+        struct SceneUpdateEvent;
+    }  // namespace SceneEvents
+
     /// Where a canvas shows: everywhere, or on a touch device alone (`UIEnvironment::IsTouchDevice`) and while the scenes are edited
     CORE_ENUM(CanvasShowOn, uint8_t, Always, Touch)
 
@@ -263,6 +267,8 @@ namespace BECore {
 
     private:
         void SyncParams();
+        /// A hidden node gets no OnDraw() and a resting finger sends no event, so only the update can end what a pointer holds on it
+        void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
         void AdoptDocument();
@@ -304,6 +310,8 @@ namespace BECore {
 
         /// Lets the press go with no click
         void LetPressGo();
+        /// At the draw, with the draw list of the tree as it is: lets go of the press whose element is no longer drawn
+        void DropHiddenPress();
         /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`), or InputMap released every pointer: neither a drag nor a click is for it
         void DropStalePress();
         /// Another pointer has the press of an element or a scroll view: what @p which does is consumed where it hits and does nothing

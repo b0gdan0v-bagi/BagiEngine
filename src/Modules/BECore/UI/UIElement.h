@@ -423,6 +423,8 @@ namespace BECore {
         /// `FollowState` of the box: the look to draw for @p target (this element's state look now). Call it once per draw; a control that draws its own state box (`UIDropdown`) passes its look
         /// through it
         [[nodiscard]] const UIStateLook::Look& ShownLook(const UIStateLook::Look& target);
+        /// The result can be @p target itself, so a temporary would dangle
+        const UIStateLook::Look& ShownLook(const UIStateLook::Look&&) = delete;
 
         /**
          * Draws the box in `rect`: shadow, glow, fill, border, highlight, in this order, as one DrawGeometry call (the order of the triangles is the order of the paint). A

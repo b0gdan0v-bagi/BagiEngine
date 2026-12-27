@@ -2,6 +2,9 @@
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/PointerId.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIComponent.h>
 #include <BECore/UI/UIDropdown.h>
@@ -256,6 +259,22 @@ namespace BECore::Tests {
         ExpectEndsOnce([this] {
             _canvas->_visible = false;
             Draw();
+        });
+    }
+
+    // A hidden node has no draw entry: the scene's update is what ends the hold
+    TEST_F(UICanvasHoldTest, ACanvasOnAHiddenNodeEndsItsHoldsWithNoDraw) {
+        ExpectEndsOnce([this] {
+            _canvas->GetNode().SetVisible(false);
+            _manager->GetSceneByName("Main"_intern)->Update();
+        });
+    }
+
+    TEST_F(UICanvasHoldTest, ACanvasUnderAHiddenParentEndsItsHoldsWithNoDraw) {
+        ExpectEndsOnce([this] {
+            Scene& scene = Require(_manager->GetSceneByName("Main"_intern));
+            scene.GetRootNode().SetVisible(false);
+            scene.Update();
         });
     }
 

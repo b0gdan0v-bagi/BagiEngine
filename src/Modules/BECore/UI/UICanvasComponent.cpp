@@ -23,6 +23,7 @@
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIWindows.h>
 #include <EASTL/algorithm.h>
+#include <Events/SceneEvents.h>
 #include <Generated/UICanvasComponent.gen.hpp>
 #include <SDL3/SDL_keyboard.h>
 
@@ -170,6 +171,13 @@ namespace BECore {
     void UICanvasComponent::OnAttached() {
         // The scene attaches its nodes one by one while it fills its tree, so this rank may be provisional: OnDraw() settles it
         _input.Register(*this, GetScene().GetInputOrder(*this));
+        SubscribeInScene<SceneEvents::SceneUpdateEvent, &UICanvasComponent::OnUpdate>(this);
+    }
+
+    void UICanvasComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
+        if (!GetNode().IsVisibleInTree()) {
+            ClearPointerState();
+        }
     }
 
     void UICanvasComponent::SaveRunState(ISerializer& /*serializer*/, RunStateNotes& notes) {
@@ -515,6 +523,7 @@ namespace BECore {
                 ++_drawListBuilds;
             }
             EndLostHolds();
+            DropHiddenPress();
             _drawList.Draw(*renderer, now, CoreManager::GetUIThemes());
         }
         RefreshTooltip();
@@ -666,6 +675,17 @@ namespace BECore {
         if (_pressed) {
             _pressed->pressed = false;
             _pressed.Reset();
+        }
+    }
+
+    void UICanvasComponent::DropHiddenPress() {
+        if (!_pressed) {
+            return;
+        }
+        const Vector<UIDrawList::Entry>& drawn = _drawList.Entries();
+        const bool listed = eastl::any_of(drawn.begin(), drawn.end(), [this](const UIDrawList::Entry& entry) { return entry.element == _pressed; });
+        if (!listed || _pressed->rect.IsEmpty()) {
+            LetPressGo();
         }
     }
 
@@ -865,7 +885,8 @@ namespace BECore {
         }
         UpdateTooltip(gameDrag || locked ? nullptr : hit, IsTouch(event));
         DropStalePress();  // the drag above may have scrolled a list
-        if (_pressed && !_pressed->inputLocked && !IsInputLockedByTransition() && (event.state & SDL_BUTTON_LMASK) != 0) {
+        // An empty rect: the layout hid the element after the last draw looked at the press
+        if (_pressed && !_pressed->rect.IsEmpty() && !_pressed->inputLocked && !IsInputLockedByTransition() && (event.state & SDL_BUTTON_LMASK) != 0) {
             // The press that began on this element is held: the element follows the pointer wherever it goes. The copy keeps it alive through the handler
             const IntrusivePtr<UIElement> pressed = _pressed;
             const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);

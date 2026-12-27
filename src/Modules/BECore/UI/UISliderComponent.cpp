@@ -152,7 +152,7 @@ namespace BECore {
     }
 
     void UISliderComponent::Follow(const UIElement& owner, float x) {
-        if (owner.IsDisabled() || action.Empty()) {
+        if (owner.IsDisabled() || action.Empty() || owner.rect.IsEmpty()) {
             return;
         }
         const float value = ValueAt(owner, x);
