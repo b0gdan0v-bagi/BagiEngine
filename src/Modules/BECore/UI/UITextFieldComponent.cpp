@@ -308,7 +308,7 @@ namespace BECore {
     }
 
     void UITextFieldComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
-        const float scale = renderer.GetViewTransform().scale;
+        const float scale = renderer.GetViewTransform().RestScale();
         if (owner.rect.IsEmpty() || scale <= 0.0f) {
             return;
         }

@@ -2,13 +2,12 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanGeometryPolicy.h>
 
 namespace BECore {
 
     namespace {
 
-        // A draw that needs more gets a bigger buffer of its own
-        constexpr VkDeviceSize kDefaultChunkBytes = 1024 * 1024;
         // What a 32-bit index and the components of a vertex ask of an offset
         constexpr VkDeviceSize kAlignment = 4;
 
@@ -27,15 +26,7 @@ namespace BECore {
     void VulkanGeometryBuffer::Destroy(VkDevice device) {
         for (FrameSlot& slot : _slots) {
             for (Chunk& chunk : slot.chunks) {
-                if (chunk.mapped != nullptr) {
-                    vkUnmapMemory(device, chunk.memory);
-                }
-                if (chunk.buffer != VK_NULL_HANDLE) {
-                    vkDestroyBuffer(device, chunk.buffer, nullptr);
-                }
-                if (chunk.memory != VK_NULL_HANDLE) {
-                    vkFreeMemory(device, chunk.memory, nullptr);
-                }
+                DestroyChunk(device, chunk);
             }
         }
         _slots.clear();
@@ -45,10 +36,43 @@ namespace BECore {
     void VulkanGeometryBuffer::BeginFrame(uint32_t frameIndex) {
         ASSERT(frameIndex < _slots.size());
         FrameSlot& slot = _slots[frameIndex];
+        // Judged by what the last frame took, so before the rewind. Without a growth an unused chunk stays: a piece that
+        // comes and goes would make and free memory again and again
+        if (slot.grown) {
+            FreeSupersededChunks(slot);
+            slot.grown = false;
+        }
         for (Chunk& chunk : slot.chunks) {
             chunk.used = 0;
         }
         slot.current = 0;
+    }
+
+    void VulkanGeometryBuffer::DestroyChunk(VkDevice device, Chunk& chunk) {
+        if (chunk.mapped != nullptr) {
+            vkUnmapMemory(device, chunk.memory);
+        }
+        if (chunk.buffer != VK_NULL_HANDLE) {
+            vkDestroyBuffer(device, chunk.buffer, nullptr);
+        }
+        if (chunk.memory != VK_NULL_HANDLE) {
+            vkFreeMemory(device, chunk.memory, nullptr);
+        }
+        chunk = {};
+    }
+
+    void VulkanGeometryBuffer::FreeSupersededChunks(FrameSlot& slot) {
+        VkDeviceSize largest = 0;
+        for (const Chunk& chunk : slot.chunks) {
+            largest = std::max(largest, chunk.capacity);
+        }
+        const VkDevice device = _device->GetDevice();
+        for (Chunk& chunk : slot.chunks) {
+            if (VulkanGeometryPolicy::IsSuperseded(chunk.capacity, chunk.used, largest)) {
+                DestroyChunk(device, chunk);
+            }
+        }
+        eastl::erase_if(slot.chunks, [](const Chunk& chunk) { return chunk.buffer == VK_NULL_HANDLE; });
     }
 
     bool VulkanGeometryBuffer::Allocate(uint32_t frameIndex, VkDeviceSize vertexBytes, VkDeviceSize indexBytes, Allocation& allocation, VkDeviceSize alignment) {
@@ -91,10 +115,10 @@ namespace BECore {
         return total;
     }
 
-    bool VulkanGeometryBuffer::CreateChunk(FrameSlot& slot, VkDeviceSize minCapacity) {
+    bool VulkanGeometryBuffer::CreateChunk(FrameSlot& slot, VkDeviceSize needed) {
         const VkDevice device = _device->GetDevice();
         Chunk chunk;
-        chunk.capacity = minCapacity > kDefaultChunkBytes ? minCapacity : kDefaultChunkBytes;
+        chunk.capacity = VulkanGeometryPolicy::ChunkCapacity(needed);
 
         VkBufferCreateInfo bufferInfo{};
         bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -133,6 +157,7 @@ namespace BECore {
         }
 
         slot.chunks.push_back(chunk);
+        slot.grown = true;
         return true;
     }
 

@@ -111,7 +111,7 @@ namespace BECore {
         }
         const TextFonts& fonts = ResolveFonts(params);
         const ViewTransform& view = renderer.GetViewTransform();
-        const float scale = params.literal || _measured ? view.scale : view.RasterScale();
+        const float scale = params.literal || _measured ? view.RestScale() : view.RasterScale();
         if (fonts.GetChain().Empty() || scale <= 0.0f) {
             return;
         }

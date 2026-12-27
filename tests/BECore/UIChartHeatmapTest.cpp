@@ -3,6 +3,7 @@
 #include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIChartHeatmap.h>
+#include <BECore/UI/UITransitionDraw.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
@@ -159,6 +160,31 @@ namespace BECore::Tests {
             EXPECT_NEAR(cell.area.y, Map().Y(y1), kPixel);
             EXPECT_NEAR(cell.area.y + cell.area.h, Map().Y(y0), kPixel);
         }
+
+        /// Each cell of a grid whose neighbours differ is a rect of its own: what was drawn of them and of the levels of the scale shares every edge
+        void ExpectNoSeams(uint32_t columns, uint32_t rows) const {
+            Vector<Rect> drawn;
+            for (const DrawCall& call : _renderer->calls) {
+                if (call.kind == DrawKind::Rect && IsCellColor(call.color)) {
+                    drawn.push_back(call.rect);
+                }
+            }
+            ASSERT_EQ(drawn.size(), columns * rows + UIChartHeatmap::kLevels) << "the cells, then the levels of the scale";
+            for (const Rect& area : drawn) {
+                ExpectKeepsItsPixels(area);
+            }
+            for (size_t i = 0; i < columns * rows; ++i) {
+                if (i % columns + 1 < columns) {
+                    EXPECT_EQ(Filled(drawn[i]).right, Filled(drawn[i + 1]).left) << "cell " << i;
+                }
+                if (i + columns < columns * rows) {
+                    EXPECT_EQ(Filled(drawn[i + columns]).bottom, Filled(drawn[i]).top) << "cell " << i;
+                }
+            }
+            for (size_t i = columns * rows; i + 1 < drawn.size(); ++i) {
+                EXPECT_EQ(Filled(drawn[i + 1]).bottom, Filled(drawn[i]).top) << "level " << i - columns * rows;
+            }
+        }
     };
 
     TEST_F(UIChartHeatmapTest, CellsAreRectsOnTheAxesWithSharedEdgesUnderThem) {
@@ -209,27 +235,29 @@ namespace BECore::Tests {
             _renderer->height = output.y;
             Draw();
 
-            Vector<Rect> drawn;
-            for (const DrawCall& call : _renderer->calls) {
-                if (call.kind == DrawKind::Rect && IsCellColor(call.color)) {
-                    drawn.push_back(call.rect);
-                }
-            }
-            ASSERT_EQ(drawn.size(), kColumns * kRows + UIChartHeatmap::kLevels) << "the cells, then the levels of the scale";
-            for (const Rect& area : drawn) {
-                ExpectKeepsItsPixels(area);
-            }
-            for (size_t i = 0; i < kColumns * kRows; ++i) {
-                if (i % kColumns + 1 < kColumns) {
-                    EXPECT_EQ(Filled(drawn[i]).right, Filled(drawn[i + 1]).left) << output.x << ": cell " << i;
-                }
-                if (i + kColumns < kColumns * kRows) {
-                    EXPECT_EQ(Filled(drawn[i + kColumns]).bottom, Filled(drawn[i]).top) << output.x << ": cell " << i;
-                }
-            }
-            for (size_t i = kColumns * kRows; i + 1 < drawn.size(); ++i) {
-                EXPECT_EQ(Filled(drawn[i + 1]).bottom, Filled(drawn[i]).top) << output.x << ": level " << i - kColumns * kRows;
-            }
+            SCOPED_TRACE(output.x);
+            ExpectNoSeams(kColumns, kRows);
+        }
+    }
+
+    TEST_F(UIChartHeatmapTest, NeighboursLeaveNoSeamWhileATransitionScalesTheChart) {
+        constexpr uint32_t kColumns = 23;
+        constexpr uint32_t kRows = 17;
+        Make(kColumns, kRows);
+        for (uint32_t i = 0; i < kColumns * kRows; ++i) {
+            Set(i % kColumns, i / kColumns, i % 2);
+        }
+        Draw();
+
+        for (const float scale : {0.95f, 0.8f}) {
+            SCOPED_TRACE(scale);
+            UITransition::Evaluated evaluated;
+            evaluated.scale = scale;
+            _renderer->ClearCalls();
+            _renderer->SetViewTransform(UITransition::Compose(ViewTransform{}, CentreOf(El("Chart").rect), evaluated));
+            Chart().DrawSelf(*_renderer, El("Chart"));
+
+            ExpectNoSeams(kColumns, kRows);
         }
     }
 

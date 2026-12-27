@@ -167,7 +167,8 @@ namespace BECore {
         /// Releases every cached resource; a load still pending answers its handles without filling the cache
         void ClearCache();
 
-        /// Drops the cached resources no handle holds any more (low memory: `Lifecycle/AppLifecycle.h`); a resource in use stays
+        /// Drops the cached resources no handle holds any more, and then what only those held (low memory: `Lifecycle/AppLifecycle.h`);
+        /// a resource in use stays
         /// @return How many were dropped
         size_t TrimCache();
 

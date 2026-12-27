@@ -17,7 +17,9 @@ namespace BECore {
      * the current buffer (vertices first, then indices, both 4-byte aligned) and adds a bigger buffer when the piece does
      * not fit, so a draw already recorded never points at memory that moved. BeginFrame() of a slot rewinds it; call it
      * only after the fence of that slot has been waited on, since the GPU may still read the slot's data until then.
-     * The buffers are kept for later frames, so a steady scene allocates nothing after the first frames.
+     * The buffers are kept for later frames, so a steady or shrinking scene makes and frees nothing after its first
+     * frames. A new buffer has a power-of-two size (VulkanGeometryPolicy), and only the BeginFrame() that follows a
+     * growth of its slot frees: the buffers the last frame left unused that are smaller than the largest one.
      *
      * Main thread only, like every GPU call.
      */
@@ -48,7 +50,7 @@ namespace BECore {
         /// multiple of besides 4, what a storage buffer descriptor asks for
         bool Allocate(uint32_t frameIndex, VkDeviceSize vertexBytes, VkDeviceSize indexBytes, Allocation& allocation, VkDeviceSize alignment = 1);
 
-        /// The total size of the buffers made so far, in bytes (a test and the log use it)
+        /// The total size of the buffers the slots hold, in bytes (a test and the log use it)
         [[nodiscard]] VkDeviceSize GetCapacity() const;
 
     private:
@@ -64,9 +66,13 @@ namespace BECore {
             Vector<Chunk> chunks;
             // The chunk the next piece comes from; the ones before it are full for this frame
             size_t current = 0;
+            // A chunk was added since the last BeginFrame() of the slot
+            bool grown = false;
         };
 
-        bool CreateChunk(FrameSlot& slot, VkDeviceSize minCapacity);
+        static void DestroyChunk(VkDevice device, Chunk& chunk);
+        void FreeSupersededChunks(FrameSlot& slot);
+        bool CreateChunk(FrameSlot& slot, VkDeviceSize needed);
 
         const VulkanDevice* _device = nullptr;
         Vector<FrameSlot> _slots;
