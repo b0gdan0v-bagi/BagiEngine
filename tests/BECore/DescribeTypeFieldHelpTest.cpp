@@ -132,6 +132,8 @@ namespace BECore::Tests {
 
         const ControlReply reply = Describe(kProbe);
 
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        ASSERT_GT(MemberOf(reply.Result(), "allFields").Size(), 0u);
         for (const JsonView field : MemberOf(reply.Result(), "allFields").Items()) {
             const String name = StringOf(field, "name");
             EXPECT_EQ(MemberOf(field, "help").IsValid(), name == "count" || name == "speed") << name.c_str();

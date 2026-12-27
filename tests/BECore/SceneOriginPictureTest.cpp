@@ -105,8 +105,7 @@ namespace BECore::Tests {
                            placed("Wind", 0.0f, 0.0f, 0.0f, R"(<component type="WindComponent" strength="1" gusts="1" gustSize="10"/>)"));
                 XmlDeserializer reader;
                 ASSERT_TRUE(reader.LoadFromString(Format(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>{}</nodes></scene></scenes></SceneManager>)", nodes)));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(reader);
+                _manager = LoadTestScenes(reader);
                 ASSERT_FALSE(reader.HasErrors());
                 _manager->Initialize();
                 ModelScatterComponent& field = Require(Node("Field").GetComponent<ModelScatterComponent>());

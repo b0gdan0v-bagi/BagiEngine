@@ -3,10 +3,12 @@
 #include <BECore/File/Path.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
 #include <BECore/Renderer/Shader/ShaderDescriptor.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/Sha256.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/CookTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -18,6 +20,56 @@ namespace BECore::Tests {
     /// The engine's own shaders: the descriptors, sources and includes of `config/shaders`
     inline Path EngineShaderFolder() {
         return Path(BagiContentRoots::kEngine) / "config/shaders";
+    }
+
+    /// The names of the descriptors in `config/shaders`, sorted; a folder that does not read fails the test
+    inline Vector<String> ShippedShaderNames() {
+        Vector<String> names;
+        const auto walked = WalkDirectory(EngineShaderFolder(), WalkMode::Folder, [&](StringView file, FileKind kind) {
+            if (kind == FileKind::File && file.ends_with(".shader")) {
+                names.emplace_back(PathStem(file));
+            }
+            return true;
+        });
+        EXPECT_TRUE(walked.has_value());
+        std::sort(names.begin(), names.end());
+        return names;
+    }
+
+    /**
+     * @brief The shader cache of the tests that compile the shipped shaders: a folder of the default one named by the sources of the compile code
+     *
+     * The key of a cache entry leaves out the tools' arguments and the rewrites of their output, so in the default folder a changed one would
+     * be judged on the blobs of the old code. Empty where the default folder is.
+     */
+    inline Path TestShaderCacheFolder() {
+        const Path base = ShaderCache::DefaultFolder();
+        if (base.Empty()) {
+            return base;
+        }
+        const Path sources = Path(BagiContentRoots::kEngine) / "src/Modules/BECore/Renderer/Shader";
+        Vector<String> names;
+        const auto walked = WalkDirectory(sources, WalkMode::Tree, [&](StringView file, FileKind kind) {
+            if (kind == FileKind::File) {
+                names.emplace_back(file);
+            }
+            return true;
+        });
+        EXPECT_TRUE(walked.has_value() && !names.empty()) << sources.CStr();
+        std::sort(names.begin(), names.end());
+
+        Sha256Hasher hasher;
+        const auto add = [&](StringView text) {
+            const String sized = Format("{}:", text.size());
+            hasher.Update({reinterpret_cast<const uint8_t*>(sized.data()), sized.size()});
+            hasher.Update({reinterpret_cast<const uint8_t*>(text.data()), text.size()});
+        };
+        for (const String& name : names) {
+            add(name);
+            add(ReadFile(sources / name.c_str()));
+        }
+        constexpr size_t kKeyDigits = 16;
+        return base / Format("tests-{}", Sha256Hex(hasher.Finish()).substr(0, kKeyDigits));
     }
 
     /// The shipped descriptor of the engine's shader @p name (`Lit3DSkinned`), read as the library reads it; a file that does not read fails the test

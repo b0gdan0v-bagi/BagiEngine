@@ -218,6 +218,24 @@ namespace BECore {
 
     }  // namespace
 
+    bool JsonHasMembers(JsonView object, JsonView wanted) {
+        String scratch;
+        for (const JsonMember member : wanted.Members()) {
+            const Optional<JsonView> found = object.Find(DecodedJsonText(member.key, scratch));
+            if (!found || !JsonEquals(*found, member.value)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    String JsonCompactText(JsonView value) {
+        String text;
+        JsonWriter writer(text);
+        WriteJson(writer, value);
+        return text;
+    }
+
     void WriteJson(JsonWriter& writer, JsonView value) {
         WriteValue<false>(writer, value);
     }

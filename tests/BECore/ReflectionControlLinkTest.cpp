@@ -42,8 +42,7 @@ namespace BECore::Tests {
                     </nodes></scene>
                     <scene type="Scene" name="Other"><nodes><node name="C"/></nodes></scene>
                 </scenes></SceneManager>)"));
-                manager = New<SceneManager>();
-                manager->Deserialize(reader);
+                manager = LoadTestScenes(reader);
                 ASSERT_FALSE(reader.HasErrors());
                 manager->Initialize();
                 EngineEnvironment::UseSceneManager(manager);

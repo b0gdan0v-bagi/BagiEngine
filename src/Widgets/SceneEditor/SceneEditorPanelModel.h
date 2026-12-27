@@ -25,6 +25,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool dirty = false;
         /// Save would write: there are unsaved changes and no running game blocks it
         BE_REFLECT_FIELD bool canSave = false;
+        /// SceneConfig on disk holds the scene otherwise than it was loaded or saved: Reload or Save over
+        BE_REFLECT_FIELD bool changedOnDisk = false;
         BE_REFLECT_FIELD bool hasSelection = false;
         /// More than one node is selected; the inspector shows the primary (the last) one
         BE_REFLECT_FIELD bool multiSelection = false;

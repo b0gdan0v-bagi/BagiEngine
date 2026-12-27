@@ -133,7 +133,13 @@ namespace BECore::Tests {
                     damaged[at + byte] = static_cast<uint8_t>(value >> (8 * byte));
                 }
                 // A read outside the bytes is what the sanitizers and the bounds checks of the containers see
-                (void)RewriteExportAndroidManifest(damaged, PlainSettings());
+                const auto made = RewriteExportAndroidManifest(damaged, PlainSettings());
+                if (made) {
+                    const auto reread = ReadExportAndroidManifest(*made);
+                    ASSERT_TRUE(reread.has_value()) << "offset " << at << ", value " << value << ": " << reread.error().c_str();
+                } else {
+                    ASSERT_FALSE(made.error().empty()) << "offset " << at << ", value " << value;
+                }
             }
         }
     }

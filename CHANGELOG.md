@@ -13,6 +13,17 @@ Entry: `memory-never-given-back-mac`. Bump: patch.
 - 3D: a camera whose tonemap is switched off gives back the targets of the post steps.
 - Vulkan: the geometry memory of a frame grows in power-of-two steps, and the smaller buffers a growth replaced are freed.
 
+## 1.88.2 - 2026-12-28 - The Windows ASan build links and tells the truth
+
+Entry: `windows-asan-qoi-duplicate`. Bump: patch.
+
+### Changed
+
+- `windows-clang-asan` links every executable: the basisu encoder's copy of QOI takes names of its own, so a program can link it beside a static SDL_image.
+- An edit of `cmake/sanitizers/ignorelist.txt` no longer gives back old objects from ccache.
+- The PNG writer of an art order no longer computes an address before the picture for its first row.
+- With AddressSanitizer on Windows `be_link_engine` reserves a 32 MB main-thread stack.
+
 ## 1.88.1 - 2026-12-27 - Tests: a loaded machine no longer fails a sound run
 
 Entry: `tests-tight-limits`. Bump: patch.
@@ -24,6 +35,25 @@ Entry: `tests-tight-limits`. Bump: patch.
 - Vulkan: a backend without a window waits up to two minutes for a frame instead of five seconds, so a loaded machine does not lose a picture.
 - Tests: about twenty cases that raced the clock or a late thread wait for the event itself, and the Vulkan and SDL GPU test programs no longer run at the same time.
 
+## 1.88.0 - 2026-12-27 - A save no longer writes over a change made outside
+
+Entry: `save-over-outside-change-win`. Bump: minor.
+
+### Added
+
+- `ConfigManager::GetConfigDiskState()` and `CheckSave()`: whether a config's file still holds what its cached document reflects. `SaveConfigOverDisk()` writes over it on purpose.
+- `SceneSaveMode` of `SaveSceneToConfig()`: `Compare` (the default) or `Overwrite`.
+- `TextureLibrary::FollowConfig()`, `GetReadCount()` and `SaveOverDisk()`: the engine's sprite library reads its file again when it changes.
+- `IAppDocument::GetDocumentFiles()`: the files compared before an app document is saved. The default is `GetDocumentPath()`; a document of several files overrides it.
+- The Scene Editor, the sprite library and an app document offer to reload from disk or to save over it when their file changed outside.
+
+### Changed
+
+- `ConfigManager::SaveConfig()`, a scene save, `TextureLibrary::Save()` and the save of an app document are refused, with nothing written, when the file changed on disk since it was read.
+- `doc_save` and Save All report edits that a reload dropped instead of answering success.
+- Field help and particle preset saves keep the entries another writer added.
+- Loaded documents of the content roots are read again when their file changes.
+
 ## 1.87.6 - 2026-12-27 - A value written in the inspector takes effect at once on boards, skeletons, click targets, particles and physics
 
 Entry: `inspector-not-followed`. Bump: patch.
@@ -34,6 +64,19 @@ Entry: `inspector-not-followed`. Bump: patch.
 - Particles: turning `looping` off ends the emission of an emitter that plays, as `Stop()` does.
 - Physics: a change of the gravity of the world wakes the sleeping dynamic bodies, in 2D and 3D.
 - Physics 3D: `fixedRotation` switched on stops the spin the body had, and the damping of a static body can be written while the simulation runs.
+
+## 1.87.5 - 2026-12-27 - Tests that passed without checking anything
+
+Entry: `tests-false-pass`. Bump: patch.
+
+### Added
+
+- `NvmlReader(NvmlLoadFunction)`: a test puts its own loader in place of the NVIDIA driver's library.
+
+### Changed
+
+- Engine tests load their scenes through `LoadTestScenes` (`tests/Common/SceneTestSupport.h`), which fails the case on a misspelt component or attribute.
+- An allocation case ends as SKIPPED in a build that counts no allocations, instead of passing.
 
 ## 1.87.4 - 2026-12-27 - World streaming and scripts: a piece never stays half in, and a reload survives what a class does in it
 
@@ -124,6 +167,19 @@ Entry: `untrusted-font-ogg`. Bump: patch.
 - An `.ogg` clip decoded whole has the length limit of a FLAC clip, 10 minutes at 48 kHz (`kMaxDecodedClipFrames`; the FLAC-named constant is deprecated), and its decoder a bounded memory. Streamed music is not affected.
 - The sides of a PNG, JPEG or BMP are checked before the decoder allocates: a picture over 16384 on a side and a JPEG without its end are refused. `ReadImageFile` tells the format by the content and reads these three only.
 
+## 1.86.0 - 2026-12-27 - Shared helpers: text, paths, environment, hex, parameters, rectangles
+
+Entry: `shared-helpers`. Bump: minor.
+
+### Added
+
+- Text: `Utf8::WithoutByteOrderMark`, `Encode`, `HasControlCharacter`, `QuotableText`; `PercentEncode` (`BECore/Text/UrlText.h`); `AsciiText::IsControl`, `IsNameCharacter`, `IsIdentifier`; `StringUtils` joins names with a separator.
+- Files and paths: `IsRegularFile`, `IsReachedByLink`, `PathIsConfined`, `PathIsDeviceName`, `HomeFolder` and `ExpandHome` (`BECore/File/HomeFolder.h`), `FileSystem::FindInTopLayer`.
+- `ReadEnvironmentVariable` (`BECore/Utils/Environment.h`): a variable that is set and not empty, as UTF-8 on Windows too.
+- `HexText.h` (random and fixed-length hex), `WideText.h` (UTF-8 to UTF-16 for Windows calls), `ByteStream.h` (little-endian words and a bounds-checked cursor), `Backoff` (`BECore/Time/Backoff.h`), and the shared registration token and named registry.
+- Control methods: `ReadOptionalParam`, `ReadParamInt`, `FindGivenParam`, `RefuseInvalidParams`; `ReadParamCount` moved to `BECore/Control/ControlParams.h`; `JsonHasMembers`, `JsonCompactText`.
+- Math: `Rect::Contains`, `ContainsClosed`, `Corners`, `Intersection`; `Vec3::IsFinite`, `Vec4::IsFinite`; `AlignUp`; `PositiveOrZero` and `LoopedClipTime` (`BECore/Animation/ClipTime.h`).
+
 ## 1.85.13 - 2026-12-27 - Control, network, scripts, tools: the other errors of the engine review
 
 Entry: `bugs-mac3`. Bump: patch.
@@ -139,6 +195,20 @@ Entry: `bugs-mac3`. Bump: patch.
 - Values: a formula tree with an error fails to load instead of running in part; a cut trace names its result apart from its operands; explain refuses a context the value was not linked against.
 - XML: a text with a NUL byte is reported when it is written, and `XmlSerializer::SaveToFile` keeps the old file instead of writing a cut one.
 
+## 1.85.12 - 2026-12-27 - Memory and textures that are never given back (win part)
+
+Entry: `memory-never-given-back-win`. Bump: patch.
+
+### Added
+
+- `SpriteTextureCache::Trim()`: releases the pictures not asked for lately while together they are over 32 MiB. The owner calls it once per draw.
+- `ProfilerPanelModel::SetTraceRecorder()`: the trace commands drive a recorder of a test instead of the process's.
+
+### Changed
+
+- The Files panel and the sprite list no longer hold the full-size texture of every picture that was ever in view, so the asset budget (`budgetMB`) can drop them.
+- The Profiler panel says `Incomplete trace ...` with the number of lost events when a thread's buffer was full, instead of `Written`.
+
 ## 1.85.11 - 2026-12-27 - WebGPU: every screen capture leaks a copy of the picture
 
 Entry: `webgpu-capture-leak`. Bump: patch.
@@ -146,6 +216,14 @@ Entry: `webgpu-capture-leak`. Bump: patch.
 ### Changed
 
 - WebGPU: a screen or viewport capture gives back the memory of its picture; before, every capture left a full copy in the page's heap (about 8 MB at 1920 x 1080), and a long session of captures ended the page.
+
+## 1.85.10 - 2026-12-27 - Pack of an atlas overwrites a source picture
+
+Entry: `atlas-pack-overwrites-source`. Bump: patch.
+
+### Changed
+
+- Pack of a sprite atlas is refused with a status message when the picture at `assets/atlases/<group>.png` is the source of a member or of any packed sprite, or when it is a picture not known as the atlas's own (no sprite is packed on it, the group has no pack record and its pixels differ from the new ones). Before, the source picture was replaced at once and could not be brought back. The same holds for `spriteLibrary.pack`, an Accept of the Generate panel and `asset_import` with `replace`.
 
 ## 1.85.9 - 2026-12-27 - Vulkan: a texture is destroyed while the GPU still reads it
 
@@ -172,6 +250,20 @@ Entry: `physics-kinematic-touch`. Bump: patch.
 
 - 3D physics: a body that leaves a sleeping kinematic body (a platform at rest) now gets its `EndTouch`, and the next contact is a new `BeginTouch`; before, the touch stayed for ever.
 - 3D physics: a touch that begins and is lost within one world step (several collision steps) now ends, at the next step.
+
+## 1.85.6 - 2026-12-27 - A drag in the viewport goes wrong on lost focus, a scene switch or Play
+
+Entry: `drag-focus-lost`. Bump: patch.
+
+### Added
+
+- `ScenesWillCaptureEvent` (`BECore/Edit/PlayEvents.h`): sent by `PlaySession::Play()` before it captures the scenes, so that whoever holds a value that is not an edit yet gives it back.
+
+### Changed
+
+- A viewport drag of a node, a canvas element, a collider or a rope that loses the pointer (another window takes the focus) ends with the last valid value and no longer throws the node to about -3.4e38. A rubber band that loses the pointer selects nothing.
+- A switch of the active scene during a drag gives the nodes of the scene left their start values back.
+- A removal of the node through the edit history and a start of Play end a drag before they keep the scene, so neither undo nor Stop brings a half-dragged value back.
 
 ## 1.85.5 - 2026-12-27 - UI: a second finger drives and breaks the press of the first
 

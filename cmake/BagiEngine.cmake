@@ -509,9 +509,14 @@ function(be_link_engine TARGET_NAME)
 
     # The main thread's stack of macOS and Linux (8 MB) on Windows too, whose default is 1 MB: a script's re-entry into C++ is bounded by
     # Luau's count of nested C calls, which an unoptimised Debug frame of cl outgrows long before that count, and ends as a crash, not
-    # as the script's "stack overflow" error
+    # as the script's "stack overflow" error. AddressSanitizer's redzones make those frames several times larger again, so its build
+    # reserves more; not without need, because it clears the shadow of a thread's whole reserve at every thread
     if(WIN32)
-        target_link_options(${TARGET_NAME} PRIVATE "LINKER:/STACK:8388608")
+        set(BE_STACK_BYTES 8388608)
+        if("address" IN_LIST BE_SANITIZERS)
+            set(BE_STACK_BYTES 33554432)
+        endif()
+        target_link_options(${TARGET_NAME} PRIVATE "LINKER:/STACK:${BE_STACK_BYTES}")
     endif()
 
     # ScriptComponent registers in a static initializer as well: every game can name it in a scene file

@@ -6,6 +6,8 @@ Change a value over time: easing curves, interpolation, a manager that runs twee
 
 `CoreManager::GetTweens()` is the one instance of the app, ticked once per frame on game time (stage 2b, `BECore/CLAUDE.md`, "Frame order and time"), before the logic reads the values. A held frame of a paused app advances no tween and no `Wait`. Shutdown calls `Clear()` first, before the task system stops and the scenes go.
 
+`ClipTime.h` is the time of a played clip for an animator: `LoopedClipTime()` wraps a looping one into `[0, duration)` and clamps a one-shot to its ends, `PositiveOrZero()` takes a weight, speed or fade time that nothing checked.
+
 ## Rules (the tween and timeline tests pin them)
 
 1. Tweens advance in the order they were started; the callbacks of one `Advance` fire in that order.

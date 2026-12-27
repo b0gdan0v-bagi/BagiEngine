@@ -732,7 +732,15 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReflectionControlTest, AQueryWithABaseLooksOnlyBelowIt) {
-        EXPECT_FALSE(RowOf(Ask("list_types", R"({"base":"IWidget","query":"rcbox","limit":200})"), "RcBox").IsValid());
+        const ControlReply outside = Ask("list_types", R"({"base":"IWidget","query":"rcbox","limit":200})");
+        ASSERT_TRUE(outside.IsOk()) << outside.ErrorMessage().c_str();
+        EXPECT_FALSE(RowOf(outside, "RcBox").IsValid());
+
+        const Vector<String> below = TypeNames(Ask("list_types", R"({"base":"IWidget","limit":200})"));
+        ASSERT_FALSE(below.empty());
+        const ControlReply inside = Ask("list_types", Format(R"({{"base":"IWidget","query":"{}","limit":200}})", below.front()));
+        ASSERT_TRUE(inside.IsOk()) << inside.ErrorMessage().c_str();
+        EXPECT_TRUE(RowOf(inside, below.front()).IsValid()) << below.front().c_str();
     }
 
     TEST_F(ReflectionControlTest, LimitCutsTheRowsAndTruncatedSaysSo) {

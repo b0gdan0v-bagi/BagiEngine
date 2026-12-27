@@ -27,6 +27,7 @@ namespace BECore {
     void ConfigEditorPanelModel::UseConfigManager(ConfigManager* manager) {
         _store.UseConfigManager(manager);
         _view.reloadConfirmOpen = false;
+        _view.saveRefusedOpen = false;
     }
 
     void ConfigEditorPanelModel::AppendConfigFiles(Vector<PoolString>& out) const {
@@ -63,19 +64,30 @@ namespace BECore {
         if (name != _store.GetSelectedName()) {
             // A question about the config left has nothing to answer any more
             _view.reloadConfirmOpen = false;
+            _view.saveRefusedOpen = false;
         }
         _store.Select(name);
     }
 
     void ConfigEditorPanelModel::ReloadSelectedConfig() {
+        _view.saveRefusedOpen = false;
         if (ConfigDocumentSession* const session = _store.GetSelected()) {
             session->Reload();
         }
     }
 
     void ConfigEditorPanelModel::SaveSelectedConfig() {
-        if (ConfigDocumentSession* const session = _store.GetSelected()) {
-            session->Save();
+        _view.saveRefusedOpen = false;
+        if (ConfigDocumentSession* const session = _store.GetSelected(); session != nullptr && !session->Save() && session->OffersSaveOverDisk()) {
+            _view.saveRefusedMessage = Format("'{}' changed on disk since it was read.", session->GetName().ToStringView());
+            _view.saveRefusedOpen = true;
+        }
+    }
+
+    void ConfigEditorPanelModel::SaveSelectedOverDisk() {
+        _view.saveRefusedOpen = false;
+        if (ConfigDocumentSession* const session = _store.GetSelected(); session != nullptr && session->OffersSaveOverDisk()) {
+            session->SaveOverDisk();
         }
     }
 
@@ -140,6 +152,13 @@ namespace BECore {
             if (HasUnsavedEdits()) {
                 SaveSelectedConfig();
             }
+        } else if (is(EditorCommandIds::kConfigEditorSaveOverDisk)) {
+            if (_store.IsSaveClaimed()) {
+                return false;
+            }
+            SaveSelectedOverDisk();
+        } else if (is(EditorCommandIds::kConfigEditorSaveRefusedCancel)) {
+            _view.saveRefusedOpen = false;
         } else if (is(EditorCommandIds::kConfigEditorSelect)) {
             SelectByName(argument);
         } else if (is(EditorCommandIds::kConfigEditorReload)) {

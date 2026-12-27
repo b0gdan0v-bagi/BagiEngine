@@ -242,7 +242,9 @@ namespace BECore::Demo::Tests {
     };
 
     TEST(DemoShowcaseModelsTest, EveryModelImportsWithNoFinding) {
-        for (const String& name : ModelFiles()) {
+        const Vector<String> files = ModelFiles();
+        ASSERT_FALSE(files.empty());
+        for (const String& name : files) {
             const auto model = ImportNamed(name);
             ASSERT_TRUE(model.has_value()) << name.c_str() << ": " << model.error().c_str();
             EXPECT_TRUE(model->warnings.empty()) << name.c_str() << ": " << model->warnings.front().c_str();
@@ -251,7 +253,9 @@ namespace BECore::Demo::Tests {
     }
 
     TEST(DemoShowcaseModelsTest, EveryPrimitiveCarriesItsOwnUnitNormalsFacingOutwards) {
-        for (const String& name : ModelFiles()) {
+        const Vector<String> files = ModelFiles();
+        ASSERT_FALSE(files.empty());
+        for (const String& name : files) {
             const Vector<uint8_t> bytes = ReadModelBytes(name);
             const auto model = ImportModel(bytes);
             ASSERT_TRUE(model.has_value()) << name.c_str();

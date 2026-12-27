@@ -9,6 +9,7 @@
 #include <BECore/UI/UIValueText.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/UICanvasRoundTrip.h>
 #include <Common/UITreeCompare.h>
 #include <gtest/gtest.h>
@@ -373,8 +374,7 @@ namespace BECore::Tests {
         void SetUp() override {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScreenXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

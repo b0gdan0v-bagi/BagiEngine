@@ -8,6 +8,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -147,8 +148,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kSpriteScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

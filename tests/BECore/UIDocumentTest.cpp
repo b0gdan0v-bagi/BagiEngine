@@ -9,6 +9,7 @@
 #include <BECore/UI/UIDocument.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/UICanvasRoundTrip.h>
 #include <Common/UITreeCompare.h>
@@ -84,8 +85,7 @@ namespace BECore::Tests {
             XmlDeserializer deserializer;
             const String xml = ScenesXml(attributes, body);
             EXPECT_TRUE(deserializer.LoadFromString(xml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             EXPECT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             for (const auto& node : _manager->GetSceneByName("Main"_intern)->GetRootNode().GetChildren()) {

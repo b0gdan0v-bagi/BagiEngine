@@ -108,6 +108,70 @@ namespace BECore::Tests {
         EXPECT_EQ(GetParamInt(params.View(), "frames"), 4);
     }
 
+    TEST(ControlParamsTest, RefuseInvalidParamsCarriesTheCodeAndTheMessage) {
+        const std::expected<void, ControlError> refused = RefuseInvalidParams("no");
+        ASSERT_FALSE(refused);
+        EXPECT_EQ(refused.error().code, ControlErrors::kInvalidParams);
+        EXPECT_EQ(refused.error().message, String("no"));
+    }
+
+    TEST(ControlParamsTest, FindGivenParamTakesANullForLeftOut) {
+        const Params params(R"({"a":false,"b":null})");
+        EXPECT_TRUE(FindGivenParam(params.View(), "a"));
+        EXPECT_FALSE(FindGivenParam(params.View(), "b"));
+        EXPECT_FALSE(FindGivenParam(params.View(), "c"));
+    }
+
+    TEST(ControlParamsTest, ReadOptionalParamIsEmptyWhenLeftOutAndReadsAValueOfItsType) {
+        const Params params(R"({"flag":true,"count":3,"ratio":1.5,"name":"a","none":null})");
+        for (const StringView key : {StringView("none"), StringView("missing")}) {
+            const auto read = ReadOptionalParam<String>(params.View(), key);
+            ASSERT_TRUE(read) << key.data();
+            EXPECT_FALSE(read->has_value()) << key.data();
+        }
+        EXPECT_EQ(ReadOptionalParam<bool>(params.View(), "flag").value(), true);
+        EXPECT_EQ(ReadOptionalParam<int64_t>(params.View(), "count").value(), 3);
+        EXPECT_EQ(ReadOptionalParam<double>(params.View(), "count").value(), 3.0);
+        EXPECT_EQ(ReadOptionalParam<float>(params.View(), "ratio").value(), 1.5f);
+        EXPECT_EQ(ReadOptionalParam<String>(params.View(), "name").value(), String("a"));
+    }
+
+    TEST(ControlParamsTest, ReadOptionalParamRefusesAnotherTypeAndNamesTheKey) {
+        const Params params(R"({"text":"1","number":1.5,"big":1e300,"low":-1e300,"inf":1e999})");
+        const auto message = [](const auto& read) { return read ? String("accepted") : read.error().message; };
+        EXPECT_EQ(message(ReadOptionalParam<bool>(params.View(), "text")), String("'text' has to be a boolean"));
+        EXPECT_EQ(message(ReadOptionalParam<int64_t>(params.View(), "number")), String("'number' has to be an integer"));
+        EXPECT_EQ(message(ReadOptionalParam<double>(params.View(), "text")), String("'text' has to be a number"));
+        EXPECT_EQ(message(ReadOptionalParam<String>(params.View(), "number")), String("'number' has to be a string"));
+        EXPECT_EQ(message(ReadOptionalParam<double>(params.View(), "inf")), String("'inf' has to be a number"));
+        EXPECT_EQ(message(ReadOptionalParam<float>(params.View(), "big")), String("'big' has to be a number"));
+        EXPECT_EQ(message(ReadOptionalParam<float>(params.View(), "low")), String("'low' has to be a number"));
+        EXPECT_TRUE(ReadOptionalParam<double>(params.View(), "big"));
+    }
+
+    TEST(ControlParamsTest, ReadParamIntKeepsBothEndsOfItsRange) {
+        const Params params(R"({"low":-2,"high":5,"under":-3,"over":6,"text":"1","none":null})");
+        EXPECT_EQ(ReadParamInt(params.View(), "low", 0, -2, 5).value(), -2);
+        EXPECT_EQ(ReadParamInt(params.View(), "high", 0, -2, 5).value(), 5);
+        EXPECT_EQ(ReadParamInt(params.View(), "none", 4, -2, 5).value(), 4);
+        EXPECT_EQ(ReadParamInt(params.View(), "missing", 4, -2, 5).value(), 4);
+        for (const StringView key : {StringView("under"), StringView("over"), StringView("text")}) {
+            const auto read = ReadParamInt(params.View(), key, 0, -2, 5);
+            ASSERT_FALSE(read) << key.data();
+            EXPECT_EQ(read.error().code, ControlErrors::kInvalidParams);
+            EXPECT_EQ(read.error().message, Format("'{}' has to be an integer from -2 to 5", key));
+        }
+    }
+
+    TEST(ControlParamsTest, ReadParamCountTakesTheFallbackForAnAbsentKeyOnlyAndRefusesNull) {
+        const Params params(R"({"ok":2,"under":0,"over":4,"none":null})");
+        EXPECT_EQ(ReadParamCount(params.View(), "ok", 1, 1, 3).value(), 2u);
+        EXPECT_EQ(ReadParamCount(params.View(), "missing", 1, 1, 3).value(), 1u);
+        for (const StringView key : {StringView("under"), StringView("over"), StringView("none")}) {
+            EXPECT_FALSE(ReadParamCount(params.View(), key, 1, 1, 3)) << key.data();
+        }
+    }
+
     TEST(ControlParamsTest, ReadControlFramesOverAViewGivesTheFallbackForAnAbsentKeyAndRefusesWhatIsNotInRange) {
         const Params absent(R"({})");
         const auto fallback = ReadControlFrames(absent.View(), "frames", 7);

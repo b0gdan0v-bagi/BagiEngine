@@ -9,9 +9,11 @@ The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_R
 | `File::Open(path, FileMode)` | one open file, move-only, closed by the destructor; `Read`, `Write`, `Flush`, `Sync`, `Size`, `Close` |
 | `GetFileInfo(path)` | `Optional<FileInfo>` (kind, size, mtime); nullopt for a missing or unreadable path; allocates nothing for a path of a usual length |
 | `IsDirectory(path)` | whether `GetFileInfo` finds a folder there |
+| `IsRegularFile(path)` | whether a file is there, at the end of a link too: unlike `GetFileInfo`, which on Windows answers for a file link itself |
 | `CreateDirectories`, `RemoveFile`, `RenameFile` | folder tree, one file, a rename that replaces a file |
 | `WalkDirectory(folder, WalkMode, visit)` | the entries of a folder or of a tree through a `FunctionRef<bool(relativePath, FileKind)>`; false from `visit` stops, as a success |
 | `IsSymbolicLink(path)` (and on Windows `WideToUtf8(text, length)`) | whether the path is itself a link (`lstat`; a reparse point on Windows), which `GetFileInfo` and the walk cannot tell: they report a link with its target's kind; UTF-16 names of the Windows APIs as UTF-8 |
+| `IsReachedByLink(folder, path)` | whether `path` or a step on the way to it below `folder` is a link, for a write that must not leave a folder; lexical, a path outside `folder` is false, so confinement is checked first |
 | `RemoveTree`, `CopyFileTo(from, to, CopyMode)` | a file or a whole folder; a file copied (`Fail` or `Overwrite`) |
 | `ChangeCurrentDirectory` | the working folder of the whole process set, for the start-up of a package (`FileSystem/CLAUDE.md`) |
 | `CurrentDirectory`, `AbsolutePath`, `CanonicalPath`, `WeaklyCanonicalPath`, `IsSameFile` | the working folder; `std::filesystem::absolute(p).lexically_normal()`; `realpath` (the path must exist); canonical of the part that exists plus the rest cleaned up; same device and index |
@@ -23,6 +25,8 @@ The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_R
 | `IsPrivateFile` | whether group and others have no right by the file's mode, asked before a kept secret is used again; on Windows true for a file that is there |
 | `FileSyncCount()` | the calls of `File::Sync` in the process, failed ones included |
 | `Path` (`Path.h`) | a UTF-8 path over `String` and the view helpers it copies (`PathParent`, `PathFilename`, `PathStem`, `PathExtension`, `PathIsAbsolute`, `PathRelativeTo`, `PathIsUnder`, `PathCompare`, `PathHash`); `operator/`, `LexicallyNormal`, `ReplaceExtension`, `IsUnder` (itself or below it, name by name once `.`, `..` and `//` are folded, a trailing `/` ignored; lexical, no links), `CStr` (NUL-terminated UTF-8 for a C API) |
+| `PathIsConfined(relativePath)`, `PathIsDeviceName(name)` (`Path.h`) | the two tests of a name that comes from data: cannot leave the folder it is joined to (the Windows traps are refused on Windows only); is a Windows device (the same answer everywhere, a file may travel there) |
+| `HomeFolder(variable)`, `ExpandHome(text, home)` (`HomeFolder.h`) | the user's home folder over a lookup of variables that the caller brings (so a test names its own), and a leading `~` replaced by it |
 | `TextFileWriter<N>` (`TextFileWriter.h`) | text into an inline buffer of `N` bytes over a `File`, for a writer with nowhere to return an error (a log sink): `Append`, `AppendFormat` (cut at `N`, never allocated), `Flush`, `Sync`, `Close`; the first write error is kept (`HasError`, `TakeError`) and later calls do nothing; no allocation after `Open` |
 | `TextReader` (`TextReader.h`) | lines (`\n` or `\r\n`), white-space tokens and whole-token numbers (`ReadInt<T>`, `ReadFloat<T>` through `std::from_chars`) over a `StringView` it does not own; nothing allocates, a bad or out-of-range token leaves the position |
 

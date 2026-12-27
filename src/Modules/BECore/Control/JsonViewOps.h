@@ -21,6 +21,13 @@ namespace BECore {
      */
     [[nodiscard]] bool JsonEquals(JsonView a, JsonView b);
 
+    /// Whether each member of @p wanted is in @p object with a JsonEquals() value; an absent one equals nothing. A @p wanted with no members, or no
+    /// object at all, asks for nothing
+    [[nodiscard]] bool JsonHasMembers(JsonView object, JsonView wanted);
+
+    /// @p value as compact JSON text, written by WriteJson()
+    [[nodiscard]] String JsonCompactText(JsonView value);
+
     /// The decoded text of the string @p text (a value or a member's key): a view of the document, or of @p scratch, which is written only when the
     /// string holds an escape
     [[nodiscard]] StringView DecodedJsonText(JsonView text, String& scratch);

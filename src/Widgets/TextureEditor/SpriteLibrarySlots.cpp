@@ -37,6 +37,7 @@ namespace BECore {
     }
 
     void SpriteLibrarySlots::DrawList() {
+        _model.GetTextureCache().Trim();
         SpriteLibraryPanel& list = _model.GetLibraryPanel();
         const int clicked = list.Render(_model.GetLibrary(), _model.GetPicture(), _model.GetSelectedIndex(), _model.GetTextureCache());
         if (clicked >= 0) {

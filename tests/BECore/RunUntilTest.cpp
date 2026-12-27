@@ -502,14 +502,26 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, ADroppedServiceGivesTheObserverBackToo) {
+        /// Lives in the reply callback, so its end is the end of the pending call
+        struct DropMark {
+            bool& dropped;
+            ~DropMark() {
+                dropped = true;
+            }
+        };
+        int answers = 0;
+        bool dropped = false;
         auto owner = MakeUnique<ControlService>();
         RegisterAppControl(*owner);
-        owner->Post(MakeRequestText(1, "run_until", RunUntilParams(ConditionEvent("never"))), [](String) {});
+        owner->Post(MakeRequestText(1, "run_until", RunUntilParams(ConditionEvent("never"))), [&answers, mark = MakeUnique<DropMark>(dropped)](String) { ++answers; });
         owner->Drain();
         ASSERT_EQ(owner->GetPublishObserverCount(), 1u);
 
+        ASSERT_FALSE(dropped);
         owner.reset();  // no Shutdown: the pending call dies with the service
-        SUCCEED();
+        EXPECT_TRUE(dropped);
+        EXPECT_EQ(answers, 0);
+        // A use after free of the observer shows only under the asan presets
     }
 
     TEST_P(RunUntilTest, InsideABatchTheNextCallRunsAfterTheWait) {

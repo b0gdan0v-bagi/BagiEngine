@@ -1,5 +1,7 @@
 #include "Utf8.h"
 
+#include <BECore/Utils/AsciiText.h>
+
 namespace BECore::Utf8 {
 
     namespace {
@@ -12,6 +14,12 @@ namespace BECore::Utf8 {
         constexpr char32_t kSurrogateLast = 0xDFFF;
         /// Below it a lead byte is a character of its own, and a code point takes one byte
         constexpr uint8_t kSingleByteEnd = 0x80;
+        constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";
+        /// A C1 control is this lead byte and a second byte up to kC1Last
+        constexpr uint8_t kC1Lead = 0xC2;
+        constexpr uint8_t kC1Last = 0x9F;
+        constexpr char kMaskedControl = '?';
+        constexpr StringView kCutMark = "...";
 
         /// A sequence of more than one byte: its lead byte has `tag` under `mask` and payload in the other bits
         struct SequenceForm {
@@ -113,6 +121,49 @@ namespace BECore::Utf8 {
             --length;
         }
         return text.substr(0, length);
+    }
+
+    StringView WithoutByteOrderMark(StringView text) {
+        return text.starts_with(kByteOrderMark) ? text.substr(kByteOrderMark.size()) : text;
+    }
+
+    size_t Encode(char (&out)[4], char32_t codePoint) {
+        String encoded;  // short enough for its inline buffer, so nothing is allocated
+        Append(encoded, codePoint);
+        std::copy(encoded.begin(), encoded.end(), out);
+        return encoded.size();
+    }
+
+    bool HasControlCharacter(StringView text) {
+        uint8_t previous = 0;
+        for (const char symbol : text) {
+            const auto byte = static_cast<uint8_t>(symbol);
+            if (AsciiText::IsControl(symbol) || (previous == kC1Lead && byte <= kC1Last)) {
+                return true;
+            }
+            previous = byte;
+        }
+        return false;
+    }
+
+    String QuotableText(StringView text, size_t maxBytes) {
+        const StringView shown = CutToBytes(text, maxBytes);
+        String quotable;
+        quotable.reserve(shown.size() + kCutMark.size());
+        for (size_t i = 0; i < shown.size(); ++i) {
+            const auto byte = static_cast<uint8_t>(shown[i]);
+            const auto next = static_cast<uint8_t>(i + 1 < shown.size() ? shown[i + 1] : 0);
+            if (byte == kC1Lead && IsContinuation(next) && next <= kC1Last) {
+                quotable.push_back(kMaskedControl);
+                ++i;
+                continue;
+            }
+            quotable.push_back(AsciiText::IsControl(shown[i]) ? kMaskedControl : shown[i]);
+        }
+        if (shown.size() < text.size()) {
+            quotable.append(kCutMark.data(), kCutMark.size());
+        }
+        return quotable;
     }
 
     size_t CountCodePoints(StringView text) {

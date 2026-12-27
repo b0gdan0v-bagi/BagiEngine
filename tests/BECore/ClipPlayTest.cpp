@@ -19,6 +19,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Generated/ClipTestTypes.gen.hpp>
 #include <TaskSystem/Task.h>
 #include <gtest/gtest.h>
@@ -75,8 +76,7 @@ namespace BECore::Tests {
         void SetUp() override {
             XmlDeserializer reader;
             ASSERT_TRUE(reader.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(reader);
+            _manager = LoadTestScenes(reader);
             ASSERT_FALSE(reader.HasErrors());
             _manager->Initialize();
             _root = Require(_manager->GetSceneByName("Main"_intern)).CreateNode("Root"_intern);

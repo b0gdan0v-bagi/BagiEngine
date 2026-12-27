@@ -1,4 +1,5 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/AllocCheck.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -98,6 +99,8 @@ namespace BECore::Tests {
         EXPECT_EQ(renderer.calls.size(), 3u);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

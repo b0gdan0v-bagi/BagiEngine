@@ -304,8 +304,7 @@ namespace BECore::Tests {
     <node name="Hud"><components><component type="UICanvasComponent"/></components></node>
   </children></node>
 </nodes></scene></scenes></SceneManager>)"));
-            _manager = BECore::New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             Target("Under").script = &_under;

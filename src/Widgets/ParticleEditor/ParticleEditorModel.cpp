@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/Time.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/ParticleEditorModel.gen.hpp>
@@ -253,6 +254,11 @@ namespace BECore {
         }
         if (_emitter->GetNode().HasEditorFlag(EditorFlags::Locked)) {
             SetStatus("The node is locked in the editor: unlock it to save its effect as a preset");
+            return;
+        }
+        // The write would make that editor drop its edits of the file
+        if (const String path = ParticlePresets::AppFilePath(); CoreManager::GetEditorDocuments().HasUnsavedEditsOf(path)) {
+            SetStatus(Format("Not saved: {} has unsaved edits in Files or of a control client: save or discard them there first", path));
             return;
         }
         const StringView name = _view.presetName;

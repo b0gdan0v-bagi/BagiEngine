@@ -36,7 +36,8 @@ namespace BECore {
     [[nodiscard]] IntrusivePtr<Scene> MakeNewScene(PoolString name, const Scene* like);
 
     /**
-     * @brief Puts the scene @p name of @p scenes back to what the `SceneConfig` file says: every authored node of it is made anew, the other scenes and the active one stay
+     * @brief Puts the scene @p name of @p scenes back to what the `SceneConfig` file says: every authored node of it is made anew, its view size and variants are taken, the other scenes and the
+     * active one stay
      *
      * The file is read as a game start reads it (the cached config and the node-file images), so what was saved is there. A scene the file lacks, or one @p scenes lacks, answers false and changes
      * nothing. The swap is the one of a Stop (Edit/CLAUDE.md, "Play session"): ScenesWillRestoreEvent, the scene's nodes made anew, ScenesRestoredEvent. Not to be called while a scene updates or

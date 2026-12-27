@@ -74,8 +74,7 @@ end
             XmlDeserializer reader;
             ASSERT_TRUE(reader.LoadFromString(Format(
                 R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>{}{}</nodes></scene><scene type="Scene" name="Other"><nodes/></scene></scenes></SceneManager>)", kLogNode, nodes)));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(reader);
+            _manager = LoadTestScenes(reader);
             ASSERT_FALSE(reader.HasErrors());
             _manager->Initialize();
         }

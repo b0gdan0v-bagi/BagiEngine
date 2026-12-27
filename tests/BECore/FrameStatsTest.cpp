@@ -16,6 +16,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/ProfilerTestSupport.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/SceneTestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -106,8 +107,7 @@ namespace BECore::Tests {
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kCountedSceneXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

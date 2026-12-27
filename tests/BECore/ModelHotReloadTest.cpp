@@ -146,8 +146,7 @@ namespace BECore::Tests {
         void Load() {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             NodeOf("Stage"_intern, "Hidden").SetVisible(false);

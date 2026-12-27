@@ -114,8 +114,7 @@ namespace BECore::Tests {
             void SetUp() override {
                 XmlDeserializer scenes;
                 ASSERT_TRUE(scenes.LoadFromString(kScene));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(scenes);
+                _manager = LoadTestScenes(scenes);
                 ASSERT_FALSE(scenes.HasErrors());
                 _manager->Initialize();
                 EngineEnvironment::UseSceneManager(_manager);

@@ -3,6 +3,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/UI/UIBoxTexture.h>
 #include <BECore/UI/UIBoxTextureCache.h>
+#include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -250,6 +251,8 @@ namespace BECore::Tests {
         EXPECT_EQ(cache.GetCreatedCount(), created);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(AllocTracker::GetThreadCounters().count - before, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

@@ -2,6 +2,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TempPath.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/AppDocuments/AppDocumentsModel.h>
@@ -138,6 +139,27 @@ namespace BECore::Tests {
         EditorUndoRegistry::GetInstance().FocusScene();
         EXPECT_FALSE(Command(EditorCommandIds::kEditUndo));
         EXPECT_EQ(_document->GetValue(), 5);
+    }
+
+    TEST_F(AppDocumentsModelTest, ARefusedSaveAsksInItsOwnPopupAndOnlyThenTakesItsAnswers) {
+        // The document writes no file: it appearing is the change on disk
+        const TestTempFolder folder("app_documents_model");
+        _document->documentFiles.push_back(String(folder.Root().View()) + "/number.txt");
+        Command(EditorCommandIds::kDocumentOpen, "number/first");
+        _document->Set(5);
+
+        Command(EditorCommandIds::kDocumentReload);
+        EXPECT_EQ(_document->GetValue(), 5) << "nothing was refused yet";
+
+        folder.Write("number.txt", "100");
+        Command(EditorCommandIds::kDocumentClose);
+        Command(EditorCommandIds::kDocumentUnsavedSave);
+        EXPECT_FALSE(View().confirmOpen);
+        EXPECT_TRUE(View().saveRefusedOpen);
+
+        Command(EditorCommandIds::kDocumentSaveOverDisk);
+        EXPECT_FALSE(View().saveRefusedOpen);
+        EXPECT_EQ(_document->files[String("first")], 5);
     }
 
 }  // namespace BECore::Tests

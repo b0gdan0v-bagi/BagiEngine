@@ -146,6 +146,7 @@ namespace BECore::Stress::Tests {
         state.SetScene(StressScene::Entities);
         state.SetLanguage(StressLanguage::Ru);
         const JsonDoc actions(Actions());
+        ASSERT_GT(actions.Root().Size(), 0u);
         for (const JsonView action : actions.Root().Items()) {
             EXPECT_FALSE(IsAction(action, SetScene("entities")));
             EXPECT_FALSE(IsAction(action, SetLanguage("ru")));
@@ -165,16 +166,20 @@ namespace BECore::Stress::Tests {
 
         state.SetCount(kMaxCount / 2 + 1);
         const JsonDoc middle(Actions());
+        size_t countActions = 0;
         for (const JsonView action : middle.Root().Items()) {
             if (StringOf(action, "type") == "set_count") {
+                ++countActions;
                 EXPECT_LE(IntOf(action, "count").value_or(-1), static_cast<int64_t>(kMaxCount));
                 EXPECT_GE(IntOf(action, "count").value_or(-1), 1);
             }
         }
+        EXPECT_EQ(countActions, 1u);  // the half; the double is above the maximum
     }
 
     TEST_F(StressGameControlTest, EveryListedActionPerforms) {
         const JsonDoc actions(Actions());
+        ASSERT_GT(actions.Root().Size(), 0u);
         for (const JsonView action : actions.Root().Items()) {
             StressState fresh;
             fresh.SetCount(100);

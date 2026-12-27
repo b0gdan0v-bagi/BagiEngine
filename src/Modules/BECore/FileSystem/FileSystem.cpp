@@ -10,8 +10,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kParentName = "..";
-
         /// How many folders upward FindRootDirectory looks for the one that holds `config` before it gives up
         constexpr int kMaxRootSearchDepth = 10;
 
@@ -28,16 +26,6 @@ namespace BECore {
                 return {virtualPath, {}};
             }
             return {virtualPath.substr(0, slash), virtualPath.substr(slash + 1)};
-        }
-
-        bool IsConfinedName(StringView name) {
-#ifdef _WIN32
-            // "C:x" joined to a folder replaces the whole path, and Win32 trims trailing dots and spaces: ".. " names the parent
-            if (name.find(':') != StringView::npos || (name != "." && !name.empty() && name.find_first_not_of(". ") == StringView::npos)) {
-                return false;
-            }
-#endif
-            return name != kParentName;
         }
 
         /// IsConfinedVirtualPath with a word about a refusal: bad data must not look like a missing file
@@ -98,27 +86,9 @@ namespace BECore {
     }
 
     bool IsConfinedVirtualPath(StringView virtualPath) {
-        // The OS cuts a path at a NUL byte, so the names checked here would not be the names it opens
-        if (virtualPath.empty() || virtualPath.find('\0') != StringView::npos) {
-            return false;
-        }
+        // The mount name ends at a `\` on every platform, also where a backslash is otherwise a name character
         const MountedName split = SplitMountPoint(virtualPath);
-        if (split.mountPoint.empty() || !IsConfinedName(split.mountPoint)) {
-            return false;
-        }
-        StringView rest = split.remainder;
-        while (!rest.empty()) {
-            size_t length = 0;
-            while (length < rest.size() && !PathIsSeparator(rest[length])) {
-                ++length;
-            }
-            const StringView name = rest.substr(0, length);
-            if (name.empty() || !IsConfinedName(name)) {
-                return false;
-            }
-            rest.remove_prefix(length < rest.size() ? length + 1 : length);
-        }
-        return true;
+        return PathIsConfined(split.mountPoint) && (split.remainder.empty() || PathIsConfined(split.remainder));
     }
 
     void FileSystem::Initialize() {
@@ -322,6 +292,26 @@ namespace BECore {
             return {};
         }
         return JoinLayer(it->second.back(), name.remainder);
+    }
+
+    Path FileSystem::FindInTopLayer(PoolString mountPoint, StringView fileName) const {
+        if (!PathIsConfined(fileName)) {
+            if (!fileName.empty()) {
+                LOG_WARNING("[FileSystem] Refused a file name that may leave its folder: '{}'", fileName);
+            }
+            return {};
+        }
+        const auto it = _mountPoints.find(mountPoint);
+        if (it == _mountPoints.end()) {
+            return {};
+        }
+        for (auto layer = it->second.rbegin(); layer != it->second.rend(); ++layer) {
+            Path path = *layer / fileName;
+            if (IsRegularFile(path)) {
+                return path;
+            }
+        }
+        return {};
     }
 
     Path FileSystem::GetMountedPath(PoolString virtualPath) const {

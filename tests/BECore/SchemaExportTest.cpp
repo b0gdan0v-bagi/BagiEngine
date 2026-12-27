@@ -189,6 +189,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SchemaExportTest, TypesAreSortedByName) {
+        ASSERT_GT(Types().Size(), 0u);
         String previous;
         for (const JsonView entry : Types().Items()) {
             const String name = StringOf(entry, "name");

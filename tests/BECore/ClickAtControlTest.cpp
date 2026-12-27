@@ -148,8 +148,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);
@@ -412,8 +411,7 @@ namespace BECore::Tests {
     TEST_F(ClickAtControlTest, ASceneUnitClickNeedsAnActiveScene) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString("<SceneManager><scenes/></SceneManager>"));
-        auto bare = New<SceneManager>();
-        bare->Deserialize(deserializer);
+        auto bare = LoadTestScenes(deserializer);
         bare->Initialize();
         ASSERT_EQ(bare->GetActiveScene(), nullptr);
         EngineEnvironment::UseSceneManager(bare);

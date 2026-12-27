@@ -2,6 +2,7 @@
 
 #include <BECore/Board/BoardPreview.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/NodeFileSync.h>
@@ -22,7 +23,7 @@
 #include <BECore/Scene/NodeFileEdit/NodeFileReplace.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneConfigWriter.h>
+#include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/ScenePick.h>
@@ -74,6 +75,8 @@ namespace BECore {
         constexpr StringView kSaveFailedText = "Scene save failed";
         constexpr StringView kNodeFilesNotWrittenText = "Scene saved; some node files were not written (see log)";
         constexpr StringView kSaveBlockedText = "Stop the app first: a scene is not saved while it plays";
+        constexpr StringView kReloadBlockedText = "Stop the app first: a scene is not loaded again while it plays";
+        constexpr StringView kUnreadableConfigText = "SceneConfig cannot be read, the scene stays as it is";
         constexpr StringView kToolbarAsset = "SceneEditorToolbarPanel";
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
         constexpr StringView kComponentsSlot = "sceneComponents";
@@ -198,6 +201,7 @@ namespace BECore {
         Subscribe<ScenesWillRestoreEvent, &SceneEditorWidget::OnScenesWillRestore>(this);
         Subscribe<ScenesRestoredEvent, &SceneEditorWidget::OnScenesRestored>(this);
         Subscribe<ConfigEvents::ConfigChangedEvent, &SceneEditorWidget::OnConfigChanged>(this);
+        Subscribe<ConfigEvents::ConfigReloadFailedEvent, &SceneEditorWidget::OnConfigReloadFailed>(this);
         Subscribe<FieldHelpSavedEvent, &SceneEditorWidget::OnFieldHelpSaved>(this);
         _fieldHelp.Reload();
         _prefabOverrides = MakeUnique<PrefabOverridesInspector>(_nodeFileImages != nullptr ? *_nodeFileImages : CoreManager::GetNodeFileImages(),
@@ -226,6 +230,67 @@ namespace BECore {
         if (FieldHelp::IsHelpConfig(event.name)) {
             _fieldHelp.Reload();
         }
+        if (event.name == ConfigNames::scene) {
+            // Never a reload from here: the event may come from inside a save or a panel that holds the scene, whose nodes a reload makes anew
+            _sceneConfigChanged = _sceneConfigChanged || event.cause != ConfigEvents::ConfigChangeCause::Saved;
+            _recheckDisk = true;
+        }
+    }
+
+    void SceneEditorWidget::OnConfigReloadFailed(const ConfigEvents::ConfigReloadFailedEvent& event) {
+        if (event.name == ConfigNames::scene) {
+            _recheckDisk = true;
+        }
+    }
+
+    void SceneEditorWidget::FollowSceneConfig() {
+        const bool editUnderWay = _gizmoCapture.IsOpen() || _rectCapture.IsOpen() || _colliderCapture.IsOpen() || _ropeCapture.IsOpen() || History().GetOpenGroup() != nullptr;
+        if (_sceneConfigChanged && CoreManager::GetPlaySession().IsEditing() && !editUnderWay) {
+            _sceneConfigChanged = false;
+            ReloadUneditedScenes();
+        }
+        const Scene* const active = FindActiveScene();
+        if (_recheckDisk || active != _diskCheckedScene) {
+            _recheckDisk = false;
+            _diskCheckedScene = active;
+            _changedOnDisk = active != nullptr && (SceneSourceChanged(Configs(), *active) || Configs().GetConfigDiskState(ConfigNames::scene) != ConfigDiskState::Same);
+        }
+    }
+
+    void SceneEditorWidget::ReloadUneditedScenes() {
+        SceneManager* const manager = CoreManager::FindSceneManager();
+        if (manager == nullptr) {
+            return;
+        }
+        const XmlNode root = Configs().GetConfig(ConfigNames::scene);
+        for (const IntrusivePtr<Scene>& scene : manager->GetScenes()) {
+            // The history is the active scene's alone, and so are the rects that wait for a node file
+            const bool edited = scene.Get() == manager->GetActiveScene() && (History().IsDirty() || _uiFileSession.PendingCount() > 0);
+            const PoolString name = scene->GetName();
+            // A scene the file holds no longer stays as it is: there is nothing to load
+            if (!edited && SceneSourceChanged(Configs(), *scene) && FindSceneElement(root.GetPugiNode(), name.ToStringView()) && ReloadSceneFromConfig(*manager, name)) {
+                EditorToastEvent::Emit(ToastLevel::Info, "Scene '{}' was loaded again: SceneConfig changed on disk"_format(name.ToStringView()));
+            }
+        }
+    }
+
+    void SceneEditorWidget::ReloadActiveSceneFromDisk() {
+        SceneManager* const manager = CoreManager::FindSceneManager();
+        const Scene* const scene = FindActiveScene();
+        if (manager == nullptr || scene == nullptr) {
+            return;
+        }
+        if (!CoreManager::GetPlaySession().IsEditing()) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kReloadBlockedText);
+            return;
+        }
+        const PoolString name = scene->GetName();
+        if (!Configs().ReloadConfig(ConfigNames::scene)) {
+            EditorToastEvent::Emit(ToastLevel::Error, kUnreadableConfigText);
+        } else if (!ReloadSceneFromConfig(*manager, name)) {
+            EditorToastEvent::Emit(ToastLevel::Error, "Scene '{}' cannot be loaded from SceneConfig, the log says why"_format(name.ToStringView()));
+        }
+        _recheckDisk = true;
     }
 
     void SceneEditorWidget::OnFieldHelpSaved(const FieldHelpSavedEvent& /*event*/) {
@@ -250,6 +315,7 @@ namespace BECore {
         SceneInspectedNode inspected;
         inspected.hasScene = FindActiveScene() != nullptr;
         inspected.dirty = History().IsDirty();
+        inspected.changedOnDisk = _changedOnDisk;
         inspected.saveBlocked = CoreManager::GetPlaySession().IsSaveBlocked();
         if (const SceneNode* const node = FindInspected()) {
             inspected.hasSelection = true;
@@ -321,6 +387,18 @@ namespace BECore {
                 EditorToastEvent::Emit(ToastLevel::Warning, kSaveBlockedText);
             } else if (History().IsDirty()) {
                 SaveScene();
+            }
+        }
+        if (event.commandId == EditorCommandIds::kSceneEditorReloadFromDisk && FindRemote() == nullptr) {
+            ReloadActiveSceneFromDisk();
+        }
+        if (event.commandId == EditorCommandIds::kSceneEditorSaveOverDisk && FindRemote() == nullptr) {
+            if (CoreManager::GetPlaySession().IsSaveBlocked()) {
+                EditorToastEvent::Emit(ToastLevel::Warning, kSaveBlockedText);
+            } else {
+                // So the other scenes of the file are kept as they are now; a file that cannot be read is written over whole
+                static_cast<void>(Configs().ReloadConfig(ConfigNames::scene));
+                SaveScene(SceneSaveMode::Overwrite);
             }
         }
         if (event.commandId == EditorCommandIds::kEditUndo) {
@@ -521,6 +599,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnScenesRestored() {
+        _recheckDisk = true;
         Scene* const scene = FindActiveScene();
         if (scene == nullptr) {
             return;
@@ -996,6 +1075,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnSceneSaved(const SceneEvents::SceneSavedEvent& event) {
+        _recheckDisk = true;
         Scene* const scene = FindActiveScene();
         // The pending rects of any other node are in the scene file that was just written
         if (scene != nullptr && event.scene == scene && _uiFileSession.PendingFiles(*scene).empty()) {
@@ -1131,6 +1211,10 @@ namespace BECore {
             }
         }
         _showsRemote = remote != nullptr;
+        // Before the open check: the commands load and save the scene with the window closed too
+        if (remote == nullptr) {
+            FollowSceneConfig();
+        }
 
         // A reveal (a pick in the viewport, a request) opens a closed panel too
         if (_focusRequested) {
@@ -1482,7 +1566,7 @@ namespace BECore {
         return SaveScene();
     }
 
-    bool SceneEditorWidget::SaveScene() {
+    bool SceneEditorWidget::SaveScene(SceneSaveMode mode) {
         auto* scene = CoreManager::GetSceneManager().GetActiveScene();
         if (!scene) {
             return false;
@@ -1495,7 +1579,9 @@ namespace BECore {
             CoreManager::GetNodeFileSync().Apply();
         }
 
-        if (SaveSceneToConfig(Configs(), *scene)) {
+        const auto saved = SaveSceneToConfig(Configs(), *scene, mode);
+        _recheckDisk = true;
+        if (saved) {
             History().Bind(*scene);
             History().MarkSaved();
             if (nodeFiles.notes.size() > nodeFiles.overridesKept) {
@@ -1503,7 +1589,7 @@ namespace BECore {
             }
             return true;
         }
-        EditorToastEvent::Emit(ToastLevel::Error, kSaveFailedText);
+        EditorToastEvent::Emit(ToastLevel::Error, saved.error() == kSceneWriteFailedReason ? String(kSaveFailedText) : "{}: {}"_format(kSaveFailedText, saved.error()));
         return false;
     }
 

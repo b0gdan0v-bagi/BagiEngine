@@ -3,6 +3,9 @@
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Types/Types.h>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
 
 namespace BECore {
 
@@ -37,5 +40,25 @@ namespace BECore {
 
     /// The `invalid_params` of a member @p method does not take: the whole list @p names of those it does, so a client that guessed a name sees the real ones
     [[nodiscard]] Optional<ControlError> CheckParamNames(JsonView params, StringView method, Span<const StringView> names);
+
+    /// The `invalid_params` refusal of a call, to return from a handler or a reader
+    [[nodiscard]] std::unexpected<ControlError> RefuseInvalidParams(String message);
+
+    /// The member @p key of @p params that a client gave: an absent one and a JSON `null` are both nothing
+    [[nodiscard]] Optional<JsonView> FindGivenParam(JsonView params, StringView key);
+
+    /**
+     * @brief A member that may be left out: empty when absent or `null`, the `invalid_params` that names @p key when of another type
+     *
+     * @p T is `bool`, `int64_t`, `double`, `float` or `String`. A number has to be finite, and for `float` within the range of the type
+     */
+    template <typename T>
+    [[nodiscard]] std::expected<Optional<T>, ControlError> ReadOptionalParam(JsonView params, StringView key);
+
+    /// An integer member from @p smallest to @p largest, @p fallback when absent or `null`
+    [[nodiscard]] std::expected<int64_t, ControlError> ReadParamInt(JsonView params, StringView key, int64_t fallback, int64_t smallest, int64_t largest);
+
+    /// The integer member @p key from @p smallest to @p largest, @p fallback when the member is absent; unlike ReadParamInt(), a `null` is refused
+    [[nodiscard]] std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest);
 
 }  // namespace BECore

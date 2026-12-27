@@ -90,8 +90,7 @@ namespace BECore::Tests {
             _fileSystem.Initialize();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kTwoScenes));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);

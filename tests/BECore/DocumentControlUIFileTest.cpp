@@ -216,8 +216,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(MountForLoaders());
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kScene));
-        _scenes = New<SceneManager>();
-        _scenes->Deserialize(deserializer);
+        _scenes = LoadTestScenes(deserializer);
         _scenes->Initialize();
         _active = _scenes->GetSceneByName("Main"_intern);
         ASSERT_NE(_active, nullptr);

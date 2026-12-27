@@ -69,8 +69,7 @@ namespace BECore::Tests {
                 _manager.Reset();
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(xml));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _manager->Initialize();
                 _scene = _manager->GetSceneByName("Space"_intern);

@@ -39,8 +39,7 @@ namespace BECore::Tests {
                 XmlDeserializer deserializer;
                 const String xml = SceneConfigText(kLayeredNodes);
                 ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _manager->Initialize();
                 _scene = _manager->GetSceneByName("Main"_intern);

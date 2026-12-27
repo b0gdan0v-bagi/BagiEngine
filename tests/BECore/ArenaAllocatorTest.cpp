@@ -1,5 +1,6 @@
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/AllocCheck.h>
 #include <cstring>
 #include <gtest/gtest.h>
 
@@ -139,9 +140,10 @@ namespace BECore::Tests {
             text.append(300, 'y');
         }
         const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
-        // The counters stay zero without ENGINE_PROFILER_ALLOC, so the check only bites in the profile preset
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(after.count, before.count);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

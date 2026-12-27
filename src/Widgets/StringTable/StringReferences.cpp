@@ -49,8 +49,8 @@ namespace BECore {
             walk(MountPoints::assets, kAssetExtensions);
         }
 
-        /// A node file or a screen that is the game's own: a lower root is not edited from here, and a scene file is written
-        /// back by the Scene Editor's Save from the live scene, which would still hold the old text
+        /// A node file or a screen that is the game's own: a lower root is not edited from here, nor is a scene file, since a
+        /// write of the program loads no scene again and the live one, with the old text, can be saved over the rewrite
         bool IsRewritable(const FileSystem& files, const ContentFile& content, pugi::xml_node root) {
             const Path& overlay = files.GetContentOverlay();
             if (!content.file.IsUnder(files.GetRootPath() / content.mount.ToStringView()) && (overlay.Empty() || !content.file.IsUnder(overlay))) {

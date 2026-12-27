@@ -375,4 +375,31 @@ namespace BECore::Tests {
         });
     }
 
+    TEST_F(FieldHelpPanelModelTest, ASaveIsRefusedWhileAnotherEditorHoldsUnsavedEditsOfTheFile) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Select("count");
+        Type("how many");
+        bool dirty = true;
+        const EditorDocumentsHandle other = CoreManager::GetEditorDocuments().Add([&dirty](Vector<EditorDocumentState>& out) {
+            EditorDocumentState state;
+            state.id = "config:AppFieldHelpConfig";
+            state.path = "config/AppFieldHelpConfig.xml";
+            state.dirty = dirty;
+            out.push_back(std::move(state));
+        });
+
+        Save();
+
+        EXPECT_TRUE(View().dirty);
+        EXPECT_FALSE(PathExists(GameFile()));
+        ASSERT_EQ(_events.toasts.size(), 1u);
+        EXPECT_NE(_events.toasts.front().find("unsaved edits"), String::npos) << _events.toasts.front().c_str();
+
+        // The model's own row, which is dirty, does not refuse it
+        dirty = false;
+        Save();
+        EXPECT_FALSE(View().dirty);
+        ExpectOnDisk("count", "how many", FieldHelpSource::App);
+    }
+
 }  // namespace BECore::Tests

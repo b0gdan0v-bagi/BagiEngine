@@ -8,6 +8,7 @@
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TestFiles.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRendererBackend.h>
@@ -168,8 +169,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(SceneXml().c_str()));
-            manager = New<SceneManager>();
-            manager->Deserialize(deserializer);
+            manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             manager->Initialize();
             emitter = manager->GetActiveScene()->GetRootNode().GetChildren().front()->GetComponent<ParticleEmitterComponent>();

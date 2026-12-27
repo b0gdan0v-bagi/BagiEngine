@@ -27,7 +27,8 @@ namespace BECore {
      * @brief The sessions of the configs being edited, at most one per config, so every editor of a config shares its edits and steps
      *
      * A session lives while it is the selected one, while it is held, while a window shows it, or while it has unsaved edits; the
-     * selection leaving a clean one that nobody else wants drops it. The edits hold node handles into a config's DOM, so the store listens to
+     * selection leaving a clean one that nobody else wants drops it. A failed reload of its file (`ConfigReloadFailedEvent`) marks a session
+     * (`ShowsReloadFailedNotice`). The edits hold node handles into a config's DOM, so the store listens to
      * `ConfigChangedEvent` and drops the edits of the changed config's session, selected or not; a session's own Save and Reload keep theirs. A pointer
      * to a session is good until the next `Select`, `Unshow`, change of a config or `UseConfigManager`; a held or shown session lives as long as the
      * store keeps its manager.
@@ -134,6 +135,7 @@ namespace BECore {
         /// Drops the session of @p name when nothing wants it any more
         void DropUnwanted(PoolString name);
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
+        void OnReloadFailed(const ConfigEvents::ConfigReloadFailedEvent& event);
 
         ConfigTypeRegistries _types;
         UnorderedPoolMap<Entry> _sessions;

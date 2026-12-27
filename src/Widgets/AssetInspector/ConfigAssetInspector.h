@@ -12,6 +12,7 @@
 
 namespace BECore {
 
+    class AssetInspectorHost;
     class ConfigDocumentSession;
     class ConfigDocumentStore;
     class ConfigManager;
@@ -53,7 +54,7 @@ namespace BECore {
         [[nodiscard]] bool HasUnsavedEdits() const override;
         void OnFocusGained() override;
         void OnHidden() override;
-        /// `edit.undo`, `edit.redo` and `config.save`, while the window is the undo target
+        /// `edit.undo`, `edit.redo`, `config.save` and `configEditor.saveOverDisk`, while the window is the undo target
         bool RunCommand(StringView id) override;
         [[nodiscard]] bool TakeFileWritten() override;
 
@@ -77,14 +78,16 @@ namespace BECore {
         [[nodiscard]] ConfigDocumentSession* FindSession() const;
         /// Sets `_config` to the config of @p manager that was loaded from the file, or `_refusal`
         void FindConfig(const ConfigManager& manager) const;
-        /// The buttons, the unsaved mark and the lines above the document; @p save and @p reload are set by a click
-        void DrawActions(const ConfigDocumentSession& session, bool& save, bool& reload) const;
+        /// The buttons, the unsaved mark and the lines above the document; @p save, @p saveOver and @p reload are set by a click
+        void DrawActions(const ConfigDocumentSession& session, bool& save, bool& saveOver, bool& reload) const;
         /// The question of a Reload that would drop edits; @p discard is set by its answer
         void DrawReloadQuestion(const ConfigDocumentSession& session, bool& discard) const;
         void Save();
+        void SaveOverDisk();
         void Reload();
         void GiveBackUndoTarget();
 
+        AssetInspectorHost& _host;
         PoolString _path;
         ConfigAssetRole _role;
         bool _detail;

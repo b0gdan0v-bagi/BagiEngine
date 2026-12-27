@@ -42,7 +42,9 @@ A **restore** reads every file first (a size and time may hide a change) and mak
 
 `ResolvePath` tries: an absolute path as given, then the mount point of the first segment layer by layer from the top, then relative to each root, top first, then relative to the current directory. A missing file gives an empty path, not an error.
 
-**The rule** (`IsConfinedVirtualPath`), because content and save paths come from data: relative, with no `..` or empty name and no NUL; on Windows also no `:` and no name of dots and spaces. `ResolvePath` (unless the path is absolute), `PathInTopLayer` and `FileWatcher` refuse the rest and normalise nothing for the caller. The rule is lexical: a link inside a layer is followed.
+**The rule** (`IsConfinedVirtualPath`), because content and save paths come from data: relative, with no `..` or empty name and no NUL; on Windows also no `:` and no name of dots and spaces (`PathIsConfined` of `File/Path.h`; the mount name ends at a `\` on every platform). `ResolvePath` (unless the path is absolute), `PathInTopLayer` and `FileWatcher` refuse the rest and normalise nothing for the caller. The rule is lexical: a link inside a layer is followed.
+
+`FindInTopLayer(mount, name)` is the lookup for content only: the highest layer that has a regular file, never a root or the working directory.
 
 With no content root added, `Initialize()` takes the first directory with a `config/` folder, walking up from the working directory, so a target not built through `be_add_app_executable` must be started inside the repository tree.
 

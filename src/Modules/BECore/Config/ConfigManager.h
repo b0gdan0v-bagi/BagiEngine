@@ -10,6 +10,7 @@
 #include <BECore/Reflection/BinaryContent.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <TaskSystem/Task.h>
 #include <atomic>
 #include <cstddef>
@@ -35,6 +36,9 @@ namespace BECore {
     /// Whether the file at @p relativePath (from a layer's root, `/` separators) is a node file, which takes its stem only when no config has it
     [[nodiscard]] bool IsNodeFilePath(StringView relativePath);
 
+    /// How the file of a loaded config stands against the text its cached document reflects
+    CORE_ENUM(ConfigDiskState, uint8_t, Same, Changed, Gone, Unreadable)
+
     /**
      * @brief Loads and caches every XML and every cooked `.bin` config of the `config` mount layers by file stem
      *
@@ -45,7 +49,7 @@ namespace BECore {
      * that is not a node file, whatever the layers of the two.
      *
      * A `.bin` is a stamped binary document (`CheckContentStamp`), read through CreateDeserializer() only. What is XML-only for it:
-     * GetConfig() (an invalid node), SaveConfig(), SaveConfigText(), ReloadConfig() and the hot reload of a changed file.
+     * GetConfig() (an invalid node), SaveConfig(), SaveConfigOverDisk(), SaveConfigText(), ReloadConfig() and the hot reload of a changed file.
      */
     class ConfigManager {
     public:
@@ -79,8 +83,8 @@ namespace BECore {
          * (GetConfig() gives its `<asset>` element, SaveConfig() writes into the content overlay), a cooked one a read-only `.bin`
          * config of the stamp of its folder's type. A refusal of the listing, of a cooked file or of a source that does not parse, and a
          * name that an earlier config holds, is one `LOG_ERROR` and the document is absent. Initialize() does not call it, so a game and
-         * a release pay nothing; the Config Editor does. Not watched: StartWatching() stays on the `config` mount, and a document edited
-         * on disk is read again with ReloadConfig().
+         * a release pay nothing; the Config Editor does. While StartWatching() is on, before or after this call, the root's mount is
+         * watched and a loaded source document that changed on disk is read again.
          */
         void LoadContentRoots(const ContentRootRegistry& roots);
 
@@ -144,12 +148,37 @@ namespace BECore {
         /// The file the config was loaded from (the layer that won), or an empty path when the name is unknown
         Path GetConfigFilePath(PoolString name) const;
 
-        /// Writes the cached document back to the file it was loaded from, then emits ConfigEvents::ConfigChangedEvent; a `.bin` config is read-only: false, one `LOG_ERROR`
+        /**
+         * @brief Whether the file of the config @p name still holds what its cached document reflects, watched or not; the answer to why SaveConfig refused
+         *
+         * The file is the one the document was read from and, under a content overlay, also the copy a save would replace. `Same` too for an unknown name
+         * and a `.bin` config, which no save writes.
+         */
+        [[nodiscard]] ConfigDiskState GetConfigDiskState(PoolString name) const;
+
+        /**
+         * @brief Writes the cached document back to the file it was loaded from, then emits ConfigEvents::ConfigChangedEvent
+         *
+         * False, one `LOG_ERROR` and nothing written for a file whose state is `Changed` (the document is stale: ReloadConfig, or SaveConfigOverDisk), for a
+         * `Gone` one the first time (the save after a refused or failed one writes it anew), for an unknown or a read-only `.bin` config and for a failed write.
+         */
         bool SaveConfig(PoolString name);
+
+        /**
+         * @brief The comparison SaveConfig starts with, for a caller that has to know before it changes the document
+         *
+         * The state the save is refused for, logged and counted as a refusal (so a second call lets a `Gone` file through), or nothing when the write would
+         * be tried.
+         */
+        [[nodiscard]] Optional<ConfigDiskState> CheckSave(PoolString name);
+
+        /// SaveConfig that writes whatever the file holds now: for a caller whose user chose to drop the change on disk
+        bool SaveConfigOverDisk(PoolString name);
 
         /**
          * @brief SaveConfig for a caller that wrote the file's text itself: the file gets @p text byte for byte (into the content overlay, when there is one)
          *
+         * The file is not compared with the document: the caller patched a text it has just read, or compares the bytes itself.
          * The cached document becomes the parse of @p text and ConfigEvents::ConfigChangedEvent is emitted with the cause `Saved`. False, one `LOG_ERROR` and nothing changed for an unknown or a
          * `.bin` config, a text that does not parse and a failed write.
          */
@@ -175,15 +204,16 @@ namespace BECore {
         /// The virtual path of the file of a content root's document, or empty for any other config and an unknown name
         StringView GetContentDocumentPath(PoolString name) const;
 
-        /// Replaces the cached document with the file's current content and emits ConfigEvents::ConfigChangedEvent; an XmlNode taken before is stale after it. A `.bin` config is not reloaded: false,
-        /// one `LOG_ERROR`
+        /// Replaces the cached document with the file's current content (under a content overlay the copy there, once there is one) and emits ConfigEvents::ConfigChangedEvent; an XmlNode taken before
+        /// is stale after it. A `.bin` config is not reloaded: false, one `LOG_ERROR`
         bool ReloadConfig(PoolString name);
 
         /**
          * @brief For who wrote or removed the config file at @p virtualPath (`config/...`) and cannot wait for the watch
          *
          * Its config is read again or loaded, by the layer that wins now; when no file of it is left, the config is dropped. Each emits
-         * ConfigEvents::ConfigChangedEvent. A path that is no `.xml` or `.bin` of `config` does nothing. Main thread
+         * ConfigEvents::ConfigChangedEvent. The path of a loaded content root document reloads it; a removed one stays loaded.
+         * Any other path, and one that is no `.xml` or `.bin`, does nothing. Main thread
          */
         void TakeInFile(StringView virtualPath);
 
@@ -197,6 +227,9 @@ namespace BECore {
          * (its own SaveConfig, a second post of one save) changes nothing. A changed `.bin` is ignored (a `LOG_DEBUG`, no event, no failure).
          * A new `.xml` or `.bin` whose stem is not loaded is chosen as Initialize() chooses and loaded.
          *
+         * The mounts of the content roots (GetContentMounts) are watched too, also those LoadContentRoots adds later: only a loaded
+         * document is read again there, no new file is loaded.
+         *
          * A new config is inserted by the watcher's delivery, on the main thread, into the map the reads walk without a lock: after
          * Initialize() a config is read on the main thread only.
          */
@@ -209,11 +242,24 @@ namespace BECore {
         struct ConfigEntry {
             IntrusivePtr<XmlDocument> doc;  ///< null for a `.bin`
             Path filePath;
-            uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, SaveConfig, SaveConfigText and ReloadConfig
+            uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, at a save (of the bytes written) and at ReloadConfig
             BinaryContent content;  ///< a `.bin`: the validated file, never replaced; a deserializer borrows its `bytes` and `strings` (a `Vector`'s block stays when the entry is moved)
             bool binary = false;
-            String contentPath;  ///< The virtual path of a content root's document; empty for a config of the `config` mount
+            String contentPath;           ///< The virtual path of a content root's document; empty for a config of the `config` mount
+            bool lastSaveFailed = false;  ///< the last save was refused or failed, so a gone file is written anew by the next one
         };
+
+        /// The writes of SaveConfig and SaveConfigOverDisk; with @p overDisk the file is not compared first
+        bool WriteConfig(PoolString name, bool overDisk);
+
+        /// GetConfigDiskState of @p entry, a loaded XML config; under `_writeMutex`
+        ConfigDiskState DiskStateOf(const ConfigEntry& entry) const;
+
+        /// CheckSave of @p entry, the loaded XML config @p name; under `_writeMutex`
+        Optional<ConfigDiskState> RefuseSave(PoolString name, ConfigEntry& entry);
+
+        /// The file a reload of a config loaded from @p file reads: the copy in the content overlay when there is one, which is what wins at the next start
+        Path PathToRead(const Path& file) const;
 
         /// An XML or a binary deserializer over @p entry, or nullptr when the entry is null or cannot be read
         static UniquePtr<IDeserializer> MakeDeserializerOf(const ConfigEntry* entry);
@@ -222,6 +268,15 @@ namespace BECore {
         PoolString FindConfigByVirtualPath(StringView virtualPath);
 
         void OnFileChanged(FileChange& change);
+
+        /// The change of a file of a content root's mount: reloads the loaded document of that path and ignores any other file
+        void OnContentFileChanged(FileChange& change);
+
+        /// Reads the loaded config @p name again if its text changed, and tells the listeners or reports the failure
+        void ReloadChanged(FileChange& change, PoolString name);
+
+        /// Watches @p mount for OnContentFileChanged; nothing without a watcher and for the `config` mount, which is watched whole
+        void WatchContentMount(PoolString mount);
 
         /// For a changed file that no loaded config owns: loads the config of its stem when there is none
         void LoadNewConfig(FileChange& change);
@@ -259,7 +314,9 @@ namespace BECore {
 
         const FileSystem* _fileSystem = nullptr;  ///< null: CoreManager's
         FileWatchHandle _watch;
-        Mutex _writeMutex{BE_LOCK_SITE("Config write")};
+        FileWatcher* _watcher = nullptr;  ///< set between StartWatching() and StopWatching()
+        Vector<FileWatchHandle> _contentWatches;
+        mutable Mutex _writeMutex{BE_LOCK_SITE("Config write")};
         UnorderedPoolMap<ConfigEntry> _configs;
         Vector<PoolString> _loadedRoots;  ///< Names of the content roots LoadContentRoots has added; under `_writeMutex`
         Vector<PoolString> _contentMounts;

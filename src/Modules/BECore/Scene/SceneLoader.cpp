@@ -8,6 +8,7 @@
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/NodeFileImages.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 
 namespace BECore {
 
@@ -114,7 +115,10 @@ namespace BECore {
                 }
                 return LoadSceneManagerFromBinary(*reader, kSceneConfigName);
             }
-            return LoadCheckedSceneManager(configs.GetConfig(kSceneConfigName), nodeFiles, kSceneConfigName);
+            const XmlNode root = configs.GetConfig(kSceneConfigName);
+            IntrusivePtr<SceneManager> manager = LoadCheckedSceneManager(root, nodeFiles, kSceneConfigName);
+            NoteSceneSources(*manager, root.GetPugiNode());
+            return manager;
         }
 
     }  // namespace

@@ -281,7 +281,8 @@ namespace BECore::Tests {
             late = scoped.RegisterKind("scoped", fake);
         }
         late.Reset();
-        SUCCEED();
+        // The late token is also that of "fake" in the live registry; a use after free shows only under the asan presets
+        EXPECT_TRUE(jobs.GetOperation("fake").has_value());
     }
 
     TEST_F(ControlJobsTest, CancelReachesTheKindOnceAndLeavesAnEndedJobAlone) {

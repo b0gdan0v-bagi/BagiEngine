@@ -451,8 +451,7 @@ namespace BECore::Tests {
     TEST_F(FieldDrawersMathTest, AGestureInTheColourPickerIsOneUndoStep) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kQuadScene));
-        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         manager->Initialize();
         Scene& scene = Require(manager->GetSceneByName("Main"_intern));
         SceneNode& node = Require(FindNodeBelow(scene.GetRootNode(), "Quad"));

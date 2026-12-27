@@ -384,9 +384,16 @@ namespace BECore::Tests {
     }
 
     TEST(CommandLineDeserializerTest, AVeryLongArgumentIsCutInTheWarning) {
-        const String longName = String("--prot") + String(ReaderLimits::kMaxErrorTextBytes * 4, 'x');
-        Diagnosed run({longName}, DiagnosticsMode::Warn);
-        for (const DeserializeError& warning : run.Reading().Reader().GetWarnings()) {
+        // The hint compares only the head of a name, so a key this long stays a near miss of itself with any tail
+        const String key(46, 'p');
+        CommandLine line;
+        line.Set(Args{String("--") + key + String(ReaderLimits::kMaxErrorTextBytes * 4, 'x')});
+        CommandLineDeserializer reader(line);
+        reader.SetDiagnostics(DiagnosticsMode::Warn);
+        reader.NoteKnownKey(key);
+        reader.FinishLoad();
+        ASSERT_EQ(reader.GetWarnings().size(), 1u);
+        for (const DeserializeError& warning : reader.GetWarnings()) {
             EXPECT_LE(warning.path.size(), ReaderLimits::kMaxErrorTextBytes);
             EXPECT_LE(warning.errorMessage.size(), ReaderLimits::kMaxErrorTextBytes);
         }
@@ -398,7 +405,7 @@ namespace BECore::Tests {
             args.push_back("--prot=1");
         }
         Diagnosed run(args, DiagnosticsMode::Warn);
-        EXPECT_LE(run.Reading().Reader().GetWarnings().size(), ReaderLimits::kMaxRecordedErrors);
+        EXPECT_EQ(run.Reading().Reader().GetWarnings().size(), ReaderLimits::kMaxRecordedErrors);
     }
 
     TEST(CommandLineDeserializerTest, ControlFlagsAreReadFromTheirFlags) {

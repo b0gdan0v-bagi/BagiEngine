@@ -62,7 +62,9 @@ namespace BECore {
 
     NvmlReader::NvmlReader(const NvmlApi& api) : _api(api) {}
 
-    NvmlReader::NvmlReader() : _loadOnOpen(true) {}
+    NvmlReader::NvmlReader(NvmlLoadFunction load) : _load(load) {}
+
+    NvmlReader::NvmlReader() : NvmlReader(&LoadNvmlApi) {}
 
     NvmlReader::~NvmlReader() {
         if (_initialized) {
@@ -75,8 +77,8 @@ namespace BECore {
     }
 
     bool NvmlReader::Open() {
-        if (_loadOnOpen) {
-            const Optional<NvmlApi> loaded = LoadNvmlApi(GetDefaultNvmlLibraryNames());
+        if (_load != nullptr) {
+            const Optional<NvmlApi> loaded = _load(GetDefaultNvmlLibraryNames());
             if (!loaded) {
                 return false;
             }

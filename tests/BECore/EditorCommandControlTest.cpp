@@ -227,6 +227,8 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, EveryListedGroupListsItsCountOfRows) {
         const ControlReply groups = List();
+        ASSERT_TRUE(groups.IsOk()) << groups.ErrorMessage().c_str();
+        ASSERT_GT(MemberOf(groups.Result(), "groups").Size(), 0u);
         for (const JsonView group : MemberOf(groups.Result(), "groups").Items()) {
             const String name = StringOf(group, "group");
             const ControlReply listing = List(Format(R"({{"group":"{}"}})", name));

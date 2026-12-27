@@ -133,6 +133,7 @@ namespace BECore::Tests {
         Vector<GeometryVertex> vertices;             ///< geometry and batch: the vertices with their positions in output pixels (translation and view transform applied)
         Vector<int> indices;                         ///< the indices of the whole triangles; in a batch counted from its first vertex
         uint32_t quads = 0;                          ///< batch: how many quads it holds
+        const IRenderTarget* target = nullptr;       ///< the render target bound for this call, compared only; null: the back buffer
     };
 
     /**
@@ -147,6 +148,9 @@ namespace BECore::Tests {
      * Batching is off until SetBatchingEnabled(true); then the draws the renderer gathers become DrawKind::Batch calls that are recorded in
      * `calls` where the batch was submitted, so a test reads the order a backend would see. The frame and target calls submit the open batch
      * first, as a backend does.
+     *
+     * CreateRenderTarget() refuses until `makesRenderTargets` is set. While a target is bound its size is the output's, as with a backend, and each
+     * call names it.
      *
      * An allocation test calls ClearCalls() between frames: it keeps the storage of the calls, so from the second equal frame on the recorder
      * allocates nothing and the test counts only the code it measures. `calls.clear()` gives the geometry storage up.
@@ -215,8 +219,11 @@ namespace BECore::Tests {
             return _poolImageDecoder;
         }
 
-        IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t, uint32_t) override {
-            return {};
+        IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t targetWidth, uint32_t targetHeight) override {
+            if (!makesRenderTargets) {
+                return {};
+            }
+            return New<RecordedRenderTarget>(targetWidth, targetHeight, ColorFormat::Output, true);
         }
         /// A target of @p format when the device set by SetGpuDevice() supports it, else null (a renderer without a device makes none)
         IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override {
@@ -226,11 +233,13 @@ namespace BECore::Tests {
             ++colorTargetsMade;
             return New<RecordedRenderTarget>(width, height, format);
         }
-        void SetRenderTarget(IRenderTarget*) override {
+        void SetRenderTarget(IRenderTarget* target) override {
             Flush();
+            _boundTarget = target;
         }
         void UnsetRenderTarget() override {
             Flush();
+            _boundTarget = nullptr;
         }
 
         [[nodiscard]] bool CanDrawMaterials() const override {
@@ -238,10 +247,10 @@ namespace BECore::Tests {
         }
 
         float GetOutputWidth() const override {
-            return width;
+            return _boundTarget ? static_cast<float>(_boundTarget->GetWidth()) : width;
         }
         float GetOutputHeight() const override {
-            return height;
+            return _boundTarget ? static_cast<float>(_boundTarget->GetHeight()) : height;
         }
 
         /// Makes GetGpuDevice() answer with @p device (a RecordingGpuDevice), so the 3D renderer has a renderer to ask; none by default, like the SDL renderer
@@ -269,8 +278,9 @@ namespace BECore::Tests {
             calls.clear();
         }
 
-        float width = 800.0f;
+        float width = 800.0f;  ///< of the back buffer, as `height`
         float height = 600.0f;
+        bool makesRenderTargets = false;
         bool canDrawMaterials = false;
         Vector<DrawCall> calls;
         uint32_t texturesCreated = 0;
@@ -311,6 +321,7 @@ namespace BECore::Tests {
             }
             call.clip = GetClipRect();
             call.blend = GetBlendMode();
+            call.target = _boundTarget;
             calls.push_back(call);
             CountDraw(quad.texture, kQuadTriangles);
         }
@@ -343,6 +354,7 @@ namespace BECore::Tests {
                 _spareGeometry.pop_back();
             }
             call.kind = kind;
+            call.target = _boundTarget;
             call.texture = batch.texture.Get();
             call.clip = GetClipRect();
             call.blend = batch.blend;
@@ -380,6 +392,7 @@ namespace BECore::Tests {
             return New<RecordedTexture>(Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height, mips, content);
         }
 
+        const IRenderTarget* _boundTarget = nullptr;
         IntrusivePtr<IGpuDevice> _gpuDevice;
         ImageDecoder _imageDecoder;
         ImageDecodeFunction _poolImageDecoder = nullptr;

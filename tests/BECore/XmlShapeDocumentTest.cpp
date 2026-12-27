@@ -458,6 +458,8 @@ namespace BECore::Tests {
         EXPECT_EQ(Snapshot("tags"), R"([{"text":"t1"},{"text":"t2"},{"text":"z"}])");
         EXPECT_TRUE(Save().empty());
         EXPECT_EQ(Snapshot("tags"), R"([{"text":"t1"},{"text":"t2"},{"text":"z"}])");
+        // The document's own write is no change of the file, so the steps stay
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 2u);
     }
 
     TEST_F(XmlShapeDocumentTest, ACheckThatFailsKeepsTheFileAndTheEditsUntilItIsFixed) {
@@ -507,6 +509,33 @@ namespace BECore::Tests {
         EXPECT_NE(notes.front().find("dropped"), String::npos) << notes.front().c_str();
         EXPECT_EQ(ReadFile(File()), theirs);
         EXPECT_TRUE(Save().empty());
+    }
+
+    TEST_F(XmlShapeDocumentTest, AChangeOfAReadOnlyValueAloneKeepsTheUnsavedEdits) {
+        const String mine = Replaced(String(kFile), R"(extra="1")", R"(stamp="s1" extra="1")");
+        ASSERT_NO_FATAL_FAILURE(Start(mine));
+        ASSERT_EQ(Write("name", Text("y")), "");
+        const String theirs = Replaced(mine, R"(stamp="s1")", R"(stamp="s2")");
+        WriteFile(File(), theirs);
+
+        EXPECT_EQ(Read("name"), "\"y\"");
+        EXPECT_EQ(Read("stamp"), "\"s2\"");
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(Changed(theirs), (Vector<String>{R"(<Cfg name="y" size="05" stamp="s2" extra="1">)"}));
+    }
+
+    TEST_F(XmlShapeDocumentTest, AChangeOfAValueAlongWithTheReadOnlyOneDropsTheUnsavedEdits) {
+        const String mine = Replaced(String(kFile), R"(extra="1")", R"(stamp="s1" extra="1")");
+        ASSERT_NO_FATAL_FAILURE(Start(mine));
+        ASSERT_EQ(Write("name", Text("y")), "");
+        WriteFile(File(), Replaced(Replaced(mine, R"(stamp="s1")", R"(stamp="s2")"), R"(text="t2")", R"(text="theirs")"));
+
+        EXPECT_EQ(Read("name"), "\"x\"");
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        const Vector<String> notes = Save();
+        ASSERT_EQ(notes.size(), 1u);
+        EXPECT_NE(notes.front().find("dropped"), String::npos) << notes.front().c_str();
     }
 
     TEST_F(XmlShapeDocumentTest, AFileThatDoesNotLoadAsTheShapeSaysIsNotEditableWithThePlace) {

@@ -28,6 +28,7 @@
 #include <Common/MigrationFixtures.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TestFiles.h>
 #include <Common/UIInputEvents.h>
 #include <Events/InputEvents.h>
@@ -94,6 +95,12 @@ namespace BECore::Tests::MigrationTwin {
         }
         std::cmatch match;
         if (std::regex_search(stripped.c_str(), match, root) && match[1] == "node") {
+            // The loader takes the contentVersion of a node file's root when it expands the reference, so it never reaches the node
+            const size_t node = text.size() - stripped.size();
+            const size_t version = text.find(" contentVersion=\"", node);
+            if (version < text.find('>', node)) {
+                text.erase(version, text.find('"', text.find('"', version) + 1) + 1 - version);
+            }
             return Format("<SceneManager><scenes><scene type=\"Scene\" name=\"{}\" viewWidth=\"{}\" viewHeight=\"{}\"><nodes>{}</nodes></scene></scenes></SceneManager>", kNodeSceneName,
                           static_cast<int>(kDefaultViewWidth), static_cast<int>(kDefaultViewHeight), text);
         }
@@ -190,8 +197,7 @@ namespace BECore::Tests::MigrationTwin {
                 ADD_FAILURE() << "the scene does not parse";
                 return false;
             }
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             if (deserializer.HasErrors()) {
                 ADD_FAILURE() << "the scene has errors (the log says which)";
                 return false;

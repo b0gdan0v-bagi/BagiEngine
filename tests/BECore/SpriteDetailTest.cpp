@@ -181,8 +181,7 @@ namespace BECore::Tests {
         void LoadScene() {
             XmlDeserializer scenes;
             ASSERT_TRUE(scenes.LoadFromString(kSceneXml));
-            _scenes = New<SceneManager>();
-            _scenes->Deserialize(scenes);
+            _scenes = LoadTestScenes(scenes);
             ASSERT_FALSE(scenes.HasErrors());
             _scenes->Initialize();
             _scenes->SetActiveScene("Main"_intern);

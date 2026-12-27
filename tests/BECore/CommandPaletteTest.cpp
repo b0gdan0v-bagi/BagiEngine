@@ -8,6 +8,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
@@ -93,8 +94,7 @@ namespace BECore::Tests {
 
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(kScenes));
-                _scenes = New<SceneManager>();
-                _scenes->Deserialize(deserializer);
+                _scenes = LoadTestScenes(deserializer);
                 _scenes->Initialize();
                 _scenes->SetActiveScene("Zed Main"_intern);
                 EngineEnvironment::UseSceneManager(_scenes);
