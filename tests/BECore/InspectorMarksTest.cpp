@@ -190,8 +190,7 @@ namespace BECore::Tests {
 </nodes></scene></scenes></SceneManager>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kScenes));
-        IntrusivePtr<SceneManager> scenes = New<SceneManager>();
-        scenes->Deserialize(deserializer);
+        IntrusivePtr<SceneManager> scenes = LoadTestScenes(deserializer);
         scenes->Initialize();
         Scene& scene = Require(scenes->GetSceneByName("Main"_intern));
         SceneNode& player = Require(FindNodeBelow(scene.GetRootNode(), "Player"));

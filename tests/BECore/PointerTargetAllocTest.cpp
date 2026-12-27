@@ -9,6 +9,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SDLEvents.h>
 #include <Generated/PointerTargetAllocTest.gen.hpp>
 #include <gtest/gtest.h>
@@ -170,8 +171,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(BuildScene().c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
 

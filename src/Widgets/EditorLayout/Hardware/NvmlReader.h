@@ -55,6 +55,9 @@ namespace BECore {
     /// Loads the first of @p libraryNames that opens and exports every function of NvmlApi; empty when none does
     [[nodiscard]] Optional<NvmlApi> LoadNvmlApi(Span<const char* const> libraryNames);
 
+    /// LoadNvmlApi, or what a test puts in its place
+    using NvmlLoadFunction = Optional<NvmlApi> (*)(Span<const char* const> libraryNames);
+
     /**
      * @brief Device 0 of the NVIDIA driver: temperature, load and memory, each queried on its own so one failing query leaves only its field missing.
      *
@@ -65,6 +68,8 @@ namespace BECore {
     class NvmlReader final : public IHardwareReader {
     public:
         explicit NvmlReader(const NvmlApi& api);
+        /// Loads the default library names through @p load, inside the first Read
+        explicit NvmlReader(NvmlLoadFunction load);
         NvmlReader();
         ~NvmlReader() override;
 
@@ -80,8 +85,8 @@ namespace BECore {
 
         NvmlApi _api;
         State _state = State::NotStarted;
-        /// Set by the constructor without a table: Open() loads the default library first
-        bool _loadOnOpen = false;
+        /// Set by the constructors without a table: Open() loads the default library through it first
+        NvmlLoadFunction _load = nullptr;
         bool _initialized = false;
         NvmlDeviceHandle _device = nullptr;
         char _name[kNvmlNameBufferSize] = {};

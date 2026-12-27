@@ -51,8 +51,7 @@ namespace BECore::Tests {
                 _renderer->SetGpuDevice(New<RecordingGpuDevice>());
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(String(kScene)));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _manager->Initialize();
                 _scene = _manager->GetSceneByName("Space"_intern);

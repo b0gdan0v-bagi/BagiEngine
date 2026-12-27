@@ -18,6 +18,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/UILayoutMatrix.h>
 #include <Common/UIThemeTestSupport.h>
 #include <gtest/gtest.h>
@@ -60,9 +61,9 @@ namespace BECore::Tests {
                 <components><component type="UITextComponent" text="Themes" align="Center" textColor="@text"/></components>
               </element>
               <element type="UIPanel" name="Strip" height="12" color="@accent"/>
-              <element type="UIElement" name="Action" height="56" color="@button" hoverColor="@buttonHover">
+              <element type="UIElement" name="Action" height="56" color="@button" hoverColor="@buttonHover" fontSize="26">
                 <components>
-                  <component type="UITextComponent" text="Go" fontSize="26" align="Center" verticalAlign="Center" textColor="@buttonText"/>
+                  <component type="UITextComponent" text="Go" align="Center" verticalAlign="Center" textColor="@buttonText"/>
                   <component type="UIInputClicker" action="ThemeGo"/>
                 </components>
               </element>
@@ -191,8 +192,7 @@ namespace BECore::Tests {
             XmlDeserializer deserializer;
             const String xml = Spliced(note);
             ASSERT_TRUE(deserializer.LoadFromString(xml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             _canvas = _manager->GetSceneByName("Main"_intern)->GetRootNode().GetChildren().front()->GetComponent<UICanvasComponent>();

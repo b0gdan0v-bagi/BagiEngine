@@ -12,6 +12,7 @@
 #include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
@@ -144,8 +145,7 @@ namespace BECore::Tests {
         void StartScenes() {
             XmlDeserializer scenes;
             ASSERT_TRUE(scenes.LoadFromString(kScenes));
-            auto manager = New<SceneManager>();
-            manager->Deserialize(scenes);
+            auto manager = LoadTestScenes(scenes);
             manager->Initialize();
             EngineEnvironment::UseSceneManager(manager);
             manager->SetActiveScene("MainMenu"_intern);

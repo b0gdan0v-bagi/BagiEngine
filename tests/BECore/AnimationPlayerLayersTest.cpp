@@ -25,6 +25,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <cmath>
@@ -110,8 +111,7 @@ namespace BECore::Tests {
         void LoadPlayer(StringView own = {}) {
             XmlDeserializer reader;
             ASSERT_TRUE(reader.LoadFromString(Format(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>{}</nodes></scene></scenes></SceneManager>)", PlayerNode("A", own))));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(reader);
+            _manager = LoadTestScenes(reader);
             ASSERT_FALSE(reader.HasErrors());
             _manager->Initialize();
             _node = Require(_manager->GetSceneByName("Main"_intern)).GetRootNode().GetChildren().front();
@@ -382,8 +382,7 @@ namespace BECore::Tests {
         XmlDeserializer reader;
         ASSERT_TRUE(reader.LoadFromString(Format(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>{}{}{}</nodes></scene></scenes></SceneManager>)", PlayerNode("Removed"),
                                                  PlayerNode("Stripped"), PlayerNode("Kept"))));
-        _manager = New<SceneManager>();
-        _manager->Deserialize(reader);
+        _manager = LoadTestScenes(reader);
         ASSERT_FALSE(reader.HasErrors());
         _manager->Initialize();
 

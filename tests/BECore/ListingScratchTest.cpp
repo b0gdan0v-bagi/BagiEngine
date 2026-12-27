@@ -110,6 +110,8 @@ namespace BECore::Tests {
         EXPECT_EQ(*merged, expected);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_LE(counts.count, kMergeHeapBlocks);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -154,6 +156,8 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(path), expected);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_LE(counts.count, kSaveHeapBlocks);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

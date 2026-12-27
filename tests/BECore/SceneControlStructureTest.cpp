@@ -56,8 +56,7 @@ namespace BECore::Tests {
                 XmlDeserializer deserializer;
                 const String xml = SceneConfigText(kTreeNodes);
                 ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _manager->Initialize();
                 _scene = _manager->GetSceneByName("Main"_intern);
@@ -383,8 +382,7 @@ namespace BECore::Tests {
 
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(XmlText(document.document_element()).c_str()));
-        const IntrusivePtr<SceneManager> saved = New<SceneManager>();
-        saved->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> saved = LoadTestScenes(deserializer);
         saved->Initialize();
         Scene& scene = Require(saved->GetSceneByName("Main"_intern));
         EXPECT_EQ(TreeOf(scene.GetRootNode()), Format("A A1. A2. B B1. Gem.. {}. {}", added, renamed));

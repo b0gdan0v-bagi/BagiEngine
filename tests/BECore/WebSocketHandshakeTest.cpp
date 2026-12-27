@@ -1,4 +1,5 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <RemoteControl/WebSocketHandshake.h>
 #include <gtest/gtest.h>
@@ -621,11 +622,13 @@ namespace BECore::Tests {
         const bool inCommas = HeaderHasToken(View(commas), "upgrade");
         const bool inCommasAndToken = HeaderHasToken(View(commasAndToken), "upgrade");
         const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
-        if constexpr (AllocTracker::kEnabled) {
-            EXPECT_EQ(after.count, before.count);
-        }
         EXPECT_FALSE(inCommas);
         EXPECT_TRUE(inCommasAndToken);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(after.count, before.count);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
     }
 
     TEST(WebSocketHandshakeTest, RefusalMessagesQuoteWhatThePeerSent) {

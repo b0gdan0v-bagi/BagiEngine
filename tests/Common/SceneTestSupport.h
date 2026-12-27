@@ -1,17 +1,50 @@
 #pragma once
 
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/StringXmlWriter.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Types/Types.h>
+#include <gtest/gtest.h>
 #include <pugixml.hpp>
 
 namespace BECore::Tests {
+
+    /// The scenes of the document @p reader has loaded, read as the app reads a scene config, with every load finding an error that fails
+    /// the case. Never null, so a caller that cannot stop dereferences nothing; Initialize() is the caller's
+    [[nodiscard]] inline IntrusivePtr<SceneManager> LoadTestScenes(XmlDeserializer& reader) {
+        reader.SetDiagnostics(DiagnosticsMode::Error);
+        // The root's contentVersion is for the loader, not for the reflected SceneManager
+        reader.NoteKnownKey(kContentVersionAttribute);
+        auto manager = New<SceneManager>();
+        manager->Deserialize(reader);
+        reader.FinishLoad();
+        if (reader.HasErrors()) {
+            String findings;
+            for (const DeserializeError& error : reader.GetErrors()) {
+                findings.append(Format("\n  {} (line {}): {}", error.path, error.line, error.errorMessage).c_str());
+            }
+            ADD_FAILURE() << "the scene loads with findings:" << findings.c_str();
+        }
+        return manager;
+    }
+
+    /// The same of the XML text @p xml
+    [[nodiscard]] inline IntrusivePtr<SceneManager> LoadTestScenes(StringView xml) {
+        XmlDeserializer reader;
+        if (!reader.LoadFromString(xml)) {
+            ADD_FAILURE() << "the scene does not parse";
+            return New<SceneManager>();
+        }
+        return LoadTestScenes(reader);
+    }
 
     /// Writes the x of @p transform alone, as a typed x does
     inline void MoveToX(TransformComponent& transform, float x) {

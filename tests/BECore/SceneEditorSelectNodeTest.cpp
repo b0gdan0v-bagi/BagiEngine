@@ -8,6 +8,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -54,8 +55,7 @@ namespace BECore::Tests {
                 CoreManager::GetSceneEditHistory().Clear();
                 XmlDeserializer scenes;
                 ASSERT_TRUE(scenes.LoadFromString(kScenes));
-                _scenes = New<SceneManager>();
-                _scenes->Deserialize(scenes);
+                _scenes = LoadTestScenes(scenes);
                 _scenes->Initialize();
                 _scenes->SetActiveScene("Main"_intern);
                 EngineEnvironment::UseSceneManager(_scenes);

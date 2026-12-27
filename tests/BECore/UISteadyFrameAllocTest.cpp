@@ -16,13 +16,14 @@
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
+#include <Common/AllocCheck.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
 
-// The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (macos-profile); elsewhere the counts are 0 and the cases pass with no meaning.
+// The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (macos-profile); elsewhere the cases end skipped.
 
 namespace BECore::Tests {
 
@@ -504,10 +505,12 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(_renderer->calls.size(), shown);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, AnOpenDropdownAllocatesNothingInASteadyFrame) {
@@ -533,6 +536,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(dropdown.IsPopupOpen());
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -558,10 +563,12 @@ namespace BECore::Tests {
 
         EXPECT_GT(shown, 2u) << "the plate and its glyphs are drawn over the icon";
         EXPECT_EQ(_renderer->calls.size(), shown);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, EveryPartOfTheDrawListAllocatesNothingInASteadyFrame) {
@@ -593,10 +600,12 @@ namespace BECore::Tests {
         EXPECT_GT(shown, withoutTooltip) << "the tooltip plate is drawn over the open list";
         EXPECT_TRUE(dropdown.IsPopupOpen());
         EXPECT_EQ(_renderer->calls.size(), shown);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, TwoOpenWindowsAndAFieldInTheTopOneAllocateNothingInASteadyFrame) {
@@ -626,12 +635,14 @@ namespace BECore::Tests {
         EXPECT_TRUE(text.HasFocus());
         EXPECT_FALSE(El("steadyShop").rect.IsEmpty());
         EXPECT_FALSE(El("steadyReward").rect.IsEmpty());
-        if constexpr (AllocTracker::kEnabled) {
-            EXPECT_EQ(allocations, 0u);
-        }
         text.Blur();
         windows.Clear();
         CoreManager::GetTime().Reset();
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
     }
 
     TEST_F(UISteadyFrameAllocTest, ATextFieldAllocatesNothingInASteadyFrameRestingOrEdited) {
@@ -659,12 +670,14 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(text.HasFocus());
         EXPECT_GT(_renderer->calls.size(), drawnResting) << "the frame and the selection are drawn";
+        text.Blur();
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(resting, 0u);
             EXPECT_EQ(edited, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        text.Blur();
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, ScrollViewsAllocateNothingInASteadyFrameAlsoWhileTheirOffsetsChange) {
@@ -688,6 +701,8 @@ namespace BECore::Tests {
         EXPECT_GT(list.GetOffset(), 0.0f);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -744,10 +759,12 @@ namespace BECore::Tests {
         EXPECT_GT(wheeled, 0.0f);
         EXPECT_GT(dragged, wheeled);
         EXPECT_GT(list.GetOffset(), 0.0f);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, DragFlingAndWheelFramesOfAListOfAThousandItemsAllocateNothing) {
@@ -790,10 +807,12 @@ namespace BECore::Tests {
 
         EXPECT_GT(flung, 0.0f);
         EXPECT_GT(list.GetFirstShown(), 100u);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, DragAndWheelFramesOfATableAllocateNothingOnEitherAxis) {
@@ -856,10 +875,12 @@ namespace BECore::Tests {
         EXPECT_GT(across, 0.0f);
         EXPECT_GT(down, 0.0f);
         EXPECT_EQ(rows.GetFirstShown(), 500u);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, ScrollingAListOfAThousandItemsOfVariablesAllocatesNothing) {
@@ -892,10 +913,12 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(list.GetFirstShown(), 12u);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, ScrollingAListWithStatesOfItsItemsAllocatesNothing) {
@@ -924,10 +947,12 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(list.GetFirstShown(), 12u);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, ScrollingATreeOfTenThousandNodesAndExpandingANodeAgainAllocateNothing) {
@@ -962,10 +987,12 @@ namespace BECore::Tests {
 
         EXPECT_EQ(tree.GetFirstShown(), 100u);
         EXPECT_EQ(tree.GetRows().size(), 10000u);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, ScrollingATreeOfVariablesAllocatesNothing) {
@@ -992,10 +1019,12 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(tree.GetFirstShown(), 12u);
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UISteadyFrameAllocTest, TabPagesBadgesAndACounterAllocateNothingInASteadyFrameAtRestOrRolling) {
@@ -1019,11 +1048,13 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(El("heroes").rect.IsEmpty()) << "the shown page is the shop";
         EXPECT_TRUE(ComponentOf<UICounterComponent>("Gold").IsRolling());
+        CoreManager::GetTime().Reset();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(resting, 0u);
             EXPECT_EQ(rolling, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        CoreManager::GetTime().Reset();
     }
 
 }  // namespace BECore::Tests

@@ -56,8 +56,7 @@ namespace BECore::Tests {
             void SetUp() override {
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(kScenes));
-                _scenes = New<SceneManager>();
-                _scenes->Deserialize(deserializer);
+                _scenes = LoadTestScenes(deserializer);
                 _scenes->Initialize();
                 EngineEnvironment::UseSceneManager(_scenes);
                 CoreManager::GetSceneEditHistory().Clear();

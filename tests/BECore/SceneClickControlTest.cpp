@@ -115,8 +115,7 @@ namespace BECore::Tests {
         void LoadUndrawn(StringView nodes) {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(Format(R"(<SceneManager><scenes><scene type="Scene" name="Table"><nodes>{}</nodes></scene></scenes></SceneManager>)", nodes)));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);

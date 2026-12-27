@@ -6,6 +6,7 @@
 #include <BECore/Values/CachedValue.h>
 #include <BECore/Values/Programs/ProgramBuilder.h>
 #include <BECore/Values/Programs/ProgramCompiler.h>
+#include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -322,6 +323,8 @@ namespace BECore::Tests {
         EXPECT_EQ(cached.Computations(), 1U);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(Allocations(), allocationsBefore);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

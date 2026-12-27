@@ -72,8 +72,7 @@ namespace BECore::Tests {
             const String xml = Format(R"(<SceneManager><scenes><scene type="Scene" name="Table"><nodes>{}</nodes></scene></scenes></SceneManager>)", nodes);
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

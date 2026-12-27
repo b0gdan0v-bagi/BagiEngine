@@ -492,8 +492,7 @@ namespace BECore::Tests {
     TEST_F(MainMenuAssetTest, TheEditMenuTakesBackAndRepeatsOnlyWhatTheHistoryHoldsAndOpensItsPanel) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText("").c_str()));
-        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
-        scenes->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> scenes = LoadTestScenes(deserializer);
         scenes->Initialize();
         Scene* const scene = scenes->GetActiveScene();
         ASSERT_NE(scene, nullptr);

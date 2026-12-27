@@ -227,8 +227,8 @@ namespace BECore::Tests {
         }
 
         CookTestTree _tree;
-        /// The machine's cache, so the shaders are compiled once and not by every case
-        ShaderCache _shaderCache{ShaderCache::DefaultFolder()};
+        /// Kept between runs, so the shaders are compiled once and not by every case
+        ShaderCache _shaderCache{TestShaderCacheFolder()};
         Vector<String> _shipped;
         CookReport _cook;
     };
@@ -304,6 +304,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(ContentCookEngineConfigTest, EveryShippedShaderIsCookedAndItsSourcesAreLeftOut) {
+        Vector<String> listed(kShippedShaders.begin(), kShippedShaders.end());
+        std::sort(listed.begin(), listed.end());
+        EXPECT_EQ(listed, ShippedShaderNames()) << "kShippedShaders and config/shaders differ";
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         ASSERT_TRUE(_cook.Ok()) << _cook.ToText().c_str();
         for (const StringView name : kShippedShaders) {

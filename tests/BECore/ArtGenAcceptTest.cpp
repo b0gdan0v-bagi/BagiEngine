@@ -1376,11 +1376,10 @@ namespace BECore::Tests {
 
     TEST(ArtGenAcceptUseOnTest, AnUndoGivesTheNodeItsOldSpriteBack) {
         EngineEnvironment::EnsureCoreServices();
-        IntrusivePtr<SceneManager> manager = New<SceneManager>();
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(
             SceneConfigText(R"(<node name="Piece"><components><component type="SpriteRendererComponent" texturePath="assets/use_on_probe.png"/></components></node>)").c_str()));
-        manager->Deserialize(deserializer);
+        IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         manager->Initialize();
         EngineEnvironment::UseSceneManager(manager);
         Scene& scene = Require(manager->GetActiveScene());

@@ -62,8 +62,7 @@ namespace BECore::Tests {
             _renderer->SetGpuDevice(_device);
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             for (const StringView name : {"West", "East"}) {

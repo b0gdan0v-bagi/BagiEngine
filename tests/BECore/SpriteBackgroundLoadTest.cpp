@@ -11,6 +11,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/Wait.h>
 
 namespace BECore::Tests {
@@ -83,8 +84,7 @@ namespace BECore::Tests {
         void LoadScene() {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kSceneXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             _manager->SetActiveScene("Main"_intern);

@@ -73,8 +73,7 @@ namespace BECore::Tests {
         void Load(StringView xml) {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             ASSERT_NE(GetScene().FindSystem<SceneSpatialSystem>(), nullptr);

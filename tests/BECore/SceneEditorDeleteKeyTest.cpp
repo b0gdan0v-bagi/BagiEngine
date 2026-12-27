@@ -69,8 +69,7 @@ namespace BECore::Tests {
                 CoreManager::GetRendererManager().SetRenderer(New<RecordingRenderer>());
                 XmlDeserializer scenes;
                 ASSERT_TRUE(scenes.LoadFromString(kTreeScenesXml));
-                _scenes = New<SceneManager>();
-                _scenes->Deserialize(scenes);
+                _scenes = LoadTestScenes(scenes);
                 ASSERT_FALSE(scenes.HasErrors());
                 _scenes->Initialize();
                 _scenes->SetActiveScene("Main"_intern);

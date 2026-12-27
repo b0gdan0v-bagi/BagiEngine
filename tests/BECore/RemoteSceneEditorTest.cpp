@@ -13,6 +13,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
@@ -112,8 +113,7 @@ namespace BECore::Tests {
             _config.Initialize();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(sceneText.c_str()));
-            _local = New<SceneManager>();
-            _local->Deserialize(deserializer);
+            _local = LoadTestScenes(deserializer);
             _local->Initialize();
             EngineEnvironment::UseSceneManager(_local);
 

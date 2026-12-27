@@ -61,35 +61,11 @@ namespace BECore::Tests {
             }
         };
 
-        class SizedTarget final : public IRenderTarget {
-        public:
-            SizedTarget(uint32_t width, uint32_t height) : _width(width), _height(height) {}
-
-            uint32_t GetWidth() const override {
-                return _width;
-            }
-
-            uint32_t GetHeight() const override {
-                return _height;
-            }
-            ColorFormat GetColorFormat() const override {
-                return ColorFormat::Output;
-            }
-
-            void* GetImGuiTextureId() const override {
-                return const_cast<SizedTarget*>(this);
-            }
-
-        private:
-            uint32_t _width;
-            uint32_t _height;
-        };
-
         /// Keeps the last capture of a target it was asked for, unanswered
         class CapturingRenderer final : public RecordingRenderer {
         public:
             IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override {
-                created = New<SizedTarget>(width, height);
+                created = RecordingRenderer::CreateRenderTarget(width, height);
                 return created;
             }
 
@@ -284,6 +260,7 @@ namespace BECore::Tests {
         void SetUp() override {
             ViewportCaptureTest::SetUp();
             _renderer = New<CapturingRenderer>();
+            _renderer->makesRenderTargets = true;
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             UseWindow(true, false);
             _scenes = New<SceneManager>();
@@ -377,9 +354,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportCaptureWidgetTest, OnlyTheCapturedPassGoesWithoutThePhysicsDebugDraw) {
-        XmlDeserializer scene;
-        ASSERT_TRUE(scene.LoadFromString(SceneConfigText("")));
-        _scenes->Deserialize(scene);
+        _scenes = LoadTestScenes(SceneConfigText(""));
+        EngineEnvironment::UseSceneManager(_scenes);
         _scenes->Initialize();
         DebugDrawProbe& probe = Require(_scenes->GetActiveScene()).GetOrMakeSystem<DebugDrawProbe>();
         bool& enabled = PhysicsDebugDraw::GetInstance().GetOptions().enabled;

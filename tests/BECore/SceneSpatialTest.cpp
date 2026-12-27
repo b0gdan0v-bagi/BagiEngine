@@ -148,8 +148,7 @@ namespace BECore::Tests {
             UseNewRenderer();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             ASSERT_NE(GetScene().FindSystem<SceneSpatialSystem>(), nullptr);
@@ -369,8 +368,7 @@ namespace BECore::Tests {
 </nodes></scene></scenes></SceneManager>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kXml));
-        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         manager->Initialize();
 
@@ -419,8 +417,7 @@ namespace BECore::Tests {
 </nodes></scene></scenes></SceneManager>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kXml));
-        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         manager->Initialize();
 
@@ -465,8 +462,7 @@ namespace BECore::Tests {
 </nodes></scene></scenes></SceneManager>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kXml));
-        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         manager->Initialize();
 
@@ -489,8 +485,7 @@ namespace BECore::Tests {
 </nodes></scene></scenes></SceneManager>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kXml));
-        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         manager->Initialize();
 
@@ -510,8 +505,7 @@ namespace BECore::Tests {
 </nodes></scene></scenes></SceneManager>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kXml));
-        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         manager->Initialize();
 
@@ -919,8 +913,7 @@ namespace BECore::Tests {
 </nodes></scene></scenes></SceneManager>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kXml));
-        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         manager->Initialize();
 
