@@ -45,14 +45,19 @@ namespace BECore {
             Vector<size_t> _newlines;
         };
 
-        /// The text with the comments replaced by spaces (line breaks stay, so line numbers do)
-        String StripComments(StringView css) {
+        /// The text with the comments replaced by spaces (line breaks stay, so line numbers do). @p unclosed gets where a comment that is never closed starts
+        String StripComments(StringView css, Optional<size_t>& unclosed) {
             String out(css.data(), css.size());
             size_t i = 0;
             while (i + 1 < out.size()) {
                 if (out[i] == '/' && out[i + 1] == '*') {
                     size_t end = out.find("*/", i + 2);
-                    end = end == String::npos ? out.size() : end + 2;
+                    if (end == String::npos) {
+                        unclosed = i;
+                        end = out.size();
+                    } else {
+                        end += 2;
+                    }
                     for (size_t j = i; j < end; ++j) {
                         if (out[j] != '\n') {
                             out[j] = ' ';
@@ -308,6 +313,7 @@ namespace BECore {
                 }
                 const size_t colon = part.find(':');
                 if (colon == StringView::npos) {
+                    report.AddOnce(sourceName, lines.LineOf(part.data()), Format("'{}' is left out: a declaration is 'property: value'", UIText::Excerpt(part).c_str()));
                     continue;
                 }
                 UICssDeclaration declaration;
@@ -322,9 +328,11 @@ namespace BECore {
                 declaration.value = String(value);
                 declaration.line = lines.LineOf(part.data());
                 declaration.sourceId = sourceId;
-                if (!declaration.property.empty() && !declaration.value.empty()) {
-                    declarations.push_back(std::move(declaration));
+                if (declaration.property.empty() || declaration.value.empty()) {
+                    report.AddOnce(sourceName, declaration.line, Format("'{}' is left out: the property or the value is empty", UIText::Excerpt(part).c_str()));
+                    continue;
                 }
+                declarations.push_back(std::move(declaration));
             }
             return declarations;
         }
@@ -352,7 +360,7 @@ namespace BECore {
                         Report(pos, "a rule without a body is left out");
                         return;
                     }
-                    const size_t close = std::min(FindClosingBrace(_text, open), end);
+                    const size_t close = std::min(CloseOfBlock(open, pos), end);
                     ReadRule(_text.substr(pos, open - pos), _text.substr(open + 1, close - open - 1), media);
                     pos = close + 1;
                 }
@@ -362,7 +370,18 @@ namespace BECore {
             /// Reports @p why at @p pos and ends the read of the sheet: what was read stays, the rest is left out
             void Stop(size_t pos, String why) {
                 Report(pos, std::move(why));
+                _report.broken = true;
                 _stopped = true;
+            }
+
+            /// FindClosingBrace for the rule or at-rule at @p pos; a block that is never closed is a sheet that is not whole
+            size_t CloseOfBlock(size_t open, size_t pos) {
+                const size_t close = FindClosingBrace(_text, open);
+                if (close == _text.size()) {
+                    Report(pos, "a '{' is never closed");
+                    _report.broken = true;
+                }
+                return close;
             }
 
             void Report(size_t pos, String message) {
@@ -382,7 +401,7 @@ namespace BECore {
                     Report(pos, Format("@{} is not supported", name.c_str()));
                     return semicolon == StringView::npos || semicolon >= end ? end : semicolon + 1;
                 }
-                const size_t close = std::min(FindClosingBrace(_text, open), end);
+                const size_t close = std::min(CloseOfBlock(open, pos), end);
                 if (name != "media") {
                     Report(pos, Format("@{} is not supported", name.c_str()));
                 } else if (media != -1) {
@@ -469,17 +488,27 @@ namespace BECore {
     void UICssParser::ParseInto(UICssSheet& sheet, StringView css, StringView sourceName, uint32_t firstLine, UIWebReport& report) {
         if (css.size() > kMaxSheetBytes) {
             report.AddOnce(sourceName, firstLine, Format("the style sheet is longer than {} bytes: the rest is left out", kMaxSheetBytes));
+            report.broken = true;
             css = css.substr(0, kMaxSheetBytes);
         }
-        const String text = StripComments(css);
+        Optional<size_t> unclosedComment;
+        const String text = StripComments(css, unclosedComment);
         const uint32_t sourceId = static_cast<uint32_t>(sheet.sources.size());
         sheet.sources.push_back(UIText::TidyMessage(sourceName));
+        if (unclosedComment) {
+            report.AddOnce(sourceName, LineIndex(text, firstLine).LineOf(text.data() + *unclosedComment), "a comment is never closed");
+            report.broken = true;
+        }
         SheetReader(sheet, text, firstLine, sourceId, report).ReadRules(0, text.size(), -1);
     }
 
     Vector<UICssDeclaration> UICssParser::ParseDeclarations(StringView text, uint32_t line, uint32_t sourceId, UIWebReport& report) {
-        const String stripped = StripComments(text);
+        Optional<size_t> unclosedComment;
+        const String stripped = StripComments(text, unclosedComment);
         const LineIndex lines(stripped, line);
+        if (unclosedComment) {
+            report.AddOnce(kHtmlSource, lines.LineOf(stripped.data() + *unclosedComment), "a comment is never closed");
+        }
         return ReadDeclarations(stripped, lines, sourceId, kHtmlSource, report);
     }
 
