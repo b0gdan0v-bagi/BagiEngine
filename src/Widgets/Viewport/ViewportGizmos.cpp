@@ -317,6 +317,11 @@ namespace BECore {
         drawList->PopClipRect();
     }
 
+    bool FollowPointer(ViewportDragLatch& latch) {
+        const ImGuiIO& io = ImGui::GetIO();
+        return ImGui::IsMousePosValid() && latch.Follow({io.MousePos.x, io.MousePos.y});
+    }
+
     bool ViewportCameraInput::Update(ViewportCamera& camera, const Rect& panel, float baseZoom, bool hovered, bool enabled, bool wheelTaken) {
         const ImGuiIO& io = ImGui::GetIO();
         if (_panning && (!enabled || !io.MouseDown[_button])) {
@@ -595,13 +600,13 @@ namespace BECore {
             _press.reset();
             return;
         }
-        if (!context.editMode || context.scene != _press->scene || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        if (!context.editMode || context.scene != _press->scene || !ImGui::IsMousePosValid() || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
             _press.reset();
             return;
         }
         // The button and not the image's ActiveId, which the Scene Editor takes away when a pick gives it the focus
         const ImGuiIO& io = ImGui::GetIO();
-        const bool moved = _latch.Follow({io.MousePos.x, io.MousePos.y});
+        const bool moved = FollowPointer(_latch);
         const uint64_t id = _press->node;
         if (moved && eastl::any_of(context.selection.begin(), context.selection.end(), [id](const SceneNode* node) { return node->GetRuntimeId() == id; })) {
             CollectMovable(context.selection, _nodes, _items);
@@ -628,11 +633,12 @@ namespace BECore {
             AbortDrag(context.scene);
             return;
         }
-        if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+        if (FollowPointer(_latch)) {
             _session.Update(*context.scene, ScenePointOf(context, io.MousePos), io.KeyCtrl, io.KeyShift);
         }
         if (!io.MouseDown[kLeftButton]) {
-            if (!_latch.IsOpen() && _press && _press->owesClick) {
+            // A button that reads up with no pointer is no release by the person, so it is no click
+            if (ImGui::IsMousePosValid() && !_latch.IsOpen() && _press && _press->owesClick) {
                 _stillClick = _press->target;
             }
             _press.reset();
@@ -703,7 +709,7 @@ namespace BECore {
     void ViewportBoxSelect::Update(const ViewportFrame& frame, Scene* scene, bool enabled, bool hovered, bool pressTaken) {
         const ImGuiIO& io = ImGui::GetIO();
         if (_active) {
-            if (!enabled || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            if (!enabled || !ImGui::IsMousePosValid() || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
                 _active = false;
                 return;
             }

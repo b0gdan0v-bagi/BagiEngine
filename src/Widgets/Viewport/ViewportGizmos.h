@@ -94,6 +94,10 @@ namespace BECore {
     /// Draws @p text in the bottom-left corner of the image, the line that says why something is not to be had there; @p row counts the lines below it, so that two never overlap
     void DrawViewportNotice(const ViewportFrame& frame, const char* text, int row);
 
+    /// ViewportDragLatch::Follow() with the pointer of this frame. False, with @p latch left as it was, while ImGui has no pointer (after a lost focus): its position is no point then, so a drag
+    /// takes it only after a true
+    [[nodiscard]] bool FollowPointer(ViewportDragLatch& latch);
+
     /**
      * @brief The pan of the editor camera by the pointer: the middle button, or the left one with Space held. The wheel zooms about the pointer.
      *

@@ -58,6 +58,24 @@ namespace BECore::Tests {
                 Main().Draw();
             }
 
+            /// One frame of the Collider tool over the rope node in an ImGui context; true when it took the press. The image is the whole display at scale 1, so a screen point is a
+            /// scene point
+            bool StepColliderTool(ViewportColliderGizmos& gizmos) {
+                const ImVec2 size = ImGui::GetIO().DisplaySize;
+                ViewportGizmoSettings settings;
+                settings.tool = Gizmo::Tool::Collider;
+                ImGui::NewFrame();
+                ImGui::SetNextWindowPos({0.0f, 0.0f});
+                ImGui::SetNextWindowSize(size);
+                ImGui::Begin("Viewport");
+                SceneNode* const selection[] = {&Node("Rope")};
+                const ViewportFrame viewport = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, size, size, 1.0f);
+                const bool took = gizmos.Update({&Main(), selection, &viewport, true, true, true, settings});
+                ImGui::End();
+                ImGui::Render();
+                return took;
+            }
+
             void OnEdit(const RopeEditEvent& event) {
                 _told.push_back({event.phase, event.node, event.component, event.end, event.before, event.after});
             }
@@ -227,22 +245,10 @@ namespace BECore::Tests {
         io.ConfigInputTrickleEventQueue = false;
         {
             ViewportColliderGizmos gizmos;
-            ViewportGizmoSettings settings;
-            settings.tool = Gizmo::Tool::Collider;
-            // The image is the whole display at scale 1, so a screen point is a scene point
             const auto frame = [&](Vec2 mouse, bool down) {
                 io.AddMousePosEvent(mouse.x, mouse.y);
                 io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
-                ImGui::NewFrame();
-                ImGui::SetNextWindowPos({0.0f, 0.0f});
-                ImGui::SetNextWindowSize(io.DisplaySize);
-                ImGui::Begin("Viewport");
-                SceneNode* const selection[] = {&Node("Rope")};
-                const ViewportFrame viewport = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, io.DisplaySize, io.DisplaySize, 1.0f);
-                const bool took = gizmos.Update({&Main(), selection, &viewport, true, true, true, settings});
-                ImGui::End();
-                ImGui::Render();
-                return took;
+                return StepColliderTool(gizmos);
             };
             const Vec2 handle = Handles()[0].position;
 
@@ -256,6 +262,36 @@ namespace BECore::Tests {
             EXPECT_TRUE(gizmos.IsDragging());
             frame(handle + Vec2{30.0f, 0.0f}, true);
             frame(handle + Vec2{30.0f, 0.0f}, false);
+
+            EXPECT_FALSE(gizmos.IsDragging());
+            ExpectNear(TheRope().GetStart().offset, {1.0f, 0.0f, 0.0f});
+            ASSERT_NO_FATAL_FAILURE(ExpectPhases({RopeEditPhase::Begin, RopeEditPhase::Change, RopeEditPhase::Commit}));
+        }
+        ImGui::DestroyContext();
+    }
+
+    TEST_F(RopeEditSessionTest, APinDragThatLosesThePointerCommitsTheLastOffset) {
+        ASSERT_NO_FATAL_FAILURE(LoadSeen(Format("{}{}", Peg("Left", -2, 1), Rope("Left", ""))));
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = {800.0f, 600.0f};
+        io.IniFilename = nullptr;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        io.ConfigInputTrickleEventQueue = false;
+        {
+            ViewportColliderGizmos gizmos;
+            const auto step = [&] { StepColliderTool(gizmos); };
+            const auto frame = [&](Vec2 mouse, bool down) {
+                io.AddMousePosEvent(mouse.x, mouse.y);
+                io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+                step();
+            };
+            const Vec2 handle = Handles()[0].position;
+            frame(handle, false);
+            frame(handle, true);
+            frame(handle + Vec2{30.0f, 0.0f}, true);
+            io.AddFocusEvent(false);
+            step();
 
             EXPECT_FALSE(gizmos.IsDragging());
             ExpectNear(TheRope().GetStart().offset, {1.0f, 0.0f, 0.0f});

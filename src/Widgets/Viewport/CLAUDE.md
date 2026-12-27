@@ -8,6 +8,12 @@ A call that names a camera (`position` and `target`, or `node` with `view`) or `
 - **The scene is not changed:** no node, no camera component, no dirty mark, no undo step. The differences are `Scene::ShotOverride`, set for that one `Draw()`: the 3D eye (the camera's post steps without depth of field, a camera in the scene not needed, a history cut on both sides), the framed rect of a 2D node, and the screen canvases hidden.
 - **Values, not nodes:** what is framed is read when the call is handled, so the camera does not follow a node that moves later.
 
+## What interrupts a drag
+
+The drags are the node gizmo's and the body drag (`ViewportGizmos`), a collider handle and a rope pin (`ViewportColliderGizmos`), a canvas element (`ViewportUIGizmos`) and the rubber band (`ViewportBoxSelect`).
+
+- **A lost pointer.** With the window's focus ImGui drops the mouse position and reads every button up in the same frame. A drag then ends with the last value it showed (the release the person sees), the rubber band selects nothing, and a press that had not moved is neither a click nor the start of a drag. A new drag takes its pointer through `FollowPointer` and never an invalid one.
+
 ## A strip
 
 `frames` makes the call ask the slot once a picture (`ViewportControl.cpp`) and join them (`ViewportSheet.{h,cpp}`).

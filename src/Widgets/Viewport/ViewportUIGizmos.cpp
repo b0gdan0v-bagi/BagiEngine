@@ -271,11 +271,11 @@ namespace BECore {
             UICanvasComponent& canvas = *_session.GetCanvas();
             const float outputPixelsPerUnit = canvas.GetLayout().GetResolved().scale;
             const float threshold = outputPixelsPerUnit > 0.0f ? kSnapThresholdScreen / (frame.scale * outputPixelsPerUnit) : 0.0f;
-            if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+            if (FollowPointer(_latch)) {
                 _session.Update({pointer, io.KeyShift, !io.KeyCtrl, threshold});
             }
             if (!io.MouseDown[kLeftButton]) {
-                if (!_latch.IsOpen()) {
+                if (ImGui::IsMousePosValid() && !_latch.IsOpen()) {
                     _stillClick = _bodyPress;
                 }
                 _bodyPress.reset();
