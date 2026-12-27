@@ -7,6 +7,7 @@
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/IComponent.h>
@@ -479,11 +480,17 @@ namespace BECore {
             _result.applied = applied;
             if (applied > 0) {
                 _result.replaced = _sync.Apply(&_result.notes);
+                // The saved scene still holds the overrides that have left it
+                CoreManager::GetSceneEditHistory().MarkChangedOutside();
+                const AuthoredView left(_scene);
                 PrefabApplyUndo& undo = _result.undo;
                 undo._scene = _scene.GetRootNode().GetRuntimeId();
                 undo._items = applied;
                 for (auto& instance : instances) {
                     if (eastl::find(appliedFrom.begin(), appliedFrom.end(), instance.id) != appliedFrom.end()) {
+                        if (const SceneNode* const base = FindNodeByRuntimeId(_scene.GetRootNode(), instance.id); base != nullptr && base->GetParent() != nullptr) {
+                            instance.left = NodeSnapshot::Of(*base);
+                        }
                         undo._instances.push_back(eastl::move(instance));
                     }
                 }
@@ -503,7 +510,7 @@ namespace BECore {
                 }
                 const SceneNode* const base = FindNodeByRuntimeId(_scene.GetRootNode(), target.base);
                 if (base != nullptr && base->GetParent() != nullptr) {
-                    instances.push_back({target.base, NodeSnapshot::Of(*base)});
+                    instances.push_back({target.base, NodeSnapshot::Of(*base), {}});
                 }
             }
             return instances;

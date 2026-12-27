@@ -57,6 +57,17 @@ namespace BECore {
         /// A copy that comes back under the node of runtime id @p parent, for a scene of the same shape as the one it was taken of (its root has another id)
         [[nodiscard]] NodeSnapshot Reparented(uint64_t parent) const;
 
+        /// A copy that comes back at @p place instead of where the node stood
+        [[nodiscard]] NodeSnapshot At(const NodePlace& place) const;
+
+        /// A copy whose nodes come back with the editor flags that @p other holds for the same runtime ids
+        [[nodiscard]] NodeSnapshot WithEditorFlagsOf(const NodeSnapshot& other) const;
+
+        /// Whether the nodes of both are written the same; where they stand, their runtime ids and editor flags are not compared
+        [[nodiscard]] bool HoldsSameContent(const NodeSnapshot& other) const {
+            return _xml == other._xml;
+        }
+
         /**
          * @brief Gives @p fresh, a node that was never in a scene and is to take the place of @p old, what no file holds of that one: the runtime ids and
          * the editor flags, those of @p old to @p fresh and below them those of the n-th authored child of a name to the n-th. A node without a partner

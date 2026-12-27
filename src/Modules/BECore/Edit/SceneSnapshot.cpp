@@ -118,6 +118,23 @@ namespace BECore {
         return copy;
     }
 
+    NodeSnapshot NodeSnapshot::At(const NodePlace& place) const {
+        NodeSnapshot copy = *this;
+        copy._place = place;
+        return copy;
+    }
+
+    NodeSnapshot NodeSnapshot::WithEditorFlagsOf(const NodeSnapshot& other) const {
+        NodeSnapshot copy = *this;
+        for (Kept& kept : copy._nodes) {
+            const auto found = eastl::find_if(other._nodes.begin(), other._nodes.end(), [&kept](const Kept& node) { return node.id == kept.id; });
+            if (found != other._nodes.end()) {
+                kept.flags = found->flags;
+            }
+        }
+        return copy;
+    }
+
     void NodeSnapshot::HandOver(const SceneNode& old, SceneNode& fresh) {
         fresh.RestoreRuntimeId(old.GetRuntimeId(), {});
         fresh.SetEditorFlags(old.GetEditorFlags());

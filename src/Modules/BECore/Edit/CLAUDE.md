@@ -79,6 +79,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **Revert** is one step of the scene history. Drawn values give way to authored ones first, so an undo brings back no drawn value.
 - **Refused** (`InstanceOverride::refusal`): a second component, which only a file can hold, of a class that allows one per node; an own field of a node but name and layer; what was removed while something added holds its type or name, until that is reverted.
 - **Apply to prefab** (`ApplyToPrefab`) writes what a person edited into the node file; **its undo** (`UndoApplyToPrefab`) is a record, no scene step. What each takes, skips and refuses: `.claude/rules/edit-prefab-apply.md`.
+- **An undo of an apply loses no later work.** An instance changed since keeps what it is now, the applied values among it as overrides of the old file; one that was moved stays where it is. While an instance of the record is gone the undo is refused, since going on would drop the steps that can bring it back. Both calls mark the scene changed: a save made before them holds other overrides.
 
 ## Play session
 

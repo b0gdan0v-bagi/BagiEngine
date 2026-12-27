@@ -1,4 +1,5 @@
-// The way back of one ApplyToPrefab(): the node files to the history steps the apply started from, the instances it wrote from to their snapshots.
+// The way back of one ApplyToPrefab(): the node files to the history steps the apply started from, the instances it wrote from to their snapshots unless
+// they were changed since.
 
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/EditInternal.h>
@@ -12,6 +13,7 @@
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <EASTL/sort.h>
 
 namespace BECore {
 
@@ -20,6 +22,23 @@ namespace BECore {
         constexpr const char* kNothingToTakeBack = "there is nothing to take back";
         constexpr const char* kOtherScene = "the apply was made in another scene";
         constexpr const char* kFileMoved = "the node file changed since the apply";
+        constexpr const char* kInstanceGone = "an instance the apply was made from is no longer in the scene: bring it back first";
+
+        /// What an instance of a record comes back from
+        struct PuttingBack {
+            uint64_t id = 0;
+            NodeSnapshot snapshot;
+            PoolString changed;  // the name of an instance that keeps what it is now; empty for one that is taken back
+            size_t depth = 0;    // of the live node below the root of the scene
+        };
+
+        size_t DepthOf(const SceneNode& node) {
+            size_t depth = 0;
+            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
+                ++depth;
+            }
+            return depth;
+        }
 
         void CollectRuntimeIds(const SceneNode& node, Vector<uint64_t>& out) {
             out.push_back(node.GetRuntimeId());
@@ -28,7 +47,7 @@ namespace BECore {
             }
         }
 
-        /// Makes @p instance again from its snapshot where the live node of its runtime id stands; false when the node is gone or could not be made
+        /// Makes @p instance again from its snapshot where the live node of its runtime id stands; false, with the live node left there, when it could not be made
         bool PutBack(Scene& scene, uint64_t id, const NodeSnapshot& snapshot, Vector<String>& notes) {
             SceneNode* const live = FindNodeByRuntimeId(scene.GetRootNode(), id);
             if (live == nullptr || live->GetParent() == nullptr) {
@@ -39,10 +58,13 @@ namespace BECore {
             CollectRuntimeIds(*live, ids);
             // Held until the new one stands: the destructors of its components must find the tree whole
             const IntrusivePtr<SceneNode> old(live);
-            live->GetParent()->RemoveChild(live);
+            SceneNode* const parent = live->GetParent();
+            const NodePlace place = BECore::PlaceOf(*live);
+            parent->RemoveChild(live);
             scene.PrepareForSave();
             CoreManager::GetDrawWriteLedger().Forget(Span<const uint64_t>(ids.data(), ids.size()));
-            if (snapshot.Restore(scene) == nullptr) {
+            if (snapshot.At(place).Restore(scene) == nullptr) {
+                static_cast<void>(scene.InsertNode(old, parent, place.index));
                 notes.push_back(Format("the instance '{}' could not be made again", old->GetName().ToStringView()));
                 return false;
             }
@@ -84,6 +106,25 @@ namespace BECore {
             }
             opened.push_back(document);
         }
+        // What each instance comes back from is settled ahead of the files, which change it
+        Vector<PuttingBack> puttingBack;
+        {
+            const AuthoredView authored(scene);
+            for (const PrefabApplyUndo::Instance& instance : record._instances) {
+                const SceneNode* const live = FindNodeByRuntimeId(scene.GetRootNode(), instance.id);
+                if (live == nullptr || live->GetParent() == nullptr) {
+                    const SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                    result.error = kInstanceGone;
+                    result.retryable = history.IsBoundTo(scene) && history.GetSteps().CanUndo();
+                    return result;
+                }
+                NodeSnapshot now = NodeSnapshot::Of(*live);
+                const bool same = now.HoldsSameContent(instance.left);
+                puttingBack.push_back({instance.id, same ? instance.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), DepthOf(*live)});
+            }
+        }
+        // An instance inside another one comes back after it, which would else overwrite it
+        eastl::insertion_sort(puttingBack.begin(), puttingBack.end(), [](const PuttingBack& left, const PuttingBack& right) { return left.depth < right.depth; });
 
         // The old files first: the instances are made from them
         for (size_t i = 0; i < opened.size(); ++i) {
@@ -119,16 +160,26 @@ namespace BECore {
         }
         result.replaced = sync.Apply();
 
-        if (!record._instances.empty()) {
+        if (!puttingBack.empty()) {
             ScenesWillRestoreEvent::Emit();
             {
                 const Scene::ReferenceCheckHold hold(scene);
-                for (const PrefabApplyUndo::Instance& instance : record._instances) {
-                    result.restored += PutBack(scene, instance.id, instance.snapshot, result.notes) ? 1u : 0u;
+                for (const PuttingBack& instance : puttingBack) {
+                    if (PutBack(scene, instance.id, instance.snapshot, result.notes)) {
+                        ++result.restored;
+                        if (!instance.changed.Empty()) {
+                            result.notes.push_back(Format("'{}' was changed after the apply: it keeps what it is now", instance.changed.ToStringView()));
+                        }
+                    }
                 }
             }
             // The steps of a list address by index, which may name another element now
-            CoreManager::GetSceneEditHistory().DropSteps();
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            history.DropSteps();
+            if (result.restored > 0) {
+                // A scene saved since the apply holds no override that has just come back
+                history.MarkChangedOutside();
+            }
             ScenesRestoredEvent::Emit();
         }
         for (const EditKey& key : record._forgotten) {

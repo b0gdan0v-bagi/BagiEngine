@@ -87,7 +87,7 @@ A node at or below an instance of a node file has the section "Prefab overrides"
 - **A reset arrow of a prefab field reverts its item** as the row would, not through the card's capture: a draw may show the prefab's value over another authored one, which only the revert takes back.
 - **Applied after the cards**, since a revert may remove what is being drawn; after one that changes the tree the widget drops what it keeps of it and selects again by runtime id.
 - **Apply to prefab** (a row's `##apply_override<i>`, the card's `##card_apply_prefab`, `##apply_all_overrides`) takes only the items the edit journal names, so what a component writes in code each frame never leaks into a prefab by one click. A row the Apply would refuse says why. It is no scene step: the files change and `NodeFileSync` makes the instances follow.
-- **Undo last apply** (`##undo_apply_override`) is therefore a button and no Ctrl+Z. It keeps its records for the editor session and drops those of another scene; a refused undo (the node file changed since) toasts why and drops the record.
+- **Undo last apply** (`##undo_apply_override`) is therefore a button and no Ctrl+Z. It keeps its records for the editor session and drops those of another scene; a refused undo (the node file changed since) toasts why and drops the record, but one refused for an instance that a `Ctrl+Z` can bring back keeps it.
 - **Only while the scenes are edited:** during a Play there is no section, and the marks are the defaults'. A locked node's section is disabled; the remote inspector has none.
 
 ## Field tooltips
