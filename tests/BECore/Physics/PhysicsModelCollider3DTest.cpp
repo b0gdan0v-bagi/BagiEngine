@@ -24,6 +24,8 @@ namespace BECore::Tests {
         constexpr float kRest = 0.05f;  // how far a resting shape may sit from where its sides touch, in metres: Jolt lets shapes overlap by its slop
         constexpr float kBounds = 1.0e-3f;
         constexpr int kSettle3D = 5 * kStepsPerSecond;
+        /// A world whose step has two collision steps, so a contact can be found and lost within one
+        constexpr StringView kCutWorld = R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" collisionSteps="2"/></components></node>)";
 
         /// A node at (0, @p y, 0) with the components @p components
         String Placed(StringView name, float y, StringView components, StringView transform = {}) {
@@ -397,7 +399,6 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhysicsModelCollider3DTest, ATouchOfAColliderOfSeveralPartsBegunAndLostWithinOneWorldStepEndsOnceAtTheNext) {
-        constexpr StringView kCutWorld = R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" collisionSteps="2"/></components></node>)";
         // The bottom of the board starts 1 cm above the floor, which both its parts meet in the first collision step and lose in the second
         const String board = Placed("Planks", 0.26f,
                                     Format(R"(<component type="RigidBodyComponent"><linearVelocity x="0" y="-6" z="0"/></component>{})",
@@ -416,6 +417,27 @@ namespace BECore::Tests {
         tally = CountWith("Planks", kStepsPerSecond / 2);
         EXPECT_EQ(tally.begun, 0u);
         EXPECT_EQ(tally.ended, 0u) << "none left over";
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, ALossWithinOneWorldStepEndsTheTouchThatASleepKeptUnderAnotherSubShape) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kCutWorld, ContactFloor3D(), Hull("Planks", 0.4f, ModelFile("planks.glb")))));
+        ASSERT_EQ(CountWith("Planks", 6 * kStepsPerSecond).begun, 1u);
+        ASSERT_FALSE(JoltSystem().GetBodyInterface().IsActive(BodyOf("Planks").body)) << "the case needs a board that sleeps in touch";
+        Vector<PhysicsTouch3D>& touching = const_cast<PhysicsWorld3DState&>(Physics3D().GetState()).touching;
+        ASSERT_EQ(touching.size(), 1u);
+        // Stands in for what Jolt does now and then: on waking it names the contact by another sub shape than the one it had before the sleep
+        touching[0].key.sub2 ^= 1u;
+        Component<RigidBodyComponent>("Planks").SetLinearVelocity({0.0f, 6.0f, 0.0f});
+
+        Tally tally = CountWith("Planks", 1);
+        EXPECT_EQ(tally.ended, 0u);
+        ASSERT_EQ(touching.size(), 2u);
+        ASSERT_NE(touching[0].lost, touching[1].lost) << "the case needs the contact under the new sub shape begun and lost within the step";
+
+        tally = CountWith("Planks", kStepsPerSecond / 2);
+        EXPECT_EQ(tally.ended, 1u);
+        EXPECT_EQ(tally.begun, 0u);
+        EXPECT_TRUE(touching.empty());
     }
 
     TEST_F(PhysicsModelCollider3DTest, ABallThatRollsFromOnePartToTheNextStaysInTouchWithTheCollider) {

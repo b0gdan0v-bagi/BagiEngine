@@ -80,8 +80,15 @@ namespace BECore {
         /// ended already
         void ReadEnds(PhysicsWorld3DState& state) {
             for (PhysicsTouch3D& touch : state.touching) {
-                if (touch.lost) {
-                    touch.ended = true;
+                if (!touch.lost) {
+                    continue;
+                }
+                touch.ended = true;
+                // Its loss named no listed touch when it came, so the stale touches of the pair are looked for here. A pair that sleeps by now has no
+                // contact for Jolt to tell of, though the shapes may touch
+                if (touch.perCollider && !IsKeptBySleep(FindBody(state, touch.key.body1), FindBody(state, touch.key.body2)) &&
+                    !state.world.GetSystem().WereBodiesInContact(JPH::BodyID(touch.key.body1), JPH::BodyID(touch.key.body2))) {
+                    EndAllPartsOf(state, touch.key);
                 }
             }
             for (const PhysicsRawContact3D& noted : state.noted) {
