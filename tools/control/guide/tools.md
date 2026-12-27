@@ -457,6 +457,7 @@ A picture of the Viewport: what the app draws in the scene being edited, without
 - `node`: a picture framing that node: a 3D one by the meshes and models below it from `view` (`corner` by default, `front`, `back`, `left`, `right`, `top`: world axes, front is from +Z), a 2D one by its box. No node is added for it.
 - `position` and `target` (`[x, y, z]`, both): a 3D camera of your own; the answer's `camera` says what a shot looked through.
 - `ui=false`: screen canvases are left out.
+- `frames` (2 to 16): a strip for judging an animation: one picture with the frames left to right and top to bottom, at most 4 a row, `every` frames of the app apart (6 by default, at most 120; `(frames - 1) * every` at most 600). Press `play` first (`not_playing` while the scenes are edited); a paused app is stepped and stays paused. The answer adds `frames`, `columns` and `every`; `max_size` bounds the whole sheet. It composes with the camera and `ui`.
 - A shot of any of these is not shown in the Viewport and changes nothing in the scene.
 - Refused with `viewport_not_shown` when the Viewport is closed or off the screen, `invalid_params` for a node with nothing to frame or a 3D camera in a scene with nothing 3D.
 

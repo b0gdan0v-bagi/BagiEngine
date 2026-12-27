@@ -34,9 +34,10 @@ namespace BECore::Tests {
         // takes its own steering; the other rows have no prose left that the guide could take.
         // `replace` and `person_agreed` of `asset_import` have theirs: a file that content uses cannot be deleted and imported again, so no other calls replace it
         // The camera, the framed node and `ui` of `viewport_screenshot` have theirs: a look from another side had no call but moving a camera node of the scene
-        constexpr size_t kToolsListBudget = 29150;
+        // `frames` and `every` of it have theirs: movement shows in no single picture, and a `step` with a screenshot per moment costs a turn each
+        constexpr size_t kToolsListBudget = 29200;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 30400;
+        constexpr size_t kTotalBudget = 30450;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

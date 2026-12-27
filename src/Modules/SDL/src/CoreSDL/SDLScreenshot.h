@@ -41,6 +41,9 @@ namespace BECore {
         BE_CLASS(ScreenshotAnswer)
 
         BE_REFLECT_FIELD Optional<ScreenshotCamera> camera;
+        BE_REFLECT_FIELD Optional<uint32_t> columns;  ///< of a strip, as `every` and `frames`
+        BE_REFLECT_FIELD Optional<uint32_t> every;
+        BE_REFLECT_FIELD Optional<uint32_t> frames;
         BE_REFLECT_FIELD uint32_t height = 0;
         BE_REFLECT_FIELD Optional<String> note;  ///< what the picture lacks (MakeUndrawn3DNote())
         BE_REFLECT_FIELD String png_base64;

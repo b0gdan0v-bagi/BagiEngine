@@ -217,14 +217,17 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         position: list[float] | None = None,
         target: list[float] | None = None,
         ui: bool | None = None,
+        frames: int | None = None,
+        every: int | None = None,
     ) -> list[str | Image]:
         """A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels, then a note when the picture lacks something (3D).
 
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
         node: frame it, 3D by its meshes and models from `view` (world axes), 2D by its box. position and target: a 3D camera [x, y, z]. ui false: no screen canvases.
+        frames (2 to 16): one sheet of the app playing, `every` frames apart (6); not_playing while the scenes are edited.
         """
         params: dict[str, Any] = {"maxSize": max_size}
-        params.update({key: value for key, value in (("node", node), ("view", view), ("position", position), ("target", target)) if value is not None})
+        params.update({key: value for key, value in (("node", node), ("view", view), ("position", position), ("target", target), ("frames", frames), ("every", every)) if value is not None})
         if ui is not None:
             params["ui"] = ui
         return _picture(call("viewport_screenshot", params), "the Viewport")

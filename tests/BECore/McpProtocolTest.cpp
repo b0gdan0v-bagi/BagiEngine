@@ -439,7 +439,7 @@ namespace BECore::Tests {
         _recorded.clear();
         const ControlReply refused = CallTool("viewport_screenshot", R"({"maxSize":64})");
         EXPECT_TRUE(IsToolError(refused));
-        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: viewport_screenshot has no argument 'maxSize'; it takes: max_size, node, position, target, ui, view");
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: viewport_screenshot has no argument 'maxSize'; it takes: every, frames, max_size, node, position, target, ui, view");
         EXPECT_TRUE(_recorded.empty());
     }
 

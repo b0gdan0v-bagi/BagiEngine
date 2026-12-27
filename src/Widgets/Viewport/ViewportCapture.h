@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/RefCounted/New.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -35,6 +36,19 @@ namespace BECore {
      */
     class ViewportCaptureSlot {
     public:
+        /// Outlives the slot and says whether it is gone, for a call that asks it again some frames later
+        struct Life : RefCounted {
+            bool isGone = false;
+        };
+
+        ~ViewportCaptureSlot() {
+            _life->isGone = true;
+        }
+
+        [[nodiscard]] const IntrusivePtr<Life>& GetLife() const {
+            return _life;
+        }
+
         /// Tells the owner of a request why it was dropped, without a picture
         using RefuseFn = MoveOnlyFunction<void(StringView reason)>;
 
@@ -61,6 +75,7 @@ namespace BECore {
         CaptureCallback _onImage;
         RefuseFn _onRefused;
         Optional<ViewportShot> _shot;
+        IntrusivePtr<Life> _life = New<Life>();
     };
 
     /**
