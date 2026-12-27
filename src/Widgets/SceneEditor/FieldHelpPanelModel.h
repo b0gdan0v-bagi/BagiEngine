@@ -119,6 +119,8 @@ namespace BECore {
         Optional<int32_t> _shownClass;
         uint64_t _builtVersion = 0;
         bool _rowsStale = true;
+        /// Set while a save asks who else holds its file, so that the model's own rows are not listed
+        bool _saving = false;
         EditorDocumentsHandle _documents;  // the source of `editor_state`, ends with the model
     };
 

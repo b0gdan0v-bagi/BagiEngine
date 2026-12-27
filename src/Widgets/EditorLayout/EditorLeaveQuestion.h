@@ -21,7 +21,8 @@ namespace BECore {
      * Owned by EditorLayoutWidget. Ask() only notes the request, because it comes from a command, Back or the window's close button, partly outside an
      * ImGui frame; Draw() opens the modal and returns the answer. A popup or modal that is already open is closed first, a modal by its owner, as Back
      * closes it: opening over it would drop it and leave its owner saying it is open. Save writes every unsaved document and lets the action run only
-     * when nothing stayed unsaved. Back and Escape cancel.
+     * when nothing stayed unsaved and no edits were dropped for a file that changed on disk; the question names those and stays. Back and Escape
+     * cancel.
      */
     class EditorLeaveQuestion {
     public:
@@ -41,6 +42,7 @@ namespace BECore {
 
         Optional<EditorLeaveAction> _action;
         Vector<String> _unsaved;  ///< the ids of the question, read when it is asked and after a Save
+        Vector<String> _lost;     ///< the ids whose edits the last Save dropped
         bool _saveFailed = false;
         int _framesBlocked = 0;  ///< frames spent waiting for other popups to close
     };

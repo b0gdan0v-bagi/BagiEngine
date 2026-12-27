@@ -20,7 +20,8 @@ namespace BECore {
      * address is a property path of names and `[i]` (`families[1].faces[0].weight`): an attribute is a leaf, a list and an element are the targets
      * of `Put`, `ListInsert` and `ListRemove`. A save patches the file by the difference of the two forms and never rewrites it whole, so comments,
      * the spelling of what did not change and the attributes and elements the shape does not name stay (`PatchRoot`); the check of the entry runs
-     * before it (`FindSaveProblems`). A change of the file on disk drops the unsaved edits and the next save notes it. Main thread only.
+     * before it (`FindSaveProblems`). A change of the file on disk drops the unsaved edits and the next save notes it, unless it moved nothing the
+     * person can edit (at most the layout and the root's read only attributes, such as a version stamp): the edits then stay. Main thread only.
      */
     class XmlShapeDocument final : public XmlFileDocument {
     public:

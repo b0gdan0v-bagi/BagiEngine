@@ -4,14 +4,13 @@
 #include <BECore/Cook/ContentRoot.h>
 #include <BECore/Cook/ContentRootRead.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <Common/ConfigReloadSupport.h>
 #include <Common/ContentBinaryFiles.h>
 #include <Common/CookTestSupport.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/ConfigEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Generated/ContentRootConfigTest.gen.hpp>
 
 namespace BECore::Tests {
@@ -35,20 +34,6 @@ namespace BECore::Tests {
         String GemXml(int32_t id) {
             return Format(R"(<asset><sim><CfgRootGem id="{}" label="ruby"/></sim><visual><Look tint="red"/></visual></asset>)", id);
         }
-
-        class ChangeRecorder : public SubscriptionHolder {
-        public:
-            ChangeRecorder() {
-                Subscribe<ConfigEvents::ConfigChangedEvent, &ChangeRecorder::OnChanged>(this);
-            }
-
-            Vector<String> names;
-
-        private:
-            void OnChanged(const ConfigEvents::ConfigChangedEvent& event) {
-                names.push_back(String(event.name.ToStringView()));
-            }
-        };
 
     }  // namespace
 
@@ -154,6 +139,79 @@ namespace BECore::Tests {
         EXPECT_EQ(read.label, "cooked");
     }
 
+    /// A watcher on a fake backend over the sources of the fixture; the clock is a parameter
+    class ContentRootConfigWatch : public ContentRootConfig {
+    protected:
+        void SetUp() override {
+            ContentRootConfig::SetUp();
+            Source(0, "gems/ruby.asset.xml", GemXml(1));
+            _manager.Initialize();
+            _fake = New<FakeFileWatchBackend>();
+            _watcher.Start(IntrusivePtr<IFileWatchBackend>(_fake));
+            // The order of start-up: the watch is on before the roots are loaded
+            _manager.StartWatching(_watcher);
+            _manager.LoadContentRoots(_roots);
+        }
+
+        void TearDown() override {
+            _manager.StopWatching();
+            _watcher.Stop();
+        }
+
+        Path ContentFile(StringView path) const {
+            return _tree.SourceRoot(0, kMount) / "content" / path;
+        }
+
+        void PostAndSettle(const Path& path) {
+            Require(_fake).Emit(path);
+            _watcher.Update(_now);
+            _now = After(_now);
+            _watcher.Update(_now);
+        }
+
+        String GemId() const {
+            return String(_manager.GetConfig("game/gems/ruby").GetChild("sim").GetChild("CfgRootGem").GetAttribute("id").value_or(""));
+        }
+
+        ConfigManager _manager{_tree.Sources()};
+        FileWatcher _watcher{_tree.Sources()};
+        IntrusivePtr<FakeFileWatchBackend> _fake;
+        double _now = 0.0;
+    };
+
+    TEST_F(ContentRootConfigWatch, AWriteOfALoadedDocumentReloadsIt) {
+        ChangeRecorder changes;
+        Source(0, "gems/ruby.asset.xml", GemXml(7));
+
+        PostAndSettle(ContentFile("gems/ruby.asset.xml"));
+
+        EXPECT_EQ(GemId(), "7");
+        ASSERT_EQ(changes.names.size(), 1U);
+        EXPECT_EQ(changes.names[0].ToStringView(), "game/gems/ruby");
+    }
+
+    TEST_F(ContentRootConfigWatch, AnotherFileOfTheMountDoesNothing) {
+        ChangeRecorder changes;
+        Source(0, "gems/opal.asset.xml", GemXml(2));
+        _tree.WriteIn(0, kMount, "textures/ruby.png", "picture");
+
+        PostAndSettle(ContentFile("gems/opal.asset.xml"));
+        PostAndSettle(_tree.SourceRoot(0, kMount) / "textures" / "ruby.png");
+
+        EXPECT_EQ(_manager.GetConfigCount(), 1U);
+        EXPECT_TRUE(changes.names.empty());
+    }
+
+    TEST_F(ContentRootConfigWatch, TakeInFileOfAContentPathReloadsTheDocumentAtOnce) {
+        ChangeRecorder changes;
+        Source(0, "gems/ruby.asset.xml", GemXml(8));
+
+        _manager.TakeInFile("assets/content/gems/ruby.asset.xml");
+
+        EXPECT_EQ(GemId(), "8");
+        EXPECT_EQ(changes.names.size(), 1U);
+    }
+
     /// The content overlay: a Save writes the copy there and leaves the source alone
     class ContentRootConfigSave : public ::testing::Test {
     protected:
@@ -193,7 +251,7 @@ namespace BECore::Tests {
         EXPECT_NE(saved.find("id=\"9\""), String::npos) << saved.c_str();
         EXPECT_NE(saved.find("<visual>"), String::npos) << "the other part is kept";
         ASSERT_EQ(changes.names.size(), 1U);
-        EXPECT_EQ(changes.names[0], "game/gems/ruby");
+        EXPECT_EQ(changes.names[0].ToStringView(), "game/gems/ruby");
         EXPECT_EQ(manager.GetConfigFilePath("game/gems/ruby"_intern), overlay.LexicallyNormal());
     }
 

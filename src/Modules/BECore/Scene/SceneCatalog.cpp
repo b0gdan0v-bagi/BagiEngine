@@ -10,6 +10,7 @@
 #include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <EASTL/algorithm.h>
@@ -146,19 +147,33 @@ namespace BECore {
     }
 
     bool ReloadSceneFromConfig(SceneManager& scenes, PoolString name) {
-        if (scenes.GetSceneByName(name) == nullptr) {
+        Scene* const live = scenes.GetSceneByName(name);
+        if (live == nullptr) {
             return false;
         }
         SceneStateSnapshot snapshot;
+        // Empty unless the live scene, which the swap keeps, holds all the file says of the scene itself: else a save would write over the rest
+        String source;
         {
             // Gone before the swap, so no runtime id is held by two scenes
             const IntrusivePtr<SceneManager> fresh = LoadSceneManagerFromConfig(CoreManager::GetConfigManager(), CoreManager::GetNodeFileImages());
-            if (fresh->GetSceneByName(name) == nullptr) {
+            const Scene* const read = fresh->GetSceneByName(name);
+            if (read == nullptr) {
                 return false;
+            }
+            live->TakeViewFields(*read);
+            if (SameSceneFields(*live, *read)) {
+                source = String(read->GetSourceElement());
             }
             snapshot = SceneStateSnapshot::CaptureScene(*fresh, name);
         }
-        return ReplaceSceneNodes(scenes, name, snapshot);
+        if (!ReplaceSceneNodes(scenes, name, snapshot)) {
+            return false;
+        }
+        if (!source.empty()) {
+            live->SetSourceElement(std::move(source));
+        }
+        return true;
     }
 
 }  // namespace BECore

@@ -171,4 +171,27 @@ namespace BECore::Tests {
         EXPECT_FALSE(Contains(text, "Written")) << text.c_str();
     }
 
+    TEST_F(SaveAllModelTest, AToastNamesADocumentWhoseEditsTheSaveDroppedThoughNothingStaysUnsaved) {
+        EditorDocuments documents;
+        bool dirty = true;
+        const EditorDocumentsHandle dropped = documents.Add(
+            [&dirty](Vector<EditorDocumentState>& out) {
+                out.push_back(UnsavedFile("config/Dropped.xml"));
+                out.back().dirty = dirty;
+            },
+            [&documents, &dirty](StringView id) {
+                dirty = false;
+                documents.ReportLost(id);
+            });
+        const SaveToasts toasts;
+
+        SaveAllDocuments(documents);
+
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_TRUE(Contains(toasts.texts.front(), "config/Dropped.xml")) << toasts.texts.front().c_str();
+
+        SaveAllDocuments(documents);
+        EXPECT_EQ(toasts.texts.size(), 1u) << "the next save has lost nothing";
+    }
+
 }  // namespace BECore::Tests

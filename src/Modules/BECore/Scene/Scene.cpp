@@ -452,6 +452,17 @@ namespace BECore {
         return {_viewVariants.data(), _viewVariants.size()};
     }
 
+    void Scene::TakeViewFields(const Scene& from) {
+        if (_viewWidth == from._viewWidth && _viewHeight == from._viewHeight && _viewVariants == from._viewVariants) {
+            return;
+        }
+        _viewWidth = from._viewWidth;
+        _viewHeight = from._viewHeight;
+        _viewVariants = from._viewVariants;
+        // The next Draw() picks among the new variants; listeners hear of the change even when the picked index stays
+        ++_viewVersion;
+    }
+
     void Scene::SetViewOverride(Optional<int32_t> index) {
         _viewOverride = index;
     }

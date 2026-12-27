@@ -1,5 +1,6 @@
 #include "AppDocuments.h"
 
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
@@ -33,6 +34,16 @@ namespace BECore {
                 const StringView id = command.id.ToStringView();
                 return id.size() > kind.size() && id.starts_with(kind) && id[kind.size()] == '.';
             });
+        }
+
+        /// Empty for a file that is not there or cannot be read
+        Optional<uint64_t> HashDocumentFile(StringView virtualPath) {
+            const Path file = CoreManager::GetFileSystem().ResolvePath(virtualPath);
+            if (file.Empty()) {
+                return {};
+            }
+            const std::expected<String, String> text = ReadTextFile(file.View());
+            return text ? Optional<uint64_t>(StringUtils::GetHash(StringView(*text))) : Optional<uint64_t>();
         }
 
     }  // namespace
@@ -164,13 +175,59 @@ namespace BECore {
     }
 
     AppDocumentResult AppDocuments::Save() {
+        return Write(true);
+    }
+
+    AppDocumentResult AppDocuments::SaveOverDisk() {
+        return Write(false);
+    }
+
+    AppDocumentResult AppDocuments::Reload() {
+        if (_active == nullptr) {
+            return {};
+        }
+        _pending = {};
+        // A copy: Open replaces the name it is asked for
+        return Perform(Pending{AppDocumentRequest::Open, _active, String(_active->GetDocumentName())});
+    }
+
+    AppDocumentResult AppDocuments::Write(bool checkDisk) {
+        _saveRefusedByDisk = false;
         if (_active == nullptr) {
             return {};
         }
         if (RemoteSessionRegistry::GetInstance().GetRemote() != nullptr) {
             return std::unexpected(String("Nothing local is saved while a program is attached."));
         }
-        return _active->Save();
+        if (checkDisk) {
+            if (Optional<String> changed = FindChangedFile()) {
+                _saveRefusedByDisk = true;
+                return std::unexpected(std::move(*changed));
+            }
+        }
+        AppDocumentResult saved = _active->Save();
+        if (saved) {
+            NoteFiles();
+        }
+        return saved;
+    }
+
+    Optional<String> AppDocuments::FindChangedFile() const {
+        for (const NotedFile& noted : _noted) {
+            const Optional<uint64_t> hash = HashDocumentFile(noted.path);
+            if (hash != noted.hash) {
+                return Format("'{}' {} on disk since the document was read or saved.", noted.path, hash ? "changed" : "was deleted");
+            }
+        }
+        return {};
+    }
+
+    void AppDocuments::NoteFiles() {
+        _noted.clear();
+        for (String& path : _active->GetDocumentFiles()) {
+            const Optional<uint64_t> hash = HashDocumentFile(path);
+            _noted.push_back(NotedFile{std::move(path), hash});
+        }
     }
 
     EditResult AppDocuments::Step(bool redo) {
@@ -218,6 +275,8 @@ namespace BECore {
             CloseActive();
             _active = &document;
         }
+        _saveRefusedByDisk = false;
+        NoteFiles();
         EditorUndoRegistry::GetInstance().Focus(document);
         return result;
     }
@@ -229,6 +288,8 @@ namespace BECore {
         _active->Close();
         EditorUndoRegistry::GetInstance().Release(*_active);
         _active = nullptr;
+        _noted.clear();
+        _saveRefusedByDisk = false;
     }
 
     void AppDocuments::AppendRow(Vector<EditorDocumentState>& out) const {

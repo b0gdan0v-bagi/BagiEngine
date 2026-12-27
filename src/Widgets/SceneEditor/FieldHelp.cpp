@@ -58,6 +58,78 @@ namespace BECore {
             return {};
         }
 
+        bool SameEntries(const Vector<FieldHelpEntry>& left, const Vector<FieldHelpEntry>& right) {
+            const auto same = [](const FieldHelpEntry& a, const FieldHelpEntry& b) { return IsSame(KeyOf(a), KeyOf(b)) && a.text == b.text; };
+            return left.size() == right.size() && eastl::equal(left.begin(), left.end(), right.begin(), same);
+        }
+
+        /// The entries of a file as a table holds them: sorted, and of two entries of one field the first of the file stays
+        Vector<FieldHelpEntry> SortedEntries(Vector<FieldHelpEntry>&& read) {
+            Vector<FieldHelpEntry> sorted;
+            sorted.reserve(read.size());
+            for (FieldHelpEntry& entry : read) {
+                const EntryKey key = KeyOf(entry);
+                const auto place = PlaceOf(sorted, key);
+                if (place == sorted.end() || !IsSame(KeyOf(*place), key)) {
+                    sorted.insert(place, eastl::move(entry));
+                }
+            }
+            return sorted;
+        }
+
+        const FieldHelpEntry* EntryAt(const Vector<FieldHelpEntry>& entries, const EntryKey& key) {
+            const auto place = PlaceOf(entries, key);
+            return place != entries.end() && IsSame(KeyOf(*place), key) ? &*place : nullptr;
+        }
+
+        /// Whether two places hold the same: no entry in both, or entries of one text
+        bool SameText(const FieldHelpEntry* left, const FieldHelpEntry* right) {
+            return left != nullptr && right != nullptr ? left->text == right->text : left == right;
+        }
+
+        struct MergedEntries {
+            Vector<FieldHelpEntry> entries;
+            /// The first field that both sides changed, each its own way; `entries` holds ours for it
+            Optional<FieldHelpEntry> conflict;
+        };
+
+        /// What changed from @p base to @p ours, applied onto @p theirs
+        MergedEntries MergeEntries(const Vector<FieldHelpEntry>& base, const Vector<FieldHelpEntry>& ours, const Vector<FieldHelpEntry>& theirs) {
+            MergedEntries merged{theirs, {}};
+            const auto apply = [&](const EntryKey& key) {
+                const FieldHelpEntry* const mine = EntryAt(ours, key);
+                const FieldHelpEntry* const before = EntryAt(base, key);
+                if (SameText(mine, before)) {
+                    return;
+                }
+                const FieldHelpEntry* const other = EntryAt(theirs, key);
+                if (!merged.conflict && !SameText(other, before) && !SameText(other, mine)) {
+                    merged.conflict = mine != nullptr ? *mine : *before;
+                }
+                const auto place = PlaceOf(merged.entries, key);
+                const bool held = place != merged.entries.end() && IsSame(KeyOf(*place), key);
+                if (mine == nullptr) {
+                    if (held) {
+                        merged.entries.erase(place);
+                    }
+                } else if (held) {
+                    *place = *mine;
+                } else {
+                    merged.entries.insert(place, *mine);
+                }
+            };
+            for (const FieldHelpEntry& entry : ours) {
+                apply(KeyOf(entry));
+            }
+            for (const FieldHelpEntry& entry : base) {
+                // The removed ones: those ours still has were seen above
+                if (EntryAt(ours, KeyOf(entry)) == nullptr) {
+                    apply(KeyOf(entry));
+                }
+            }
+            return merged;
+        }
+
         std::expected<FieldHelpConfig, String> ReadHelpFile(const Path& path) {
             XmlDeserializer reader;
             FieldHelpConfig config;
@@ -123,15 +195,7 @@ namespace BECore {
                 LOG_WARNING("FieldHelp: {} (the file gives no descriptions and is not saved over)", read.error());
                 continue;
             }
-            table.entries.reserve(read->entries.size());
-            for (FieldHelpEntry& entry : read->entries) {
-                // Of two entries of one field the first of the file stays
-                const EntryKey key = KeyOf(entry);
-                const auto place = PlaceOf(table.entries, key);
-                if (place == table.entries.end() || !IsSame(KeyOf(*place), key)) {
-                    table.entries.insert(place, eastl::move(entry));
-                }
-            }
+            table.entries = SortedEntries(eastl::move(read->entries));
             table.stored = table.entries;
         }
         ++_version;
@@ -179,8 +243,7 @@ namespace BECore {
 
     bool FieldHelp::IsModified(FieldHelpFile file) const {
         const Table& table = TableOf(file);
-        const auto same = [](const FieldHelpEntry& left, const FieldHelpEntry& right) { return IsSame(KeyOf(left), KeyOf(right)) && left.text == right.text; };
-        return table.entries.size() != table.stored.size() || !eastl::equal(table.entries.begin(), table.entries.end(), table.stored.begin(), same);
+        return !SameEntries(table.entries, table.stored);
     }
 
     void FieldHelp::Set(FieldHelpFile file, StringView component, StringView field, StringView text) {
@@ -224,15 +287,31 @@ namespace BECore {
         if (source.Empty()) {
             return std::unexpected<String>(Format("no 'config' folder to make '{}' in", fileName));
         }
+        Vector<FieldHelpEntry> theirs;
         if (GetFileInfo(source)) {
-            if (const std::expected<FieldHelpConfig, String> read = ReadHelpFile(source); !read) {
+            std::expected<FieldHelpConfig, String> read = ReadHelpFile(source);
+            if (!read) {
                 return std::unexpected<String>(read.error());
             }
+            theirs = SortedEntries(eastl::move(read->entries));
+        } else if (!table.stored.empty()) {
+            // Merged onto nothing, only the entries changed here would be written; with no base the next save writes them all
+            table.stored.clear();
+            return std::unexpected<String>(Format("'{}' was deleted: save again to write it anew", fileName));
+        }
+        MergedEntries merged = MergeEntries(table.stored, table.entries, theirs);
+        if (merged.conflict) {
+            // The file is now what was read, so the next save finds no conflict and writes ours
+            table.entries = eastl::move(merged.entries);
+            table.stored = eastl::move(theirs);
+            ++_version;
+            return std::unexpected<String>(Format("the description of {}.{} in '{}' was changed by someone else: save again to write yours", merged.conflict->component.ToStringView(),
+                                                  merged.conflict->field.ToStringView(), fileName));
         }
 
         const Path target = files.WriteTarget(source);
         FieldHelpConfig config;
-        config.entries = table.entries;
+        config.entries = merged.entries;
         // The serializer's document has its root element already
         XmlSerializer writer;
         config.Serialize(writer);
@@ -240,7 +319,9 @@ namespace BECore {
             return std::unexpected<String>(Format("cannot write '{}'", target.View()));
         }
         NoteProjectFileWritten(files, target);
+        table.entries = eastl::move(merged.entries);
         table.stored = table.entries;
+        ++_version;
         return {};
     }
 

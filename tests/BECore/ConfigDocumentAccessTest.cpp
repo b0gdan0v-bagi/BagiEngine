@@ -262,6 +262,7 @@ namespace BECore::Tests {
 
     TEST_F(ConfigDocumentAccessTest, TheEnabledFieldOfATypeThatReflectsOneIsWrittenAsAField) {
         WriteFile(FileOf(kProbeConfig), "<root><items><item type=\"ProbeDocumentSwitch\"/></items></root>");
+        ASSERT_TRUE(_manager.ReloadConfig(kProbeConfig));
         ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
 
         EXPECT_EQ(Set(probe, "items[0].enabled", Flag(false)), "ok");

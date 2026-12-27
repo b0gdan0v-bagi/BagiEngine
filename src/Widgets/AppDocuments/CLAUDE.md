@@ -10,6 +10,7 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 - **One history per document.** Every change is a step of its `CommandHistory`; `JumpTo` applies the commands and answers `NothingToDo` while `TakesSteps()` is false. Ask `TakesSteps()` before any edit of your own.
 - **`New` and `Open`** replace what is open and start an empty history; a failure changes nothing, unsaved changes included. `Save` marks the saved point (`CommandHistory::MarkSaved`), which is what `IsDirty()` reads by default.
 - **`GetDocumentName`** is empty with nothing open. `GetDocumentPath` is the virtual path a save writes: `editor_state` names it and the real file (`FileSystem::WriteTarget`).
+- **`GetDocumentFiles`** is every file `Save` writes, by default `GetDocumentPath` alone. A document of several files overrides it, or a change of the others is written over unasked.
 
 ## Commands and panels
 
@@ -38,6 +39,7 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 
 - **One document is open in the editor**, of any kind: opening one closes the other, once the new one has opened.
 - **Unsaved changes are never dropped silently.** `RequestNew`, `RequestOpen` and `RequestClose` over a dirty document only wait (`HasQuestion`) for `AnswerSave`, `AnswerDiscard` or `AnswerCancel`; a failed Save keeps the question.
+- **A save does not overwrite a change made outside.** `Save` is refused when a file of the document is not what it was after the last New, Open or save: `document.reload` (drops the edits) or `document.saveOverDisk` answers it, from the popup of the dialog. Without a refusal neither drops edits or writes. Save All only leaves the row dirty.
 - **Undo.** A successful New or Open makes the document the undo target (`EditorUndoRegistry`), Close gives it back, and `Step` acts only while it is the target (`src/Widgets/EditorLayout/CLAUDE.md`, "Undo targets").
 
 ## The dialog

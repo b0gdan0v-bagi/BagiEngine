@@ -78,6 +78,10 @@ namespace BECore {
         /// The virtual path `Save` writes, empty with nothing open. It lives until the document changes
         [[nodiscard]] virtual StringView GetDocumentPath() const = 0;
 
+        /// Every file `Save` writes, as virtual paths: one that changed on disk since the open, New or save refuses the next save. A document of
+        /// several files overrides it
+        [[nodiscard]] virtual Vector<String> GetDocumentFiles() const;
+
         /// Whether it may be edited now; the app asks before every edit, and `JumpTo` answers `NothingToDo` without it
         [[nodiscard]] bool TakesSteps() const final;
     };

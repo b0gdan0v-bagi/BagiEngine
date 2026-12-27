@@ -92,6 +92,10 @@ namespace BECore::Tests {
             return hasTool ? &tool : nullptr;
         }
 
+        [[nodiscard]] Vector<String> GetDocumentFiles() const override {
+            return documentFiles;
+        }
+
         AppDocumentResult New(StringView name) override {
             if (files.find(String(name)) != files.end()) {
                 return std::unexpected(String("The name is taken"));
@@ -165,6 +169,8 @@ namespace BECore::Tests {
         bool hasTool = false;
         HashMap<String, int> files;
         Vector<StringView> panels;
+        /// None by default: its documents are no files of the disk
+        Vector<String> documentFiles;
         bool failSave = false;
         int closes = 0;
 

@@ -3,7 +3,9 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/AssetInspector/AssetInspectorWindow.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -26,7 +28,7 @@ namespace BECore {
     }  // namespace
 
     ConfigAssetInspector::ConfigAssetInspector(const AssetInspectorContext& context, ConfigAssetRole role)
-        : _path(context.path), _role(role), _detail(context.detail), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
+        : _host(context.host), _path(context.path), _role(role), _detail(context.detail), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
         // Marked at once, so the window has its session before it is drawn
         if (ConfigDocumentStore* const store = role == ConfigAssetRole::Main ? FindStore() : nullptr) {
             store->Show(_config, this);
@@ -142,6 +144,8 @@ namespace BECore {
             }
         } else if (is(EditorCommandIds::kConfigSave)) {
             Save();
+        } else if (is(EditorCommandIds::kConfigEditorSaveOverDisk)) {
+            SaveOverDisk();
         } else {
             return false;
         }
@@ -164,31 +168,48 @@ namespace BECore {
 
     void ConfigAssetInspector::Save() {
         // The rule of the Save button: only edits are written
-        if (ConfigDocumentSession* const session = FindSession(); session != nullptr && session->HasUnsavedEdits()) {
-            _written = session->Save() || _written;
+        ConfigDocumentSession* const session = FindSession();
+        if (session == nullptr || !session->HasUnsavedEdits()) {
+            return;
+        }
+        // A window that already says the file is gone needs no second Save to write it anew
+        const AssetInspectorWindow* const window = _detail ? nullptr : _host.Find(_path.ToStringView());
+        const bool anew = window != nullptr && window->missing && FindStore()->GetConfigManager().GetConfigDiskState(_config) == ConfigDiskState::Gone;
+        _written = (anew ? session->SaveOverDisk() : session->Save()) || _written;
+    }
+
+    void ConfigAssetInspector::SaveOverDisk() {
+        if (ConfigDocumentSession* const session = FindSession(); session != nullptr && session->OffersSaveOverDisk()) {
+            _written = session->SaveOverDisk() || _written;
         }
     }
 
     void ConfigAssetInspector::Reload() {
-        if (ConfigDocumentSession* const session = FindSession()) {
-            session->Reload();
+        if (ConfigDocumentSession* const session = FindSession(); session != nullptr && session->Reload()) {
             _written = true;
         }
     }
 
-    void ConfigAssetInspector::DrawActions(const ConfigDocumentSession& session, bool& save, bool& reload) const {
+    void ConfigAssetInspector::DrawActions(const ConfigDocumentSession& session, bool& save, bool& saveOver, bool& reload) const {
         const bool unsaved = session.HasUnsavedEdits();
         ImGui::BeginDisabled(!unsaved);
         save = IconTextButton(ICON_LC_SAVE, "Save", "Write the unsaved changes to the config file");
         ImGui::EndDisabled();
         ImGui::SameLine();
         reload = IconTextButton(ICON_LC_REFRESH_CW, "Reload", "Read the config again from disk");
+        if (session.OffersSaveOverDisk()) {
+            ImGui::SameLine();
+            saveOver = IconTextButton(ICON_LC_SAVE, "Save over", "Write the unsaved changes over the file that changed on disk");
+        }
         if (unsaved) {
             ImGui::SameLine();
             ImGui::TextColored(GetImGuiPalette().warning, "(unsaved changes)");
         }
         if (session.ShowsChangedOnDiskNotice()) {
             DrawAssetWarning("changed on disk, unsaved edits dropped");
+        }
+        if (session.ShowsReloadFailedNotice()) {
+            DrawAssetWarning("the file changed on disk and cannot be read; a save is refused");
         }
         if (!session.GetTextModeNote().empty()) {
             DrawAssetLine(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), session.GetTextModeNote());
@@ -230,10 +251,11 @@ namespace BECore {
             store->ClaimSave(*this);
         }
         bool save = false;
+        bool saveOver = false;
         bool reload = false;
         bool discard = false;
         ImGui::PushID("configAsset");
-        DrawActions(session, save, reload);
+        DrawActions(session, save, saveOver, reload);
         if (reload && session.HasUnsavedEdits()) {
             ImGui::OpenPopup(_reloadPopup.c_str());
             reload = false;
@@ -244,6 +266,9 @@ namespace BECore {
         // After the walk: both replace what it reads
         if (save) {
             Save();
+        }
+        if (saveOver) {
+            SaveOverDisk();
         }
         if (reload || discard) {
             Reload();

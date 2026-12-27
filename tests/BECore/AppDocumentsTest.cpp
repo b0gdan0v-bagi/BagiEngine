@@ -7,6 +7,8 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <gtest/gtest.h>
@@ -14,6 +16,23 @@
 namespace BECore::Tests {
 
     namespace {
+
+        /// Writes its number into a file of the disk
+        class FileTestDocument : public TestAppDocument {
+        public:
+            using TestAppDocument::TestAppDocument;
+
+            AppDocumentResult Save() override {
+                WriteFile(Path(StringView(file)), StringView(Format("{}", GetValue())));
+                return TestAppDocument::Save();
+            }
+
+            [[nodiscard]] Vector<String> GetDocumentFiles() const override {
+                return {file};
+            }
+
+            String file;
+        };
 
         class AppDocumentsTest : public ::testing::Test {
         protected:
@@ -208,6 +227,50 @@ namespace BECore::Tests {
         ASSERT_TRUE(documents.Add(std::move(other)));
         EXPECT_EQ(documents.Find<OtherDocument>(), added);
         EXPECT_EQ(documents.Find<TestAppDocument>(), &document);
+    }
+
+    TEST_F(AppDocumentsTest, ASaveOverAChangeOnDiskIsRefusedUntilItIsReadOrWrittenOver) {
+        const TestTempFolder folder("app_documents");
+        const String file = folder.Write("number.txt", "1");
+        IntrusivePtr<FileTestDocument> added = New<FileTestDocument>("number"_intern);
+        FileTestDocument& document = *added;
+        document.file = file;
+        document.files[String("first")] = 1;
+        AppDocuments& documents = AppDocuments::GetInstance();
+        ASSERT_TRUE(documents.Add(std::move(added)));
+        ASSERT_TRUE(documents.RequestOpen(document, "first").has_value());
+
+        document.Set(5);
+        ASSERT_TRUE(documents.Save().has_value());
+        document.Set(6);
+        ASSERT_TRUE(documents.Save().has_value()) << "its own save is no change on disk";
+
+        document.Set(7);
+        folder.Write("number.txt", "100");
+        const AppDocumentResult refused = documents.Save();
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("number.txt"), String::npos);
+        EXPECT_TRUE(documents.IsSaveRefusedByDisk());
+        EXPECT_TRUE(document.IsDirty());
+        EXPECT_EQ(ReadFile(Path(StringView(file))), "100");
+
+        ASSERT_TRUE(documents.SaveOverDisk().has_value());
+        EXPECT_EQ(ReadFile(Path(StringView(file))), "7");
+        EXPECT_FALSE(documents.IsSaveRefusedByDisk());
+
+        document.Set(8);
+        folder.Write("number.txt", "100");
+        ASSERT_FALSE(documents.Save().has_value());
+        ASSERT_TRUE(documents.Reload().has_value());
+        EXPECT_FALSE(document.IsDirty());
+        EXPECT_EQ(document.GetValue(), 7);
+        EXPECT_TRUE(documents.Save().has_value()) << "the file was noted again";
+
+        folder.Write("number.txt", "100");
+        ASSERT_TRUE(documents.Reload().has_value());
+        RemoveFileIfPresent(Path(StringView(file)));
+        EXPECT_FALSE(documents.Save().has_value());
+        EXPECT_FALSE(PathExists(Path(StringView(file))));
     }
 
 }  // namespace BECore::Tests

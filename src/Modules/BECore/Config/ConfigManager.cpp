@@ -63,11 +63,13 @@ namespace BECore {
             return true;
         }
 
-        /// The hash of the file as it is now; 0 when it cannot be read, so the next change of it reloads
-        uint64_t HashFileOnDisk(const Path& path) {
+        /// How the file at @p path stands against a document that reflects the text of @p knownHash
+        ConfigDiskState CompareWithFile(const Path& path, uint64_t knownHash) {
             uint64_t hash = 0;
-            WithConfigText(path, [&hash](StringView text) { hash = HashFileText(text); });
-            return hash;
+            if (!WithConfigText(path, [&hash](StringView text) { hash = HashFileText(text); })) {
+                return GetFileInfo(path.View()).has_value() ? ConfigDiskState::Unreadable : ConfigDiskState::Gone;
+            }
+            return hash == knownHash ? ConfigDiskState::Same : ConfigDiskState::Changed;
         }
 
         constexpr StringView kXmlExtension = ".xml";
@@ -314,7 +316,66 @@ namespace BECore {
         return {};
     }
 
+    Path ConfigManager::PathToRead(const Path& file) const {
+        Path target = GetFileSystem().WriteTarget(file);
+        return target != file && GetFileInfo(target.View()).has_value() ? target : file;
+    }
+
+    ConfigDiskState ConfigManager::DiskStateOf(const ConfigEntry& entry) const {
+        // A copy that came into the overlay after the load is the file a save would replace, so it counts before the source
+        const Path target = PathToRead(entry.filePath);
+        if (target != entry.filePath) {
+            if (const ConfigDiskState state = CompareWithFile(target, entry.fileHash); state != ConfigDiskState::Same) {
+                return state;
+            }
+        }
+        return CompareWithFile(entry.filePath, entry.fileHash);
+    }
+
+    ConfigDiskState ConfigManager::GetConfigDiskState(PoolString name) const {
+        BE_PROFILE_SCOPE("ConfigManager::GetConfigDiskState");
+        ASSERT(_initialized.load(std::memory_order_acquire));
+        LockGuard lock(_writeMutex);
+        const auto it = _configs.find(name);
+        if (it == _configs.end() || it->second.binary) {
+            return ConfigDiskState::Same;
+        }
+        return DiskStateOf(it->second);
+    }
+
+    Optional<ConfigDiskState> ConfigManager::RefuseSave(PoolString name, ConfigEntry& entry) {
+        const ConfigDiskState state = DiskStateOf(entry);
+        if (state == ConfigDiskState::Changed) {
+            LOG_ERROR("[ConfigManager] SaveConfig: {} changed on disk since config '{}' was read, nothing is written", PathToRead(entry.filePath).View(), name.ToStringView());
+        } else if (state == ConfigDiskState::Gone && !entry.lastSaveFailed) {
+            LOG_ERROR("[ConfigManager] SaveConfig: {} of config '{}' was deleted or moved, nothing is written; the next save writes it anew", entry.filePath.View(), name.ToStringView());
+        } else {
+            return std::nullopt;
+        }
+        entry.lastSaveFailed = true;
+        return state;
+    }
+
+    Optional<ConfigDiskState> ConfigManager::CheckSave(PoolString name) {
+        BE_PROFILE_SCOPE("ConfigManager::CheckSave");
+        ASSERT(_initialized.load(std::memory_order_acquire));
+        LockGuard lock(_writeMutex);
+        const auto it = _configs.find(name);
+        if (it == _configs.end() || it->second.binary || !it->second.doc) {
+            return std::nullopt;
+        }
+        return RefuseSave(name, it->second);
+    }
+
     bool ConfigManager::SaveConfig(PoolString name) {
+        return WriteConfig(name, false);
+    }
+
+    bool ConfigManager::SaveConfigOverDisk(PoolString name) {
+        return WriteConfig(name, true);
+    }
+
+    bool ConfigManager::WriteConfig(PoolString name, bool overDisk) {
         BE_PROFILE_SCOPE("ConfigManager::SaveConfig");
         ASSERT(_initialized.load(std::memory_order_acquire));
         bool ok = false;
@@ -334,13 +395,19 @@ namespace BECore {
                 LOG_ERROR("[ConfigManager] SaveConfig: no file path for config '{}'", name.ToStringView());
                 return false;
             }
+            // Before PrepareConfigWrite, which copies into the overlay
+            if (!overDisk && RefuseSave(name, entry)) {
+                return false;
+            }
             // With a content overlay the file is written into the overlay and the entry follows it: a reload and the watcher read the copy
             const Path target = PrepareConfigWrite(GetFileSystem(), entry.filePath);
-            ok = entry.doc->SaveToFile(target);
+            String written;
+            ok = entry.doc->SaveToFile(target, &written);
+            entry.lastSaveFailed = !ok;
             if (ok) {
                 entry.filePath = target;
-                // The file keeps the layout of what was there, so its text is read back: the hash must be the one the watcher will see
-                entry.fileHash = HashFileOnDisk(entry.filePath);
+                // The bytes written and not a read-back: a write of somebody else in between must not pass for this one
+                entry.fileHash = HashFileText(written);
                 LOG_INFO("[ConfigManager] Saved config '{}' to {}", name.ToStringView(), entry.filePath.View());
                 NoteProjectFileWritten(GetFileSystem(), target);
             } else {
@@ -374,7 +441,8 @@ namespace BECore {
             }
             entry.doc = doc;
             entry.filePath = target;
-            entry.fileHash = HashFileOnDisk(entry.filePath);
+            entry.fileHash = HashFileText(text);
+            entry.lastSaveFailed = false;
             LOG_INFO("[ConfigManager] Saved config '{}' to {}", name.ToStringView(), entry.filePath.View());
             NoteProjectFileWritten(GetFileSystem(), target);
         }
@@ -491,7 +559,7 @@ namespace BECore {
                 }
                 return false;
             }
-            filePath = it->second.filePath;
+            filePath = PathToRead(it->second.filePath);
             knownHash = it->second.fileHash;
         }
 
@@ -534,7 +602,9 @@ namespace BECore {
             auto it = _configs.find(name);
             if (it != _configs.end()) {
                 it->second.doc = newDoc;
+                it->second.filePath = filePath;
                 it->second.fileHash = hash;
+                it->second.lastSaveFailed = false;
             }
         }
 
@@ -547,11 +617,25 @@ namespace BECore {
     }
 
     void ConfigManager::StartWatching(FileWatcher& watcher) {
+        StopWatching();
+        _watcher = &watcher;
         _watch = watcher.WatchFolder(PoolString(MountPoints::config).ToStringView(), [this](FileChange& change) { OnFileChanged(change); }, "ConfigManager");
+        for (const PoolString mount : _contentMounts) {
+            WatchContentMount(mount);
+        }
+    }
+
+    void ConfigManager::WatchContentMount(PoolString mount) {
+        if (_watcher == nullptr || mount == PoolString(MountPoints::config)) {
+            return;
+        }
+        _contentWatches.push_back(_watcher->WatchFolder(mount.ToStringView(), [this](FileChange& change) { OnContentFileChanged(change); }, "ConfigManager"));
     }
 
     void ConfigManager::StopWatching() {
         _watch.Reset();
+        _contentWatches.clear();
+        _watcher = nullptr;
     }
 
     PoolString ConfigManager::FindConfigByVirtualPath(StringView virtualPath) {
@@ -576,10 +660,14 @@ namespace BECore {
 
     void ConfigManager::TakeInFile(StringView virtualPath) {
         const StringView extension = PathExtension(virtualPath);
-        if (!PathIsUnder(virtualPath, PoolString(MountPoints::config).ToStringView()) || (extension != kXmlExtension && extension != kBinaryExtension)) {
+        if (extension != kXmlExtension && extension != kBinaryExtension) {
             return;
         }
         FileChange change{PoolString::Intern(virtualPath)};
+        if (!PathIsUnder(virtualPath, PoolString(MountPoints::config).ToStringView())) {
+            OnContentFileChanged(change);
+            return;
+        }
         const PoolString name = FindConfigByVirtualPath(virtualPath);
         // Loaded from another file than the one that wins now: that one went, or a file above it came
         if (!name.Empty() && GetConfigFilePath(name).LexicallyNormal() != GetFileSystem().ResolvePath(virtualPath).LexicallyNormal()) {
@@ -602,6 +690,27 @@ namespace BECore {
             LoadNewConfig(change);
             return;
         }
+        ReloadChanged(change, name);
+    }
+
+    void ConfigManager::OnContentFileChanged(FileChange& change) {
+        const StringView virtualPath = change.virtualPath.ToStringView();
+        PoolString name;
+        {
+            LockGuard lock(_writeMutex);
+            for (const auto& [loaded, entry] : _configs) {
+                if (StringView(entry.contentPath) == virtualPath) {
+                    name = loaded;
+                    break;
+                }
+            }
+        }
+        if (!name.Empty()) {
+            ReloadChanged(change, name);
+        }
+    }
+
+    void ConfigManager::ReloadChanged(FileChange& change, PoolString name) {
         String failure;
         if (ReloadFromDisk(name, true, &failure)) {
             ConfigEvents::ConfigChangedEvent::Emit(name, ConfigEvents::ConfigChangeCause::Reloaded);
@@ -736,6 +845,7 @@ namespace BECore {
             }
             if (const PoolString mount = PoolString::Intern(root.mount); eastl::find(_contentMounts.begin(), _contentMounts.end(), mount) == _contentMounts.end()) {
                 _contentMounts.push_back(mount);
+                WatchContentMount(mount);
             }
             const ContentRootListing listing = ListContentRootDocuments(GetFileSystem(), root);
             for (const String& error : listing.errors) {

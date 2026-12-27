@@ -13,6 +13,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/Time.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -698,6 +699,28 @@ namespace BECore::Tests {
         _model->Update();
         RunWith(EditorCommandIds::kParticlesSavePreset, {});
         EXPECT_FALSE(PathExists(GameFile()));
+    }
+
+    TEST_F(ParticleEditorModelTest, ASaveIsRefusedWhileAnotherEditorHoldsUnsavedEditsOfTheAppsFile) {
+        Select("Fx");
+        TypeName("Mine");
+        _model->Update();
+        bool dirty = true;
+        const EditorDocumentsHandle other = CoreManager::GetEditorDocuments().Add([&dirty](Vector<EditorDocumentState>& out) {
+            EditorDocumentState state;
+            state.id = "config:AppParticlePresets";
+            state.path = "config/AppParticlePresets.xml";
+            state.dirty = dirty;
+            out.push_back(std::move(state));
+        });
+
+        RunWith(EditorCommandIds::kParticlesSavePreset, {});
+        EXPECT_NE(_model->GetView().presetStatus.find("unsaved edits"), String::npos) << _model->GetView().presetStatus.c_str();
+        EXPECT_FALSE(PathExists(GameFile()));
+
+        dirty = false;
+        RunWith(EditorCommandIds::kParticlesSavePreset, {});
+        EXPECT_TRUE(PathExists(GameFile()));
     }
 
 }  // namespace BECore::Tests

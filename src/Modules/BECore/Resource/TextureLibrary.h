@@ -5,11 +5,16 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/TextureMips.h>
 #include <BECore/Types/Types.h>
+#include <Events/SubscriptionHolder.h>
 #include <cstddef>
 #include <cstdint>
 
 namespace pugi {
     class xml_node;
+}
+
+namespace BECore::ConfigEvents {
+    struct ConfigChangedEvent;
 }
 
 namespace BECore {
@@ -75,7 +80,7 @@ namespace BECore {
     };
 
     /** @brief Named sprites from the active game's TextureLibrary.xml; reached through CoreManager::GetTextureLibrary(). */
-    class TextureLibrary {
+    class TextureLibrary : private SubscriptionHolder {
     public:
         TextureLibrary() = default;
         ~TextureLibrary() = default;
@@ -85,6 +90,17 @@ namespace BECore {
 
         /** @brief Needs ConfigManager::Initialize() first. A missing config file leaves the library empty. */
         void Initialize();
+
+        /**
+         * @brief From now on Initialize() runs again whenever ConfigManager reads the file anew (a change on disk, a ReloadConfig), so the file wins
+         * over what the library holds; call once. The engine's own library does; one made elsewhere stays as it is until it calls this
+         */
+        void FollowConfig();
+
+        /// Counts the calls of Initialize: a holder of edits of the entries drops them when it moved
+        [[nodiscard]] uint32_t GetReadCount() const {
+            return _readCount;
+        }
 
         /**
          * @brief Replaces the library with the `<sprites>` of @p deserializer, positioned at the config root.
@@ -152,9 +168,13 @@ namespace BECore {
 
         /**
          * @brief Writes the library back into the config file, leaving the rest of the file as it is; a product with no file gets one.
-         * @return false when the file cannot be written, is a cooked `.bin`, or is there and did not load: it is never overwritten.
+         * @return false when the file cannot be written, is a cooked `.bin`, or is there and did not load: it is never overwritten. Also false, with
+         * the cached document untouched, when ConfigManager::CheckSave refuses: the file changed or vanished on disk since it was read.
          */
         bool Save();
+
+        /// Save that writes over whatever the file holds now: for a user who chose to drop the change on disk
+        bool SaveOverDisk();
 
     private:
         static constexpr uint32_t kFreeSlot = 0;
@@ -163,6 +183,9 @@ namespace BECore {
         static constexpr size_t kSlotsPerEntry = 2;
 
         void Clear();
+        void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
+        /// Save and SaveOverDisk; with @p overDisk the file is not compared first
+        bool SaveFile(bool overDisk);
         /// The slot that holds @p name, or the free slot where it would go. `_slots` is not empty and at most half full.
         [[nodiscard]] size_t FindSlot(PoolString name) const;
         /// Makes room for @p count entries, rebuilding the index only when it would pass half full
@@ -175,6 +198,7 @@ namespace BECore {
         /// library, so a load does not allocate per sprite.
         Vector<uint32_t> _slots;
         uint32_t _revision = 0;
+        uint32_t _readCount = 0;
     };
 
 }  // namespace BECore

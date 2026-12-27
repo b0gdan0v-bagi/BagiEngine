@@ -58,7 +58,7 @@ namespace BECore {
         bool _everRead = false;
     };
 
-    /// What `file.saveAll` does: `EditorDocuments::SaveAll`, then a toast that names what stayed unsaved
+    /// What `file.saveAll` does: `EditorDocuments::SaveAll`, then a toast that names what dropped its edits and one that names what stayed unsaved
     void SaveAllDocuments(EditorDocuments& documents);
 
 }  // namespace BECore

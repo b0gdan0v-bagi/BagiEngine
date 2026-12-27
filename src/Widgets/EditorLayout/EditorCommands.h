@@ -142,6 +142,10 @@ namespace BECore {
         /// The argument is `kind/name`
         BE_EDITOR_COMMAND(kDocumentOpen, "document.open", CATEGORY = File);
         BE_EDITOR_COMMAND(kDocumentSave, "document.save", CATEGORY = File);
+        /// The answers to a save refused for a change on disk
+        BE_EDITOR_COMMAND(kDocumentReload, "document.reload", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentSaveOverDisk, "document.saveOverDisk", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentSaveRefusedCancel, "document.saveRefusedCancel", CATEGORY = File);
         BE_EDITOR_COMMAND(kDocumentClose, "document.close", CATEGORY = File);
         /// The answers to the question about unsaved changes
         BE_EDITOR_COMMAND(kDocumentUnsavedSave, "document.unsavedSave", CATEGORY = File);
@@ -188,6 +192,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneEditorSelectNode, "sceneEditor.selectNode", CATEGORY = Scene);
         /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
         BE_EDITOR_COMMAND(kSceneEditorRenameNode, "sceneEditor.renameNode", CATEGORY = Scene);
+        /// Loads the active scene from SceneConfig on disk again and drops its unsaved changes (`SceneEditorWidget`): the way out after the file changed outside
+        BE_EDITOR_COMMAND(kSceneEditorReloadFromDisk, "sceneEditor.reloadFromDisk", CATEGORY = Scene);
+        /// Saves the active scene over what SceneConfig on disk holds of it (`SceneEditorWidget`); the other scenes of the file are read first and kept
+        BE_EDITOR_COMMAND(kSceneEditorSaveOverDisk, "sceneEditor.saveOverDisk", CATEGORY = Scene);
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)
         BE_EDITOR_COMMAND(kSceneEditorSelectionBack, "sceneEditor.selectionBack", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneEditorSelectionForward, "sceneEditor.selectionForward", CATEGORY = Scene);
@@ -478,6 +486,9 @@ namespace BECore {
         BE_EDITOR_COMMAND(kConfigEditorReload, "configEditor.reload", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadDiscard, "configEditor.reloadDiscard", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadCancel, "configEditor.reloadCancel", CATEGORY = Assets);
+        /// Writes over a config file that changed on disk, after a save of it was refused for that; whoever claims `config.save` takes it
+        BE_EDITOR_COMMAND(kConfigEditorSaveOverDisk, "configEditor.saveOverDisk", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kConfigEditorSaveRefusedCancel, "configEditor.saveRefusedCancel", CATEGORY = Assets);
         /// The sprite library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them; its asset is a `Bar`,
         /// so it runs them always. Only select takes an argument, a sprite's name. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
         /// sliceFindIslands and sliceAdd the buttons of the Slice sheet section, atlasName the group field's `commitCommand`, pack and unpack the buttons of the
@@ -494,6 +505,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSpriteLibraryAtlasName, "spriteLibrary.atlasName", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryPack, "spriteLibrary.pack", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryUnpack, "spriteLibrary.unpack", CATEGORY = Assets);
+        /// Reads TextureLibrary.xml from disk again and drops the unsaved sprite edits: a way out after the file changed outside
+        BE_EDITOR_COMMAND(kSpriteLibraryReloadLibrary, "spriteLibrary.reloadLibrary", CATEGORY = Assets);
+        /// Saves the sprite library over what its file holds now; only after a save that was refused for a changed file
+        BE_EDITOR_COMMAND(kSpriteLibrarySaveOverDisk, "spriteLibrary.saveOverDisk", CATEGORY = Assets);
         /// The Preferences window's "save now": the `commitCommand` of its controls (config/panels/PreferencesPanel.xml). PreferencesPanelModel owns it and runs it
         /// only while its panel is open; it takes no argument
         BE_EDITOR_COMMAND(kPreferencesCommit, "preferences.commit", CATEGORY = View);
