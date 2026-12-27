@@ -1,3 +1,4 @@
+#include <BECore/Model/GltfCollision.h>
 #include <BECore/Model/GltfImport.h>
 #include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
@@ -214,6 +215,22 @@ namespace BECore::Tests {
         const String primitive = Format(R"({{"attributes":{{"POSITION":{},"NORMAL":{}}},"indices":{}}})", positions, positions, indices);
 
         ExpectRefused(ImportPrimitive(builder, Format("{},{}", primitive, primitive)), "more than");
+    }
+
+    TEST(GltfImportTest, CollisionPartsThatPlaceMoreThanTheLimitAreRefused) {
+        ModelData model;
+        ModelPrimitive primitive;
+        primitive.mesh.vertices.resize(kMaxPlacedVertices / kMaxCollisionParts + 1);
+        model.meshes.push_back(ModelMesh{{std::move(primitive)}, {}});
+        ModelNode node;
+        node.name = "UCX_Part"_intern;
+        node.mesh = 0u;
+        model.nodes.resize(kMaxCollisionParts, node);
+
+        const auto imported = ImportGltfCollision(model);
+
+        ASSERT_FALSE(imported.has_value());
+        EXPECT_TRUE(Contains(imported.error(), "place more than")) << imported.error().c_str();
     }
 
     TEST(GltfImportTest, ImagesThatOverlapAreRefusedAndOnesOfOneViewAreKeptOnce) {
