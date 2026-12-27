@@ -9,7 +9,7 @@ Large ground as height maps: `HeightField` (the samples and the queries), `Terra
 - **Height map** (`heightMap`): raw little-endian 16-bit samples, no header, square, 2^m + 1 a side (`.r16`; git has to treat it as binary). A sample of 0 is `minHeight`, 65535 is `maxHeight`. The first row is the -Z edge, each row runs from -X to +X, so an image with its top toward -Z lines up with it.
 - **Loaded ahead:** `CollectAssets()` names the texture, the material file and a `.r16` height map, so a streamed piece reads them before it goes in and a web page downloads them. The attach takes the height map from the resource cache when it is there (`HeightMapResource`), else reads the file and stores nothing, so a tile outside streaming reads a rewritten file again. A height map under another name is only read at the attach.
 - **Generated ground:** `SetHeights()` takes metres instead of a file, not saved, over the same `size`.
-- **A rewritten file** is not watched: whoever writes a `.r16` calls `ReloadTerrainHeightMaps()` with the loaded scenes and the path as `heightMap` spells it. Generated ground stays.
+- **A rewritten file** is not watched: whoever writes a `.r16` calls `ReloadTerrainHeightMaps()` with the loaded scenes and the path as `heightMap` spells it. The call drops the cached `HeightMapResource` and the tiles read the file, so a writer evicts nothing itself. Generated ground stays.
 
 ## Streamed tiles
 

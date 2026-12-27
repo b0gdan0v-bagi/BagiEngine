@@ -109,6 +109,8 @@ namespace BECore {
         void Refresh();
         /// Takes the samples of the file `_heightMap` names, none without a name or for one that does not read
         void ReadHeightMap();
+        /// Replaces the samples with those of @p loaded; none, and a logged error, when it holds one
+        void TakeSamples(const std::expected<HeightField, String>& loaded);
         void LoadMaterial();
         /// Makes `_field` of the samples held under `_strips`, empty when the samples or `_size` make none
         void BuildField();
@@ -135,7 +137,8 @@ namespace BECore {
     /// The normal of the ground where FindTerrainHeight() answers
     [[nodiscard]] Optional<Vec3> FindTerrainNormal(const Scene& scene, float x, float z);
 
-    /// ReloadHeightMap() of every attached tile of @p scenes whose `heightMap` is @p path, as written; the number of those tiles
+    /// ReloadHeightMap() of every attached tile of @p scenes whose `heightMap` is @p path, as written; the number of those tiles.
+    /// Drops the cached height map of @p path first, so later attaches read the file too. Main thread only
     size_t ReloadTerrainHeightMaps(Span<const IntrusivePtr<Scene>> scenes, PoolString path);
 
 }  // namespace BECore
