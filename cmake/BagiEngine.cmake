@@ -242,6 +242,9 @@ set(ENGINE_TEST_SHARDS 16 CACHE STRING "ctest entries (gtest shards) per gtest e
 if(NOT ENGINE_TEST_SHARDS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "ENGINE_TEST_SHARDS must be a positive integer, not '${ENGINE_TEST_SHARDS}'")
 endif()
+# The ctest limit of every entry that starts an app, an app's own included: only a hang may reach it, so it stays above the sum of a
+# script's own limits, whose failure names the cause where ctest's does not
+set(BE_APP_TEST_TIMEOUT 600)
 
 if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS OR ENGINE_WEB_GPU_TESTS)
     if(NOT EXISTS "${BAGI_ENGINE_DIR}/external/googletest/CMakeLists.txt")
@@ -1092,14 +1095,14 @@ function(be_add_app_executable NAME)
             add_test(NAME ${NAME}ControlRefused COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/control_refused_smoke.py
                 --exe $<TARGET_FILE:${NAME}>)
             # No lock: the program stops before it listens on anything
-            set_tests_properties(${NAME}ControlRefused PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS smoke)
+            set_tests_properties(${NAME}ControlRefused PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT ${BE_APP_TEST_TIMEOUT} LABELS smoke)
         endif()
 
         # --check-model is a mode of a desktop build only. The script globs when it runs, so a model added later needs no configure
         if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE)
             add_test(NAME ${NAME}ModelCheck COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_models.py
                 --exe $<TARGET_FILE:${NAME}> --root ${BAGI_ENGINE_DIR} --root ${ARG_APP_ROOT})
-            set_tests_properties(${NAME}ModelCheck PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 LABELS smoke)
+            set_tests_properties(${NAME}ModelCheck PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT ${BE_APP_TEST_TIMEOUT} LABELS smoke)
         endif()
     endif()
 
@@ -1217,8 +1220,8 @@ if(ENGINE_BUILD_TESTS)
             return()
         endif()
         # A hung case stops its whole shard, not one entry: the limit ends it with the output that names the case. It is far
-        # above a shard's run under the sanitizers on a loaded machine.
-        set(shardTimeoutSeconds 600)
+        # above a shard's run under the sanitizers on a loaded machine, and above the one shard that holds a whole GPU executable.
+        set(shardTimeoutSeconds 1800)
         math(EXPR lastShard "${ARG_SHARDS} - 1")
         foreach(shard RANGE ${lastShard})
             add_test(NAME ${NAME}.Shard${shard} COMMAND ${NAME} WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
@@ -1244,9 +1247,9 @@ if(ENGINE_BUILD_TESTS)
     # The smoke test runs beside the unit tests of the parallel ctest run: it takes a free port by itself (a port
     # that is taken in the moment between the probe and the bind makes smoke.py retry once on a new one) and
     # touches no file the unit tests use. The RESOURCE_LOCK only keeps two smoke tests of one ctest run apart;
-    # it is not RUN_SERIAL, which would stop every other test while it runs. The default TIMEOUT covers the usual run (a
-    # few seconds) and one retry with a wide margin; a stuck game is cut off by the script's own startup and shutdown
-    # limits or by this one.
+    # it is not RUN_SERIAL, which would stop every other test while it runs. The default TIMEOUT is BE_APP_TEST_TIMEOUT: a
+    # stuck game is cut off by the script's own startup and shutdown limits, which report why, and only a hung script
+    # reaches ctest's.
     # A script too long for one entry is registered once per part: NAME_SUFFIX makes the entry
     # <ExeTarget>ControlSmoke.<suffix>, ARGS go to the script after --exe, TIMEOUT (seconds) replaces the default.
     function(be_add_app_control_tests EXE_TARGET)
@@ -1255,7 +1258,7 @@ if(ENGINE_BUILD_TESTS)
             set(ARG_SCRIPT ${BAGI_ENGINE_DIR}/tools/control/tests/smoke.py)
         endif()
         if(NOT ARG_TIMEOUT)
-            set(ARG_TIMEOUT 120)
+            set(ARG_TIMEOUT ${BE_APP_TEST_TIMEOUT})
         endif()
         if(NOT Python3_FOUND)
             message(WARNING "be_add_app_control_tests(${EXE_TARGET}): Python3 not found, the control smoke test is not registered")
@@ -1297,7 +1300,7 @@ if(ENGINE_BUILD_TESTS)
                 -P ${BAGI_ENGINE_DIR}/cmake/BagiCookVerify.cmake)
         set_tests_properties(${TEST_NAME} PROPERTIES
             SKIP_REGULAR_EXPRESSION "BagiCookVerify: skipped"
-            TIMEOUT 120
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             LABELS smoke
         )
     endfunction()
@@ -1383,7 +1386,7 @@ if(ENGINE_BUILD_TESTS)
             add_test(NAME ${TEST_NAME} COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/bagi_play.py $<TARGET_FILE:${EXE_TARGET}> ${SCENARIO_FILE})
             set_tests_properties(${TEST_NAME} PROPERTIES
                 SKIP_RETURN_CODE 77
-                TIMEOUT 120
+                TIMEOUT ${BE_APP_TEST_TIMEOUT}
                 RESOURCE_LOCK bagi_control_smoke
                 ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
                 LABELS scenario
@@ -1393,7 +1396,7 @@ if(ENGINE_BUILD_TESTS)
                 add_test(NAME ${REPLAY_NAME} COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/qa/bagi_qa.py replay --exe $<TARGET_FILE:${EXE_TARGET}> --invariants ${INVARIANTS_MODULE} ${SCENARIO_FILE})
                 set_tests_properties(${REPLAY_NAME} PROPERTIES
                     SKIP_RETURN_CODE 77
-                    TIMEOUT 120
+                    TIMEOUT ${BE_APP_TEST_TIMEOUT}
                     RESOURCE_LOCK bagi_control_smoke
                     ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
                     LABELS scenario

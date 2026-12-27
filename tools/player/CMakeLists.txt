@@ -53,10 +53,9 @@ if(ENGINE_BUILD_TESTS)
             add_test(NAME BagiEditorExportSmoke COMMAND ${APP_SMOKE} --editor-export)
             list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorChatAppSmoke BagiPlayerProjectAppSmoke BagiEditorExportSmoke)
         endif()
-        # TIMEOUT: the shaders of a package are cooked anew on a machine whose shader cache is empty
         set_tests_properties(${APP_SMOKES} PROPERTIES
             SKIP_RETURN_CODE 77
-            TIMEOUT 300
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             LABELS "smoke;extended"
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
@@ -68,12 +67,12 @@ if(ENGINE_BUILD_TESTS)
         add_test(NAME BagiPlayerDataOnlySealed COMMAND ${DATA_ONLY} --sealed)
         set_tests_properties(BagiPlayerDataOnly BagiPlayerDataOnlySealed PROPERTIES
             SKIP_RETURN_CODE 77
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
         )
-        # It plays and walks in the time of a debug build, beside every other test of the run
-        set_tests_properties(BagiPlayerDataOnly PROPERTIES TIMEOUT 240 LABELS "smoke")
-        set_tests_properties(BagiPlayerDataOnlySealed PROPERTIES TIMEOUT 300 LABELS "smoke;extended")
+        set_tests_properties(BagiPlayerDataOnly PROPERTIES LABELS "smoke")
+        set_tests_properties(BagiPlayerDataOnlySealed PROPERTIES LABELS "smoke;extended")
     elseif(NOT BE_EDITOR_ENABLED)
         # A skip of a smoke test would redden a full run (tools/alltests), so they are left out instead
         message(STATUS "BagiPlayer: the smoke tests of the editor's packages need the editor, none is registered in this build")

@@ -191,7 +191,7 @@ if(Python3_FOUND)
     # the Python side of the web build and its deploys; what needs cmake, ninja, node or a browser skips itself without it (tools/web/CLAUDE.md, "Tests")
     add_test(NAME BagiWebToolsScript
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/web/tests -p test_*.py)
-    set_tests_properties(BagiWebToolsScript PROPERTIES TIMEOUT 600)
+    set_tests_properties(BagiWebToolsScript PROPERTIES TIMEOUT 1800)  # minutes on Windows beside the other tests: only a hang may end it
     # the tool that reads what Telemetry sent, against a fake receiver on the loopback (tools/telemetry)
     add_test(NAME BagiTelemetryTool
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/telemetry/tests -p test_*.py)
@@ -261,7 +261,7 @@ if(Python3_FOUND)
             ${HEADERS_STANDALONE_EXCLUDE} --jobs 4)
     set_tests_properties(BagiHeadersStandalone PROPERTIES
         SKIP_RETURN_CODE 77
-        TIMEOUT 1800)  # it compiles every header beside the other tests: only a hang may end it
+        TIMEOUT 3600)  # it compiles every header beside the other tests: only a hang may end it
     # tools/tables: the generated configs of the tool's own fixtures are the files their generator wrote; it also runs be_add_app_tables_check
     # (cmake/BagiEngine.cmake), the entry point a game's CI calls
     be_add_app_tables_check(NAME BagiTablesCheckHeroes
