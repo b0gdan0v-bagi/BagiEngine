@@ -16,6 +16,7 @@ each write these annotations. Exit code: 0 passed, 1 failed, 77 skipped (no exec
 import argparse
 import asyncio
 import base64
+import contextlib
 import json
 import os
 import re
@@ -28,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "schema"))
 
-from bagi_control_client import BagiControlClient, ControlError  # noqa: E402
+from bagi_control_client import BagiControlClient  # noqa: E402
 from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, launch_app  # noqa: E402
 from schema_to_luals import APP_LIBRARY, INPUT_LIBRARY, NODE_LIBRARY, SCRIPT_CALLS_LIBRARY, STORE_LIBRARY, TURN_LIBRARY, VARS_LIBRARY, class_block  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
@@ -324,6 +325,24 @@ async def check_server(url: str, token: str, overlay: Path) -> None:
             await check_scripts(call, overlay)
 
 
+def described(error: BaseException) -> str:
+    """The type and the text; of a task group's error those of every error in it."""
+    grouped = getattr(error, "exceptions", None)  # BaseExceptionGroup is not in Python 3.10
+    return "; ".join(map(described, grouped)) if grouped else f"{type(error).__name__}: {error}"
+
+
+def failed_run(error: Exception, client: BagiControlClient, process: AppProcess) -> SmokeFailure:
+    """What went wrong and what the editor did; reads the log before it goes away with the process."""
+    with contextlib.suppress(Exception):  # whatever failed, the editor may still take this, and one that does not is killed
+        client.call("quit")
+    process.stop(EXIT_TIMEOUT)
+    report = [described(error)]
+    if process.killed_after is not None:
+        report.append(process.exit_report("the program"))
+    report.append(f"--- app log (tail) ---\n{process.log_tail()}")
+    return SmokeFailure("\n".join(report))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--exe", type=Path, required=True)
@@ -362,9 +381,11 @@ def main() -> int:
                 check_journal(Path(folder), token)
                 problems = [line for line in process.log_problems() if REFUSAL not in line and not is_asked_refusal(line)]
                 check(not problems, "warnings or errors in the log:\n" + "\n".join(problems))
+            except Exception as error:  # a timeout, a lost connection and an HTTP error would end the script without the log
+                raise failed_run(error, client, process) from error
             finally:
                 process.stop()
-    except (SmokeFailure, AppLaunchError, ControlError) as failure:
+    except (SmokeFailure, AppLaunchError) as failure:
         print(f"FAIL: {failure}")
         return EXIT_FAILED
     print("PASS")
