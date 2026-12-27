@@ -332,6 +332,8 @@ namespace BECore {
                 {kSpriteLibraryAtlasName, "Sprite Library: Set Atlas Group", std::nullopt, false},
                 {kSpriteLibraryPack, "Sprite Library: Pack Atlas", std::nullopt, false},
                 {kSpriteLibraryUnpack, "Sprite Library: Unpack Atlas", std::nullopt, false},
+                {kSpriteLibraryReloadLibrary, "Sprite Library: Reload From Disk", std::nullopt, false},
+                {kSpriteLibrarySaveOverDisk, "Sprite Library: Save Over Disk", std::nullopt, false},
                 {kPreferencesCommit, "Preferences: Save", std::nullopt, false},
                 {kPreferencesRebind, "Preferences: Rebind Shortcut", std::nullopt, false},
                 {kPreferencesClear, "Preferences: Clear Shortcut", std::nullopt, false},

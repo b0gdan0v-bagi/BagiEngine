@@ -132,7 +132,7 @@ namespace BECore {
 
     std::expected<Vector<String>, ControlError> SpriteLibraryDocument::Save() {
         if (!_model.SaveLibrary()) {
-            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, "the file of the sprite library cannot be written"));
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, _model.GetView().saveError));
         }
         return Vector<String>();
     }

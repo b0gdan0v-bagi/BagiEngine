@@ -8,6 +8,10 @@ It has no window: `config/panels/SpriteLibraryPanel.xml` is a `Bar` asset (`<wid
 
 **The texture row** is the shared asset picker (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers") and the path, read only. The view fields `texture` and `textures` are for a panel asset that binds them (an app's own): the rows come from `TextureAssetList` (`src/Widgets/AssetBrowser/CLAUDE.md`, "The texture list"), listed again on `spriteLibrary.rescan`, and only a listed row written into `texture` is taken.
 
+## The file changed outside
+
+`TextureLibrary` follows a re-read of its config, and `Save` refuses a file that changed or vanished on disk. So the model watches `GetReadCount` (no event: the library may hear one after it): a library read again wins, the unsaved edits and the steps are dropped with a warning toast. A refused save says why under the Save row; for a changed file it offers `spriteLibrary.reloadLibrary` and `spriteLibrary.saveOverDisk`, the only ways out while nothing watches the file.
+
 ## The detail
 
 A picture chosen in Files shows its sprites, and `config/TextureLibrary.xml` shows the whole library. The inspectors reach the editor through `SpriteDetailRegistry` (`SpriteDetail.h`), which the model fills; an app without the widget line has no editor, and the inspectors keep their table of sprites and their refusal. An asset window never draws the form: it holds the table and, for the library file, says to edit it under the file.

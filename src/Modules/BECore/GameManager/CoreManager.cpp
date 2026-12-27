@@ -272,6 +272,7 @@ namespace BECore {
         }
         _resourceManager->Initialize();
         _textureLibrary->Initialize();
+        _textureLibrary->FollowConfig();
         _fontAtlasLibrary->Initialize();
         _uiEnvironment->Initialize();
         _uiStrings->Initialize();

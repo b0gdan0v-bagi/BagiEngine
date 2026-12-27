@@ -501,6 +501,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSpriteLibraryAtlasName, "spriteLibrary.atlasName", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryPack, "spriteLibrary.pack", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryUnpack, "spriteLibrary.unpack", CATEGORY = Assets);
+        /// Reads TextureLibrary.xml from disk again and drops the unsaved sprite edits: a way out after the file changed outside
+        BE_EDITOR_COMMAND(kSpriteLibraryReloadLibrary, "spriteLibrary.reloadLibrary", CATEGORY = Assets);
+        /// Saves the sprite library over what its file holds now; only after a save that was refused for a changed file
+        BE_EDITOR_COMMAND(kSpriteLibrarySaveOverDisk, "spriteLibrary.saveOverDisk", CATEGORY = Assets);
         /// The Preferences window's "save now": the `commitCommand` of its controls (config/panels/PreferencesPanel.xml). PreferencesPanelModel owns it and runs it
         /// only while its panel is open; it takes no argument
         BE_EDITOR_COMMAND(kPreferencesCommit, "preferences.commit", CATEGORY = View);
