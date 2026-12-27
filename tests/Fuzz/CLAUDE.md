@@ -30,6 +30,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `UiGeometry` | the numbers of a content file in the UI layout and meshes, and those of a chart |
 | `AudioWav` | `DecodeWav` |
 | `AudioFlac` | `DecodeFlac`, its stream, `EncodeWav` |
+| `FontFile` | `CheckFontData` and every query of `Font` over what it accepts, the vendored `stb_truetype` behind it |
 | `Glb` | `ImportGlb` and the sampling of its clips; `MakeModelLods` on a model that imports: the result imports and its levels come off |
 | `JpegSides` | `ReadJpegSides` |
 | `Skeleton` | `ReadSkeletonData` and the animator over what passes |

@@ -1,3 +1,4 @@
+#include <BECore/Text/FontCheck.h>
 #include <BECore/Text/FontCheckInternal.h>
 #include <cmath>
 
@@ -39,14 +40,22 @@ namespace BECore::FontCheckDetail {
             uint64_t work = 0;
             float boundX = 0.0f;  // no coordinate is further from the origin
             float boundY = 0.0f;
+            float sizeX = 0.0f;  // no part of it is wider
+            float sizeY = 0.0f;
             uint32_t depth = 0;
             GlyphState state = GlyphState::Unseen;
         };
 
+        /// How the points of one axis of a simple glyph lie
+        struct AxisExtent {
+            float bound = 0.0f;  // the furthest from the origin
+            float size = 0.0f;   // between the two furthest apart
+        };
+
         class OutlineCheck {
         public:
-            OutlineCheck(const FontBytes& bytes, FontTable loca, FontTable glyf, uint32_t glyphCount, bool longOffsets, Vector<FontPatch>& patches)
-                : _bytes(bytes), _loca(loca), _glyf(glyf), _glyphCount(glyphCount), _longOffsets(longOffsets), _patches(patches) {}
+            OutlineCheck(const FontBytes& bytes, FontTable loca, FontTable glyf, uint32_t glyphCount, uint32_t unitsPerEm, bool longOffsets, Vector<FontPatch>& patches)
+                : _bytes(bytes), _loca(loca), _glyf(glyf), _glyphCount(glyphCount), _longOffsets(longOffsets), _patches(patches), _maxSize(static_cast<float>(unitsPerEm * kMaxGlyphEms)) {}
 
             std::expected<void, StringView> Run() {
                 if (auto offsets = CheckOffsets(); !offsets) {
@@ -180,18 +189,26 @@ namespace BECore::FontCheckDetail {
                     return Refuse("the coordinates of a glyph do not fit in it");
                 }
 
-                cost.boundX = Bound(at, kShortX, kSameX);
-                cost.boundY = Bound(at + xSize, kShortY, kSameY);
+                const AxisExtent x = Extent(at, kShortX, kSameX);
+                const AxisExtent y = Extent(at + xSize, kShortY, kSameY);
+                cost.boundX = x.bound;
+                cost.boundY = y.bound;
+                cost.sizeX = x.size;
+                cost.sizeY = y.size;
+                if (cost.sizeX > _maxSize || cost.sizeY > _maxSize) {
+                    return Refuse("a glyph is larger than a glyph can be");
+                }
                 // The parser's own bound of what it builds
                 cost.vertices = uint64_t{pointCount} + uint64_t{2} * contourCount;
                 cost.work = cost.vertices;
                 return {};
             }
 
-            /// How far from the origin the points of one axis go, whose deltas start at @p at; the flags are those of the last glyph
-            [[nodiscard]] float Bound(size_t at, uint8_t shortBit, uint8_t sameBit) const {
+            /// The points of one axis, whose deltas start at @p at; the flags are those of the last glyph
+            [[nodiscard]] AxisExtent Extent(size_t at, uint8_t shortBit, uint8_t sameBit) const {
                 int32_t value = 0;
-                float bound = 0.0f;
+                float lowest = kMaxCoordinate;
+                float highest = -kMaxCoordinate - 1.0f;
                 for (const uint8_t flags : _flags) {
                     if ((flags & shortBit) != 0) {
                         const int32_t delta = _bytes.U8(at++);
@@ -201,9 +218,10 @@ namespace BECore::FontCheckDetail {
                         at += 2;
                     }
                     value = static_cast<int16_t>(value);
-                    bound = std::max(bound, std::abs(static_cast<float>(value)));
+                    lowest = std::min(lowest, static_cast<float>(value));
+                    highest = std::max(highest, static_cast<float>(value));
                 }
-                return bound;
+                return {std::max(std::abs(lowest), std::abs(highest)), highest - lowest};
             }
 
             std::expected<void, StringView> CheckComposite(GlyphCost& cost, size_t start, size_t end, uint32_t level) {
@@ -267,13 +285,21 @@ namespace BECore::FontCheckDetail {
                         return Refuse("a composite glyph is too large");
                     }
                     // The parser multiplies each axis by the length of its column of the matrix once more
-                    const float x = std::sqrt(a * a + b * b) * (std::abs(a) * part.boundX + std::abs(c) * part.boundY + std::abs(dx));
-                    const float y = std::sqrt(c * c + d * d) * (std::abs(b) * part.boundX + std::abs(d) * part.boundY + std::abs(dy));
+                    const float columnX = std::sqrt(a * a + b * b);
+                    const float columnY = std::sqrt(c * c + d * d);
+                    const float x = columnX * (std::abs(a) * part.boundX + std::abs(c) * part.boundY + std::abs(dx));
+                    const float y = columnY * (std::abs(b) * part.boundX + std::abs(d) * part.boundY + std::abs(dy));
                     if (x > kMaxCoordinate || y > kMaxCoordinate) {
                         return Refuse("a composite glyph leaves the range of the coordinates");
                     }
                     cost.boundX = std::max(cost.boundX, x);
                     cost.boundY = std::max(cost.boundY, y);
+                    // Moving a part does not change how finely it is cut, scaling it does
+                    cost.sizeX = std::max(cost.sizeX, columnX * (std::abs(a) * part.sizeX + std::abs(c) * part.sizeY));
+                    cost.sizeY = std::max(cost.sizeY, columnY * (std::abs(b) * part.sizeX + std::abs(d) * part.sizeY));
+                    if (cost.sizeX > _maxSize || cost.sizeY > _maxSize) {
+                        return Refuse("a part of a composite glyph is larger than a glyph can be");
+                    }
                 } while ((flags & kMoreComponents) != 0);
                 return {};
             }
@@ -284,14 +310,17 @@ namespace BECore::FontCheckDetail {
             uint32_t _glyphCount;
             bool _longOffsets;
             Vector<FontPatch>& _patches;
+            // The parser cuts a curve into pieces by its size in pixels, whatever box the glyph claims
+            float _maxSize;
             Vector<GlyphCost> _costs;
             Vector<uint8_t> _flags;  // of the points of the simple glyph at hand
         };
 
     }  // namespace
 
-    std::expected<void, StringView> CheckTrueTypeOutlines(const FontBytes& bytes, FontTable loca, FontTable glyf, uint32_t glyphCount, bool longOffsets, Vector<FontPatch>& patches) {
-        return OutlineCheck(bytes, loca, glyf, glyphCount, longOffsets, patches).Run();
+    std::expected<void, StringView> CheckTrueTypeOutlines(const FontBytes& bytes, FontTable loca, FontTable glyf, uint32_t glyphCount, uint32_t unitsPerEm, bool longOffsets,
+                                                          Vector<FontPatch>& patches) {
+        return OutlineCheck(bytes, loca, glyf, glyphCount, unitsPerEm, longOffsets, patches).Run();
     }
 
 }  // namespace BECore::FontCheckDetail

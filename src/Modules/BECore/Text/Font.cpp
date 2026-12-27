@@ -83,8 +83,6 @@ namespace BECore {
         constexpr int kFamilyNameId = 1;
         constexpr int kUtf16UnitBytes = 2;
         constexpr int kByteBits = 8;
-        // A glyph box with a longer side than this comes from a lying glyph header, and its picture would be sized by it
-        constexpr float kMaxGlyphBoxEms = 16.0f;
         // What rounding a box out to whole pixels may add to a side
         constexpr float kGlyphBoxRounding = 2.0f;
 
@@ -247,7 +245,8 @@ namespace BECore {
             const StbScratchGuard guard;  // a CFF outline is built (and freed) to measure it
             stbtt_GetGlyphBitmapBox(&_impl->info, _impl->KnownGlyph(glyph), scale, scale, &x0, &y0, &x1, &y1);
         }
-        const float longestSide = fontSize * kMaxGlyphBoxEms + kGlyphBoxRounding;
+        // A longer side comes from a lying glyph header, and the picture would be sized by it
+        const float longestSide = fontSize * static_cast<float>(kMaxGlyphEms) + kGlyphBoxRounding;
         if (x1 <= x0 || y1 <= y0 || static_cast<float>(x1 - x0) > longestSide || static_cast<float>(y1 - y0) > longestSide) {
             return box;
         }

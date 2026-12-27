@@ -73,7 +73,7 @@ A width or height of 0 means no limit. `fontPath` empty is the face of `fontFami
 ## Rules
 
 - **Main thread for the GPU.** `FontAtlas` and `FontAtlasLibrary` make textures; never call them from `LoadAsync` or a pool thread. `Font` and `TextLayout` have no such limit.
-- **Only your own fonts.** `stb_truetype` does no range checking of offsets in the file (its header says so), so a font file is a trusted asset of the engine or the app, never user input.
+- **A font file is input nobody trusts.** `stb_truetype` checks no offset of the file, so `CheckFontData()` (`FontCheck*`) judges the bytes before the parser sees them. A new `stbtt_` call, or a new table read, extends the check, its tests and the fuzz target `FontFile` in the same change. A refused font is Failed and the chain's next one draws. Not covered: the editor's own ImGui fonts (`src/Widgets/`).
 - **No GPU object outlives its renderer.** Hold glyph pages only through `FontAtlas` / the library. Anything that caches atlases itself must clear them before the renderer is destroyed (`IRenderer::WaitIdle()` first, then free).
 - Code points that no font of the chain has are drawn with the placeholder of the primary; do not substitute strings in app code.
 - **An icon inside a text** is its code point in the string, `&#xE038;` in XML and in `.ui.html`; `src/Widgets/Icons/IconsLucide.h` lists them.

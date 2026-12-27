@@ -187,7 +187,7 @@ namespace BECore::Tests {
     TEST_F(FontCheckTest, AGlyphHeaderThatNamesAHugeBoxDrawsNothing) {
         FontSeed seed = MakeFontSeed();
         PutFontU16(seed.head, 18, 16);
-        Vector<uint8_t> glyph = Triangle();
+        Vector<uint8_t> glyph = MakeSimpleGlyph({{{0, 0}, {8, 16}, {16, 0}}});
         PutFontU16(glyph, 6, 0x7FFF);
         seed.SetGlyphs({glyph});
 
@@ -195,6 +195,18 @@ namespace BECore::Tests {
 
         ASSERT_EQ(font->GetState(), ResourceState::Loaded);
         EXPECT_TRUE(font->GetGlyphBox(0, kSize).Empty());
+    }
+
+    // The header of a glyph names its box, and the parser cuts every curve into pieces by where the points really are
+    TEST_F(FontCheckTest, AGlyphLargerThanAGlyphCanBeIsRefused) {
+        constexpr int16_t kMaxSize = static_cast<int16_t>(kMaxGlyphEms * 1000);  // the seed has 1000 units per em
+        constexpr int16_t kHalf = kMaxSize / 2;
+        const auto spanning = [](int16_t left, int16_t right) { return MakeSimpleGlyph({{{left, 0}, {right, 700, false}, {0, 0}}}); };
+
+        EXPECT_EQ(Refusal(WithGlyphs({spanning(-kHalf, kHalf)})), String());
+        ExpectRefused(WithGlyphs({spanning(-kHalf, kHalf + 1)}), "larger than a glyph can be");
+        // Where a part is moved to does not count
+        EXPECT_EQ(Refusal(WithGlyphs({Triangle(), MakeCompositeGlyph({{0, kMaxSize, 0}})})), String());
     }
 
     TEST_F(FontCheckTest, ACompositeOfItselfIsRefused) {

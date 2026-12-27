@@ -1,5 +1,7 @@
 #include "FuzzFontSeeds.h"
 
+#include <Fuzz/FuzzSeeds.h>
+
 namespace BECore::Fuzz {
 
     namespace {
@@ -381,6 +383,25 @@ namespace BECore::Fuzz {
         return bytes;
     }
 
+    FuzzBytes MakeGroupCharacterMap(const Vector<FontSeedSegment>& groups) {
+        FuzzBytes bytes;
+        for (const uint16_t field : {0, 1, 3, 10}) {  // version, one record: Windows, full Unicode
+            Append16(bytes, field);
+        }
+        Append32(bytes, 12);
+        Append16(bytes, 12);  // format
+        Append16(bytes, 0);
+        Append32(bytes, static_cast<uint32_t>(16 + 12 * groups.size()));
+        Append32(bytes, 0);  // language
+        Append32(bytes, static_cast<uint32_t>(groups.size()));
+        for (const FontSeedSegment& group : groups) {
+            Append32(bytes, group.first);
+            Append32(bytes, group.last);
+            Append32(bytes, group.glyph);
+        }
+        return bytes;
+    }
+
     void FontSeed::SetGlyphs(const Vector<FuzzBytes>& glyphs) {
         glyf.clear();
         loca.clear();
@@ -433,6 +454,32 @@ namespace BECore::Fuzz {
         seed.SetGlyphs({square, triangle, FuzzBytes(), MakeCompositeGlyph({{1, 0, 0}, {1, 100, 0}})});
         seed.cmap = MakeSegmentCharacterMap({{' ', ' ', 2}, {'A', 'A', 1}, {'B', 'B', 3}});
         return seed;
+    }
+
+    void AddFontSeeds(Vector<FuzzSeedFile>& seeds) {
+        constexpr const char* kFontFolder = "font";
+
+        FontSeed seed = MakeFontSeed();
+        seeds.push_back({kFontFolder, "truetype.ttf", seed.Build()});
+        seeds.push_back({kFontFolder, "collection.ttc", seed.BuildCollection()});
+
+        seed.kern = MakeKernTable(1, 3, -100);
+        seed.gpos = MakePairPositioningTable(1, 3, -70);
+        seed.name = MakeNameTable("Seed");
+        seeds.push_back({kFontFolder, "truetype-pairs.ttf", seed.Build()});
+
+        seed.gpos = MakeClassPositioningTable(1, 3, -70);
+        seed.cmap = MakeGroupCharacterMap({{' ', ' ', 2}, {'A', 'A', 1}, {'B', 'B', 3}});
+        seeds.push_back({kFontFolder, "truetype-classes.ttf", seed.Build()});
+
+        FontSeed outlines = MakeFontSeed();
+        outlines.SetCffGlyphs(MakeCffGlyphs());
+        seeds.push_back({kFontFolder, "cff.otf", outlines.Build()});
+
+        CffSeed cid = MakeCffGlyphs();
+        cid.glyphDicts.resize(cid.charstrings.size(), uint8_t{0});
+        outlines.SetCffGlyphs(cid);
+        seeds.push_back({kFontFolder, "cff-cid.otf", outlines.Build()});
     }
 
 }  // namespace BECore::Fuzz

@@ -35,6 +35,9 @@ namespace BECore::Fuzz {
     /// A `cmap` table of one format 4 subtable; the closing segment of U+FFFF is added
     [[nodiscard]] FuzzBytes MakeSegmentCharacterMap(const Vector<FontSeedSegment>& segments);
 
+    /// A `cmap` table of one format 12 subtable
+    [[nodiscard]] FuzzBytes MakeGroupCharacterMap(const Vector<FontSeedSegment>& groups);
+
     /// The parts of a small `CFF ` table
     struct CffSeed {
         Vector<FuzzBytes> charstrings;  // of each glyph

@@ -50,7 +50,7 @@ namespace BECore {
      * Sizes are CSS-like: a size of 16 maps the em square of the font to 16 pixels (not the ascent plus descent).
      * Glyph indices are the font's own; 0 is the font's .notdef glyph. All queries are const and thread safe.
      *
-     * The parser does no range checking of offsets inside the file, so load fonts of the game only, never user input.
+     * The file is input nobody trusts: the parser checks no offset of it, so CheckFontData() judges it first and a file it refuses is in the Failed state.
      */
     class Font : public IResource {
         BE_CLASS(Font)

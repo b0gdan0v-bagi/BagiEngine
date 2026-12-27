@@ -628,6 +628,7 @@ namespace BECore::Fuzz {
         AddHttpResponseSeeds(seeds);
         AddLayoutSeeds(seeds);
         AddStateDumpSeeds(seeds);
+        AddFontSeeds(seeds);
         return seeds;
     }
 
