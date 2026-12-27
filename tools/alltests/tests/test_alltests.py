@@ -1042,6 +1042,22 @@ def test_a_skip_of_the_stress_smoke_fails_a_run_only_without_its_executable(tmp_
     assert (junit.skipped, list(junit.smoke_skipped)) == (["Skip"], [] if built else ["Skip"])
 
 
+def test_the_results_file_is_saved_while_a_reader_refuses_the_replace_for_a_moment(tmp_path, monkeypatch):
+    real, refused = os.replace, []
+
+    def replace(source, target):
+        if not refused:
+            refused.append(target)
+            raise PermissionError("a deploy reads the file")
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+    path = tmp_path / "work" / "results.json"
+    alltests_results.save(path, alltests_results.empty_results("Game"))
+    assert refused == [path] and alltests_results.load(path)["results"] == {}
+    assert [entry.name for entry in path.parent.iterdir()] == ["results.json"]
+
+
 class TestGate:
     def write(self, path: Path, commit: str, status: str) -> Path:
         data = alltests_results.empty_results("Game")

@@ -23,18 +23,18 @@ Exit 2 on a bad argument or a git failure. Standard library only.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "runlog"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "common"))
 
 import freshness  # noqa: E402
+from bagi_files import write_atomic  # noqa: E402
 
 EXIT_OK, EXIT_MISS, EXIT_ERROR = 0, 1, 2
 EXIT_REFUSED = EXIT_MISS
@@ -106,14 +106,6 @@ def remove_stale(folder: Path, now: float) -> None:
             pass  # another loop removed or replaced it first
 
 
-def store(target: Path, text: str) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".", suffix=".tmp")
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
-        out.write(text)
-    os.replace(temporary, target)
-
-
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("get", "put", "path"))
@@ -164,7 +156,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             return EXIT_REFUSED
         again = names_in(args.again.read_text(encoding="utf-8")) if args.again else []
-        store(target, confirmed(first, again))
+        write_atomic(target, confirmed(first, again))
         remove_stale(target.parent, time.time())
         return EXIT_OK
     except (GitError, OSError) as error:

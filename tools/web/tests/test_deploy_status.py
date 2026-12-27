@@ -3,9 +3,11 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
 
@@ -93,6 +95,22 @@ class StatusTest(unittest.TestCase):
         status.enter("build")
         status.done()
         self.assertEqual([entry.name for entry in self.path.parent.iterdir()], ["status.json"])
+
+    def test_a_replace_refused_while_a_reader_has_the_file_does_not_end_the_reports(self):
+        status = self.make()
+        real, refused = os.replace, []
+
+        def replace(source, target):
+            if not refused:
+                refused.append(target)
+                raise PermissionError("the hub reads the file")
+            real(source, target)
+
+        with mock.patch("os.replace", replace):
+            status.enter("build")
+        self.assertEqual((refused, self.read()["stage"]), ([self.path], "build"))
+        status.done()
+        self.assertEqual(self.read()["state"], "done")
 
     def test_without_a_path_nothing_is_written(self):
         status = self.make(path=None)

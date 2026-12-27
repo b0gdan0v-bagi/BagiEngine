@@ -17,14 +17,17 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO, Callable, Iterator
+from typing import Callable, Iterator
+
+# `arena_run.TOOL_NEIGHBOURS` puts the file at the same place beside a run's copy of this one
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+import bagi_files  # noqa: E402
+from bagi_files import open_atomic, write_atomic  # noqa: E402,F401
 
 WINDOWS = "Windows"
 MACOS = "Darwin"
 
-# On Windows a file another process has open cannot be replaced, and one being replaced may refuse to open: both pass at
-# once, so they are tried again for this long.
-BUSY_RETRY_SECONDS = 5.0
+# Between two tries of a lock another holder has
 BUSY_PAUSE_SECONDS = 0.02
 # How often a portion in flight is asked about a stop: the stop must take effect within seconds.
 POLL_SECONDS = 0.25
@@ -360,20 +363,9 @@ class CpuLoad:
 # Files
 
 
-def _while_busy(action):
-    deadline = time.monotonic() + BUSY_RETRY_SECONDS
-    while True:
-        try:
-            return action()
-        except PermissionError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(BUSY_PAUSE_SECONDS)
-
-
 def read_text(path: Path) -> str:
     """The UTF-8 text of a file that another process may be replacing."""
-    return _while_busy(lambda: Path(path).read_text(encoding="utf-8"))
+    return bagi_files.while_busy(lambda: Path(path).read_text(encoding="utf-8"))
 
 
 def read_head(path: Path, size: int = -1) -> bytes:
@@ -383,7 +375,7 @@ def read_head(path: Path, size: int = -1) -> bytes:
         with Path(path).open("rb") as file:
             return file.read(size)
 
-    return _while_busy(read)
+    return bagi_files.while_busy(read)
 
 
 def read_tail(path: Path, size: int) -> tuple[bytes, bool]:
@@ -395,27 +387,4 @@ def read_tail(path: Path, size: int) -> tuple[bytes, bool]:
             file.seek(start)
             return file.read(size), start == 0
 
-    return _while_busy(read)
-
-
-@contextlib.contextmanager
-def open_atomic(path: Path) -> Iterator[BinaryIO]:
-    """A new file to write, which replaces `path` when the block ends without an error: a reader sees the old file or the new
-    one, whole."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f"{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "wb") as file:
-            yield file
-            file.flush()
-            os.fsync(file.fileno())
-        _while_busy(lambda: os.replace(temporary, path))
-    finally:
-        Path(temporary).unlink(missing_ok=True)
-
-
-def write_atomic(path: Path, text: str) -> None:
-    """Replaces `path` by `text` in UTF-8 with the line ends as given, as `open_atomic` does."""
-    with open_atomic(path) as file:
-        file.write(text.encode("utf-8"))
+    return bagi_files.while_busy(read)

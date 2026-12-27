@@ -20,10 +20,12 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import write_atomic  # noqa: E402
 
 FORMAT = 1
 HOME_VARIABLE = "BAGI_ALLTESTS_HOME"
@@ -129,12 +131,7 @@ def save(path: Path, data: dict) -> None:
             oldest = sorted(results, key=lambda sha: results[sha].get("finished", ""))
             for sha in oldest[: len(results) - MAX_RESULTS]:
                 del results[sha]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
-    with os.fdopen(handle, "w", encoding="utf-8") as stream:
-        json.dump(data, stream, indent=1, sort_keys=True)
-        stream.write("\n")
-    os.replace(temp, path)
+    write_atomic(path, json.dumps(data, indent=1, sort_keys=True) + "\n")
 
 
 class Verdict(NamedTuple):
