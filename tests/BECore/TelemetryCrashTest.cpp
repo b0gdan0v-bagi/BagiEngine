@@ -268,7 +268,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(Holds(bytes, "token=***&seat=1\",\"[Info] BAGI_MCP_TOKEN=*** controlToken=***\",\"[Info] the last\"]")) << bytes.c_str();
         EXPECT_FALSE(Holds(bytes, "s3cret")) << bytes.c_str();
         EXPECT_FALSE(Holds(bytes, "log line number 0\"")) << bytes.c_str();
-        EXPECT_TRUE(Holds(bytes, "\"stack\":[\"0 ~/game 0x1\"]")) << bytes.c_str();
+        // The separator after the folder stays as the system writes it, a backslash escaped in the JSON
+        const StringView separator = StringView(home).ends_with('\\') ? "\\\\" : "/";
+        EXPECT_TRUE(Holds(bytes, Format("\"stack\":[\"0 ~{}game 0x1\"]", separator))) << bytes.c_str();
         EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
         EXPECT_TRUE(Reports().empty()) << "the text that is no report goes too";
     }

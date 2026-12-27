@@ -6,6 +6,7 @@
 #if defined(PLATFORM_WINDOWS)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <crtdbg.h>
 #include <windows.h>
 #endif
 
@@ -40,6 +41,11 @@ namespace BECore::Tests {
 
     void InstallCrashReport() {
         SetUnhandledExceptionFilter(&ReportCrash);
+        // The debug CRT answers abort() and its own assertions with a window, and the process waits for a click nobody makes
+        for (const int kind : {_CRT_ERROR, _CRT_ASSERT}) {
+            _CrtSetReportMode(kind, _CRTDBG_MODE_FILE);
+            _CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);
+        }
     }
 
 #else
