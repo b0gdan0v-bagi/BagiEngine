@@ -96,6 +96,13 @@ namespace BECore {
          */
         void Inherit(const BindingRunner& older);
 
+        /**
+         * @brief Puts the machine @p machine into the state @p state as one that has started, with these counts: no enter action runs and the host is not told
+         *
+         * A machine or a state the bindings do not have changes nothing. For the owner to call between deliveries.
+         */
+        void Resume(PoolString machine, PoolString state, uint64_t transitions, uint64_t ignored);
+
         /// Ends every subscription and forgets the host; nothing is called afterwards, not even by a delivery that is running
         void Detach();
 
