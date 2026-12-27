@@ -241,6 +241,13 @@ namespace BECore::Tests {
         EXPECT_EQ(PlaceOf(lit[1]->InstanceAs<InstanceData>(1).model), Vec3(5.0f, 0.0f, 0.0f));
     }
 
+    TEST(SpatialMeshKeyTest, EqualKeysHashEqualAlsoWithNegativeZero) {
+        const SpatialMeshKey plain{MeshShape::Plane, {1.5f, 0.0f, 2.0f}, 0.0f, 0};
+        const SpatialMeshKey negative{MeshShape::Plane, {1.5f, -0.0f, 2.0f}, -0.0f, 0};
+        ASSERT_TRUE(plain == negative);
+        EXPECT_EQ(SpatialMeshKeyHash{}(plain), SpatialMeshKeyHash{}(negative));
+    }
+
     TEST_F(SceneSpatialTest, EqualSpheresAreOneInstancedDrawWithNoFaceAndLoadWithNoFinding) {
         const auto device = GiveADevice();
         for (const StringView name : {"Left", "Right"}) {

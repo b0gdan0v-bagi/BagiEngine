@@ -232,7 +232,7 @@ namespace BECore {
         if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
             renderer->WaitIdle();  // its upload may still be on the way
         }
-        _models.erase(_models.begin() + (shared - _models.data()));
+        _models.erase(resource.Get());
     }
 
     void SceneSpatialSystem::DropGivenUpPreparations() {
@@ -594,14 +594,13 @@ namespace BECore {
     }
 
     SceneSpatialSystem::SharedMesh* SceneSpatialSystem::FindMesh(const SpatialMeshKey& key) {
-        const auto found = std::find_if(_meshes.begin(), _meshes.end(), [&key](const SharedMesh& shared) { return shared.key == key; });
-        return found != _meshes.end() ? &*found : nullptr;
+        const auto found = _meshes.find(key);
+        return found != _meshes.end() ? &found->second : nullptr;
     }
 
     SceneSpatialSystem::SharedMesh& SceneSpatialSystem::MakeMesh(IGpuDevice& device, const SpatialMeshKey& key) {
         const BoxMeshData data = BuildMeshData(key);
         SharedMesh shared;
-        shared.key = key;
         shared.lastFill = _fillCount;
         shared.body = Mesh::Create(device, data.body, Names::mesh);
         shared.face = Mesh::Create(device, data.face, Names::mesh);
@@ -609,13 +608,12 @@ namespace BECore {
         if ((!shared.body && !data.body.indices.empty()) || (!shared.face && !data.face.indices.empty())) {
             Report(String("the renderer did not make the mesh of a shape"));
         }
-        _meshes.push_back(std::move(shared));
-        return _meshes.back();
+        return _meshes.emplace(key, std::move(shared)).first->second;
     }
 
     SceneSpatialSystem::SharedModel* SceneSpatialSystem::FindModel(const ModelResource& resource) {
-        const auto found = std::find_if(_models.begin(), _models.end(), [&resource](const SharedModel& shared) { return shared.resource.Get() == &resource; });
-        return found != _models.end() ? &*found : nullptr;
+        const auto found = _models.find(&resource);
+        return found != _models.end() ? &found->second : nullptr;
     }
 
     SceneSpatialSystem::SharedModel& SceneSpatialSystem::MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource, Optional<ModelPixels> ahead) {
@@ -630,8 +628,7 @@ namespace BECore {
         } else {
             Report(Format("the model '{}': {}", resource->GetPath().ToStringView(), made.error()));
         }
-        _models.push_back(std::move(shared));
-        return _models.back();
+        return _models.emplace(resource.Get(), std::move(shared)).first->second;
     }
 
     IGpuDevice* SceneSpatialSystem::FindDevice(IRenderer& renderer) {
@@ -646,18 +643,18 @@ namespace BECore {
 
     void SceneSpatialSystem::DropUnused(IRenderer& renderer) {
         DropGivenUpPreparations();
-        const auto isUnused = [this](const auto& shared) { return shared.lastFill != _fillCount; };
+        const auto isUnused = [this](const auto& entry) { return entry.second.lastFill != _fillCount; };
         // A model that is being prepared has no component yet
-        const auto isUnusedModel = [this, &isUnused](const SharedModel& shared) {
-            return isUnused(shared) &&
-                   std::none_of(_preparations.begin(), _preparations.end(), [&shared](const IntrusivePtr<ModelPreparation>& preparation) { return preparation->_resource == shared.resource; });
+        const auto isUnusedModel = [this, &isUnused](const auto& entry) {
+            return isUnused(entry) &&
+                   std::none_of(_preparations.begin(), _preparations.end(), [&entry](const IntrusivePtr<ModelPreparation>& preparation) { return preparation->_resource == entry.second.resource; });
         };
         if (std::none_of(_meshes.begin(), _meshes.end(), isUnused) && std::none_of(_models.begin(), _models.end(), isUnusedModel)) {
             return;
         }
         renderer.WaitIdle();  // a frame in flight may still draw from them
-        _meshes.erase(std::remove_if(_meshes.begin(), _meshes.end(), isUnused), _meshes.end());
-        _models.erase(std::remove_if(_models.begin(), _models.end(), isUnusedModel), _models.end());
+        eastl::erase_if(_meshes, isUnused);
+        eastl::erase_if(_models, isUnusedModel);
     }
 
     void SceneSpatialSystem::Report(const String& reason) {
