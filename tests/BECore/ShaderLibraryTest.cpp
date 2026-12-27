@@ -19,10 +19,10 @@ namespace BECore::Tests {
 
         /// Takes a second and a third vertex input from the macros of two includes: `Direct.slangh`, which the source includes, and `Inner.slangh`,
         /// which `Outer.slangh` includes
-        constexpr StringView kIncludingSource = R"(#include "ShaderBindings.slangh"
-#include "Direct.slangh"
-#include "Outer.slangh"
-
+        constexpr StringView kIncludingSource = "#include \"ShaderBindings.slangh\"\n"
+                                                "#include \"Direct.slangh\"\n"
+                                                "#include \"Outer.slangh\"\n"
+                                                R"(
 struct FrameConstants { float4x4 projection; };
 BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
 
