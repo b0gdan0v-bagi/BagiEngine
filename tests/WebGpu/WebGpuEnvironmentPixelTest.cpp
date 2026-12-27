@@ -73,6 +73,10 @@ namespace BECore::Tests {
         WithEnvironmentBackend([](WebGpuRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToGoThroughTheTonemap(backend); });
     }
 
+    TEST(WebGpuEnvironmentPixelTest, TheFirstAndTheLastColumnOfTheSkyBlendAtTheSeam) {
+        WithEnvironmentBackend([](WebGpuRendererBackend& backend) { GpuEnvironment::ExpectTheFirstAndTheLastColumnOfTheSkyToBlendAtTheSeam(backend); });
+    }
+
     TEST(WebGpuEnvironmentPixelTest, ABlendIsTheFirstSkyAtZeroTheSecondAtOneAndTheirMixBetween) {
         WithEnvironmentBackend([](WebGpuRendererBackend& backend) { GpuEnvironment::ExpectABlendToBeTheFirstSkyAtZeroTheSecondAtOneAndTheirMixBetween(backend); });
     }

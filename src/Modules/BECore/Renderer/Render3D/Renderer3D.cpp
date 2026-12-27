@@ -5,6 +5,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
+#include <BECore/Renderer/Render3D/EnvironmentBinding.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
@@ -342,7 +343,7 @@ namespace BECore {
         void DrawSky(IGpuDevice& device, IGpuPipeline& pipeline, ITexture& environmentTexture, const SkyConstants& constants, uint32_t width, uint32_t height) {
             device.SetPipeline(pipeline);
             SetFrameConstants(device, constants);
-            device.SetTexture(kLitTextureSlot, environmentTexture);
+            BindEnvironment(device, kLitTextureSlot, environmentTexture);
             DrawFullScreenTriangle(device, width, height);
         }
 
@@ -1262,7 +1263,7 @@ namespace BECore {
                 continue;
             }
             if (name == EnvironmentTextureNames::environmentMap) {
-                device.SetTexture(slot, environmentTexture);
+                BindEnvironment(device, slot, environmentTexture);
                 continue;
             }
             if (name == AmbientOcclusionTextureNames::ambientOcclusionMap) {
@@ -1572,7 +1573,7 @@ namespace BECore {
                 }
             }
             const uint32_t environmentSlot = draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot;
-            gpu.SetTexture(environmentSlot, environmentTexture);
+            BindEnvironment(gpu, environmentSlot, environmentTexture);
             BindOcclusion(gpu, environmentSlot + 1, takesOcclusion);
         };
         const auto bindLit = [&](const InstanceBatch& draw) {

@@ -145,6 +145,8 @@ namespace BECore::Tests {
         const RecordedDraw& decal = f.DecalDraw();
         EXPECT_EQ(decal.depthTextures[0], receivers.depth->texture);
         EXPECT_EQ(decal.textures[1], f.picture.Get());
+        // The environment's slot without a shadow map, the white texture standing in
+        EXPECT_EQ(decal.samplings[4].wrap, (TextureWrapping{TextureWrap::Repeat, TextureWrap::Clamp}));
         const DecalDrawConstants constants = decal.ConstantsAs<DecalDrawConstants>(ConstantsSlot::Draw);
         EXPECT_FLOAT_EQ(constants.camera.texelSize.x, 1.0f / kOutputWidth);
         EXPECT_FLOAT_EQ(constants.camera.texelSize.y, 1.0f / kOutputHeight);

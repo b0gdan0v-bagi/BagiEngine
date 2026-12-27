@@ -668,7 +668,7 @@ namespace BECore::Tests {
         EXPECT_EQ(samplings[3].wrap, TextureWrapping{});
         EXPECT_EQ(samplings[4].wrap, surface.wraps.occlusion);
         EXPECT_EQ(samplings[5].wrap, TextureWrapping{});
-        EXPECT_EQ(samplings[6].wrap, TextureWrapping{}) << "the environment";
+        EXPECT_EQ(samplings[6].wrap, (TextureWrapping{TextureWrap::Repeat, TextureWrap::Clamp})) << "the environment";
     }
 
     TEST(Renderer3DMaterialTest, AShaderOfItsOwnReadsASurfaceMapAsTheInstanceSaysAndItsOtherTexturesAsTheMaterialDoes) {
@@ -690,6 +690,16 @@ namespace BECore::Tests {
         EXPECT_EQ(f.Lit()[0]->samplings[0].wrap, surface.wraps.emissive);
         EXPECT_EQ(f.Lit()[0]->samplings[1].wrap, surface.wraps.baseColor);
         EXPECT_EQ(f.Lit()[0]->samplings[2].wrap, ofFoam);
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderOfItsOwnReadsTheEnvironmentRepeatingInU) {
+        MaterialFixture f;
+        AddShader("R3dSkylit", false, false, {"baseColor", "environmentMap"});
+        f.Add(f.SurfaceOf(MakeMaterial("R3dSkylit")));
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(f.Lit()[0]->samplings[1].wrap, (TextureWrapping{TextureWrap::Repeat, TextureWrap::Clamp}));
     }
 
     TEST(Renderer3DMaterialTest, TheTexturesOfMeshesAreReadAtTheScenesAnisotropyAsFarAsTheDeviceCan) {

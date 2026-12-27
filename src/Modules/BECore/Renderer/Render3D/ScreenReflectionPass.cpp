@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Render3D/EnvironmentBinding.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <cmath>
@@ -119,7 +120,7 @@ namespace BECore {
                 device.SetConstants(ConstantsSlot::Frame, BytesOf(*input.frame));
                 device.SetDepthTexture(kDepthSlot, *input.depth);
                 device.SetTargetTexture(kSourceSlot, _source.GetAtlas());
-                device.SetTexture(kEnvironmentSlot, *input.environment);
+                BindEnvironment(device, kEnvironmentSlot, *input.environment);
                 if (input.occlusion != nullptr) {
                     device.SetTargetTexture(kAmbientOcclusionSlot, *input.occlusion);
                 } else {
