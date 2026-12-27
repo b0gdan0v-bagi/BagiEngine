@@ -998,10 +998,11 @@ namespace BECore {
                 return id;
             }
 
-            /// The component @p index of the field of @p type at @p offset of an element: a read at the component's offset where the field stores it as the program computes with it
+            /// The component @p index of the field of @p type at @p offset of an element: a read at the component's offset where that gives what the whole read and an `Extract` would
             TypedResult EmitElementComponent(TypedNodeId element, const ExprType& type, uint32_t offset, uint32_t index, uint32_t column) {
                 const ComponentSet set = ComponentsOf(type.program);
-                if (set.stride != ProgramTypeSize(set.type)) {
+                // A missing element reads `T{}`, and only the whole read gives it for a `Quat`: the identity is not zero in every component
+                if (set.stride != ProgramTypeSize(set.type) || type.program == ProgramType::Quat) {
                     return EmitExtract(EmitElementValue(element, type, offset, column), type, index, column);
                 }
                 const uint64_t at = uint64_t{offset} + set.Offset(index);

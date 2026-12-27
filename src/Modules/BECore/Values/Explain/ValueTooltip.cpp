@@ -122,9 +122,9 @@ namespace BECore {
         public:
             PartsWriter(const ProgramTrace& trace, const TooltipWords& words) : _trace(trace), _words(words), _constant(trace.nodes.size(), kUnknown) {}
 
-            /// The formula of the root, empty when it is too long or the trace has no root
+            /// The formula of the root, empty when it is too long, or the trace is cut or has no root
             [[nodiscard]] String Write() {
-                if (_trace.root == kNoTraceNode) {
+                if (_trace.root == kNoTraceNode || _trace.truncated) {
                     return String();
                 }
                 Rendered root = Render(_trace.root);

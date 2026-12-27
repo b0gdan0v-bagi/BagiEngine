@@ -51,7 +51,7 @@ namespace BECore {
         Optional<float> density;                                  // --density=D: its output pixels per window unit; inside WindowLimits. Both flags need headless
         RenderBackendChoice backend = RenderBackendChoice::Auto;  // --backend=software|sdl-gpu|vulkan|sdl-gpu-api; Auto is not given. Software needs headless, the others a window
         bool hiddenWindow = false;                                // --hidden-window: the real window is created hidden; needs the API and a window
-        uint32_t idleExitSeconds = 0;                             // --idle-exit=SECONDS: quit after this long with no control client (ControlIdleExit); 0 is never
+        uint32_t idleExitSeconds = 0;                             // --idle-exit=SECONDS: quit after this long with no use (ControlIdleExit); 0 is never
         bool mcp = false;                                         // --mcp: the editor serves MCP to the person's agent; needs no control API
         Optional<uint16_t> mcpPort;                               // --mcp-port=N, 0 for a free one; none is the default port, or a free one when that is taken
         bool drawSteps = false;                                   // --draw-steps: a headless run on the manual clock draws its stepped frames too

@@ -1,5 +1,7 @@
 #include "Socket.h"
 
+#include <SDL3/SDL_timer.h>
+
 #ifdef PLATFORM_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -29,6 +31,7 @@ namespace BECore {
         constexpr int kPublicListenBacklog = 128;
         constexpr std::chrono::milliseconds kLoopbackConnectTimeout{10'000};
         constexpr const char* kUnknownPeerAddress = "?";
+        constexpr std::chrono::seconds kAcceptWarningInterval{5};
 
 #ifdef PLATFORM_WINDOWS
         using NativeSocket = SOCKET;
@@ -62,6 +65,11 @@ namespace BECore {
 
         void CloseNative(NativeSocket handle) {
             closesocket(handle);
+        }
+
+        /// An accepted socket takes this from its listener; set all the same, not to rest on that
+        void DisableInheritance(NativeSocket handle) {
+            SetHandleInformation(reinterpret_cast<HANDLE>(handle), HANDLE_FLAG_INHERIT, 0);
         }
 
         /// A connected socket is non-blocking on Windows: shutdown() does not wake a blocked recv() or send() there
@@ -105,6 +113,10 @@ namespace BECore {
 
         void EnsureSocketLibrary() {}
 
+        void DisableInheritance(NativeSocket handle) {
+            fcntl(handle, F_SETFD, FD_CLOEXEC);
+        }
+
         /// Nothing to do on POSIX: a connected socket stays blocking there and shutdown() wakes it (the name is the Windows need)
         bool MakeNonBlocking(NativeSocket) {
             return true;
@@ -137,6 +149,14 @@ namespace BECore {
         constexpr int kShutdownBoth = SHUT_RDWR;
         constexpr int kShutdownSend = SHUT_WR;
         constexpr int kNoWaitFlags = MSG_DONTWAIT;
+
+#ifdef PLATFORM_MACOS
+        /// Zero is "wait for ever"
+        bool SetSendTimeout(NativeSocket handle, suseconds_t microseconds) {
+            const timeval value{.tv_sec = 0, .tv_usec = microseconds};
+            return setsockopt(handle, SOL_SOCKET, SO_SNDTIMEO, &value, sizeof(value)) == 0;
+        }
+#endif
 #endif
 
         constexpr size_t kDiscardChunkBytes = 4096;
@@ -170,10 +190,19 @@ namespace BECore {
             return Format("{} failed (error {})", what, error);
         }
 
-        /// A new TCP socket that does not raise SIGPIPE when the peer is gone; the handle is invalid when it could not be made
+        /// A new TCP socket that no started program gets and that does not raise SIGPIPE when the peer is gone; the handle is
+        /// invalid when it could not be made
         NativeSocket CreateTcpSocket() {
             EnsureSocketLibrary();
+#ifdef PLATFORM_WINDOWS
+            // Overlapped, as socket() makes it
+            const NativeSocket handle = WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+#else
             const NativeSocket handle = socket(AF_INET, SOCK_STREAM, 0);
+            if (handle != kNativeInvalid) {
+                DisableInheritance(handle);
+            }
+#endif
 #ifdef PLATFORM_MACOS
             if (handle != kNativeInvalid) {
                 const int enable = 1;
@@ -199,6 +228,20 @@ namespace BECore {
         /// Waits until @p handle can be read (a connection to accept) for at most @p timeout; false on timeout or on an error
         bool WaitReadable(NativeSocket handle, std::chrono::milliseconds timeout) {
             return WaitFor(handle, POLLIN, timeout);
+        }
+
+        std::chrono::milliseconds TimeLeft(std::chrono::steady_clock::time_point deadline) {
+            return std::max(std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()), std::chrono::milliseconds::zero());
+        }
+
+        /// Limited in rate: a lack of descriptors gives the same error every Socket::kWakeInterval for as long as it lasts
+        void WarnAcceptFailure(std::chrono::steady_clock::time_point& nextWarning, StringView call, int error) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now < nextWarning) {
+                return;
+            }
+            nextWarning = now + kAcceptWarningInterval;
+            LOG_WARNING("Socket: {} failed (error {}), a client was not taken; the listener goes on", call, error);
         }
 
         struct AddrInfoDeleter {
@@ -283,6 +326,24 @@ namespace BECore {
         }
 
     }  // namespace
+
+    namespace Detail {
+
+        bool IsBrokenListenerError(int error) {
+#ifdef PLATFORM_WINDOWS
+            return error == WSAENOTSOCK || error == WSAEINVAL || error == WSAEOPNOTSUPP || error == WSANOTINITIALISED;
+#else
+#ifndef __linux__
+            // Linux hands a pending network error of the new connection to accept(), EOPNOTSUPP among them
+            if (error == EOPNOTSUPP) {
+                return true;
+            }
+#endif
+            return error == EBADF || error == EINVAL || error == ENOTSOCK;
+#endif
+        }
+
+    }  // namespace Detail
 
     Socket::~Socket() {
         Close();
@@ -376,13 +437,17 @@ namespace BECore {
         if (!IsValid()) {
             return std::unexpected(SocketError::Failed);
         }
-        // Closing or shutting down a listening socket does not wake accept() on every system, so the wait is a poll
-        // that the caller repeats; a shut down socket makes poll() report it readable and accept() fail
-        if (!WaitReadable(ToNative(_handle), timeout)) {
-            return std::unexpected(SocketError::TimedOut);
-        }
-
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
         for (;;) {
+            if (_shutDown) {
+                return std::unexpected(SocketError::Failed);
+            }
+            // Closing or shutting down a listening socket does not wake accept() on every system, so the wait is a poll
+            // that the caller repeats; a shut down socket makes poll() report it readable and accept() fail
+            if (!WaitReadable(ToNative(_handle), TimeLeft(deadline))) {
+                return std::unexpected(SocketError::TimedOut);
+            }
+
             sockaddr_in peer{};
 #ifdef PLATFORM_WINDOWS
             int peerSize = sizeof(peer);
@@ -400,13 +465,26 @@ namespace BECore {
                 setsockopt(accepted, SOL_SOCKET, SO_NOSIGPIPE, &enable, sizeof(enable));
 #endif
                 Socket connection(static_cast<intptr_t>(accepted));  // closes the handle if the next call fails
+                DisableInheritance(accepted);
                 if (!MakeNonBlocking(accepted)) {
-                    return std::unexpected(SocketError::Failed);
+                    WarnAcceptFailure(_nextAcceptWarning, "ioctlsocket()", LastError());
+                    return std::unexpected(SocketError::TimedOut);  // this client is dropped, the listener is not at fault
                 }
                 return connection;
             }
-            if (!IsInterrupted(LastError())) {
+
+            const int error = LastError();
+            if (IsInterrupted(error)) {
+                continue;
+            }
+            if (_shutDown || Detail::IsBrokenListenerError(error)) {
                 return std::unexpected(SocketError::Failed);
+            }
+            WarnAcceptFailure(_nextAcceptWarning, "accept()", error);
+            // The connection may stay in the queue, so poll() would report it again at once
+            SDL_Delay(static_cast<uint32_t>(std::min(kWakeInterval, TimeLeft(deadline)).count()));
+            if (TimeLeft(deadline) == std::chrono::milliseconds::zero()) {
+                return std::unexpected(_shutDown ? SocketError::Failed : SocketError::TimedOut);
             }
         }
     }
@@ -442,6 +520,24 @@ namespace BECore {
             sent += static_cast<size_t>(written);
         }
         return true;
+    }
+
+    bool Socket::TrySend(Span<const uint8_t> data) {
+        if (!IsValid() || _shutDown) {
+            return false;
+        }
+        const auto length = static_cast<int>(std::min<size_t>(data.size(), std::numeric_limits<int>::max()));
+#ifdef PLATFORM_MACOS
+        // Darwin's send() does not read MSG_DONTWAIT: the shortest send timeout stands in for it
+        if (!SetSendTimeout(ToNative(_handle), 1)) {
+            return false;
+        }
+#endif
+        const auto written = send(ToNative(_handle), reinterpret_cast<const char*>(data.data()), length, kSendFlags | kNoWaitFlags);
+#ifdef PLATFORM_MACOS
+        (void)SetSendTimeout(ToNative(_handle), 0);
+#endif
+        return written >= 0 && static_cast<size_t>(written) == data.size();
     }
 
     std::expected<size_t, SocketError> Socket::Receive(Span<uint8_t> buffer) {

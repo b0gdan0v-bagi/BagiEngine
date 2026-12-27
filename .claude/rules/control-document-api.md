@@ -66,7 +66,7 @@ A **row** is `{dirty, file, id, kind, name, open, path, scope}`: a row of `edito
 | `not_editable` | The file is known and takes no edit this way (a kind with no `Put`, `ListInsert` or `ListRemove` of its own, the scene's: `scene_put`, `scene_list_insert`); the message says why |
 | `no_scene`, `node_not_found`, `component_not_found` | The scene and node file kinds (`no_scene`: the scene kind), as in the scene methods (`control-scene-api.md`) |
 | `save_failed` | The file was not written; the document stays unsaved |
-| property codes | `get` and `set`: those of `set_property` (`src/Modules/BECore/Reflection/CLAUDE.md`, "Reflection methods"); `interning` for a new name over the limit |
+| property codes | `get` and `set`: those of `set_property` (`src/Modules/BECore/Reflection/CLAUDE.md`, "Reflection methods"); `interning` for a new name over the limit; `out_of_range` for a text with a NUL byte |
 
 ## The scene (kind `scene`)
 

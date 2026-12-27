@@ -176,6 +176,57 @@ namespace BECore::Tests {
         EXPECT_TRUE(constant.hasValue);
     }
 
+    TEST(ValueExplainTest, ASlotIsReadOnlyUnderADeclarationItWasLinkedAgainst) {
+        const World world;
+        ContextDecl other;
+        ASSERT_TRUE(other.Add<ValueCastInfo>("caster").has_value());
+        const ValueCastInfo cast;
+        Context otherContext(other);
+        otherContext.Set(0, cast);
+
+        const Value<int32_t> field = Link<int32_t>(world.declaration, "caster.attack");
+        const auto component = CompileValue<float>("caster.velocity.y", world.declaration);
+        ASSERT_TRUE(component.has_value() && component->IsSlot());
+
+        const auto expectOwnOnly = [&](const auto& value) {
+            const ValueExplanation own = ExplainValue(value, world.context, world.declaration);
+            EXPECT_TRUE(own.hasValue) << own.why.c_str();
+            const ValueExplanation refused = ExplainValue(value, otherContext, other);
+            EXPECT_FALSE(refused.hasValue);
+            EXPECT_EQ(refused.why, Detail::kOtherDeclarationWhy);
+            EXPECT_TRUE(refused.trace.nodes.empty());
+        };
+        expectOwnOnly(field);
+        expectOwnOnly(*component);
+    }
+
+    TEST(ValueExplainTest, AProgramIsRunOnlyUnderADeclarationItWasCompiledAgainst) {
+        // Two types with an `int` at offset 0, so one formula over either is the same code; the factor is one no other test compiles
+        ContextDecl spans;
+        ContextDecl casts;
+        ASSERT_TRUE(spans.Add<ValueSpan>("caster").has_value());
+        ASSERT_TRUE(casts.Add<ValueCastInfo>("caster").has_value());
+        const ValueSpan span;
+        const ValueCastInfo cast;
+        Context spanContext(spans);
+        spanContext.Set(0, span);
+        Context castContext(casts);
+        castContext.Set(0, cast);
+
+        const Value<int32_t> overSpan = Compile<int32_t>(spans, "caster.low * 7919");
+        ASSERT_EQ(overSpan.Kind(), ValueKind::Program);
+        EXPECT_TRUE(ExplainValue(overSpan, spanContext, spans).hasValue);
+        const ValueExplanation refused = ExplainValue(overSpan, castContext, casts);
+        EXPECT_FALSE(refused.hasValue);
+        EXPECT_EQ(refused.why, Detail::kOtherDeclarationWhy);
+        EXPECT_TRUE(refused.trace.nodes.empty());
+
+        const Value<int32_t> overCast = Compile<int32_t>(casts, "caster.level * 7919");
+        ASSERT_EQ(overCast.Id(), overSpan.Id()) << "the pool holds one program for both";
+        EXPECT_TRUE(ExplainValue(overCast, castContext, casts).hasValue);
+        EXPECT_TRUE(ExplainValue(overSpan, spanContext, spans).hasValue);
+    }
+
     TEST(ValueExplainTest, ExplainingChangesNothingAndTheEvaluationAllocatesNothingAround) {
         const World world;
         const Value<int32_t> program = Compile<int32_t>(world.declaration, "caster.attack * 2 + cast.level");

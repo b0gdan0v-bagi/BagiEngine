@@ -28,6 +28,27 @@ namespace BECore {
         IntrusivePtr<BindingRunner> _runner;
     };
 
+    /// A level with no object may cost the host a walk of the whole scene, so one `Refresh` or `Update` asks for it once
+    class BindingRunner::MissMemory {
+    public:
+        explicit MissMemory(BindingRunner& runner) : _runner(runner) {
+            runner._missing = 0;
+            runner._remembersMisses = true;
+        }
+
+        ~MissMemory() {
+            _runner._remembersMisses = false;
+        }
+
+        MissMemory(const MissMemory&) = delete;
+        MissMemory& operator=(const MissMemory&) = delete;
+        MissMemory(MissMemory&&) = delete;
+        MissMemory& operator=(MissMemory&&) = delete;
+
+    private:
+        BindingRunner& _runner;
+    };
+
     struct BindingRunner::SourceRun {
         /// The one subscription of the source
         EventSubscriptions subscriptions;
@@ -73,6 +94,7 @@ namespace BECore {
         if (_holds > 0 || IsStopped()) {
             return;
         }
+        const MissMemory memory(*this);
         for (size_t i = 0; i < _sources.size(); ++i) {
             const BindingSource& linked = _bindings->sources[i];
             if (linked.member == nullptr) {
@@ -142,8 +164,12 @@ namespace BECore {
     }
 
     TypedRef BindingRunner::FindLevel(LevelIndex level) {
+        if (_remembersMisses && (_missing & LevelBit(level)) != 0) {
+            return {};
+        }
         const TypedRef object = _host->FindLevel(level);
         if (!object) {
+            _missing = static_cast<LevelMask>(_missing | LevelBit(level));
             return {};
         }
         const ContextLevel& declared = _bindings->levels.Levels()[level];
@@ -152,6 +178,9 @@ namespace BECore {
             _mistyped = static_cast<LevelMask>(_mistyped | LevelBit(level));
             LOG_WARNING("Bindings '{}': level '{}': the object is a '{}', which is not a '{}', so the level counts as having none", _bindings->documentName, declared.name, object.type->Name(),
                         declared.type->Name());
+        }
+        if (!base) {
+            _missing = static_cast<LevelMask>(_missing | LevelBit(level));
         }
         return base;
     }
@@ -218,7 +247,10 @@ namespace BECore {
         }
         // The address came from the host as that of a `TypedRef`, which is not const, and a const object gets const methods only
         auto* object = static_cast<char*>(const_cast<void*>(context.Object(call.target.level))) + call.target.offset;
+        const bool remembered = std::exchange(_remembersMisses, false);
         call.method->invokeValues(object, arguments.data());
+        _remembersMisses = remembered;
+        _missing = 0;
         return BindingOutcome::Called;
     }
 
@@ -262,6 +294,8 @@ namespace BECore {
             return false;
         }
         const Hold hold(*this);
+        // After the hold, so that it ends while the runner is still there
+        const MissMemory memory(*this);
         for (size_t machine = 0; machine < _machines.size() && !IsStopped() && _host->CountsEvents(); ++machine) {
             if (_machines[machine].started) {
                 Poll(machine);

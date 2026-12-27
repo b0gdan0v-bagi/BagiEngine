@@ -147,7 +147,7 @@ namespace BECore {
         bool _cancel = false;
         bool _updateReferences = false;
         ScenarioPictureCodec _codec;
-        String _pictureFolder;  // of the run under way, made with its first picture
+        ScenarioPictureStore _pictures;  // of the run under way
 
         uint64_t _requestId = 0;  // of the reply the runner waits for
         String _request;

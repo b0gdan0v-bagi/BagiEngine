@@ -70,6 +70,8 @@ namespace BECore {
     }
 
     void AppManager::Shutdown() {
+        // A quit during a Play ends it first, while the host is set: the app must not save the levels of a test Play as its own
+        CoreManager::GetPlaySession().Stop();
         CoreManager::GetPlaySession().SetHost(nullptr);
         _appSource.Reset();
         if (SessionRecorder::IsInstanceCreated()) {

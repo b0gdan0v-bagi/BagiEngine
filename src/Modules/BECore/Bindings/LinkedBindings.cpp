@@ -25,7 +25,7 @@ namespace BECore {
             StringView reason;
         };
 
-        constexpr StringView kSceneListReason = "the update list of a scene does not deliver it by name; use a transition without 'on'";
+        constexpr StringView kSceneListReason = "a document is not called every frame; to poll, use a transition without 'on'";
 
         constexpr Array<RefusedEvent, 3> kRefusedEvents{{
             {"SceneUpdateEvent", kSceneListReason},

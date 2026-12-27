@@ -112,7 +112,7 @@ namespace BECore {
 
         BindingUi _ui{*this};
         IntrusivePtr<BindingRunner> _runner;
-        /// Per level, the component of the scene that was found elsewhere than on the own node, kept so that the tree is not walked at every use
+        /// Per level, the component of the scene that was found elsewhere than on the own node: a found one costs no walk of the tree at the next use
         Array<IntrusivePtr<IComponent>, kMaxContextLevels> _found;
         /// Null for the configs of the program
         const ConfigManager* _configs = nullptr;

@@ -41,6 +41,20 @@ namespace BECore {
             return {HttpClientErrorKind::Connect, std::move(text)};
         }
 
+        /// What a failed send or receive was: a stream also fails because the cancel or the deadline cut what it did, and then
+        /// that is what the caller is told, not the stream's text
+        std::unexpected<HttpClientError> FailStream(const ClientStream& stream, bool secure, String fallback, const String& target, const std::atomic<bool>* cancel,
+                                                    std::chrono::steady_clock::time_point deadline) {
+            if (cancel != nullptr && cancel->load()) {
+                return Fail(HttpClientErrorKind::Cancelled, Format("the request to {} was cancelled", target));
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return Fail(HttpClientErrorKind::Timeout, Format("no complete answer from {} in time", target));
+            }
+            String why = stream.GetLastError();
+            return Fail(secure ? HttpClientErrorKind::Tls : HttpClientErrorKind::Connect, why.empty() ? std::move(fallback) : std::move(why));
+        }
+
         std::expected<HttpClientResponse, HttpClientError> Exchange(ClientStream& stream, const HttpUrl& url, const String& requestBytes, size_t maxBodyBytes, const std::atomic<bool>* cancel,
                                                                     std::chrono::steady_clock::time_point deadline) {
             const String target = Format("{}:{}", url.host, url.port);
@@ -54,8 +68,7 @@ namespace BECore {
                     return Fail(HttpClientErrorKind::Timeout, Format("the request to {} was not taken in time", target));
                 }
                 if (!stream.SendAll(request.subspan(sent, std::min(kWriteBlockBytes, request.size() - sent)))) {
-                    const String why = stream.GetLastError();
-                    return Fail(url.secure ? HttpClientErrorKind::Tls : HttpClientErrorKind::Connect, why.empty() ? Format("sending the request to {} failed", target) : why);
+                    return FailStream(stream, url.secure, Format("sending the request to {} failed", target), target, cancel, deadline);
                 }
             }
 
@@ -79,8 +92,7 @@ namespace BECore {
                     state = reader.Finish();
                     break;
                 } else if (received.error() == SocketError::Failed) {
-                    const String why = stream.GetLastError();
-                    return Fail(url.secure ? HttpClientErrorKind::Tls : HttpClientErrorKind::Connect, why.empty() ? Format("the connection to {} broke", target) : why);
+                    return FailStream(stream, url.secure, Format("the connection to {} broke", target), target, cancel, deadline);
                 }
             }
 

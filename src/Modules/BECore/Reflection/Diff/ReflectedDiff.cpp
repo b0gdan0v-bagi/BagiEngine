@@ -11,41 +11,6 @@ namespace BECore {
 
     namespace {
 
-        /// The XML writer of a patch value. Notes a text that XML cannot hold: the document would keep it only up to its first NUL byte
-        class PatchValueWriter final : public XmlSerializer {
-        public:
-            using XmlSerializer::Write;
-            using XmlSerializer::WriteAttribute;
-
-            void Write(StringView name, StringView value) override {
-                Note(value);
-                XmlSerializer::Write(name, value);
-            }
-            void Write(StringView name, const PoolString& value) override {
-                Note(value.ToStringView());
-                XmlSerializer::Write(name, value);
-            }
-            void WriteAttribute(StringView name, StringView value) override {
-                Note(value);
-                XmlSerializer::WriteAttribute(name, value);
-            }
-            void WriteAttribute(StringView name, const PoolString& value) override {
-                Note(value.ToStringView());
-                XmlSerializer::WriteAttribute(name, value);
-            }
-
-            [[nodiscard]] bool HasCutText() const {
-                return _cutText;
-            }
-
-        private:
-            void Note(StringView text) {
-                _cutText = _cutText || text.find('\0') != StringView::npos;
-            }
-
-            bool _cutText = false;
-        };
-
         /**
          * Walks two objects of one type side by side, along the places whose saved bytes differ, and writes the ops.
          *
@@ -350,7 +315,7 @@ namespace BECore {
             }
 
             String ValueText(const ValueAccess& access, const void* value) {
-                PatchValueWriter writer;
+                XmlSerializer writer;
                 access.write(value, writer);
                 String text = XmlFieldDiff::CompactText(writer.GetRootNode());
                 if (writer.HasCutText()) {

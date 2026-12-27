@@ -393,7 +393,19 @@ namespace BECore {
                 feedback.log.erase(feedback.log.begin());
                 return true;
             });
-        return _pieceEvents > 0 && SealStored();
+        if (_pieceEvents > 0 && SealStored()) {
+            return true;
+        }
+        // No Update() has run since they were queued, so none is with the transport
+        for (const TelemetryAttachment& file : feedback.attachments) {
+            for (size_t i = 0; i < _sealed.size(); ++i) {
+                if (_sealed[i].index == file.index && _sealed[i].stream == _stream) {
+                    RemoveSealed(i);
+                    break;
+                }
+            }
+        }
+        return false;
     }
 
     void Telemetry::AttachFile(StringView name, Span<const uint8_t> bytes, Vector<TelemetryAttachment>& files) {

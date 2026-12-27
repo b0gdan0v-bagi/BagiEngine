@@ -21,7 +21,8 @@ namespace BECore {
     /// What a `BindingRunner` asks of whoever owns it
     class IBindingHost {
     public:
-        /// The object of the level now, of the level's declared type or of one derived from it; empty while there is none. Asked at every use and never kept
+        /// The object of the level now, of the level's declared type or of one derived from it; empty while there is none. Asked at every use and never kept, but for the runner's memory
+        /// of a miss within one `Refresh` or `Update`
         [[nodiscard]] virtual TypedRef FindLevel(LevelIndex level) = 0;
 
         /// False while events are to be ignored
@@ -120,6 +121,7 @@ namespace BECore {
 
     private:
         class Hold;
+        class MissMemory;
         struct SourceRun;
 
         struct MachineRun {
@@ -176,6 +178,10 @@ namespace BECore {
         HashSet<const void*> _warned;
         /// The levels whose object was of another type and has been warned about
         LevelMask _mistyped = 0;
+        /// The levels found without an object since the running `Refresh` or `Update` began or last called a method
+        LevelMask _missing = 0;
+        /// Off outside `Refresh` and `Update` and while a method is called: the object may have appeared since, so the host is asked again
+        bool _remembersMisses = false;
         uint32_t _depth = 0;
         /// The references the runner holds on itself while it calls out
         uint32_t _holds = 0;

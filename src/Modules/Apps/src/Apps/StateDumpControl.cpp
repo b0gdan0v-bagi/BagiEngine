@@ -10,6 +10,7 @@
 #include <BECore/Dump/StateDumpFile.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scenario/ScenarioControl.h>
 #include <Generated/StateDumpControl.gen.hpp>
 
 namespace BECore {
@@ -97,7 +98,7 @@ namespace BECore {
             call.DeferFrames(1, [path = std::move(*path)](ControlCall& again) { DumpState(again, path); });
         }
 
-        void HandleStateLoad(ControlCall& call) {
+        void HandleStateLoad(ControlCall& call, const ScenarioControl* scenarios) {
             const Optional<String> path = ReadDumpPath(call);
             if (!path) {
                 return;
@@ -105,6 +106,11 @@ namespace BECore {
             // A file of a recording says what follows from each call, which a jump to another moment breaks
             if (SessionRecorder::GetInstance().IsRecording()) {
                 call.Fail(ControlErrors::kInvalidParams, "a recording is running: stop it before a load");
+                return;
+            }
+            // Likewise the lines of a scenario follow from each other, and a load is not one of them
+            if ((scenarios != nullptr ? *scenarios : CoreManager::GetScenarios()).IsRecording()) {
+                call.Fail(ControlErrors::kInvalidParams, "a scenario is being recorded: stop it before a load");
                 return;
             }
             IApp* const app = FindPlayingApp(call);
@@ -130,9 +136,9 @@ namespace BECore {
 
     }  // namespace
 
-    void RegisterStateDumpControl(ControlService& service) {
+    void RegisterStateDumpControl(ControlService& service, const ScenarioControl* scenarios) {
         service.RegisterHandler("state_dump", [&service](ControlCall& call) { HandleStateDump(call, service); });
-        service.RegisterHandler("state_load", HandleStateLoad);
+        service.RegisterHandler("state_load", [scenarios](ControlCall& call) { HandleStateLoad(call, scenarios); });
 
         service.DescribeMethod("state_dump",
                                {"Writes the moment of the running app to a file: scenes, clock, UI variables, windows and what the app saves itself; the answer lists what the file does not hold",

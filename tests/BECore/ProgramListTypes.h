@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Quat.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -65,6 +66,20 @@ namespace BECore::ProgramListData {
 
         BE_REFLECT_FIELD ProgramListTile tile;
         BE_REFLECT_FIELD uint8_t small = 0;
+    };
+
+    /// Quaternions, whose `T{}` is not zero bytes: an element that holds one and a list whose element is one
+    struct ProgramListPose {
+        BE_CLASS(ProgramListPose)
+
+        BE_REFLECT_FIELD Quat turn;
+    };
+
+    struct ProgramListRig {
+        BE_CLASS(ProgramListRig)
+
+        BE_REFLECT_FIELD Vector<Quat> turns;
+        BE_REFLECT_FIELD Vector<ProgramListPose> poses;
     };
 
     /// Lists whose elements a formula reads only in part: of an object with an embedded object, and of a scalar it has no type for

@@ -33,7 +33,7 @@ For the members both have, a line must pass or fail alike in both players: a cas
 
 ## Pictures and frame time
 
-Every picture a line takes is written under the temp folder of the OS, a new folder per run, and the report lists the files; a failed comparison puts its difference map beside the picture. BECore links no decoder, so the module that registers `screenshot` hands the runner a `ScenarioPictureCodec`. The comparison is that of `tools/shots`, and another size fails rather than being scaled. A run with `update` writes a missing or differing reference (under the write folder of the scenarios, so an overlay is respected) and fails no picture.
+Every picture a line takes is written under the temp folder of the OS, a new folder per run, and the report lists the files; a failed comparison puts its difference map beside the picture. `ScenarioPictureStore` bounds both: the first picture of a run removes all but the newest run folders, and a run past its byte cap still compares but writes nothing more. BECore links no decoder, so the module that registers `screenshot` hands the runner a `ScenarioPictureCodec`. The comparison is that of `tools/shots`, and another size fails rather than being scaled. A run with `update` writes a missing or differing reference (under the write folder of the scenarios, so an overlay is respected) and fails no picture.
 
 `maxFrameMs` is judged after the lines, over the game frames that ended while a line ran (not the frame that starts the app, nor held frames). The time is the frame's own work (`cpuMs`), not the gap since the previous one, which on the manual clock is the wait for the next request. It is the whole program's frame, the editor included, and a stepped frame of a headless run may skip painting.
 
@@ -50,7 +50,7 @@ A failure does not stop the next scenario. A run is refused while a Play runs, a
 
 ## Recording
 
-`ScenarioControl::StartRecording` starts a Play as the runner does (the test values emptied, not paused) and `StopRecording` writes the file and stops it; the header's `scene` is the one the Play shows once it has started (an app may show one of its own), the last line judges `logNoErrors`. A recording and a run are never at once. The person's Stop of the Play ends it and keeps what was played.
+`ScenarioControl::StartRecording` starts a Play as the runner does (the test values emptied, not paused) and `StopRecording` writes the file and stops it; the header's `scene` is the one the Play shows once it has started (an app may show one of its own), the last line judges `logNoErrors`. A recording and a run are never at once. The person's Stop of the Play, or an answered `stop`, ends it and keeps what was played; before the first moving frame nothing is written. A `state_load` is refused while it records, since no line could say it.
 
 A person's input and a client's come through different doors, so neither is written twice:
 

@@ -49,10 +49,11 @@ namespace BECore::JsonWrite {
     void WriteMath(JsonWriter& w, const Quatd& value);
     void WriteMath(JsonWriter& w, const Mat4d& value);
 
-    /// The type has a `WriteMath` overload
+    /// The type itself has a `WriteMath` overload. A conversion to a `Math` type does not count: a type derived from one (`PhysicsVec3`, `UIColor`) has a
+    /// saved form of its own
     template <typename T>
-    concept HasWriteMath = requires(JsonWriter & writer, const T& value) {
-        WriteMath(writer, value);
+    concept HasWriteMath = requires {
+        static_cast<void (*)(JsonWriter&, const T&)>(&WriteMath);
     };
 
 }  // namespace BECore::JsonWrite

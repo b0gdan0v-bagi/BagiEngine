@@ -819,6 +819,29 @@ namespace BECore::Tests {
         EXPECT_NE(text.find("\"rect\":{\"h\":4.0,\"w\":3.5,\"x\":1.0,\"y\":2.0}"), String::npos);
     }
 
+    TEST(JsonWriteReflectTest, TypesDerivedFromMathAndNameKeyedMapsAreWrittenAsSerializeSavesThem) {
+        JsonWriteTestData::JsonWriteDerivedMath value;
+        value.flat = PhysicsVec3{8.0f, 9.0f, 0.0f};
+        value.themed = UIColor::FromToken("primary"_intern);
+        value.flats = {PhysicsVec3{1.0f, 2.0f, 0.0f}, PhysicsVec3{1.0f, 2.0f, 3.0f}};
+        value.colors = {UIColor::FromToken("accent"_intern), UIColor{1, 2, 3, 4}};
+        value.byName = {{"golf"_intern, 7}, {"alpha"_intern, 1}, {"echo"_intern, 5}, {"charlie"_intern, 3}, {"foxtrot"_intern, 6}, {"bravo"_intern, 2}, {"delta"_intern, 4}};
+        for (const auto& [name, number] : value.byName) {
+            value.objectsByName[name].count = number;
+        }
+
+        const String text = Written(value, JsonWriter::kCompact);
+        String bridged;
+        JsonWriter writer(bridged);
+        JsonWrite::WriteSerializedObject(writer, [&](ISerializer& s) { value.Serialize(s); });
+        EXPECT_EQ(text, bridged);
+
+        EXPECT_NE(text.find(R"("flat":{"x":8.0,"y":9.0},)"), String::npos) << text.c_str();
+        EXPECT_NE(text.find(R"("flats":[{"x":1.0,"y":2.0},{"x":1.0,"y":2.0,"z":3.0}])"), String::npos) << text.c_str();
+        EXPECT_NE(text.find(R"("themed":"@primary")"), String::npos) << text.c_str();
+        EXPECT_NE(text.find(R"("byName":[{"key":"alpha","value":1},{"key":"bravo","value":2},)"), String::npos) << text.c_str();
+    }
+
     TEST(JsonWriteReflectTest, MapsOfEveryNativeShapeArePinned) {
         ExpectWrites(JsonWriteMaps{}, R"({"empties":[],"fixedTable":[],"flags":[],"keyed":[],"names":[],"none":[],"numbers":[],"objects":[],"ordered":[]})");
         ExpectWrites(MakeMaps(), R"({"empties":[{"key":"e"}],"fixedTable":[{"key":"x","value":0.1},{"key":"y","value":1.5}],"flags":[{"key":1,"value":false},{"key":3,"value":true}],)"

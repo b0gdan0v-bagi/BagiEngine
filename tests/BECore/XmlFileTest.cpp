@@ -27,6 +27,34 @@ namespace BECore::Tests {
         EXPECT_EQ(value, 7);
     }
 
+    TEST(XmlFileTest, ATextWithANulByteIsNotedAndNoFileIsWrittenOfIt) {
+        TestTempFolder folder("XmlFileTest");
+        const Path file(folder.Write("kept.xml", "<root><doc name=\"old\"/></root>"));
+        const StringView cut("a\0b", 3);
+
+        XmlSerializer whole;
+        whole.WriteAttribute("name", StringView("a b"));
+        EXPECT_FALSE(whole.HasCutText());
+
+        XmlSerializer attribute;
+        attribute.WriteAttribute("name", cut);
+        EXPECT_TRUE(attribute.HasCutText());
+
+        XmlSerializer element;
+        ASSERT_TRUE(element.BeginObject("doc"));
+        element.Write("name", cut);
+        element.EndObject();
+        EXPECT_TRUE(element.HasCutText());
+        EXPECT_FALSE(element.SaveToFile(file));
+
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromFile(file));
+        ASSERT_TRUE(deserializer.BeginObject("doc"));
+        String name;
+        EXPECT_TRUE(deserializer.ReadAttribute("name", name));
+        EXPECT_EQ(name, "old");
+    }
+
     TEST(XmlFileTest, AFileThatCannotBeParsedIsRefused) {
         TestTempFolder folder("XmlFileTest");
         const Path file(folder.Write("broken.xml", "<root><unclosed></root>"));

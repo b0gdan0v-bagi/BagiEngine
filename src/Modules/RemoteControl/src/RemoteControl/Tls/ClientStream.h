@@ -29,8 +29,9 @@ namespace BECore {
 
         /// Connects to @p url's host and port: `ws` through Socket::Connect(), `wss` through the stream that @p tls.factory makes
         /// (MakeTlsStream() when it is empty) with the handshake. @p cancel is read from this thread and set from another: the
-        /// connect or the handshake then ends within Socket::kWakeInterval. @p handshakeDeadline is only for TLS (the caller waits
-        /// for the opening answer by its own clock); @p connectTimeout is the TCP connect's. The error names host:port
+        /// connect or the handshake then ends within Socket::kWakeInterval; a `wss` stream keeps the pointer, so the flag
+        /// outlives it. @p handshakeDeadline is only for TLS (the caller waits for the opening answer by its own clock);
+        /// @p connectTimeout is the TCP connect's. The error names host:port
         [[nodiscard]] static std::expected<ClientStream, String> Connect(const WebSocketUrl& url, const TlsClientOptions& tls, std::chrono::milliseconds connectTimeout,
                                                                          std::chrono::steady_clock::time_point handshakeDeadline, const std::atomic<bool>* cancel);
 

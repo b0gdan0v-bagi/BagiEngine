@@ -32,6 +32,25 @@ namespace BECore::Tests {
             return MakeLobbyMessage(lobby);
         }
 
+        /// The lobby of the four seats with humans on @p humans and nobody else
+        String LobbyOf(int hostSeat, std::initializer_list<int> humans) {
+            LobbySnapshot lobby;
+            lobby.room = kRoom;
+            lobby.game = "cards";
+            lobby.hostSeat = hostSeat;
+            for (int seat = 0; seat < 4; ++seat) {
+                lobby.seats.push_back(LobbySeat{seat, SeatKind::Empty, {}, false});
+            }
+            for (const int seat : humans) {
+                lobby.seats[static_cast<size_t>(seat)] = LobbySeat{seat, SeatKind::Human, "Ann", true};
+            }
+            return MakeLobbyMessage(lobby);
+        }
+
+        String SeatTaken() {
+            return MakeErrorMessage(RoomErrors::kSeatTaken, "taken", RoomMessageTypes::kChooseSeat);
+        }
+
         constexpr StringView kOneAction = R"({"card":4,"type":"play"})";
 
         String View(uint64_t version, int seat = 0, bool finished = false) {
@@ -287,6 +306,89 @@ namespace BECore::Tests {
         ASSERT_TRUE(_client->ChooseSeat(3).has_value());
         Receive(link, View(1, 3));
         EXPECT_EQ(_client->GetSeat(), 3);
+    }
+
+    // The host is on seat 0 and another player on seat 1. A third takes seat 2 just before the host's own request for it
+    TEST_F(RoomClientTest, AHostWhoAskedForASeatThatWasTakenStaysHost) {
+        FakeLink& link = EnterAsHost();
+        ASSERT_TRUE(_client->ChooseSeat(2).has_value());
+        Receive(link, LobbyOf(0, {0, 1, 2}));
+        EXPECT_TRUE(_client->IsHost());
+        Receive(link, SeatTaken());
+        EXPECT_TRUE(_client->IsHost());
+        EXPECT_EQ(_client->GetSeat(), 0);
+    }
+
+    TEST_F(RoomClientTest, AGuestWhoAskedForTheHostsSeatIsNeverHost) {
+        FakeLink& link = EnterAsHost();
+        Receive(link, LobbyOf(1, {0, 1}));
+        ASSERT_TRUE(_client->ChooseSeat(1).has_value());
+        EXPECT_FALSE(_client->IsHost());
+        Receive(link, LobbyOf(1, {0, 1, 2}));
+        EXPECT_FALSE(_client->IsHost());
+        Receive(link, SeatTaken());
+        EXPECT_FALSE(_client->IsHost());
+        EXPECT_EQ(_client->GetSeat(), 0);
+    }
+
+    TEST_F(RoomClientTest, OfTwoRequestsInFlightTheSeatIsTheOneTheServerGranted) {
+        FakeLink& link = EnterAsHost();
+        Receive(link, LobbyOf(0, {0}));
+
+        // First refused, second granted
+        ASSERT_TRUE(_client->ChooseSeat(1).has_value());
+        ASSERT_TRUE(_client->ChooseSeat(2).has_value());
+        Receive(link, SeatTaken());
+        EXPECT_EQ(_client->GetSeat(), 2);
+        Receive(link, LobbyOf(2, {2}));
+        EXPECT_EQ(_client->GetSeat(), 2);
+        EXPECT_TRUE(_client->IsHost());
+
+        // Both refused
+        ASSERT_TRUE(_client->ChooseSeat(0).has_value());
+        ASSERT_TRUE(_client->ChooseSeat(1).has_value());
+        Receive(link, SeatTaken());
+        Receive(link, SeatTaken());
+        EXPECT_EQ(_client->GetSeat(), 2);
+
+        // First granted, second refused
+        ASSERT_TRUE(_client->ChooseSeat(3).has_value());
+        ASSERT_TRUE(_client->ChooseSeat(1).has_value());
+        Receive(link, LobbyOf(3, {3}));
+        EXPECT_EQ(_client->GetSeat(), 1);
+        EXPECT_TRUE(_client->IsHost());
+        Receive(link, SeatTaken());
+        EXPECT_EQ(_client->GetSeat(), 3);
+        EXPECT_TRUE(_client->IsHost());
+    }
+
+    // The server answers a request for the player's own seat with nothing, so no later error may be counted against it
+    TEST_F(RoomClientTest, ARequestForTheOwnSeatWaitsForNoAnswer) {
+        FakeLink& link = EnterAsHost();
+        ASSERT_TRUE(_client->ChooseSeat(2).has_value());
+        ASSERT_TRUE(_client->ChooseSeat(0).has_value());
+        Receive(link, SeatTaken());
+        EXPECT_EQ(_client->GetSeat(), 0);
+        ASSERT_TRUE(_client->ChooseSeat(3).has_value());
+        Receive(link, SeatTaken());
+        EXPECT_EQ(_client->GetSeat(), 0);
+    }
+
+    TEST_F(RoomClientTest, ARateLimitThatNamesNoMessageShowsTheGivenSeatAndALaterGrantStillMoves) {
+        FakeLink& link = EnterAsHost();
+        ASSERT_TRUE(_client->ChooseSeat(2).has_value());
+        Receive(link, MakeErrorMessage(RoomErrors::kRateLimited, "slow down", {}));
+        EXPECT_EQ(_client->GetSeat(), 0);
+        Receive(link, LobbyOf(2, {1, 2}));
+        EXPECT_EQ(_client->GetSeat(), 2);
+        EXPECT_TRUE(_client->IsHost());
+    }
+
+    TEST_F(RoomClientTest, ARequestOfALostConnectionIsForgotten) {
+        FakeLink& link = EnterAsHost();
+        ASSERT_TRUE(_client->ChooseSeat(2).has_value());
+        Lose(link);
+        EXPECT_EQ(_client->GetSeat(), 0);
     }
 
     TEST_F(RoomClientTest, LeaveForgetsTheSessionAndLeftBringsTheConnectionBackToConnected) {

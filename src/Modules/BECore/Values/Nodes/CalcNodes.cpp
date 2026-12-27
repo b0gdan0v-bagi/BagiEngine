@@ -1,5 +1,6 @@
 #include "CalcNodes.h"
 
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Values/Programs/ExprFunctions.h>
 #include <BECore/Values/Programs/ExprLexer.h>
 #include <BECore/Values/ValueLinkScope.h>
@@ -246,11 +247,13 @@ namespace BECore {
         IntrusivePtr<CalcNode> root;
         const size_t reported = d.GetErrors().size();
         const bool opened = Ser::Load(d, root, key);
+        // A node that read with an error keeps a default where the bad part was (an operator, a child), so its text would be another formula. A full list takes no more errors, so it cannot tell
+        if (d.GetErrors().size() != reported || d.GetErrors().size() >= ReaderLimits::kMaxRecordedErrors) {
+            return false;
+        }
         if (!root) {
-            // The factory reports an unknown class; a root with no `type` (the base is abstract) or one that is no object is silent
-            if (d.GetErrors().size() == reported) {
-                d.ReportError(key, ValueLinkScope::AtDocument(opened ? "A tree needs the class of its root node in 'type'" : "A tree is an element with the class of its root node in 'type'"));
-            }
+            // A root with no `type` (the base is abstract) or one that is no object is silent
+            d.ReportError(key, ValueLinkScope::AtDocument(opened ? "A tree needs the class of its root node in 'type'" : "A tree is an element with the class of its root node in 'type'"));
             return false;
         }
         auto printed = BuildFormulaText(*root);
