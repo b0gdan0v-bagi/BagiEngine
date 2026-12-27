@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
@@ -111,6 +112,16 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
+            if (_modeBefore) {
+                WidgetManager& manager = CoreManager::GetWidgetManager();
+                manager.DestroyAll();
+                manager.SetWidgetLoader([](RunMode) { return Vector<IntrusivePtr<IWidget>>(); });
+                manager.CreateWidgets(*_modeBefore);
+                manager.SetWidgetLoader({});
+                CoreManager::GetSceneEditHistory().Clear();
+                CoreManager::GetLifecycle().Reset();
+                EXPECT_FALSE(TakeHeldQuit()) << "a held quit that no editor took would be asked about by the next case";
+            }
             _document.Reset();
             CoreManager::GetMainWindowManager().SetMainWindow(_window);
             WidgetManager& widgets = CoreManager::GetWidgetManager();
@@ -130,6 +141,31 @@ namespace BECore::Tests {
             XmlDeserializer deserializer;
             ASSERT_TRUE(_widget->Initialize(deserializer));
             Settle();
+        }
+
+        /// The widget made by the widget manager, as in the application, so that a mode switch destroys it and makes it again
+        void StartWithModeSwitches() {
+            WidgetManager& manager = CoreManager::GetWidgetManager();
+            _modeBefore = manager.GetMode();
+            manager.SetWidgetLoader([this](RunMode mode) {
+                Vector<IntrusivePtr<IWidget>> made;
+                if (mode == RunMode::Editor) {
+                    _widget = New<EditorLayoutWidget>();
+                    XmlDeserializer deserializer;
+                    EXPECT_TRUE(_widget->Initialize(deserializer));
+                    made.push_back(_widget);
+                }
+                return made;
+            });
+            manager.CreateWidgets(RunMode::Editor);
+            ASSERT_TRUE(_widget);
+            Settle();
+        }
+
+        /// What the application does at the end of a frame. The manager keeps the only reference, so the switch destroys the widget
+        void ApplyPendingMode() {
+            _widget.Reset();
+            ASSERT_TRUE(CoreManager::GetWidgetManager().ApplyPendingMode());
         }
 
         /// The widget, then what a panel that comes after it draws: a modal that opens when its owner starts to want it and is closed by it
@@ -218,6 +254,7 @@ namespace BECore::Tests {
         }
 
         Path _directory;
+        Optional<RunMode> _modeBefore;  ///< set by a case that switches the run mode
         Optional<ScopedEditorVariable> _variable;
         ImGuiFontBuffers _buffers;
         ImGuiFonts _fonts;
@@ -460,6 +497,44 @@ namespace BECore::Tests {
         CoreManager::GetLifecycle().RequestQuit();
 
         EXPECT_EQ(_recorder.quits, 1);
+    }
+
+    // The Play run mode has no widget of the editor that could ask, and the scene's edits go on into it
+    TEST_F(EditorLeaveTest, AQuitInThePlayRunModeOverUnsavedSceneEditsIsAskedInTheEditor) {
+        _dirty = false;
+        ASSERT_NO_FATAL_FAILURE(StartWithModeSwitches());
+        CoreManager::GetSceneEditHistory().MarkChangedOutside();
+        WidgetManager& manager = CoreManager::GetWidgetManager();
+        manager.RequestMode(RunMode::Play);
+        ASSERT_NO_FATAL_FAILURE(ApplyPendingMode());
+
+        EXPECT_FALSE(CoreManager::GetLifecycle().OfferLeave(LeaveKind::ModeSwitch)) << "the chord still switches back";
+        CoreManager::GetLifecycle().RequestQuit();
+        CoreManager::GetLifecycle().RequestQuit();
+        EXPECT_EQ(_recorder.quits, 0);
+        ASSERT_TRUE(manager.HasPendingMode());
+
+        ASSERT_NO_FATAL_FAILURE(ApplyPendingMode());
+        ASSERT_EQ(manager.GetMode(), RunMode::Editor);
+        ASSERT_TRUE(_widget);
+        Settle();
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Discard"));
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
+    }
+
+    TEST_F(EditorLeaveTest, AQuitInThePlayRunModeWithNothingUnsavedIsNotHeld) {
+        _dirty = false;
+        ASSERT_NO_FATAL_FAILURE(StartWithModeSwitches());
+        CoreManager::GetWidgetManager().RequestMode(RunMode::Play);
+        ASSERT_NO_FATAL_FAILURE(ApplyPendingMode());
+
+        CoreManager::GetLifecycle().RequestQuit();
+
+        EXPECT_EQ(_recorder.quits, 1);
+        EXPECT_FALSE(CoreManager::GetWidgetManager().HasPendingMode());
     }
 
     TEST_F(EditorLeaveTest, ASecondRequestLeavesTheQuestionAsItIs) {
