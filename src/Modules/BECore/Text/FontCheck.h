@@ -16,9 +16,9 @@ namespace BECore {
     /**
      * @brief The check a font file passes before stb_truetype sees it, because that parser follows every offset of the file without checking it.
      *
-     * Takes untrusted bytes. An accepted file keeps the parser's reads of the container, the metrics, the character map and the TrueType outlines
-     * inside @p data, and a composite glyph costs bounded work. The same holds for the kerning and name tables that the result names; the caller keeps
-     * the parser off the others. CFF data is not checked. A further call of stb_truetype needs the data it reads checked here first.
+     * Takes untrusted bytes. An accepted file keeps the parser's reads of the container, the metrics, the character map and the outlines (TrueType
+     * or CFF) inside @p data, and a composite glyph or a charstring costs bounded work. The same holds for the kerning and name tables that the result
+     * names; the caller keeps the parser off the others. A further call of stb_truetype needs the data it reads checked here first.
      *
      * @p data may be rewritten where a sound font would still take the parser wrong: the search fields of a format 4 character map, and a last
      * contour of one point off the curve. So the parser must read the very bytes that were passed. The error is a sentence for a log.

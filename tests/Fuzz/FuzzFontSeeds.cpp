@@ -12,6 +12,7 @@ namespace BECore::Fuzz {
         constexpr size_t kHheaSize = 36;
         constexpr size_t kMaxpSize = 32;
         constexpr uint32_t kVersion1 = 0x00010000;
+        constexpr uint32_t kOpenTypeVersion = 0x4F54544F;  // 'OTTO'
         constexpr uint32_t kHeadMagic = 0x5F0F3CF5;
         constexpr uint16_t kMoreComponents = 0x0020;
         constexpr uint16_t kOffsetsInWords = 0x0003;
@@ -40,6 +41,32 @@ namespace BECore::Fuzz {
             AppendSigned(bytes, kAscent);
         }
 
+        /// A number of a dictionary in the form of five bytes, so that offsets may be written before they are known
+        void AppendDictNumber(FuzzBytes& bytes, size_t value) {
+            bytes.push_back(29);
+            Append32(bytes, static_cast<uint32_t>(value));
+        }
+
+        /// An INDEX with offsets of two bytes
+        FuzzBytes MakeIndex(const Vector<FuzzBytes>& elements) {
+            FuzzBytes bytes;
+            Append16(bytes, static_cast<uint16_t>(elements.size()));
+            if (elements.empty()) {
+                return bytes;
+            }
+            bytes.push_back(2);
+            size_t offset = 1;
+            Append16(bytes, static_cast<uint16_t>(offset));
+            for (const FuzzBytes& element : elements) {
+                offset += element.size();
+                Append16(bytes, static_cast<uint16_t>(offset));
+            }
+            for (const FuzzBytes& element : elements) {
+                bytes.insert(bytes.end(), element.begin(), element.end());
+            }
+            return bytes;
+        }
+
         struct NamedTable {
             const char* tag;
             const FuzzBytes* bytes;
@@ -48,7 +75,7 @@ namespace BECore::Fuzz {
         /// The tables of the font in the order their tags sort, as a font at @p base of a file
         FuzzBytes BuildAt(const FontSeed& seed, size_t base) {
             const NamedTable tables[] = {
-                {"GPOS", &seed.gpos}, {"cmap", &seed.cmap}, {"glyf", &seed.glyf}, {"head", &seed.head}, {"hhea", &seed.hhea},
+                {"CFF ", &seed.cff},  {"GPOS", &seed.gpos}, {"cmap", &seed.cmap}, {"glyf", &seed.glyf}, {"head", &seed.head}, {"hhea", &seed.hhea},
                 {"hmtx", &seed.hmtx}, {"kern", &seed.kern}, {"loca", &seed.loca}, {"maxp", &seed.maxp}, {"name", &seed.name},
             };
             uint16_t count = 0;
@@ -57,7 +84,7 @@ namespace BECore::Fuzz {
             }
 
             FuzzBytes font;
-            Append32(font, kVersion1);
+            Append32(font, seed.cff.empty() ? kVersion1 : kOpenTypeVersion);
             Append16(font, count);
             Append16(font, 0);  // the search fields of the directory, which the parser does not read
             Append16(font, 0);
@@ -100,6 +127,113 @@ namespace BECore::Fuzz {
         }
 
     }  // namespace
+
+    void AppendCharstringNumber(FuzzBytes& code, int16_t value) {
+        code.push_back(28);
+        Append16(code, static_cast<uint16_t>(value));
+    }
+
+    FuzzBytes MakeCharstring(const Vector<int16_t>& numbers, uint8_t op) {
+        FuzzBytes code;
+        for (const int16_t number : numbers) {
+            AppendCharstringNumber(code, number);
+        }
+        code.push_back(op);
+        return code;
+    }
+
+    FuzzBytes MakeCffTable(const CffSeed& seed) {
+        constexpr size_t kPrivateSize = 6;  // of a private dictionary that names its subroutines
+        const bool cid = !seed.glyphDicts.empty();
+        const FuzzBytes header = {1, 0, 4, 2};
+        const FuzzBytes names = MakeIndex({FuzzBytes{'F'}});
+        const FuzzBytes globalSubrs = MakeIndex(seed.globalSubrs);
+        const FuzzBytes charstrings = MakeIndex(seed.charstrings);
+        const FuzzBytes localSubrs = seed.localSubrs.empty() ? FuzzBytes() : MakeIndex(seed.localSubrs);
+        const size_t privateSize = seed.localSubrs.empty() ? 0 : kPrivateSize;
+
+        // The Top DICT: the charstrings, then the private dictionary, or for a CID font the FDArray and the FDSelect
+        const size_t topSize = cid ? 6 + 7 + 7 : 6 + 11;
+        const size_t topIndexSize = 7 + topSize;
+        const size_t charstringsAt = header.size() + names.size() + topIndexSize + 2 + globalSubrs.size();
+        const size_t privateAt = charstringsAt + charstrings.size();
+        const size_t fontDictsAt = privateAt + privateSize + localSubrs.size();
+
+        FuzzBytes privateDict;
+        AppendDictNumber(privateDict, privateSize);
+        AppendDictNumber(privateDict, privateAt);
+        privateDict.push_back(18);
+        const FuzzBytes fontDicts = cid ? MakeIndex({privateDict}) : FuzzBytes();
+
+        FuzzBytes top;
+        AppendDictNumber(top, charstringsAt);
+        top.push_back(17);
+        if (cid) {
+            AppendDictNumber(top, fontDictsAt);
+            top.insert(top.end(), {12, 36});
+            AppendDictNumber(top, fontDictsAt + fontDicts.size());
+            top.insert(top.end(), {12, 37});
+        } else {
+            top.insert(top.end(), privateDict.begin(), privateDict.end());
+        }
+
+        FuzzBytes table = header;
+        const auto append = [&table](const FuzzBytes& bytes) { table.insert(table.end(), bytes.begin(), bytes.end()); };
+        append(names);
+        append(MakeIndex({top}));
+        Append16(table, 0);  // no strings
+        append(globalSubrs);
+        append(charstrings);
+        if (!seed.localSubrs.empty()) {
+            AppendDictNumber(table, kPrivateSize);  // the subroutines follow the private dictionary
+            table.push_back(19);
+            append(localSubrs);
+        }
+        if (cid) {
+            append(fontDicts);
+            table.push_back(0);
+            append(seed.glyphDicts);
+        }
+        return table;
+    }
+
+    CffSeed MakeCffGlyphs() {
+        constexpr uint8_t kReturn = 11;
+        constexpr uint8_t kEndChar = 14;
+        constexpr uint8_t kMoveTo = 21;
+        constexpr uint8_t kLineTo = 5;
+        constexpr uint8_t kCallSubr = 10;
+        constexpr uint8_t kCallGlobalSubr = 29;
+        constexpr int16_t kFirstSubr = -107;  // the number of the first of a few subroutines
+
+        const auto join = [](std::initializer_list<FuzzBytes> parts) {
+            FuzzBytes code;
+            for (const FuzzBytes& part : parts) {
+                code.insert(code.end(), part.begin(), part.end());
+            }
+            return code;
+        };
+        const FuzzBytes end = {kEndChar};
+        const FuzzBytes triangle = join({MakeCharstring({300, 700, 300, -700}, kLineTo), {kReturn}});
+
+        CffSeed seed;
+        seed.localSubrs = {triangle};
+        seed.globalSubrs = {triangle};
+        seed.charstrings = {
+            join({MakeCharstring({50, 0}, kMoveTo), MakeCharstring({0, 700, 500, 0, 0, -700}, kLineTo), end}),
+            join({MakeCharstring({0, 0}, kMoveTo), MakeCharstring({kFirstSubr}, kCallSubr), end}),
+            end,
+            join({MakeCharstring({0, 0}, kMoveTo), MakeCharstring({kFirstSubr}, kCallGlobalSubr), end}),
+        };
+        return seed;
+    }
+
+    void FontSeed::SetCffGlyphs(const CffSeed& glyphs) {
+        SetGlyphs(Vector<FuzzBytes>(glyphs.charstrings.size()));
+        glyf.clear();
+        loca.clear();
+        cff = MakeCffTable(glyphs);
+    }
 
     FuzzBytes MakeKernTable(uint16_t left, uint16_t right, int16_t value) {
         FuzzBytes bytes;

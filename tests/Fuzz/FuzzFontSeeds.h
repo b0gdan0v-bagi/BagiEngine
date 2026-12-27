@@ -35,6 +35,26 @@ namespace BECore::Fuzz {
     /// A `cmap` table of one format 4 subtable; the closing segment of U+FFFF is added
     [[nodiscard]] FuzzBytes MakeSegmentCharacterMap(const Vector<FontSeedSegment>& segments);
 
+    /// The parts of a small `CFF ` table
+    struct CffSeed {
+        Vector<FuzzBytes> charstrings;  // of each glyph
+        Vector<FuzzBytes> localSubrs;
+        Vector<FuzzBytes> globalSubrs;
+        /// When not empty the font is a CID font of one font dictionary, which holds the local subroutines, and this is its FDSelect (format 0)
+        Vector<uint8_t> glyphDicts;
+    };
+
+    [[nodiscard]] FuzzBytes MakeCffTable(const CffSeed& seed);
+
+    /// Appends a number that a charstring pushes
+    void AppendCharstringNumber(FuzzBytes& code, int16_t value);
+
+    /// A charstring of @p numbers and then the operator @p op
+    [[nodiscard]] FuzzBytes MakeCharstring(const Vector<int16_t>& numbers, uint8_t op);
+
+    /// Glyphs as those of MakeFontSeed(): a square, a triangle that a local subroutine draws, an empty one, and one that a global subroutine draws
+    [[nodiscard]] CffSeed MakeCffGlyphs();
+
     /// A `kern` table of one pair of glyphs
     [[nodiscard]] FuzzBytes MakeKernTable(uint16_t left, uint16_t right, int16_t value);
 
@@ -52,11 +72,12 @@ namespace BECore::Fuzz {
     void PutFontU32(FuzzBytes& bytes, size_t offset, uint32_t value);
 
     /**
-     * @brief The tables of a small valid TrueType font, each a blob that a test changes before Build()
+     * @brief The tables of a small valid TrueType or OpenType font, each a blob that a test changes before Build()
      *
      * Short `loca` offsets, 1000 units per em. An empty table is left out of the file.
      */
     struct FontSeed {
+        FuzzBytes cff;
         FuzzBytes cmap;
         FuzzBytes glyf;
         FuzzBytes gpos;
@@ -70,6 +91,9 @@ namespace BECore::Fuzz {
 
         /// Makes `glyf`, `loca` and `hmtx` of @p glyphs and writes their number into `maxp` and `hhea`
         void SetGlyphs(const Vector<FuzzBytes>& glyphs);
+
+        /// Puts the outlines of @p glyphs in `cff`, in place of `glyf` and `loca`, and writes their number as SetGlyphs() does
+        void SetCffGlyphs(const CffSeed& glyphs);
 
         /// The font file
         [[nodiscard]] FuzzBytes Build() const;

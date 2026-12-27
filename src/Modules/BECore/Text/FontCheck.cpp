@@ -277,8 +277,14 @@ namespace BECore {
                 if (auto outlines = FontCheckDetail::CheckTrueTypeOutlines(bytes, *loca, *glyf, glyphCount, locaFormat != 0, patches); !outlines) {
                     return std::unexpected(outlines.error());
                 }
-            } else if (!directory.FindInside("CFF ")) {
-                return Refuse("the font has no outlines that can be read");
+            } else {
+                const auto cff = directory.FindInside("CFF ");
+                if (!cff) {
+                    return Refuse("the font has no outlines that can be read");
+                }
+                if (auto outlines = FontCheckDetail::CheckCffOutlines(bytes.Slice(cff->offset, cff->length), glyphCount); !outlines) {
+                    return std::unexpected(outlines.error());
+                }
             }
             return FontOptionalTables{
                 .kern = IsReadable(bytes, directory, "kern", &FontCheckDetail::IsKerningReadable),

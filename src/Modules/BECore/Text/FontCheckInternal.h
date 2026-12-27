@@ -66,6 +66,13 @@ namespace BECore::FontCheckDetail {
      */
     [[nodiscard]] std::expected<void, StringView> CheckTrueTypeOutlines(const FontBytes& bytes, FontTable loca, FontTable glyf, uint32_t glyphCount, bool longOffsets, Vector<FontPatch>& patches);
 
+    /**
+     * @brief The CFF outlines: every structure the parser reads inside the table, and every charstring run as it would be, within a budget.
+     *
+     * @p table is the bytes of `CFF ` alone and @p glyphCount is that of `maxp`.
+     */
+    [[nodiscard]] std::expected<void, StringView> CheckCffOutlines(const FontBytes& table, uint32_t glyphCount);
+
     // Whether every read of the parser in an optional table, @p table being its own bytes, stays inside it
     [[nodiscard]] bool IsKerningReadable(const FontBytes& table);
     /// Also bounds the lookups and subtables the parser walks for one pair of glyphs
