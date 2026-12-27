@@ -32,6 +32,8 @@
 
 `WideText.h` is UTF-8 text as the zero-terminated UTF-16 of a wide Windows call, without the heap for a text of a path's length; Windows only, no Windows type in its header.
 
+`ByteStream.h` writes and reads little-endian binary: `AppendU16` / `AppendU32`, `LoadU16` / `LoadU32` for bytes already known to be there, and `ByteCursor` for a file that may be cut short or hostile. A read that does not fit moves nothing, and a count is compared with what is left, so a length taken from the file cannot wrap the position.
+
 ## Environment variables
 
 `EnvironmentVariable(name)` (`Environment.h`) is the live value of the process as UTF-8, empty counted as unset. `SDL_getenv` answers from SDL's own copy, which misses a change made through the C runtime or the OS; `ToolProcess.h` takes a secret out of the environment with `TakeEnvironmentVariable`.
