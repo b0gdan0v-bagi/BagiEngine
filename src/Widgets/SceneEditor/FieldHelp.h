@@ -78,6 +78,8 @@ namespace BECore {
         /**
          * @brief Writes the whole file, its entries sorted by class and field (comments of the file are lost), where `FileSystem::WriteTarget` puts it
          *
+         * The file is read first and only the entries changed here are applied to it, so another writer's stay; the table then holds what was written.
+         * When both changed one entry, nothing is written and the error names it; the table takes the other writer's other entries and the next save writes.
          * A file that is in no layer yet is made in the top layer of `config` (the app's) or, for the engine's, in the bottom one.
          * A file that cannot be read, now or at the last `Reload`, is not written: the error says why.
          */

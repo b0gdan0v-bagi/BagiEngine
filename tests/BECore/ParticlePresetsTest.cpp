@@ -220,6 +220,20 @@ namespace BECore::Tests {
         EXPECT_EQ(engine, PresetFile(Preset("Alpha", 1))) << "the engine's file is never written";
     }
 
+    TEST_F(ParticlePresetsTest, SaveAsKeepsAPresetAnotherWriterAddedSinceTheReload) {
+        WriteFile(GameFile(), PresetFile(Preset("Alpha", 1)));
+        ParticlePresets presets = Load();
+        WriteFile(GameFile(), PresetFile(Preset("Alpha", 1) + Preset("Theirs", 2)));
+
+        ASSERT_TRUE(presets.SaveAs("Mine", ParticleEffect()));
+
+        EXPECT_NE(presets.Find("Theirs"), nullptr);
+        const ParticlePresets reread = Load();
+        EXPECT_NE(reread.Find("Theirs"), nullptr);
+        EXPECT_NE(reread.Find("Mine"), nullptr);
+        EXPECT_NE(reread.Find("Alpha"), nullptr);
+    }
+
     TEST_F(ParticlePresetsTest, ANameThatCannotBeSavedIsRefusedWithAReason) {
         ParticlePresets presets = Load();
         const uint64_t before = presets.GetVersion();

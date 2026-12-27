@@ -189,14 +189,16 @@ namespace BECore {
         if (source.Empty()) {
             return std::unexpected<String>(Format("no 'config' folder to make '{}' in", fileName));
         }
+        // The file and not the table: another writer may have changed it since the last `Reload`
+        Vector<ParticlePresetEntry> entries;
         if (GetFileInfo(source)) {
+            std::expected<Vector<ParticlePresetEntry>, String> read = ReadPresetFile(source);
             // Broken since the last `Reload`: a save would drop what the person is writing
-            if (const std::expected<Vector<ParticlePresetEntry>, String> read = ReadPresetFile(source); !read) {
+            if (!read) {
                 return std::unexpected<String>(read.error());
             }
+            entries = SortedUnique(eastl::move(*read));
         }
-
-        Vector<ParticlePresetEntry> entries = table.entries;
         const auto place = PlaceOf(entries, name);
         if (IsAt(entries, place, name)) {
             place->effect = effect;

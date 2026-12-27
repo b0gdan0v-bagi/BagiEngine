@@ -234,4 +234,54 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(FieldHelpTest, ASaveKeepsAnEntryAnotherWriterAdded) {
+        WriteFile(GameFile(), HelpFile(Entry(kProbe, "count", "game count")));
+        FieldHelp help = Load();
+        help.Set(FieldHelpFile::App, kProbe, "title", "mine");
+        WriteFile(GameFile(), HelpFile(Entry(kProbe, "count", "game count") + Entry(kBase, "speed", "theirs")));
+
+        ASSERT_TRUE(help.Save(FieldHelpFile::App));
+
+        const String saved = ReadFile(GameFile());
+        EXPECT_NE(saved.find("theirs"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("mine"), String::npos) << saved.c_str();
+        EXPECT_EQ(help.Find(kBase, "speed").text, "theirs");
+        EXPECT_FALSE(help.IsModified(FieldHelpFile::App));
+    }
+
+    TEST_F(FieldHelpTest, ASaveKeepsWhatAnotherWriterRemovedOrChanged) {
+        WriteFile(GameFile(), HelpFile(Entry(kBase, "speed", "old speed") + Entry(kProbe, "count", "game count")));
+        FieldHelp help = Load();
+        help.Set(FieldHelpFile::App, kProbe, "title", "mine");
+        WriteFile(GameFile(), HelpFile(Entry(kProbe, "count", "their count")));
+
+        ASSERT_TRUE(help.Save(FieldHelpFile::App));
+
+        const String saved = ReadFile(GameFile());
+        EXPECT_EQ(saved.find("old speed"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("their count"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("mine"), String::npos) << saved.c_str();
+    }
+
+    TEST_F(FieldHelpTest, AnEntryBothSidesChangedIsRefusedOnceAndThenWritten) {
+        WriteFile(GameFile(), HelpFile(Entry(kProbe, "count", "game count")));
+        FieldHelp help = Load();
+        help.Set(FieldHelpFile::App, kProbe, "count", "mine");
+        const String outside = HelpFile(Entry(kProbe, "count", "theirs") + Entry(kBase, "speed", "added"));
+        WriteFile(GameFile(), outside);
+
+        const std::expected<void, String> refused = help.Save(FieldHelpFile::App);
+
+        ASSERT_FALSE(refused);
+        EXPECT_NE(refused.error().find("count"), String::npos) << refused.error().c_str();
+        EXPECT_EQ(ReadFile(GameFile()), outside);
+        EXPECT_EQ(help.Find(kProbe, "count").text, "mine");
+        EXPECT_TRUE(help.IsModified(FieldHelpFile::App));
+
+        ASSERT_TRUE(help.Save(FieldHelpFile::App));
+        const String saved = ReadFile(GameFile());
+        EXPECT_NE(saved.find("mine"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("added"), String::npos) << saved.c_str();
+    }
+
 }  // namespace BECore::Tests

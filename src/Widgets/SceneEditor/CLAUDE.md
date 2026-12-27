@@ -99,6 +99,7 @@ A top-level field of a component shows one tooltip composed by `FieldTooltips` i
 The asset `FieldHelpPanel` over `FieldHelpPanelModel` edits the descriptions of a component class's fields.
 
 - The model has a `FieldHelp` of its own, so what is typed reaches no tooltip before Save.
+- The files have other writers (an agent through `doc_*`, a person), so `FieldHelp::Save` applies what changed here onto the file as it is now and takes the rest in. An entry changed on both sides is refused once; the next Save writes ours.
 - Save emits `FieldHelpSavedEvent`: for an app file it has just made, `ConfigChangedEvent` comes only while the files are watched (`fileWatch`), and later than the save.
 - The panel's `config` row in `editor_state` has the config editor's id for the same config and the earlier source wins, so its line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (an app's own file too).
 

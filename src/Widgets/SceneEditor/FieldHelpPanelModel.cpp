@@ -234,6 +234,8 @@ namespace BECore {
 
     bool FieldHelpPanelModel::SaveFile(FieldHelpFile file) {
         const std::expected<void, String> saved = _help.Save(file);
+        // Either way the table may hold what another writer put into the file
+        LoadDraft();
         if (!saved) {
             LOG_WARNING("FieldHelp: not saved: {}", saved.error());
             EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}"_format(saved.error()));

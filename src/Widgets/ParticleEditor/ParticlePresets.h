@@ -52,7 +52,7 @@ namespace BECore {
         /// The file system the files are read from and written through
         [[nodiscard]] const FileSystem& Files() const;
 
-        /// Reads both files again; what `SaveAs` kept in memory only because the file is gone is lost
+        /// Reads both files again
         void Reload();
 
         /// Every name, sorted by name; the app's entry stands for a name that both files have
@@ -69,6 +69,7 @@ namespace BECore {
         /**
          * @brief Makes or replaces the app's preset @p name and writes the whole app file, its entries sorted by name (comments of the file are lost)
          *
+         * The other presets are those of the file as it is now, not as `Reload` read it, so another writer's stay; the library takes them in.
          * The file goes where `FileSystem::WriteTarget` puts it; one that is in no layer yet is made in the top layer of `config`. The library changes only
          * when the write succeeded. A name that fails `IsValidName`, a file that cannot be read, now or at the last `Reload`, and a failed write give the reason.
          */
