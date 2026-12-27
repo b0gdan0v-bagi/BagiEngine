@@ -149,6 +149,9 @@ namespace BECore {
             return lostEdits;
         }
         it->second.session->Reset();
+        if (lostEdits) {
+            it->second.session->NoteLostEdits();
+        }
         if (lostEdits && seen) {
             it->second.session->SetChangedOnDiskNotice(true);
         }

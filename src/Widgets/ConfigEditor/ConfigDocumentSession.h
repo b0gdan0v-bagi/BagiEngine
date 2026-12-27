@@ -4,6 +4,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <EASTL/utility.h>
 #include <Widgets/ConfigEditor/ConfigEditCommands.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/ConfigEditor/StagedChanges.h>
@@ -103,11 +104,27 @@ namespace BECore {
             return _makingOwnChange;
         }
 
+        /// A change under the editor dropped unsaved edits. `Reset` keeps the mark, so that the writer of the edits still hears of it
+        void NoteLostEdits() {
+            _lostEdits = true;
+        }
+
+        /// Whether edits were dropped since the last `Reload` or the last call, for the one who tells their writer
+        [[nodiscard]] bool TakeLostEdits() {
+            return eastl::exchange(_lostEdits, false);
+        }
+
         /// Drops the unsaved edits and the steps, and opens the config as the manager holds it now
         void Reset();
 
-        /// Reads the file again, then `Reset`; a file that cannot be read leaves the loaded XML, which is opened instead, with the notice of a failed reload
-        void Reload();
+        /**
+         * @brief Reads the file again, then `Reset`
+         *
+         * A file that cannot be read or parsed keeps the edits, the steps and the loaded XML, with the notice of a failed reload and an error toast. A
+         * deleted file that no failed save waits for is the exception: the session is reset over the loaded XML, with the same notice and toast.
+         * @return Whether the session was reset
+         */
+        bool Reload();
 
         /// Whether the type of the objects has a check (`ConfigCheck`, `EditableConfigRegistry`), which `Save` and `content_validate` run
         [[nodiscard]] bool HasCheck() const;
@@ -184,6 +201,7 @@ namespace BECore {
         bool _showChangedOnDisk = false;
         bool _showReloadFailed = false;
         bool _offersSaveOverDisk = false;
+        bool _lostEdits = false;
     };
 
 }  // namespace BECore

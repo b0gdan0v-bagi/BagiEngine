@@ -185,8 +185,7 @@ namespace BECore {
     }
 
     void ConfigAssetInspector::Reload() {
-        if (ConfigDocumentSession* const session = FindSession()) {
-            session->Reload();
+        if (ConfigDocumentSession* const session = FindSession(); session != nullptr && session->Reload()) {
             _written = true;
         }
     }

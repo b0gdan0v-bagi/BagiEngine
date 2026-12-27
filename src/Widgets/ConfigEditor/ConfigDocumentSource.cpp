@@ -177,7 +177,7 @@ namespace BECore {
             ConfigDocumentSession& session = Session();
             // A save of a session writes the file even with nothing to write
             if (!session.HasUnsavedEdits()) {
-                return Vector<String>();
+                return SaveNotes(session);
             }
             if (!session.Save()) {
                 // The reasons are the check's or the disk's, and the edits stay: a client fixes what is named and saves again
@@ -186,7 +186,7 @@ namespace BECore {
                 }
                 return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the file of the config '{}' cannot be written", _name.ToStringView())));
             }
-            return Vector<String>();
+            return SaveNotes(session);
         }
 
         /// The history of the session: the one Ctrl+Z and the History panel step in every editor of the config
@@ -204,6 +204,15 @@ namespace BECore {
         }
 
     private:
+        /// What the writer of the edits has to hear after a save that did not fail
+        [[nodiscard]] static Vector<String> SaveNotes(ConfigDocumentSession& session) {
+            Vector<String> notes;
+            if (session.TakeLostEdits()) {
+                notes.push_back("the file changed on disk while the document had unsaved edits: they were dropped");
+            }
+            return notes;
+        }
+
         /// A document is handed out for a held session only, which the store keeps while it keeps its manager
         [[nodiscard]] ConfigDocumentSession& Session() const {
             ConfigDocumentSession* const session = _store.FindHeld(_name);

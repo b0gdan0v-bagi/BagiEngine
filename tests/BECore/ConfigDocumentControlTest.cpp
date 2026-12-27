@@ -547,6 +547,23 @@ namespace BECore::Tests {
         EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
     }
 
+    TEST_F(ConfigDocumentControlTest, TheSaveAfterAChangeOnDiskDroppedTheEditsSaysSoOnce) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        WriteFile(LoggerFile(), ReadShippedConfig("LoggerConfig.xml") + "<!-- by hand -->\n");
+        ASSERT_TRUE(_manager.ReloadConfig(kLoggerConfig));
+        constexpr const char* kNote = "they were dropped";
+
+        const ControlReply first = Call("doc_save", kSaveLogger);
+        const ControlReply second = Call("doc_save", kSaveLogger);
+
+        ASSERT_TRUE(first.IsOk()) << first.ErrorMessage().c_str();
+        EXPECT_NE(RawOf(first.Result(), "notes").find(kNote), String::npos) << RawOf(first.Result(), "notes").c_str();
+        ASSERT_TRUE(second.IsOk()) << second.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(second.Result(), "notes"), "[]");
+    }
+
     // The sprite library has a source of its own: whichever source is asked first, the file opens as one document
     TEST_F(ConfigDocumentControlTest, TheSpriteLibraryFileIsNoConfigDocument) {
         ASSERT_NO_FATAL_FAILURE(Start());

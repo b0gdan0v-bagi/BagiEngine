@@ -118,14 +118,27 @@ namespace BECore {
         Open();
     }
 
-    void ConfigDocumentSession::Reload() {
+    bool ConfigDocumentSession::Reload() {
         _makingOwnChange = true;
         const bool reloaded = _manager.ReloadConfig(_name);
         _makingOwnChange = false;
-        _showChangedOnDisk = false;
-        Reset();
         // A cooked file is never read again, which is no failure of it
-        _showReloadFailed = !reloaded && !_manager.IsBinaryConfig(_name);
+        const bool failed = !reloaded && !_manager.IsBinaryConfig(_name);
+        if (failed) {
+            const ConfigDiskState state = _manager.GetConfigDiskState(_name);
+            const StringView reason = state == ConfigDiskState::Gone ? "the file was deleted or moved" : state == ConfigDiskState::Unreadable ? "the file cannot be read" : "the file does not parse";
+            EditorToastEvent::Emit(ToastLevel::Error, "Reload failed: {}: {}"_format(_name.ToStringView(), reason));
+            // The edits of a deleted file are dropped as asked, unless a failed write left the loaded XML holding them
+            if (state != ConfigDiskState::Gone || _unwritten) {
+                _showReloadFailed = true;
+                return false;
+            }
+        }
+        _showChangedOnDisk = false;
+        _lostEdits = false;
+        Reset();
+        _showReloadFailed = failed;
+        return true;
     }
 
     bool ConfigDocumentSession::Save() {

@@ -408,4 +408,32 @@ namespace BECore::Tests {
         EXPECT_FALSE(session.ShowsReloadFailedNotice());
     }
 
+    TEST_F(ConfigDocumentStoreTest, AReloadThatCannotReadTheFileKeepsTheStagedEdits) {
+        ConfigDocumentSession& session = _store.Hold(kTextConfig);
+        session.StageText(kValue, "two");
+        WriteFile(_dir / "StoreTextConfig.xml", "<<<<<<< ours\n");
+
+        EXPECT_FALSE(session.Reload());
+
+        EXPECT_TRUE(session.HasUnsavedEdits());
+        EXPECT_TRUE(session.ShowsReloadFailedNotice());
+        EXPECT_EQ(session.Undo([](StringView) {}), EditResult::Applied) << "the steps stay";
+    }
+
+    TEST_F(ConfigDocumentStoreTest, AReloadAfterAFailedWriteKeepsWhatTheFileLacks) {
+        ConfigDocumentSession& session = _store.Hold(kTextConfig);
+        session.StageText(kValue, "two");
+        const Path file = _dir / "StoreTextConfig.xml";
+        // A folder where the file was: nothing can be read or written there
+        RemoveFileIfPresent(file);
+        MakeDirectory(file);
+        EXPECT_FALSE(session.Save()) << "refused once as deleted";
+        EXPECT_FALSE(session.Save()) << "the write fails";
+
+        EXPECT_FALSE(session.Reload());
+
+        EXPECT_TRUE(session.HasUnsavedEdits());
+        RemoveDirectory(file);
+    }
+
 }  // namespace BECore::Tests
