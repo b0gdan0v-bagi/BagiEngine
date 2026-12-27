@@ -89,8 +89,11 @@ namespace BECore::Tests {
         PoolString GetName() const override;
         PoolString GetSceneName() const override;
         void Start() override;
+        void Stop() override;
         void Reset() override;
 
+        /// What the game does as it stops, for a test of what it finds then
+        MoveOnlyFunction<void()> onStop;
         int resetCalls = 0;
         int startCalls = 0;
         PoolString sceneName;  // as FakeControllableGame::sceneName

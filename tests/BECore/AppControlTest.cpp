@@ -178,6 +178,12 @@ namespace BECore::Tests {
         ++startCalls;
     }
 
+    void FakePlainGame::Stop() {
+        if (onStop) {
+            onStop();
+        }
+    }
+
     void FakePlainGame::Reset() {
         ++resetCalls;
     }
