@@ -159,6 +159,7 @@ A post that does not end in a status is `Retry`. Giving one up (a newer `Start()
 - **Order:** the names sort by the run's start, then the index, which is the order of sending; a run sends what earlier runs left.
 - **Exactly once:** a run can end after the receiver stored a piece and before the file went; the next run posts the same bytes under the same address.
 - **Consent:** `SetConsent(Denied)` drops what is recorded and deletes the stored pieces, but keeps the install id: a later request to delete on the receiver needs it.
+- **A state that cannot be written** is written again: by `Update` with a back-off, at once by `EnterBackground` and `Close`. Meanwhile a `state.json` that says `Granted` against a later answer is removed, so the next run reads `NotAsked`.
 - **Deletion:** `RequestDeletion()` (while `CanRequestDeletion()`) sets `Denied` and moves the install id to the list of the state, so that the request outlives the run; a later grant makes a new id. The request is the one thing posted without consent, and only `Sent` takes its id off the list, which holds `kMaxTelemetryDeletions` and then forgets the oldest. A suppressed run posts nothing.
 - **Retention:** `Open` removes the pieces, attachments and crash reports of runs that began more than `kTelemetryRetentionDays` ago, the time a receiver keeps them.
 - **`Close()`** stores the open piece and does not wait for the transport.

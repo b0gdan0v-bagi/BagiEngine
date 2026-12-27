@@ -33,6 +33,13 @@ namespace BECore {
     /// Why ScriptStore::Set() refused a value
     CORE_ENUM(ScriptStoreRefusal, uint8_t, EmptyName, NameTooLong, TextTooLong, NotFinite, TooManyValues)
 
+    /// What the store knows of the file of a side
+    CORE_ENUM(ScriptStoreFile, uint8_t,
+              Unread,      ///< not asked for yet
+              Settled,     ///< taken in, or there is none: it may be written over
+              Unreadable,  ///< it cannot be read, so what it holds is not known: it is not written
+              Refused)     ///< its contents are refused: it is moved aside before the first write
+
     /// Where a store keeps its file
     struct ScriptStoreLocation {
         Path directory;  ///< empty: the store lives in memory
@@ -60,7 +67,8 @@ namespace BECore {
      * @brief Named values that scripts keep between launches
      *
      * Two sides that share nothing, each with a file of its own; every call but Flush() and Clear(side) acts on the side in use. A file is read at the
-     * first use of its side and written by Flush(). The contract in full: `Save/CLAUDE.md`, "The script store". Main thread only.
+     * first use of its side and written by Flush(), never over contents that were neither read nor moved aside. The contract in full:
+     * `Save/CLAUDE.md`, "The script store". Main thread only.
      */
     class ScriptStore {
     public:
@@ -105,7 +113,8 @@ namespace BECore {
          * @brief Write what is not on the disk yet; nothing to do costs nothing
          *
          * Flushed writes what changed since the last write, Synced what changed since the last synced one. A failed write is not tried
-         * again before the next change (or, for Synced, the next Synced call).
+         * again before the next change (or, for Synced, the next Synced call). A file that could not be read is read once more before
+         * it is written, and its values are merged under those of the run.
          */
         void Flush(WriteDurability durability);
 
@@ -114,21 +123,29 @@ namespace BECore {
     private:
         struct SideValues {
             HashMap<String, ScriptStoreValue> values;
-            String slot;  // empty while there is no file
-            bool read = false;
+            HashSet<String> removed;  // names removed while the file was unreadable: it must not bring them back
+            String slot;              // empty while there is no file
+            ScriptStoreFile file = ScriptStoreFile::Unread;
             bool changed = false;   // since the last write
             bool unsynced = false;  // since the last synced write
             bool writeWarned = false;
         };
 
         static void MarkChanged(SideValues& side);
+        /// Why a file is not written, said once until a write succeeds
+        static void WarnUnwritten(SideValues& side, StringView reason);
 
         /// Asks for the location, once
         void Locate();
         /// The side in use, its file read
         SideValues& Open();
         SideValues& Values(ScriptStoreSide side);
-        void Read(SideValues& side);
+        /// One read of the file, which sets `file`. What this run set and removed wins over what the file holds
+        std::expected<void, SaveError> Read(SideValues& side);
+        /// Read() at the first use: a file that cannot be read is given a moment
+        void ReadFirst(SideValues& side);
+        /// Whether the file may be written over now: an unreadable one is read again, a refused one is moved aside
+        bool PrepareWrite(SideValues& side);
         void Write(SideValues& side, WriteDurability durability);
 
         // Its own: SaveGameService takes the mount point `saves` of the file system it is given, which would be the app's saves
