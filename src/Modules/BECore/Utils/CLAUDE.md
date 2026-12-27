@@ -26,9 +26,11 @@
 
 `Sha256.h` (SHA-256, HMAC-SHA256, `ConstantTimeEquals`) and `Base64.h` (the standard form and base64url) are written from their specifications, no library. They read text a peer sends: the decoders are strict, and a MAC or a secret is compared with `ConstantTimeEquals` only.
 
+`StringUtils.h` joins texts (`Join`, with a projection) and hashes with FNV-1a: `GetHash` for text, `HashBytes` for bytes (`AsBytes` views a text as them), `FoldHash` for one step over a whole word.
+
 ## ASCII text rules
 
-`AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`, `EndsWithIgnoreCase`, `ContainsIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list) and `ParsePort` (1..65535, digits only). A byte over 0x7F is never a letter. `UI` uses these too, with its own CSS blank set (`UIWebText::TrimSpace`: form feed counts); Parts of `Widgets` keep copies of their own for now.
+`AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`, `EndsWithIgnoreCase`, `ContainsIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list), `ParsePort` (1..65535, digits only), control bytes (`IsControl`), name characters of files and ids (`IsNameCharacter`) and identifiers (`IsIdentifierStart`, `IsIdentifierPart`, `IsIdentifier`). A byte over 0x7F is never a letter. `UI` uses these too, with its own CSS blank set (`UIWebText::TrimSpace`: form feed counts); Parts of `Widgets` keep copies of their own for now.
 
 ## Tool processes
 

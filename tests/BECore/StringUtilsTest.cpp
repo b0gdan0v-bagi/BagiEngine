@@ -46,4 +46,30 @@ namespace BECore::Tests {
         EXPECT_FALSE(StringUtils::ParseNumber<uint32_t>("-1").has_value());
     }
 
+    TEST(StringUtilsTest, JoinPutsTheSeparatorBetweenPartsAndKeepsEmptyOnes) {
+        const Vector<String> none;
+        EXPECT_TRUE(StringUtils::Join(none, ", ").empty());
+        EXPECT_EQ(StringUtils::Join(Vector<String>{"a"}, ", "), "a");
+        EXPECT_EQ(StringUtils::Join(Vector<StringView>{"", "b", ""}, ", "), ", b, ");
+    }
+
+    TEST(StringUtilsTest, JoinTakesWhatTheProjectionGives) {
+        struct Named {
+            String name;
+            int32_t number = 0;
+        };
+        const Vector<Named> items{{"one", 1}, {"two", 2}};
+
+        EXPECT_EQ(StringUtils::Join(items, "/", [](const Named& item) -> const String& { return item.name; }), "one/two");
+        EXPECT_EQ(StringUtils::Join(items, "/", [](const Named& item) { return Format("{}", item.number); }), "1/2");
+    }
+
+    TEST(StringUtilsTest, HashBytesIsGetHashOfTheSameBytesAndContinues) {
+        const StringView text = "foo\xC3\xA9";
+
+        EXPECT_EQ(StringUtils::HashBytes(StringUtils::AsBytes(text)), StringUtils::GetHash(text));
+        EXPECT_EQ(StringUtils::HashBytes(StringUtils::AsBytes(text.substr(2)), StringUtils::GetHash(text.substr(0, 2))), StringUtils::GetHash(text));
+        static_assert(StringUtils::FoldHash(StringUtils::kHashOffset, 'a') == StringUtils::GetHash("a"));
+    }
+
 }  // namespace BECore::Tests

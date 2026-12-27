@@ -1,5 +1,7 @@
 #include "Utf8.h"
 
+#include <BECore/Utils/AsciiText.h>
+
 namespace BECore::Utf8 {
 
     namespace {
@@ -13,8 +15,6 @@ namespace BECore::Utf8 {
         /// Below it a lead byte is a character of its own, and a code point takes one byte
         constexpr uint8_t kSingleByteEnd = 0x80;
         constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";
-        constexpr uint8_t kFirstPrintable = 0x20;
-        constexpr uint8_t kDelete = 0x7F;
         /// A C1 control is this lead byte and a second byte up to kC1Last
         constexpr uint8_t kC1Lead = 0xC2;
         constexpr uint8_t kC1Last = 0x9F;
@@ -37,10 +37,6 @@ namespace BECore::Utf8 {
 
         bool IsScalarValue(char32_t codePoint) {
             return codePoint <= kMaxCodePoint && !(codePoint >= kSurrogateFirst && codePoint <= kSurrogateLast);
-        }
-
-        bool IsControlByte(uint8_t byte) {
-            return byte < kFirstPrintable || byte == kDelete;
         }
 
     }  // namespace
@@ -142,7 +138,7 @@ namespace BECore::Utf8 {
         uint8_t previous = 0;
         for (const char symbol : text) {
             const auto byte = static_cast<uint8_t>(symbol);
-            if (IsControlByte(byte) || (previous == kC1Lead && byte <= kC1Last)) {
+            if (AsciiText::IsControl(symbol) || (previous == kC1Lead && byte <= kC1Last)) {
                 return true;
             }
             previous = byte;
@@ -162,7 +158,7 @@ namespace BECore::Utf8 {
                 ++i;
                 continue;
             }
-            quotable.push_back(IsControlByte(byte) ? kMaskedControl : shown[i]);
+            quotable.push_back(AsciiText::IsControl(shown[i]) ? kMaskedControl : shown[i]);
         }
         if (shown.size() < text.size()) {
             quotable.append(kCutMark.data(), kCutMark.size());
