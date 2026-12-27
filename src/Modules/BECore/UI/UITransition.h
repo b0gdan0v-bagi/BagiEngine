@@ -61,7 +61,8 @@ namespace BECore {
         [[nodiscard]] static Evaluated Evaluate(const UITransitionSpec& spec, float progress);
 
         /// @p view moved so that what is drawn with it is scaled by `evaluated.scale` about @p pivot (canvas units; the pivot stays where it is) and moved by the slide:
-        /// `scale' = view.scale * s`, `offset' = view.offset + (pivot * (1 - s) + slide) * view.scale`
+        /// `scale' = view.scale * s`, `offset' = view.offset + (pivot * (1 - s) + slide) * view.scale`.
+        /// The resting scale stays the one of @p view, so a text is stretched by the transition and not made again for it
         [[nodiscard]] static ViewTransform Compose(const ViewTransform& view, Vec2 pivot, const Evaluated& evaluated);
     };
 

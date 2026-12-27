@@ -61,7 +61,7 @@ namespace BECore {
         params.verticalAlign = UIVerticalAlign::Center;
         params.overflow = TextOverflow::Clip;
         params.wrap = false;
-        const float textWidth = _painter.Measure(params, UIBounds::kMaxExtent, renderer.GetViewTransform().scale).x;
+        const float textWidth = _painter.Measure(params, UIBounds::kMaxExtent, renderer.GetViewTransform().RestScale()).x;
         area.w = std::max(height, textWidth + height * kPillAir);
         area.x = centre.x - area.w * 0.5f;
         owner.DrawPart(renderer, area, color, UIPartShape::Round);

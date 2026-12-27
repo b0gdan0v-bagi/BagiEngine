@@ -818,7 +818,7 @@ namespace BECore {
         if (!(area.w > 0.0f && area.h > 0.0f)) {
             return;
         }
-        const float scale = renderer.GetViewTransform().scale;
+        const float scale = renderer.GetViewTransform().RestScale();
         Frame frame;
         frame.area = area;
         frame.pixelsPerUnit = std::isfinite(scale) ? std::clamp(scale, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f;

@@ -27,7 +27,7 @@ namespace BECore {
         float lineSpacing = 1.0f;
         float minFontSize = 8.0f;  ///< UI units
         UITextEffects effects;
-        bool literal = false;  ///< `text` is shown as it is, braces included: what a person typed. Its owner measures it itself (a caret), so it is drawn at the view's own scale
+        bool literal = false;  ///< `text` is shown as it is, braces included: what a person typed. Its owner measures it itself (a caret), so it is drawn at the view's resting scale
     };
 
     /**
@@ -63,11 +63,11 @@ namespace BECore {
 
         /// Draws the text laid out in @p area (canvas units) in @p color. @p fullColor is the colour of the text when it is not faded: a @p color that is fainter fades the outline and the
         /// shadow by the same share. Nothing for an empty text or area, a transparent @p color or a font that did not load. `verticalAlign` is applied inside @p area.
-        /// The text is rasterized at ViewTransform::RasterScale(), except a `literal` one and any text of a painter that Measure() was asked: those at the view's scale
+        /// The text is rasterized at ViewTransform::RasterScale(), except a `literal` one and any text of a painter that Measure() was asked: those at ViewTransform::RestScale()
         void Draw(IRenderer& renderer, const UITextParams& params, const Rect& area, const Color& color, const Color& fullColor);
 
         /// The size the text takes when wrapped at @p maxWidth canvas units, in canvas units at @p scale (output pixels per unit): its widest line and the height of all lines. `{0, 0}`
-        /// for an empty text or a font that did not load. The owner sizes a box from the answer, so from here on Draw() lays out at the view's scale: at another size the
+        /// for an empty text or a font that did not load. The owner sizes a box from the answer, so from here on Draw() lays out at the view's resting scale: at another size the
         /// text could wrap differently and lose its last line
         [[nodiscard]] Vec2 Measure(const UITextParams& params, float maxWidth, float scale);
 

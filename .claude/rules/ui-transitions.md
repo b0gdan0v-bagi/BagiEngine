@@ -33,7 +33,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Everything here is **o
 
 ## Allocations
 
-A steady frame allocates nothing: a run with no change costs a compare, a blend with duration 0 returns the target untouched. During a transition a text is laid out again at the changing scale (it allocates then, as any text whose key moves does); the app's allocation tests cover steady frames.
+A steady frame allocates nothing: a run with no change costs a compare, a blend with duration 0 returns the target untouched. During a transition a UI text keeps its resting size and is stretched (`Text/CLAUDE.md`, "Sizes and pixels"); the app's allocation tests cover steady frames.
 
 ## Testing
 
