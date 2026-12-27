@@ -26,7 +26,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `WebUi` | `UIWebCompiler::Compile` and the XML it writes |
 | `UiTables` | the loaders of `UIStrings` and `UIThemes` |
 | `PanelAsset` | the reader and validator of a panel file |
-| `ClipFile` | the clip readers and `CheckClip` |
+| `ClipFile` | the clip readers, `CheckClip` and a few steps of a play |
 | `UiGeometry` | the numbers of a content file in the UI layout and meshes, and those of a chart |
 | `AudioWav` | `DecodeWav` |
 | `AudioFlac` | `DecodeFlac`, its stream, `EncodeWav` |

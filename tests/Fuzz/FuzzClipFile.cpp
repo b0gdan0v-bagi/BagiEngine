@@ -1,3 +1,4 @@
+#include <BECore/Animation/TweenManager.h>
 #include <BECore/Clips/AnimationClip.h>
 #include <BECore/Clips/ClipLibrary.h>
 #include <BECore/Clips/ClipPlayer.h>
@@ -23,6 +24,7 @@ namespace BECore::Fuzz {
     namespace {
 
         constexpr StringView kDocumentName = "FuzzClip";
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
 
         /// What `CheckClip` is asked against: a node with a transform and a rect, a child with an emitter that a clip may start, a child with a sprite
         constexpr const char* kTree = R"(<SceneManager><scenes><scene type="Scene" name="Fuzz"><nodes>
@@ -216,7 +218,17 @@ namespace BECore::Fuzz {
             return copy;
         }
 
-        /// `CheckClip` over a tree and an empty config manager of this call (the game's is never asked): every fault has a reason of bounded size and the count is bounded
+        /// The play of `AnimationPlayerComponent`, stepped by a frame, a second and the longest clip: however short a loop or a repeat is, a step returns
+        void PlayAFewSteps(SceneNode& root, const AnimationClip& clip, const ConfigManager& configs) {
+            TweenManager tweens;
+            const IntrusivePtr<TweenHandle> handle = PlayClip(tweens, root, clip, {.name = kDocumentName, .configs = &configs});
+            for (const float step : {kFrameSeconds, 1.0f, ClipLimits::kMaxTime}) {
+                tweens.Advance(step);
+            }
+            tweens.Clear();
+        }
+
+        /// `CheckClip`, then a play, over a tree and an empty config manager of this call (the game's is never asked): every fault has a reason of bounded size and the count is bounded
         void CheckAgainstATree(const AnimationClip& clip) {
             XmlDeserializer reader;
             FUZZ_CHECK(reader.LoadFromString(kTree));
@@ -225,18 +237,20 @@ namespace BECore::Fuzz {
             manager->Initialize();
             Scene* scene = manager->GetActiveScene();
             FUZZ_CHECK(scene != nullptr && !scene->GetRootNode().GetChildren().empty());
-            const SceneNode& root = *scene->GetRootNode().GetChildren()[0];
+            SceneNode& root = *scene->GetRootNode().GetChildren()[0];
 
             const FileSystem files;
             ConfigManager configs(files);
             configs.Initialize();
-            const Vector<ClipTrackFault> faults = CheckClip(root, WithoutSounds(clip), &configs);
+            const AnimationClip silent = WithoutSounds(clip);
+            const Vector<ClipTrackFault> faults = CheckClip(root, silent, &configs);
             FUZZ_CHECK(faults.size() <= ClipLimits::kMaxTracks + ClipLimits::kMaxSubTracks);
             for (const ClipTrackFault& fault : faults) {
                 // A reason names the child or the type of the path, text of the file as the path is; PlayClip's log line has the whole path in it as well
                 FUZZ_CHECK(!fault.reason.empty() && fault.reason.size() <= ClipLimits::kMaxPathBytes + kMaxRefusalBytes);
                 FUZZ_CHECK((fault.track == ClipTrackFault::kNone) != (fault.subTrack == ClipTrackFault::kNone));
             }
+            PlayAFewSteps(root, silent, configs);
         }
 
     }  // namespace
