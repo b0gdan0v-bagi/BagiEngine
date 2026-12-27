@@ -37,3 +37,15 @@ While the scene is shown in the Viewport (`play()` first for what only the runni
 6. The models have levels and the phone's level still draws too many triangles: `doc_open(path="config/RenderQualityConfig.xml")`, `doc_set(document="config:RenderQualityConfig", path="medium.modelLodSkip", value=1)` (or `low`), `doc_save(document="config:RenderQualityConfig")`, which writes the project's own file. The editor reads it at start, so ask the person to restart it, then preview again.
 7. One model still draws too many triangles at a distance and its levels came with the file (or the file changed since they were made): `model_make_lods(path=path, replace=true)`, with the `.glb` that `frame_costs` names, makes the engine's own in their place; its `warnings` say what it removed.
 8. A level thins a field that something else is placed by (colliders of your own): `scene_set(node="Field", component="ModelScatterComponent", path="thinByQuality", value=false)` keeps its copies at every level.
+
+## Replace a model and look at it from three sides
+<!-- keywords: replace model, swap model, new model version, compare model, previous version, three sides -->
+
+`assets/models/<name>.glb` is shown by a node of the scene, `<node>`. No node is added and no file is deleted.
+
+1. `model_check(source="assets/models/<name>.glb")`: note whether `levels` has more than one entry.
+2. `asset_import(source="<file>", folder="assets/models", name="<name>", replace=true)`: what names the path takes the new model. On `needs_consent` ask the person, then repeat with `person_agreed=true`. Keep the answer's `restorePoint` and `written`.
+3. Only if the old model had levels and `model.levels` of the new one has one entry: `model_make_lods(path="assets/models/<name>.glb")`.
+4. Look from three sides: `viewport_screenshot(node="<node>", view="front", ui=false)`, `viewport_screenshot(node="<node>", view="left", ui=false)`, `viewport_screenshot(node="<node>", view="top", ui=false)`.
+5. An animated model: `play(paused=true)`, `viewport_screenshot(node="<node>", frames=8, every=6, ui=false)`, `stop()`. Not while `status` says `Play`: the person is playing.
+6. To go back: `scene_save()` if you changed the scene, then `project_restore(point=restorePoint, paths=written)`. Without a `restorePoint` there is no history: git or the person's copy is the way back.

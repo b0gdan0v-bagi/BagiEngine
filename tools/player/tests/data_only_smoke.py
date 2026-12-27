@@ -68,6 +68,7 @@ FOLLOWED = (
     ("art", "choose-where-art-is-made"),
     ("panels", "lay-out-the-editor"),
     ("scene3d", "finding-what-makes-a-3d-scene-heavy"),
+    ("scene3d", "replace-a-model-and-look-at-it-from-three-sides"),
 )
 
 PROJECT_NAME = "Data only"
@@ -81,6 +82,7 @@ GROUND = "ground"  # the file name of the terrain
 GROUND_NODE = "Ground"  # the nodes of the ground's recipe that the probe asks about
 HERO_NODE = "Hero"
 PROBE_NODE = "Probe"
+SWAP = "Swap"  # the model a recipe replaces, and the node that shows it
 PROBE_SCRIPT = "assets/scripts/probe.luau"
 SHOP_NODE = "Shop"
 WALLED_NODE = "Walled"  # a second walker inside four walls
@@ -223,6 +225,12 @@ class Server:
         answer = self._request("tools/call", {"name": tool, "arguments": arguments})
         check("result" in answer and answer["result"].get("isError"), f"{why}: {tool} {json.dumps(arguments)} was not refused: {answer}")
         return "\n".join(item["text"] for item in answer["result"]["content"] if item["type"] == "text")
+
+    def picture(self, tool: str, arguments: dict, why: str) -> None:
+        answer = self._request("tools/call", {"name": tool, "arguments": arguments})
+        result = answer.get("result", {})
+        check(not result.get("isError") and any(item["type"] == "image" for item in result.get("content", [])),
+              f"{why}: {tool} {json.dumps(arguments)} answered no picture: {result}")
 
     def ask(self, tool: str, arguments: dict | None = None, why: str = "the check") -> dict:
         return json.loads(self.text(tool, arguments or {}, why))
@@ -621,6 +629,30 @@ def check_frame_costs(server: Server, recipe: Recipe) -> None:
     check(replaced["path"] == imported["path"] and replaced["warnings"], f"{recipe.name}: replacing the tree's levels answers {replaced}")
 
 
+def replace_model(server: Server, recipe: Recipe, project: Path) -> None:
+    """The model a node shows is replaced, looked at and brought back: the same bytes, and no node more or less."""
+    path = server.ask("asset_import", {"source": str(ART_MODEL), "name": SWAP})["path"]
+    server.ask("scene_add_node", {"name": SWAP, "components": [{"type": "TransformComponent"},
+                                                               {"type": "ModelRendererComponent", "model": path}]})
+    server.ask("scene_save")
+    nodes = server.ask("scene_tree")
+    before = (project / path).read_bytes()
+    fill = {"<name>": SWAP, "<file>": str(FOREIGN_MODEL), "<node>": SWAP}
+    check(len(recipe.run("model_check", fill)["model"]["levels"]) == 1, f"{recipe.name}: the old model has levels")
+    imported = recipe.run("asset_import", fill, replace=True)
+    check(imported["replaced"] and (project / path).read_bytes() == FOREIGN_MODEL.read_bytes(), f"{recipe.name}: the import answers {imported}")
+    for view in ("front", "left", "top"):
+        server.picture("viewport_screenshot", recipe.arguments("viewport_screenshot", fill, view=view), recipe.name)
+    recipe.run("play", paused=True)
+    server.picture("viewport_screenshot", recipe.arguments("viewport_screenshot", fill, frames=8), recipe.name)
+    recipe.run("stop")
+    recipe.run("scene_save")
+    recipe.run("project_restore", {"point": imported["restorePoint"], "paths": imported["written"]})
+    check((project / path).read_bytes() == before, f"{recipe.name} did not bring {path} back")
+    after = server.ask("scene_tree")
+    check(after == nodes, f"{recipe.name} left the scene's nodes changed: {nodes} became {after}")
+
+
 def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
@@ -827,6 +859,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             add_pen(server)
             check_and_save(recipes)
             take_back(server, recipes["go-back-to-an-earlier-version"], project, made)
+            replace_model(server, recipes["replace-a-model-and-look-at-it-from-three-sides"], project)
             play(server, recipes, made)
             play_touch(server, recipes, made)
             walk_in_script(server, recipes)
