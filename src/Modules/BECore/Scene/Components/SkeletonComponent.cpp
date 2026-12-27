@@ -89,7 +89,7 @@ namespace BECore {
 
     void SkeletonComponent::OnPropertyWritten(StringView field) {
         MarkChanged();
-        if (field == "skeleton") {
+        if (field == "skeleton" || (field.empty() && _skeleton != _boundSkeleton)) {
             Unbind();
             _hasFailed = false;
             if (TryGetScene() != nullptr) {
@@ -258,7 +258,11 @@ namespace BECore {
             }
             return true;
         }
-        if (_hasFailed || _skeleton.Empty()) {
+        if (_hasFailed) {
+            return false;
+        }
+        _boundSkeleton = _skeleton;
+        if (_skeleton.Empty()) {
             return false;
         }
         const ResourceHandle<SkeletonResource> loaded = CoreManager::GetResourceManager().Load<SkeletonResource>(_skeleton.ToStringView());

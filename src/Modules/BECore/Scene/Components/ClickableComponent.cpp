@@ -8,6 +8,12 @@
 
 namespace BECore {
 
+    void ClickableComponent::OnPropertyWritten(StringView field) {
+        if ((field.empty() || field == "actionName") && !_actionName.Empty()) {
+            CoreManager::GetActionsLibrary().Add(_actionName);
+        }
+    }
+
     void ClickableComponent::OnTargetAttached() {
         if (!_actionName.Empty()) {
             CoreManager::GetActionsLibrary().Add(_actionName);

@@ -19,6 +19,11 @@ namespace BECore {
 
         BE_REFLECT_FIELD PoolString _actionName;
 
+        void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
+
     protected:
         void OnTargetAttached() override;
         [[nodiscard]] bool ContainsOutputPoint(float outputX, float outputY) const override;
