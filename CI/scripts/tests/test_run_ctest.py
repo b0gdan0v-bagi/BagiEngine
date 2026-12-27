@@ -84,14 +84,14 @@ def as_windows(monkeypatch):
 
 def test_on_windows_a_run_ends_with_the_code_of_ctest(tmp_path, as_windows):
     assert run_ctest.main(python_ctest(tmp_path, PYTHON_CTEST_EXIT_3), scan=never_scan) == 3
-    assert as_windows == {"creationflags": [run_ctest.CREATE_NEW_PROCESS_GROUP], "taskkill": []}
+    assert as_windows == {"creationflags": [run_ctest.bagi_process.CREATE_NEW_PROCESS_GROUP], "taskkill": []}
 
 
 def test_on_windows_a_deadline_ends_the_process_tree(tmp_path, as_windows):
     argv = python_ctest(tmp_path, PYTHON_CTEST_SLEEP, "--deadline", "1")
     assert run_ctest.main(argv, scan=lambda root: []) == run_ctest.EXIT_DEADLINE
     [command] = as_windows["taskkill"]
-    assert command[:4] == ["taskkill", "/T", "/F", "/PID"]
+    assert command[0].endswith(os.path.join("System32", "taskkill.exe")) and command[1:4] == ["/T", "/F", "/PID"]
 
 
 @posix_only

@@ -10,7 +10,6 @@ import importlib.util
 import io
 import os
 import platform
-import signal
 import subprocess
 import sys
 import tempfile
@@ -22,9 +21,10 @@ from typing import Callable, Iterator
 # `arena_run.TOOL_NEIGHBOURS` puts the file at the same place beside a run's copy of this one
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import bagi_files  # noqa: E402
+import bagi_process  # noqa: E402
 from bagi_files import open_atomic, write_atomic  # noqa: E402,F401
+from bagi_process import CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, KILL_SECONDS, WINDOWS  # noqa: E402
 
-WINDOWS = "Windows"
 MACOS = "Darwin"
 
 # Between two tries of a lock another holder has
@@ -34,15 +34,11 @@ POLL_SECONDS = 0.25
 # A probe of a lock holds it for a moment, so one refusal does not say that its owner lives.
 PROBE_ATTEMPTS = 3
 PROBE_PAUSE_SECONDS = 0.01
-# A tree that was asked to end and has not by then loses at least its first process.
-KILL_SECONDS = 10.0
 
 # <winbase.h>; `subprocess` names these on Windows only
-CREATE_NEW_PROCESS_GROUP = 0x00000200
 NORMAL_PRIORITY_CLASS = 0x00000020
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
-CREATE_NO_WINDOW = 0x08000000
 ES_SYSTEM_REQUIRED = 0x00000001
 ES_CONTINUOUS = 0x80000000
 # What a process on the other systems adds to its niceness
@@ -198,28 +194,13 @@ def append_errors(log: Path) -> None:
 def portion_options(system: str | None = None) -> dict:
     """What `Popen` of a portion's program needs: no window and a low priority on Windows, elsewhere a group of its own,
     which is what `kill_tree` ends."""
-    if _system(system) == WINDOWS:
-        return {"creationflags": CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS}
-    return {"start_new_session": True}
+    return bagi_process.group_options(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, _system(system))
 
 
-def kill_tree(process: subprocess.Popen, system: str | None = None, run: Callable = subprocess.run,
+def kill_tree(process: subprocess.Popen, system: str | None = None, run: Callable | None = None,
               killpg: Callable[[int, int], None] | None = None) -> None:
     """Ends `process`, started with `portion_options`, with everything it started, and waits for it."""
-    try:
-        if _system(system) == WINDOWS:
-            # By its full path: a bare name is looked up in the current folder first
-            taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
-            run([taskkill, "/T", "/F", "/PID", str(process.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL, check=False, timeout=KILL_SECONDS)
-        else:
-            (killpg or os.killpg)(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
-        process.wait(KILL_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    if process.poll() is None:
-        process.kill()
-        process.wait()
+    bagi_process.kill_tree(process, KILL_SECONDS, _system(system), run, killpg)
 
 
 @dataclass(frozen=True)

@@ -4,7 +4,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 
 | Folder | What |
 |--------|------|
-| `common` | code the tools share, `bagi_*.py`: how a file is replaced (`common/CLAUDE.md`) |
+| `common` | code the tools share, `bagi_*.py`: how a file is replaced, how a process tree is started and killed (`common/CLAUDE.md`) |
 | `todo` | CLI loader of the todo store (the BagiTodo service); nothing of the store is in git |
 | `newapp` | `new_app.py`: a new app in a repository of its own from a template (`newapp/CLAUDE.md`, `NEW_APP.md`) |
 | `control` | control API client, smoke test, scenario player, MCP server, the tool profiles of the editor's own server and the gateway, agent eval of the editor's MCP (`control/eval/`) |
