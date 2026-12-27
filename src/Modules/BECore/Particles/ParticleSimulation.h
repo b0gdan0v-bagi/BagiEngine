@@ -82,6 +82,10 @@ namespace BECore {
         /// Restart the schedule from the current emitter time. The live particles stay and finish
         void Play();
 
+        /// `Play` for one update: the next one fires the burst or spawns what is due by its time, and the emission is over. A `Play`,
+        /// `Stop` or `Clear` before it takes this back
+        void PlayOneStep();
+
         /// No new particles (also none that `Play` has not fired yet); the live ones finish
         void Stop();
 
@@ -221,6 +225,7 @@ namespace BECore {
         uint64_t _dropped = 0;
         bool _emitting = false;
         bool _playPending = false;  ///< `Play` was called and the update that fires or starts it has not run
+        bool _oneStep = false;      ///< the next update ends the emission
     };
 
 }  // namespace BECore

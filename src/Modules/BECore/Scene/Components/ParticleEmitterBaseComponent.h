@@ -46,6 +46,9 @@ namespace BECore {
         /// Restart the schedule (a one-shot effect fires at the next update); the live particles stay and finish
         BE_FUNCTION void Play();
 
+        /// `Play` for the next update only (`ParticleSimulation::PlayOneStep`)
+        BE_CPP_ONLY("engine: a Particle sub-track that a step jumps over") void PlayOneStep();
+
         /// No new particles; the live ones finish
         BE_FUNCTION void Stop();
 

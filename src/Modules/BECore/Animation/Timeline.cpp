@@ -58,12 +58,13 @@ namespace BECore {
         return _end * static_cast<float>(_repeat);
     }
 
-    Timeline& Timeline::AddTween(float at, const TweenSettings& settings, TweenApply apply) {
+    Timeline& Timeline::AddTween(float at, const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> jumped) {
         Clip clip;
         clip.delay = NonNegative(settings.delay);
         clip.length = NonNegative(settings.duration);
         clip.ease = settings.ease;
         clip.apply = std::move(apply);
+        clip.callback = std::move(jumped);
         return AddClip(at, std::move(clip));
     }
 
@@ -276,9 +277,15 @@ namespace BECore {
         // A clip with no length, or one the time has passed, gets its final value exactly once
         clip.done = clip.length <= 0.0f || time >= leave;
         const float progress = clip.done ? 1.0f : (time - enter) / clip.length;
+        clip.entered = clip.entered || (progress > 0.0f && progress < 1.0f);
+        const bool jumped = clip.done && !clip.entered && !_silent;
+        const uint32_t epoch = _epoch;
         if (clip.apply) {
             // Backward the same curve is walked back, so the final call is `Ease(type, 0)`: exactly `from`
             clip.apply(Ease(clip.ease, backward ? 1.0f - progress : progress));
+        }
+        if (jumped && clip.callback && _epoch == epoch && !IsStopped(stop)) {
+            clip.callback();
         }
     }
 
@@ -286,6 +293,7 @@ namespace BECore {
         _cursor = 0;
         for (Clip& clip : _clips) {
             clip.done = false;
+            clip.entered = false;
             if (clip.sub) {
                 clip.sub->Reset();
             }

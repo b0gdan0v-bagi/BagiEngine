@@ -247,6 +247,10 @@ namespace BECore {
         if (_emitting && effect.looping) {
             SpawnLoopDue(effect, place);
         }
+        if (_oneStep) {
+            _oneStep = false;
+            _emitting = false;
+        }
     }
 
     void ParticleSimulation::Burst(const ParticleEffect& effect, Vec2 center, int32_t count, Color tint) {
@@ -269,11 +273,18 @@ namespace BECore {
         _burstSerial = 0;
         _emitting = true;
         _playPending = true;
+        _oneStep = false;
+    }
+
+    void ParticleSimulation::PlayOneStep() {
+        Play();
+        _oneStep = true;
     }
 
     void ParticleSimulation::Stop() {
         _emitting = false;
         _playPending = false;
+        _oneStep = false;
     }
 
     void ParticleSimulation::Clear() {
