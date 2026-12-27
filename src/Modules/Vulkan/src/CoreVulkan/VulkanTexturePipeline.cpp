@@ -2,7 +2,6 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <CoreVulkan/VulkanResult.h>
-#include <CoreVulkan/VulkanTexture.h>
 
 namespace BECore {
 
@@ -80,17 +79,7 @@ namespace BECore {
         return sampler;
     }
 
-    void VulkanTexturePipeline::Forget(VulkanTexture& texture) {
-        const auto found = std::find(_textures.begin(), _textures.end(), &texture);
-        ASSERT(found != _textures.end());
-        _textures.erase_unsorted(found);
-    }
-
     void VulkanTexturePipeline::Destroy(VkDevice device) {
-        for (VulkanTexture* texture : _textures) {
-            texture->DestroyGpuObjects();
-        }
-        _textures.clear();
         for (VkDescriptorPool pool : _descriptorPools) {
             vkDestroyDescriptorPool(device, pool, nullptr);
         }

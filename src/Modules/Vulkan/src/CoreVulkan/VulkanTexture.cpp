@@ -4,51 +4,31 @@
 
 namespace BECore {
 
-    VulkanTexture::~VulkanTexture() {
-        if (_pipeline != nullptr) {
-            _pipeline->Forget(*this);
-            DestroyGpuObjects();
-        }
-    }
-
-    void VulkanTexture::DestroyGpuObjects() {
-        // Vulkan takes a null handle in the calls that destroy
-        if (_descriptorSet != VK_NULL_HANDLE && _descriptorPool != VK_NULL_HANDLE) {
-            vkFreeDescriptorSets(_device, _descriptorPool, 1, &_descriptorSet);
-        }
-        for (const SampledSet& sampled : _sampledSets) {
-            if (sampled.allocation.set != VK_NULL_HANDLE) {
-                vkFreeDescriptorSets(_device, sampled.allocation.pool, 1, &sampled.allocation.set);
-            }
-        }
-        _sampledSets.clear();
-        vkDestroyImageView(_device, _imageView, nullptr);
-        vkDestroyImage(_device, _image, nullptr);
-        vkFreeMemory(_device, _memory, nullptr);
-        _descriptorSet = VK_NULL_HANDLE;
-        _imageView = VK_NULL_HANDLE;
-        _image = VK_NULL_HANDLE;
-        _memory = VK_NULL_HANDLE;
-        _pipeline = nullptr;
-    }
-
     VkDescriptorSet VulkanTexture::FindDescriptorSet(const TextureSampling& sampling) {
-        if (_pipeline == nullptr || sampling == TextureSampling{}) {
-            return _descriptorSet;
+        const VkDescriptorSet defaultSet = GetDescriptorSet();
+        // Without a set there may be no pipeline left either
+        if (defaultSet == VK_NULL_HANDLE || sampling == TextureSampling{}) {
+            return defaultSet;
         }
         for (const SampledSet& sampled : _sampledSets) {
             if (sampled.sampling == sampling) {
-                return sampled.allocation.set != VK_NULL_HANDLE ? sampled.allocation.set : _descriptorSet;
+                return sampled.handles ? sampled.handles->Get().descriptorSet : defaultSet;
             }
         }
-        VulkanTexturePipeline::DescriptorAllocation allocation;
+        UniquePtr<VulkanOwnedHandles> handles;
+        VkDescriptorSet set = defaultSet;
         const VkSampler sampler = _pipeline->FindSampler(_device, sampling);
         if (sampler != VK_NULL_HANDLE) {
-            allocation = _pipeline->AllocateDescriptorSet(_device, VkDescriptorImageInfo{sampler, _imageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+            const VulkanTexturePipeline::DescriptorAllocation allocation =
+                _pipeline->AllocateDescriptorSet(_device, VkDescriptorImageInfo{sampler, GetImageView(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+            if (allocation.set != VK_NULL_HANDLE) {
+                set = allocation.set;
+                handles = MakeUnique<VulkanOwnedHandles>(*_queue, VulkanGpuHandles{.descriptorSet = allocation.set, .descriptorPool = allocation.pool});
+            }
         }
         // Kept without a set too, so that a failure is neither tried nor logged at every bind
-        _sampledSets.push_back(SampledSet{sampling, allocation});
-        return allocation.set != VK_NULL_HANDLE ? allocation.set : _descriptorSet;
+        _sampledSets.push_back(SampledSet{sampling, std::move(handles)});
+        return set;
     }
 
     ResourceState VulkanTexture::GetState() const {
@@ -80,24 +60,10 @@ namespace BECore {
         if (!other || other->_state != ResourceState::Loaded) {
             return false;
         }
-        // A pipeline knows its textures by address, and a failed texture is known to none: the record follows the Vulkan objects
-        if (_pipeline != other->_pipeline) {
-            if (_pipeline) {
-                _pipeline->Forget(*this);
-                _pipeline->Adopt(*other);
-            }
-            if (other->_pipeline) {
-                other->_pipeline->Forget(*other);
-                other->_pipeline->Adopt(*this);
-            }
-        }
         std::swap(_pipeline, other->_pipeline);
+        std::swap(_queue, other->_queue);
         std::swap(_device, other->_device);
-        std::swap(_descriptorPool, other->_descriptorPool);
-        std::swap(_image, other->_image);
-        std::swap(_memory, other->_memory);
-        std::swap(_imageView, other->_imageView);
-        std::swap(_descriptorSet, other->_descriptorSet);
+        std::swap(_handles, other->_handles);
         std::swap(_sampledSets, other->_sampledSets);
         std::swap(_state, other->_state);
         std::swap(_width, other->_width);
@@ -107,17 +73,13 @@ namespace BECore {
         return true;
     }
 
-    void VulkanTexture::SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory, VkImageView imageView,
-                                  VkDescriptorSet descriptorSet, uint32_t width, uint32_t height, uint32_t mipLevels, uint64_t memoryUsage) {
-        pipeline.Adopt(*this);
+    void VulkanTexture::SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VulkanRetireQueue& queue, VkDevice device, const VulkanGpuHandles& handles, uint32_t width, uint32_t height,
+                                  uint32_t mipLevels, uint64_t memoryUsage) {
         _pipeline = &pipeline;
+        _queue = &queue;
         _path = path;
         _device = device;
-        _descriptorPool = descriptorPool;
-        _image = image;
-        _memory = memory;
-        _imageView = imageView;
-        _descriptorSet = descriptorSet;
+        _handles = MakeUnique<VulkanOwnedHandles>(queue, handles);
         _width = static_cast<float>(width);
         _height = static_cast<float>(height);
         _mipLevels = mipLevels;

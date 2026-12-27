@@ -3,6 +3,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Types/Containers.h>
+#include <CoreVulkan/Gpu/VulkanRetireQueue.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
 #include <cstdint>
 #include <vulkan/vulkan.h>
@@ -11,15 +12,16 @@ namespace BECore {
 
     /**
      * Vulkan implementation of ITexture.
-     * Image, view and descriptor sets of one texture, all destroyed in the destructor: the GPU must be idle before the
-     * last reference is released. The samplers are the texture pipeline's. A texture may outlive the backend: the
-     * pipeline's Destroy() takes its Vulkan objects, and it has no descriptor set from then on.
+     * Image, view and descriptor sets of one texture. The last reference may be released at any point of a frame: the destructor
+     * hands them to the backend's retire queue (VulkanOwnedHandles), since a frame may still read them. The samplers are the
+     * texture pipeline's. A texture may outlive the backend: the queue's Destroy() takes its Vulkan objects, and it has no
+     * descriptor set from then on.
      */
     class VulkanTexture : public ITexture {
         BE_CLASS(VulkanTexture)
     public:
         VulkanTexture() = default;
-        ~VulkanTexture() override;
+        ~VulkanTexture() override = default;
 
         ResourceState GetState() const override;
         PoolString GetPath() const override;
@@ -33,48 +35,44 @@ namespace BECore {
         }
 
         void* GetNativeHandle() const override {
-            return static_cast<void*>(_descriptorSet);
+            return static_cast<void*>(GetDescriptorSet());
         }
         bool TakeContent(ITexture& fresh) override;
 
         VkImageView GetImageView() const {
-            return _imageView;
+            return _handles ? _handles->Get().imageView : VkImageView{VK_NULL_HANDLE};
         }
         /// The set of the default sampling
         VkDescriptorSet GetDescriptorSet() const {
-            return _descriptorSet;
+            return _handles ? _handles->Get().descriptorSet : VkDescriptorSet{VK_NULL_HANDLE};
         }
         /// The set that reads the texture as @p sampling says (its level 1 to what the device allows), made at its first use: a set is never
         /// rewritten, a frame in flight may hold it. Where none can be made (logged, once for this sampling) it is GetDescriptorSet()
         [[nodiscard]] VkDescriptorSet FindDescriptorSet(const TextureSampling& sampling);
 
     private:
-        friend class VulkanTexturePipeline;
         friend class VulkanTextureLoader;
         friend class VulkanTextureUpload;
 
-        void SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory, VkImageView imageView,
-                       VkDescriptorSet descriptorSet, uint32_t width, uint32_t height, uint32_t mipLevels, uint64_t memoryUsage);
+        /// Takes over @p handles: the image, its memory and view, and the set of the default sampling with its pool
+        void SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VulkanRetireQueue& queue, VkDevice device, const VulkanGpuHandles& handles, uint32_t width, uint32_t height,
+                       uint32_t mipLevels, uint64_t memoryUsage);
         void SetFailed(PoolString path);
-        void DestroyGpuObjects();
 
         /// The set of a sampling that is not the default one
         struct SampledSet {
             TextureSampling sampling;
-            VulkanTexturePipeline::DescriptorAllocation allocation;  ///< a null set: it could not be made
+            UniquePtr<VulkanOwnedHandles> handles;  ///< the set and its pool; none: the set could not be made
         };
 
-        // The one that keeps track of this texture; null before SetLoaded() and once it took the objects
+        // For the sets of other samplings; null before SetLoaded(), dangling once the backend is destroyed (GetDescriptorSet() is null then)
         VulkanTexturePipeline* _pipeline = nullptr;
-
+        VulkanRetireQueue* _queue = nullptr;
         VkDevice _device = VK_NULL_HANDLE;
-        VkDescriptorPool _descriptorPool = VK_NULL_HANDLE;
 
-        VkImage _image = VK_NULL_HANDLE;
-        VkDeviceMemory _memory = VK_NULL_HANDLE;
-        VkImageView _imageView = VK_NULL_HANDLE;
-        VkDescriptorSet _descriptorSet = VK_NULL_HANDLE;
-        Vector<SampledSet> _sampledSets;  // of the samplings it was bound with
+        // Behind pointers, since the queue keeps their addresses and TakeContent() swaps them
+        UniquePtr<VulkanOwnedHandles> _handles;  // none before SetLoaded()
+        Vector<SampledSet> _sampledSets;         // of the samplings it was bound with
 
         PoolString _path;
         ResourceState _state = ResourceState::Unloaded;

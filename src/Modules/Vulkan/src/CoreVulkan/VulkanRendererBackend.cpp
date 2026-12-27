@@ -228,7 +228,7 @@ namespace BECore {
 
     void VulkanRendererBackend::WaitIdle() {
         BE_PROFILE_SCOPE("Vulkan::WaitIdle");
-        Flush();  // the caller wants everything it drew to have been submitted
+        Flush();  // only records: the wait below covers what was submitted, not the frame still open
         if (_device.GetDevice() != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(_device.GetDevice());
         }
@@ -239,7 +239,7 @@ namespace BECore {
         if (vkDevice != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(vkDevice);
 
-            // The pass is gone, so the open batch is not submitted; dropping it releases its texture while the descriptor pool is still there
+            // The pass is gone, so the open batch is not submitted
             DiscardBatch();
             // While the device is there: each of these may be the last reference
             _boundTarget = {};
