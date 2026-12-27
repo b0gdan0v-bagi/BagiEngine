@@ -97,6 +97,10 @@ namespace BECore {
         return eastl::all_of(name.begin(), name.end(), IsNameChar);
     }
 
+    String ParticlePresets::AppFilePath() {
+        return Format("{}/{}", MountPoints::config.View(), kFileNames[static_cast<size_t>(ParticlePresetOrigin::App)]);
+    }
+
     const FileSystem& ParticlePresets::Files() const {
         return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
     }

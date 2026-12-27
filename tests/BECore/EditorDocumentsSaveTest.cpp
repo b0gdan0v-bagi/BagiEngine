@@ -88,6 +88,19 @@ namespace BECore::Tests {
         EXPECT_EQ(DirtyIds(documents), (Vector<String>{"library:Lib"}));
     }
 
+    TEST(EditorDocumentsSave, AnUnsavedFileIsFoundInASourceThatCollectHides) {
+        EditorDocuments documents;
+        FakeSource first;
+        first.AddRow(EditorDocumentKind::Config, "Shared", false, "config/Shared.xml");
+        FakeSource second;
+        second.AddRow(EditorDocumentKind::Config, "Shared", true, "config/Shared.xml");
+        const EditorDocumentsHandle firstHandle = first.RegisterIn(documents);
+        const EditorDocumentsHandle secondHandle = second.RegisterIn(documents);
+
+        EXPECT_TRUE(documents.HasUnsavedEditsOf("config/Shared.xml"));
+        EXPECT_FALSE(documents.HasUnsavedEditsOf("config/Other.xml"));
+    }
+
     TEST(EditorDocumentsSave, AConfigDirtyInTwoSourcesIsSavedByNeither) {
         EditorDocuments documents;
         FakeSource first;

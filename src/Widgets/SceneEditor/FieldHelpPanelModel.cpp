@@ -233,6 +233,15 @@ namespace BECore {
     }
 
     bool FieldHelpPanelModel::SaveFile(FieldHelpFile file) {
+        // The write would make another editor of the file drop its edits
+        const String path = MakeConfigFileDocument(_help.Files(), FieldHelp::ConfigName(file).ToStringView(), true, _help.SourcePath(file)).path;
+        _saving = true;
+        const bool held = CoreManager::GetEditorDocuments().HasUnsavedEditsOf(path);
+        _saving = false;
+        if (held) {
+            EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {} has unsaved edits in Files or of a control client: save or discard them there first"_format(path));
+            return false;
+        }
         const std::expected<void, String> saved = _help.Save(file);
         // Either way the table may hold what another writer put into the file
         LoadDraft();
@@ -300,6 +309,9 @@ namespace BECore {
     }
 
     void FieldHelpPanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {
+        if (_saving) {
+            return;
+        }
         for (const FieldHelpFile file : EnumUtils<FieldHelpFile>::Values()) {
             if (_help.IsModified(file)) {
                 out.push_back(MakeConfigFileDocument(_help.Files(), FieldHelp::ConfigName(file).ToStringView(), true, _help.SourcePath(file)));

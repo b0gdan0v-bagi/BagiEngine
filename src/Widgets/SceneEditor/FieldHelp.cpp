@@ -294,6 +294,10 @@ namespace BECore {
                 return std::unexpected<String>(read.error());
             }
             theirs = SortedEntries(eastl::move(read->entries));
+        } else if (!table.stored.empty()) {
+            // Merged onto nothing, only the entries changed here would be written; with no base the next save writes them all
+            table.stored.clear();
+            return std::unexpected<String>(Format("'{}' was deleted: save again to write it anew", fileName));
         }
         MergedEntries merged = MergeEntries(table.stored, table.entries, theirs);
         if (merged.conflict) {

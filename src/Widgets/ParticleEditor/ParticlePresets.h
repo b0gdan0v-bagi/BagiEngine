@@ -49,6 +49,9 @@ namespace BECore {
         /// Whether @p name can be saved: 1 to `kMaxNameBytes` bytes of ASCII letters, digits, space, `_` and `-`, with no space at either end
         [[nodiscard]] static bool IsValidName(StringView name);
 
+        /// The virtual path of the app's file, the one `SaveAs` writes
+        [[nodiscard]] static String AppFilePath();
+
         /// The file system the files are read from and written through
         [[nodiscard]] const FileSystem& Files() const;
 

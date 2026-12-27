@@ -284,4 +284,22 @@ namespace BECore::Tests {
         EXPECT_NE(saved.find("added"), String::npos) << saved.c_str();
     }
 
+    TEST_F(FieldHelpTest, ADeletedFileIsRefusedOnceAndThenWrittenWithEveryEntry) {
+        WriteFile(GameFile(), HelpFile(Entry(kBase, "speed", "kept speed") + Entry(kProbe, "count", "game count")));
+        FieldHelp help = Load();
+        help.Set(FieldHelpFile::App, kProbe, "count", "edited");
+        ASSERT_TRUE(RemoveFile(GameFile().View()));
+
+        const std::expected<void, String> refused = help.Save(FieldHelpFile::App);
+
+        ASSERT_FALSE(refused);
+        EXPECT_NE(refused.error().find("deleted"), String::npos) << refused.error().c_str();
+        EXPECT_FALSE(PathExists(GameFile()));
+
+        ASSERT_TRUE(help.Save(FieldHelpFile::App));
+        const String saved = ReadFile(GameFile());
+        EXPECT_NE(saved.find("kept speed"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("edited"), String::npos) << saved.c_str();
+    }
+
 }  // namespace BECore::Tests

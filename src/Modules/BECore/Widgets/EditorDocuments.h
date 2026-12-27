@@ -109,6 +109,10 @@ namespace BECore {
          */
         void SaveAll();
 
+        /// Whether a row of any source with unsaved edits names the file @p virtualPath, a row Collect() hides for an earlier one of its id too. A source
+        /// that asks about its own file leaves its rows out meanwhile. Allocates
+        [[nodiscard]] bool HasUnsavedEditsOf(StringView virtualPath) const;
+
         /// For a saver: its write of @p id dropped the unsaved edits, as the file had changed
         void ReportLost(StringView id);
 
