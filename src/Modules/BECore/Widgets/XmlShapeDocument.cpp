@@ -55,6 +55,30 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /**
+         * @brief @p current with the root's read only values of the file as it is now (@p loaded), when those are all that the form of the file moved by
+         * since @p base; nothing when a value the person can edit moved too
+         */
+        [[nodiscard]] Optional<String> CarryOverReadOnlyValues(const XmlShape& shape, StringView rootElement, StringView current, StringView base, const String& loaded) {
+            std::expected<XmlShapeTree, String> now = ParseShapeForm(current, shape);
+            std::expected<XmlShapeTree, String> was = ParseShapeForm(base, shape);
+            const std::expected<XmlShapeTree, String> theirs = ParseShapeForm(loaded, shape);
+            ASSERT(now && was && theirs, "the forms of a document are ones it wrote");
+            if (!now || !was || !theirs) {
+                return std::nullopt;
+            }
+            for (size_t i = 0; i < shape.attributes.size(); ++i) {
+                if (shape.attributes[i].readOnly) {
+                    now->attributes[i] = theirs->attributes[i];
+                    was->attributes[i] = theirs->attributes[i];
+                }
+            }
+            if (WriteShapeForm(*was, rootElement) != loaded) {
+                return std::nullopt;
+            }
+            return WriteShapeForm(*now, rootElement);
+        }
+
         void PatchElement(pugi::xml_node node, const XmlShapeElement& current, const XmlShapeElement& base);
 
         /// Patches the elements of one list below @p owner: the file's elements are those @p base was read from, in its order
@@ -146,7 +170,11 @@ namespace BECore {
         return std::nullopt;
     }
 
-    String XmlShapeDocument::TakeInChange(pugi::xml_node /*root*/, StringView /*current*/, StringView /*base*/, const String& loaded) {
+    String XmlShapeDocument::TakeInChange(pugi::xml_node /*root*/, StringView current, StringView base, const String& loaded) {
+        // A stamp of the program's own, which the person cannot edit, is no reason to lose their work
+        if (Optional<String> kept = CarryOverReadOnlyValues(*_entry.shape, _entry.rootElement, current, base, loaded)) {
+            return eastl::move(*kept);
+        }
         // No merge: the forms pair the elements of a list by their place, which the change may have moved
         constexpr StringView kDroppedNote = "the file changed on disk while the document had unsaved edits: they were dropped";
         LOG_WARNING("{}: {}", LogName(), kDroppedNote);

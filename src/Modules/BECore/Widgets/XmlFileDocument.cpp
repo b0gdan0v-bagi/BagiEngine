@@ -136,13 +136,12 @@ namespace BECore {
             notes.push_back(std::move(**rewritten));
         }
         const Path target = PrepareConfigWrite(_fileSystem, *file);
-        if (!document.SaveToFile(target)) {
+        // The writer's own text, not a read back: what another writer puts there in between is then a change to take in
+        String written;
+        if (!document.SaveToFile(target, &written)) {
             return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be written", ClientName())));
         }
-        // Read back, because the text keeps the layout of the file; one that cannot be read is taken in by the next operation
-        if (Optional<String> text = XmlDocument::ReadFileBytes(target)) {
-            _fileText = std::move(*text);
-        }
+        _fileText = std::move(written);
         _base = _current;
         LOG_INFO("{}: saved to {}", LogName(), target.View());
         NoteProjectFileWritten(_fileSystem, target);
