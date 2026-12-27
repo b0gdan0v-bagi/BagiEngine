@@ -152,6 +152,18 @@ namespace BECore::Tests {
                 EXPECT_EQ(World().GetPendingCount(), 1);
             }
 
+            /// The errors logged for a node with a reference that names nothing as it is inserted: none while a hold of the reference checks lasts
+            size_t InsertBrokenProbe(LogRecorder& log) {
+                auto node = New<SceneNode>();
+                node->SetName("Probe"_intern);
+                auto probe = New<SrProbeComponent>();
+                probe->target.SetText("lost"_intern);
+                EXPECT_TRUE(node->AppendLoadedComponent(probe));
+                EXPECT_TRUE(Require(Root().TryGetScene()).InsertNode(node));
+                LogEvent::Flush();
+                return log.Count(LogLevel::Error, {"node 'Probe'"});
+            }
+
             /// The `live` member a `scene_get` of the world gives
             String Live() {
                 String text;
@@ -180,6 +192,9 @@ namespace BECore::Tests {
                     break;
                 case WorldProbeAct::Remove:
                     node->RemoveComponent("WorldStreamingComponent"_intern);
+                    break;
+                case WorldProbeAct::Disable:
+                    world->SetEnabled(false);
                     break;
             }
             return;
@@ -291,6 +306,77 @@ namespace BECore::Tests {
         EXPECT_TRUE(piece.IsVisible());
         EXPECT_EQ(CountSubtreeNodes(piece), kPieceNodes);
         EXPECT_TRUE(World().IsSettled());
+    }
+
+    TEST_F(WorldStreamingTraversalTest, APieceHalfWayInIsFinishedWhenTheFocusIsLost) {
+        LoadWorld(0.0f, {}, R"(nodesPerFrame="1")");
+        Add(0.0, "nodes/world_tree");
+        LogRecorder log;
+        RunUntilHalf("Cell 0", 1);
+
+        Root().RemoveChild(&Node("Focus"));
+        // One child of the two that are left each
+        Frame();
+        Frame();
+
+        EXPECT_TRUE(Node("Cell 0").IsVisible());
+        EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
+        EXPECT_EQ(InsertBrokenProbe(log), 1u);
+    }
+
+    TEST_F(WorldStreamingTraversalTest, ADisabledWorldTakesBackAHalfAddedPieceAndStreamsItAnew) {
+        LoadWorld(0.0f, {}, R"(nodesPerFrame="1")");
+        Add(0.0, "nodes/world_tree");
+        LogRecorder log;
+        RunUntilHalf("Cell 0", 1);
+
+        World().SetEnabled(false);
+        EXPECT_EQ(InsertBrokenProbe(log), 1u);
+        Frame();
+        EXPECT_EQ(Pieces(), "");
+
+        World().SetEnabled(true);
+        Settle();
+        EXPECT_TRUE(Node("Cell 0").IsVisible());
+        EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
+    }
+
+    TEST_F(WorldStreamingTraversalTest, ADisabledWorldRemovesAtOnceWhatWasLeavingAndStillLoadsNow) {
+        LoadWorld(0.0f, {}, R"(nodesPerFrame="1")");
+        Add(0.0, "nodes/world_tree");
+        Settle();
+        MoveFocus(static_cast<float>(kApart));
+        Frame();
+        ASSERT_EQ(Pieces(), "Cell 0");
+
+        World().SetEnabled(false);
+        Frame();
+        EXPECT_EQ(Pieces(), "");
+
+        MoveFocus(0.0f);
+        World().LoadNow();
+        EXPECT_TRUE(Node("Cell 0").IsVisible());
+        EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
+    }
+
+    TEST_F(WorldStreamingTraversalTest, APieceThatDisablesItsWorldAsItAttachesIsTakenBack) {
+        WriteProbed("world_disables", R"(<component type="WorldAttachProbe" act="Disable"/>)", {});
+        WriteProbed("world_disables_below", {}, R"(<component type="WorldAttachProbe" act="Disable"/>)");
+        for (const StringView ref : {StringView("nodes/world_disables"), StringView("nodes/world_disables_below")}) {
+            SCOPED_TRACE(ref.data());
+            LoadWorld();
+            Add(0.0, ref);
+            LogRecorder log;
+
+            ASSERT_TRUE(WaitUntil([&] {
+                Frame();
+                return !World().IsEnabled();
+            }));
+
+            EXPECT_EQ(InsertBrokenProbe(log), 1u);
+            Frame();
+            EXPECT_EQ(Pieces(), "");
+        }
     }
 
     TEST_F(WorldStreamingTraversalTest, ACookedPieceGoesInItsChildrenAtATimeToo) {

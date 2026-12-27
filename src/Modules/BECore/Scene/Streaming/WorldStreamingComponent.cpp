@@ -124,6 +124,15 @@ namespace BECore {
         _hold.reset();  // after the removals: the check leaves out what is on its way out
     }
 
+    void WorldStreamingComponent::OnEnabledChanged() {
+        // A step under way walks the runs: its end does this
+        if (_streaming) {
+            _disabledInStep = _disabledInStep || !IsEnabled();
+        } else {
+            EndStep();
+        }
+    }
+
     void WorldStreamingComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
         // A replay on the manual clock must not depend on how fast the machine reads
         Stream(CoreManager::GetControlService().IsManualClock());
@@ -195,6 +204,7 @@ namespace BECore {
         // What it runs may take this component off its node too
         const IntrusivePtr<WorldStreamingComponent> self(this);
         _streaming = true;
+        _disabledInStep = false;
 
         if (_dirty) {
             TakeInChanges();
@@ -228,9 +238,13 @@ namespace BECore {
             for (const StreamingWanted& wanted : _selection.wanted) {
                 WarnWhenLate(wanted.piece, *focus);
             }
+        } else {
+            // The piece that is half in goes on all the same, or the hold of the reference checks would last as long as there is no focus
+            FinishAdding(budget);
         }
-        ReleaseHold();
-        if ((focus || !_leaving.empty()) && GetPendingCount() > 0) {
+        EndStep();
+        const auto isHalfWay = [](const PieceRun& run) { return run.state == WorldPieceState::Adding || run.state == WorldPieceState::Removing; };
+        if ((focus && GetPendingCount() > 0) || !_leaving.empty() || eastl::any_of(_runs.begin(), _runs.end(), isHalfWay)) {
             CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
         }
         _streaming = false;
@@ -580,15 +594,26 @@ namespace BECore {
         run.assets.push_back(entry - 1);
     }
 
-    void WorldStreamingComponent::AttachPieces(NodeBudget& budget) {
-        // The one that is half in first, wherever it stands in the order by now: one at a time, so that the hold of the reference checks ends
+    bool WorldStreamingComponent::FinishAdding(NodeBudget& budget) {
+        // A disabled component takes the piece back at the end of the step, so nothing more goes in
+        if (_disabledInStep) {
+            return false;
+        }
         for (size_t piece = 0; piece < _runs.size(); ++piece) {
             if (_runs[piece].state == WorldPieceState::Adding) {
                 Attach(piece, budget);
                 if (piece < _runs.size() && _runs[piece].state == WorldPieceState::Adding) {
-                    return;
+                    return false;
                 }
             }
+        }
+        return true;
+    }
+
+    void WorldStreamingComponent::AttachPieces(NodeBudget& budget) {
+        // The one that is half in first, wherever it stands in the order by now: one at a time, so that the hold of the reference checks ends
+        if (!FinishAdding(budget)) {
+            return;
         }
         // By index, asked anew after Attach(): what a piece runs as it attaches may clear the pieces
         for (size_t i = 0; i < _selection.wanted.size(); ++i) {
@@ -617,8 +642,8 @@ namespace BECore {
             _runs[piece].state = WorldPieceState::Adding;
             GetScene().InsertNode(node, &GetNode());
             if (!IsStillAdding(piece, *node)) {
-                // A node that attaches is not yet one the scene can take out, so a component that was removed by what ran in it could not
-                if (TryGetNode() == nullptr) {
+                // A node that attaches is not yet one the scene can take out, so a component that was removed or disabled by what ran in it could not
+                if (TryGetNode() == nullptr || !IsEnabled()) {
                     RemoveFromScene(*node);
                 }
                 return;
@@ -648,7 +673,7 @@ namespace BECore {
     }
 
     bool WorldStreamingComponent::IsStillAdding(size_t piece, const SceneNode& node) const {
-        return TryGetNode() != nullptr && piece < _runs.size() && _runs[piece].node.Get() == &node && _runs[piece].state == WorldPieceState::Adding;
+        return !_disabledInStep && TryGetNode() != nullptr && piece < _runs.size() && _runs[piece].node.Get() == &node && _runs[piece].state == WorldPieceState::Adding;
     }
 
     void WorldStreamingComponent::RemoveDropped(NodeBudget& budget) {
@@ -687,8 +712,27 @@ namespace BECore {
         }
     }
 
+    void WorldStreamingComponent::EndStep() {
+        // Nothing updates a disabled component, so what is half in or half out leaves at once: a removal over several updates would never end
+        if (!IsEnabled()) {
+            for (PieceRun& run : _runs) {
+                if (run.state == WorldPieceState::Adding) {
+                    Drop(run);
+                }
+                if (run.state == WorldPieceState::Removing) {
+                    RemoveFromScene(*run.node);
+                }
+            }
+            for (const Leaving& leaving : _leaving) {
+                RemoveFromScene(*leaving.node);
+            }
+        }
+        ReleaseHold();
+    }
+
     void WorldStreamingComponent::ReleaseHold() {
-        eastl::erase_if(_halfRemoved, [](const IntrusivePtr<SceneNode>& node) { return node->TryGetScene() == nullptr; });
+        // One marked for removal counts as gone: the check leaves it out, and a disabled component has no later update to see it leave
+        eastl::erase_if(_halfRemoved, [](const IntrusivePtr<SceneNode>& node) { return node->TryGetScene() == nullptr || node->IsPendingRemoval(); });
         const bool adding = eastl::any_of(_runs.begin(), _runs.end(), [](const PieceRun& run) { return run.state == WorldPieceState::Adding; });
         if (!adding && _halfRemoved.empty()) {
             _hold.reset();
@@ -891,6 +935,7 @@ namespace BECore {
         }
         const IntrusivePtr<WorldStreamingComponent> self(this);
         _streaming = true;
+        _disabledInStep = false;
         if (_dirty) {
             TakeInChanges();
         }
@@ -904,7 +949,7 @@ namespace BECore {
         NodeBudget budget{.limit = SIZE_MAX};
         Advance(true, budget);
         AttachPieces(budget);
-        ReleaseHold();
+        EndStep();
         // The list above was no selection
         _reselect = true;
         _streaming = false;

@@ -9,7 +9,8 @@ namespace BECore::Tests {
     CORE_ENUM(WorldProbeAct, uint8_t,
               Extend,  ///< adds a piece at a place the focus wants
               Clear,   ///< clears the pieces
-              Remove   ///< takes the world component off its node
+              Remove,  ///< takes the world component off its node
+              Disable  ///< disables the world component
     )
 
     /// A component of a piece that changes the world above it as it attaches
