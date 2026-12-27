@@ -1,6 +1,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Tls/FakeTlsStream.h>
 #include <BECore/WebSocketTestClient.h>
+#include <Common/AllocCheck.h>
 #include <RemoteControl/WebSocketClient.h>
 #include <RemoteControl/WebSocketHandshake.h>
 #include <RemoteControl/WebSocketListener.h>
@@ -1294,10 +1295,12 @@ namespace BECore::Tests {
             EXPECT_FALSE(client.PollEvent(event));
         }
         const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
+        EXPECT_EQ(event.text.capacity(), capacity);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(after.count, before.count);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        EXPECT_EQ(event.text.capacity(), capacity);
     }
 
     TEST(WebSocketClientTest, ManyConnectionsInARowLeaveNothingBehind) {

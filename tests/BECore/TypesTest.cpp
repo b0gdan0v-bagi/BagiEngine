@@ -1,4 +1,5 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/SharedPtr.h>
 
@@ -413,10 +414,12 @@ namespace BECore::Tests {
         const AllocTracker::ThreadCounters before = AllocTracker::GetThreadCounters();
         const String text = ToString(1.5f);
         const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
+        EXPECT_EQ(text, "1.500000");
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(after.count, before.count);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        EXPECT_EQ(text, "1.500000");
     }
 
     TEST(TypesTest, ToStringDoesNotTakeCharactersOrBool) {

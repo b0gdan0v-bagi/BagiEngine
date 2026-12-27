@@ -399,10 +399,13 @@ namespace BECore::Tests {
         }
         _vm.CollectGarbage();
         const LuauMemoryStats after = _vm.GetMemoryStats();
-        // Zeros without the tracker, where the VM's own numbers still hold
-        EXPECT_EQ(live(), engineBefore);
         EXPECT_EQ(after.liveBlocks, before.liveBlocks);
         EXPECT_EQ(after.heapBytes, before.heapBytes);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(live(), engineBefore);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
     }
 
     TEST_F(LuauHostTest, ASteadyLoopAllocatesNothing) {

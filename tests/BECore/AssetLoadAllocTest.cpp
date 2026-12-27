@@ -1037,11 +1037,13 @@ namespace BECore::Tests {
         EXPECT_EQ(run.emitters, kParticleEmitters);
         EXPECT_GT(run.live, 0u);
         EXPECT_GT(run.geometryCalls, 0u);
+        EXPECT_EQ(CoreManager::GetRendererManager().GetRenderer(), nullptr) << "the renderer is given back";
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(run.updateCalls, static_cast<uint64_t>(kRunFrames)) << "the zone name of the lookup is the one of the scope";
             EXPECT_EQ(run.drawCalls, static_cast<uint64_t>(kRunFrames));
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
-        EXPECT_EQ(CoreManager::GetRendererManager().GetRenderer(), nullptr) << "the renderer is given back";
     }
 
     TEST(AssetLoadAllocTest, TheZoneVersionsOfTheLoadsLoadWhatTheMeasuredOnesLoad) {

@@ -3,6 +3,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
+#include <Common/AllocCheck.h>
 #include <Common/NullPropertyVisitor.h>
 #include <Common/Printers.h>
 #include <Generated/PropertyVisitorContainersTest.gen.hpp>
@@ -583,7 +584,6 @@ namespace BECore::Tests {
         EXPECT_EQ(capped.size(), capped.max_size());
     }
 
-    // Counts only with ENGINE_PROFILER_ALLOC (the profile preset): elsewhere the counter stays zero and the case passes with no meaning
     TEST(PropertyVisitorContainersTest, ATextFieldOfAnotherStringTypeAllocatesNothingPerVisitAfterTheFirst) {
         // Longer than the inline buffer of a String, so a copy made per visit would allocate
         const char* const longText = "a text that does not fit the inline buffer of a string";
@@ -598,12 +598,11 @@ namespace BECore::Tests {
         };
         visitAll();
 
-        const uint64_t before = AllocTracker::GetThreadCounters().count;
-        for (int visit = 0; visit < kMeasuredVisits; ++visit) {
-            visitAll();
-        }
-
-        EXPECT_EQ(AllocTracker::GetThreadCounters().count - before, 0u);
+        ExpectNoAllocations([&] {
+            for (int visit = 0; visit < kMeasuredVisits; ++visit) {
+                visitAll();
+            }
+        });
     }
 
 }  // namespace BECore::Tests
