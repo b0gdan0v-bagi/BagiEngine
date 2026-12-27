@@ -263,13 +263,13 @@ namespace BECore::JsonWrite {
             using V = typename Map::mapped_type;
             w.KeyLiteral(keyLiteral);
             w.BeginArray();
-            if constexpr (IsHashMap<Map> && requires(const K& a, const K& b) { {a < b}->std::convertible_to<bool>; }) {
+            if constexpr (IsHashMap<Map>) {
                 SmallVector<Ser::Detail::SortedEntry<K, V>, kInlineMapEntries> sorted;
                 sorted.reserve(map.size());
                 for (const auto& [k, v] : map) {
                     sorted.push_back({&k, &v});
                 }
-                eastl::sort(sorted.begin(), sorted.end(), [](const Ser::Detail::SortedEntry<K, V>& a, const Ser::Detail::SortedEntry<K, V>& b) { return *a.key < *b.key; });
+                eastl::sort(sorted.begin(), sorted.end(), [](const Ser::Detail::SortedEntry<K, V>& a, const Ser::Detail::SortedEntry<K, V>& b) { return Ser::Detail::IsKeyBefore(*a.key, *b.key); });
                 for (const Ser::Detail::SortedEntry<K, V>& entry : sorted) {
                     SaveMapEntry(w, *entry.key, *entry.value);
                 }
