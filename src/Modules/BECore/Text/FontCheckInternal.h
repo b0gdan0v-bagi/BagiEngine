@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Assert/AssertMacros.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <cstdint>
