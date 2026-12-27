@@ -283,7 +283,7 @@ def play_and_close(exe: Path, user: Path, work: Path, environment: dict[str, str
 
 
 def check_refusal(exe: Path, user: Path, work: Path, environment: dict[str, str], flag: str, expected: str) -> None:
-    port = _free_port()
+    port = app_process.free_port()
     port_flag = "--control-port" if flag == "--control" else "--mcp-port"
     game = Game(exe, user, work, environment, [flag, f"{port_flag}={port}"])
     try:
@@ -298,10 +298,6 @@ def check_refusal(exe: Path, user: Path, work: Path, environment: dict[str, str]
             check(probe.connect_ex(("127.0.0.1", port)) != 0, f"{flag}: something listens on port {port}")
     finally:
         game.kill()
-
-
-def _free_port() -> int:
-    return app_process.free_port()
 
 
 def check_game(package: Path, work: Path) -> None:

@@ -12,7 +12,7 @@ A tool starts a child it may have to kill with `group_options` and ends it with 
 - `detached_options()`: a process that outlives its starter and the starter's terminal. A runner with other needs on Windows (priority, the starter's job) spawns by itself, as `arena_host.start_detached` does.
 - `kill_tree(process)`: every wait in it is bounded, so a process that survives the kill is left behind and the caller tells by `poll()`. `wait=False` for a caller that waits itself. A tree that could not be killed costs `process` alone, and the reason is returned, not raised. On Windows the children of a process that has already ended are missed.
 
-## Replacing a file (`bagi_files.py`)
+## Files (`bagi_files.py`)
 
 A tool never writes a file somebody else reads in place, and never calls `os.replace` on its own: Windows refuses it while the target is open (Python's `open`, a virus scanner, an indexer).
 
@@ -20,6 +20,12 @@ A tool never writes a file somebody else reads in place, and never calls `os.rep
 - An existing file keeps its mode, a new one gets what the umask allows; `mode=` sets it, from before the first byte.
 - `replace(source, target)`: for a source somebody else wrote (a program's output, a name a cleanup looks for). The source stays when it fails, so its owner removes it.
 - A refusal is retried for a bounded time, then the `PermissionError` is raised. `while_busy(action)` gives a reader of such a file the same retry, as a file being replaced may refuse to open.
+
+Also in `bagi_files.py`: `file_sha256(path)`, and `remove_tree(folder)` for a tree that may hold git's read-only files, which `shutil.rmtree` cannot delete on Windows.
+
+## Ports and PNG (`bagi_net.py`, `bagi_png.py`)
+
+`free_port()` and `chunk(kind, data)`. The scripts that generate committed content keep their own PNG writers: their output stays byte for byte.
 
 ## Deploys (`bagi_deploy.py`)
 

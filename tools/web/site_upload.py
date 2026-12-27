@@ -26,7 +26,6 @@ and the type and `strerror` of a socket error; what `bagi-ci` prints on stdout i
 Standard library only.
 """
 
-import hashlib
 import http.client
 import json
 import os
@@ -43,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 
 import bagi_env  # noqa: E402
+from bagi_files import file_sha256  # noqa: E402
 
 ENV_VARIABLE = "ENGINE_SITE_UPLOAD_TOKEN"
 ENV_FILE = bagi_env.ENV_FILE
@@ -252,14 +252,6 @@ def extract_tar(tar_path: Path, folder: Path) -> int:
             return count
     except (tarfile.TarError, OSError) as error:
         raise UploadError(f"cannot extract {tar_path} into {folder}: {_error_text(error)}") from None
-
-
-def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        while piece := handle.read(PIECE_BYTES):
-            digest.update(piece)
-    return digest.hexdigest()
 
 
 def _error_text(error: BaseException) -> str:

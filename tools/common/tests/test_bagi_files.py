@@ -89,3 +89,34 @@ def test_the_mode_of_a_new_an_existing_and_a_private_file(tmp_path):
         os.umask(previous)
     assert (mode(tmp_path / "new"), mode(tmp_path / "old"), mode(tmp_path / "token")) == (0o640, 0o664, 0o600)
     assert while_written == [0o600]
+
+
+def test_a_tree_with_read_only_files_is_removed_where_the_system_refuses_to_delete_one(tmp_path, monkeypatch):
+    folder = tmp_path / "clone"
+    (folder / "objects").mkdir(parents=True)
+    pack = folder / "objects" / "pack"
+    pack.write_bytes(b"x")
+    pack.chmod(stat.S_IREAD)
+    unlink = os.unlink
+
+    def as_windows(path, *, dir_fd=None):
+        if not os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode & stat.S_IWRITE:
+            raise PermissionError(f"read-only: {path}")
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", as_windows)
+    bagi_files.remove_tree(folder)
+    assert not folder.exists()
+
+
+def test_a_file_that_stays_held_is_an_error(tmp_path, monkeypatch):
+    folder = tmp_path / "clone"
+    folder.mkdir()
+    (folder / "held").write_bytes(b"x")
+
+    def held(path, *, dir_fd=None):
+        raise PermissionError(f"held: {path}")
+
+    monkeypatch.setattr(os, "unlink", held)
+    with pytest.raises(OSError):
+        bagi_files.remove_tree(folder)

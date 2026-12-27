@@ -7,6 +7,7 @@ import html
 import importlib.util
 import json
 import os
+import stat
 import platform
 import shlex
 import subprocess
@@ -554,6 +555,28 @@ def test_a_submodule_is_cloned_from_the_local_checkout(rig, tmp_path):
     copy = rig.work / "worktree" / "external" / "lib"
     assert git(copy, "rev-parse", "HEAD") == pinned
     assert (copy / "lib.txt").read_text(encoding="utf-8") == "lib"
+
+
+def test_a_submodule_clone_of_read_only_files_is_replaced_when_the_commit_moves_past_it(rig, tmp_path, monkeypatch):
+    library = tmp_path / "library"
+    library.mkdir()
+    git(library, "init", "-q", "-b", "main")
+    commit(library, "lib")
+    git(rig.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "external/lib")
+    git(rig.repo, "commit", "-q", "-m", "submodule")
+    assert rig.run() == alltests.EXIT_GREEN
+    moved = commit(rig.repo / "external" / "lib", "later")
+    git(rig.repo, "commit", "-q", "-am", "the submodule moved")
+    unlink = os.unlink
+
+    def as_windows(path, *, dir_fd=None):
+        if not os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode & stat.S_IWRITE:
+            raise PermissionError(f"read-only: {path}")
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", as_windows)
+    assert rig.run() == alltests.EXIT_GREEN  # git writes its objects read-only
+    assert git(rig.work / "worktree" / "external" / "lib", "rev-parse", "HEAD") == moved
 
 
 def test_the_venv_of_the_repository_and_of_its_engine_is_linked_so_the_configure_finds_its_python(rig, tmp_path):

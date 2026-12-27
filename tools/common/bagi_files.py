@@ -1,11 +1,15 @@
-"""How the engine's Python tools replace a file that somebody may be reading (`tools/common/CLAUDE.md`). Standard library only."""
+"""What the engine's Python tools share about files: a replace that survives a reader, a hash, the removal of a tree
+(`tools/common/CLAUDE.md`). Standard library only."""
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import secrets
+import shutil
 import stat
+import sys
 import time
 from pathlib import Path
 from typing import BinaryIO, Callable, Iterator, TypeVar
@@ -14,6 +18,7 @@ from typing import BinaryIO, Callable, Iterator, TypeVar
 # once, so they are tried again for this long.
 BUSY_RETRY_SECONDS = 5.0
 BUSY_PAUSE_SECONDS = 0.02
+HASH_PIECE_BYTES = 1 << 20
 
 _Result = TypeVar("_Result")
 
@@ -67,6 +72,32 @@ def write_atomic(path: str | os.PathLike, data: bytes | str, mode: int | None = 
     """Replaces `path` by `data` as `open_atomic` does; text is written in UTF-8 with the line ends as given."""
     with open_atomic(path, mode, sync) as file:
         file.write(data.encode("utf-8") if isinstance(data, str) else data)
+
+
+def file_sha256(path: str | os.PathLike) -> str:
+    """The SHA-256 of the file's bytes, in hex; read in pieces, so the file may be larger than the memory."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        while piece := file.read(HASH_PIECE_BYTES):
+            digest.update(piece)
+    return digest.hexdigest()
+
+
+def remove_tree(folder: str | os.PathLike) -> None:
+    """`shutil.rmtree` that also takes read-only files: git writes its pack files so, and Windows deletes no read-only file.
+    What still cannot go (held open by another program) is an `OSError`."""
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(folder, onexc=_make_writable_and_retry)
+    else:
+        shutil.rmtree(folder, onerror=_make_writable_and_retry)
+
+
+def _make_writable_and_retry(function, path, _error) -> None:
+    # Only a removal can be tried again with the path alone, and a link's mode is its target's, outside the tree
+    if function not in (os.unlink, os.remove, os.rmdir) or os.path.islink(path):
+        raise
+    os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+    function(path)
 
 
 def _mode_of(path: Path) -> int | None:

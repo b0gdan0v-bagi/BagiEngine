@@ -50,12 +50,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Appended, so that a module of runlog never shadows one of the program that imports this file
 sys.path.append(str(Path(__file__).resolve().parents[1] / "runlog"))
 sys.path.append(str(Path(__file__).resolve().parents[1] / "artgen"))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "common"))
 
 import alltests_host as host  # noqa: E402
 import alltests_results as results  # noqa: E402
 from alltests_results import GitError, git  # noqa: E402
 import parsers  # noqa: E402
 from artgen_gpu_lock import FileLock  # noqa: E402
+from bagi_files import remove_tree  # noqa: E402
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 TODO_SCRIPT = TOOLS_DIR / "todo" / "todo.py"
@@ -343,10 +345,10 @@ def sync_submodules(source: Path, dest: Path) -> None:
             print(f"submodule {path}: not initialised in {source}, left out", flush=True)
             continue
         if (target / ".git").exists() and not has_commit(target, commit):
-            shutil.rmtree(target)
+            remove_tree(target)
         if not (target / ".git").exists():
             if target.exists():
-                shutil.rmtree(target)
+                remove_tree(target)
             git_step(dest, "clone", "--quiet", "--no-checkout", str(origin), str(target))
         if not has_commit(target, commit):
             raise RunError(f"submodule {path}: commit {commit[:12]} is not in {origin}: update it there (git submodule update)")
