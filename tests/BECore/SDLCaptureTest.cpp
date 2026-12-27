@@ -794,6 +794,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsNear(PixelAt(image, 620, 20), {100, 50, 200, 255}, kBlendTolerance));
     }
 
+    TEST_F(SDLCaptureTest, ATextureIsLeftOnAlphaForWhoeverDrawsItNext) {
+        auto texture = MakeSolidTexture(4, 4, Color{100, 50, 200, 255});
+        ASSERT_TRUE(texture);
+        const GeometryQuad quad = Quad(0.0f, 0.0f, 40.0f, 40.0f, Color{255, 255, 255, 255});
+        // ImGui draws the native handle with the blend mode it carries
+        const auto blendOfHandle = [&texture] {
+            SDL_BlendMode mode = SDL_BLENDMODE_INVALID;
+            SDL_GetTextureBlendMode(static_cast<SDL_Texture*>(texture->GetNativeHandle()), &mode);
+            return mode;
+        };
+        renderer->Clear(kBackground);
+
+        renderer->SetBlendMode(BlendMode::Add);
+        renderer->DrawTexture(*texture, nullptr, 0.0f, 0.0f, 40.0f, 40.0f);
+        renderer->Flush();
+        EXPECT_EQ(blendOfHandle(), SDL_BLENDMODE_BLEND);
+        renderer->SetBlendMode(BlendMode::Multiply);
+        renderer->DrawGeometry(texture.Get(), quad.vertices, quad.indices, 100.0f, 0.0f);
+        renderer->Flush();
+        EXPECT_EQ(blendOfHandle(), SDL_BLENDMODE_BLEND);
+        renderer->SetBlendMode(BlendMode::Alpha);
+    }
+
     TEST_F(SDLCaptureTest, ARectTurnedBy90DegreesCoversTheTurnedArea) {
         // 100 by 50 at (100, 50), turned about its center (150, 75): it becomes 50 wide and 100 high, x 125 to 175, y 25 to 125
         renderer->Clear(kBackground);

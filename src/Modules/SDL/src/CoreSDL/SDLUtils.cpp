@@ -100,6 +100,10 @@ namespace BECore {
             flags |= SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_NOT_FOCUSABLE | SDL_WINDOW_UTILITY;
             flags &= ~(SDL_WINDOW_MAXIMIZED | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         }
+        // SDL applies both when a hidden window is shown, and to the dummy window at once, which changes the output size
+        if (options.hidden || options.headless) {
+            flags &= ~(SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED);
+        }
         if (options.headless) {
             flags &= ~SDL_WINDOW_VULKAN;
         }

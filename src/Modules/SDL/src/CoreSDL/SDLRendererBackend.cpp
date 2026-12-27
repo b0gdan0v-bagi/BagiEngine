@@ -421,6 +421,10 @@ namespace BECore {
                                                                   reinterpret_cast<const SDL_FColor*>(_geometryColors.data() + firstVertex * kFloatsPerColor), kFloatsPerColor * sizeof(float),
                                                                   _geometryTexCoords.data() + firstVertex * 2, 2 * sizeof(float), static_cast<int>(vertexCount), indices.data(),
                                                                   static_cast<int>(indices.size()), sizeof(int));
+        // SDL takes the blend when it queues the draw, and ImGui draws the shared texture as it finds it
+        if (texture && blend != BlendMode::Alpha) {
+            texture->_levels.ApplyBlend(level, BlendMode::Alpha);
+        }
         if (!drawn) {
             LOG_ERROR("SDLRendererBackend: DrawGeometry failed: {}", SDL_GetError());
         }
@@ -490,6 +494,10 @@ namespace BECore {
             }
         } else if (Rasterises()) {
             SDL_RenderTexture(_renderer, source.handle, source.GetPart(), &dst);
+        }
+        // As in RenderTriangles()
+        if (GetBlendMode() != BlendMode::Alpha) {
+            sdlTexture->_levels.ApplyBlend(source.level, BlendMode::Alpha);
         }
         CountDraw(quad.texture, kQuadTriangles);
     }
