@@ -25,7 +25,7 @@ namespace BECore {
     }  // namespace
 #endif
 
-    Optional<String> EnvironmentVariable(const char* name) {
+    Optional<String> ReadEnvironmentVariable(const char* name) {
 #ifdef _WIN32
         // The wide call: the narrow environment is in the ANSI code page
         const WideText wideName(name);

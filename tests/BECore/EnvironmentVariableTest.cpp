@@ -1,4 +1,5 @@
 #include <BECore/Utils/Environment.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <Common/Printers.h>
 #include <cstdlib>
 #ifdef _WIN32
@@ -36,7 +37,7 @@ namespace BECore::Tests {
     class EnvironmentVariableTest : public ::testing::Test {
     protected:
         void SetUp() override {
-            _previous = EnvironmentVariable(kName);
+            _previous = ReadEnvironmentVariable(kName);
             SetVariable(nullptr);
         }
 
@@ -49,40 +50,40 @@ namespace BECore::Tests {
     };
 
     TEST_F(EnvironmentVariableTest, UnsetAndEmptyAreNothing) {
-        EXPECT_FALSE(EnvironmentVariable(kName).has_value());
+        EXPECT_FALSE(ReadEnvironmentVariable(kName).has_value());
 
         SetVariable("");
 
-        EXPECT_FALSE(EnvironmentVariable(kName).has_value());
+        EXPECT_FALSE(ReadEnvironmentVariable(kName).has_value());
     }
 
     TEST_F(EnvironmentVariableTest, AChangeMadeInTheProcessIsSeen) {
         SetVariable("first");
-        EXPECT_EQ(EnvironmentVariable(kName), Optional<String>(String("first")));
+        EXPECT_EQ(ReadEnvironmentVariable(kName), Optional<String>(String("first")));
 
         SetVariable("second");
-        EXPECT_EQ(EnvironmentVariable(kName), Optional<String>(String("second")));
+        EXPECT_EQ(ReadEnvironmentVariable(kName), Optional<String>(String("second")));
     }
 
 #ifdef _WIN32
     TEST_F(EnvironmentVariableTest, AChangeMadeThroughTheCRuntimeIsSeen) {
         ASSERT_EQ(_putenv_s(kName, "runtime"), 0);
 
-        EXPECT_EQ(EnvironmentVariable(kName), Optional<String>(String("runtime")));
+        EXPECT_EQ(ReadEnvironmentVariable(kName), Optional<String>(String("runtime")));
     }
 #endif
 
     TEST_F(EnvironmentVariableTest, AValueIsUtf8) {
         SetVariable("папка/語");
 
-        EXPECT_EQ(EnvironmentVariable(kName), Optional<String>(String("папка/語")));
+        EXPECT_EQ(ReadEnvironmentVariable(kName), Optional<String>(String("папка/語")));
     }
 
     TEST_F(EnvironmentVariableTest, ALongValueComesBackWhole) {
         const String value(5000, 'a');
         SetVariable(value.c_str());
 
-        EXPECT_EQ(EnvironmentVariable(kName), Optional<String>(value));
+        EXPECT_EQ(ReadEnvironmentVariable(kName), Optional<String>(value));
     }
 
 }  // namespace BECore::Tests

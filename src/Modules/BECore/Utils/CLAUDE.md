@@ -36,7 +36,7 @@
 
 ## Environment variables
 
-`EnvironmentVariable(name)` (`Environment.h`) is the live value of the process as UTF-8, empty counted as unset. `SDL_getenv` answers from SDL's own copy, which misses a change made through the C runtime or the OS; `ToolProcess.h` takes a secret out of the environment with `TakeEnvironmentVariable`.
+`ReadEnvironmentVariable(name)` (`Environment.h`) is the live value of the process as UTF-8, empty counted as unset. `SDL_getenv` answers from SDL's own copy, which misses a change made through the C runtime or the OS; `ToolProcess.h` takes a secret out of the environment with `TakeEnvironmentVariable`.
 
 ## Registrations
 
