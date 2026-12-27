@@ -12,7 +12,7 @@ Font (.ttf/.otf bytes, CPU)  ->  FontChain (the fonts of one text)  ->  TextLayo
 
 | Class | Role |
 |-------|------|
-| `Font` (`IResource`) | The bytes of a font file and the parsed `stbtt_fontinfo` (hidden behind `Impl`; the only file with the stb implementation is `Font.cpp`). Metrics, advances, kerning (the `kern` table only), `RasterizeGlyph()` to a coverage bitmap, or `GetGlyphBox()` (the size without drawing) and `RasterizeGlyphInto()` (into a caller buffer, no heap block): stb_truetype's temporaries come from the thread's scratch arena inside a `StbScratchGuard` around each stb call, and its free is then a no-op because every stb call frees what it made before it returns (outside a guard they go to `AllocRouting` as before). `GetFamilyName()` reads the family from the name table ("PT Sans"; the RmlUi host registers the font under it). `FindGlyph(cp)` is 0 for a missing code point, `ResolveGlyph(cp)` falls back to U+FFFD, then `?`, then `.notdef`. All queries are const and thread safe |
+| `Font` (`IResource`) | The bytes of a font file and the parsed `stbtt_fontinfo` (hidden behind `Impl`; the only file with the stb implementation is `Font.cpp`). Metrics, advances, kerning (GPOS pair lookups, else the `kern` table), `RasterizeGlyph()` to a coverage bitmap, or `GetGlyphBox()` (the size without drawing) and `RasterizeGlyphInto()` (into a caller buffer, no heap block): stb_truetype's temporaries come from the thread's scratch arena inside a `StbScratchGuard` around each stb call, and its free is then a no-op because every stb call frees what it made before it returns (outside a guard they go to `AllocRouting` as before). `GetFamilyName()` reads the family from the name table ("PT Sans"; the RmlUi host registers the font under it). `FindGlyph(cp)` is 0 for a missing code point, `ResolveGlyph(cp)` falls back to U+FFFD, then `?`, then `.notdef`. All queries are const and thread safe |
 | `FontLoader` (`IResourceLoader`) | `.ttf` / `.otf`. Reads the file and parses it: CPU only, so it may run in `LoadAsync` on a pool thread |
 | `Utf8` | `DecodeNext` (a malformed byte gives U+FFFD and consumes one byte, so a loop always ends), `Append`, `CountCodePoints`, `CutToBytes` (a byte limit that splits no character) |
 | `FontChain` | The fonts one text is laid out with, the primary first: a view of at most `kMaxFonts` fonts that owns none, each with a `baselineShift` ("Font chains") |
@@ -73,7 +73,7 @@ A width or height of 0 means no limit. `fontPath` empty is the face of `fontFami
 ## Rules
 
 - **Main thread for the GPU.** `FontAtlas` and `FontAtlasLibrary` make textures; never call them from `LoadAsync` or a pool thread. `Font` and `TextLayout` have no such limit.
-- **Only your own fonts.** `stb_truetype` does no range checking of offsets in the file (its header says so), so a font file is a trusted asset of the engine or the app, never user input.
+- **A font file is input nobody trusts.** `stb_truetype` checks no offset of the file, so `CheckFontData()` (`FontCheck*`) judges the bytes before the parser sees them. A new `stbtt_` call, or a new table read, extends the check, its tests and the fuzz target `FontFile` in the same change. A refused font is Failed and the chain's next one draws. Not covered: the editor's own ImGui fonts (`src/Widgets/`).
 - **No GPU object outlives its renderer.** Hold glyph pages only through `FontAtlas` / the library. Anything that caches atlases itself must clear them before the renderer is destroyed (`IRenderer::WaitIdle()` first, then free).
 - Code points that no font of the chain has are drawn with the placeholder of the primary; do not substitute strings in app code.
 - **An icon inside a text** is its code point in the string, `&#xE038;` in XML and in `.ui.html`; `src/Widgets/Icons/IconsLucide.h` lists them.
@@ -84,7 +84,7 @@ A width or height of 0 means no limit. `fontPath` empty is the face of `fontFami
 
 ## Not done
 
-Text shaping, ligatures, right-to-left and complex scripts (the string table check refuses them; CJK passes once a font of each chain has it), kerning from GPOS (only a `kern` table is read), italic and synthetic bold (a weight is a face of its own file; a missing weight takes the nearest face), rich text, vertical alignment inside the box, shadow blur, RmlUi text in another face or with fallback fonts (its host loads the default face only), signed distance fields, color glyphs and emoji. A glyph that is larger than a page (very large sizes) is skipped with a log line.
+Text shaping, ligatures, right-to-left and complex scripts (the string table check refuses them; CJK passes once a font of each chain has it), italic and synthetic bold (a weight is a face of its own file; a missing weight takes the nearest face), rich text, vertical alignment inside the box, shadow blur, RmlUi text in another face or with fallback fonts (its host loads the default face only), signed distance fields, color glyphs and emoji. A glyph that is larger than a page (very large sizes) is skipped with a log line.
 
 ## Tests
 

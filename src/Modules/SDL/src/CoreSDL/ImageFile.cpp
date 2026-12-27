@@ -59,6 +59,12 @@ namespace BECore {
         /// What a small image may need beyond its pixels: an interlaced one has more rows, and the compressed data is gathered in blocks
         constexpr size_t kStbSlackBytes = 64 * 1024;
 
+        // The BMP layout: a file header, then an info header that starts with its own size, which also tells how wide the two sides are
+        constexpr size_t kBmpInfoAt = 14;
+        constexpr size_t kBmpWidthAt = kBmpInfoAt + sizeof(uint32_t);
+        constexpr uint32_t kBmpCoreHeaderBytes = 12;
+        constexpr uint32_t kBmpInfoHeaderBytes = 40;
+
         std::expected<void, String> CheckSides(int width, int height, uint32_t maxSide) {
             if (width <= 0 || height <= 0) {
                 return std::unexpected(String("the image is empty"));
@@ -71,6 +77,48 @@ namespace BECore {
 
         bool IsPng(const uint8_t* bytes, size_t size) {
             return size >= kPngSignature.size() && std::equal(kPngSignature.begin(), kPngSignature.end(), bytes);
+        }
+
+        bool IsBmp(Span<const uint8_t> bytes) {
+            return bytes.size() >= 2 && bytes[0] == 'B' && bytes[1] == 'M';
+        }
+
+        /// The little-endian number of type T at @p at; the caller has checked that it lies in @p bytes
+        template <typename T>
+        T ReadLittleEndian(Span<const uint8_t> bytes, size_t at) {
+            uint32_t value = 0;
+            for (size_t i = 0; i < sizeof(T); ++i) {
+                value |= static_cast<uint32_t>(bytes[at + i]) << (8 * i);
+            }
+            return static_cast<T>(value);
+        }
+
+        /// Refuses a BMP by the sides of its header, read as SDL_LoadBMP_IO reads them
+        std::expected<void, String> CheckBmpSides(Span<const uint8_t> bytes, uint32_t maxSide) {
+            const auto cut = []() { return std::unexpected(String("cannot read the BMP: its header is cut")); };
+            if (bytes.size() < kBmpWidthAt) {
+                return cut();
+            }
+            const uint32_t headerBytes = ReadLittleEndian<uint32_t>(bytes, kBmpInfoAt);
+            if (headerBytes == kBmpCoreHeaderBytes) {
+                if (bytes.size() < kBmpWidthAt + 2 * sizeof(uint16_t)) {
+                    return cut();
+                }
+                return CheckSides(ReadLittleEndian<uint16_t>(bytes, kBmpWidthAt), ReadLittleEndian<uint16_t>(bytes, kBmpWidthAt + sizeof(uint16_t)), maxSide);
+            }
+            if (headerBytes < kBmpInfoHeaderBytes) {
+                return std::unexpected(Format("cannot read the BMP: a header of {} bytes is unknown", headerBytes));
+            }
+            if (bytes.size() < kBmpWidthAt + 2 * sizeof(int32_t)) {
+                return cut();
+            }
+            const int32_t width = ReadLittleEndian<int32_t>(bytes, kBmpWidthAt);
+            const int32_t height = ReadLittleEndian<int32_t>(bytes, kBmpWidthAt + sizeof(int32_t));
+            // A negative height is a top-down picture; the lowest int has no positive counterpart
+            if (height == std::numeric_limits<int32_t>::min()) {
+                return std::unexpected(String("cannot read the BMP: its height is out of range"));
+            }
+            return CheckSides(width, height < 0 ? -height : height, maxSide);
         }
 
         /// The largest block stb may ask for while it decodes a PNG of @p size bytes with these sides: twice, for the buffers it grows by doubling
@@ -146,15 +194,6 @@ namespace BECore {
             return image;
         }
 
-        std::expected<RgbaImage, String> DecodeThroughSdlImage(const char* utf8Path, uint32_t maxSide) {
-            SDL_Surface* loaded = IMG_Load(utf8Path);
-            if (loaded == nullptr) {
-                return std::unexpected(Format("cannot read the image: {}", SDL_GetError()));
-            }
-            ScopeGuard loadedGuard([loaded]() { SDL_DestroySurface(loaded); });
-            return ConvertToRgba(loaded, maxSide);
-        }
-
         std::expected<RgbaImage, String> DecodeJpeg(Span<const uint8_t> bytes, uint32_t maxSide) {
             const auto header = ReadJpegSides(bytes);
             if (!header) {
@@ -178,6 +217,25 @@ namespace BECore {
             return ConvertToRgba(loaded, maxSide);
         }
 
+        std::expected<RgbaImage, String> DecodeBmp(Span<const uint8_t> bytes, uint32_t maxSide) {
+            // Before the decoder, which allocates by these sides
+            if (auto sides = CheckBmpSides(bytes, maxSide); !sides) {
+                return std::unexpected(std::move(sides.error()));
+            }
+
+            SDL_IOStream* stream = SDL_IOFromConstMem(bytes.data(), bytes.size());
+            if (stream == nullptr) {
+                return std::unexpected(Format("cannot read the BMP: {}", SDL_GetError()));
+            }
+            ScopeGuard streamGuard([stream]() { SDL_CloseIO(stream); });
+            SDL_Surface* loaded = IMG_LoadBMP_IO(stream);
+            if (loaded == nullptr) {
+                return std::unexpected(Format("cannot decode the BMP: {}", SDL_GetError()));
+            }
+            ScopeGuard loadedGuard([loaded]() { SDL_DestroySurface(loaded); });
+            return ConvertToRgba(loaded, maxSide);
+        }
+
     }  // namespace
 
     bool IsImageFileExtension(StringView extension) {
@@ -195,8 +253,17 @@ namespace BECore {
         }
         ScopeGuard bytesGuard([bytes]() { SDL_free(bytes); });
 
-        const auto* data = static_cast<const uint8_t*>(bytes);
-        return IsPng(data, size) ? DecodePng(data, size, maxSide) : DecodeThroughSdlImage(path, maxSide);
+        const Span<const uint8_t> content(static_cast<const uint8_t*>(bytes), size);
+        if (IsPng(content.data(), content.size())) {
+            return DecodePng(content.data(), content.size(), maxSide);
+        }
+        if (IsJpeg(content)) {
+            return DecodeJpeg(content, maxSide);
+        }
+        if (IsBmp(content)) {
+            return DecodeBmp(content, maxSide);
+        }
+        return std::unexpected(String("cannot read the image: it is neither PNG, JPEG nor BMP"));
     }
 
     std::expected<RgbaImage, String> DecodePngImage(Span<const uint8_t> bytes, uint32_t maxSide) {

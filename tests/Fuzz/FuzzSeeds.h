@@ -63,6 +63,9 @@ namespace BECore::Fuzz {
     /// The seeds of state_dump (FuzzDumpSeeds.cpp): dumps that read whole and one of each other stamp
     void AddStateDumpSeeds(Vector<FuzzSeedFile>& seeds);
 
+    /// The seeds of font (FuzzFontSeeds.cpp): small TrueType, CFF and collection files with both character maps and every optional table
+    void AddFontSeeds(Vector<FuzzSeedFile>& seeds);
+
     /// Writes every generated seed under @p corpusRoot (<corpusRoot>/<folder>/<name>); returns false if a file cannot be written
     bool WriteGeneratedSeeds(const Path& corpusRoot);
 

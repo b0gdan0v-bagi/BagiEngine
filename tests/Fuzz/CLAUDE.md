@@ -30,6 +30,8 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `UiGeometry` | the numbers of a content file in the UI layout and meshes, and those of a chart |
 | `AudioWav` | `DecodeWav` |
 | `AudioFlac` | `DecodeFlac`, its stream, `EncodeWav` |
+| `AudioOgg` | `DecodeOgg` (scratch and heap) and the Ogg stream, the vendored `stb_vorbis` behind them |
+| `FontFile` | `CheckFontData` and every query of `Font` over what it accepts, the vendored `stb_truetype` behind it |
 | `Glb` | `ImportGlb` and the sampling of its clips; `MakeModelLods` on a model that imports: the result imports and its levels come off |
 | `JpegSides` | `ReadJpegSides` |
 | `Skeleton` | `ReadSkeletonData` and the animator over what passes |
@@ -44,7 +46,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `StateDump` | `ParseStateDump` and the detached read of a dump's scenes |
 | `ScenarioFile` | the reader of a scenario file of a project, and the judge of its expectations |
 
-Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py` over real sockets), `LoadFromFile` of both readers (a path is not a byte input), image and Ogg assets (vendored decoders), the editor's user files, the other control methods (`ui_*`, `screenshot`, the profiler: they need a scene, renderer or profiler), and the pool of interned strings, which never frees.
+Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py` over real sockets), `LoadFromFile` of both readers (a path is not a byte input), image assets (vendored decoders), the editor's user files, the other control methods (`ui_*`, `screenshot`, the profiler: they need a scene, renderer or profiler), and the pool of interned strings, which never frees.
 
 ## A target
 

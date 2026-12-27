@@ -21,11 +21,13 @@
 #include <alloca.h>
 #endif
 
-// The one translation unit that holds the stb_vorbis implementation (src/Modules/stb/README.md). No stdio (the engine reads the bytes) and no
-// push-data API (a clip is decoded whole). stb_vorbis has no static option: its functions (stb_vorbis_decode_memory, ...) have external C
+// The one translation unit that holds the stb_vorbis implementation (src/Modules/stb/README.md). No stdio (the engine reads the bytes), no
+// push-data API (a clip is decoded whole) and no comments: nobody reads them, and their lengths are numbers of the file that stb_vorbis would
+// allocate by. stb_vorbis has no static option: its functions (stb_vorbis_decode_memory, ...) have external C
 // linkage, so a second copy linked into a game (another library that carries stb_vorbis) clashes at link time.
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
+#define STB_VORBIS_NO_COMMENTS
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-function"
@@ -55,7 +57,17 @@
 #define malloc(size) ::BECore::AllocRouting::Malloc(::BECore::AllocSource::Stb, (size))
 #define realloc(ptr, size) ::BECore::AllocRouting::Realloc(::BECore::AllocSource::Stb, (ptr), (size))
 #define free(ptr) ::BECore::AllocRouting::Free(::BECore::AllocSource::Stb, (ptr))
+// Its asserts judge what a file says, so a Debug build would abort on a bad one where a Release build goes on: both run what was fuzzed
+#if !defined(NDEBUG)
+#define NDEBUG
+#define BE_STB_VORBIS_WITHOUT_ASSERTS
+#endif
 #include <stb_vorbis.c>
+#if defined(BE_STB_VORBIS_WITHOUT_ASSERTS)
+#undef NDEBUG
+#undef BE_STB_VORBIS_WITHOUT_ASSERTS
+#include <assert.h>
+#endif
 #undef malloc
 #undef realloc
 #undef free
@@ -253,28 +265,99 @@ namespace BECore {
         /// Frames pulled from the decoder and converted at a time
         constexpr size_t kOggChunkFrames = 4096;
 
-        /// The most frames the samples of a clip are reserved for ahead of the decode
-        constexpr size_t kMaxReservedClipFrames = kMaxFlacClipFrames;
+        constexpr size_t kOggVersionOffset = 4;
+        constexpr size_t kOggGranuleOffset = 6;
 
-        /// The decoder opened on @p arena memory; when the clip needs more, on the heap (the routed malloc). nullptr when the bytes are no Ogg Vorbis file
-        stb_vorbis* OpenOggOnScratch(Span<const uint8_t> bytes, LinearArena& arena, size_t scratchBytes) {
-            const stb_vorbis_alloc alloc{static_cast<char*>(arena.Allocate(scratchBytes)), static_cast<int>(scratchBytes)};
-            int error = 0;
-            stb_vorbis* decoder = stb_vorbis_open_memory(bytes.data(), static_cast<int>(bytes.size()), &error, &alloc);
-            if (decoder == nullptr && error == VORBIS_outofmem) {
-                decoder = stb_vorbis_open_memory(bytes.data(), static_cast<int>(bytes.size()), &error, nullptr);
+        /// The page position that says no packet ends on the page
+        constexpr uint64_t kNoOggGranule = UINT64_MAX;
+
+        /// Far past the frames of any sound; below it the 64-bit sums stb_vorbis makes of page positions cannot overflow
+        constexpr uint64_t kMaxOggGranule = uint64_t{1} << 48U;
+
+        /// Whether every page position stb_vorbis may read is one a sound can have. Every `OggS` of the bytes is judged, not the pages in their
+        /// order: stb_vorbis also searches for a page from anywhere
+        bool HasSaneOggPositions(Span<const uint8_t> bytes) {
+            for (size_t pos = 0; pos + kOggGranuleOffset + sizeof(uint64_t) <= bytes.size(); ++pos) {
+                if (!HasTag(bytes.data() + pos, "OggS") || bytes[pos + kOggVersionOffset] != 0) {
+                    continue;
+                }
+                const uint8_t* field = bytes.data() + pos + kOggGranuleOffset;
+                const uint64_t granule = ReadU32(field) | (static_cast<uint64_t>(ReadU32(field + sizeof(uint32_t))) << 32U);
+                if (granule > kMaxOggGranule && granule != kNoOggGranule) {
+                    return false;
+                }
             }
-            return decoder;
+            return true;
+        }
+
+        /// Why stb_vorbis may not be given @p bytes at all
+        Optional<String> FindOggRefusal(Span<const uint8_t> bytes) {
+            if (bytes.size() > static_cast<size_t>(INT_MAX)) {
+                return String("the Ogg file is larger than stb_vorbis can read");
+            }
+            if (!HasSaneOggPositions(bytes)) {
+                return String("an Ogg page names a sample position no sound has");
+            }
+            return {};
+        }
+
+        /// One try to open a decoder whose whole memory, temporaries too, is @p memory: without a buffer stb_vorbis takes temporaries of a size
+        /// the file names from the stack. Zeroed, since not all of the setup is written before it is read
+        stb_vorbis* OpenOggIn(Span<const uint8_t> bytes, char* memory, size_t size, int& error) {
+            std::memset(memory, 0, size);
+            const stb_vorbis_alloc alloc{memory, static_cast<int>(size)};
+            return stb_vorbis_open_memory(bytes.data(), static_cast<int>(bytes.size()), &error, &alloc);
+        }
+
+        struct OggMemoryFree {
+            void operator()(char* memory) const {
+                AllocRouting::Free(AllocSource::Stb, memory);
+            }
+        };
+
+        /// A decoder on the heap: stb_vorbis_close() before @p memory goes. No decoder: @p error says why
+        struct HeapOggDecoder {
+            UniquePtr<char, OggMemoryFree> memory;
+            stb_vorbis* decoder = nullptr;
+            int error = 0;
+        };
+
+        /// What a decoder needs is not known before it opens, so the buffer doubles until it does or the bound is reached
+        HeapOggDecoder OpenOggOnHeap(Span<const uint8_t> bytes) {
+            HeapOggDecoder opened;
+            for (size_t size = kOggDecoderScratchBytes; size <= kMaxOggDecoderBytes; size *= 2) {
+                opened.memory.reset(static_cast<char*>(AllocRouting::Malloc(AllocSource::Stb, size)));
+                if (!opened.memory) {
+                    opened.error = VORBIS_outofmem;
+                    break;
+                }
+                opened.decoder = OpenOggIn(bytes, opened.memory.get(), size, opened.error);
+                if (opened.decoder != nullptr || opened.error != VORBIS_outofmem) {
+                    break;
+                }
+            }
+            return opened;
         }
 
     }  // namespace
 
-    AudioDecodeResult DecodeOgg(Span<const uint8_t> bytes, size_t decoderScratchBytes) {
-        if (bytes.size() > static_cast<size_t>(INT_MAX)) {
-            return std::unexpected(String("the Ogg file is larger than stb_vorbis can read"));
+    AudioDecodeResult DecodeOgg(Span<const uint8_t> bytes, size_t decoderScratchBytes, size_t maxFrames) {
+        if (auto refusal = FindOggRefusal(bytes)) {
+            return std::unexpected(std::move(*refusal));
         }
         ScratchScope scratch;
-        stb_vorbis* decoder = OpenOggOnScratch(bytes, scratch.GetArena(), eastl::min<size_t>(decoderScratchBytes, static_cast<size_t>(INT_MAX)));
+        const size_t scratchBytes = eastl::min(decoderScratchBytes, kMaxOggDecoderBytes);
+        int error = VORBIS_outofmem;
+        stb_vorbis* decoder = nullptr;
+        if (scratchBytes > 0) {
+            decoder = OpenOggIn(bytes, static_cast<char*>(scratch.GetArena().Allocate(scratchBytes)), scratchBytes, error);
+        }
+        // Declared before the decoder is used: it lives in this memory until stb_vorbis_close()
+        HeapOggDecoder heap;
+        if (decoder == nullptr && error == VORBIS_outofmem) {
+            heap = OpenOggOnHeap(bytes);
+            decoder = heap.decoder;
+        }
         if (decoder == nullptr) {
             return std::unexpected(String("not an Ogg Vorbis file stb_vorbis can decode"));
         }
@@ -288,7 +371,7 @@ namespace BECore {
         DecodedAudio decoded;
         decoded.format = AudioFormat{info.sample_rate, static_cast<uint8_t>(channels)};
         // stb_vorbis trusts the length of the file, so the hint is capped; the loop below ends on the decoder's own 0
-        const size_t hintFrames = eastl::min<size_t>(stb_vorbis_stream_length_in_samples(decoder), kMaxReservedClipFrames);
+        const size_t hintFrames = eastl::min<size_t>(stb_vorbis_stream_length_in_samples(decoder), eastl::min(maxFrames, kMaxDecodedClipFrames));
         decoded.samples.reserve(hintFrames * static_cast<size_t>(channels));
 
         // The short pull and `/ kScale16` are what stb_vorbis_decode_memory did: every sample stays the same bit for bit (the float pull rounds differently)
@@ -300,6 +383,10 @@ namespace BECore {
                 break;
             }
             const size_t first = decoded.samples.size();
+            if (static_cast<size_t>(frames) > maxFrames - first / static_cast<size_t>(channels)) {
+                stb_vorbis_close(decoder);
+                return std::unexpected(Format("longer than {} frames", maxFrames));
+            }
             const size_t count = static_cast<size_t>(frames) * static_cast<size_t>(channels);
             decoded.samples.resize(first + count);
             for (size_t i = 0; i < count; ++i) {
@@ -515,7 +602,8 @@ namespace BECore {
         /// Ogg Vorbis decoded as it is read, through the pull API of stb_vorbis over the bytes it keeps
         class OggSampleSource final : public IAudioSampleSource {
         public:
-            OggSampleSource(Vector<uint8_t> bytes, stb_vorbis* decoder, AudioFormat format) : _bytes(std::move(bytes)), _decoder(decoder), _format(format) {}
+            OggSampleSource(Vector<uint8_t> bytes, HeapOggDecoder decoder, AudioFormat format)
+                : _bytes(std::move(bytes)), _memory(std::move(decoder.memory)), _decoder(decoder.decoder), _format(format) {}
 
             ~OggSampleSource() override {
                 stb_vorbis_close(_decoder);
@@ -535,7 +623,11 @@ namespace BECore {
                     return 0;
                 }
                 const int frames = stb_vorbis_get_samples_float_interleaved(_decoder, static_cast<int>(channels), out.data(), static_cast<int>(floats));
-                return frames > 0 ? static_cast<size_t>(frames) : 0;
+                if (frames <= 0) {
+                    return 0;
+                }
+                ZeroNonFinite(out.first(static_cast<size_t>(frames) * channels));
+                return static_cast<size_t>(frames);
             }
 
             bool Rewind() override {
@@ -544,7 +636,8 @@ namespace BECore {
 
         private:
             Vector<uint8_t> _bytes;  ///< stb_vorbis reads from these: they live as long as the decoder
-            stb_vorbis* _decoder = nullptr;
+            UniquePtr<char, OggMemoryFree> _memory;
+            stb_vorbis* _decoder = nullptr;  ///< in _memory
             AudioFormat _format;
         };
 
@@ -611,13 +704,13 @@ namespace BECore {
         if (!IsOgg(bytes)) {
             return std::unexpected(String("neither a WAVE, an Ogg nor a FLAC file"));
         }
-        if (bytes.size() > static_cast<size_t>(INT_MAX)) {
-            return std::unexpected(String("the Ogg file is larger than stb_vorbis can read"));
+        if (auto refusal = FindOggRefusal(bytes)) {
+            return std::unexpected(std::move(*refusal));
         }
-        int error = 0;
-        stb_vorbis* decoder = stb_vorbis_open_memory(bytes.data(), static_cast<int>(bytes.size()), &error, nullptr);
+        HeapOggDecoder opened = OpenOggOnHeap(bytes);
+        stb_vorbis* decoder = opened.decoder;
         if (decoder == nullptr) {
-            return std::unexpected(Format("not an Ogg Vorbis file stb_vorbis can open (error {})", error));
+            return std::unexpected(Format("not an Ogg Vorbis file stb_vorbis can open (error {})", opened.error));
         }
         const stb_vorbis_info info = stb_vorbis_get_info(decoder);
         if (info.channels <= 0 || info.channels > kMaxAudioChannels || info.sample_rate < kMinAudioSampleRate || info.sample_rate > kMaxAudioSampleRate) {
@@ -625,7 +718,7 @@ namespace BECore {
             return std::unexpected(Format("{} channels at {} Hz is not a stream the engine plays", info.channels, info.sample_rate));
         }
         const AudioFormat format{info.sample_rate, static_cast<uint8_t>(info.channels)};
-        return UniquePtr<IAudioSampleSource>(MakeUnique<OggSampleSource>(std::move(bytes), decoder, format));
+        return UniquePtr<IAudioSampleSource>(MakeUnique<OggSampleSource>(std::move(bytes), std::move(opened), format));
     }
 
 }  // namespace BECore
