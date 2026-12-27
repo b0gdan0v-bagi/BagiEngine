@@ -20,6 +20,7 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the fake ctest 
 FAKE_EXIT_0 = '#!/bin/sh\necho "args: $*"\necho "folder: $(pwd -P)"\nexit 0\n'
 FAKE_EXIT_3 = '#!/bin/sh\necho "1 test failed" >&2\nexit 3\n'
 FAKE_SLEEP = '#!/bin/sh\necho started\nsleep 30\nexit 0\n'
+HANG_LIMIT_S = 60.0  # ends a hung test only
 STUCK = stuck_processes.Stuck(4242, 1, "UE", 3725, "build/macos-debug/bin/DemoTests --gtest_filter=A.*")
 
 
@@ -52,11 +53,9 @@ def test_a_failing_ctest_keeps_its_code(tmp_path, capfd):
 def test_a_deadline_kills_the_group_and_exits_124_when_nothing_is_stuck(tmp_path, capfd):
     ctest = fake_ctest(tmp_path, FAKE_SLEEP)
     scanned = []
-    began = time.monotonic()
     code = run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--deadline", "1", "--"],
                           scan=lambda root: scanned.append(root) or [])
     assert code == run_ctest.EXIT_DEADLINE
-    assert time.monotonic() - began < 10
     assert scanned == [tmp_path.resolve()]
     assert "the deadline of 1 s passed" in capfd.readouterr().err
 
@@ -70,13 +69,27 @@ def test_a_deadline_with_stuck_children_names_them_and_exits_125(tmp_path, capfd
     assert "only a reboot" in err
 
 
-def test_the_killed_ctest_leaves_no_child_of_its_group(tmp_path):
-    marker = tmp_path / "child-alive"
-    body = f'#!/bin/sh\n(sleep 2; touch "{marker}") &\nsleep 30\n'
-    ctest = fake_ctest(tmp_path, body)
-    run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--deadline", "0.5", "--"], scan=lambda root: [])
-    time.sleep(2.5)
-    assert not marker.exists()
+def test_the_killed_ctest_leaves_no_child_of_its_group(tmp_path, monkeypatch):
+    pid_file = tmp_path / "child.pid"
+    ctest = fake_ctest(tmp_path, f'#!/bin/sh\nsleep 600 &\necho $! > "{pid_file}"\nwait\n')
+    deadline = 4321.0  # a value no other wait of the script uses
+    real_wait = subprocess.Popen.wait
+
+    def wait(self, timeout=None):
+        if timeout != deadline:
+            return real_wait(self, timeout)
+        wait_for_pid(pid_file)  # the deadline passes once ctest has its child
+        raise subprocess.TimeoutExpired(self.args, timeout)
+
+    monkeypatch.setattr(subprocess.Popen, "wait", wait)
+    code = run_ctest.main(["--ctest", ctest, "--root", str(tmp_path), "--deadline", str(deadline), "--"], scan=lambda root: [])
+    assert code == run_ctest.EXIT_DEADLINE
+    child = wait_for_pid(pid_file)
+    try:
+        assert wait_until_gone(child)
+    finally:
+        if not pid_is_gone(child):
+            os.kill(child, signal.SIGKILL)
 
 
 def test_a_missing_ctest_and_a_bad_deadline_are_errors(tmp_path):
@@ -97,6 +110,13 @@ def pid_is_gone(pid: int) -> bool:
     return False
 
 
+def wait_until_gone(pid: int) -> bool:
+    until = time.monotonic() + HANG_LIMIT_S
+    while time.monotonic() < until and not pid_is_gone(pid):
+        time.sleep(0.05)
+    return pid_is_gone(pid)
+
+
 def start_wrapper(script: Path, ctest: str, root: Path, signum: int, disposition) -> subprocess.Popen:
     """The script in a process of its own that starts with `disposition` for `signum`, whatever the test run itself inherited."""
     return subprocess.Popen([sys.executable, str(script), "--ctest", ctest, "--root", str(root), "--"], stderr=subprocess.PIPE,
@@ -104,7 +124,7 @@ def start_wrapper(script: Path, ctest: str, root: Path, signum: int, disposition
 
 
 def wait_for_pid(pid_file: Path) -> int:
-    until = time.monotonic() + 10
+    until = time.monotonic() + HANG_LIMIT_S
     while time.monotonic() < until and not (pid_file.exists() and pid_file.read_text().strip()):
         time.sleep(0.05)
     return int(pid_file.read_text().strip())
@@ -117,10 +137,8 @@ def test_an_ignored_hangup_stays_ignored_and_ctest_runs_to_its_end(tmp_path):
     try:
         wait_for_pid(pid_file)
         wrapper.send_signal(signal.SIGHUP)
-        with pytest.raises(subprocess.TimeoutExpired):
-            wrapper.wait(timeout=0.5)
-        release.touch()
-        assert wrapper.wait(timeout=20) == 3
+        release.touch()  # the signal is already pending: a script that heeds it cannot end with the code of ctest
+        assert wrapper.wait(timeout=HANG_LIMIT_S) == 3
     finally:
         release.touch()
         if wrapper.poll() is None:
@@ -138,12 +156,9 @@ def test_a_signal_to_the_script_kills_ctest_and_its_group(tmp_path, name):
     try:
         fake_pid = wait_for_pid(pid_file)
         wrapper.send_signal(signum)
-        assert wrapper.wait(timeout=20) == 128 + signum
+        assert wrapper.wait(timeout=HANG_LIMIT_S) == 128 + signum
         assert signum.name in wrapper.stderr.read()
-        until = time.monotonic() + 5
-        while time.monotonic() < until and not pid_is_gone(fake_pid):
-            time.sleep(0.05)
-        assert pid_is_gone(fake_pid)
+        assert wait_until_gone(fake_pid)
     finally:
         if wrapper.poll() is None:
             wrapper.kill()

@@ -620,15 +620,21 @@ def test_a_child_that_cannot_be_killed_is_named_as_stuck_and_never_waited_for(tm
     monkeypatch.setattr(perf, "kill_group", lambda process: None)
     monkeypatch.setattr(perf, "KILL_WAIT_SECONDS", 0.3)
     bench = {"name": "stuck", "timeoutSeconds": 0.3, "command": ["{python}", "-c", "import time; time.sleep(60)"], "metrics": {}}
-    started = time.monotonic()
     with pytest.raises(perf.PerfError, match=r"pid \d+ is stuck") as error:
         perf.run_once(bench, tmp_path, "any")
     os.killpg(int(re.search(r"pid (\d+) is stuck", str(error.value)).group(1)), signal.SIGKILL)  # the test's own cleanup
-    assert time.monotonic() - started < 10
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
 def test_a_group_that_holds_the_pipes_after_its_leader_died_is_named_as_such(tmp_path, monkeypatch):
+    real_popen = subprocess.Popen
+
+    def popen_until_the_leader_is_gone(*args, **kwargs):  # the time limit starts with the leader already gone, on a busy machine too
+        process = real_popen(*args, **kwargs)
+        process.wait(60)
+        return process
+
+    monkeypatch.setattr(perf.subprocess, "Popen", popen_until_the_leader_is_gone)
     monkeypatch.setattr(perf, "kill_group", lambda process: None)
     monkeypatch.setattr(perf, "KILL_WAIT_SECONDS", 0.3)
     spawn = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])"

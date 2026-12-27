@@ -267,13 +267,15 @@ def test_the_launch_command_of_each_layout(tmp_path):
 
 
 FAKE_MAIN = '''
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 port = int(sys.argv[sys.argv.index("--port") + 1])
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
-        body = {"/queue": b'{"queue_running": [], "queue_pending": []}'}.get(self.path, b"{}")
+        running = b"[1]" if os.path.exists("busy") else b"[]"  # a test keeps the queue busy with this file
+        body = {"/queue": b'{"queue_running": %s, "queue_pending": []}' % running}.get(self.path, b"{}")
         self.send_response(200); self.end_headers(); self.wfile.write(body)
 HTTPServer(("127.0.0.1", port), H).serve_forever()
 '''
@@ -549,11 +551,14 @@ def test_the_activity_of_a_comfyui_is_its_queue_and_its_newest_prompt(tmp_path):
 def test_an_armed_comfyui_is_stopped_after_the_lease(tmp_path):
     root, url = fake_comfyui_root(tmp_path)
     events = []
+    busy = root / "busy"
+    busy.touch()  # the lease cannot run out before its file is read
     pid = artgen_setup.start(root, url, wait_s=60, python=sys.executable, auto_stop=1, poll_s=0.2, emit=events.append)
     try:
         assert pid and any("keep" in e["text"] for e in events)
         lease = json.loads((root / artgen_setup.WATCH_FILE).read_text(encoding="utf-8"))
         assert lease["comfyPid"] == pid and lease["idle"] == 1
+        busy.unlink()
         assert wait_for(lambda: not (root / artgen_setup.PID_FILE).exists())
         assert wait_for(lambda: not artgen_setup._reachable(url))
         assert not (root / artgen_setup.WATCH_FILE).exists()
@@ -597,21 +602,22 @@ def test_a_comfyui_that_already_answers_is_not_armed_and_not_touched(tmp_path):
         assert "not started here: not watched" in events[-1]["text"]
         assert not (root / artgen_setup.WATCH_FILE).exists() and not (root / artgen_setup.PID_FILE).exists()
         assert not artgen_setup.stop(root)
-        time.sleep(1.5)
         assert artgen_setup._reachable(url)
     finally:
         server.shutdown()
         server.server_close()
 
 
+LEASE_OUTLASTS_THE_TEST_S = 600  # the watchdog can go only because of `keep`
+
+
 def test_keep_lets_the_watchdog_go_and_comfyui_stay(tmp_path):
     root, url = fake_comfyui_root(tmp_path)
-    pid = artgen_setup.start(root, url, wait_s=60, python=sys.executable, auto_stop=1, poll_s=0.2)
+    pid = artgen_setup.start(root, url, wait_s=60, python=sys.executable, auto_stop=LEASE_OUTLASTS_THE_TEST_S, poll_s=0.2)
     try:
         watchdog = json.loads((root / artgen_setup.WATCH_FILE).read_text(encoding="utf-8"))["watchdogPid"]
         assert artgen_setup.keep(root)
         assert wait_for(lambda: not watchdog_alive(watchdog))
-        time.sleep(1.5)  # past the lease it would have kept
         assert artgen_setup._reachable(url) and (root / artgen_setup.PID_FILE).is_file()
     finally:
         assert artgen_setup.stop(root)

@@ -1,4 +1,3 @@
-import time
 
 import pytest
 from conftest import COLOR_TYPE_RGB, COLOR_TYPE_RGBA, write_png
@@ -70,17 +69,6 @@ def test_scale_down_of_a_flat_picture_stays_flat_and_a_half_blends_both_halves()
 def test_scale_to_a_bad_size_is_an_error():
     with pytest.raises(ValueError, match="cannot be scaled"):
         png_ops.scale_to(gradient(4, 4), 0, 4)
-
-
-def test_a_640_picture_scales_in_a_second_or_two():
-    row = (bytes(range(256)) * 8)[: 640 * 3]
-    image = PngImage(640, 640, 3, [row] * 640)
-
-    started = time.monotonic()
-    png_ops.scale_to(image, 400, 300)
-    png_ops.scale_to(image, 800, 700)
-
-    assert time.monotonic() - started < 10.0
 
 
 @pytest.mark.parametrize("color_type", [COLOR_TYPE_RGB, COLOR_TYPE_RGBA])

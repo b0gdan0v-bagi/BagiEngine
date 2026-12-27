@@ -1542,11 +1542,12 @@ Polled = TypeVar("Polled")
 
 
 def poll(grab: Callable[[], Polled], accept: Callable[[Polled], bool], timeout: float, interval: float | None = None,
-         now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> tuple[Polled, bool]:
+         now: Callable[[], float] | None = None, sleep: Callable[[float], None] | None = None) -> tuple[Polled, bool]:
     """Calls `grab` until `accept` likes its result or `timeout` seconds are gone (at least one call is made).
 
     Returns the last result and whether it was accepted."""
     interval = POLL_INTERVAL_SECONDS if interval is None else interval
+    now, sleep = now or time.monotonic, sleep or time.sleep
     deadline = now() + timeout
     while True:
         result = grab()
@@ -1810,9 +1811,10 @@ def launch_browser(playwright, options: Options, base_args: tuple[str, ...] = DE
 
 
 def wait_for_expected_console(page, run: BrowserRun, patterns: list[str], timeout: float,
-                              now: Callable[[], float] = time.monotonic) -> None:
+                              now: Callable[[], float] | None = None) -> None:
     """Waits (with the page's timer, which handles the console events) until every pattern has matched a console message or
     `timeout` seconds are gone."""
+    now = now or time.monotonic
     deadline = now() + timeout
     while unmatched_patterns(run.console, patterns) and now() < deadline:
         page.wait_for_timeout(POLL_INTERVAL_SECONDS * 1000)
@@ -2370,9 +2372,10 @@ def read_draws(page) -> int:
     return int(page.evaluate(ON_DEMAND_COUNT_SCRIPT))
 
 
-def wait_for_rest(page, timeout: float, now: Callable[[], float] = time.monotonic) -> tuple[int, bool]:
+def wait_for_rest(page, timeout: float, now: Callable[[], float] | None = None) -> tuple[int, bool]:
     """Waits until the page has made no draw call for ON_DEMAND_REST_SECONDS; it has `timeout` seconds to go quiet. Returns the
     counter of draw calls at the end and whether the page rests."""
+    now = now or time.monotonic
     sleep = page_sleep(page)
     deadline = now() + timeout + ON_DEMAND_REST_SECONDS
     count, since = read_draws(page), now()

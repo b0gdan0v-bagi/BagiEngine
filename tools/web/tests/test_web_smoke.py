@@ -12,7 +12,6 @@ import shutil
 import struct
 import subprocess
 import tempfile
-import time
 import unittest
 import urllib.error
 import urllib.request
@@ -86,6 +85,25 @@ def good_run(**changes) -> BrowserRun:
     values = dict(status=200, first_png=STRIPES, idle_png=STRIPES, before_png=STRIPES, second_png=OTHER_STRIPES)
     values.update(changes)
     return BrowserRun(**values)
+
+
+class FakeClock:
+    """The clock of web_smoke's polls: time passes only when a poll or a fake page waits, so a window is a number of polls."""
+
+    def __init__(self):
+        self.seconds = 0.0
+
+    def monotonic(self):
+        return self.seconds
+
+    def sleep(self, seconds):
+        self.seconds += seconds
+
+
+def use_fake_clock(test):
+    patcher = mock.patch.object(web_smoke, "time", FakeClock())
+    patcher.start()
+    test.addCleanup(patcher.stop)
 
 
 class ArgumentsTest(unittest.TestCase):
@@ -894,7 +912,7 @@ class FakeSavesPage:
         return self.canvas
 
     def wait_for_timeout(self, milliseconds):
-        pass
+        web_smoke.time.sleep(milliseconds / 1000)
 
     def evaluate(self, script, arg=None):
         if script == web_smoke.GAME_SHOWN_SCRIPT:
@@ -944,10 +962,11 @@ class SavesRunTest(unittest.TestCase):
     """run_saves_persistence and run_saves_refused against a fake browser: the order of the calls and what is judged."""
 
     def setUp(self):
-        for name, value in (("POLL_INTERVAL_SECONDS", 0.01),):
-            patcher = mock.patch.object(web_smoke, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        use_fake_clock(self)
+        # many polls inside the short `timeout` of a case
+        patcher = mock.patch.object(web_smoke, "POLL_INTERVAL_SECONDS", 0.01)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def run_checks(self, timeout=1.0, **world):
         browser = FakeSavesBrowser(world)
@@ -1013,7 +1032,7 @@ class SavesRunTest(unittest.TestCase):
 
             fake.chromium.launch = launch
             out = io.StringIO()
-            with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+            with contextlib.redirect_stdout(out):
                 code = web_smoke.run_smoke(options(selftest=False, dist=dist, saves_check=True, upload_check=False),
                                            SimpleNamespace(sync_playwright=fake.sync_playwright))
         self.assertEqual(code, 0, out.getvalue())
@@ -1558,7 +1577,7 @@ class FakeEditsPage:
         return self.canvas
 
     def wait_for_timeout(self, milliseconds):
-        pass
+        web_smoke.time.sleep(milliseconds / 1000)
 
     def evaluate(self, script, arg=None):
         if script == web_smoke.GAME_SHOWN_SCRIPT:
@@ -1631,6 +1650,7 @@ class EditsRunTest(unittest.TestCase):
     """run_edits_persistence and run_edits_refused against a fake browser: the order of the calls and what is judged."""
 
     def setUp(self):
+        use_fake_clock(self)
         for patcher in (mock.patch.object(web_smoke, "POLL_INTERVAL_SECONDS", 0.01),
                         mock.patch.object(web_smoke, "apply_package", side_effect=self.stub_apply)):
             patcher.start()
@@ -1761,7 +1781,7 @@ class EditsRunTest(unittest.TestCase):
 
             fake.chromium.launch = launch
             out = io.StringIO()
-            with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+            with contextlib.redirect_stdout(out):
                 code = web_smoke.run_smoke(options(selftest=False, dist=dist, upload_check=False, edits=True),
                                            SimpleNamespace(sync_playwright=fake.sync_playwright))
         self.assertEqual(code, 0, out.getvalue())
@@ -1993,7 +2013,7 @@ class FakeStatsPage:
         return self.canvas
 
     def wait_for_timeout(self, milliseconds):
-        pass
+        web_smoke.time.sleep(milliseconds / 1000)
 
     def evaluate(self, script, arg=None):
         assert script == web_smoke.GAME_SHOWN_SCRIPT
@@ -2024,9 +2044,7 @@ class StatsRunTest(unittest.TestCase):
     """run_stats_checks against a fake browser: the order of the keys, the retries and what is judged."""
 
     def setUp(self):
-        patcher = mock.patch.object(web_smoke, "POLL_INTERVAL_SECONDS", 0.0)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        use_fake_clock(self)
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
 
@@ -2090,7 +2108,7 @@ class StatsRunTest(unittest.TestCase):
 
         fake.chromium.launch = launch
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+        with contextlib.redirect_stdout(out):
             code = web_smoke.run_smoke(options(stats=True), SimpleNamespace(sync_playwright=fake.sync_playwright))
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("ok: (9)", out.getvalue())
@@ -2100,6 +2118,9 @@ class StatsRunTest(unittest.TestCase):
 
 class FallbackCheckTest(unittest.TestCase):
     """check_fallback and summarize_fallback on the data of the runs, and run_smoke against a fake browser."""
+
+    def setUp(self):
+        use_fake_clock(self)
 
     FALLBACK_LINE = web_smoke.ConsoleEntry("warning", "ApplicationConfig: renderer 'A' cannot start on this machine, drawing with the fallback 'B'")
 
@@ -2140,7 +2161,7 @@ class FallbackCheckTest(unittest.TestCase):
 
             fake.chromium.launch = launch
             out = io.StringIO()
-            with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+            with contextlib.redirect_stdout(out):
                 code = web_smoke.run_smoke(options(selftest=False, dist=dist, upload_check=False, fallback_check=True),
                                            SimpleNamespace(sync_playwright=fake.sync_playwright))
         self.assertEqual(code, 0, out.getvalue())
@@ -2364,17 +2385,14 @@ class FakeOnDemandPage:
     def wait_for_timeout(self, milliseconds):
         if self.busy:
             self.draws += 1
-        time.sleep(milliseconds / 1000)
+        web_smoke.time.sleep(milliseconds / 1000)
 
 
 class OnDemandRunTest(unittest.TestCase):
     """run_on_demand_checks against a fake browser: the order of the wakes and what is judged."""
 
     def setUp(self):
-        for name, value in (("POLL_INTERVAL_SECONDS", 0.005), ("ON_DEMAND_REST_SECONDS", 0.03)):
-            patcher = mock.patch.object(web_smoke, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        use_fake_clock(self)
 
     def browser(self, page, contexts, closed):
         def new_context(viewport, **kwargs):
@@ -2467,7 +2485,7 @@ class OnDemandRunTest(unittest.TestCase):
 
         fake.chromium.launch = launch
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+        with contextlib.redirect_stdout(out):
             code = web_smoke.run_smoke(options(on_demand=True), SimpleNamespace(sync_playwright=fake.sync_playwright))
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("(10) draw calls: 25 after the first frame", out.getvalue())
@@ -2579,7 +2597,7 @@ class FakePage:
     def wait_for_timeout(self, milliseconds):
         self.waits.append(milliseconds)
         self.events.append(("wait", milliseconds))
-        time.sleep(milliseconds / 1000)  # the polls wait here, like in a real page, so they do not spin
+        web_smoke.time.sleep(milliseconds / 1000)
 
 
 class FakePlaywright:
@@ -2630,11 +2648,7 @@ class BrowserFlowTest(unittest.TestCase):
     """run_browser and run_smoke against the fake: the calls come in the order the checks need, and the result is judged."""
 
     def setUp(self):
-        # The waits of the polls are real time: shorten them
-        for name, value in (("CLICK_TIMEOUT_SECONDS", 0.05), ("POLL_INTERVAL_SECONDS", 0.01)):
-            patcher = mock.patch.object(web_smoke, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        use_fake_clock(self)
 
     def run_browser(self, shots, box=None, timeout=1.0, after_click=(OTHER_STRIPES,), settle=0.0, **page_args):
         """`shots` are the shots before the click; after it the canvas shows `after_click`."""
@@ -2885,27 +2899,28 @@ class BrowserFlowTest(unittest.TestCase):
 
     def test_a_canvas_that_changes_only_on_a_later_idle_shot_is_cannot_judge(self):
         # a change slower than one screenshot round trip: the first frame, the first idle shot and two more are equal
-        with mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.5):
-            run, page, _, canvas = self.run_browser([STRIPES, STRIPES, STRIPES, STRIPES, OTHER_STRIPES])
-            self.assertGreaterEqual(canvas.taken, 5)
-            self.assertEqual(page.clicks, [])
-            self.assertIsNone(run.second_png)
-            problems = web_smoke.evaluate(run)
-            self.assertEqual(len(problems), 1)
-            self.assertIn("(3) cannot judge: the canvas changes by itself", problems[0])
-            code, out, page = self.smoke_output(FakeCanvas([STRIPES, STRIPES, STRIPES, STRIPES, OTHER_STRIPES], after_click=[OTHER_STRIPES]))
-            self.assertEqual(code, 1)
-            self.assertIn("FAIL: (3) cannot judge", out)
-            self.assertEqual(page.clicks, [])
+        shots = [STRIPES, STRIPES, STRIPES, STRIPES, OTHER_STRIPES]
+        run, page, _, canvas = self.run_browser(shots)
+        self.assertEqual(canvas.taken, len(shots))
+        self.assertEqual(page.clicks, [])
+        self.assertIsNone(run.second_png)
+        problems = web_smoke.evaluate(run)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("(3) cannot judge: the canvas changes by itself", problems[0])
+        code, out, page = self.smoke_output(FakeCanvas(shots, after_click=[OTHER_STRIPES]))
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL: (3) cannot judge", out)
+        self.assertEqual(page.clicks, [])
 
     def test_a_still_canvas_over_the_whole_idle_window_is_clicked_once_and_passes(self):
-        with mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.2):
-            run, page, _, canvas = self.run_browser([STRIPES])
-            self.assertEqual(len(page.clicks), 1)
-            self.assertGreater(canvas.taken, 5)  # the first frame, the idle shots over the window, the shot after the click
-            self.assertEqual(run.before_png, STRIPES)
-            self.assertEqual(run.second_png, OTHER_STRIPES)
-            self.assertEqual(web_smoke.evaluate(run), [])
+        run, page, _, canvas = self.run_browser([STRIPES])
+        self.assertEqual(len(page.clicks), 1)
+        idle_polls = round(web_smoke.CLICK_TIMEOUT_SECONDS / web_smoke.POLL_INTERVAL_SECONDS) + 1
+        # the first frame, the first idle shot, the polls over the window, the shot after the click
+        self.assertEqual(canvas.taken, 1 + 1 + idle_polls + 1)
+        self.assertEqual(run.before_png, STRIPES)
+        self.assertEqual(run.second_png, OTHER_STRIPES)
+        self.assertEqual(web_smoke.evaluate(run), [])
 
     def test_the_idle_window_is_as_long_as_the_window_after_the_click(self):
         with mock.patch.object(web_smoke, "poll", wraps=web_smoke.poll) as poll:

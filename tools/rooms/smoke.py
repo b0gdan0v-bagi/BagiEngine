@@ -11,8 +11,8 @@ Scenarios, on a server with --test-apps --computer-delay-ms 0 --reconnect-grace-
   * a server started with --origin https://good.example answers 403 to another Origin and takes the listed one;
   * a server started with PORT=0 in the environment and no --port listens on a port of its own and takes a client (the variable is read);
   * a plain GET /healthz gets 200 and `ok`, GET / gets 400;
-  * the log reaches a piped stdout while the server runs: the settings line, the line of a refused connection and a stats line (--stats-interval-ms 200);
-    output that is block-buffered fails this;
+  * the log reaches a redirected stdout while the server runs: the settings line, which names the interval of --stats-interval-ms, and the line of a refused
+    connection; output that is block-buffered fails this;
   * `list`: a public and a private `cards` room, a third socket lists them: only the public one is there (host, taken, seats), the private code is on no wire
     of the browser, `no-such-game` is `unknown_game`; the browser joins from the list and the hand is played to the end under the judge;
   * `turn-limit` (--turn-limit-ms 300): two humans and two computers, the humans only poll; the hand is finished by one computer move per silent turn, both are
@@ -24,12 +24,12 @@ Scenarios, on a server with --test-apps --computer-delay-ms 0 --reconnect-grace-
   * `accounts` (BAGI_ROOMS_TICKET_SECRET in the environment): two humans show tickets made as tools/web/serve.py makes them: `joined` and both `lobby` seats
     carry `account`; a ticket shown again is `ticket_used`, a second ticket of the host's account is `account_in_room`; the log of the ended server holds no
     secret, ticket or account id;
-  * SIGTERM with a client connected (--shutdown-grace-ms 3000): the client is closed with 1001 `server_stopping` and the process exits 0 well inside the grace
-    (not on Windows, where a process is terminated without a signal handler).
+  * SIGTERM with a client connected (--shutdown-grace-ms 60000): the client is closed with 1001 `server_stopping`, and once it has left the process exits 0
+    without sitting the grace out (not on Windows, where a process is terminated without a signal handler).
 With the probe (the C++ client of RoomClient, a process of its own; its scenarios are skipped with a line when there is none):
   * the probe hosts a room, plays it to the end and prints `PROBE OK`;
   * the same against a server whose --origin list names only a web page: the probe sends no Origin and gets in;
-  * the server is killed after the probe's first view: the probe fails by itself, fast and non-zero, without waiting for its 30 s;
+  * the server is killed after the probe's first view: the probe fails by itself, non-zero, on the lost connection and not on its own time limit;
   * `probe-load`: three clients of one probe process (`--clients 3 --messages 20`) play against a server without the address limits
     and print `PROBE LOAD OK`.
 Outside that list, `records` (BAGI_ROOMS_DATABASE=sqlite:<a temporary file>, the ticket secret; skipped in a build without SQLite): two humans with
@@ -44,6 +44,7 @@ listens (exit 1 for the server, 2 for the probe, the profiler's message); a buil
 The process is ended with SIGTERM and has to exit 0 in time (on Windows it is terminated, and its exit code is not checked).
 
 The judge is the rule of tests/BECore/Rooms/WireJudge.h, ported: change both together (tools/rooms/CLAUDE.md).
+No time limit of a wait tells a passing run from a failing one: it only ends a hung one.
 Exit code: 0 passed, 1 failed, 77 skipped (the executable does not exist; ctest reads 77 as "skipped").
 """
 
@@ -80,11 +81,11 @@ PROTOCOL_VERSION = 1
 SERVER_NAME = "BagiRoomServer"
 LISTENING_PATTERN = re.compile(rf"{SERVER_NAME} listening on ws://[0-9.]+:(\d+)")
 STARTUP_SECONDS = 30.0
-SHUTDOWN_SECONDS = 10.0
+SHUTDOWN_SECONDS = 30.0  # below SHUTDOWN_GRACE_MS: a server that sits its grace out fails the wait for its exit
 STARTUP_POLL_SECONDS = 0.05
 IO_TIMEOUT_SECONDS = 10.0
 POLL_SECONDS = 0.01
-STEP_LIMIT_SECONDS = 20.0
+STEP_LIMIT_SECONDS = 60.0  # ends a hung wait only
 RECONNECT_GRACE_MS = 300
 TURN_LIMIT_MS = 300
 MIN_HOST_TURN_LIMIT_MS = 300
@@ -107,12 +108,10 @@ HTTP_FORBIDDEN = 403
 HTTP_OK = 200
 HTTP_BAD_REQUEST = 400
 HEALTH_PATH = "/healthz"
-STATS_INTERVAL_MS = 200
-LOG_LIMIT_SECONDS = 5.0  # a log line has to be on the pipe this soon, not at 4 KiB or at exit
+STATS_INTERVAL_MS = 3_600_000  # no stats line during a run: the output stays far under a buffer, so a buffered server never shows its lines
 SETTINGS_LINE = "Room server settings:"
 REFUSED_LINE = "a connection was refused"
-STATS_LINE = re.compile(r"Room server: \d+ connections, \d+ rooms")
-SHUTDOWN_GRACE_MS = 3000
+SHUTDOWN_GRACE_MS = 60000  # the longest the server takes
 CLOSE_GOING_AWAY = 1001
 STOPPING_REASON = "server_stopping"
 DEFAULT_PORT = 8080  # what a server without --port and PORT would listen on
@@ -120,6 +119,7 @@ PROBE_EXE_NAME = "BagiRoomClientProbe"
 PROBE_OK = "PROBE OK"
 PROBE_FIRST_VIEW = "PROBE first view"
 PROBE_FAILED = "PROBE FAILED"
+PROBE_LOST = f"{PROBE_FAILED} connection lost"
 PROBE_LOAD_OK = "PROBE LOAD OK"
 PROBE_LOAD_CLIENTS = 3
 PROBE_LOAD_MESSAGES = 20  # the probe paces a client below the hub's rate bucket
@@ -132,7 +132,6 @@ TRACE_SERVER_ZONE = "Room message"
 TRACE_PROBE_THREAD = "Main"
 TRACE_PROBE_ZONE = "Client poll"
 PROBE_LIMIT_SECONDS = 40.0  # the probe stops itself after 30 s
-PROBE_GONE_LIMIT_SECONDS = 10.0  # a probe whose server is gone has to notice at once
 PROBE_GONE_COMPUTER_DELAY_MS = 1500  # slow computers keep the hand running while the server is taken away
 
 # A card id is c<digit>_<digit>, a whole token (WireJudge.h, FindCardIds)
@@ -497,7 +496,6 @@ def scenario_reconnect(port: int) -> None:
     dropped_at = len(host.messages)
     run_until(lambda: any(shows_away_human(message) for message in host.messages[dropped_at:]), host.poll, "the host was never told that the guest is away")
     # Past the grace a computer plays the seat: the table grows although nobody acts for it
-    time.sleep(RECONNECT_GRACE_MS / 1000.0)
     run_until(lambda: host.table_size() > GUEST_DROP_TABLE_SIZE, host.poll, "no computer took the seat after the grace")
 
     back = Human(port)
@@ -837,15 +835,11 @@ def scenario_logs(server: RoomServer) -> None:
     human.send({"type": "ping"})
     human.wait_for("pong")
 
-    wanted = {"the settings line": lambda text: SETTINGS_LINE in text, "the line of the refused connection": lambda text: REFUSED_LINE in text, "a stats line": lambda text: STATS_LINE.search(text) is not None}
-    deadline = time.monotonic() + LOG_LIMIT_SECONDS
-    missing = list(wanted)
-    while missing and time.monotonic() < deadline:
-        time.sleep(STARTUP_POLL_SECONDS)
-        text = server.output()
-        missing = [name for name, found in wanted.items() if not found(text)]
-    # The human is still connected, the server still runs: the lines came through the pipe by themselves
-    check(not missing, f"not in the log of a running server after {LOG_LIMIT_SECONDS} s: {missing}\n--- server log ---\n{server.output()}")
+    # The human is still connected, the server still runs: the lines left the server's buffer by themselves
+    run_until(lambda: SETTINGS_LINE in server.output() and REFUSED_LINE in server.output(), lambda: time.sleep(STARTUP_POLL_SECONDS),
+              "the log of a running server has no settings line or no line of the refused connection")
+    interval = f"stats interval {STATS_INTERVAL_MS} ms"
+    check(interval in server.output(), f"the settings line does not say '{interval}'\n--- server log ---\n{server.output()}")
     human.close()
 
 
@@ -853,18 +847,14 @@ def scenario_shutdown(server: RoomServer) -> None:
     human = Human(server.port)
     human.send({"type": "ping"})
     human.wait_for("pong")
-    started = time.monotonic()
     server.terminate()
     # The client reads on: the close frame comes before the end of the stream (a close frame raises ConnectionClosed with its code)
-    while human.closed is None and time.monotonic() - started < SHUTDOWN_SECONDS:
-        human.poll(0.05)
-    check(human.closed is not None, "the client was not closed after SIGTERM")
+    run_until(lambda: human.closed is not None, human.poll, "the client was not closed after SIGTERM")
     check(human.closed.code == CLOSE_GOING_AWAY, f"the client was closed with {human.closed.code}, not {CLOSE_GOING_AWAY}: {human.closed}")
     check(human.closed.reason == STOPPING_REASON, f"the close frame has no reason {STOPPING_REASON}: {human.closed}")
+    # The client has left: the server ends without sitting its grace out
     code = server.wait_for_exit(SHUTDOWN_SECONDS)
-    elapsed = time.monotonic() - started
     check(code == 0, f"the server exited with {code} after SIGTERM, not 0\n--- server log (tail) ---\n{log_tail(server.log_path)}")
-    check(elapsed < SHUTDOWN_GRACE_MS / 1000.0, f"the server took {elapsed:.1f} s to end with a client that left at once, the grace is {SHUTDOWN_GRACE_MS} ms")
     human.close()
 
 
@@ -880,8 +870,8 @@ def scenario_probe_gone(server: RoomServer, probe: Path | None) -> None:
     with Probe(probe, server.port) as running:
         running.wait_for_line(PROBE_FIRST_VIEW)
         server.kill()
-        code = running.finish(PROBE_GONE_LIMIT_SECONDS)
-        check(code != 0 and PROBE_FAILED in running.output(), f"the probe exited with {code} after its server was killed\n--- probe output ---\n{running.output()}")
+        code = running.finish(PROBE_LIMIT_SECONDS)
+        check(code != 0 and PROBE_LOST in running.output(), f"the probe exited with {code} after its server was killed, not on the lost connection\n--- probe output ---\n{running.output()}")
         check(PROBE_OK not in running.output(), "the probe reported a finished game although its server was killed")
 
 

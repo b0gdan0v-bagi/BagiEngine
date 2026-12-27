@@ -5,7 +5,6 @@ import json
 import shutil
 import subprocess
 import sys
-import time
 
 import pytest
 
@@ -152,11 +151,10 @@ def test_a_stop_inside_a_long_portion_ends_its_program_at_once(game, monkeypatch
             return True
 
     monkeypatch.setattr(arena_host.subprocess, "Popen", Spied)
-    started = time.monotonic()
     with pytest.raises(ending or arena_run.Stopped):
         arena_run.execute(folder, Asks())
-    assert time.monotonic() - started < 30
     assert len(programs) == 1 and programs[0].poll() is not None
+    assert programs[0].returncode != 0  # killed: left to sleep it out, it ends with 0
     assert not (folder / "journal.jsonl").exists()
 
 

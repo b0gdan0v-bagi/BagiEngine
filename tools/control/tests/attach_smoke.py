@@ -49,7 +49,6 @@ LAYER_STEP_BUTTON = "+"  # of the inspector's layer stepper, the one such button
 WAIT_SECONDS = 30.0
 WEB_STARTUP_TIMEOUT = 120.0  # a browser starts, loads the page and compiles the app
 RETRY_SECONDS = 0.1
-SAVE_SETTLE_SECONDS = 3.0  # for the answer of a save to reach the editor: nothing the control API tells shows that it has
 SHUTDOWN_TIMEOUT = 15.0
 EDITOR_FRAMES = 5  # ImGui lays its docks out over more than one frame
 ATTACHED_LINE = "Remote editor: attached to"
@@ -136,15 +135,7 @@ def takes_input(session: AppSession) -> bool:
     return taken
 
 
-def settle(session: AppSession, seconds: float) -> None:
-    """Runs frames of the editor for a while, so that it reads what the app answers."""
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        session.step(1)
-        time.sleep(RETRY_SECONDS)
-
-
-def drive(app: AppProcess, app_client: BagiControlClient, session: AppSession, point: tuple[float, float, str], overlays: Overlays | None) -> None:
+def drive(app: AppProcess, app_client: BagiControlClient, session: AppSession, point: tuple[float, float, str], overlays: Overlays | None, editor_log: Path) -> None:
     """`overlays` is None for an app in a browser, which has no overlay to look into."""
     x, y, path = point
     session.step(EDITOR_FRAMES)
@@ -174,7 +165,12 @@ def drive(app: AppProcess, app_client: BagiControlClient, session: AppSession, p
             return saved_layer(overlays.app, scene, path.rsplit("/", 1)[-1]) == layer + 1
 
         wait_until(saved, f"layer {layer + 1} of '{path}' in the scene file of the app's overlay")
-    settle(session, SAVE_SETTLE_SECONDS)
+
+    def answered() -> bool:
+        session.step(1)  # the editor reads the app's answer in a frame of its own
+        return SAVED_LINE in editor_log.read_text(errors="replace")
+
+    wait_until(answered, "the editor's line about the app's answer to the save")
     check(not editor.dirty(session), "the editor's own scene has unsaved changes after the save")
 
     check(takes_input(session), "the hierarchy of an attached editor takes no input")
@@ -238,7 +234,7 @@ def play(exe: Path, app_exe: Path, folders: Overlays) -> None:
         first.close()
         session.connect(port=editor_port)
 
-        drive(app, app_client, session, (x, y, path), overlays)
+        drive(app, app_client, session, (x, y, path), overlays, editor_process.log_path)
 
         session.call("quit")
         check(editor_process.stop(SHUTDOWN_TIMEOUT) == 0, f"the editor exited with code {editor_process.exit_code} after quit")

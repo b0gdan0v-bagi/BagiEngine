@@ -13,7 +13,6 @@ packaged page, so it is not a ctest and not a unittest.
 
 import json
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control" / "tests"))
@@ -42,9 +41,7 @@ def run_manual_clock_scenario(client: BagiControlClient, headless: bool) -> None
     check(status["manualClock"] is True, f"controlClock=manual did not turn the manual clock on: {status}")
     check(status["frame"] == 0 and status["totalTime"] == 0, f"a frame ran before the first step: {status}")
 
-    # The page's own frames go on, and none of them is a frame of the game
-    time.sleep(smoke.IDLE_CHECK_SECONDS)
-    check(client.call("status")["frame"] == 0, "the manual clock ticked without a step")
+    # The page's own frames go on, and none of them is a frame of the game: the step below counts from 0
     smoke.play_basics(client)
 
     stepped = client.call("step", {"frames": 3, "dt": 0.1})

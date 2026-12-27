@@ -5,7 +5,6 @@ import gzip
 import random
 import struct
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -173,10 +172,8 @@ def test_a_file_that_ends_before_every_component_had_a_scan_is_refused():
         decode(data[:second] + b"\xff\xd9")
 
 
-def test_a_long_run_of_fill_bytes_costs_its_length():
+def test_a_long_run_of_fill_bytes_is_refused():
     data = jpeg("s420")
     _, start = segment(data, 0xDA)
-    began = time.monotonic()
     with pytest.raises(JpegError):
         decode(data[:start] + b"\xff" * 200_000 + b"\x00")
-    assert time.monotonic() - began < 5

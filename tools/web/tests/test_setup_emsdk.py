@@ -5,6 +5,7 @@ fake runners. Run: python -m unittest discover tools/web/tests"""
 import contextlib
 import importlib.util
 import io
+import os
 import re
 import sys
 import tempfile
@@ -23,6 +24,7 @@ setup_emsdk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(setup_emsdk)
 
 VERSION = setup_emsdk.EMSDK_VERSION
+HANG_LIMIT_SECONDS = 60  # ends a hung test only
 
 
 def fake_sdk(folder: Path, version: str = VERSION, config: bool = True, driver: bool = True) -> Path:
@@ -300,6 +302,36 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(runner.calls, [])
 
 
+def watched_os_lock(on_refused):
+    """Patches the system call of install_lock so that `on_refused` is called when a caller finds the lock held, before it waits for it."""
+    if os.name == "nt":
+        import msvcrt
+        real_locking = msvcrt.locking
+
+        def locking(descriptor, mode, size):
+            if mode == msvcrt.LK_LOCK:
+                try:
+                    return real_locking(descriptor, msvcrt.LK_NBLCK, size)
+                except OSError:
+                    on_refused()
+            return real_locking(descriptor, mode, size)
+
+        return unittest.mock.patch.object(msvcrt, "locking", locking)
+
+    import fcntl
+    real_flock = fcntl.flock
+
+    def flock(descriptor, operation):
+        if operation == fcntl.LOCK_EX:
+            try:
+                return real_flock(descriptor, operation | fcntl.LOCK_NB)
+            except BlockingIOError:
+                on_refused()
+        return real_flock(descriptor, operation)
+
+    return unittest.mock.patch.object(fcntl, "flock", flock)
+
+
 class LockTest(unittest.TestCase):
     def test_a_second_run_waits_for_the_first_and_then_finds_the_sdk(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -307,29 +339,37 @@ class LockTest(unittest.TestCase):
             order = []
             entered = threading.Event()
             release = threading.Event()
+            refused = threading.Event()
+            second_arrived = threading.Event()  # it was refused the lock or, with a broken one, got in
 
             def first():
                 with setup_emsdk.install_lock(emsdk):
                     order.append("first in")
                     entered.set()
-                    release.wait(5)
+                    release.wait(HANG_LIMIT_SECONDS)
                     order.append("first out")
 
             def second():
-                entered.wait(5)
+                entered.wait(HANG_LIMIT_SECONDS)
                 with setup_emsdk.install_lock(emsdk):
                     order.append("second in")
+                    second_arrived.set()
+
+            def refusal_seen():
+                refused.set()
+                second_arrived.set()
 
             threads = [threading.Thread(target=first), threading.Thread(target=second)]
-            for thread in threads:
-                thread.start()
-            entered.wait(5)
-            # The second thread is blocked on the lock while the first holds it
-            threads[1].join(0.3)
-            self.assertTrue(threads[1].is_alive())
-            release.set()
-            for thread in threads:
-                thread.join(5)
+            with watched_os_lock(refusal_seen):
+                for thread in threads:
+                    thread.start()
+                try:
+                    self.assertTrue(second_arrived.wait(HANG_LIMIT_SECONDS))
+                    self.assertTrue(refused.is_set(), "the second run got in while the first held the lock")
+                finally:
+                    release.set()
+                    for thread in threads:
+                        thread.join(HANG_LIMIT_SECONDS)
             self.assertEqual(order, ["first in", "first out", "second in"])
             self.assertTrue(emsdk.with_name(f"{VERSION}.lock").is_file())
 
