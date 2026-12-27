@@ -63,6 +63,9 @@ namespace BECore {
         /// True while there is a Jolt world
         [[nodiscard]] bool IsBuilt() const;
 
+        /// True while a component steps this world: the first one there is enabled. Nothing about a 2D world, which takes the scene from it
+        [[nodiscard]] bool WillStep() const;
+
         /// The nearest collider on the segment from @p from to @p to, both in scene units (`Jolt/Query/CLAUDE.md`)
         BE_FUNCTION [[nodiscard]] Optional<PhysicsQueryHit> RayCast(const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter = {}) const;
         /// Every collider on that segment, nearest first, into @p out, which is emptied and keeps its storage

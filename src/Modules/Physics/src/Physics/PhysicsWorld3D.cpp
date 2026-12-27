@@ -63,6 +63,10 @@ namespace BECore {
         return _state->world.IsBuilt();
     }
 
+    bool PhysicsWorld3D::WillStep() const {
+        return !_state->worlds.empty() && _state->worlds.front()->IsEnabled();
+    }
+
     Span<const PhysicsContact> PhysicsWorld3D::GetContacts(PhysicsContactKind kind) const {
         const Vector<PhysicsContact>& contacts = _state->contacts[static_cast<size_t>(kind)];
         return {contacts.data(), contacts.size()};

@@ -3,6 +3,8 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <Common/LogRecorder.h>
+#include <Physics/Components/PhysicsWorld2DComponent.h>
+#include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/PhysicsSimulation.h>
 #include <cmath>
@@ -200,6 +202,58 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(Body("Ball").GetAngularVelocity().z, 0.0f);
     }
 
+    TEST_F(PhysicsPushTest, ForcesGivenWhileNoWorldStepsAreDroppedAndImpulsesWait) {
+        ASSERT_NO_FATAL_FAILURE(Load(BallNode("Ball", 0.0f, 0.0f)));
+        // A ball of radius 20 units, 0.2 m, at a density of 1: about 0.1257 kg
+        const float impulse = 0.1257f * 100.0f;
+        const auto push = [&](int times) {
+            for (int i = 0; i < times; ++i) {
+                Body("Ball").AddForce({impulse * kStepsPerSecond, 0.0f, 0.0f});
+                Body("Ball").AddTorque({1.0e6f, 1.0e6f, 1.0e6f});
+            }
+        };
+
+        // No world component yet
+        push(8);
+        Body("Ball").AddImpulse({impulse, 0.0f, 0.0f});
+        Insert(kStillWorld);
+        Step();
+        EXPECT_NEAR(Body("Ball").GetLinearVelocity().x, 100.0f, 1.0f);
+        EXPECT_NEAR(Body("Ball").GetAngularVelocity().z, 0.0f, kNear);
+
+        auto& world = Component<PhysicsWorld2DComponent>("World");
+        world.SetEnabled(false);
+        push(8);
+        Body("Ball").AddImpulse({impulse, 0.0f, 0.0f});
+        Step(2);
+        world.SetEnabled(true);
+        Step();
+        EXPECT_NEAR(Body("Ball").GetLinearVelocity().x, 200.0f, 2.0f);
+        EXPECT_NEAR(Body("Ball").GetAngularVelocity().z, 0.0f, kNear);
+    }
+
+    TEST_F(PhysicsPushTest, ForcesAreDroppedAfterBox2dHadNoPlaceForTheWorld) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kStillWorld, BallNode("Ball", 0.0f, 0.0f))));
+        Vector<b2WorldId> taken;
+        const b2WorldDef definition = b2DefaultWorldDef();
+        for (b2WorldId world = b2CreateWorld(&definition); B2_IS_NON_NULL(world); world = b2CreateWorld(&definition)) {
+            taken.push_back(world);
+        }
+        LogRecorder log;
+        Step();
+        for (int i = 0; i < 8; ++i) {
+            Body("Ball").AddForce({0.1257f * 100.0f * kStepsPerSecond, 0.0f, 0.0f});
+        }
+
+        for (const b2WorldId world : taken) {
+            b2DestroyWorld(world);
+        }
+        Step();
+
+        ASSERT_TRUE(Physics().IsBuilt());
+        EXPECT_NEAR(Body("Ball").GetLinearVelocity().x, 0.0f, kNear);
+    }
+
     TEST_F(PhysicsPushTest, NoPushReachesBox2DUnchecked) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kStillWorld, BallNode("Ball", 0.0f, 0.0f))));
         Step();
@@ -305,6 +359,36 @@ namespace BECore::Tests {
         EXPECT_EQ(Body("Kinematic").GetAngularVelocity(), Vec3{});
         EXPECT_NEAR(Body("Ball").GetLinearVelocity().x, 1.0f, 0.01f);
         EXPECT_NEAR(Body("Ball").GetLinearVelocity().y, 0.0f, kNear);
+    }
+
+    TEST_F(PhysicsPush3DTest, ForcesGivenWhileNoWorldStepsAreDroppedAndImpulsesWait) {
+        ASSERT_NO_FATAL_FAILURE(Load(Ball3D("Ball", 0.0f)));
+        const float impulse = 1.0f;
+        const auto push = [&] {
+            for (int i = 0; i < 8; ++i) {
+                Body("Ball").AddForce({impulse * kStepsPerSecond, 0.0f, 0.0f});
+                Body("Ball").AddTorque({0.0f, 0.0f, 1.0e3f});
+            }
+        };
+
+        // No world component yet
+        push();
+        Body("Ball").AddImpulse({impulse, 0.0f, 0.0f});
+        Insert(kScaledWorld3D);
+        Step();
+        const float first = Body("Ball").GetLinearVelocity().x;
+        EXPECT_NEAR(first, impulse / Mass("Ball"), 0.01f * first);
+        EXPECT_NEAR(Body("Ball").GetAngularVelocity().z, 0.0f, kNear);
+
+        auto& world = Component<PhysicsWorld3DComponent>("World3D");
+        world.SetEnabled(false);
+        push();
+        Body("Ball").AddImpulse({impulse, 0.0f, 0.0f});
+        Step(2);
+        world.SetEnabled(true);
+        Step();
+        EXPECT_NEAR(Body("Ball").GetLinearVelocity().x, 2.0f * first, 0.02f * first);
+        EXPECT_NEAR(Body("Ball").GetAngularVelocity().z, 0.0f, kNear);
     }
 
     TEST_F(PhysicsPush3DTest, NoPushReachesJoltUnchecked) {

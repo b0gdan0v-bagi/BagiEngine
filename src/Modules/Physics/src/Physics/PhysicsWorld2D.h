@@ -38,6 +38,9 @@ namespace BECore {
         /// True while there is a Box2D world
         [[nodiscard]] bool IsBuilt() const;
 
+        /// True while a component steps this world: the first one there is enabled, and the last try to build the world did not fail
+        [[nodiscard]] bool WillStep() const;
+
         /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
         [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;
 
