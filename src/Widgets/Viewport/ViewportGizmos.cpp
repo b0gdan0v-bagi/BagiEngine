@@ -16,6 +16,7 @@
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/InspectorNumbers.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
+#include <Widgets/Viewport/ViewportDragScene.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <imgui_internal.h>
 
@@ -475,11 +476,11 @@ namespace BECore {
         }
         _drag.Cancel();
         _handle = Gizmo::Handle::None;
-        // Only nodes still in the tree of the scene of the drag are written to or told; a replaced scene has nothing left to give back
-        const bool sameScene = activeScene != nullptr && activeScene == _scene;
+        // Only nodes still in the tree of the scene of the drag are written to or told; a scene that is no longer loaded has nothing left to give back
+        Scene* const scene = FindDragScene(activeScene, _scene);
         size_t kept = 0;
         for (const NodeTransformEdit& edit : _edits) {
-            if (sameScene && HierarchyModel::FindNode(activeScene->GetRootNode(), edit.node)) {
+            if (scene != nullptr && HierarchyModel::FindNode(scene->GetRootNode(), edit.node)) {
                 RestoreGeometry(*edit.node, edit.storedBefore);
                 _edits[kept++] = edit;
             }

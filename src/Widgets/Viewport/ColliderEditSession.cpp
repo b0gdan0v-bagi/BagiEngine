@@ -8,6 +8,7 @@
 #include <Events/SceneEvents.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
+#include <Widgets/Viewport/ViewportDragScene.h>
 
 namespace BECore {
 
@@ -98,7 +99,8 @@ namespace BECore {
         if (!IsActive()) {
             return;
         }
-        const bool found = CanContinue(activeScene);
+        // A switch of the active scene ends the drag, and the scene left still gets its sizes back
+        const bool found = CanContinue(FindDragScene(activeScene, _scene));
         if (found) {
             WriteColliderDimensions(*_collider, _before);
         }

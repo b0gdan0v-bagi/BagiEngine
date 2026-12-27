@@ -2,6 +2,7 @@
 
 #include <BECore/Physics/PhysicsRopeTestSupport.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/SceneCatalog.h>
 #include <Common/AllocCheck.h>
 #include <Common/RecordingRenderer.h>
 #include <Events/SceneEvents.h>
@@ -194,6 +195,21 @@ namespace BECore::Tests {
         _session.Update(Main(), press);
         _session.Finish(Main());
         ASSERT_NO_FATAL_FAILURE(ExpectPhases({RopeEditPhase::Begin, RopeEditPhase::Cancel}));
+    }
+
+    TEST_F(RopeEditSessionTest, AbortAfterASwitchOfTheActiveSceneGivesTheOffsetBack) {
+        ASSERT_NO_FATAL_FAILURE(LoadSeen(Format("{}{}", Peg("Left", -2, 1), Rope("Left", ""))));
+        const Vec2 press = Handles()[0].position;
+        ASSERT_TRUE(_session.Begin(Main(), TheRope(), RopeEnd::Start, press));
+        _session.Update(Main(), press + Vec2{30.0f, 0.0f});
+        ASSERT_TRUE(_manager->AddScene(MakeNewScene("Second"_intern, &Main())));
+        _manager->SetActiveScene("Second"_intern);
+
+        _session.Abort(_manager->GetActiveScene());
+
+        ExpectNear(TheRope().GetStart().offset, {0.0f, 0.0f, 0.0f});
+        ASSERT_NO_FATAL_FAILURE(ExpectPhases({RopeEditPhase::Begin, RopeEditPhase::Change, RopeEditPhase::Cancel}));
+        EXPECT_EQ(_told.back().component, &TheRope());
     }
 
     TEST_F(RopeEditSessionTest, ANodeRemovedByAClientEndsTheDragAtOnce) {

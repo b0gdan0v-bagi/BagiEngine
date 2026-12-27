@@ -13,6 +13,7 @@ A call that names a camera (`position` and `target`, or `node` with `view`) or `
 The drags are the node gizmo's and the body drag (`ViewportGizmos`), a collider handle and a rope pin (`ViewportColliderGizmos`), a canvas element (`ViewportUIGizmos`) and the rubber band (`ViewportBoxSelect`).
 
 - **A lost pointer.** With the window's focus ImGui drops the mouse position and reads every button up in the same frame. A drag then ends with the last value it showed (the release the person sees), the rubber band selects nothing, and a press that had not moved is neither a click nor the start of a drag. A new drag takes its pointer through `FollowPointer` and never an invalid one.
+- **A switch of the active scene** ends a drag as a `Cancel` with the start values given back in the scene left (`FindDragScene`), while the program's `SceneManager` still has it loaded. A scene that is gone is neither written nor told.
 
 ## A strip
 

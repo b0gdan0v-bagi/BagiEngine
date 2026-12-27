@@ -47,7 +47,7 @@ namespace BECore {
         /// The release
         void Finish(Scene& scene);
 
-        /// Gives back the offset of the press, when the rope is still in @p activeScene, and tells @c Cancel. Nothing for no drag
+        /// Gives back the offset of the press, when the rope is still in the scene of the drag (FindDragScene(): also after a switch of the active scene), and tells @c Cancel. Nothing for no drag
         void Abort(Scene* activeScene);
 
         [[nodiscard]] bool IsActive() const {

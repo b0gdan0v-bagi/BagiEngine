@@ -444,7 +444,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
     }
 
-    TEST_F(ViewportGizmosTest, AbortInAnotherSceneWritesAndTellsNothing) {
+    TEST_F(ViewportGizmosTest, AbortOfADragWhoseSceneIsNotLoadedWritesAndTellsNothing) {
         GizmoEditSession session;
         ASSERT_TRUE(BeginMove(session, {"A"}));
         session.Update(GetScene("Main"), {40.0f, 0.0f}, false, false);
@@ -453,10 +453,27 @@ namespace BECore::Tests {
         EXPECT_FALSE(session.CanContinue(nullptr));
         session.Abort(&GetScene("Other"));
 
-        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 50.0f);  // the scene of the drag was not the active one: it is not touched from here
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 50.0f);  // the program's SceneManager does not have the scene of the drag: it is not touched
         EXPECT_TRUE(_recorder.entries.back().edits.empty());
         EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
         EXPECT_FALSE(session.IsActive());
+    }
+
+    TEST_F(ViewportGizmosTest, AbortAfterASwitchOfTheActiveSceneGivesTheStartValuesBack) {
+        GizmoEditSession session;
+        const Gizmo::Item start = ItemOf(Node("Main", "A"));
+        ASSERT_TRUE(BeginMove(session, {"A"}));
+        session.Update(GetScene("Main"), {40.0f, 0.0f}, false, false);
+
+        EngineEnvironment::UseSceneManager(_manager);
+        _manager->SetActiveScene("Other"_intern);
+        session.Abort(&GetScene("Other"));
+        EngineEnvironment::UseSceneManager({});
+
+        EXPECT_EQ(ItemOf(Node("Main", "A")), start);
+        ASSERT_FALSE(_recorder.entries.empty());
+        EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
+        EXPECT_EQ(_recorder.entries.back().edits.size(), 1u);
     }
 
     TEST_F(ViewportGizmosTest, TheSnapSwitchAndItsModifierDecideTheRoundingOfAMove) {

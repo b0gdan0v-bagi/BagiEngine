@@ -1816,6 +1816,24 @@ namespace BECore::Tests {
         EXPECT_EQ(StepCount(), 0u);
     }
 
+    TEST_F(SceneEditorUndoTest, ASwitchOfTheActiveSceneInTheMiddleOfAGizmoDragLeavesTheSceneLeftAsItWas) {
+        Scene& left = ActiveScene();
+        const String before = SceneText();
+        SceneNode* const nodes[] = {&Node("Board")};
+        GizmoEditSession session;
+        MoveWithGizmo(session, nodes);
+        ASSERT_NE(SceneText(), before);
+        ASSERT_TRUE(_manager->AddScene(MakeNewScene("Second"_intern, &left)));
+        _manager->SetActiveScene("Second"_intern);
+        Settle();
+        EXPECT_FALSE(session.CanContinue(&ActiveScene()));
+
+        session.Abort(&ActiveScene());
+
+        EXPECT_EQ(AuthoredNodesText(left.GetRootNode()), before);
+        EXPECT_EQ(StepCount(), 0u);
+    }
+
     TEST_F(SceneEditorUndoTest, AddNodeFilePlacesTheFileAtTheTopWhereItPutsItAsOneStepAndSelectsIt) {
         RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "nodes/Extra");
 
