@@ -11,6 +11,7 @@
 #include <BECore/Utils/PassKey.h>
 #include <CoreSdlGpu/SdlGpuDevice.h>
 #include <CoreSdlGpu/SdlGpuDriver.h>
+#include <CoreSdlGpu/SdlGpuFailureStreak.h>
 #include <CoreSdlGpu/SdlGpuObjects.h>
 #include <CoreSdlGpu/SdlGpuRenderTarget.h>
 #include <cstdint>
@@ -143,6 +144,10 @@ namespace BECore {
         void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles, uint32_t instances) {
             CountInstancedDraw(texture, triangles, instances);
         }
+        /// A call of the frame failed; true when it is worth a log line (SdlGpuFailureStreak)
+        [[nodiscard]] bool FailFrameCall(PassKey<SdlGpuDevice>) {
+            return _frameFailures.Fail();
+        }
         void CountGpuUpload(PassKey<SdlGpuDevice>, uint64_t bytes) {
             CountGeometryUpload(bytes);
         }
@@ -261,6 +266,7 @@ namespace BECore {
         bool _loggedSetTargetInGpuPass = false;
         bool _loggedUnsetTargetInGpuPass = false;
         bool _loggedAcquireFailure = false;
+        SdlGpuFailureStreak _frameFailures;
         bool _uncapped = false;
         // The capture request not yet served; its target is an SdlGpuRenderTarget of this start
         PendingCapture _capture;

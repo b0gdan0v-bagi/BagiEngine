@@ -273,7 +273,9 @@ namespace BECore {
             renderPass = SDL_BeginGPURenderPass(commands, desc.colorAttachment ? &colorInfo : nullptr, desc.colorAttachment ? 1 : 0, depth != nullptr ? &depthInfo : nullptr);
         }
         if (!renderPass) {
-            LOG_ERROR("SdlGpuDevice: cannot begin a pass: {}", SDL_GetError());
+            if (_backend->FailFrameCall({})) {
+                LOG_ERROR("SdlGpuDevice: cannot begin a pass: {}", SDL_GetError());
+            }
             return;
         }
         if (desc.colorAttachment) {

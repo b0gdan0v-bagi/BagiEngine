@@ -123,7 +123,9 @@ namespace BECore {
         }
         SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(_device);
         if (!commands) {
-            LOG_ERROR("SdlGpuRendererBackend: no command buffer for a window of ImGui: {}", SDL_GetError());
+            if (_frameFailures.Fail()) {
+                LOG_ERROR("SdlGpuRendererBackend: no command buffer for a window of ImGui: {}", SDL_GetError());
+            }
             return;
         }
         SDL_GPUTexture* swapchain = nullptr;
