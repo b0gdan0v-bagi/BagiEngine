@@ -59,6 +59,26 @@ float4 fsMain() : SV_Target {
             tree.Write(1, "shaders/Inner.slangh", "#define NESTED_INPUT\n");
         }
 
+        /// What a locator, a function pointer with no state of its own, was asked
+        int toolSearches = 0;
+
+        Optional<ShaderToolPaths> FindNoTools() {
+            ++toolSearches;
+            return std::nullopt;
+        }
+
+        Optional<ShaderToolPaths> FindToolsAtTheSecondSearch() {
+            return ++toolSearches == 1 ? std::nullopt : TestShaderTools();
+        }
+
+        /// A `slangc` that no process can be started from
+        Optional<ShaderToolPaths> FindAToolThatCannotStart() {
+            ++toolSearches;
+            ShaderToolPaths tools;
+            tools.slangc = String((TestTempDirectory("nosuchtool") / "slangc").View());
+            return tools;
+        }
+
         bool AnyFindingHas(const Vector<String>& findings, StringView part) {
             for (const String& finding : findings) {
                 if (finding.find(part.data(), 0, part.size()) != String::npos) {
@@ -395,6 +415,60 @@ float4 fsMain() : SV_Target {
         LogEvent::Flush();
 
         EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny", "slangc was not found"}), 1u);
+    }
+
+    TEST(ShaderLibraryTest, AToolSearchThatFoundNothingIsMadeAgainUpToABound) {
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        ShaderLibrary library;
+        Vector<String> findings;
+        toolSearches = 0;
+        library.IndexForRun(tree.Sources(), nullptr, findings, &FindNoTools);
+        LogRecorder log;
+
+        for (uint32_t ask = 0; ask < kMaxShaderToolAttempts + 2; ++ask) {
+            EXPECT_EQ(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(toolSearches, static_cast<int>(kMaxShaderToolAttempts));
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny", "was not found or did not run"}), kMaxShaderToolAttempts);
+    }
+
+    TEST(ShaderLibraryTest, AShaderRefusedForWantOfToolsCompilesOnceALaterSearchFindsThem) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        WriteTinyBindings(tree, 0);
+        ShaderLibrary library;
+        Vector<String> findings;
+        toolSearches = 0;
+        library.IndexForRun(tree.Sources(), nullptr, findings, &FindToolsAtTheSecondSearch);
+
+        EXPECT_EQ(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        EXPECT_NE(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        EXPECT_TRUE(library.GetProblems().empty());
+    }
+
+    TEST(ShaderLibraryTest, ACompileWhoseToolCannotStartIsTriedAgainUpToABound) {
+        CookTestTree tree;
+        tree.Write(0, "shaders/Tiny.shader", kTinyDescriptor);
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        ShaderLibrary library;
+        Vector<String> findings;
+        toolSearches = 0;
+        library.IndexForRun(tree.Sources(), nullptr, findings, &FindAToolThatCannotStart);
+        LogRecorder log;
+
+        for (uint32_t ask = 0; ask < kMaxShaderToolAttempts + 2; ++ask) {
+            EXPECT_EQ(library.Resolve(PoolString::Intern(kTiny)), nullptr);
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(toolSearches, 1);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Tiny", "VulkanSpirv Vertex stage"}), kMaxShaderToolAttempts);
     }
 
     TEST(ShaderLibraryTest, ACompileLeavesNoWorkFolderInTheCache) {

@@ -27,6 +27,8 @@ namespace BECore {
         Vector<ShaderForm> forms{kAllShaderForms.begin(), kAllShaderForms.end()};
         /// Off leaves `#line`, which names the source files by path, out of the text forms
         bool lineDirectives = true;
+        /// When not null, set true by a run of a tool that did not start or did not end: it says nothing about the shader, so it may be tried again
+        bool* toolDidNotRun = nullptr;
     };
 
     /**

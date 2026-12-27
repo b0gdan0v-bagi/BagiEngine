@@ -58,7 +58,9 @@ namespace BECore {
         Vector<Built> built;
         built.reserve(jobs.size());
         for (const ShaderReloadJob& job : jobs) {
-            built.push_back(Built{job.GetId(), job.Run()});
+            bool toolDidNotRun = false;
+            auto result = job.Run(&toolDidNotRun);
+            built.push_back(Built{job.GetId(), std::move(result), toolDidNotRun});
         }
         jobs.clear();  // the work folders are removed here, not where the handle of the task is dropped
         co_return built;
@@ -82,7 +84,7 @@ namespace BECore {
 
     void ShaderReloader::Apply(Built built) {
         if (!built.result) {
-            _library.ReportProblem(built.id, std::move(built.result.error()));
+            _library.ReportProblem(built.id, std::move(built.result.error()), built.toolDidNotRun);
             return;
         }
         const CompiledShader* const previous = _library.Find(built.id);

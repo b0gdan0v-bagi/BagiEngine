@@ -56,9 +56,6 @@ namespace BECore {
     /// replaces): the cook writes nothing for it and `VerifyCooked` refuses it in a cooked layer
     bool IsSkippedByCook(const Path& file);
 
-    /// Finds the shader tools, called once per cook and only when a layer holds a `.shader`; the engine's own is `FindShaderToolPaths`, a test gives its own to cook with none
-    using ShaderToolLocator = Optional<ShaderToolPaths> (*)();
-
     /// One file below the folder of a content root in one layer, as the cook, its verify and the loader see it
     struct ContentRootFile {
         Path relative;           ///< Relative to the root's folder, with `/`
@@ -114,6 +111,7 @@ namespace BECore {
      * second cook of the same inputs runs no tool); none, the default, is hermetic.
      *
      * @param registry The cookers; the engine's own is `ContentCookRegistry::GetInstance()`
+     * @param locateShaderTools Called once, and only when a layer holds a `.shader`
      * @param roots The content roots of the program (those of a game are in the process registry)
      */
     CookReport CookContent(const FileSystem& fs, const Path& outDir, const ContentCookRegistry& registry, ShaderToolLocator locateShaderTools = &FindShaderToolPaths,
