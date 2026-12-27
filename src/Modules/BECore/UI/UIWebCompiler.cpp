@@ -119,6 +119,19 @@ namespace BECore {
         };
         constexpr ModeName kModeNames[] = {{"line", UIChartMode::Line}, {"points", UIChartMode::Points}, {"both", UIChartMode::Both}};
 
+        // Every `data-*` name the compile reads, so another one is a typo or a wish
+        constexpr StringView kDataAttributes[] = {
+            "data-action", "data-allowed", "data-badge",       "data-badge-kind",    "data-bind",    "data-close",   "data-counter",       "data-counter-time", "data-dim-time",  "data-filter",
+            "data-grid",   "data-heatmap", "data-icon",        "data-icon-position", "data-indent",  "data-label",   "data-legend",        "data-max",          "data-min",       "data-mode",
+            "data-multi",  "data-off",     "data-on",          "data-open",          "data-preview", "data-readout", "data-rename-action", "data-resizable",    "data-select",    "data-select-action",
+            "data-series", "data-sort",    "data-sort-action", "data-sort-key",      "data-state",   "data-step",    "data-value",         "data-value-max",    "data-value-min", "data-widget",
+            "data-width",  "data-x-max",   "data-x-min",       "data-x-title",       "data-y-max",   "data-y-min",   "data-y-title",       "data-zoom"};
+        constexpr StringView kDataPrefix = "data-";
+        // What makes a component or a state of an element, so it is lost on what makes no element
+        constexpr const char* kElementOnlyAttributes[] = {"data-badge", "data-counter", "data-state", "data-open", "data-close"};
+        // Properties whose zero or `none` is what an inline element has anyway
+        constexpr StringView kResettableProperties[] = {"margin", "padding", "border", "border-width", "background"};
+
         template <size_t N>
         bool IsKeyOf(const StringView (&keys)[N], StringView key) {
             return std::find(std::begin(keys), std::end(keys), key) != std::end(keys);
@@ -215,6 +228,22 @@ namespace BECore {
 
         bool IsLabelTag(StringView tag) {
             return IsOneOf(tag, {"span", "p", "h1", "h2", "h3", "h4", "h5", "h6", "label", "strong", "b", "i", "em", "small", "a", "code"});
+        }
+
+        /// Whether a declaration only says what an inline element has without it
+        bool IsReset(StringView property, StringView value) {
+            const String lower = AsciiText::ToLowerString(value);
+            if (property == "display") {
+                return lower != "none";
+            }
+            if (property == "visibility") {
+                return lower == "visible";
+            }
+            if (!IsKeyOf(kResettableProperties, property)) {
+                return false;
+            }
+            const auto words = UIWebText::SplitWords(lower);
+            return std::all_of(words.begin(), words.end(), [](StringView word) { return word == "none" || UIWebText::ParsePixels(word) == 0.0f; });
         }
 
         /// A tag that may sit inside the text of a label
@@ -550,6 +579,16 @@ namespace BECore {
             return true;
         }
 
+        /// Whether a valid `flex` value gives a basis other than zero and `auto`: the word with a unit, or the third one
+        bool HasFlexBasis(StringView value) {
+            const auto words = UIWebText::SplitWords(value);
+            if (words.size() < 2 || (words.size() == 2 && UIText::ParseFiniteFloat(words[1]))) {
+                return false;
+            }
+            const String basis = AsciiText::ToLowerString(words.back());
+            return basis != "0" && basis != "0px" && basis != "0%" && basis != "auto";
+        }
+
         /// A radius of one corner (`border-top-left-radius`...): one px length, the other corners stay as they are
         bool SetCorner(Resolved& r, StringView value, float UICorners::* corner) {
             if (UIWebText::SplitWords(value).size() != 1) {
@@ -749,7 +788,16 @@ namespace BECore {
                  }
                  return pixels.has_value();
              }},
-            {"flex", [](Resolved& r, StringView v) { return ParseFlexGrow(v, r.flexGrow); }},
+            {"flex",
+             [](Resolved& r, StringView v) {
+                 if (!ParseFlexGrow(v, r.flexGrow)) {
+                     return false;
+                 }
+                 if (HasFlexBasis(v)) {
+                     AddNote(r, "the basis of flex is not supported: only the grow factor applies");
+                 }
+                 return true;
+             }},
             {"flex-grow", [](Resolved& r, StringView v) { return ParseFlexGrow(v, r.flexGrow); }},
             {"flex-direction",
              [](Resolved& r, StringView v) {
@@ -1381,6 +1429,8 @@ namespace BECore {
                                                        {"tint", kWhiteText}};
         constexpr StringView kPseudoColorKeys[] = {"hoverColor", "pressedColor", "disabledColor", "selectedColor"};  // what the `:hover`... rules become
         constexpr StringView kBackgroundPrefix = "background";                                                       // the properties that give a fill
+        constexpr StringView kEdgeKeys[] = {"anchorMin", "anchorMax", "pivot"};                                      // the placement no variant writes
+        constexpr StringView kPlacementKeys[] = {"anchor", "x", "y"};                                                // what only means something with the edges it was made for
         constexpr StringView kVariantCan = "a variant can change only visibility, anchor, offset, size, direction, font size, colors, the border, shadows and opacity";
 
         const OverridableKey* FindOverridable(StringView key) {
@@ -1437,11 +1487,13 @@ namespace BECore {
                 CheckDeclarations();
                 _states = UIWebStates::Read(_document, _sheet, _report);
 
-                const auto base = Cascade(-1, CascadeState::None);
+                _baseStyles = Cascade(-1, CascadeState::None);
+                const Vector<DeclarationList>& base = _baseStyles;
                 BuildTree(UIHtmlDocument::kRootIndex, -1, base);
                 _baseAttrs.reserve(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
                     _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, &_report));
+                    ReportUnshown(static_cast<int>(i), base);
                 }
                 ApplyStates(-1, nullptr, _baseAttrs);
 
@@ -1499,7 +1551,11 @@ namespace BECore {
             void ReadLink(const UIHtmlNode& link) {
                 const String* rel = link.FindAttribute("rel");
                 const String* href = link.FindAttribute("href");
-                if (rel == nullptr || href == nullptr || AsciiText::ToLowerString(*rel) != "stylesheet") {
+                const bool stylesheet = rel != nullptr && AsciiText::ToLowerString(*rel) == "stylesheet";
+                if (stylesheet != (href != nullptr)) {
+                    _report.AddOnce(kHtmlSource, link.line, "a <link> loads a style sheet only with rel=\"stylesheet\" and an href: this one is left out");
+                }
+                if (!stylesheet || href == nullptr) {
                     return;
                 }
                 Optional<String> css = _loader ? _loader(*href) : std::nullopt;
@@ -1589,7 +1645,8 @@ namespace BECore {
 
             /// Whether @p className is a state the cascade running now has on, which counts as a class of the elements that declare it
             [[nodiscard]] bool IsOnClass(int node, const String& className) const {
-                return _onStates != nullptr && eastl::find(_onStates->begin(), _onStates->end(), className) != _onStates->end() && _states.IsDeclared(node, className);
+                const bool on = _everyStateOn || (_onStates != nullptr && eastl::find(_onStates->begin(), _onStates->end(), className) != _onStates->end());
+                return on && _states.IsDeclared(node, className);
             }
 
             /// Which (part of the selector, level above the element) pairs were tried and did not match. A selector is `a b c` and an ancestor chain is a path, so the same pair is
@@ -1740,6 +1797,60 @@ namespace BECore {
                 return resolved;
             }
 
+            // ---- what an element cannot show ----
+
+            /// What @p styles say of node @p index that nothing draws or reads; called for every set of styles the node is built from
+            void ReportUnshown(int index, const Vector<DeclarationList>& styles) {
+                const WebNode& node = _nodes[index];
+                const Resolved r = Resolve(styles[node.html]);
+                if (node.kind != WebKind::Panel) {
+                    if (!r.sprite.empty()) {
+                        ReportUndrawn("background-image", node);
+                    }
+                    if (r.slice) {
+                        ReportUndrawn("border-image-slice", node);
+                    }
+                }
+                if (!IsTextKind(node.kind) && node.kind != WebKind::Input && (!r.verticalAlign.empty() || !r.textOverflow.empty() || r.textFit.value_or(false) || r.minFontSize)) {
+                    Note(&_report, Format("vertical-align, text-overflow, -be-text-fit and -be-min-font-size apply to an element with text: a <{}> has none", _document.nodes[node.html].tag.c_str()));
+                }
+                if (_document.nodes[node.html].HasAttribute("hidden")) {
+                    ReportShownWhileHidden(_baseStyles[node.html], styles[node.html]);
+                }
+            }
+
+            void ReportUndrawn(const char* property, const WebNode& node) {
+                const char* tag = _document.nodes[node.html].tag.c_str();
+                String drawer;
+                const char* advice = "put it on a <div> around it";
+                if (node.kind == WebKind::Scroll || node.kind == WebKind::List || node.kind == WebKind::Tree) {
+                    drawer = "a scroll view";
+                } else if (IsWidgetKind(node.kind)) {
+                    const auto* widget = std::find_if(std::begin(kWidgetNames), std::end(kWidgetNames), [&node](const WidgetName& entry) { return entry.kind == node.kind; });
+                    drawer = Format("data-widget=\"{}\"", String(widget->name).c_str());
+                    if (node.kind == WebKind::Windows) {
+                        advice = "put it on a window";
+                    }
+                } else if (node.kind == WebKind::Label) {
+                    drawer = Format("a <{}> with text", tag);
+                } else {
+                    drawer = Format("a <{}>", tag);
+                }
+                Note(&_report, Format("{} is not drawn by {}: {}", property, drawer.c_str(), advice));
+            }
+
+            /// `hidden` wins over the styles; only a rule that comes and goes reads as meant to show the element
+            void ReportShownWhileHidden(const DeclarationList& base, const DeclarationList& list) {
+                for (const UICssDeclaration* declaration : list) {
+                    const String value = AsciiText::ToLowerString(declaration->value);
+                    const bool shows = (declaration->property == "display" && value != "none") || (declaration->property == "visibility" && value == "visible");
+                    if (shows && eastl::find(base.begin(), base.end(), declaration) == base.end()) {
+                        _report.AddOnce(SourceOf(*declaration), declaration->line,
+                                        Format("'{}: {}' does not show an element with the hidden attribute: hidden wins", declaration->property.c_str(), UIText::Excerpt(value).c_str()));
+                    }
+                }
+            }
+
             // ---- the tree ----
 
             /// The text of an element and of the inline elements in it: white space collapsed, a `<br>` a line break
@@ -1815,8 +1926,9 @@ namespace BECore {
                 for (const int child : _document.nodes[htmlParent].children) {
                     const UIHtmlNode& html = _document.nodes[child];
                     if (!html.IsElement()) {
-                        if (parent != -1 && htmlParent != UIHtmlDocument::kRootIndex && !UIWebText::TrimSpace(html.text).empty() && _nodes[parent].kind != WebKind::Label) {
-                            _report.AddOnce(kHtmlSource, html.line, "text next to other elements is left out: put it in a <span>");
+                        if (!UIWebText::TrimSpace(html.text).empty() && (parent == -1 || _nodes[parent].kind != WebKind::Label)) {
+                            _report.AddOnce(kHtmlSource, html.line,
+                                            parent == -1 ? "text outside any element is left out: put it in a <span>" : "text next to other elements is left out: put it in a <span>");
                         }
                         continue;
                     }
@@ -1825,6 +1937,7 @@ namespace BECore {
                     }
                     if (IsTransparentTag(html.tag)) {
                         ReportUnreadComponent(html);
+                        ReportDataOfTransparent(html);
                         if (ScrollAxisOf(Resolve(base[child]))) {
                             _report.AddOnce(kHtmlSource, html.line, Format("overflow does not apply to <{}>, which makes no element: put it on a <div>", html.tag.c_str()));
                         }
@@ -2144,9 +2257,94 @@ namespace BECore {
                 }
             }
 
+            /// Nothing reads a `data-*` of `<html>` or `<body>`; those of kElementOnlyAttributes are ReportUnreadComponent's
+            void ReportDataOfTransparent(const UIHtmlNode& html) {
+                for (const UIHtmlAttribute& attribute : html.attributes) {
+                    if (StringView(attribute.name).substr(0, kDataPrefix.size()) == kDataPrefix && !IsElementOnly(attribute.name)) {
+                        _report.AddOnce(kHtmlSource, html.line, Format("{} on <{}> is left out: nothing reads it there", UIText::Excerpt(attribute.name).c_str(), html.tag.c_str()));
+                    }
+                }
+            }
+
+            [[nodiscard]] static bool IsElementOnly(StringView name) {
+                return std::any_of(std::begin(kElementOnlyAttributes), std::end(kElementOnlyAttributes), [name](const char* known) { return name == known; });
+            }
+
+            /// What the text of a label, a button or a toggle drops of the elements inside it: all but their characters
+            void ReportInlineContent(int htmlIndex, const char* owner) {
+                const DeclarationList inherited = LastInherited(_baseStyles[htmlIndex]);
+                for (const int child : _document.nodes[htmlIndex].children) {
+                    const UIHtmlNode& html = _document.nodes[child];
+                    if (!html.IsElement() || IsIgnoredTag(html.tag)) {
+                        continue;
+                    }
+                    const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                    if (!IsInlineTag(html.tag)) {
+                        report(Format("a <{}> inside the text of a <{}> makes no element: only its characters are taken", html.tag.c_str(), owner));
+                        continue;
+                    }
+                    for (const UIHtmlAttribute& attribute : html.attributes) {
+                        const StringView name = attribute.name;
+                        const bool lost = name == "id" || name == "hidden" || name == "title" || (name.substr(0, kDataPrefix.size()) == kDataPrefix && !IsElementOnly(name));
+                        if (lost) {
+                            report(Format("{} on a <{}> inside the text of a <{}> is left out: it makes no element", UIText::Excerpt(name).c_str(), html.tag.c_str(), owner));
+                        }
+                    }
+                    if (HasOwnStyle(child, inherited)) {
+                        report(Format("the style of a <{}> inside the text of a <{}> is not applied: a text has one style", html.tag.c_str(), owner));
+                    }
+                    ReportInlineContent(child, owner);
+                }
+            }
+
+            /// The declaration of each inherited property that wins in @p list: what an element inside takes unless it says otherwise
+            [[nodiscard]] static DeclarationList LastInherited(const DeclarationList& list) {
+                DeclarationList last;
+                for (auto it = list.rbegin(); it != list.rend(); ++it) {
+                    const UICssDeclaration* declaration = *it;
+                    const bool later = std::any_of(last.begin(), last.end(), [declaration](const UICssDeclaration* kept) { return kept->property == declaration->property; });
+                    if (!later && IsInherited(declaration->property)) {
+                        last.push_back(declaration);
+                    }
+                }
+                return last;
+            }
+
+            /// Whether a declaration of the element's `style` or of any rule that can match it (in any `@media` block, pseudo-class or state) would change how it looks.
+            /// No cascade has paid for this, so it takes its steps from the same total (UIWebCompiler::kMaxCascadeWork)
+            [[nodiscard]] bool HasOwnStyle(int htmlIndex, const DeclarationList& inherited) {
+                const auto changes = [&inherited](const UICssDeclaration& declaration) { return ChangesInline(inherited, declaration); };
+                if (std::any_of(_inlineStyles[htmlIndex].begin(), _inlineStyles[htmlIndex].end(), changes)) {
+                    return true;
+                }
+                if (!SpendCascadeWork(_sheet.rules.size())) {
+                    return false;
+                }
+                _everyStateOn = true;
+                const bool styled = std::any_of(_sheet.rules.begin(), _sheet.rules.end(), [&](const UICssRule& rule) {
+                    const bool matched =
+                        std::any_of(rule.selectors.begin(), rule.selectors.end(), [&](const UICssSelector& selector) { return SpendCascadeWork(1) && MatchesSelector(htmlIndex, selector); });
+                    return matched && SpendCascadeWork(rule.declarations.size()) && std::any_of(rule.declarations.begin(), rule.declarations.end(), changes);
+                });
+                _everyStateOn = false;
+                return styled;
+            }
+
+            [[nodiscard]] static bool ChangesInline(const DeclarationList& inherited, const UICssDeclaration& declaration) {
+                Resolved scratch;
+                if (ApplyDeclaration(scratch, declaration) != ApplyResult::Applied || IsReset(declaration.property, declaration.value)) {
+                    return false;
+                }
+                if (!IsInherited(declaration.property)) {
+                    return true;
+                }
+                const auto above = std::find_if(inherited.begin(), inherited.end(), [&](const UICssDeclaration* kept) { return kept->property == declaration.property; });
+                return above == inherited.end() || !AsciiText::EqualsIgnoreCase((*above)->value, declaration.value);
+            }
+
             /// A badge or a counter written on what becomes no element would be lost in silence
             void ReportUnreadComponent(const UIHtmlNode& html) {
-                for (const char* attribute : {"data-badge", "data-counter", "data-state", kWindowButtonAttributes[0], kWindowButtonAttributes[1]}) {
+                for (const char* attribute : kElementOnlyAttributes) {
                     if (html.HasAttribute(attribute)) {
                         _report.AddOnce(kHtmlSource, html.line,
                                         Format("{} on a <{}> that makes no element of its own (<html>, <body>, or inside a text or a control) is left out", attribute, html.tag.c_str()));
@@ -2196,6 +2394,11 @@ namespace BECore {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
                 const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 const bool widget = IsWidgetKind(kind);
+                for (const UIHtmlAttribute& attribute : html.attributes) {
+                    if (StringView(attribute.name).substr(0, kDataPrefix.size()) == kDataPrefix && !IsKeyOf(kDataAttributes, attribute.name)) {
+                        report(Format("{} is not supported: nothing reads it", UIText::Excerpt(attribute.name).c_str()));
+                    }
+                }
                 if (const String* name = html.FindAttribute(kWidgetAttribute)) {
                     if (!widget) {
                         report(WidgetKindOf(*name) ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
@@ -2408,6 +2611,9 @@ namespace BECore {
                 } else {
                     ReportUnreadComponentsInside(htmlIndex);
                 }
+                if (IsTextKind(_nodes[index].kind)) {
+                    ReportInlineContent(htmlIndex, html.tag.c_str());
+                }
                 if (_nodes[index].kind == WebKind::List || _nodes[index].kind == WebKind::Tree) {
                     CheckItemTemplate(index, html.line);
                 }
@@ -2540,9 +2746,6 @@ namespace BECore {
                         break;
                     case WebKind::Pages:
                         AddBind(attrs, html);
-                        if (!r.sprite.empty()) {
-                            Note(report, "background-image is not drawn by data-widget=\"pages\": put it on a <div> around it");
-                        }
                         break;
                     case WebKind::List:
                         AddBind(attrs, html);
@@ -2563,9 +2766,6 @@ namespace BECore {
                         AddNumber(attrs, html, "data-dim-time", "dimFade", 0.0f);
                         if (const String* preview = html.FindAttribute("data-preview")) {
                             attrs.Set("preview", *preview);
-                        }
-                        if (!r.sprite.empty()) {
-                            Note(report, "background-image is not drawn by data-widget=\"windows\": put it on a window");
                         }
                         break;
                     case WebKind::Toggle:
@@ -3062,9 +3262,6 @@ namespace BECore {
                         Note(report, "pointer-events: none does not keep the pointer off a chart with data-zoom: it takes the wheel and a drag");
                     }
                 }
-                if (!r.sprite.empty()) {
-                    Note(report, "background-image is not drawn by data-widget=\"chart\": put it on a <div> around it");
-                }
             }
 
             /// The colour of a series is its own `background` (never inherited); without one the chart takes its palette
@@ -3132,40 +3329,65 @@ namespace BECore {
             }
 
             static void AddPosition(Attrs& attrs, const Resolved& r, UIWebReport* report) {
-                const bool allSides = r.left && r.top && r.right && r.bottom;
+                const bool explicitAnchor = !r.anchor.empty();
+                // Without an anchor each axis is read alone: both sides and no size stretch it, both sides and a size keep the first side
+                const bool pairX = r.left && r.right;
+                const bool pairY = r.top && r.bottom;
+                const bool stretchX = !explicitAnchor && pairX && !r.width;
+                const bool stretchY = !explicitAnchor && pairY && !r.height;
+                const bool toRight = r.right && !r.left;
+                const bool toBottom = r.bottom && !r.top;
                 String anchor = r.anchor;
-                if (anchor.empty()) {
-                    if (allSides) {
-                        anchor = "Stretch";
-                    } else {
-                        const bool toRight = r.right && !r.left;
-                        const bool toBottom = r.bottom && !r.top;
-                        anchor = toBottom ? (toRight ? "BottomRight" : "BottomLeft") : (toRight ? "TopRight" : "TopLeft");
+                if (!explicitAnchor) {
+                    anchor = stretchX && stretchY ? "Stretch" : toBottom ? (toRight ? "BottomRight" : "BottomLeft") : (toRight ? "TopRight" : "TopLeft");
+                    if (pairX && r.width) {
+                        Note(report, "right is ignored: the element has a width, so left places it");
                     }
+                    if (pairY && r.height) {
+                        Note(report, "bottom is ignored: the element has a height, so top places it");
+                    }
+                } else if (anchor != "Stretch" && ((pairX && !r.width) || (pairY && !r.height))) {
+                    Note(report, "two opposite sides do not stretch an element with an explicit anchor: give it a size, leave the anchor out or use anchor: stretch");
                 }
-                if (anchor != "TopLeft") {
+                if (anchor != "TopLeft" && (anchor == "Stretch" || (!stretchX && !stretchY))) {
                     attrs.Set("anchor", anchor);
                 }
-                if (anchor == "Stretch") {
-                    // The distance to each edge of the parent: the offsets of an inset plus the margin
-                    UIEdges edges{r.left.value_or(0.0f), r.top.value_or(0.0f), r.right.value_or(0.0f), r.bottom.value_or(0.0f)};
-                    if (r.margin) {
-                        edges = {edges.left + r.margin->left, edges.top + r.margin->top, edges.right + r.margin->right, edges.bottom + r.margin->bottom};
-                    }
-                    if (!(edges == UIEdges{})) {
-                        attrs.Set("margin", UIText::FormatEdges(edges));
-                    }
-                    return;
+                const UIEdges margin = r.margin.value_or(UIEdges{});
+                // The distance to each edge of the parent along a stretched axis: the offsets of an inset plus the margin
+                const bool fillX = anchor == "Stretch" || stretchX;
+                const bool fillY = anchor == "Stretch" || stretchY;
+                UIEdges edges;
+                if (fillX) {
+                    edges.left = r.left.value_or(0.0f) + margin.left;
+                    edges.right = r.right.value_or(0.0f) + margin.right;
                 }
-                if (r.margin && !(*r.margin == UIEdges{})) {
+                if (fillY) {
+                    edges.top = r.top.value_or(0.0f) + margin.top;
+                    edges.bottom = r.bottom.value_or(0.0f) + margin.bottom;
+                }
+                if (!(edges == UIEdges{})) {
+                    attrs.Set("margin", UIText::FormatEdges(edges));
+                }
+                if ((!fillX && (margin.left != 0.0f || margin.right != 0.0f)) || (!fillY && (margin.top != 0.0f || margin.bottom != 0.0f))) {
                     Note(report, "margin only applies to an element that fills its parent (inset on all sides, or anchor: stretch); use left, top, right, bottom or gap");
                 }
-                const float x = r.left.value_or(0.0f) - r.right.value_or(0.0f);
-                const float y = r.top.value_or(0.0f) - r.bottom.value_or(0.0f);
-                if (x != 0.0f) {
+                if (anchor == "Stretch") {
+                    return;
+                }
+                if (stretchX || stretchY) {
+                    const float pointX = toRight ? 1.0f : 0.0f;
+                    const float pointY = toBottom ? 1.0f : 0.0f;
+                    attrs.Set("anchorMin", UIText::FormatFraction2({stretchX ? 0.0f : pointX, stretchY ? 0.0f : pointY}));
+                    attrs.Set("anchorMax", UIText::FormatFraction2({stretchX ? 1.0f : pointX, stretchY ? 1.0f : pointY}));
+                    attrs.Set("pivot", UIText::FormatFraction2({stretchX ? 0.5f : pointX, stretchY ? 0.5f : pointY}));
+                }
+                // With an explicit anchor the two sides add up; without one the first of a pair wins
+                const float x = explicitAnchor ? r.left.value_or(0.0f) - r.right.value_or(0.0f) : r.left ? *r.left : -r.right.value_or(0.0f);
+                const float y = explicitAnchor ? r.top.value_or(0.0f) - r.bottom.value_or(0.0f) : r.top ? *r.top : -r.bottom.value_or(0.0f);
+                if (!stretchX && x != 0.0f) {
                     attrs.Set("x", Number(x));
                 }
-                if (y != 0.0f) {
+                if (!stretchY && y != 0.0f) {
                     attrs.Set("y", Number(y));
                 }
             }
@@ -3262,9 +3484,6 @@ namespace BECore {
                     }
                     return;
                 }
-                if (!r.sprite.empty()) {
-                    Note(report, "background-image is not drawn by a scroll view: put it on a <div> around it");
-                }
                 if (r.scrollSnap && *r.scrollSnap != UIScrollSnap::None) {
                     attrs.Set("snap", Format("{}", *r.scrollSnap));
                 }
@@ -3275,9 +3494,6 @@ namespace BECore {
 
             /// A table scrolls its columns and its rows by itself, so `overflow` says nothing to it; of the `-be-scroll-*` properties it has the bar
             static void AddTableScroll(Attrs& attrs, const Resolved& r, UIWebReport* report) {
-                if (!r.sprite.empty()) {
-                    Note(report, "background-image is not drawn by data-widget=\"table\": put it on a <div> around it");
-                }
                 if (r.scrollSnap) {
                     Note(report, "-be-scroll-snap does not apply to data-widget=\"table\": it does not snap");
                 }
@@ -3288,7 +3504,9 @@ namespace BECore {
 
             static void AddStack(Attrs& attrs, const Resolved& r, UIWebReport* report) {
                 if (!r.flex) {
-                    if (r.gap || r.padding || !r.flexDirection.empty() || r.wrapChildren || !r.alignItems.empty()) {
+                    // A zero is what there is anyway: a universal reset says it of every element
+                    const bool padded = r.padding && !(*r.padding == UIEdges{});
+                    if (r.gap || padded || !r.flexDirection.empty() || r.wrapChildren || !r.alignItems.empty()) {
                         Note(report, "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex");
                     }
                     return;
@@ -3420,6 +3638,7 @@ namespace BECore {
                 actual.reserve(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
                     actual.push_back(BuildAttrs(static_cast<int>(i), styles, nullptr));
+                    ReportUnshown(static_cast<int>(i), styles);
                 }
                 const bool repaints = ChangesFill(media, states);
                 if (repaints) {
@@ -3539,6 +3758,15 @@ namespace BECore {
                         consider(key);
                     }
                 }
+                // A new anchor or offset over the edges of the base would move the element by half (a filled one collapses), so its placement stays the base's
+                const bool otherEdges = std::any_of(std::begin(kEdgeKeys), std::end(kEdgeKeys), [&](StringView key) {
+                    const String* was = before.Find(key);
+                    const String* is = after.Find(key);
+                    return was == nullptr || is == nullptr ? was != is : *was != *is;
+                });
+                if (otherEdges) {
+                    eastl::erase_if(entry.values, [](const Pair<String, String>& value) { return IsKeyOf(kPlacementKeys, value.first); });
+                }
                 const bool fades = std::any_of(entry.values.begin(), entry.values.end(), [](const Pair<String, String>& value) { return value.first == "opacity"; });
                 if (fades && input.states != nullptr && input.media == -1 && _baseAttrs[index].Find("stateDuration") == nullptr && _stateDurations[index].empty()) {
                     const Resolved style = Resolve(input.styles[_nodes[index].html]);
@@ -3618,32 +3846,59 @@ namespace BECore {
                         continue;
                     }
                     const auto styles = Cascade(media, state, states);
+                    // A cascade cut short would read as styles that were taken away
+                    const bool whole = !CascadeSpent();
                     for (size_t i = 0; i < _nodes.size(); ++i) {
-                        const Attrs stateAttrs = BuildAttrs(static_cast<int>(i), styles, nullptr);
+                        const int index = static_cast<int>(i);
+                        ReportUnshown(index, styles);
+                        const Attrs stateAttrs = BuildAttrs(index, styles, nullptr);
                         Attrs& plain = attrs[i];
+                        const WebKind kind = _nodes[i].kind;
+                        // The pressable parts of a table show their states as a button does: `:checked` is the sorted column and the chosen row
+                        const bool buttonLike = kind == WebKind::Button || IsPressablePart(index) || (kind == WebKind::Input && state != CascadeState::Checked);
                         for (const auto& [key, value] : stateAttrs.Entries()) {
                             const String* before = plain.Find(key);
                             if (key == "tint" || (before != nullptr && *before == value)) {
                                 continue;  // `tint` follows `iconTint` and `textColor`, which are reported
                             }
-                            const WebKind kind = _nodes[i].kind;
-                            // The pressable parts of a table show their states as a button does: `:checked` is the sorted column and the chosen row
-                            const bool buttonLike = kind == WebKind::Button || IsPressablePart(static_cast<int>(i)) || (kind == WebKind::Input && state != CascadeState::Checked);
                             if (buttonLike && key == "color") {
                                 plain.Set(colorKey, String(value));
                             } else if (buttonLike && key == "gradientColor") {
                                 _report.AddOnce(kCssSource, 0, "the far end of a state gradient is derived from its start color, as the states of a <button> are: it is left out");
-                            } else if (kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress) {
-                                _report.AddOnce(kCssSource, 0,
-                                                Format("a state rule does not apply to a toggle, slider or progress bar: its states are derived from its colors ('{}' of a <{}> is left out)",
-                                                       key.c_str(), _document.nodes[_nodes[i].html].tag.c_str()));
                             } else {
-                                _report.AddOnce(kCssSource, 0,
-                                                Format("a state rule can change only the background of a <button> or an <input> (an <input> has no :checked), not '{}' of a <{}>", key.c_str(),
-                                                       _document.nodes[_nodes[i].html].tag.c_str()));
+                                ReportStateChange(index, key);
+                            }
+                        }
+                        if (!whole) {
+                            continue;
+                        }
+                        // What the state takes away has no value among its attributes
+                        for (const auto& [key, value] : plain.Entries()) {
+                            const bool derived = key == "tint" || key == "blocksInput" || IsKeyOf(kPseudoColorKeys, key) ||
+                                                 ((key == "gradientDirection" || key == "gradientColor") && (buttonLike || stateAttrs.Find("color") != nullptr));
+                            if (derived || stateAttrs.Find(key) != nullptr) {
+                                continue;
+                            }
+                            if (buttonLike && key == "color") {
+                                _report.AddOnce(kCssSource, 0, "a state cannot have a transparent fill: it is left out");
+                            } else {
+                                ReportStateChange(index, key);
                             }
                         }
                     }
+                }
+            }
+
+            /// A change that a state rule makes and no element shows
+            void ReportStateChange(int index, const String& key) {
+                const WebKind kind = _nodes[index].kind;
+                const char* tag = _document.nodes[_nodes[index].html].tag.c_str();
+                if (kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress) {
+                    _report.AddOnce(kCssSource, 0,
+                                    Format("a state rule does not apply to a toggle, slider or progress bar: its states are derived from its colors ('{}' of a <{}> is left out)", key.c_str(), tag));
+                } else {
+                    _report.AddOnce(kCssSource, 0,
+                                    Format("a state rule can change only the background of a <button> or an <input> (an <input> has no :checked), not '{}' of a <{}>", key.c_str(), tag));
                 }
             }
 
@@ -4189,10 +4444,12 @@ namespace BECore {
             Vector<Vector<UICssDeclaration>> _inlineStyles;
             Vector<WebNode> _nodes;
             Vector<Attrs> _baseAttrs;
+            Vector<DeclarationList> _baseStyles;  ///< the styles outside every `@media` and state
             HashSet<String> _usedNames;
             HashMap<String, int> _nextNameSuffix;  ///< per tag, where UniqueName goes on counting
             UIWebStates _states;
             const Vector<String>* _onStates = nullptr;  ///< the states of the cascade running now
+            bool _everyStateOn = false;                 ///< every declared state is on, whatever _onStates says
             Vector<String> _stateDurations;             ///< by node, the `stateDuration` the state rules give an element that had none
             HashSet<String> _changedByMedia;            ///< the changes no variant can write that were reported, `node key value`
             HashSet<String> _changedByStates;
