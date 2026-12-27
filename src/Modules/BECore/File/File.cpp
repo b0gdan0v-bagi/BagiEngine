@@ -542,6 +542,16 @@ namespace BECore {
         return IsLinkAt(CPath{path}.Get());
     }
 
+    bool IsReachedByLink(StringView folder, StringView path) {
+        // Strictly below: the folder spelled with a trailing separator or a `.` is still the folder
+        for (Path step(path); PathIsUnder(step, folder) && !PathIsUnder(folder, step); step = step.Parent()) {
+            if (IsSymbolicLink(step)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     File::~File() {
         if (_stream != nullptr) {
             SDL_CloseIO(_stream);
@@ -724,6 +734,18 @@ namespace BECore {
     bool IsDirectory(StringView path) {
         const Optional<FileInfo> info = GetFileInfo(path);
         return info.has_value() && info->kind == FileKind::Directory;
+    }
+
+    bool IsRegularFile(StringView path) {
+        Optional<FileInfo> info = GetFileInfo(path);
+#ifdef _WIN32
+        // GetFileInfo answers for a file link itself there, so a link that leads nowhere would pass
+        if (info.has_value() && info->kind == FileKind::File && IsSymbolicLink(path)) {
+            const std::expected<String, String> target = CanonicalPath(path);
+            info = target ? GetFileInfo(*target) : std::nullopt;
+        }
+#endif
+        return info.has_value() && info->kind == FileKind::File;
     }
 
     std::expected<bool, String> IsEmptyDirectory(StringView path) {

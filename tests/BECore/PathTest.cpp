@@ -452,4 +452,35 @@ namespace BECore::Tests {
     }
 #endif
 
+    TEST(PathTest, IsConfinedAcceptsNamesThatStayInTheFolder) {
+        for (const StringView path : {StringView("a"), StringView("a/b.txt"), StringView("a/"), StringView("."), StringView("./a"), StringView("a/."), StringView("..a"), StringView("a..")}) {
+            EXPECT_TRUE(PathIsConfined(path)) << String(path).c_str();
+        }
+        for (const StringView path : {StringView(""), StringView(".."), StringView("../a"), StringView("a/.."), StringView("a/../b"), StringView("a//b"), StringView("a//"), StringView("/"),
+                                      StringView("/x"), StringView("a\0b", 3)}) {
+            EXPECT_FALSE(PathIsConfined(path)) << String(path).c_str();
+        }
+    }
+
+    TEST(PathTest, IsConfinedFollowsTheNameRulesOfThePlatform) {
+        // A drive, the names Win32 trims to the parent and both uses of a backslash: names elsewhere, a way out on Windows
+        for (const StringView path : {StringView("C:x"), StringView(".. "), StringView("..."), StringView("a\\..\\b"), StringView("\\x")}) {
+#ifdef _WIN32
+            EXPECT_FALSE(PathIsConfined(path)) << String(path).c_str();
+#else
+            EXPECT_TRUE(PathIsConfined(path)) << String(path).c_str();
+#endif
+        }
+    }
+
+    TEST(PathTest, DeviceNamesAreTheSameOnEveryPlatform) {
+        for (const StringView name :
+             {StringView("con"), StringView("PRN"), StringView("Aux.txt"), StringView("nul.xml"), StringView("Com0"), StringView("lpt9 .txt"), StringView(" nul "), StringView("COM1.tar.gz")}) {
+            EXPECT_TRUE(PathIsDeviceName(name)) << String(name).c_str();
+        }
+        for (const StringView name : {StringView(""), StringView("console"), StringView("com"), StringView("com10"), StringView("comx"), StringView("nul_"), StringView("a.nul"), StringView(".nul")}) {
+            EXPECT_FALSE(PathIsDeviceName(name)) << String(name).c_str();
+        }
+    }
+
 }  // namespace BECore::Tests

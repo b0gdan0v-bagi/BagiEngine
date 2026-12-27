@@ -108,7 +108,8 @@ namespace BECore {
      *
      * One drag is a @c Begin (the press, @c after equals @c before), a @c Change per frame in which the pointer moved, and then either a @c Commit (the release, only when
      * a node stores something else than at the press: the whole drag is one undo step) or a @c Cancel (Esc, a scene change, a node that died, the mode flipping to Play:
-     * the nodes already hold their @c storedBefore again, and @c after is the value that was undone). Emitted, not enqueued. The pointers and @c edits are valid for the frame of the event
+     * the nodes of @c edits already hold their @c storedBefore again, also in a scene that stopped being the active one, and @c after is the value that was undone; a node that is gone or whose
+     * scene is no longer loaded has no entry). Emitted, not enqueued. The pointers and @c edits are valid for the frame of the event
      * only: a subscriber that keeps a drag copies the values and finds a node again through the tree before it writes to it.
      */
     struct NodeTransformEditEvent : public EventBase<NodeTransformEditEvent> {
@@ -128,7 +129,7 @@ namespace BECore {
      *
      * The phases as for NodeTransformEditEvent, with the stored sizes of the collider held by value: @c before those at the press, @c after those the collider holds now; at a
      * @c Cancel it holds @c before again and @c after is what was undone. Emitted, not enqueued. The pointers are valid for the frame of the event only, and are null on a
-     * @c Cancel that finds the node or the collider gone.
+     * @c Cancel that finds the node or the collider gone or its scene no longer loaded; after a switch of the active scene they point into the scene left.
      */
     struct ColliderEditEvent : public EventBase<ColliderEditEvent> {
         ColliderEditPhase phase = ColliderEditPhase::Begin;
@@ -177,7 +178,7 @@ namespace BECore {
      * the spec at the press, @c after the final one) or a @c Cancel (Esc, a scene change, an element or node that is gone, the node locked, the mode flipping to Play: @c before the last
      * spec shown, @c after the start, which is the value the element has again). @c exact is false when the layout limits or the aspect ratio keep the spec of @c after from laying out
      * where the pointer wanted it. Emitted, not enqueued. The pointers are valid for the frame of the event only: a subscriber that keeps a drag copies the specs and finds the node and the
-     * element again through the tree before it writes to them. @c node is null on a @c Cancel that finds the node gone.
+     * element again through the tree before it writes to them. @c node is null on a @c Cancel that finds the node gone or its scene no longer the active one.
      */
     struct UIRectDragEvent : public EventBase<UIRectDragEvent> {
         UIRectDragPhase phase = UIRectDragPhase::Begin;

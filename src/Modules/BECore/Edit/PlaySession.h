@@ -61,7 +61,7 @@ namespace BECore {
         void BeginEditing();
 
         /**
-         * @brief From Edit: captures the loaded scenes, opens a trial of the scene history, says Play and starts the host. Nothing while playing
+         * @brief From Edit: sends ScenesWillCaptureEvent, captures the loaded scenes, opens a trial of the scene history, says Play and starts the host. Nothing while playing
          *
          * @param fromEditor An editor asked for it, so the scene cannot be saved until Stop()
          * @param saves The values of `bagi.store` the game reads and writes until Stop(). On the test values the audio levels are put back by Stop() too

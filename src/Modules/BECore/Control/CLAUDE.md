@@ -45,6 +45,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 
 - No `ASSERT` / `EXPECT` / `FATALERROR` on client data: a bad request is an error response, not an engine bug.
 - **A handler reads `call.Params()`** (a `JsonView` into the request's tape) with `ControlParams.h`: a wrong type or an absent key is nothing, and a number must be finite (`1e999` reads as nothing, so the handler answers `invalid_params`). A reflected type is read with `JsonDeserializer::Load(view)`.
+- **A member that may be left out** is read with `ReadOptionalParam<T>` or `ReadParamInt`: absent and `null` both mean left out, another type is refused. `ReadParamCount` predates the rule and refuses `null`.
 - Every transport keeps the request limit (`ControlService::kMaxRequestBytes`). Nesting past `kMaxRequestDepth` is refused before the tape, because handling recurses once per level.
 - There is no DOM: **JSON is written with `JsonWriter`** and read through a `JsonTape` (`.claude/rules/json-tape.md`). A document that is passed on or kept is text (`WriteJsonSorted`, or `JsonMemberMap`: unknown keys are kept and written back; never a hot path). A type with only `Serialize` goes through `WriteSerializedMember` / `WriteSerializedObject` (it allocates, never a hot path).
 - `JsonStreamSerializer` (the result of `call_method`, the data of an event push) and `JsonDeserializer` are one format: `Reflection/CLAUDE.md`, "JSON shapes of the reflection pair"; members come in write order. The type registry as JSON (`SchemaExport`): same file, "Schema export".

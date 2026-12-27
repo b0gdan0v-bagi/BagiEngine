@@ -1,5 +1,7 @@
 #include "Path.h"
 
+#include <BECore/Utils/AsciiText.h>
+
 namespace BECore {
 
     namespace {
@@ -10,6 +12,11 @@ namespace BECore {
         constexpr StringView kDotDot = "..";
         /// The folded names of a path that are kept without a heap block
         constexpr size_t kInlineNames = 16;
+        /// The device names that take no number
+        constexpr StringView kPlainDevices[] = {"con", "prn", "aux", "nul"};
+        /// A numbered device is its port name and one digit
+        constexpr size_t kDevicePortLength = 3;
+        constexpr size_t kNumberedDeviceLength = kDevicePortLength + 1;
         /// The odd constant of the hash combine of boost (the golden ratio in 32 bits)
         constexpr size_t kHashCombine = 0x9e3779b9;
         constexpr size_t kHashShiftLeft = 6;
@@ -136,6 +143,16 @@ namespace BECore {
             return !PathFilename(text).empty();
         }
 
+        bool IsConfinedName(StringView name) {
+#ifdef _WIN32
+            // "C:x" joined to a folder replaces the whole path, and Win32 trims trailing dots and spaces: ".. " names the parent
+            if (name.find(':') != StringView::npos || (name != kDot && !name.empty() && name.find_first_not_of(". ") == StringView::npos)) {
+                return false;
+            }
+#endif
+            return name != kDotDot;
+        }
+
     }  // namespace
 
     /// A backslash is a separator only where the OS says so (a POSIX name may hold it)
@@ -243,6 +260,40 @@ namespace BECore {
         }
         // A ".." that is left right after the root's names climbs above the root: "../x" is not under "."
         return pathNames.size() == rootNames.size() || pathNames[rootNames.size()] != kDotDot;
+    }
+
+    bool PathIsConfined(StringView relativePath) {
+        // The OS cuts a path at a NUL byte, so the names checked here would not be the names it opens
+        if (relativePath.empty() || relativePath.find('\0') != StringView::npos) {
+            return false;
+        }
+        StringView rest = relativePath;
+        while (!rest.empty()) {
+            size_t length = 0;
+            while (length < rest.size() && !PathIsSeparator(rest[length])) {
+                ++length;
+            }
+            const StringView name = rest.substr(0, length);
+            if (name.empty() || !IsConfinedName(name)) {
+                return false;
+            }
+            rest.remove_prefix(length < rest.size() ? length + 1 : length);
+        }
+        return true;
+    }
+
+    bool PathIsDeviceName(StringView name) {
+        const StringView stem = AsciiText::Trim(name.substr(0, name.find('.')), " ");
+        for (const StringView device : kPlainDevices) {
+            if (AsciiText::EqualsIgnoreCase(stem, device)) {
+                return true;
+            }
+        }
+        if (stem.size() != kNumberedDeviceLength || !AsciiText::IsDigit(stem.back())) {
+            return false;
+        }
+        const StringView port = stem.substr(0, kDevicePortLength);
+        return AsciiText::EqualsIgnoreCase(port, "com") || AsciiText::EqualsIgnoreCase(port, "lpt");
     }
 
     int PathCompare(StringView left, StringView right) {

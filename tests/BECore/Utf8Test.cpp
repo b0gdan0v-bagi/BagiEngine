@@ -119,4 +119,50 @@ namespace BECore::Tests {
         EXPECT_EQ(Utf8::CutToBytes(text, text.size() + 1), text);
     }
 
+    TEST(Utf8Test, TakesOneByteOrderMarkAtTheStartOnly) {
+        EXPECT_EQ(Utf8::WithoutByteOrderMark("\xEF\xBB\xBF<a/>"), "<a/>");
+        EXPECT_EQ(Utf8::WithoutByteOrderMark("\xEF\xBB\xBF\xEF\xBB\xBF"), "\xEF\xBB\xBF");
+        EXPECT_EQ(Utf8::WithoutByteOrderMark("a\xEF\xBB\xBF"), "a\xEF\xBB\xBF");
+        EXPECT_EQ(Utf8::WithoutByteOrderMark("\xEF\xBB"), "\xEF\xBB");
+        EXPECT_TRUE(Utf8::WithoutByteOrderMark("").empty());
+    }
+
+    TEST(Utf8Test, EncodeWritesWhatAppendAppends) {
+        // One code point of each length, then two that are no scalar values
+        for (const char32_t codePoint : {U'A', U'\u0416', U'\u2026', U'\U0001F600', static_cast<char32_t>(0xD800), static_cast<char32_t>(0x110000)}) {
+            char bytes[4] = {};
+            const size_t count = Utf8::Encode(bytes, codePoint);
+            String appended;
+            Utf8::Append(appended, codePoint);
+            EXPECT_EQ(StringView(bytes, count), StringView(appended)) << static_cast<uint32_t>(codePoint);
+        }
+    }
+
+    TEST(Utf8Test, FindsControlCharactersAndNoLettersForThem) {
+        EXPECT_TRUE(Utf8::HasControlCharacter("a\nb"));
+        EXPECT_TRUE(Utf8::HasControlCharacter(StringView("a\0b", 3)));
+        EXPECT_TRUE(Utf8::HasControlCharacter("\x7F"));
+        EXPECT_TRUE(Utf8::HasControlCharacter("a\xC2\x85"));  // U+0085, a C1 control
+        // Cyrillic holds continuation bytes of the C1 range, and U+00A0 shares the lead byte of C1
+        EXPECT_FALSE(Utf8::HasControlCharacter("Привет, Ёж \xC2\xA0"));
+        EXPECT_FALSE(Utf8::HasControlCharacter(""));
+    }
+
+    TEST(Utf8Test, QuotableTextMasksOneCharacterPerControl) {
+        EXPECT_EQ(Utf8::QuotableText("a\r\nb\x7F", 64), "a??b?");
+        EXPECT_EQ(Utf8::QuotableText("a\xC2\x9B"
+                                     "b",
+                                     64),
+                  "a?b");
+        EXPECT_EQ(Utf8::QuotableText("Ёж \xC2\xA0", 64), "Ёж \xC2\xA0");
+    }
+
+    TEST(Utf8Test, QuotableTextCutsBetweenCharacters) {
+        // Every letter takes two bytes, so a limit of five falls inside the third
+        EXPECT_EQ(Utf8::QuotableText("Привет", 5), "Пр...");
+        EXPECT_EQ(Utf8::QuotableText("Привет", 12), "Привет");
+        EXPECT_EQ(Utf8::QuotableText("abc", 3), "abc");
+        EXPECT_EQ(Utf8::QuotableText("abcd", 3), "abc...");
+    }
+
 }  // namespace BECore::Tests
