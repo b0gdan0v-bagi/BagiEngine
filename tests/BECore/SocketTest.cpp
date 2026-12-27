@@ -12,9 +12,12 @@
 #endif
 #include <winsock2.h>
 #else
+#include <arpa/inet.h>
 #include <cerrno>
 #include <fcntl.h>
+#include <netinet/in.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <unistd.h>
 #endif
 
@@ -70,6 +73,20 @@ namespace BECore::Tests {
             rlimit _saved{};
             bool _lowered = false;
         };
+
+        /// The descriptors of the process that are IPv4 sockets with the local port @p port: a Socket does not tell its own
+        Vector<int> DescriptorsOfPort(uint16_t port) {
+            constexpr int kSearched = 1024;
+            Vector<int> found;
+            for (int descriptor = 0; descriptor < kSearched; ++descriptor) {
+                sockaddr_in address{};
+                socklen_t size = sizeof(address);
+                if (getsockname(descriptor, reinterpret_cast<sockaddr*>(&address), &size) == 0 && address.sin_family == AF_INET && ntohs(address.sin_port) == port) {
+                    found.push_back(descriptor);
+                }
+            }
+            return found;
+        }
 #endif
 
     }  // namespace
@@ -342,6 +359,25 @@ namespace BECore::Tests {
             accepted->SetReceiveTimeout(kWaitLimit);
             Array<uint8_t, 1> byte{};
             taken = accepted->Receive(Span<uint8_t>(byte.data(), byte.size())).has_value();  // the closed one only ends
+        }
+    }
+#endif
+
+#ifndef PLATFORM_WINDOWS
+    TEST(SocketTest, NoSocketStaysOpenInAStartedProgram) {
+        auto listener = Socket::Listen(0);
+        ASSERT_TRUE(listener.has_value());
+        auto client = Socket::Connect(listener->GetLocalPort());
+        ASSERT_TRUE(client.has_value());
+        auto accepted = listener->Accept(kWaitLimit);
+        ASSERT_TRUE(accepted.has_value());
+
+        const Vector<int> serving = DescriptorsOfPort(listener->GetLocalPort());
+        const Vector<int> connecting = DescriptorsOfPort(client->GetLocalPort());
+        ASSERT_EQ(serving.size(), 2u);  // the listener and the accepted end
+        ASSERT_EQ(connecting.size(), 1u);
+        for (const int descriptor : {serving[0], serving[1], connecting[0]}) {
+            EXPECT_NE(fcntl(descriptor, F_GETFD) & FD_CLOEXEC, 0) << descriptor;
         }
     }
 #endif

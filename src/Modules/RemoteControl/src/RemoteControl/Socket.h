@@ -32,9 +32,11 @@ namespace BECore {
     /**
      * @brief A TCP socket (IPv4), POSIX or Winsock behind one interface.
      *
-     * Owns its handle and closes it on destruction; move-only. On POSIX the calls block, so a thread that waits in
-     * Accept() or Receive() is woken by ShutdownBoth() from another thread (a connected socket) or by its timeout
-     * (a listening socket, see Accept()). A listening socket binds the loopback (the control API is a local tool) or,
+     * Owns its handle and closes it on destruction; move-only. A program the process starts does not get the handle, so it
+     * cannot keep a port taken.
+     *
+     * On POSIX the calls block, so a thread that waits in Accept() or Receive() is woken by ShutdownBoth() from another
+     * thread (a connected socket) or by its timeout (a listening socket, see Accept()). A listening socket binds the loopback (the control API is a local tool) or,
      * for a public server, every address (SocketBind); only IPv4 is supported. Connect() reaches any IPv4 host.
      *
      * Winsock does not wake a blocked recv() or send() on shutdown(), so there a connected socket is non-blocking

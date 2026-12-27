@@ -67,6 +67,11 @@ namespace BECore {
             closesocket(handle);
         }
 
+        /// An accepted socket takes this from its listener; set all the same, not to rest on that
+        void DisableInheritance(NativeSocket handle) {
+            SetHandleInformation(reinterpret_cast<HANDLE>(handle), HANDLE_FLAG_INHERIT, 0);
+        }
+
         /// A connected socket is non-blocking on Windows: shutdown() does not wake a blocked recv() or send() there
         bool MakeNonBlocking(NativeSocket handle) {
             u_long enable = 1;
@@ -107,6 +112,10 @@ namespace BECore {
         }
 
         void EnsureSocketLibrary() {}
+
+        void DisableInheritance(NativeSocket handle) {
+            fcntl(handle, F_SETFD, FD_CLOEXEC);
+        }
 
         /// Nothing to do on POSIX: a connected socket stays blocking there and shutdown() wakes it (the name is the Windows need)
         bool MakeNonBlocking(NativeSocket) {
@@ -173,10 +182,19 @@ namespace BECore {
             return Format("{} failed (error {})", what, error);
         }
 
-        /// A new TCP socket that does not raise SIGPIPE when the peer is gone; the handle is invalid when it could not be made
+        /// A new TCP socket that no started program gets and that does not raise SIGPIPE when the peer is gone; the handle is
+        /// invalid when it could not be made
         NativeSocket CreateTcpSocket() {
             EnsureSocketLibrary();
+#ifdef PLATFORM_WINDOWS
+            // Overlapped, as socket() makes it
+            const NativeSocket handle = WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+#else
             const NativeSocket handle = socket(AF_INET, SOCK_STREAM, 0);
+            if (handle != kNativeInvalid) {
+                DisableInheritance(handle);
+            }
+#endif
 #ifdef PLATFORM_MACOS
             if (handle != kNativeInvalid) {
                 const int enable = 1;
@@ -439,6 +457,7 @@ namespace BECore {
                 setsockopt(accepted, SOL_SOCKET, SO_NOSIGPIPE, &enable, sizeof(enable));
 #endif
                 Socket connection(static_cast<intptr_t>(accepted));  // closes the handle if the next call fails
+                DisableInheritance(accepted);
                 if (!MakeNonBlocking(accepted)) {
                     WarnAcceptFailure(_nextAcceptWarning, "ioctlsocket()", LastError());
                     return std::unexpected(SocketError::TimedOut);  // this client is dropped, the listener is not at fault
