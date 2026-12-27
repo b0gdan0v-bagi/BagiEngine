@@ -202,6 +202,8 @@ namespace BECore {
         IntrusivePtr<WebGpuDevice> _gpuDevice;
         GpuPainter2D _painter;
         WebGpuImGuiRenderer _imgui;
+        // OnImGuiInit() started the SDL3 platform backend, so ShutdownImGui() ends it
+        bool _imguiPlatformStarted = false;
         // The pass of the 2D draws, open until something else records into the frame's encoder
         WebGpuRenderPassPtr _drawPass;
         // No batch has been recorded into _drawPass, so the painter and the device know nothing of it

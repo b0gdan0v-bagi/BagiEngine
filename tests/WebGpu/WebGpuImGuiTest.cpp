@@ -45,6 +45,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 RenderEvents::ImGuiShutdownEvent::Emit();
+                EXPECT_FALSE(ImGui::GetIO().BackendPlatformUserData);
                 ImGui::DestroyContext();
                 ExpectNoWebGpuErrorSince(*_backend, _errorsBefore);
                 _backend->Destroy();
