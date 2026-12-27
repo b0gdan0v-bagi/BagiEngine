@@ -307,7 +307,7 @@ namespace BECore {
         }
         const bool consumed = _modal || over;
         if (consumed) {
-            _input.TakeButton(event.button);
+            _input.TakeButton(event.which, event.button);
         }
         return consumed;
     }
@@ -323,7 +323,7 @@ namespace BECore {
             _context->ProcessMouseButtonUp(index, 0);
         }
         // A press that this document took is followed to its release wherever the pointer is
-        const bool followed = _input.ReleaseButton(event.button);
+        const bool followed = _input.ReleaseButton(event.which, event.button);
         const bool consumed = followed || _modal || over;
         // The actions run last: a handler may switch scenes and destroy this component
         FlushActions();

@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UICanvasScaler.h>
+#include <cstddef>
 #include <cstdint>
 
 namespace BECore {
@@ -35,7 +36,7 @@ namespace BECore {
     [[nodiscard]] UILayoutContext MakeCanvasContext(const Scene* scene, const SceneNode* node, CanvasSpace space, float outputWidth, float outputHeight);
 
     /**
-     * @brief The input side of a screen component: its place in UIInput's order and the buttons whose press it consumed.
+     * @brief The input side of a screen component: its place in UIInput's order and the buttons whose press it consumed, per pointer.
      *
      * A member of the handler it registers. The owner calls Unregister() first in its destructor, so that UIInput never reaches a handler that is coming apart.
      */
@@ -62,34 +63,45 @@ namespace BECore {
             return _order;
         }
 
-        /// The owner consumed the press of @p button (an SDL button number)
-        void TakeButton(uint8_t button) {
-            _buttons |= ButtonBit(button);
+        static constexpr size_t kMaxPointers = 16;
+
+        /// The owner consumed the press of @p button (an SDL button number) of the pointer @p which. A full table records nothing
+        void TakeButton(uint32_t which, uint8_t button);
+        /// Forgets one button of one pointer. @return true when it was taken
+        bool ReleaseButton(uint32_t which, uint8_t button);
+        /// A button of no named pointer: only the calls about any pointer see it
+        [[deprecated("use TakeButton(which, button)")]] void TakeButton(uint8_t button) {
+            _unnamedButtons |= ButtonBit(button);
         }
-        /// Forgets one button. @return true when it was taken
-        bool ReleaseButton(uint8_t button) {
-            const bool taken = HoldsButton(button);
-            _buttons &= ~ButtonBit(button);
-            return taken;
-        }
+        /// Forgets one button of every pointer. @return true when it was taken
+        [[deprecated("use ReleaseButton(which, button)")]] bool ReleaseButton(uint8_t button);
+        /// Of every pointer
         void ForgetButtons() {
-            _buttons = 0;
+            _pointers.clear();
+            _unnamedButtons = 0;
         }
-        [[nodiscard]] bool HoldsButton(uint8_t button) const {
-            return (_buttons & ButtonBit(button)) != 0;
-        }
+        /// Of any pointer
+        [[nodiscard]] bool HoldsButton(uint8_t button) const;
+        /// Of any pointer
         [[nodiscard]] bool HoldsAnyButton() const {
-            return _buttons != 0;
+            return !_pointers.empty() || _unnamedButtons != 0;
         }
+        [[nodiscard]] bool HoldsAnyButton(uint32_t which) const;
 
     private:
         static constexpr uint32_t ButtonBit(uint8_t button) {
             return button < 32 ? 1u << button : 0u;
         }
 
+        struct Pointer {
+            uint32_t which = 0;
+            uint32_t buttons = 0;  // bit per SDL button that went down on the owner and is not up yet; never 0 in the table
+        };
+
         IUIInputHandler* _handler = nullptr;  // null while not registered
         int _order = 0;
-        uint32_t _buttons = 0;  // bit per SDL button that went down on the owner and is not up yet
+        FixedVector<Pointer, kMaxPointers> _pointers;
+        uint32_t _unnamedButtons = 0;  // of the calls that name no pointer
     };
 
 }  // namespace BECore

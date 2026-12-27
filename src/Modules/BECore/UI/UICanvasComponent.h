@@ -43,9 +43,9 @@ namespace BECore {
      * A theme switch and `UIElement::ResetTheme()` need no call: the draw reads the theme version once and resolves an element whose stamp is behind it.
      *
      * **Input** (the rules: `UI/CLAUDE.md`, "Canvases"). The canvas registers as a UIInput handler, with the draw rank of its node as the order, uses the layout of its
-     * last draw, and follows a press that it consumed to the release. The press of an element that `IsInteractive()` and the motion while it is held reach the element
-     * through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`. An element that `HoldsPointer()` takes its pointer apart from all of that
-     * (UICanvasHolds).
+     * last draw, and follows a press that it consumed to the release. Its press of an element is one pointer's at a time. The press of an element that `IsInteractive()` and the motion while it is
+     * held reach the element through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`. An element that `HoldsPointer()` takes its pointer apart
+     * from all of that (UICanvasHolds).
      *
      * **Scrolling.** The press, the motion and the wheel go through a UIScrollGesture to the scroll views under the pointer: a press that becomes a drag of a view is taken from its element (no
      * click). The hit element is asked about a wheel turn before the views (`UIElement::OnWheel`). The draw moves the views by the game time of the frame and asks the loop for the next one while one
@@ -122,7 +122,7 @@ namespace BECore {
         /// Closes the topmost window that this canvas shows, while it takes input; during its show transition the Back is consumed and closes nothing
         bool OnBack() override;
         [[nodiscard]] bool BlocksBack() const override;
-        /// Also ends the hold of @p which: a pointer that left is one the canvas cannot follow
+        /// Also ends the hold of @p which, and the press and scroll of a finger: a pointer that left is one the canvas cannot follow
         void OnPointerLeave(uint32_t which) override;
 
         /// The layout: the tree (`root`), the variants and the result of the last draw. After editing the tree or the variants call Invalidate()
@@ -225,7 +225,7 @@ namespace BECore {
             return _textFocus.GetFocused();
         }
 
-        /// True between a mouse press that this canvas took and its release: the canvas keeps consuming the motion in between. The press of a held control is not counted
+        /// True between a press that this canvas took, of any pointer, and its release: the canvas keeps consuming that pointer's motion in between. The press of a held control is not counted
         BE_CPP_ONLY("tools and tests: whether a press is held") [[nodiscard]] bool HoldsPress() const {
             return _input.HoldsAnyButton();
         }
@@ -302,8 +302,14 @@ namespace BECore {
         /// itself up, `UICanvasTextFocus`). @return true when a popup was closed, so the canvas is to be laid out again
         [[nodiscard]] bool DropCovered();
 
-        /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`): neither a drag nor a click is for that one
-        void DropRecycledPress();
+        /// Lets the press go with no click
+        void LetPressGo();
+        /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`), or InputMap released every pointer: neither a drag nor a click is for it
+        void DropStalePress();
+        /// Another pointer has the press of an element or a scroll view: what @p which does is consumed where it hits and does nothing
+        [[nodiscard]] bool IsAnotherPointer(uint32_t which) const {
+            return _scroll.Ignores(which) || (_pressed && which != _pressPointer);
+        }
 
         /// The open popups changed since the last look (opened, closed, a second one opened): keeps the newest, closes the others, invalidates the layout. @return true on a change
         bool SyncPopups();
@@ -341,6 +347,8 @@ namespace BECore {
         IntrusivePtr<UIElement> _hovered;                // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
         IntrusivePtr<UIElement> _pressed;                // the interactive element the left button went down on and is not up yet
         uint32_t _pressedStamp = 0;                      // `recycleStamp` of `_pressed` at the press
+        uint32_t _pressPointer = 0;                      // the pointer of `_pressed`, the only one that drives and ends the press
+        uint32_t _pressReleaseCount = 0;                 // `InputMap::GetPointerReleaseCount()` at the press
         UICanvasHolds _holds;                            // the pointers of held elements
         uint32_t _hoverPointer = 0;                      // the pointer that `_hovered` and `_pointerOver` follow
         IntrusivePtr<UIElement> _popup;                  // the open popup the last SyncPopups() saw
