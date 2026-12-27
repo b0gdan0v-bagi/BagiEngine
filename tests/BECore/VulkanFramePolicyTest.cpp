@@ -17,6 +17,12 @@ namespace BECore::Tests {
         EXPECT_EQ(StepAfter(VK_ERROR_UNKNOWN), FrameStep::Skip);
     }
 
+    TEST(VulkanFramePolicyTest, OnlyAWindowGivesUpOnAFenceWithinSeconds) {
+        static_assert(FenceTimeoutNs(false) == kFenceTimeoutNs);
+        static_assert(FenceTimeoutNs(true) > FenceTimeoutNs(false));
+        static_assert(FenceTimeoutNs(true) != UINT64_MAX);
+    }
+
     TEST(VulkanFramePolicyTest, DeviceLostIsTerminal) {
         static_assert(StepAfter(VK_ERROR_DEVICE_LOST) == FrameStep::DeviceLost);
         EXPECT_EQ(StepAfter(VK_ERROR_DEVICE_LOST), FrameStep::DeviceLost);

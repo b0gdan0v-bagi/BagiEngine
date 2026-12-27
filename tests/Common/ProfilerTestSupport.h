@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Profiler/Backends/ChromeTraceBackend.h>
 #include <BECore/Profiler/IProfilerBackend.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Profiler/Ring/FrameRingBackend.h>
@@ -10,8 +11,7 @@
 
 namespace BECore::Tests {
 
-    /// Leaves the process with no backend and the ring off, whatever the test did. It stops the
-    /// primary backend, so declare it after every backend the test installs (locals die in reverse)
+    /// Leaves the process with no backend and the ring off, whatever the test did
     class ProfilerStateGuard {
     public:
         ProfilerStateGuard() = default;
@@ -95,6 +95,34 @@ namespace BECore::Tests {
         static RecordingBackend* const backend = new RecordingBackend();
         backend->Clear();
         return *backend;
+    }
+
+    /// A new recorder that is never destroyed (the contract of IProfilerBackend): a test installs no backend that dies before the process,
+    /// since a worker of the TaskManager's pool may still end a zone on it. Kept in a list, so that a leak checker sees it as reachable
+    template <typename TBackend>
+    TBackend& NewKeptBackend() {
+        static Vector<TBackend*>* const kept = new Vector<TBackend*>();
+        kept->push_back(new TBackend());
+        return *kept->back();
+    }
+
+    /// A recorder of the case's own: its trace holds nothing of an earlier case
+    inline ChromeTraceBackend& FreshChromeBackend() {
+        return NewKeptBackend<ChromeTraceBackend>();
+    }
+
+    /// One of two recorders for the cases that turn the ring on beside it, emptied of the earlier cases. Profiler keeps a fan-out for each
+    /// primary it has seen beside the ring, at most Profiler::kMaxFanOuts in a process, so these cases cannot take a new recorder each. A
+    /// thread may write under the id of an earlier one here, so count its zones over all threads or on the calling thread
+    inline ChromeTraceBackend& RingSideBackend(size_t index = 0) {
+        static ChromeTraceBackend* const recorders[] = {new ChromeTraceBackend(), new ChromeTraceBackend()};
+        recorders[index]->MarkTraceStart();
+        return *recorders[index];
+    }
+
+    /// A ring of the case's own, as FreshChromeBackend()
+    inline FrameRingBackend& FreshRingBackend() {
+        return NewKeptBackend<FrameRingBackend>();
     }
 
     /// Installs a backend for a scope. A worker may still be in a zone of it after the scope ends, which is safe because the

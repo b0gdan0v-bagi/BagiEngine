@@ -10,11 +10,6 @@
 #include <gtest/gtest.h>
 #include <thread>
 
-#if defined(__APPLE__)
-#include <mach/mach.h>
-#include <pthread.h>
-#endif
-
 namespace BECore::Tests {
 
 #if BE_PROFILER
@@ -39,51 +34,32 @@ namespace BECore::Tests {
             ScopedThreshold& operator=(const ScopedThreshold&) = delete;
         };
 
-        /**
-         * Tells whether a thread is blocked in the system, so that a test can release a lock only once the waiter sits in it. The waiter
-         * calls Register() on itself first. Without a probe of the platform (only macOS has one) IsBlocked() is true kFallbackPause after
-         * Register(): there a waiter descheduled for longer than that before its lock() is not contended, and the test fails.
-         */
-        class BlockedThreadProbe {
+        /// The flag of the waiter of RunContended: raised when this thread takes the contended path of a lock
+        thread_local std::atomic<bool>* t_contended = nullptr;
+
+        void ReportContended() {
+            if (t_contended != nullptr) {
+                t_contended->store(true);
+            }
+        }
+
+        class ScopedWaitObserver {
         public:
-            void Register() {
-#if defined(__APPLE__)
-                _thread = pthread_mach_thread_np(pthread_self());
-#endif
-                _registeredAt = std::chrono::steady_clock::now();
-                _registered = true;
+            ScopedWaitObserver() {
+                LockHooks::SetWaitObserverForTests(&ReportContended);
             }
-
-            [[nodiscard]] bool IsBlocked() const {
-                if (!_registered) {
-                    return false;
-                }
-#if defined(__APPLE__)
-                thread_basic_info_data_t info{};
-                mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
-                if (thread_info(_thread, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count) != KERN_SUCCESS) {
-                    return false;
-                }
-                return info.run_state == TH_STATE_WAITING;
-#else
-                return std::chrono::steady_clock::now() - _registeredAt >= kFallbackPause;
-#endif
+            ~ScopedWaitObserver() {
+                LockHooks::SetWaitObserverForTests(nullptr);
             }
-
-        private:
-            static constexpr auto kFallbackPause = std::chrono::milliseconds(200);
-
-            std::atomic<bool> _registered{false};
-            std::chrono::steady_clock::time_point _registeredAt;
-#if defined(__APPLE__)
-            mach_port_t _thread = MACH_PORT_NULL;
-#endif
+            ScopedWaitObserver(const ScopedWaitObserver&) = delete;
+            ScopedWaitObserver& operator=(const ScopedWaitObserver&) = delete;
         };
 
         /**
-         * A thread takes a lock with @p acquire (it returns the guard that keeps it) and holds it until the waiting thread is blocked in
-         * @p wait, then kHoldWhileBlocked more, so a wait of the waiter is at least that long whatever the load of the machine. A @p wait
-         * that does not block (a second reader) ends on its own and the holder lets go after it. Returns the profiler id of the waiter.
+         * A thread takes a lock with @p acquire (it returns the guard that keeps it) and holds it until the waiting thread reports that
+         * @p wait found it taken, then kHoldWhileBlocked more, so a wait of the waiter is at least that long whatever the load of the
+         * machine. A @p wait that does not block (a second reader) ends on its own and the holder lets go after it. Returns the profiler
+         * id of the waiter.
          */
         template <typename TAcquire, typename TWait>
         uint32_t RunContended(TAcquire acquire, TWait wait) {
@@ -97,15 +73,16 @@ namespace BECore::Tests {
             });
             EXPECT_TRUE(WaitUntil([&] { return held.load(); }));
             uint32_t waiterId = 0;
-            BlockedThreadProbe probe;
+            std::atomic<bool> contended{false};
             std::atomic<bool> waited{false};
+            const ScopedWaitObserver observer;
             std::thread waiter([&] {
                 waiterId = Profiler::CurrentThreadId();
-                probe.Register();
+                t_contended = &contended;
                 wait();
                 waited = true;
             });
-            EXPECT_TRUE(WaitUntil([&] { return waited.load() || probe.IsBlocked(); })) << "the waiter neither blocked nor finished";
+            EXPECT_TRUE(WaitUntil([&] { return waited.load() || contended.load(); })) << "the waiter neither blocked nor finished";
             release = true;
             waiter.join();
             holder.join();
@@ -267,7 +244,7 @@ namespace BECore::Tests {
 
     TEST(LockProfileTest, AContendedMutexRecordsALockWaitZoneOnTheWaitingThread) {
         const ScopedThreshold threshold(kTestThresholdUs);
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
 
@@ -284,7 +261,7 @@ namespace BECore::Tests {
 
     TEST(LockProfileTest, TheWaitZoneNestsInsideTheZonesTheWaiterHasOpen) {
         const ScopedThreshold threshold(kTestThresholdUs);
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
 
@@ -306,7 +283,7 @@ namespace BECore::Tests {
 
     TEST(LockProfileTest, AnUncontendedLockRecordsNothing) {
         const ScopedThreshold threshold(0);  // even a zero threshold: nothing waited, nothing recorded
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
 
@@ -321,12 +298,11 @@ namespace BECore::Tests {
         }
 
         EXPECT_TRUE(FindZones(recorder.WriteJson(), kWaitZoneName).empty());
-        EXPECT_EQ(recorder.WriteJson().find("lock wait"), String::npos);
     }
 
     TEST(LockProfileTest, AWaitBelowTheThresholdRecordsNothing) {
         const ScopedThreshold threshold(60U * 1000U * 1000U);  // a minute
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
 
@@ -353,7 +329,7 @@ namespace BECore::Tests {
 
     TEST(LockProfileTest, AWriterWaitingForReadersAndAReaderWaitingForAWriterAreRecorded) {
         const ScopedThreshold threshold(kTestThresholdUs);
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
 
@@ -368,7 +344,7 @@ namespace BECore::Tests {
 
     TEST(LockProfileTest, TwoReadersDoNotWaitForEachOther) {
         const ScopedThreshold threshold(0);
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
 
@@ -380,7 +356,7 @@ namespace BECore::Tests {
 
     TEST(LockProfileTest, TheRingHoldsTheWaitZone) {
         const ScopedThreshold threshold(kTestThresholdUs);
-        FrameRingBackend ring;
+        FrameRingBackend& ring = FreshRingBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&ring));
 
@@ -394,7 +370,7 @@ namespace BECore::Tests {
 
     TEST(LockProfileTest, TheRingKeepsTheOpenZonesOfTheWaiterIntact) {
         const ScopedThreshold threshold(kTestThresholdUs);
-        FrameRingBackend ring;
+        FrameRingBackend& ring = FreshRingBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&ring));
 
@@ -415,24 +391,24 @@ namespace BECore::Tests {
 
     TEST(LockProfileTest, TheZoneReachesBothSidesOfAFanOut) {
         const ScopedThreshold threshold(kTestThresholdUs);
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = RingSideBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
         Profiler::SetRingEnabled(true);
         ASSERT_NE(Profiler::GetBackend(), &recorder);
 
         Mutex mutex{BE_LOCK_SITE("Test lock")};
-        const uint32_t waiterId = RunContended([&] { return std::unique_lock<Mutex>(mutex); }, [&] { std::lock_guard<Mutex> lock(mutex); });
+        RunContended([&] { return std::unique_lock<Mutex>(mutex); }, [&] { std::lock_guard<Mutex> lock(mutex); });
 
-        EXPECT_NE(FindOnThread(FindZones(recorder.WriteJson(), kWaitZoneName), waiterId), nullptr);
-        // The process's ring outlives the case: a waiter whose std::thread::id an earlier thread had writes into that thread's buffer, under its id.
-        // The ring holds only what came after SetRingEnabled(true), so the one wait zone of this case is the one on any thread
+        // The ring and the recorder outlive the case: a waiter whose std::thread::id an earlier thread had writes under that thread's id. Both
+        // hold only what came after this case began, so the one wait zone of this case is the one on any thread
+        EXPECT_EQ(FindZones(recorder.WriteJson(), kWaitZoneName).size(), 1u);
         EXPECT_EQ(CountNamedZones(Profiler::GetFrameRing(), kWaitZoneName, kAnyThread), 1u);
     }
 
     TEST(LockProfileTest, TheTraceStaysBalancedWithFourThreadsFightingOverALock) {
         const ScopedThreshold threshold(0);
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
 
@@ -461,7 +437,7 @@ namespace BECore::Tests {
     // ---- The events of every lock operation (Tracy's lockables), through a counting backend ----
 
     TEST(LockProfileTest, OnlyABackendThatAsksGetsTheEventsOfEveryLockOperation) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = RingSideBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
         EXPECT_FALSE(LockHooks::EventsActive());

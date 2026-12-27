@@ -57,7 +57,7 @@ ONE_PIXEL_OFF = make_png(8, 6, lambda x, y: (11, 20, 30) if (x, y) == (7, 5) els
 def http_get(url: str, path: str = "/"):
     """GET `path` of the server at `url` (http://host:port/): the response (its headers stay readable) and the body as text."""
     host, port = url[len("http://"):].rstrip("/").split(":")
-    connection = http.client.HTTPConnection(host, int(port), timeout=10)
+    connection = http.client.HTTPConnection(host, int(port), timeout=web_fixtures.HANG_SECONDS)
     try:
         connection.request("GET", path)
         response = connection.getresponse()

@@ -109,6 +109,10 @@ namespace BECore::Tests {
                 token = message.GetString("token");
                 seat = static_cast<int>(message.GetInt("seat"));
             }
+            // The next hand of a room counts its versions from the start again
+            if (message.type == RoomMessageTypes::kView && message.GetBool("finished")) {
+                actedVersion.reset();
+            }
             return message;
         }
 
@@ -171,6 +175,10 @@ namespace BECore::Tests {
         String roomCode;
         String token;
         int seat = -1;
+
+        /// The view version a HandPlayer has already answered. Kept here: a second driver of this client may look at the same view
+        /// before the next one arrives, and the server refuses a repeated action as stale
+        Optional<uint64_t> actedVersion;
 
     private:
         explicit RoomSocketClient(WebSocketTestClient raw) : _raw(std::move(raw)) {}

@@ -82,21 +82,18 @@ namespace BECore::Tests {
                 return;
             }
             const auto version = static_cast<uint64_t>(view->GetInt("version", 0));
-            if (_acted && _actedVersion == version) {
+            if (_client.actedVersion == version) {
                 return;
             }
             ActionMessage action;
             action.version = version;
             action.action = String((*Require(view->Find("actions")).Items().begin()).Raw());
             _client.Send(action);
-            _acted = true;
-            _actedVersion = version;
+            _client.actedVersion = version;
         }
 
     private:
         RoomSocketClient& _client;
-        bool _acted = false;
-        uint64_t _actedVersion = 0;
     };
 
     /// Plays the hands of @p clients until each has seen the end of its game; @p alsoPump runs on every round (other sockets to serve)

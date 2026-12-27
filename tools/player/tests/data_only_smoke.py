@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "artgen" / "tests")
 
 import app_smoke  # noqa: E402  (puts tools/control and tools/export on the path)
 import player_smoke  # noqa: E402
-from app_process import AppLaunchError, free_port  # noqa: E402
+from app_process import AppLaunchError  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
 from fake_art_server import HELD_SUBJECT, TOKEN, FakeArtServer, Order, picture  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
@@ -131,7 +131,8 @@ ART_MODEL = player_smoke.ENGINE_DIR / "tests" / "BECore" / "ModelData" / "sample
 FOREIGN_MODEL = player_smoke.ENGINE_DIR / "tools" / "demo" / "assets" / "models" / "vegetation_tree.glb"  # levels of its own, not ours
 ART_SECONDS = 60.0  # the editor looks at an order every few seconds
 SCENARIO_SECONDS = 120.0
-CONNECT_SECONDS = 30.0
+FAILING_WITHIN = 0.5  # game seconds the scenario that has to fail waits: its wait runs to the end, in a 3D scene of a debug build
+CONNECT_SECONDS = 60.0  # ends a hung editor only
 POLL_SECONDS = 0.1
 
 _FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
@@ -293,9 +294,9 @@ def follow(server: Server) -> dict[str, Recipe]:
 
 @contextlib.contextmanager
 def editor(package: app_smoke.Package, work: Path, flags: list[str]) -> Iterator[Server]:
-    port = free_port()
-    with app_smoke.running(package, work, ["--headless", "--mcp", f"--mcp-port={port}", *flags]) as (_client, _process):
-        yield Server(port, work / "editor" / "mcp-token")
+    ports: list[int] = []
+    with app_smoke.running(package, work, app_smoke.mcp_flags(ports, ["--headless", *flags])) as (_client, _process):
+        yield Server(ports[-1], work / "editor" / "mcp-token")
 
 
 def make_project(server: Server, folder: Path) -> None:
@@ -762,7 +763,9 @@ def play_scenario(recipes: dict[str, Recipe], made: Made) -> None:
     passed = run_scenario(recipe, "click", written.replace("<text>", LABEL_SHOWN))
     check(passed["state"] == "succeeded" and passed["result"]["passed"] == 1, f"{recipe.name}: the scenario did not pass: {passed}")
 
-    failed = run_scenario(recipe, "click", written.replace("<text>", LABEL_MISSED))
+    hurried = written.replace('"within": 2', f'"within": {FAILING_WITHIN}')
+    check(hurried != written, f"{recipe.name}: the scenario holds no wait of 2 s to shorten: {written}")
+    failed = run_scenario(recipe, "click", hurried.replace("<text>", LABEL_MISSED))
     rows = failed.get("result", {}).get("scenarios", [])
     check(failed["state"] == "failed" and len(rows) == 1 and not rows[0]["passed"], f"{recipe.name}: the scenario did not fail: {failed}")
     check(LABEL_MISSED in rows[0].get("expected", "") and LABEL_SHOWN in rows[0].get("actual", ""),

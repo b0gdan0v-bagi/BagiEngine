@@ -19,22 +19,26 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Callable, Mapping, Sequence, TypeVar
 
 from bagi_control_client import BagiControlClient
 
-DEFAULT_STARTUP_TIMEOUT = 30.0
-DEFAULT_SHUTDOWN_TIMEOUT = 10.0
+# Both only end a hung app: beside other test runs a sound one takes far longer than on a quiet machine
+DEFAULT_STARTUP_TIMEOUT = 60.0
+DEFAULT_SHUTDOWN_TIMEOUT = 60.0
 CONNECT_RETRY_SECONDS = 0.1
 LOG_TAIL_LINES = 25
 BACKEND_UNAVAILABLE_MARKER = "is not available on this machine"  # what the app logs when a backend asked for with --backend cannot start (SDL3ApplicationFabric::Create)
-PORT_TAKEN_MARKER = "cannot listen on 127.0.0.1:"  # what the app logs when it cannot bind the control port (Application::StartControlServer)
+PORT_TAKEN_MARKER = "cannot listen on 127.0.0.1:"  # what the app logs when it cannot bind the control or the MCP port (Application::Initialize fails)
+PORT_ATTEMPTS = 2
+FAILED_START_GRACE_SECONDS = 5.0  # an app that is giving up still has its log to flush
 # A log line is "[Warning] [12:00:00.000] text", with the level tag wrapped in an ANSI colour when the console sink colours (ConsoleSink.cpp)
 ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 LOG_PROBLEM_PATTERN = re.compile(r"^\[(?:Warning|Error|Fatal)\]")
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]  # tools/control/app_process.py
 STACKS_SCRIPT = Path(__file__).resolve().parent / "process_stacks.py"
 STACKS_TIMEOUT = 60.0  # the first read of a large .pdb is slow on a loaded machine
+Ready = TypeVar("Ready")
 
 
 class AppLaunchError(Exception):
@@ -171,6 +175,21 @@ class AppProcess:
     def log_problems(self) -> list[str]:
         return log_problems(self.log_path)
 
+    def port_taken(self) -> bool:
+        """The app logged that it could not listen on one of its ports."""
+        try:
+            return PORT_TAKEN_MARKER in self.log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+
+    def wait_for_exit(self, timeout: float) -> None:
+        """Gives a running app `timeout` seconds to end by itself; does not kill it."""
+        if self._process is not None:
+            try:
+                self._process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                pass
+
     def stop(self, timeout: float = DEFAULT_SHUTDOWN_TIMEOUT) -> int | None:
         """Waits `timeout` seconds for the app to exit (after a `quit` call), then kills it; 0 kills at once. Gives the exit code.
         An app that overran a `timeout` above 0 has its threads read before the kill (`exit_report`).
@@ -192,3 +211,36 @@ class AppProcess:
         self._process = None
         self._exit_code = process.returncode
         return self._exit_code
+
+
+def launch_app(
+    command: Callable[[], Sequence[str]], ready: Callable[[AppProcess], Ready], cwd: Path | None = None, env: Mapping[str, str] | None = None
+) -> tuple[AppProcess, Ready]:
+    """Starts the app `command()` builds and hands it to `ready`, which returns once the app serves what the caller needs; gives the process,
+    which the caller stops, and what `ready` returned.
+
+    free_port() frees a port before the app binds it, so another process may take it meanwhile: when the start fails and the log says so, the
+    app is started once more. `command` therefore takes fresh ports on every call. `ready` has to fail for every port the app listens on: the
+    control port is bound before the MCP port, so a taken MCP port ends an app that has accepted a control connection already.
+
+    Any failure is an AppLaunchError with the end of the log.
+    """
+    for attempt in range(1, PORT_ATTEMPTS + 1):
+        process = AppProcess(list(command()), cwd=cwd, env=env)
+        try:
+            process.start()
+            return process, ready(process)
+        except Exception as error:
+            process.wait_for_exit(FAILED_START_GRACE_SECONDS)
+            process.stop(0)
+            if attempt < PORT_ATTEMPTS and process.port_taken():
+                # stderr: the MCP server of these tools speaks its protocol on stdout
+                print("the port was taken by another process before the app could bind it; retrying once on another port", file=sys.stderr, flush=True)
+                continue
+            if isinstance(error, AppLaunchError):
+                raise
+            raise AppLaunchError(f"{error}\n--- app log (tail) ---\n{process.log_tail()}") from error
+        except BaseException:
+            process.stop(0)
+            raise
+    raise AssertionError("unreachable")

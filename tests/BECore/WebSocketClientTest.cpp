@@ -315,7 +315,7 @@ namespace BECore::Tests {
 
         [[nodiscard]] WebSocketClientSettings QuickSettings() {
             WebSocketClientSettings settings;
-            settings.closeTimeout = kShortTimeout;
+            settings.closeTimeout = kNeverTimeout;  // a late writer thread must not lose the close frame
             return settings;
         }
 
@@ -507,7 +507,9 @@ namespace BECore::Tests {
     TEST(WebSocketClientTest, CloseSendsTheCodeAndWaitsOnlyCloseTimeoutForAnAnswer) {
         ScriptedServer server;
         Session session;
-        ASSERT_TRUE(session.client.Open(server.Url().c_str(), QuickSettings()).has_value());
+        WebSocketClientSettings settings = QuickSettings();
+        settings.closeTimeout = kShortTimeout;
+        ASSERT_TRUE(session.client.Open(server.Url().c_str(), std::move(settings)).has_value());
         ASSERT_TRUE(server.AcceptAndReadRequest());
         server.Accept();
         ASSERT_TRUE(session.WaitForOpened());
@@ -943,7 +945,6 @@ namespace BECore::Tests {
             SCOPED_TRACE(url);
             EXPECT_FALSE(session.client.Open(url).has_value());
         }
-        std::this_thread::sleep_for(50ms);
         session.Pump();
         EXPECT_TRUE(session.events.empty());
         EXPECT_FALSE(session.client.IsOpen());

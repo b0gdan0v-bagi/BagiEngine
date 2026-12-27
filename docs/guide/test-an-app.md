@@ -149,13 +149,13 @@ ctest --preset macos-debug -R BagiDemoControlSmoke
 1/1 Test #72: BagiDemoControlSmoke .............   Passed   11.04 sec
 ```
 
-An app with rules of its own writes its own script. It imports the helpers of `smoke.py` and calls `run_smoke()` with the scenarios it wants, so it can start an app in each scene and check the rules through the API. The demo's `tools/demo/tests/demo_smoke.py` is a short one: it switches the scene by the dropdown and back by an action. `BagiStress` has a longer one, registered in parts: `ARGS` tells the script which part to run, `NAME_SUFFIX` names its entry and `TIMEOUT` gives it more time than the default.
+An app with rules of its own writes its own script. It imports the helpers of `smoke.py` and calls `run_smoke()` with the scenarios it wants, so it can start an app in each scene and check the rules through the API. The demo's `tools/demo/tests/demo_smoke.py` is a short one: it switches the scene by the dropdown and back by an action. `BagiStress` has a longer one, registered in parts: `ARGS` tells the script which part to run and `NAME_SUFFIX` names its entry.
 
 <!-- source: tools/stress/CMakeLists.txt -->
 ```cmake
-    be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py TIMEOUT 300 ARGS --part headless)
+    be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py ARGS --part headless)
     foreach(backend sdl-gpu vulkan sdl-gpu-api)
-        be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py NAME_SUFFIX ${backend} TIMEOUT 300 ARGS --part ${backend})
+        be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py NAME_SUFFIX ${backend} ARGS --part ${backend})
     endforeach()
 ```
 

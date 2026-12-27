@@ -20,7 +20,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from web_fixtures import CONTENT, GAME, FakeBrotli, write_build_output
+from web_fixtures import CONTENT, GAME, FakeBrotli, Watchdog, write_build_output
 
 import package
 import serve
@@ -554,8 +554,7 @@ class ServedHeadersFollowTheManifestTest(unittest.TestCase):
     def start(self, cwd: Path, argv: list[str], environment: dict):
         process = subprocess.Popen([sys.executable, str(cwd / "serve.py"), *argv], cwd=cwd, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, env=environment, text=True)
-        watchdog = threading.Timer(30, process.kill)
-        watchdog.start()
+        watchdog = Watchdog(process)
 
         def stop():
             watchdog.cancel()
@@ -564,6 +563,7 @@ class ServedHeadersFollowTheManifestTest(unittest.TestCase):
             process.stdout.close()
         self.addCleanup(stop)
         line = process.stdout.readline()
+        self.assertFalse(watchdog.fired, watchdog.note)
         match = re.search(r"http://[\d.]+:(\d+) ", line)
         self.assertIsNotNone(match, line)
         return int(match.group(1)), line
@@ -796,10 +796,10 @@ class StandaloneTest(unittest.TestCase):
             environment = dict(os.environ, PORT="0", COOP_COEP="1")
             process = subprocess.Popen([sys.executable, serve.__file__, "--root", str(dist), "--host", "127.0.0.1", "--quiet"],
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=environment, text=True)
-            watchdog = threading.Timer(30, process.kill)
-            watchdog.start()
+            watchdog = Watchdog(process)
             try:
                 line = process.stdout.readline()
+                self.assertFalse(watchdog.fired, watchdog.note)
                 self.assertIn("cross-origin isolation on", line)
                 port = int(line.split("http://127.0.0.1:")[1].split(" ")[0])
                 connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)

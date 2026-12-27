@@ -23,7 +23,7 @@ import scenario
 from bagi_control_client import ControlError
 from bagi_reference import check_reference, default_failures_dir
 from bagi_session import AppSession, SessionError
-from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, preset_executable
+from app_process import DEFAULT_STARTUP_TIMEOUT, preset_executable
 from scenario_shrink import shrink
 
 import png_ops  # noqa: E402  (after bagi_reference, which puts tools/shots on sys.path)
@@ -71,17 +71,9 @@ def launch_options(header: scenario.Header) -> tuple[bool, bool, list[str]]:
 
 
 def launch(session: AppSession, exe: Path, header: scenario.Header, startup_timeout: float) -> dict[str, Any]:
-    """Starts the app; when it reports that a port free_port() chose was taken meanwhile, once more on another port."""
+    """Starts the app the way the header of a scenario asks."""
     headless, manual_clock, extra = launch_options(header)
-    for attempt in range(2):
-        try:
-            return session.launch(str(exe), headless=headless, manual_clock=manual_clock, extra=extra, startup_timeout=startup_timeout)
-        except SessionError as error:
-            if attempt == 0 and PORT_TAKEN_MARKER in str(error):
-                print("the port was taken by another process before the app could bind it; retrying once on another port", flush=True)
-                continue
-            raise
-    raise AssertionError("unreachable")
+    return session.launch(str(exe), headless=headless, manual_clock=manual_clock, extra=extra, startup_timeout=startup_timeout)
 
 
 def play(
@@ -124,7 +116,9 @@ def play(
             result.error = str(error)
             return result
         result.exit_code = quit_answer.get("exitCode", 0)
-        if result.exit_code != 0:
+        if "killedAfter" in quit_answer:
+            result.error = session.finished_app.exit_report()
+        elif result.exit_code != 0:
             result.error = f"the app exited with code {result.exit_code} after quit"
         elif not update:
             _check_log(steps, problems, result)

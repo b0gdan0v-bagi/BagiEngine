@@ -33,9 +33,9 @@ if(ENGINE_BUILD_TESTS)
     # the control smoke of the app: its own script (a fresh game per scene, the check of the app's log), one entry per
     # part so that no entry runs close to its limit on a loaded machine. A backend added to GPU_SCENARIOS of the script
     # needs its entry here, or nothing runs it
-    be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py TIMEOUT 300 ARGS --part headless)
+    be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py ARGS --part headless)
     foreach(backend sdl-gpu vulkan sdl-gpu-api)
-        be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py NAME_SUFFIX ${backend} TIMEOUT 300 ARGS --part ${backend})
+        be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py NAME_SUFFIX ${backend} ARGS --part ${backend})
     endforeach()
     # the editor attached to the app over two processes (src/Widgets/RemoteEditor); it takes the smoke lock for the control port
     if(Python3_FOUND)
@@ -44,7 +44,7 @@ if(ENGINE_BUILD_TESTS)
                 COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/attach_smoke.py --exe $<TARGET_FILE:BagiStress>)
             set_tests_properties(BagiStressAttachSmoke PROPERTIES
                 SKIP_RETURN_CODE 77
-                TIMEOUT 120
+                TIMEOUT ${BE_APP_TEST_TIMEOUT}
                 RESOURCE_LOCK bagi_control_smoke
                 ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
                 LABELS smoke
@@ -58,7 +58,7 @@ if(ENGINE_BUILD_TESTS)
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/frames_smoke.py --exe $<TARGET_FILE:BagiStress>)
         set_tests_properties(BagiStressFramesSmoke PROPERTIES
             SKIP_RETURN_CODE 77
-            TIMEOUT 120
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             LABELS smoke
         )
@@ -67,7 +67,7 @@ if(ENGINE_BUILD_TESTS)
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/idle_exit_smoke.py --exe $<TARGET_FILE:BagiStress>)
         set_tests_properties(BagiStressIdleExitSmoke PROPERTIES
             SKIP_RETURN_CODE 77
-            TIMEOUT 120
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             LABELS smoke
         )
@@ -76,7 +76,7 @@ if(ENGINE_BUILD_TESTS)
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/start_failure_smoke.py --exe $<TARGET_FILE:BagiStress>)
         set_tests_properties(BagiStressStartFailureSmoke PROPERTIES
             SKIP_RETURN_CODE 77
-            TIMEOUT 120
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             LABELS smoke
         )
@@ -86,7 +86,7 @@ if(ENGINE_BUILD_TESTS)
                 COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/mcp_smoke.py --exe $<TARGET_FILE:BagiStress>)
             set_tests_properties(BagiEditorMcpSmoke PROPERTIES
                 SKIP_RETURN_CODE 77
-                TIMEOUT 120
+                TIMEOUT ${BE_APP_TEST_TIMEOUT}
                 RESOURCE_LOCK bagi_control_smoke
                 LABELS smoke
             )
@@ -95,7 +95,7 @@ if(ENGINE_BUILD_TESTS)
                 COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/mcp_relaunch_smoke.py --exe $<TARGET_FILE:BagiStress>)
             set_tests_properties(BagiEditorMcpRelaunchSmoke PROPERTIES
                 SKIP_RETURN_CODE 77
-                TIMEOUT 240
+                TIMEOUT ${BE_APP_TEST_TIMEOUT}
                 RESOURCE_LOCK bagi_control_smoke
                 LABELS smoke
             )

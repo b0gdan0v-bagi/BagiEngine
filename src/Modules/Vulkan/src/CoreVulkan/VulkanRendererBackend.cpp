@@ -488,7 +488,7 @@ namespace BECore {
             BE_PROFILE_SCOPE("Vulkan::WaitFence");
             const FrameStatsCollector::StageScope waitStage(frameStats, FrameStage::Wait);
             BE_MEM_TAG(Driver);
-            waited = vkWaitForFences(vkDevice, 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs);
+            waited = vkWaitForFences(vkDevice, 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::FenceTimeoutNs(_offscreen));
         }
         if (!FrameCallSucceeded(waited, "waiting for the GPU")) {
             return;
@@ -992,7 +992,7 @@ namespace BECore {
             _capture.Answer(std::unexpected(String(outcome.error())));
             return;
         }
-        if (!FrameCallSucceeded(vkWaitForFences(_device.GetDevice(), 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs), "waiting for the captured frame")) {
+        if (!FrameCallSucceeded(vkWaitForFences(_device.GetDevice(), 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::FenceTimeoutNs(_offscreen)), "waiting for the captured frame")) {
             _capture.Answer(std::unexpected(String("the GPU did not finish the captured frame")));
             return;
         }

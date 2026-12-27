@@ -158,13 +158,16 @@ namespace BECore::Tests {
         ASSERT_TRUE(stream->Connect(params).has_value()) << stream->GetLastError().c_str();
         ASSERT_TRUE(stream->IsValid());
 
+        std::atomic<bool> started{false};
         std::atomic<bool> returned{false};
         std::expected<size_t, SocketError> result = 0;
         std::thread reader([&] {
             Array<uint8_t, 16> buffer{};
+            started = true;
             result = stream->Receive(buffer);  // the server says nothing: this waits
             returned = true;
         });
+        EXPECT_TRUE(WaitUntil([&] { return started.load(); }));
         std::this_thread::sleep_for(kShortPause);
         EXPECT_FALSE(returned);
         stream->ShutdownBoth();
@@ -205,12 +208,15 @@ namespace BECore::Tests {
         params.host = "127.0.0.1";
         params.port = StringUtils::ParseNumber<uint16_t>(Env(kEnvPlainPort)).value_or(0);
         params.handshakeDeadline = std::chrono::steady_clock::now() + kClientWaitLimit;  // the server never answers: only Close() can end it in time
+        std::atomic<bool> started{false};
         std::atomic<bool> returned{false};
         std::expected<void, String> result;
         std::thread connecting([&] {
+            started = true;
             result = stream->Connect(params);
             returned = true;
         });
+        EXPECT_TRUE(WaitUntil([&] { return started.load(); }));
         std::this_thread::sleep_for(kShortPause);
         EXPECT_FALSE(returned);
         stream->Close();

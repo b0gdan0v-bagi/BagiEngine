@@ -29,8 +29,9 @@ struct SDL_Window;
 
 namespace BECore {
 
-    /// Why a backend did not start. NoDriver (the video system cannot start, or SDL offers no device of the driver asked for) is a fact about the
-    /// machine and the only answer a GPU test may skip itself on
+    /// Why a backend did not start. NoDriver (the video system cannot start, or SDL offers no device of the driver asked for) is the only answer a
+    /// GPU test may skip itself on. It is not proof that the machine has no driver: SDL answers the same when the loader or the instance failed
+    /// this once
     CORE_ENUM(SdlGpuError, uint8_t, NoDriver, Failed)
 
     class MipChain;

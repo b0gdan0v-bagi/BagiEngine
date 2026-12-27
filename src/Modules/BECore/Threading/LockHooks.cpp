@@ -7,14 +7,28 @@
 
 namespace BECore::LockHooks {
 
+    namespace {
+
+        constinit std::atomic<WaitObserver> g_waitObserver{nullptr};
+
+    }  // namespace
+
+    void SetWaitObserverForTests(WaitObserver observer) noexcept {
+        g_waitObserver.store(observer, std::memory_order_release);
+    }
+
     uint64_t WaitBegin() noexcept {
+        uint64_t beginTicks = 0;
 #if BE_PROFILER
-        // No backend, no clock read: a lock waited on in a run that does not profile costs the blocking lock and one atomic load
+        // No backend, no clock read: a lock waited on in a run that does not profile costs the blocking lock and two atomic loads
         if (Profiler::GetBackend() != nullptr) {
-            return ProfilerClock::Now();
+            beginTicks = ProfilerClock::Now();
         }
 #endif
-        return 0;
+        if (const WaitObserver observer = g_waitObserver.load(std::memory_order_acquire)) {
+            observer();
+        }
+        return beginTicks;
     }
 
     void WaitEnd(const LockSite& site, uint64_t beginTicks) noexcept {

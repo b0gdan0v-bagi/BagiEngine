@@ -17,6 +17,15 @@ namespace BECore::VulkanFramePolicy {
     constexpr uint64_t kFenceTimeoutNs = 5'000'000'000;
     static_assert(kFenceTimeoutNs != UINT64_MAX, "an infinite wait is what the timeout exists to avoid");
 
+    /// The limit of a backend without a window, where a skipped frame is a lost picture and no user waits at a frozen screen: only a
+    /// hang reaches it, however loaded the machine
+    constexpr uint64_t kOffscreenFenceTimeoutNs = 120'000'000'000;
+
+    /// How long the backend waits for the fence of a frame slot
+    [[nodiscard]] constexpr uint64_t FenceTimeoutNs(bool offscreen) {
+        return offscreen ? kOffscreenFenceTimeoutNs : kFenceTimeoutNs;
+    }
+
     /// What the frame does after a call: Proceed (the call worked), Skip (the frame records and submits nothing; the
     /// next one tries again), DeviceLost (terminal: the device will not come back, every later frame is skipped)
     CORE_ENUM(FrameStep, uint8_t, Proceed, Skip, DeviceLost)

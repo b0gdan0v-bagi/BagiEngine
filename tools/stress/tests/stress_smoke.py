@@ -834,15 +834,8 @@ def editor_session_error(session: AppSession, error: Exception) -> SmokeFailure:
 
 
 def launch_cycle_editor(session: AppSession, exe: Path, overlay: Path) -> dict:
-    """The editor of the cycle step; once more when the free port was lost to another process."""
-    for attempt in range(2):
-        try:
-            return session.launch(exe=str(exe), extra=CYCLE_FLAGS, editor=True, content_overlay=str(overlay))
-        except SessionError as error:
-            if attempt == 0 and PORT_TAKEN_MARKER in str(error):
-                continue
-            raise
-    raise AssertionError("unreachable")
+    """The editor of the cycle step."""
+    return session.launch(exe=str(exe), extra=CYCLE_FLAGS, editor=True, content_overlay=str(overlay))
 
 
 def check_panels_open_at_their_places(session: AppSession) -> None:
