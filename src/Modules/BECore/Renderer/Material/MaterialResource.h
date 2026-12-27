@@ -124,6 +124,25 @@ namespace BECore {
             bool given = false;  ///< by SetTexture(): no asset loads it, so none replaces it
         };
 
+        /// What Apply() takes, so that it searches and converts nothing
+        struct PreparedSurface {
+            /// Places in `_pictures`, read live: a texture reloaded in place shows at once
+            Optional<size_t> baseColor;
+            Optional<size_t> normalMap;
+            Optional<size_t> metallicRoughnessMap;
+            Optional<size_t> occlusionMap;
+            Optional<size_t> emissiveMap;
+            /// The values are those of the lit surface, not made for a shader of the material's own
+            Color tint;
+            float normalScale = 0.0f;
+            float alphaCutoff = 0.0f;
+            float metallic = 0.0f;
+            float roughness = 0.0f;
+            Vec3 emissive;
+            float occlusionStrength = 0.0f;
+            float translucency = 0.0f;
+        };
+
         void SetLoaded(PoolString path, MaterialAsset asset);
         void SetFailed(PoolString path);
 
@@ -142,7 +161,13 @@ namespace BECore {
         void LoadTextures();
         /// Lets go of the loaded pictures and loads those the block names now
         void ReloadTextures();
-        [[nodiscard]] const NamedPicture* FindPicture(StringView name) const;
+        /// Makes `_surface` anew; whatever changes the block or the pictures of a prepared material ends with it
+        void RefreshSurface();
+        [[nodiscard]] Optional<size_t> FindPicturePlace(PoolString name) const;
+        /// Null when there is no @p place
+        [[nodiscard]] const NamedPicture* PictureAt(Optional<size_t> place) const {
+            return place ? &_pictures[*place] : nullptr;
+        }
         /// The parameter @p name of the block, zeros when the shader has none
         [[nodiscard]] Array<float, 4> ReadValue(StringView name) const;
 
@@ -159,6 +184,7 @@ namespace BECore {
         PackedMaterial _packed;
         Vector<NamedPicture> _pictures;
         Vector<WrittenValue> _written;
+        PreparedSurface _surface;
         Optional<String> _spriteMisfit;  ///< of FindSpriteMisfit(); none until asked, and again once the shader is resolved
         ResourceState _state = ResourceState::Unloaded;
         bool _prepared = false;
