@@ -151,7 +151,7 @@ namespace BECore {
                 _session.Abort(context.scene);
                 return false;
             }
-            if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+            if (FollowPointer(_latch)) {
                 _session.Update(*context.scene, ScenePointOf(context, io.MousePos), io.KeyShift);
             }
             if (!io.MouseDown[kLeftButton]) {
@@ -168,7 +168,7 @@ namespace BECore {
                 _ropeSession.Abort(context.scene);
                 return false;
             }
-            if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+            if (FollowPointer(_latch)) {
                 _ropeSession.Update(*context.scene, ScenePointOf(context, io.MousePos));
             }
             if (!io.MouseDown[kLeftButton]) {

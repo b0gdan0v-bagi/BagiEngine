@@ -170,8 +170,18 @@ namespace BECore::Tests {
             return const_cast<ProfilerPanelView&>(_model->GetView());
         }
 
+        /// Gives the model a recorder of the test's own whose buffer for this thread has no room left
+        void UseFullRecorder() {
+            _recorder = MakeUnique<ChromeTraceBackend>();
+            for (uint32_t i = 0; i < ChromeTraceBackend::kMaxEventsPerThread; ++i) {
+                _recorder->FrameMark();
+            }
+            _model->SetTraceRecorder(_recorder.get());
+        }
+
         FrameStatsCollector _stats;
         UniquePtr<FrameRingBackend> _ring;
+        UniquePtr<ChromeTraceBackend> _recorder;  // before _model, which must die first
         IntrusivePtr<ProfilerPanelModel> _model;
     };
 
@@ -457,6 +467,43 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Run(EditorCommandIds::kProfilerTrace, "writeFrames"));
         EXPECT_NE(View().traceMessage.find("cannot write"), String::npos);
+    }
+
+    TEST_F(ProfilerPanelModelTest, WriteSaysThatASessionWithDroppedEventsIsIncomplete) {
+        const TestTempFolder folder("profiler_panel_full");
+        UseFullRecorder();
+        const ProfilerStateGuard guard;
+        View().tracePath = folder.PathOf("full.json");
+        Run(EditorCommandIds::kProfilerTrace, "record");
+        _recorder->FrameMark();
+
+        Run(EditorCommandIds::kProfilerTrace, "write");
+
+        EXPECT_NE(View().traceMessage.find("Written"), 0u) << View().traceMessage.c_str();
+        EXPECT_NE(View().traceMessage.find("buffer is full"), String::npos) << View().traceMessage.c_str();
+        EXPECT_NE(View().traceMessage.find("Restart the editor"), String::npos) << View().traceMessage.c_str();
+    }
+
+    TEST_F(ProfilerPanelModelTest, DropsBeforeTheSessionStartedAreNotHeldAgainstItAlsoAfterRestart) {
+        const TestTempFolder folder("profiler_panel_earlier_drops");
+        UseFullRecorder();
+        const ProfilerStateGuard guard;
+        View().tracePath = folder.PathOf("trace.json");
+        const String clean = Format("Written {}", View().tracePath);
+
+        _recorder->FrameMark();
+        Run(EditorCommandIds::kProfilerTrace, "record");
+        Run(EditorCommandIds::kProfilerTrace, "write");
+        EXPECT_EQ(View().traceMessage, clean);
+
+        _recorder->FrameMark();
+        Run(EditorCommandIds::kProfilerTrace, "restart");
+        Run(EditorCommandIds::kProfilerTrace, "write");
+        EXPECT_EQ(View().traceMessage, clean);
+
+        _recorder->FrameMark();
+        Run(EditorCommandIds::kProfilerTrace, "write");
+        EXPECT_NE(View().traceMessage.find("buffer is full"), String::npos) << View().traceMessage.c_str();
     }
 
     TEST_F(ProfilerPanelModelTest, ClearingTheSpikesGoesBackToTheLiveRingWhenOneWasOpen) {

@@ -6,10 +6,11 @@
 
 namespace BECore::Tests {
 
-    /// A render target that holds no pixels: a size and a colour format, for the recording renderer and device
+    /// A render target that holds no pixels: a size and a colour format, for the recording renderer and device. With @p shownByImGui it has a texture id
+    /// (itself), so a widget can put it on screen.
     class RecordedRenderTarget : public IRenderTarget {
     public:
-        RecordedRenderTarget(uint32_t width, uint32_t height, ColorFormat format) : _width(width), _height(height), _format(format) {}
+        RecordedRenderTarget(uint32_t width, uint32_t height, ColorFormat format, bool shownByImGui = false) : _width(width), _height(height), _format(format), _shownByImGui(shownByImGui) {}
 
         uint32_t GetWidth() const override {
             return _width;
@@ -21,13 +22,14 @@ namespace BECore::Tests {
             return _format;
         }
         void* GetImGuiTextureId() const override {
-            return nullptr;
+            return _shownByImGui ? const_cast<RecordedRenderTarget*>(this) : nullptr;
         }
 
     private:
         uint32_t _width = 0;
         uint32_t _height = 0;
         ColorFormat _format = ColorFormat::Output;
+        bool _shownByImGui = false;
     };
 
 }  // namespace BECore::Tests

@@ -5,6 +5,7 @@
 #include <BECore/Values/Programs/Interpreter.h>
 #include <BECore/Values/Programs/Kernels.h>
 #include <BECore/Values/Programs/ProgramBuilder.h>
+#include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <algorithm>
@@ -329,6 +330,8 @@ namespace BECore::Tests {
         EXPECT_EQ(sum, kRuns * BitsPopcount(world.board.walls));
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(AllocTracker::GetThreadCounters().count, before);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

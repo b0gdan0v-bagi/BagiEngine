@@ -76,8 +76,7 @@ namespace BECore::Tests {
             XmlDeserializer deserializer;
             const String config = SceneConfigText(kTreeNodes);
             ASSERT_TRUE(deserializer.LoadFromString(config.c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             _scene = _manager->GetSceneByName("Main"_intern);
@@ -595,10 +594,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(HierarchyModelTest, ANodeOfAnotherSceneIsRefused) {
-        auto other = New<SceneManager>();
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText(kTreeNodes).c_str()));
-        other->Deserialize(deserializer);
+        auto other = LoadTestScenes(deserializer);
         other->Initialize();
         Scene* otherScene = other->GetSceneByName("Main"_intern);
         ASSERT_NE(otherScene, nullptr);
@@ -675,8 +673,7 @@ namespace BECore::Tests {
     TEST_F(HierarchyModelTest, ResolveLiveDropsANodeOfAnotherTree) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="Second"><nodes><node name="Stranger"/></nodes></scene></scenes></SceneManager>)"));
-        auto other = New<SceneManager>();
-        other->Deserialize(deserializer);
+        auto other = LoadTestScenes(deserializer);
         other->Initialize();
         SceneNode* const stranger = FindNodeBelow(other->GetSceneByName("Second"_intern)->GetRootNode(), "Stranger");
         const Vector<SceneNode*> wanted{stranger, &Node("A")};
@@ -730,10 +727,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(HierarchyModelTest, RevealIgnoresAnotherSceneANodeNotInTheTreeAndNull) {
-        auto other = New<SceneManager>();
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText(kTreeNodes).c_str()));
-        other->Deserialize(deserializer);
+        auto other = LoadTestScenes(deserializer);
         other->Initialize();
         Scene* otherScene = other->GetSceneByName("Main"_intern);
         ASSERT_NE(otherScene, nullptr);

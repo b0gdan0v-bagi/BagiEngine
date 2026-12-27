@@ -99,9 +99,12 @@ namespace BECore::Tests {
                     row.kind = EditorDocumentKind::Config;
                     row.dirty = _dirty;
                 },
-                [this](StringView) {
+                [this](StringView id) {
                     ++_saves;
                     _dirty = !_saveWorks;
+                    if (_saveLoses) {
+                        CoreManager::GetEditorDocuments().ReportLost(id);
+                    }
                 });
             _window = CoreManager::GetMainWindow();
         }
@@ -226,6 +229,7 @@ namespace BECore::Tests {
         int _saves = 0;
         bool _dirty = true;
         bool _saveWorks = true;
+        bool _saveLoses = false;  ///< a save finds the file changed and drops the edits
         bool _panelWants = false;
         bool _panelWanted = false;
         String _name = "old";
@@ -414,6 +418,21 @@ namespace BECore::Tests {
 
         _saveWorks = true;
         ASSERT_NO_FATAL_FAILURE(Click("Save"));
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
+    }
+
+    TEST_F(EditorLeaveTest, ASaveThatDroppedEditsKeepsTheQuestionThoughNothingStaysUnsaved) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _saveLoses = true;
+        Command(EditorCommandIds::kFileQuit);
+
+        ASSERT_NO_FATAL_FAILURE(Click("Save"));
+
+        EXPECT_FALSE(_dirty);
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Discard"));
         EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
     }
 

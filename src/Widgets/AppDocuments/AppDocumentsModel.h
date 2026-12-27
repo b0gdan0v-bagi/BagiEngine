@@ -26,7 +26,7 @@ namespace BECore {
     };
 
     /**
-     * @brief What `AppDocumentsPanel.xml` binds to: the Documents dialog and the question about unsaved changes
+     * @brief What `AppDocumentsPanel.xml` binds to: the Documents dialog, the question about unsaved changes and the refused save
      *
      * The input writes `newName` at every change. Every other field is the model's.
      */
@@ -50,6 +50,9 @@ namespace BECore {
         /// Why the Save of that popup failed
         BE_REFLECT_FIELD String confirmError;
         BE_REFLECT_FIELD bool hasConfirmError = false;
+        /// The `open` of the popup about a save that a change on disk refused
+        BE_REFLECT_FIELD bool saveRefusedOpen = false;
+        BE_REFLECT_FIELD String saveRefusedMessage;
     };
 
     /**
@@ -83,6 +86,10 @@ namespace BECore {
         /// Closes the dialog after a New or Open that went through, else says why
         void FinishRequest(const AppDocumentResult& result);
         void Report(const AppDocumentResult& result);
+        /// Report, but a save refused for a change on disk opens its popup, in place of the question when that asked for the save
+        void ReportSave(const AppDocumentResult& result);
+        /// `document.reload` or, with @p overDisk, `document.saveOverDisk`
+        void AnswerRefusedSave(bool overDisk);
         /// Shows the question while `AppDocuments` waits for an answer, which also a panel's Close button can cause
         void SyncQuestion();
 

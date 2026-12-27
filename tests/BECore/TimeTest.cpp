@@ -5,6 +5,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SceneEvents.h>
 #include <Generated/TimeTest.gen.hpp>
 #include <chrono>
@@ -340,8 +341,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kProbeSceneXml));
-            _manager = BECore::New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
 

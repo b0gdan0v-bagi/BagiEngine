@@ -53,6 +53,11 @@ namespace BECore {
         BE_REFLECT_FIELD float rectH = 0.0f;
         /// The library has changes that are not saved
         BE_REFLECT_FIELD bool dirty = false;
+        /// Why the last save wrote nothing
+        BE_REFLECT_FIELD String saveError;
+        BE_REFLECT_FIELD bool hasSaveError = false;
+        /// The last save was refused because the file changed on disk: Reload and Save over are offered
+        BE_REFLECT_FIELD bool changedOnDisk = false;
         /// The answer to the last drop of a generated variant on the list
         BE_REFLECT_FIELD String dropMessage;
         BE_REFLECT_FIELD bool dropFailed = false;
@@ -85,15 +90,16 @@ namespace BECore {
      * steady `Update` allocates nothing.
      *
      * The library is also the document `library:sprites` of the `doc_*` methods (`SpriteLibraryDocument`), which edits it for a client and holds its history:
-     * the client's writes and the drags of a rect on the preview. The library is unsaved while that history is away from its saved point or the panel changed
-     * it past the history since the last save; such a change (any edit of the panel but the drag) drops the steps. A save from either side marks the saved
-     * point. The model is an undo target (`EditorUndoRegistry`) over that history: it takes the focus when the focus arrives at the window that draws
-     * the sprites (`ISpriteDetail`) and at a drag, gives it back when they are hidden, and runs `edit.undo` and `edit.redo` only while it has it.
+     * the client's writes and the drags of a rect on the preview. A library read from its file again wins: the unsaved edits and the steps are dropped. The library is unsaved while that history is
+     * away from its saved point or the panel changed it past the history since the last save; such a change (any edit of the panel but the drag) drops the steps. A save from either side marks the
+     * saved point. The model is an undo target (`EditorUndoRegistry`) over that history: it takes the focus when the focus arrives at the window that draws the sprites (`ISpriteDetail`) and at a
+     * drag, gives it back when they are hidden, and runs `edit.undo` and `edit.redo` only while it has it.
      *
      * `texture.save` is taken by a subscription of the model's own, not by `RunCommand`: an asset routes commands only while it is open, and an app's
      * own asset over this model may be a window. Commands (`EditorCommandIds`; a `Bar` is always open):
      * `spriteLibrary.rename` (the name field's `commitCommand`), `spriteLibrary.select` (argument: a sprite's name; its picture is shown in Files),
      * `spriteLibrary.rescan`,
+     * `spriteLibrary.reloadLibrary` and `spriteLibrary.saveOverDisk` (the ways out of a refused save),
      * `spriteLibrary.add`, `spriteLibrary.delete`,
      * `spriteLibrary.dropAccept` and `spriteLibrary.dropCancel` (the "Add sprite" dialog), `spriteLibrary.sliceFindIslands` and
      * `spriteLibrary.sliceAdd` (the "Slice sheet" section, whose fields `SpriteSheetSlicePanel::Sync` takes while the section can slice),
@@ -220,7 +226,7 @@ namespace BECore {
         void AppendDocuments(Vector<EditorDocumentState>& out);
 
         /// The one path of the Save button, `texture.save` and `doc_save`: nothing to save while there are no unsaved changes
-        /// @return false when the file was not written; the library stays unsaved
+        /// @return false when the file was not written; the library stays unsaved and `saveError` of the view says why
         bool SaveLibrary();
 
         [[nodiscard]] bool IsDirty() const;
@@ -256,6 +262,22 @@ namespace BECore {
         /// The row of `editor_state` and of the document
         [[nodiscard]] EditorDocumentState DocumentRow() const;
         void OnCommand(const EditorCommandEvent& event);
+        /// Takes in a library that was read again since the last look: unsaved edits and steps are gone. Every command and document operation looks
+        /// first, or the next look would drop what it wrote into the new entries
+        /// @return true when unsaved edits were dropped
+        bool SyncLibraryRead();
+        /// Whether a re-read dropped edits that no `doc_save` has told its client of yet, whoever looked first; asking forgets it
+        [[nodiscard]] bool TakeDroppedEdits();
+        /// The saver of Save All, for the row @p id
+        void SaveForSaveAll(StringView id);
+        /// Nothing is unsaved: after a save or a re-read
+        void MarkClean();
+        void ShowSaveError(StringView why, bool changedOnDisk);
+        /// Shows and toasts why the library's `Save` wrote nothing
+        void NoteSaveRefused();
+        void ReloadLibrary();
+        /// Only while a refusal for a changed file is shown
+        void SaveOverDisk();
         /// A change that no step holds (every edit of the panel but the drag): unsaved until the next save, and the steps are dropped
         void MarkDirty();
         [[nodiscard]] PoolString TextureMount() const;
@@ -295,8 +317,11 @@ namespace BECore {
         LibrarySave _save;
         const ConfigManager* _configManager = nullptr;  // null: CoreManager's
         int _selectedIndex = -1;
-        PoolString _picture;           // empty: the whole library
-        bool _panelDirty = false;      // the panel changed the library past the history since the last save
+        PoolString _picture;       // empty: the whole library
+        bool _panelDirty = false;  // the panel changed the library past the history since the last save
+        uint32_t _seenRead = 0;    // the library's read count as the model last saw it
+        /// Set by a re-read that dropped unsaved edits, until a `doc_save` or a deliberate reload
+        bool _droppedEdits = false;
         PoolString _textureMount;      // empty: `assets`
         uint32_t _textureVersion = 0;  // the version of the shared list the `textures` rows were made from; 0: none yet
         /// The text of the name field as the model last saw it: a new typed name clears a refused rename

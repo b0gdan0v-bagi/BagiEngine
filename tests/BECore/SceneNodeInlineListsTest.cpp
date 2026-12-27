@@ -80,8 +80,7 @@ namespace BECore::Tests {
         void Load(const String& text) {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(text.c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             _scene = _manager->GetSceneByName("Main"_intern);

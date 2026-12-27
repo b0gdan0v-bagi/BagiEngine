@@ -57,8 +57,7 @@ namespace BECore::Tests {
             RegisterBindingsControl(_service);
             XmlDeserializer reader;
             ASSERT_TRUE(reader.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(reader);
+            _manager = LoadTestScenes(reader);
             ASSERT_FALSE(reader.HasErrors());
             _manager->Initialize();
             _manager->SetActiveScene("Main"_intern);

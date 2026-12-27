@@ -9,6 +9,7 @@
 #include <BECore/Reflection/ISerializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <Events/ConfigEvents.h>
 #include <Generated/TextureLibrary.gen.hpp>
 #include <bit>
 
@@ -72,6 +73,7 @@ namespace BECore {
         BE_PROFILE_SCOPE("TextureLibrary::Initialize");
         BE_MEM_TAG(Resource);
         Clear();
+        ++_readCount;
 
         auto deserializer = CoreManager::GetConfigManager().CreateDeserializer(ConfigNames::textureLibrary);
         if (!deserializer) {
@@ -81,6 +83,17 @@ namespace BECore {
         Load(*deserializer);
         deserializer->FinishLoad();
         LogDeserializeErrors("TextureLibrary", *deserializer);
+    }
+
+    void TextureLibrary::FollowConfig() {
+        Subscribe<ConfigEvents::ConfigChangedEvent, &TextureLibrary::OnConfigChanged>(this);
+    }
+
+    void TextureLibrary::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
+        // `Saved` is a write of this program, whose library already holds it or takes it itself
+        if (event.name == ConfigNames::textureLibrary && (event.cause == ConfigEvents::ConfigChangeCause::Reloaded || event.cause == ConfigEvents::ConfigChangeCause::Added)) {
+            Initialize();
+        }
     }
 
     const SpriteEntry* TextureLibrary::GetSprite(PoolString name) const {
@@ -204,6 +217,14 @@ namespace BECore {
     }
 
     bool TextureLibrary::Save() {
+        return SaveFile(false);
+    }
+
+    bool TextureLibrary::SaveOverDisk() {
+        return SaveFile(true);
+    }
+
+    bool TextureLibrary::SaveFile(bool overDisk) {
         auto& configManager = CoreManager::GetConfigManager();
         if (!configManager.HasConfig(ConfigNames::textureLibrary)) {
             XmlDocument fresh;
@@ -216,11 +237,16 @@ namespace BECore {
             return false;
         }
 
+        // Before the document is changed, which a refused save leaves as it is
+        if (!overDisk && configManager.CheckSave(ConfigNames::textureLibrary)) {
+            return false;
+        }
+
         if (!WriteInto(xmlRoot.GetPugiNode())) {
             return false;
         }
 
-        return configManager.SaveConfig(ConfigNames::textureLibrary);
+        return overDisk ? configManager.SaveConfigOverDisk(ConfigNames::textureLibrary) : configManager.SaveConfig(ConfigNames::textureLibrary);
     }
 
     void TextureLibrary::Clear() {

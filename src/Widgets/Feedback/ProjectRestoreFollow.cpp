@@ -72,6 +72,7 @@ namespace BECore {
             if (path.ends_with(kScriptSuffix)) {
                 scripts = true;
             } else if (IsAsset(path)) {
+                configs.TakeInFile(path);  // a content root document is a config too
                 ReloadAsset(PoolString::Intern(path));
                 scenes = scenes || !watched;  // without a watch nothing rebuilds what shows a screen or a material
             }

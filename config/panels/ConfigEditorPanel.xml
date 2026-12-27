@@ -17,5 +17,19 @@
         </element>
       </elements>
     </element>
+    <element type="PanelPopup" id="saveRefused" title="Changed On Disk" open="editor.saveRefusedOpen" closeCommand="configEditor.saveRefusedCancel">
+      <elements>
+        <element type="PanelText" id="saveRefusedMessage" bind="editor.saveRefusedMessage"/>
+        <element type="PanelText" id="saveRefusedQuestion" text="Reload and discard the changes, or save over the file?"/>
+        <element type="PanelSeparator" id="saveRefusedLine"/>
+        <element type="PanelRow" id="saveRefusedButtons">
+          <elements>
+            <element type="PanelButton" id="saveRefusedReload" icon="undo-2" text="Discard &amp; Reload" command="configEditor.reloadDiscard"/>
+            <element type="PanelButton" id="saveOverDisk" icon="save" text="Save Over" command="configEditor.saveOverDisk"/>
+            <element type="PanelButton" id="saveRefusedCancel" icon="x" text="Cancel" command="configEditor.saveRefusedCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>

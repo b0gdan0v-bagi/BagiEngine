@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
+#include <BECore/Scene/SceneCatalog.h>
 #include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/Components/BoxColliderComponent.h>
@@ -105,6 +106,19 @@ namespace BECore::Tests {
         _session.Abort(&Main());
         EXPECT_EQ(Box().GetSize().x, 0.0f);
         EXPECT_EQ(Box().GetSize().y, 0.0f);
+        ASSERT_NO_FATAL_FAILURE(ExpectPhases({ColliderEditPhase::Begin, ColliderEditPhase::Change, ColliderEditPhase::Cancel}));
+        EXPECT_EQ(_told.back().component, &Box());
+    }
+
+    TEST_F(ColliderEditSessionTest, AbortAfterASwitchOfTheActiveSceneGivesTheSizesBack) {
+        ASSERT_TRUE(_session.Begin(Main(), Box(), kRight, kOnRight, 0.0f));
+        _session.Update(Main(), {170.0f, 210.0f}, false);
+        ASSERT_TRUE(_manager->AddScene(MakeNewScene("Second"_intern, &Main())));
+        _manager->SetActiveScene("Second"_intern);
+
+        _session.Abort(_manager->GetActiveScene());
+
+        EXPECT_EQ(Box().GetSize().x, 0.0f);
         ASSERT_NO_FATAL_FAILURE(ExpectPhases({ColliderEditPhase::Begin, ColliderEditPhase::Change, ColliderEditPhase::Cancel}));
         EXPECT_EQ(_told.back().component, &Box());
     }

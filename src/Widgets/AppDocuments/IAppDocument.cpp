@@ -5,6 +5,14 @@
 
 namespace BECore {
 
+    Vector<String> IAppDocument::GetDocumentFiles() const {
+        Vector<String> files;
+        if (const StringView path = GetDocumentPath(); !path.empty()) {
+            files.emplace_back(path);
+        }
+        return files;
+    }
+
     bool IAppDocument::IsDirty() const {
         return !GetDocumentName().empty() && !GetHistory().IsAtSavedPoint();
     }

@@ -27,6 +27,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <cmath>
@@ -124,8 +125,7 @@ namespace BECore::Tests {
         void Load(StringView nodes) {
             XmlDeserializer reader;
             ASSERT_TRUE(reader.LoadFromString(SceneXml(nodes)));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(reader);
+            _manager = LoadTestScenes(reader);
             ASSERT_FALSE(reader.HasErrors());
             _manager->Initialize();
         }

@@ -135,6 +135,27 @@ namespace BECore::Tests {
         EXPECT_FALSE(JsonEquals(right.Root(), left.Root()));
     }
 
+    TEST(JsonViewOpsTest, HasMembersAsksForEachWantedMemberWithAnEqualValue) {
+        const JsonDoc object(R"({"a":1,"b":{"c":[2]},"n":null})");
+        const auto has = [&object](StringView wanted) {
+            const JsonDoc doc(wanted);
+            return JsonHasMembers(object.Root(), doc.Root());
+        };
+        EXPECT_TRUE(has(R"({"b":{"c":[2]},"a":1.0})"));
+        EXPECT_TRUE(has(R"({"\u0061":1,"n":null})"));
+        EXPECT_TRUE(has("{}"));
+        EXPECT_FALSE(has(R"({"a":1,"missing":null})"));
+        EXPECT_FALSE(has(R"({"b":{}})"));
+        EXPECT_FALSE(JsonHasMembers(JsonView(), object.Root()));
+    }
+
+    TEST(JsonViewOpsTest, CompactTextIsTheDocumentWithNoSpaces) {
+        const JsonDoc doc(R"({ "b" : [ 1 , "x" ], "a" : null })");
+
+        EXPECT_EQ(JsonCompactText(doc.Root()), R"({"b":[1,"x"],"a":null})");
+        EXPECT_EQ(JsonCompactText(JsonView()), "null");
+    }
+
     TEST(JsonViewOpsTest, WriteJsonWritesWhatTheDomDumped) {
         struct Case {
             StringView text;

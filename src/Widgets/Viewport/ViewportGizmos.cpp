@@ -2,12 +2,10 @@
 
 #include <BECore/Board/BoardPreview.h>
 #include <BECore/Edit/PlayEvents.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -16,6 +14,7 @@
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/InspectorNumbers.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
+#include <Widgets/Viewport/ViewportDragScene.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <imgui_internal.h>
 
@@ -317,6 +316,11 @@ namespace BECore {
         drawList->PopClipRect();
     }
 
+    bool FollowPointer(ViewportDragLatch& latch) {
+        const ImGuiIO& io = ImGui::GetIO();
+        return ImGui::IsMousePosValid() && latch.Follow({io.MousePos.x, io.MousePos.y});
+    }
+
     bool ViewportCameraInput::Update(ViewportCamera& camera, const Rect& panel, float baseZoom, bool hovered, bool enabled, bool wheelTaken) {
         const ImGuiIO& io = ImGui::GetIO();
         if (_panning && (!enabled || !io.MouseDown[_button])) {
@@ -349,11 +353,15 @@ namespace BECore {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &GizmoEditSession::OnSceneStructureEdited>(this);
         Subscribe<SceneEvents::SceneNodeRemovingEvent, &GizmoEditSession::OnSceneNodeRemoving>(this);
         Subscribe<ScenesWillRestoreEvent, &GizmoEditSession::OnScenesWillRestore>(this);
+        Subscribe<ScenesWillCaptureEvent, &GizmoEditSession::OnScenesWillCapture>(this);
+    }
+
+    void GizmoEditSession::OnScenesWillCapture() {
+        Abort(FindActiveScene());
     }
 
     void GizmoEditSession::OnScenesWillRestore() {
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        Abort(sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr);
+        Abort(FindActiveScene());
         _scene = nullptr;
         _nodes.clear();
         _edits.clear();
@@ -365,8 +373,7 @@ namespace BECore {
         if (!_drag.IsActive()) {
             return;
         }
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        Scene* const active = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
+        Scene* const active = FindActiveScene();
         // Asked now: by the next frame a new node may have the address of one the drag lost
         if (active == nullptr || active != _scene || !ConfirmNodes(*active)) {
             Abort(active);
@@ -380,8 +387,7 @@ namespace BECore {
         // Looked for below the leaving node, so that no pointer of the drag is read
         const bool leaves = eastl::any_of(_nodes.begin(), _nodes.end(), [&event](const SceneNode* node) { return HierarchyModel::ContainsNode(*event.node, node); });
         if (leaves) {
-            SceneManager* const sceneManager = CoreManager::FindSceneManager();
-            Abort(sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr);
+            Abort(FindActiveScene());
         }
     }
 
@@ -470,11 +476,11 @@ namespace BECore {
         }
         _drag.Cancel();
         _handle = Gizmo::Handle::None;
-        // Only nodes still in the tree of the scene of the drag are written to or told; a replaced scene has nothing left to give back
-        const bool sameScene = activeScene != nullptr && activeScene == _scene;
+        // Only nodes still in the tree of the scene of the drag are written to or told; a scene that is no longer loaded has nothing left to give back
+        Scene* const scene = FindDragScene(activeScene, _scene);
         size_t kept = 0;
         for (const NodeTransformEdit& edit : _edits) {
-            if (sameScene && HierarchyModel::FindNode(activeScene->GetRootNode(), edit.node)) {
+            if (scene != nullptr && HierarchyModel::FindNode(scene->GetRootNode(), edit.node)) {
                 RestoreGeometry(*edit.node, edit.storedBefore);
                 _edits[kept++] = edit;
             }
@@ -595,13 +601,13 @@ namespace BECore {
             _press.reset();
             return;
         }
-        if (!context.editMode || context.scene != _press->scene || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        if (!context.editMode || context.scene != _press->scene || !ImGui::IsMousePosValid() || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
             _press.reset();
             return;
         }
         // The button and not the image's ActiveId, which the Scene Editor takes away when a pick gives it the focus
         const ImGuiIO& io = ImGui::GetIO();
-        const bool moved = _latch.Follow({io.MousePos.x, io.MousePos.y});
+        const bool moved = FollowPointer(_latch);
         const uint64_t id = _press->node;
         if (moved && eastl::any_of(context.selection.begin(), context.selection.end(), [id](const SceneNode* node) { return node->GetRuntimeId() == id; })) {
             CollectMovable(context.selection, _nodes, _items);
@@ -628,11 +634,12 @@ namespace BECore {
             AbortDrag(context.scene);
             return;
         }
-        if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+        if (FollowPointer(_latch)) {
             _session.Update(*context.scene, ScenePointOf(context, io.MousePos), io.KeyCtrl, io.KeyShift);
         }
         if (!io.MouseDown[kLeftButton]) {
-            if (!_latch.IsOpen() && _press && _press->owesClick) {
+            // A button that reads up with no pointer is no release by the person, so it is no click
+            if (ImGui::IsMousePosValid() && !_latch.IsOpen() && _press && _press->owesClick) {
                 _stillClick = _press->target;
             }
             _press.reset();
@@ -703,7 +710,7 @@ namespace BECore {
     void ViewportBoxSelect::Update(const ViewportFrame& frame, Scene* scene, bool enabled, bool hovered, bool pressTaken) {
         const ImGuiIO& io = ImGui::GetIO();
         if (_active) {
-            if (!enabled || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            if (!enabled || !ImGui::IsMousePosValid() || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
                 _active = false;
                 return;
             }

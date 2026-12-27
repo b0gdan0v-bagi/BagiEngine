@@ -772,7 +772,6 @@ button   { width: 124px; height: 48px; font-size: 24px; }
         ExpectSameElements(expected.elements, compiled->content.elements);
         EXPECT_TRUE(expected.variants == compiled->content.variants) << compiled->xml.c_str();
 
-        // The fields the tree comparison does not look at
         const auto* score = Require(compiled->Element("Score")).GetComponent<UITextComponent>();
         ASSERT_NE(score, nullptr);
         EXPECT_EQ(score->text, "Score: {score}");
@@ -887,11 +886,10 @@ button   { width: 124px; height: 48px; font-size: 24px; }
         ExpectSameAttributes(reference.child("ui").child("elements").child("element"), compiled->document.child("ui").child("elements").child("element"));
 
         const UIScreenContent expected = ReadXml(SelectorPanelXml());
-        ExpectSameElements(expected.elements, compiled->content.elements);
+        ExpectSameElementsAsCompiled(expected.elements, compiled->content.elements);
         EXPECT_TRUE(expected.variants == compiled->content.variants) << compiled->xml.c_str();
         EXPECT_EQ(compiled->report.variants, 1u);
 
-        // The fields the tree comparison does not look at
         const auto* level = Require(compiled->Element("Level")).Cast<UISegmented>();
         ASSERT_NE(level, nullptr) << "a data-widget=\"segmented\" div is a UISegmented";
         EXPECT_EQ(level->bind.ToStringView(), "opponentLevel");
@@ -1100,11 +1098,10 @@ button   { width: 124px; height: 48px; font-size: 24px; }
         ExpectSameAttributes(reference.child("ui").child("elements").child("element"), compiled->document.child("ui").child("elements").child("element"));
 
         const UIScreenContent expected = ReadXml(SettingsPanelXml());
-        ExpectSameElements(expected.elements, compiled->content.elements);
+        ExpectSameElementsAsCompiled(expected.elements, compiled->content.elements);
         EXPECT_TRUE(expected.variants == compiled->content.variants) << compiled->xml.c_str();
         EXPECT_EQ(compiled->report.variants, 1u);
 
-        // The types and the fields the tree comparison does not look at
         const auto* sound = Require(compiled->Element("Sound")).GetComponent<UIToggleComponent>();
         ASSERT_NE(sound, nullptr) << "a data-widget=\"toggle\" div is a row with a UIToggleComponent";
         EXPECT_EQ(sound->bind.ToStringView(), "soundOn");
@@ -2883,7 +2880,7 @@ button:checked { background: var(--panel); }
         EXPECT_FALSE(compiled->report.HasIssues()) << compiled->report.issues[0].message.c_str() << " / " << compiled->xml.c_str();
 
         const UIScreenContent tokens = ReadXml(kTokenMenuXml);
-        ExpectSameElements(tokens.elements, compiled->content.elements);
+        ExpectSameElementsAsCompiled(tokens.elements, compiled->content.elements);
         LaidOut web(compiled->content);
         LaidOut literal(ReadXml(kMenuXml));
         web.At(1280.0f, 720.0f);

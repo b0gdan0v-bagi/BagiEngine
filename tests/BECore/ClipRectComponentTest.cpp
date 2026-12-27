@@ -112,8 +112,7 @@ namespace BECore::Tests {
         void LoadNodes(const String& nodes, const char* sceneAttributes = "") {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(SceneXml(nodes, sceneAttributes).c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

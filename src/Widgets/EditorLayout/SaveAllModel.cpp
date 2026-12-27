@@ -28,6 +28,23 @@ namespace BECore {
             return state.path.empty() ? state.id : state.path;
         }
 
+        /// A toast and a log line for the documents whose edits the save dropped, which no row shows as unsaved
+        void WarnOfLostEdits(const Vector<String>& lost) {
+            if (lost.empty()) {
+                return;
+            }
+            String text = "Changed on disk, unsaved edits dropped: ";
+            const size_t listed = eastl::min(lost.size(), kMaxToastedFiles);
+            for (size_t i = 0; i < listed; ++i) {
+                AppendFormat(text, "{}{}", i == 0 ? "" : ", ", lost[i]);
+            }
+            if (listed < lost.size()) {
+                AppendFormat(text, " and {} more", lost.size() - listed);
+            }
+            LOG_WARNING("Save All: {}", text);
+            EditorToastEvent::Emit(ToastLevel::Warning, text);
+        }
+
         /// A heading and a file a line under it
         void AppendSection(String& text, StringView heading, const Vector<EditorDocumentState>& files) {
             if (files.empty()) {
@@ -120,6 +137,7 @@ namespace BECore {
 
     void SaveAllDocuments(EditorDocuments& documents) {
         documents.SaveAll();
+        WarnOfLostEdits(documents.GetLost());
         const EditorUnsavedDocuments left = documents.CollectUnsaved();
         const size_t count = left.saveable.size() + left.blocked.size() + left.held.size();
         if (count == 0) {

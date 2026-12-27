@@ -2,6 +2,7 @@
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Time/Time.h>
+#include <Common/AllocCheck.h>
 #include <Common/DestroyTally.h>
 #include <Common/PoolCounters.h>
 #include <Common/Require.h>
@@ -850,7 +851,7 @@ namespace BECore::Tests {
             EXPECT_EQ(buildAllocations, 1u);                   // the storage of the clips
             EXPECT_EQ(playAllocations, delayAllocations + 1);  // the handle and the one box of the timeline: no control block
         } else {
-            EXPECT_EQ(playAllocations, 0u);
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -1020,7 +1021,11 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(PoolAllocations("TweenHandle"), handles);
-        EXPECT_EQ(allocations, 0u);  // always zero without the tracker: the handle count above is the check there
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
     }
 
 }  // namespace BECore::Tests

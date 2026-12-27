@@ -10,6 +10,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/ImGuiFonts.h>
@@ -35,8 +36,8 @@ namespace BECore::Tests {
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
         <elements>
           <element type="UIPanel" name="Plate" x="10" y="10" width="200" height="100" color="10,20,30,200"/>
-          <element type="UIElement" name="Label" x="10" y="200" width="120" height="40">
-            <components><component type="UITextComponent" text="{#test.viewportUIDebug.label}" fontSize="20"/></components>
+          <element type="UIElement" name="Label" x="10" y="200" width="120" height="40" fontSize="20">
+            <components><component type="UITextComponent" text="{#test.viewportUIDebug.label}"/></components>
           </element>
         </elements>
       </component>
@@ -54,8 +55,7 @@ namespace BECore::Tests {
                 CoreManager::GetRendererManager().SetRenderer(New<RecordingRenderer>());
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _manager->Initialize();
                 _manager->DrawAll();

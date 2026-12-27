@@ -1,6 +1,7 @@
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/AllocCheck.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/JsonDoc.h>
@@ -396,6 +397,8 @@ namespace BECore::Tests {
         const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(after.count, before.count);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -745,9 +748,10 @@ namespace BECore::Tests {
         }
         const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
 
-        // The counters stay zero without ENGINE_PROFILER_ALLOC, so the check only bites in the profile preset
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(after.count, before.count);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -838,9 +842,10 @@ namespace BECore::Tests {
         }
         const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
 
-        // The counters stay zero without ENGINE_PROFILER_ALLOC, so the check only bites in the profile preset
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(after.count, before.count);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -858,9 +863,10 @@ namespace BECore::Tests {
         }
         const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
 
-        // The counters stay zero without ENGINE_PROFILER_ALLOC, so the check only bites in the profile preset
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(after.count, before.count);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

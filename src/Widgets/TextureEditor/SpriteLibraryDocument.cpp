@@ -32,6 +32,7 @@ namespace BECore {
     }
 
     std::expected<PropertyValue, ControlError> SpriteLibraryDocument::Get(const ContentAddress& address) {
+        _model.SyncLibraryRead();
         if (const auto taken = RequirePathAddress(address); !taken) {
             return std::unexpected(taken.error());
         }
@@ -39,6 +40,7 @@ namespace BECore {
     }
 
     std::expected<void, ControlError> SpriteLibraryDocument::Set(const ContentAddress& address, const PropertyValue& value) {
+        _model.SyncLibraryRead();
         if (auto taken = RequirePathAddress(address); !taken) {
             return taken;
         }
@@ -66,6 +68,7 @@ namespace BECore {
     }
 
     std::expected<bool, ControlError> SpriteLibraryDocument::Put(const ContentAddress& address, JsonView value) {
+        _model.SyncLibraryRead();
         if (auto taken = RequirePathAddress(address); !taken) {
             return std::unexpected(taken.error());
         }
@@ -86,6 +89,7 @@ namespace BECore {
     }
 
     std::expected<ListEditResult, ControlError> SpriteLibraryDocument::ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) {
+        _model.SyncLibraryRead();
         if (auto taken = RequirePathAddress(address); !taken) {
             return std::unexpected(taken.error());
         }
@@ -107,6 +111,7 @@ namespace BECore {
     }
 
     std::expected<ListEditResult, ControlError> SpriteLibraryDocument::ListRemove(const ContentAddress& address, size_t at) {
+        _model.SyncLibraryRead();
         if (auto taken = RequirePathAddress(address); !taken) {
             return std::unexpected(taken.error());
         }
@@ -124,20 +129,32 @@ namespace BECore {
     }
 
     std::expected<void, ControlError> SpriteLibraryDocument::WriteSnapshot(const ContentAddress& address, JsonWriter& writer) {
+        _model.SyncLibraryRead();
         if (auto taken = RequirePathAddress(address); !taken) {
             return taken;
         }
         return WriteSpriteSnapshot(_model.Library(), address.path, writer);
     }
 
+    std::expected<CommandHistory*, ControlError> SpriteLibraryDocument::GetHistory() {
+        _model.SyncLibraryRead();
+        return &_history;
+    }
+
     std::expected<Vector<String>, ControlError> SpriteLibraryDocument::Save() {
+        // With the edits gone there is nothing to write, which must not read as saved
+        _model.SyncLibraryRead();
+        if (_model.TakeDroppedEdits()) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, "the sprite library was read from disk again: the unsaved sprite edits were dropped, nothing is saved"));
+        }
         if (!_model.SaveLibrary()) {
-            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, "the file of the sprite library cannot be written"));
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, _model.GetView().saveError));
         }
         return Vector<String>();
     }
 
     std::expected<EditResult, ControlError> SpriteLibraryDocument::JumpTo(size_t position) {
+        _model.SyncLibraryRead();
         return _history.JumpTo(position, [this](IEditCommand& command, EditSide side) { return Apply(command, side); });
     }
 

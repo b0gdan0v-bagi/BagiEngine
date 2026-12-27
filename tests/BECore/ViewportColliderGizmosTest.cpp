@@ -63,6 +63,11 @@ namespace BECore::Tests {
             bool Frame(const ImVec2& mouse, bool down) {
                 ImGui::GetIO().AddMousePosEvent(mouse.x, mouse.y);
                 ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+                return Step();
+            }
+
+            /// One frame of the tool over what ImGui's queue holds; true when it took the press
+            bool Step() {
                 bool took = false;
                 InFrame([&] {
                     SceneNode* const selection[] = {&Node("Box")};
@@ -130,6 +135,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(_gizmos.IsDragging());
         EXPECT_EQ(Width(), 0.0f);
         EXPECT_EQ(_phases.back(), ColliderEditPhase::Cancel);
+    }
+
+    TEST_F(ViewportColliderGizmosTest, ADragThatLosesThePointerCommitsTheLastSize) {
+        ASSERT_TRUE(Press(kOnRight));
+        Frame(kDragged, true);
+        ImGui::GetIO().AddFocusEvent(false);
+        Step();
+
+        EXPECT_FALSE(_gizmos.IsDragging());
+        EXPECT_NEAR(Width(), 60.0f, 0.01f);
+        ASSERT_FALSE(_phases.empty());
+        EXPECT_EQ(_phases.back(), ColliderEditPhase::Commit);
     }
 
     TEST_F(ViewportColliderGizmosTest, UnderAnotherToolAndOnALockedNodeNoPressIsTaken) {

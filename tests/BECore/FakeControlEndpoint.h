@@ -144,8 +144,7 @@ namespace BECore::Tests {
             CoreManager::GetRendererManager().SetRenderer(New<RecordingRenderer>());
             XmlDeserializer deserializer;
             EXPECT_TRUE(deserializer.LoadFromString(_config.c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             EXPECT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             _scene = _manager->GetSceneByName("Main"_intern);

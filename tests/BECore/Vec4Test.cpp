@@ -78,6 +78,20 @@ namespace BECore::Tests {
         EXPECT_EQ(v, Vec4(2.0f, 3.0f, 4.0f, 5.0f));
     }
 
+    TEST(Vec4Test, IsFiniteSeesEveryComponent) {
+        constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+        constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        EXPECT_TRUE(Vec4().IsFinite());
+        EXPECT_FALSE(Vec4(kNaN, 0.0f, 0.0f, 0.0f).IsFinite());
+        EXPECT_FALSE(Vec4(kInfinity, 0.0f, 0.0f, 0.0f).IsFinite());
+        EXPECT_FALSE(Vec4(0.0f, kNaN, 0.0f, 0.0f).IsFinite());
+        EXPECT_FALSE(Vec4(0.0f, kInfinity, 0.0f, 0.0f).IsFinite());
+        EXPECT_FALSE(Vec4(0.0f, 0.0f, kNaN, 0.0f).IsFinite());
+        EXPECT_FALSE(Vec4(0.0f, 0.0f, kInfinity, 0.0f).IsFinite());
+        EXPECT_FALSE(Vec4(0.0f, 0.0f, 0.0f, kNaN).IsFinite());
+        EXPECT_FALSE(Vec4(0.0f, 0.0f, 0.0f, kInfinity).IsFinite());
+    }
+
     TEST(Vec4Test, XmlRoundTrip) {
         const Vec4 original{1.5f, -2.25f, 1000.0f, 0.125f};
         const auto loaded = RoundTripThroughXml(original);

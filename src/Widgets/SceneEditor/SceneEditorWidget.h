@@ -3,6 +3,7 @@
 #include <BECore/Edit/SceneEditCapture.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/ScenePick.h>
 #include <BECore/Types/Types.h>
@@ -49,6 +50,7 @@ namespace BECore {
 
     namespace ConfigEvents {
         struct ConfigChangedEvent;
+        struct ConfigReloadFailedEvent;
     }  // namespace ConfigEvents
 
     namespace SceneEvents {
@@ -151,7 +153,8 @@ namespace BECore {
         void DropRemovedUIElement();
 
         /**
-         * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's), `edit.undo` and
+         * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's),
+         * `sceneEditor.reloadFromDisk` and `sceneEditor.saveOverDisk` (the local scene only), `edit.undo` and
          * `edit.redo` (StepEditHistory), `sceneEditor.addComponent` (asks for the Add Component dialog of the selected node, when it is alive and not locked) and the two steps through the selection
          * history
          */
@@ -279,8 +282,22 @@ namespace BECore {
         /// A control client saved the active scene, so nothing of it is unsaved, unless canvas edits still wait to go into their node files, which only this Save writes
         void OnSceneSaved(const SceneEvents::SceneSavedEvent& event);
 
-        /// A change of a field help file is read at once, so the next tooltip shows it
+        /// A change of a field help file is read at once, so the next tooltip shows it. One of SceneConfig is only noted for FollowSceneConfig()
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
+        /// SceneConfig on disk cannot be read: the next Update shows the scene as changed
+        void OnConfigReloadFailed(const ConfigEvents::ConfigReloadFailedEvent& event);
+
+        /**
+         * @brief Takes in a noted change of SceneConfig (ReloadUneditedScenes) and finds anew, only when something was noted or the active scene is
+         * another one, whether the active scene is changed on disk. The reload waits for a Stop and for the end of a drag or an edit group
+         */
+        void FollowSceneConfig();
+
+        /// Loads every scene again that SceneConfig holds otherwise than it was loaded or saved and that has no unsaved edit, with a toast each
+        void ReloadUneditedScenes();
+
+        /// `sceneEditor.reloadFromDisk`: reads SceneConfig and loads the active scene from it, dropping its edits; a file that cannot be read keeps them
+        void ReloadActiveSceneFromDisk();
         void OnFieldHelpSaved(const FieldHelpSavedEvent& event);
 
         /// Answers the Add Node dialog: the new node is revealed and becomes the selection, when the scene is the active one
@@ -328,11 +345,11 @@ namespace BECore {
 
         /**
          * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails. Not to be
-         * called while the PlaySession blocks the Save: the node files would get what the game did
+         * called while the PlaySession blocks the Save: the node files would get what the game did. A refusal is one error toast with its reason
          *
          * @return whether the scene file was written; false for no active scene
          */
-        bool SaveScene();
+        bool SaveScene(SceneSaveMode mode = SceneSaveMode::Compare);
 
         /// The saver of the source of `editor_state`: the scene, or the node files that wait for a clean one
         void SaveDocument(StringView id);
@@ -374,6 +391,10 @@ namespace BECore {
         const FileSystem* _nodeFileSystem = nullptr;           // null: the program's
         RemoteSceneView _remoteView;
         bool _showsRemote = false;                  // the local selection was dropped for the remote mode that is on
+        const Scene* _diskCheckedScene = nullptr;   // the scene `_changedOnDisk` was found for; compared, never dereferenced
+        bool _sceneConfigChanged = false;           // SceneConfig was read anew and its scenes are not yet followed
+        bool _recheckDisk = false;                  // `_changedOnDisk` may be stale
+        bool _changedOnDisk = false;                // the file holds the active scene otherwise than it was loaded or saved
         ConfigManager* _configManager = nullptr;    // null: the program's
         ControlService* _control = nullptr;         // null: the program's; where `editor_selection` and the field help are registered
         IntrusivePtr<UIElement> _inexactUIElement;  // the element whose last edit the layout limits kept from being exact (the inspector warns)

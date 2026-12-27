@@ -36,6 +36,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/InputEvents.h>
@@ -925,8 +926,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);
@@ -1039,8 +1039,7 @@ namespace BECore::Tests {
     TEST_F(UIControlApiTest, EveryMethodNeedsAnActiveScene) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString("<SceneManager><scenes/></SceneManager>"));
-        auto bare = New<SceneManager>();
-        bare->Deserialize(deserializer);
+        auto bare = LoadTestScenes(deserializer);
         bare->Initialize();
         ASSERT_EQ(bare->GetActiveScene(), nullptr);
         EngineEnvironment::UseSceneManager(bare);
@@ -4129,8 +4128,7 @@ namespace BECore::Tests {
         const auto value = [this](StringView node, StringView how) {
             const ControlReply reply = ClickNode(node, Format(R"("select":"{}")", how));
             EXPECT_EQ(StringMember(reply.Result(), "action"), "UIControlApiTreePick") << reply.ErrorMessage().c_str();
-            const StringView text = StringMember(reply.Result(), "value");
-            return String(text.data(), text.size());
+            return StringMember(reply.Result(), "value");
         };
 
         EXPECT_EQ(value("1", "add"), "+1");

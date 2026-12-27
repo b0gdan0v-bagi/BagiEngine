@@ -25,6 +25,11 @@ namespace BECore {
             _scene = 0;
         }
 
+        /// Between SceneEditHistory::Capture() and the end of the edit
+        [[nodiscard]] bool IsOpen() const {
+            return _scene != 0;
+        }
+
     private:
         friend class SceneEditHistory;
 

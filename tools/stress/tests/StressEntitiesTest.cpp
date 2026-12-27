@@ -182,7 +182,11 @@ namespace BECore::Stress::Tests {
         const BECore::Tests::AllocCount allocated = BECore::Tests::CountAllocations([&] { frames(kFramesOfALongestTurn); });
 
         EXPECT_EQ(BECore::Tests::PoolAllocations("TweenHandle"), handles) << "no tween was started again";
-        EXPECT_EQ(allocated.count, 0u) << allocated.bytes << " bytes";
+        if constexpr (BECore::AllocTracker::kEnabled) {
+            EXPECT_EQ(allocated.count, 0u) << allocated.bytes << " bytes";
+        } else {
+            GTEST_SKIP() << BECore::Tests::kNoAllocTracker;
+        }
     }
 
     TEST_F(StressEntitiesTest, GrowAddsOnlyAndShrinkCancelsTheTailsTweens) {
@@ -266,7 +270,11 @@ namespace BECore::Stress::Tests {
         const BECore::Tests::AllocCount allocated = BECore::Tests::CountAllocations([&] { frames(kFramesOfALongestTurn); });
 
         EXPECT_EQ(BECore::Tests::PoolAllocations("TweenHandle"), handles) << "no tween was started again";
-        EXPECT_EQ(allocated.count, 0u) << allocated.bytes << " bytes";  // always zero without the tracker (macos-profile has it)
+        if constexpr (BECore::AllocTracker::kEnabled) {
+            EXPECT_EQ(allocated.count, 0u) << allocated.bytes << " bytes";
+        } else {
+            GTEST_SKIP() << BECore::Tests::kNoAllocTracker;
+        }
     }
 
     TEST_F(StressEntitiesTest, EveryKthNodeTurnsOnUpdate) {

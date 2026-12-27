@@ -10,6 +10,13 @@
         <element type="PanelText" id="unsaved" text="(unsaved changes)" style="Warning" visible="scene.dirty"/>
       </elements>
     </element>
+    <element type="PanelRow" id="diskRow" visible="scene.changedOnDisk">
+      <elements>
+        <element type="PanelText" id="changedOnDisk" text="(changed on disk)" style="Warning"/>
+        <element type="PanelButton" id="reloadFromDisk" icon="refresh-cw" text="Reload" command="sceneEditor.reloadFromDisk" tooltip="Load the scene from its config file again; its unsaved changes are dropped"/>
+        <element type="PanelButton" id="saveOverDisk" icon="save" text="Save over" command="sceneEditor.saveOverDisk" tooltip="Write the scene over what its config file holds of it now"/>
+      </elements>
+    </element>
     <element type="PanelSeparator" id="saveLine"/>
   </elements>
 </PanelAsset>

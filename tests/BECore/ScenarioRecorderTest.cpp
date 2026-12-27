@@ -24,6 +24,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/UIInputEvents.h>
@@ -107,8 +108,7 @@ namespace BECore::Tests {
                 CoreManager::GetRendererManager().SetRenderer(renderer);
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(kSceneXml));
-                scenes = New<SceneManager>();
-                scenes->Deserialize(deserializer);
+                scenes = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 scenes->Initialize();
                 EngineEnvironment::UseSceneManager(scenes);

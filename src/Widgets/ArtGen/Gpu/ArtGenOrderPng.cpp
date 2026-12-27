@@ -264,14 +264,15 @@ namespace BECore {
             Vector<uint8_t> best(stride);
             for (uint32_t y = 0; y < height; ++y) {
                 const uint8_t* current = pixels.data() + y * stride;
+                const uint8_t* previous = y > 0 ? current - stride : nullptr;
                 size_t bestSum = SIZE_MAX;
                 uint8_t bestFilter = None;
                 for (const Filter filter : {None, Sub, Up, Paeth}) {
                     size_t sum = 0;
                     for (size_t i = 0; i < stride; ++i) {
                         const int left = i >= channels ? current[i - channels] : 0;
-                        const int up = y > 0 ? current[i - stride] : 0;
-                        const int corner = y > 0 && i >= channels ? current[i - stride - channels] : 0;
+                        const int up = previous != nullptr ? previous[i] : 0;
+                        const int corner = previous != nullptr && i >= channels ? previous[i - channels] : 0;
                         int predicted = 0;
                         if (filter == Sub) {
                             predicted = left;

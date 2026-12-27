@@ -11,6 +11,7 @@
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
@@ -77,8 +78,7 @@ namespace BECore::Tests {
         void SetUp() override {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScenes));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);
             _clock = CoreManager::GetTime().GetState();

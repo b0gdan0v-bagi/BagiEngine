@@ -12,68 +12,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// The shaders of `ShaderIds`, each a descriptor of `config/shaders`
-        Vector<ShaderId> BuildShaders() {
-            return {ShaderIds::draw2D,
-                    ShaderIds::lit3D,
-                    ShaderIds::lit3DShadowed,
-                    ShaderIds::shadowDepth3D,
-                    ShaderIds::lit3DInstanced,
-                    ShaderIds::lit3DShadowedInstanced,
-                    ShaderIds::shadowDepth3DInstanced,
-                    ShaderIds::shadowDepth3DCutoutInstanced,
-                    ShaderIds::shadowDepth3DWindInstanced,
-                    ShaderIds::lit3DSurfaceInstanced,
-                    ShaderIds::lit3DSurfaceShadowedInstanced,
-                    ShaderIds::lit3DSurfaceFadeInstanced,
-                    ShaderIds::lit3DSurfaceShadowedFadeInstanced,
-                    ShaderIds::shadowDepth3DFadeInstanced,
-                    ShaderIds::lit3DSkinned,
-                    ShaderIds::lit3DSkinnedShadowed,
-                    ShaderIds::lit3DSkinnedFade,
-                    ShaderIds::lit3DSkinnedShadowedFade,
-                    ShaderIds::shadowDepth3DSkinned,
-                    ShaderIds::sky,
-                    ShaderIds::particle3D,
-                    ShaderIds::tonemapAces,
-                    ShaderIds::tonemapAgx,
-                    ShaderIds::bloomThreshold,
-                    ShaderIds::bloomDownsample,
-                    ShaderIds::bloomUpsample,
-                    ShaderIds::depthOfFieldPrefilter,
-                    ShaderIds::depthOfFieldGather,
-                    ShaderIds::depthOfFieldFill,
-                    ShaderIds::depthOfFieldComposite,
-                    ShaderIds::motionBlurTileX,
-                    ShaderIds::motionBlurTileY,
-                    ShaderIds::motionBlurNeighbors,
-                    ShaderIds::motionBlurGather,
-                    ShaderIds::lit3DReflectInstanced,
-                    ShaderIds::screenReflectionCopy,
-                    ShaderIds::screenReflectionDownsample,
-                    ShaderIds::fxaa,
-                    ShaderIds::colorGradeLut,
-                    ShaderIds::colorGradeVignette,
-                    ShaderIds::colorGradeLutVignette,
-                    ShaderIds::sceneDepthView,
-                    ShaderIds::sceneNormalView,
-                    ShaderIds::sceneMotionView,
-                    ShaderIds::cameraMotion,
-                    ShaderIds::temporalResolve,
-                    ShaderIds::temporalSharpen,
-                    ShaderIds::objectMotion,
-                    ShaderIds::objectMotionSkinned,
-                    ShaderIds::objectMotionWind,
-                    ShaderIds::motionReactive,
-                    ShaderIds::motionReactiveSkinned,
-                    ShaderIds::motionReactiveBillboard,
-                    ShaderIds::upscale,
-                    ShaderIds::ambientOcclusion,
-                    ShaderIds::ambientOcclusionBlur,
-                    ShaderIds::decal3D,
-                    ShaderIds::decal3DShadowed};
-        }
-
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {
             EXPECT_EQ(actual.frameConstantsSize, expected.frameConstantsSize) << name;
             EXPECT_EQ(actual.drawConstantsSize, expected.drawConstantsSize) << name;
@@ -160,16 +98,48 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(ShaderReflectionTest, EveryShippedShaderReflectsAndTheLibraryGivesThatInterface) {
+    // That the current parser reflects every shipped shader is checked by the cook cases (ContentCookEngineConfigTest), which compile each one. The
+    // library's interface is not compared with ReflectShader here: the library gets it from that same parser
+    TEST(ShaderReflectionTest, EveryShippedShaderHasAnInterfaceWithTheStagesOfItsDescriptor) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
+        const Vector<String> names = ShippedShaderNames();
+        // A walk that finds only a part would pass the loop
+        EXPECT_GE(names.size(), 66u);
+        for (const String& name : names) {
+            const Optional<ShaderInterface> shader = FindShaderInterface(PoolString::Intern(StringView(name)));
+            ASSERT_TRUE(shader.has_value()) << name.c_str();
+            EXPECT_EQ(shader->fragmentStage, !ShippedDescriptor(name).fragmentEntry.empty()) << name.c_str();
+        }
+    }
+
+    // Shaders that no pipeline description of GpuInterfaceTest speaks for, reflected from their sources and held to what those declare
+    TEST(ShaderReflectionTest, ASpriteEffectAndTheTerrainDeclareWhatTheirSourcesSay) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderReflectionTest");
-        for (const ShaderId id : BuildShaders()) {
-            const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor(id.ToStringView()), work.PathOf(".")));
-            ASSERT_TRUE(reflected.has_value()) << id.CStr() << ": " << reflected.error().c_str();
-            const Optional<ShaderInterface> fromLibrary = FindShaderInterface(id);
-            ASSERT_TRUE(fromLibrary.has_value()) << id.CStr();
-            ExpectSameInterface(reflected->ToInterface(), *fromLibrary, id.CStr());
+        const auto reflect = [&](StringView name) { return ReflectShader(MakeEngineShaderRequest(ShippedDescriptor(name), work.PathOf("."))); };
+
+        const auto flash = reflect("SpriteFlash");
+        ASSERT_TRUE(flash.has_value()) << flash.error().c_str();
+        const ShaderInterface sprite = flash->ToInterface();
+        EXPECT_EQ(sprite.frameConstantsSize, sizeof(Draw2DConstants));
+        EXPECT_EQ(sprite.drawConstantsSize, 32u);  // float4 and float, rounded up
+        EXPECT_EQ(sprite.textureSlots, 1u);
+        EXPECT_FALSE(sprite.screenTexture);
+        EXPECT_EQ(sprite.storageStride, 0u);
+        EXPECT_EQ(Vector<uint32_t>(sprite.vertexLocations.begin(), sprite.vertexLocations.end()),
+                  (Vector<uint32_t>{kDraw2DPositionLocation, kDraw2DColorLocation, kDraw2DUvLocation, kSprite2DBoundsLocation, kSprite2DValuesLocation}));
+
+        // Position, normal and uv, then the instance: no joints
+        const Vector<uint32_t> instanced{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14};
+        for (const auto& [name, textures] : {Pair<StringView, uint32_t>{"Terrain", 7}, Pair<StringView, uint32_t>{"TerrainShadowed", 8}}) {
+            const auto reflected = reflect(name);
+            ASSERT_TRUE(reflected.has_value()) << reflected.error().c_str();
+            const ShaderInterface terrain = reflected->ToInterface();
+            EXPECT_EQ(terrain.drawConstantsSize, 6 * sizeof(Vec4)) << String(name).c_str();
+            EXPECT_EQ(terrain.textureSlots, textures) << String(name).c_str();
+            EXPECT_TRUE(terrain.screenTexture) << String(name).c_str();
+            EXPECT_EQ(Vector<uint32_t>(terrain.vertexLocations.begin(), terrain.vertexLocations.end()), instanced) << String(name).c_str();
         }
     }
 

@@ -180,11 +180,23 @@ namespace BECore {
          */
         ActiveSceneView GetActiveView() const;
 
-        /// Moves up exactly when the choice (its `index`) changes, never goes back
+        /// Moves up when the choice (its `index`) changes and when TakeViewFields() changes a size, never goes back
         uint32_t GetViewVersion() const;
 
         /// The declared view variants, read only (a tool lists them by name; a variant's index is the one `ActiveSceneView::index` carries)
         Span<const SceneViewVariant> GetViewVariants() const;
+
+        /// Takes the view size and variants of @p from, this scene read again from its file, for a reload that keeps the object
+        void TakeViewFields(const Scene& from);
+
+        /// The `<scene>` of SceneConfig this scene was loaded from or last saved as, which a save compares the file with; empty when no file gave one
+        StringView GetSourceElement() const {
+            return _sourceElement;
+        }
+
+        void SetSourceElement(String text) {
+            _sourceElement = eastl::move(text);
+        }
 
         /**
          * @brief A tool's override of the pick: nullopt picks by the output as always, -1 forces the default view, `i` forces the variant `i`.
@@ -528,6 +540,7 @@ namespace BECore {
         SceneUpdateList _fixedUpdaters;
         SceneUpdateList _simulationUpdaters;
         Vector<SystemEntry> _systems;  // in the order they were made
+        String _sourceElement;         // see GetSourceElement(); never saved
         uint64_t _moveCount = 0;
         bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of what hides a node
     };

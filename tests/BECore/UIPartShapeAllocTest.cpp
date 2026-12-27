@@ -6,6 +6,7 @@
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
 #include <BECore/UI/UIVars.h>
+#include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <gtest/gtest.h>
@@ -67,6 +68,8 @@ namespace BECore::Tests {
         EXPECT_EQ(GeometryCallsOfTheLastFrame(_renderer), 3u) << "the track, the filled part and the thumb are geometry";
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -81,6 +84,8 @@ namespace BECore::Tests {
         EXPECT_EQ(GeometryCallsOfTheLastFrame(_renderer), 2u) << "the track and the thumb are geometry";
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 
@@ -96,6 +101,8 @@ namespace BECore::Tests {
         EXPECT_EQ(GeometryCallsOfTheLastFrame(_renderer), 2u) << "the track and the filled part are geometry";
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

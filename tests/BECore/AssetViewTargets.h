@@ -51,7 +51,7 @@ namespace BECore::Tests {
         mutable int _shownFrame = -1;
     };
 
-    /// A recording renderer with render targets: while one is bound its size is the output's
+    /// A recording renderer whose render targets are tallied and can be refused
     class TargetRenderer : public RecordingRenderer {
     public:
         explicit TargetRenderer(TargetTally& tally) : _tally(tally) {}
@@ -66,21 +66,14 @@ namespace BECore::Tests {
         void SetRenderTarget(IRenderTarget* target) override {
             RecordingRenderer::SetRenderTarget(target);
             bound = target;
-            width = static_cast<float>(target->GetWidth());
-            height = static_cast<float>(target->GetHeight());
             firstCallOfThePass = calls.size();
             ++passes;
         }
         void UnsetRenderTarget() override {
             RecordingRenderer::UnsetRenderTarget();
             bound = nullptr;
-            width = kWindowWidth;
-            height = kWindowHeight;
             callsAfterThePass = calls.size();
         }
-
-        static constexpr float kWindowWidth = 800.0f;
-        static constexpr float kWindowHeight = 600.0f;
 
         bool refuses = false;
         const IRenderTarget* bound = nullptr;

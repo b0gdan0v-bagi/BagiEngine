@@ -108,8 +108,7 @@ namespace BECore::Tests {
 
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             _manager->SetActiveScene("Fit"_intern);
@@ -191,6 +190,18 @@ namespace BECore::Tests {
     }
 
     // ---- the targets of a gizmo -----------------------------------------------------------------------------------------
+
+    TEST(ViewportFrameTest, TheScreenCornersOfARectAreItsTopLeftAndBottomRight) {
+        const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {100.0f, 50.0f}, {400.0f, 300.0f}, {800.0f, 600.0f}, 0.5f);
+        const Rect rect{10.0f, 20.0f, 30.0f, 40.0f};
+        const auto [min, max] = frame.ToScreenCorners(rect);
+        const ImVec2 topLeft = frame.ToScreen({10.0f, 20.0f});
+        const ImVec2 bottomRight = frame.ToScreen({40.0f, 60.0f});
+        EXPECT_FLOAT_EQ(min.x, topLeft.x);
+        EXPECT_FLOAT_EQ(min.y, topLeft.y);
+        EXPECT_FLOAT_EQ(max.x, bottomRight.x);
+        EXPECT_FLOAT_EQ(max.y, bottomRight.y);
+    }
 
     TEST_F(ViewportGizmosTest, AnItemOfANodeWithoutARectHasNoSizeAndStillMovesAndTurnsIt) {
         SceneNode& node = Node("Main", "A");
@@ -444,7 +455,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
     }
 
-    TEST_F(ViewportGizmosTest, AbortInAnotherSceneWritesAndTellsNothing) {
+    TEST_F(ViewportGizmosTest, AbortOfADragWhoseSceneIsNotLoadedWritesAndTellsNothing) {
         GizmoEditSession session;
         ASSERT_TRUE(BeginMove(session, {"A"}));
         session.Update(GetScene("Main"), {40.0f, 0.0f}, false, false);
@@ -453,10 +464,27 @@ namespace BECore::Tests {
         EXPECT_FALSE(session.CanContinue(nullptr));
         session.Abort(&GetScene("Other"));
 
-        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 50.0f);  // the scene of the drag was not the active one: it is not touched from here
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 50.0f);  // the program's SceneManager does not have the scene of the drag: it is not touched
         EXPECT_TRUE(_recorder.entries.back().edits.empty());
         EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
         EXPECT_FALSE(session.IsActive());
+    }
+
+    TEST_F(ViewportGizmosTest, AbortAfterASwitchOfTheActiveSceneGivesTheStartValuesBack) {
+        GizmoEditSession session;
+        const Gizmo::Item start = ItemOf(Node("Main", "A"));
+        ASSERT_TRUE(BeginMove(session, {"A"}));
+        session.Update(GetScene("Main"), {40.0f, 0.0f}, false, false);
+
+        EngineEnvironment::UseSceneManager(_manager);
+        _manager->SetActiveScene("Other"_intern);
+        session.Abort(&GetScene("Other"));
+        EngineEnvironment::UseSceneManager({});
+
+        EXPECT_EQ(ItemOf(Node("Main", "A")), start);
+        ASSERT_FALSE(_recorder.entries.empty());
+        EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
+        EXPECT_EQ(_recorder.entries.back().edits.size(), 1u);
     }
 
     TEST_F(ViewportGizmosTest, TheSnapSwitchAndItsModifierDecideTheRoundingOfAMove) {

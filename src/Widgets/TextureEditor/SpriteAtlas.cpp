@@ -1,6 +1,7 @@
 #include "SpriteAtlas.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/sort.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <cmath>
@@ -37,6 +38,44 @@ namespace BECore {
                 return std::unexpected(Format("'{}' is not an atlas name: use 1 to {} letters, digits, _ or -", atlasName, kMaxSpriteNameLength));
             }
             return {};
+        }
+
+        /// Whether a pack of @p atlasName reads the source of @p entry: now for a member, at its own repack for a packed sprite of another group
+        bool IsReadByAPack(const SpriteEntry& entry, StringView atlasName) {
+            return IsInGroup(entry, atlasName) || IsPackedSprite(entry);
+        }
+
+        String SourceIsOutputError(PoolString spriteName, PoolString atlasPath) {
+            return Format("'{}' takes its picture from {}: use another atlas name or move the picture", spriteName.ToStringView(), atlasPath.ToStringView());
+        }
+
+        /// The check of the file system, before @p built replaces a picture: `WriteAtlas` calls it while the library is still unchanged
+        std::expected<void, String> CheckReplacedPicture(const TextureLibrary& library, StringView atlasName, const RgbaImage& built, const Path& target, const AtlasIo& io) {
+            const PoolString atlasPath = AtlasTexturePath(atlasName);
+            // A lower layer's picture counts too: the new file would shadow it
+            const Path picture = GetFileInfo(target) ? target : io.resolve(atlasPath.ToStringView());
+            if (!GetFileInfo(picture)) {
+                return {};
+            }
+
+            bool packedOnIt = false;
+            for (const SpriteEntry& entry : library.GetAll()) {
+                // Another spelling or a link of a source; an error says one of the two files is missing, so they are not the same
+                if (IsReadByAPack(entry, atlasName) && IsSameFile(io.resolve(SourceOf(entry).texturePath.ToStringView()), picture).value_or(false)) {
+                    return std::unexpected(SourceIsOutputError(entry.name, atlasPath));
+                }
+                // Exact, unlike the sources: a group whose name differs only in case does not make the file this one's
+                packedOnIt = packedOnIt || (IsPackedSprite(entry) && entry.texturePath == atlasPath);
+            }
+            if (packedOnIt || HasPackRecord(library, atlasName)) {
+                return {};
+            }
+
+            const auto old = LoadRgbaImage(picture);
+            if (old && old->width == built.width && old->height == built.height && old->pixels == built.pixels) {
+                return {};
+            }
+            return std::unexpected(Format("{} is a picture no sprite is packed on: rename or remove it, or use another atlas name", atlasPath.ToStringView()));
         }
 
         int64_t RoundEdge(float value) {
@@ -215,6 +254,14 @@ namespace BECore {
             return std::unexpected(Format("no sprite belongs to the atlas '{}'", atlasName));
         }
 
+        // Ignoring case: the file systems of Windows and macOS do
+        const PoolString atlasPath = AtlasTexturePath(atlasName);
+        for (const SpriteEntry& entry : library.GetAll()) {
+            if (IsReadByAPack(entry, atlasName) && AsciiText::EqualsIgnoreCase(SourceOf(entry).texturePath.ToStringView(), atlasPath.ToStringView())) {
+                return std::unexpected(SourceIsOutputError(entry.name, atlasPath));
+            }
+        }
+
         // Each source file is asked for its size once, however many members cut from it
         UnorderedPoolMap<ImageSize> sizeOfPath;
         PlannedAtlas plan;
@@ -317,10 +364,14 @@ namespace BECore {
         }
 
         const Path folder = io.assetsDir / kAtlasAssetsFolder;
+        const Path target = folder / Format("{}{}", atlasName, kAtlasExtension);
+        if (auto allowed = CheckReplacedPicture(library, atlasName, built->image, target, io); !allowed) {
+            return std::unexpected(allowed.error());
+        }
         if (const auto made = CreateDirectories(folder); !made) {
             return std::unexpected(Format("cannot create the folder {}: {}", folder.View(), made.error()));
         }
-        if (auto written = ReplaceRgbaPng(folder / Format("{}{}", atlasName, kAtlasExtension), built->image); !written) {
+        if (auto written = ReplaceRgbaPng(target, built->image); !written) {
             return std::unexpected(written.error());
         }
 

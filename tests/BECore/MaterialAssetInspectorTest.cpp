@@ -805,8 +805,7 @@ namespace BECore::Tests {
         UseRecordingRenderer();
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(kSunScene));
-        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
-        scenes->Deserialize(deserializer);
+        const IntrusivePtr<SceneManager> scenes = LoadTestScenes(deserializer);
         scenes->Initialize();
         EngineEnvironment::UseSceneManager(scenes);
         Open(kWaterPath);

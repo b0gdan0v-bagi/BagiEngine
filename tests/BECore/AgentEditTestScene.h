@@ -23,8 +23,7 @@ namespace BECore::Tests {
             History().Clear();
             XmlDeserializer deserializer;
             EXPECT_TRUE(deserializer.LoadFromString(String(xml).c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);
             _manager->SetActiveScene("Main"_intern);

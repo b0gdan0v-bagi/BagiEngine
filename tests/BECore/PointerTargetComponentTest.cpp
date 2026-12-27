@@ -13,6 +13,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SDLEvents.h>
 #include <Generated/PointerTargetComponentTest.gen.hpp>
 #include <gtest/gtest.h>
@@ -218,8 +219,7 @@ namespace BECore::Tests {
         void LoadScenes(const String& xml) {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml.c_str())) << xml.c_str();
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

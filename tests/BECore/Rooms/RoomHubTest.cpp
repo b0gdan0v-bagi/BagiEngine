@@ -1,5 +1,6 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Rooms/TestClient.h>
+#include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/Require.h>
 #include <Rooms/RoomCode.h>
@@ -222,6 +223,8 @@ namespace BECore::Tests {
         EXPECT_EQ(harness.Client(host).received.size(), received);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
         }
     }
 

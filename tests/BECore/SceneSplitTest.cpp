@@ -299,6 +299,7 @@ namespace BECore::Tests {
         pugi::xml_document doc;
         const auto inlined = Load(InlineScene({0, 1, 2}), doc);
 
+        ASSERT_EQ(Main(inlined).GetRootNode().GetChildren().size(), 3u);
         for (const auto& node : Main(inlined).GetRootNode().GetChildren()) {
             EXPECT_TRUE(node->GetSourceRef().Empty()) << node->GetName().CStr();
         }
@@ -379,8 +380,7 @@ namespace BECore::Tests {
 
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(InlineScene({0, 1, 2}).c_str()));
-        auto plain = New<SceneManager>();
-        plain->Deserialize(deserializer);
+        auto plain = LoadTestScenes(deserializer);
         ASSERT_FALSE(deserializer.HasErrors());
         plain->Initialize();
 

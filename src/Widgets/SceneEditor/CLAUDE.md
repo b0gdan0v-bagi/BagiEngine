@@ -27,6 +27,15 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 
 **A save by a control client** (`SceneSavedEvent`) writes the scene file only. It clears the unsaved mark unless a pending rect has to go into a node file (`UINodeFileSession::PendingFiles`: a node file with one top-level instance), which only the editor's Save writes.
 
+## A change of SceneConfig on disk
+
+A save is refused over somebody else's change (`src/Modules/BECore/Scene/CLAUDE.md`, "Saving"), so the widget keeps the live scenes up with the file.
+
+- **The event is only noted.** `ConfigChangedEvent` may come from inside a save or a panel that holds the scene, and a reload makes its nodes anew: the next `Update` does it, with the window closed too, and waits for a Stop and for the end of a drag or an edit group.
+- **A scene with no unsaved edit is loaded again**, with a toast. The active one with edits (a pending rect of a node file counts) keeps them; a scene whose element is gone stays.
+- **`scene.changedOnDisk`** shows Reload (`sceneEditor.reloadFromDisk`, drops the edits) and Save over (`sceneEditor.saveOverDisk`). Without the file watch a refused save is what turns it on.
+- A save of another writer (`Saved` cause, such as the delete of a scene) marks the scene but reloads nothing.
+
 ## Pieces of a streamed world
 
 The card of a `WorldStreamingComponent` has the section "Pieces in the scene" (`WorldPiecesSection`, over `WorldPieceEdit`, no ImGui) while the scenes are edited; what an opened piece is: `src/Modules/BECore/Scene/Streaming/CLAUDE.md`, "Opened pieces".
@@ -90,6 +99,8 @@ A top-level field of a component shows one tooltip composed by `FieldTooltips` i
 The asset `FieldHelpPanel` over `FieldHelpPanelModel` edits the descriptions of a component class's fields.
 
 - The model has a `FieldHelp` of its own, so what is typed reaches no tooltip before Save.
+- The files have other writers (an agent through `doc_*`, a person), so `FieldHelp::Save` applies what changed here onto the file as it is now and takes the rest in. An entry changed on both sides is refused once; the next Save writes ours. A file deleted since it was read is refused once too, and the next Save writes every entry.
+- A save is refused while another source of `editor_state` holds unsaved edits of the file, as that editor would drop them; the model's own rows are not listed meanwhile.
 - Save emits `FieldHelpSavedEvent`: for an app file it has just made, `ConfigChangedEvent` comes only while the files are watched (`fileWatch`), and later than the save.
 - The panel's `config` row in `editor_state` has the config editor's id for the same config and the earlier source wins, so its line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (an app's own file too).
 

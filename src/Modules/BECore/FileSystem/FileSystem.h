@@ -120,6 +120,13 @@ namespace BECore {
          */
         [[nodiscard]] Path PathInTopLayer(StringView virtualPath) const;
 
+        /**
+         * @brief The regular file @p fileName (a path below the mount point) of the highest layer that has one, else empty
+         *
+         * Only the layers are asked, never the roots or the working directory. Empty, with a warning, for a name that fails `PathIsConfined`.
+         */
+        [[nodiscard]] Path FindInTopLayer(PoolString mountPoint, StringView fileName) const;
+
         /// Content root with the highest priority (the game's, when one is added)
         const Path& GetRootPath() const {
             return _rootPath;

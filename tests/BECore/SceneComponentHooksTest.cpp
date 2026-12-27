@@ -17,6 +17,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SceneComponentHooksTest.gen.hpp>
 #include <gtest/gtest.h>
@@ -135,8 +136,7 @@ namespace BECore::Tests {
             CoreManager::GetTime().SetFixedDeltaTime(kStep);
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-            _manager = BECore::New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             g_log = &_log;

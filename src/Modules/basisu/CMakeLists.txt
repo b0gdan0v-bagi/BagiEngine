@@ -71,6 +71,12 @@ if(BASISU_WITH_ENCODER)
         ${CMAKE_CURRENT_SOURCE_DIR}/encoder/basisu_wasm_transcoder_api.cpp)
     basisu_add_library(basisu_encoder ${BASISU_ENCODER_SOURCES} encoder/3rdparty/android_astc_decomp.cpp)
     target_compile_options(basisu_encoder PRIVATE ${BASISU_NO_EXCEPTIONS})
+    # A static SDL_image defines QOI's functions too: the encoder's copy takes names of its own, so one program can link both
+    target_compile_definitions(basisu_encoder PRIVATE
+        qoi_encode=basisu_qoi_encode
+        qoi_decode=basisu_qoi_decode
+        qoi_read=basisu_qoi_read
+        qoi_write=basisu_qoi_write)
     find_package(Threads REQUIRED)
     target_link_libraries(basisu_encoder
         PUBLIC basisu_transcoder

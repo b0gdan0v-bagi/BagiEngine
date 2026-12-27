@@ -134,8 +134,7 @@ namespace BECore::Tests {
             void LoadXml(const String& xml) {
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _manager->Initialize();
             }

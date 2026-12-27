@@ -5,6 +5,7 @@
 #include <BECore/UI/UIStack.h>
 #include <BECore/ViewportWidgetHarness.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -39,8 +40,7 @@ namespace BECore::Tests {
                 CoreManager::GetRendererManager().SetRenderer(_renderer);
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(kCanvasScenesXml));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _manager->Initialize();
                 _manager->SetActiveScene("Main"_intern);

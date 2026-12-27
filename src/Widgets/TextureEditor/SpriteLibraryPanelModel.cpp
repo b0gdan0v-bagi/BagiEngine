@@ -10,6 +10,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/TextureAssetList.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteLibraryDocumentAccess.h>
@@ -24,6 +25,11 @@ namespace BECore {
         constexpr StringView kNewSpriteName = "new_sprite";
         /// In texture pixels: a dragged rect with a shorter side holds no sprite, and an empty `srcRect` would mean the whole texture
         constexpr float kMinDraggedSide = 1.0f;
+        constexpr StringView kChangedReason = "the sprite library changed on disk since it was read";
+        constexpr StringView kGoneReason = "the sprite library file was deleted or moved on disk: save again to write it anew";
+        constexpr StringView kWriteReason = "the file of the sprite library cannot be written";
+        constexpr StringView kReloadReason = "the file of the sprite library cannot be read, nothing is reloaded";
+        constexpr StringView kDroppedText = "The sprite library was read from disk again: the unsaved sprite edits were dropped";
 
         StringView TextureText(PoolString path) {
             return path.Empty() ? kNoTexture : path.ToStringView();
@@ -37,8 +43,9 @@ namespace BECore {
 
     void SpriteLibraryPanelModel::Initialize() {
         Subscribe<EditorCommandEvent, &SpriteLibraryPanelModel::OnCommand>(this);
+        _seenRead = Library().GetReadCount();
         // A failed write is logged by the library and leaves the row dirty
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView) { SaveLibrary(); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveForSaveAll(id); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
         _slots.Register();
         _detail = SpriteDetailRegistry::GetInstance().Register(*this);
@@ -52,6 +59,7 @@ namespace BECore {
         _library = library;
         _save = library != nullptr ? std::move(save) : LibrarySave{};
         _key.built = false;
+        _seenRead = library != nullptr ? library->GetReadCount() : 0;
     }
 
     void SpriteLibraryPanelModel::UseConfigManager(const ConfigManager* manager) {
@@ -107,16 +115,100 @@ namespace BECore {
         }
     }
 
+    void SpriteLibraryPanelModel::SaveForSaveAll(StringView id) {
+        // The row was dirty, and a re-read nobody had looked at takes the edits with nothing written
+        if (SyncLibraryRead()) {
+            CoreManager::GetEditorDocuments().ReportLost(id);
+        }
+        SaveLibrary();
+    }
+
+    bool SpriteLibraryPanelModel::TakeDroppedEdits() {
+        const bool dropped = _droppedEdits;
+        _droppedEdits = false;
+        return dropped;
+    }
+
     bool SpriteLibraryPanelModel::SaveLibrary() {
+        SyncLibraryRead();
         if (!IsDirty()) {
             return true;
         }
         const bool saved = _save ? _save(Library()) : Library().Save();
         if (saved) {
-            _panelDirty = false;
-            GetDocument().MarkSaved();
+            MarkClean();
+        } else {
+            NoteSaveRefused();
         }
         return saved;
+    }
+
+    void SpriteLibraryPanelModel::MarkClean() {
+        _panelDirty = false;
+        GetDocument().MarkSaved();
+        ShowSaveError({}, false);
+    }
+
+    void SpriteLibraryPanelModel::ShowSaveError(StringView why, bool changedOnDisk) {
+        _view.saveError.assign(why.data(), why.size());
+        _view.hasSaveError = !why.empty();
+        _view.changedOnDisk = changedOnDisk;
+    }
+
+    void SpriteLibraryPanelModel::NoteSaveRefused() {
+        const ConfigDiskState state = CoreManager::GetConfigManager().GetConfigDiskState(ConfigNames::textureLibrary);
+        const bool changed = state == ConfigDiskState::Changed;
+        ShowSaveError(changed ? kChangedReason : state == ConfigDiskState::Gone ? kGoneReason : kWriteReason, changed);
+        EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}"_format(_view.saveError));
+    }
+
+    bool SpriteLibraryPanelModel::SyncLibraryRead() {
+        const uint32_t read = Library().GetReadCount();
+        if (read == _seenRead) {
+            return false;
+        }
+        _seenRead = read;
+        const bool dropped = IsDirty();
+        GetDocument().ForgetSteps();
+        MarkClean();
+        // The entries may stand elsewhere now
+        if (_selectedIndex >= 0) {
+            SelectByName(_key.name);
+        }
+        if (dropped) {
+            _droppedEdits = true;
+            EditorToastEvent::Emit(ToastLevel::Warning, kDroppedText);
+        }
+        return dropped;
+    }
+
+    void SpriteLibraryPanelModel::ReloadLibrary() {
+        if (!CoreManager::GetConfigManager().ReloadConfig(ConfigNames::textureLibrary)) {
+            ShowSaveError(kReloadReason, _view.changedOnDisk);
+            return;
+        }
+        // A library that follows the config has read it already
+        if (Library().GetReadCount() == _seenRead) {
+            Library().Initialize();
+        }
+        // The edits go because the person asked, so no toast tells of them
+        _panelDirty = false;
+        GetDocument().ForgetSteps();
+        GetDocument().MarkSaved();
+        SyncLibraryRead();
+        _droppedEdits = false;
+    }
+
+    void SpriteLibraryPanelModel::SaveOverDisk() {
+        SyncLibraryRead();
+        if (!_view.changedOnDisk || !IsDirty()) {
+            return;
+        }
+        if (Library().SaveOverDisk()) {
+            MarkClean();
+        } else {
+            NoteSaveRefused();
+        }
     }
 
     void SpriteLibraryPanelModel::MarkDirty() {
@@ -165,6 +257,8 @@ namespace BECore {
         _view.renameRefused = false;
         _view.renameRefusedText.clear();
         _key.built = false;
+        // A re-read before the next Update finds the selection by this name
+        _key.name = entry != nullptr ? entry->name : PoolString{};
     }
 
     void SpriteLibraryPanelModel::NoteSpriteListChange(size_t at, bool inserted) {
@@ -266,6 +360,12 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::Update() {
+        // Before the view's edits are applied: they were made over the entries of before
+        SyncLibraryRead();
+        // An undo can leave nothing to save after a refused save, and "Save over" with it
+        if (_view.hasSaveError && !IsDirty()) {
+            ShowSaveError({}, false);
+        }
         // The first listing reads the disk, so it waits for a form that shows the rows
         if (_textureVersion != 0 || GetSelected() != nullptr) {
             SyncTextureList();
@@ -580,6 +680,7 @@ namespace BECore {
     }
 
     bool SpriteLibraryPanelModel::RunCommand(StringView id, StringView argument) {
+        SyncLibraryRead();
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         if (is(EditorCommandIds::kEditUndo) || is(EditorCommandIds::kEditRedo)) {
             if (!EditorUndoRegistry::GetInstance().IsTarget(*this)) {
@@ -603,6 +704,14 @@ namespace BECore {
         if (is(EditorCommandIds::kSpriteLibraryRescan)) {
             TextureAssetList::GetInstance().Rescan(TextureMount());
             SyncTextureList();
+            return true;
+        }
+        if (is(EditorCommandIds::kSpriteLibraryReloadLibrary)) {
+            ReloadLibrary();
+            return true;
+        }
+        if (is(EditorCommandIds::kSpriteLibrarySaveOverDisk)) {
+            SaveOverDisk();
             return true;
         }
         if (is(EditorCommandIds::kSpriteLibraryAdd)) {

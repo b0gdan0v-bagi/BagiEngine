@@ -400,9 +400,19 @@ namespace BECore::Tests {
     }
 
     TEST(NvmlLoaderTest, TheDefaultReaderLoadsNothingUntilItIsRead) {
-        // Never read here: that would load the real library of whatever machine runs the test
-        NvmlReader reader;
-        SUCCEED();
+        static int loads = 0;
+        loads = 0;
+        // Stands for LoadNvmlApi, so the library of the machine that runs the test is never touched
+        NvmlReader reader(+[](Span<const char* const>) -> Optional<NvmlApi> {
+            ++loads;
+            return std::nullopt;
+        });
+        EXPECT_EQ(loads, 0);
+
+        HardwareReadings readings;
+        EXPECT_FALSE(reader.Read(readings));
+        EXPECT_FALSE(reader.Read(readings));
+        EXPECT_EQ(loads, 1);
     }
 
 #if defined(PLATFORM_WINDOWS) || defined(PLATFORM_LINUX)

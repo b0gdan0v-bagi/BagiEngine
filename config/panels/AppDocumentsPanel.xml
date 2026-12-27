@@ -39,5 +39,18 @@
         </element>
       </elements>
     </element>
+    <element type="PanelPopup" id="saveRefused" title="Changed On Disk" open="documents.saveRefusedOpen" closeCommand="document.saveRefusedCancel">
+      <elements>
+        <element type="PanelText" id="saveRefusedMessage" bind="documents.saveRefusedMessage" wrap="true"/>
+        <element type="PanelText" id="saveRefusedQuestion" text="Reload and discard the changes, or save over the file?"/>
+        <element type="PanelRow" id="saveRefusedButtons">
+          <elements>
+            <element type="PanelButton" id="reload" icon="undo-2" text="Discard &amp; Reload" command="document.reload"/>
+            <element type="PanelButton" id="saveOverDisk" icon="save" text="Save Over" command="document.saveOverDisk"/>
+            <element type="PanelButton" id="refusedCancel" icon="x" text="Cancel" command="document.saveRefusedCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>
