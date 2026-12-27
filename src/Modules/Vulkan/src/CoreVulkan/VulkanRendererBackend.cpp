@@ -1206,6 +1206,10 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::OnWindowEvent(const SDLEvents::WindowEvent& event) {
+        // Events of every window come here, the floating ImGui ones included
+        if (event.window.windowID != SDL_GetWindowID(_window)) {
+            return;
+        }
         // The per-frame comparison of the pixel size is the safety net for a driver that reports nothing
         if (event.window.type == SDL_EVENT_WINDOW_RESIZED || event.window.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             _swapchainDirty = true;

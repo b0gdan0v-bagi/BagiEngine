@@ -22,6 +22,16 @@ namespace BECore::Tests {
         EXPECT_EQ(StepAfter(VK_ERROR_DEVICE_LOST), FrameStep::DeviceLost);
     }
 
+    TEST(VulkanFramePolicyTest, ASubmitHasRunWhenItsFenceSignaledOrTheQueueWentIdleAfterwards) {
+        static_assert(HasSubmitFinished(VK_TIMEOUT, VK_SUCCESS));
+        EXPECT_TRUE(HasSubmitFinished(VK_SUCCESS, VK_NOT_READY));
+        EXPECT_TRUE(HasSubmitFinished(VK_TIMEOUT, VK_SUCCESS));
+        EXPECT_TRUE(HasSubmitFinished(VK_NOT_READY, VK_SUCCESS));  // no fence could be made
+        EXPECT_FALSE(HasSubmitFinished(VK_TIMEOUT, VK_ERROR_DEVICE_LOST));
+        EXPECT_FALSE(HasSubmitFinished(VK_ERROR_DEVICE_LOST, VK_ERROR_DEVICE_LOST));
+        EXPECT_FALSE(HasSubmitFinished(VK_NOT_READY, VK_ERROR_OUT_OF_HOST_MEMORY));
+    }
+
     TEST(VulkanFramePolicyTest, AFailureStreakIsLoggedOncePerCause) {
         EXPECT_TRUE(IsNewFailure(VK_SUCCESS, VK_TIMEOUT));
         EXPECT_FALSE(IsNewFailure(VK_TIMEOUT, VK_TIMEOUT));

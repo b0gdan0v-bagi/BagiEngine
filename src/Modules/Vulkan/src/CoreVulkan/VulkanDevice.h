@@ -102,9 +102,10 @@ namespace BECore {
         [[nodiscard]] bool EndSingleTimeCommands(VkCommandPool pool, VkCommandBuffer cmd) const;
 
     private:
-        VkResult CreateInstance(Span<const char* const> extensions, VkInstanceCreateFlags flags);
+        // Both add to `required` what the portability rules ask for, so the windowed and the headless start do the same
+        VkResult CreateInstance(Span<const char* const> required);
         bool PickPhysicalDevice(VkSurfaceKHR surface);
-        bool CreateLogicalDevice(Span<const char* const> extensions);
+        bool CreateLogicalDevice(Span<const char* const> required);
 
         VulkanQueueFamilyIndices FindQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface) const;
         bool IsDeviceSuitable(VkPhysicalDevice device, VkSurfaceKHR surface) const;

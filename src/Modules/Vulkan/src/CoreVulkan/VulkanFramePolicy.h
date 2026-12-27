@@ -35,6 +35,13 @@ namespace BECore::VulkanFramePolicy {
         }
     }
 
+    /// Whether a single-time submit has run, by the wait on its own fence (VK_NOT_READY without a fence) and by the
+    /// queue-wide wait that follows one that did not succeed: a queue that went idle has finished everything submitted
+    /// to it, a fence that timed out before notwithstanding
+    [[nodiscard]] constexpr bool HasSubmitFinished(VkResult fenceWait, VkResult queueIdle) {
+        return fenceWait == VK_SUCCESS || queueIdle == VK_SUCCESS;
+    }
+
     /// True when a failure is worth a log line: the first of a streak, or another cause than the one logged last
     /// (`lastLogged` is VK_SUCCESS when no failure streak is going on). A frame that fails every 16 ms must not log
     /// at 60 Hz
