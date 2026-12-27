@@ -83,8 +83,8 @@ namespace BECore {
          * (GetConfig() gives its `<asset>` element, SaveConfig() writes into the content overlay), a cooked one a read-only `.bin`
          * config of the stamp of its folder's type. A refusal of the listing, of a cooked file or of a source that does not parse, and a
          * name that an earlier config holds, is one `LOG_ERROR` and the document is absent. Initialize() does not call it, so a game and
-         * a release pay nothing; the Config Editor does. Not watched: StartWatching() stays on the `config` mount, and a document edited
-         * on disk is read again with ReloadConfig().
+         * a release pay nothing; the Config Editor does. While StartWatching() is on, before or after this call, the root's mount is
+         * watched and a loaded source document that changed on disk is read again.
          */
         void LoadContentRoots(const ContentRootRegistry& roots);
 
@@ -212,7 +212,8 @@ namespace BECore {
          * @brief For who wrote or removed the config file at @p virtualPath (`config/...`) and cannot wait for the watch
          *
          * Its config is read again or loaded, by the layer that wins now; when no file of it is left, the config is dropped. Each emits
-         * ConfigEvents::ConfigChangedEvent. A path that is no `.xml` or `.bin` of `config` does nothing. Main thread
+         * ConfigEvents::ConfigChangedEvent. The path of a loaded content root document reloads it; a removed one stays loaded.
+         * Any other path, and one that is no `.xml` or `.bin`, does nothing. Main thread
          */
         void TakeInFile(StringView virtualPath);
 
@@ -225,6 +226,9 @@ namespace BECore {
          * Watches the `config` mount point until StopWatching() or the destruction. A file whose text is the one the manager last read or wrote
          * (its own SaveConfig, a second post of one save) changes nothing. A changed `.bin` is ignored (a `LOG_DEBUG`, no event, no failure).
          * A new `.xml` or `.bin` whose stem is not loaded is chosen as Initialize() chooses and loaded.
+         *
+         * The mounts of the content roots (GetContentMounts) are watched too, also those LoadContentRoots adds later: only a loaded
+         * document is read again there, no new file is loaded.
          *
          * A new config is inserted by the watcher's delivery, on the main thread, into the map the reads walk without a lock: after
          * Initialize() a config is read on the main thread only.
@@ -265,6 +269,15 @@ namespace BECore {
 
         void OnFileChanged(FileChange& change);
 
+        /// The change of a file of a content root's mount: reloads the loaded document of that path and ignores any other file
+        void OnContentFileChanged(FileChange& change);
+
+        /// Reads the loaded config @p name again if its text changed, and tells the listeners or reports the failure
+        void ReloadChanged(FileChange& change, PoolString name);
+
+        /// Watches @p mount for OnContentFileChanged; nothing without a watcher and for the `config` mount, which is watched whole
+        void WatchContentMount(PoolString mount);
+
         /// For a changed file that no loaded config owns: loads the config of its stem when there is none
         void LoadNewConfig(FileChange& change);
 
@@ -301,6 +314,8 @@ namespace BECore {
 
         const FileSystem* _fileSystem = nullptr;  ///< null: CoreManager's
         FileWatchHandle _watch;
+        FileWatcher* _watcher = nullptr;  ///< set between StartWatching() and StopWatching()
+        Vector<FileWatchHandle> _contentWatches;
         mutable Mutex _writeMutex{BE_LOCK_SITE("Config write")};
         UnorderedPoolMap<ConfigEntry> _configs;
         Vector<PoolString> _loadedRoots;  ///< Names of the content roots LoadContentRoots has added; under `_writeMutex`

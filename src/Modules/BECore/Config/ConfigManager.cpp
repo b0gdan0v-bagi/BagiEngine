@@ -617,11 +617,25 @@ namespace BECore {
     }
 
     void ConfigManager::StartWatching(FileWatcher& watcher) {
+        StopWatching();
+        _watcher = &watcher;
         _watch = watcher.WatchFolder(PoolString(MountPoints::config).ToStringView(), [this](FileChange& change) { OnFileChanged(change); }, "ConfigManager");
+        for (const PoolString mount : _contentMounts) {
+            WatchContentMount(mount);
+        }
+    }
+
+    void ConfigManager::WatchContentMount(PoolString mount) {
+        if (_watcher == nullptr || mount == PoolString(MountPoints::config)) {
+            return;
+        }
+        _contentWatches.push_back(_watcher->WatchFolder(mount.ToStringView(), [this](FileChange& change) { OnContentFileChanged(change); }, "ConfigManager"));
     }
 
     void ConfigManager::StopWatching() {
         _watch.Reset();
+        _contentWatches.clear();
+        _watcher = nullptr;
     }
 
     PoolString ConfigManager::FindConfigByVirtualPath(StringView virtualPath) {
@@ -646,10 +660,14 @@ namespace BECore {
 
     void ConfigManager::TakeInFile(StringView virtualPath) {
         const StringView extension = PathExtension(virtualPath);
-        if (!PathIsUnder(virtualPath, PoolString(MountPoints::config).ToStringView()) || (extension != kXmlExtension && extension != kBinaryExtension)) {
+        if (extension != kXmlExtension && extension != kBinaryExtension) {
             return;
         }
         FileChange change{PoolString::Intern(virtualPath)};
+        if (!PathIsUnder(virtualPath, PoolString(MountPoints::config).ToStringView())) {
+            OnContentFileChanged(change);
+            return;
+        }
         const PoolString name = FindConfigByVirtualPath(virtualPath);
         // Loaded from another file than the one that wins now: that one went, or a file above it came
         if (!name.Empty() && GetConfigFilePath(name).LexicallyNormal() != GetFileSystem().ResolvePath(virtualPath).LexicallyNormal()) {
@@ -672,6 +690,27 @@ namespace BECore {
             LoadNewConfig(change);
             return;
         }
+        ReloadChanged(change, name);
+    }
+
+    void ConfigManager::OnContentFileChanged(FileChange& change) {
+        const StringView virtualPath = change.virtualPath.ToStringView();
+        PoolString name;
+        {
+            LockGuard lock(_writeMutex);
+            for (const auto& [loaded, entry] : _configs) {
+                if (StringView(entry.contentPath) == virtualPath) {
+                    name = loaded;
+                    break;
+                }
+            }
+        }
+        if (!name.Empty()) {
+            ReloadChanged(change, name);
+        }
+    }
+
+    void ConfigManager::ReloadChanged(FileChange& change, PoolString name) {
         String failure;
         if (ReloadFromDisk(name, true, &failure)) {
             ConfigEvents::ConfigChangedEvent::Emit(name, ConfigEvents::ConfigChangeCause::Reloaded);
@@ -806,6 +845,7 @@ namespace BECore {
             }
             if (const PoolString mount = PoolString::Intern(root.mount); eastl::find(_contentMounts.begin(), _contentMounts.end(), mount) == _contentMounts.end()) {
                 _contentMounts.push_back(mount);
+                WatchContentMount(mount);
             }
             const ContentRootListing listing = ListContentRootDocuments(GetFileSystem(), root);
             for (const String& error : listing.errors) {
