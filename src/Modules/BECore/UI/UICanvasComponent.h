@@ -210,6 +210,14 @@ namespace BECore {
             return _windowVersion;
         }
 
+        /// Events that land on this canvas are consumed and none is delivered: it is showing with `_transitionInput` off
+        BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool IsInputLockedByTransition() const;
+
+        /// Whether the last left press given to this canvas reached @p element: pressed it or took its hold. Not so for a press that a lock, a scroll view in flight or an open list swallowed
+        BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool LastPressReached(const UIElement& element) const {
+            return _reachedByPress == &element;
+        }
+
         /// The place in the input order that this canvas has registered with (Scene::GetInputOrder(), see UIInput::Register)
         BE_CPP_ONLY("engine: the input order of the canvases") [[nodiscard]] int GetInputOrder() const {
             return _input.GetOrder();
@@ -283,8 +291,6 @@ namespace BECore {
         [[nodiscard]] UITransitionSpec MakeTransitionSpec() const;
         /// The canvas is hidden but still drawn by its hide, and `_transitionInput` keeps its input
         [[nodiscard]] bool IsLeavingWithInput() const;
-        /// Events that land on this canvas are consumed and none is delivered: it is showing with `_transitionInput` off
-        [[nodiscard]] bool IsInputLockedByTransition() const;
 
         /// The element under a point in output pixels, by the layout of the last draw
         [[nodiscard]] UIElement* HitTestOutput(float outputX, float outputY) const;
@@ -357,6 +363,7 @@ namespace BECore {
         uint32_t _pressedStamp = 0;                      // `recycleStamp` of `_pressed` at the press
         uint32_t _pressPointer = 0;                      // the pointer of `_pressed`, the only one that drives and ends the press
         uint32_t _pressReleaseCount = 0;                 // `InputMap::GetPointerReleaseCount()` at the press
+        const UIElement* _reachedByPress = nullptr;      // LastPressReached(): compared by address only, it may be gone
         UICanvasHolds _holds;                            // the pointers of held elements
         uint32_t _hoverPointer = 0;                      // the pointer that `_hovered` and `_pointerOver` follow
         IntrusivePtr<UIElement> _popup;                  // the open popup the last SyncPopups() saw

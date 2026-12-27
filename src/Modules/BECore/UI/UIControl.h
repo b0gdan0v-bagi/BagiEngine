@@ -88,14 +88,15 @@ namespace BECore {
      * the node named by "canvas") as a user would: a mouse move, the press and the release go through `CoreManager::GetUIInput()`, so a modal canvas above takes
      * the click, a scene target (`ClickableComponent`) drawn above the canvas takes it before the element (the target emits its action and the element gets nothing) and a click that no handler takes
      * reaches game code. `not_found`: no element has the name; `not_clickable` (the message says why): the ones that do are hidden, not interactive (a progress bar always), scrolled out of view (the
-     * message names the scroll view to turn `wheel_at` over), under the shown bar of a scroll view at that point, covered by another element of their canvas, or in a canvas that takes no input. Of an
-     * element that scroll views show in part, the press lands on that part: "at" is moved into it. "consumed" says whether a handler took the press and "takenBy" which one: "element" (the element's
-     * own canvas), "target" (a handler above it, a scene target or another canvas: "action" and "value" are then empty, the element emitted nothing) or "none". "action" and "value" (empty for a plain
-     * button) are what the control emits with the click, the pair of the `ActionEvent`; a disabled control or option answers both empty (it emitted nothing), and a choice group does not change by the
-     * click: the game answers by setting the variable. A click on a dropdown's header toggles the list and answers neither; one on an option of an open list answers the dropdown's "action" and the
-     * option's "value", and the list closes at the next frame (`ui_click` the header, `step`, `ui_tree`, `ui_click` the option, `step`). A press elsewhere while a list is open closes it and is
-     * consumed, so "consumed" is true with "action" and "value" empty, whatever the element. A toggle that emits answers its "action" and the value it asks for (`offValue` while it is on, `onValue`
-     * while it is off, read before the click; both "" when disabled or without an "action"), a slider its "action" and the text of the value the press emitted (both "" when nothing was).
+     * message names the scroll view to turn `wheel_at` over), under the shown bar of a scroll view at that point, covered by another element of their canvas, locked by a running transition (the
+     * element's or the canvas's show: `step` until it ends), or in a canvas that takes no input. Of an element that scroll views show in part, the press lands on that part: "at" is moved into it.
+     * "consumed" says whether a handler took the press and "takenBy" which one: "element" (the element's own canvas), "target" (a handler above it, a scene target or another canvas: "action" and
+     * "value" are then empty, the element emitted nothing) or "none". "action" and "value" (empty for a plain button) are what the control emits with the click, the pair of the `ActionEvent`; a
+     * disabled control or option answers both empty (it emitted nothing), and a choice group does not change by the click: the game answers by setting the variable. A click on a dropdown's header
+     * toggles the list and answers neither; one on an option of an open list answers the dropdown's "action" and the option's "value", and the list closes at the next frame (`ui_click` the header,
+     * `step`, `ui_tree`, `ui_click` the option, `step`). A press elsewhere while a list is open closes it and is consumed, so "consumed" is true with "action" and "value" empty, whatever the element;
+     * so is a press that only stops a coasting scroll view or takes its thumb. A toggle that emits answers its "action" and the value it asks for (`offValue` while it is on, `onValue` while it is
+     * off, read before the click; both "" when disabled or without an "action"), a slider its "action" and the text of the value the press emitted (both "" when nothing was).
      *
      * "at" is a number from 0 to 1, the horizontal position of the press inside the element's rect (default 0.5; 0 and 1 are a hair inside the left and the right edge, so the
      * point still hits the element); the vertical position is always the middle. It sets a slider with one click: 0 asks for the minimum, 1 for the maximum, and the answer's

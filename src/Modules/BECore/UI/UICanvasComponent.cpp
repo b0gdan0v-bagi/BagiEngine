@@ -582,6 +582,9 @@ namespace BECore {
         if (_holds.Add(event.which, takes ? &element : nullptr, CoreManager::GetInputMap().GetPointerReleaseCount())) {
             // Last, as OnPress(): what the component feeds may run a handler that does anything
             const IntrusivePtr<UIElement> keep(&element);
+            if (takes) {
+                _reachedByPress = &element;
+            }
             const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);
             keep->OnHold(event.which, x, y);
         }
@@ -722,6 +725,7 @@ namespace BECore {
         BE_PROFILE_SCOPE("UICanvas::OnMouseButtonDown");
         // A button that goes down again had a release that never arrived: what this pointer's last press left is forgotten
         if (event.button == SDL_BUTTON_LEFT) {
+            _reachedByPress = nullptr;
             _holds.Remove(event.which);
             if (event.which == _pressPointer) {
                 LetPressGo();
@@ -775,6 +779,7 @@ namespace BECore {
             _pressPointer = event.which;
             _pressReleaseCount = CoreManager::GetInputMap().GetPointerReleaseCount();
             hit->pressed = true;
+            _reachedByPress = hit;
             toPress = _pressed;
         }
         UpdateTooltip(locked || takenByScroll ? nullptr : hit, IsTouch(event));
