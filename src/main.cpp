@@ -36,6 +36,12 @@
 #endif
 #endif
 
+// Defined by a generated source of the target (be_link_telemetry_receiver): empty in a build that was configured without a receiver
+namespace BagiTelemetry {
+    extern const char* const kUrl;
+    extern const char* const kKey;
+}  // namespace BagiTelemetry
+
 #if !defined(BAGI_WEB_ROOT) && !defined(PLATFORM_ANDROID)
 // Defined by the generated source of the target (be_link_content_roots): the only source that names this checkout's paths
 namespace BagiContentRoots {
@@ -228,6 +234,8 @@ int RunApplication(int argc, const char* const* argv) {
     BECore::Application::GetInstance().SetControlServerAllowed(BECore::kEditorBuilt || BagiAppTraits::kControlServer);
     BECore::Application::GetInstance().SetEditorSwitchAllowed(!(packaged && packaged->noEditorSwitch));
 #endif
+
+    BECore::Application::GetInstance().SetTelemetryReceiver(BagiTelemetry::kUrl, BagiTelemetry::kKey);
 
     if (!BECore::Application::GetInstance().Initialize()) {
         return -1;

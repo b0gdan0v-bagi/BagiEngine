@@ -1,0 +1,5 @@
+{"event":"start","version":1,"stream":"22222222222222222222222222222222","index":0,"install":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","app":"Demo","appVersion":"1.1","engine":"0.52.0","platform":"Windows","started":1700001000,"dropped":0}
+{"event":"TelemetrySessionStarted","t":0.1,"data":{"platform":"Windows","windowWidth":1280,"windowHeight":720,"pixelDensity":2.0,"displayScale":2.0,"language":"en"}}
+{"event":"TelemetrySessionLoaded","t":0.1,"data":{"seconds":3.0}}
+{"event":"LevelFinished","t":2.0,"data":{"level":1,"won":true}}
+{"event":"TelemetrySessionSummary","t":100.0,"data":{"foregroundSeconds":100.0,"frames":600,"p50Ms":8.0,"p95Ms":10.0,"p99Ms":45.0,"worst":[{"t":4.0,"cpuMs":90.0,"updateMs":5.0,"sceneUpdateMs":3.0,"renderMs":40.0,"sceneDrawMs":30.0,"presentMs":10.0,"waitMs":2.0,"submitMs":1.0}],"language":"en"}}

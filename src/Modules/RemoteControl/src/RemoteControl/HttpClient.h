@@ -71,8 +71,8 @@ namespace BECore {
          *
          * **A bearer token is never sent in clear text across a network:** a request that carries one to an `http://` host that is not
          * the loopback is refused (Url, "insecure_token") before anything connects. The token is only written as the `Authorization` header and
-         * is in no error text. A redirect is an error, not followed (Protocol). Neither the deadline nor `cancel` cuts the write of the
-         * request: a peer that stops reading a large body holds the call as long as the connection lives.
+         * is in no error text. A redirect is an error, not followed (Protocol). The request is written in blocks, and cancel and the deadline act between
+         * them; a block the peer does not take is not cut.
          */
         [[nodiscard]] static std::expected<HttpClientResponse, HttpClientError> Send(const HttpUrl& url, HttpClientRequest request, const HttpClientSettings& settings,
                                                                                      const std::atomic<bool>* cancel = nullptr);

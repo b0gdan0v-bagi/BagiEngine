@@ -81,6 +81,7 @@
 #include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Scene/Spatial/FrameCostControl.h>
 #include <BECore/Scene/Spatial/SceneClickControl.h>
+#include <BECore/Telemetry/Telemetry.h>
 #include <BECore/Tests/TestManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
@@ -154,9 +155,9 @@ namespace BECore {
           _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()), _inputMap(MakeUnique<InputMap>()),
           _cursorCapture(MakeUnique<CursorCapture>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
           _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
-          _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
-          _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
-          _controlService(MakeUnique<ControlService>()), _scriptStore(MakeUnique<ScriptStore>()) {}
+          _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _telemetry(MakeUnique<Telemetry>()), _lifecycle(MakeUnique<AppLifecycle>()),
+          _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()),
+          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()), _scriptStore(MakeUnique<ScriptStore>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -199,6 +200,7 @@ namespace BECore {
     void CoreManager::OnTestEnvironmentDeinit(PassKey<Tests::EngineEnvironment>) {
         _lifecycle->Reset();    // its Back handlers may point into a test's objects
         _playSession->Reset();  // a state a test left behind, its host among it
+        _telemetry->Close();    // a test that opened it gave it a folder of its own
         _audioManager->Shutdown();
         _tweenManager->Clear();  // no callbacks: what they point at may be gone
         _frameDemand->Reset();

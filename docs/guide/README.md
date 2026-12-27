@@ -46,6 +46,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 30. [Decals](decals.md): lay a mark on the floor or a wall of a 3D scene, say what takes it, order two that overlap, and fade it by angle and by distance.
 31. [Reflections](screen-reflections.md): turn on screen-space reflections, make a road or a floor smooth enough to show what is around it, tune it and know what it cannot show.
 32. [Playtest scenarios](playtest-scenarios.md): write down a play and what it has to show, run it from the editor's panel, and read which step failed.
+33. [What an app sends to its makers](telemetry.md): what is collected and what never is, how a player says no and asks for deletion, and how an app switches it on.
 
 ## Where to start
 

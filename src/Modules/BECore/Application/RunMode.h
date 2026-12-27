@@ -53,7 +53,11 @@ namespace BECore {
     /// Alt or the GUI key (Cmd, Windows) held makes it another shortcut. Num Lock, Caps Lock and the like are ignored.
     inline constexpr SDL_Keymod kEditorToggleForbiddenMods = SDL_KMOD_ALT | SDL_KMOD_GUI;
 
-    /// True for the key-down of the switch chord (@p key and @p mod as in SDL_KeyboardEvent) that is not a key repeat.
+    /// True for the key-down of Ctrl+Shift with @p expected (@p key and @p mod as in SDL_KeyboardEvent) that is not a key repeat: the modifiers
+    /// of the engine's own shortcuts
+    bool IsEngineChord(SDL_Keycode expected, SDL_Keycode key, SDL_Keymod mod, bool repeat);
+
+    /// True for the switch chord (IsEngineChord() with kEditorToggleKey)
     bool IsEditorToggle(SDL_Keycode key, SDL_Keymod mod, bool repeat);
 
 }  // namespace BECore

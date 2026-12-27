@@ -29,6 +29,16 @@ namespace BECore::Tests {
         EXPECT_EQ(WebPostStart(kGoodPath, "", "").error(), "unavailable");
     }
 
+    TEST(WebPostTest, BytesAreRefusedAsATextIs) {
+        const Vector<uint8_t> bytes{0x89, 0x00, 0xff};
+        EXPECT_EQ(WebPostStartBytes("matches/x", bytes, "").error(), "bad path");
+        const Vector<uint8_t> tooLarge(kWebPostMaxBodyBytes + 1, 0);
+        EXPECT_EQ(WebPostStartBytes(kGoodPath, tooLarge, "").error(), "body too large");
+        const String longType(kWebPostMaxContentTypeBytes + 1, 't');
+        EXPECT_EQ(WebPostStartBytes(kGoodPath, bytes, longType).error(), "bad content type");
+        EXPECT_EQ(WebPostStartBytes(kGoodPath, bytes, "").error(), "unavailable");
+    }
+
     TEST(WebPostTest, ThePathRuleAcceptsAPathOfThisOrigin) {
         EXPECT_TRUE(IsWebPostPathValid(kGoodPath));
         EXPECT_TRUE(IsWebPostPathValid("/"));
