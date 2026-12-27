@@ -336,6 +336,8 @@ namespace BECore::Tests {
              "CalcBinary: 'right' is missing (at tree)"},
             {"an operator of another arity", R"(<damage><tree type="CalcBinary" op="Neg"><left type="CalcRead" path="a"/><right type="CalcRead" path="b"/></tree></damage>)", "State.damage.tree",
              "CalcBinary: 'op' Neg is not a binary operator"},
+            {"a misspelt operator", R"(<damage><tree type="CalcBinary" op="Mull"><left type="CalcRead" path="caster.attack"/><right type="CalcNumber" text="2"/></tree></damage>)", "State.damage.tree",
+             "'Mull'"},
             {"a leaf of two tokens", R"(<damage><tree type="CalcNumber" text="1 + 2"/></damage>)", "State.damage.tree", "CalcNumber: 'text'"},
             {"an unknown class", R"(<damage><tree type="CalcFoo"/></damage>)", "State.damage.tree", "Unknown factory type: 'CalcFoo'"},
             {"a root with no class", R"(<damage><tree op="Mul"/></damage>)", "State.damage.tree", "needs the class of its root node"},

@@ -304,6 +304,27 @@ namespace BECore::Tests {
         EXPECT_EQ(RunOver<int32_t>(world, "hand.counts[-1]"), 0);
     }
 
+    TEST(ProgramListCompileTest, AComponentOfAQuaternionOfAMissingElementIsThatOfTheIdentity) {
+        ContextDecl declaration;
+        ASSERT_TRUE(declaration.Add<ProgramListRig>("rig").has_value());
+        ProgramListRig rig;
+        rig.turns.push_back(Quat{0.5f, 0.5f, 0.5f, 0.5f});
+        ProgramListPose pose;
+        pose.turn = rig.turns.front();
+        rig.poses.push_back(pose);
+        Context context(declaration);
+        context.Set(0, rig);
+
+        for (const StringView text : {"rig.turns[0].w", "rig.poses[0].turn.w"}) {
+            const ProgramId id = Compile<float>(declaration, text);
+            EXPECT_EQ(BECore::Run<float>(ProgramPool::Get(id), context), 0.5f) << String(text).c_str();
+        }
+        for (const StringView text : {"rig.turns[9].w", "rig.poses[9].turn.w"}) {
+            const ProgramId id = Compile<float>(declaration, text);
+            EXPECT_EQ(BECore::Run<float>(ProgramPool::Get(id), context), Quat{}.w) << String(text).c_str();
+        }
+    }
+
     TEST(ProgramListCompileTest, FieldsOfAnElementOfEveryKind) {
         ExpectLoop<int32_t>("count(hand.tiles, t, t.suit == Bamboo)", [](const ProgramListHand& hand) {
             return static_cast<int32_t>(std::count_if(hand.tiles.begin(), hand.tiles.end(), [](const auto& t) { return t.suit == ProgramListSuit::Bamboo; }));
