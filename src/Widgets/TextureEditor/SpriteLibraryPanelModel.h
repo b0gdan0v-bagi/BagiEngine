@@ -266,6 +266,10 @@ namespace BECore {
         /// first, or the next look would drop what it wrote into the new entries
         /// @return true when unsaved edits were dropped
         bool SyncLibraryRead();
+        /// Whether a re-read dropped edits that no `doc_save` has told its client of yet, whoever looked first; asking forgets it
+        [[nodiscard]] bool TakeDroppedEdits();
+        /// The saver of Save All, for the row @p id
+        void SaveForSaveAll(StringView id);
         /// Nothing is unsaved: after a save or a re-read
         void MarkClean();
         void ShowSaveError(StringView why, bool changedOnDisk);
@@ -313,9 +317,11 @@ namespace BECore {
         LibrarySave _save;
         const ConfigManager* _configManager = nullptr;  // null: CoreManager's
         int _selectedIndex = -1;
-        PoolString _picture;           // empty: the whole library
-        bool _panelDirty = false;      // the panel changed the library past the history since the last save
-        uint32_t _seenRead = 0;        // the library's read count as the model last saw it
+        PoolString _picture;       // empty: the whole library
+        bool _panelDirty = false;  // the panel changed the library past the history since the last save
+        uint32_t _seenRead = 0;    // the library's read count as the model last saw it
+        /// Set by a re-read that dropped unsaved edits, until a `doc_save` or a deliberate reload
+        bool _droppedEdits = false;
         PoolString _textureMount;      // empty: `assets`
         uint32_t _textureVersion = 0;  // the version of the shared list the `textures` rows were made from; 0: none yet
         /// The text of the name field as the model last saw it: a new typed name clears a refused rename

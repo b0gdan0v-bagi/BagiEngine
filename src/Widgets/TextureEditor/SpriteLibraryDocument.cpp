@@ -143,7 +143,8 @@ namespace BECore {
 
     std::expected<Vector<String>, ControlError> SpriteLibraryDocument::Save() {
         // With the edits gone there is nothing to write, which must not read as saved
-        if (_model.SyncLibraryRead()) {
+        _model.SyncLibraryRead();
+        if (_model.TakeDroppedEdits()) {
             return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, "the sprite library was read from disk again: the unsaved sprite edits were dropped, nothing is saved"));
         }
         if (!_model.SaveLibrary()) {

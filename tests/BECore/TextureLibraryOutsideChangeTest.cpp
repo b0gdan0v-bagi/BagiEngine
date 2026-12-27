@@ -4,11 +4,14 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Require.h>
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <EASTL/algorithm.h>
+#include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -62,6 +65,10 @@ namespace BECore::Tests {
             _config = MakeUnique<ScopedShippedConfig>(Path(_temp.PathOf("config")));
             _library.Initialize();
             _library.FollowConfig();
+            MakeModel();
+        }
+
+        void MakeModel() {
             _model = New<SpriteLibraryPanelModel>();
             _model->UseLibrary(&_library, [](TextureLibrary& library) { return library.Save(); });
             _model->Initialize();
@@ -228,6 +235,64 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetView().hasSaveError);
         EXPECT_TRUE(Has("new_sprite"));
         EXPECT_EQ(FileText(), conflict);
+    }
+
+    TEST_F(TextureLibraryOutsideChange, ADocSaveAfterThePanelDroppedTheEditsIsRefusedOnce) {
+        ASSERT_TRUE(RenameFirstSprite());
+        WriteOutsideSprite();
+        ASSERT_TRUE(Reload());
+        _model->Update();
+
+        EXPECT_FALSE(_model->GetDocument().Save().has_value());
+        EXPECT_TRUE(_model->GetDocument().Save().has_value());
+    }
+
+    TEST_F(TextureLibraryOutsideChange, ARefusalGoesWhenTheEditIsUndone) {
+        ASSERT_TRUE(RenameFirstSprite());
+        WriteOutsideSprite();
+        EXPECT_FALSE(_model->SaveLibrary());
+        ASSERT_TRUE(_model->GetView().changedOnDisk);
+
+        ASSERT_TRUE(_model->GetDocument().JumpTo(0).has_value());
+        _model->Update();
+
+        EXPECT_FALSE(_model->IsDirty());
+        EXPECT_FALSE(_model->GetView().hasSaveError);
+        EXPECT_FALSE(_model->GetView().changedOnDisk);
+    }
+
+    TEST_F(TextureLibraryOutsideChange, SaveAllReportsTheEditsItsOwnLookDropped) {
+        // Registered before the panel's source, so it writes first: the file is read again between the rows of Save All and the library's saver
+        _model.Reset();
+        const EditorDocumentsHandle other = CoreManager::GetEditorDocuments().Add(
+            [](Vector<EditorDocumentState>& out) {
+                EditorDocumentState state;
+                state.id = "a:first";
+                state.dirty = true;
+                out.push_back(std::move(state));
+            },
+            [this](StringView) {
+                WriteOutsideSprite();
+                EXPECT_TRUE(Reload());
+            });
+
+        MakeModel();
+        AddSprite();
+
+        CoreManager::GetEditorDocuments().SaveAll();
+
+        const Vector<String>& lost = CoreManager::GetEditorDocuments().GetLost();
+        EXPECT_NE(eastl::find(lost.begin(), lost.end(), String("library:sprites")), lost.end());
+    }
+
+    TEST(TextureLibraryOfCoreManager, ReadsAgainOnAReloadOfItsConfig) {
+        EngineEnvironment::EnsureCoreServices();
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        const uint32_t read = library.GetReadCount();
+
+        ConfigEvents::ConfigChangedEvent::Emit(ConfigNames::textureLibrary, ConfigEvents::ConfigChangeCause::Reloaded);
+
+        EXPECT_GT(library.GetReadCount(), read);
     }
 
 }  // namespace BECore::Tests

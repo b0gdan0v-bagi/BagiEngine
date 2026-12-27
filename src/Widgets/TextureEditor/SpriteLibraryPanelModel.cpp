@@ -45,7 +45,7 @@ namespace BECore {
         Subscribe<EditorCommandEvent, &SpriteLibraryPanelModel::OnCommand>(this);
         _seenRead = Library().GetReadCount();
         // A failed write is logged by the library and leaves the row dirty
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView) { SaveLibrary(); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveForSaveAll(id); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
         _slots.Register();
         _detail = SpriteDetailRegistry::GetInstance().Register(*this);
@@ -115,6 +115,20 @@ namespace BECore {
         }
     }
 
+    void SpriteLibraryPanelModel::SaveForSaveAll(StringView id) {
+        // The row was dirty, and a re-read nobody had looked at takes the edits with nothing written
+        if (SyncLibraryRead()) {
+            CoreManager::GetEditorDocuments().ReportLost(id);
+        }
+        SaveLibrary();
+    }
+
+    bool SpriteLibraryPanelModel::TakeDroppedEdits() {
+        const bool dropped = _droppedEdits;
+        _droppedEdits = false;
+        return dropped;
+    }
+
     bool SpriteLibraryPanelModel::SaveLibrary() {
         SyncLibraryRead();
         if (!IsDirty()) {
@@ -162,6 +176,7 @@ namespace BECore {
             SelectByName(_key.name);
         }
         if (dropped) {
+            _droppedEdits = true;
             EditorToastEvent::Emit(ToastLevel::Warning, kDroppedText);
         }
         return dropped;
@@ -181,6 +196,7 @@ namespace BECore {
         GetDocument().ForgetSteps();
         GetDocument().MarkSaved();
         SyncLibraryRead();
+        _droppedEdits = false;
     }
 
     void SpriteLibraryPanelModel::SaveOverDisk() {
@@ -346,6 +362,10 @@ namespace BECore {
     void SpriteLibraryPanelModel::Update() {
         // Before the view's edits are applied: they were made over the entries of before
         SyncLibraryRead();
+        // An undo can leave nothing to save after a refused save, and "Save over" with it
+        if (_view.hasSaveError && !IsDirty()) {
+            ShowSaveError({}, false);
+        }
         // The first listing reads the disk, so it waits for a form that shows the rows
         if (_textureVersion != 0 || GetSelected() != nullptr) {
             SyncTextureList();
