@@ -23,6 +23,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/ConfigEvents.h>
 #include <Widgets/Feedback/ProjectHistoryControl.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
 #include <gtest/gtest.h>
@@ -96,6 +97,24 @@ namespace BECore::Tests {
                         later.ReplyEmpty();
                     });
                 });
+                _service.RegisterHandler("write_twice", [this, write](ControlCall& call) {
+                    write(call.Params());
+                    call.DeferFrames(1, [this](ControlCall& later) {
+                        WriteFile(_project / "continued.txt", "by the continuation");
+                        later.ReplyEmpty();
+                    });
+                });
+                _service.RegisterHandler("write_parked", [this, write](ControlCall& call) {
+                    write(call.Params());
+                    call.Park(
+                        /*maxSeconds=*/3600.0, [this] { return _parkOver; },
+                        [this](ControlCall& later) {
+                            WriteFile(_project / "continued.txt", "by the continuation");
+                            later.ReplyEmpty();
+                        });
+                });
+                _service.RegisterHandler("wait_frame", [](ControlCall& call) { call.DeferFrames(1, [](ControlCall& later) { later.ReplyEmpty(); }); });
+                _service.DescribeMethod("wait_frame", {"", {}, /*quiet=*/true});
                 _service.RegisterHandler("quiet_write", [write](ControlCall& call) {
                     write(call.Params());
                     call.ReplyEmpty();
@@ -128,6 +147,19 @@ namespace BECore::Tests {
                 writer.Member("text", text);
                 writer.EndObject();
                 return params;
+            }
+
+            /// The call of the client `agent`, left to the caller to run to its answer
+            void Start(StringView method, StringView params, ControlReply& reply) {
+                _service.Post(MakeRequestText(4, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _agent);
+                _service.Drain();
+            }
+
+            [[nodiscard]] String AuthorOf(StringView path) {
+                const ProjectHistory* const history = _session.FindHistory();
+                EXPECT_NE(history, nullptr);
+                const Optional<String> author = history != nullptr ? history->LastAuthorOf(path) : Optional<String>();
+                return author ? *author : String();
             }
 
             void AgentWrites(StringView path, StringView text) {
@@ -170,6 +202,7 @@ namespace BECore::Tests {
             ProjectHistorySession _session;
             IntrusivePtr<ControlClient> _agent;
             size_t _scriptReloads = 0;
+            bool _parkOver = false;
         };
 
         TEST_F(ProjectHistoryControlTest, ActingCallLeavesAPointOfItsClient) {
@@ -205,6 +238,78 @@ namespace BECore::Tests {
             ASSERT_TRUE(reply.IsOk());
             EXPECT_EQ(Newest(), before + 1);
             EXPECT_STREQ(Points().front().author.c_str(), "agent");
+        }
+
+        TEST_F(ProjectHistoryControlTest, WhatChangesWhileADeferredCallWaitsIsNotItsClients) {
+            ControlReply reply;
+            Start("write_twice", WriteParams(kScript, "return { first = 1 }"), reply);
+            WriteFile(_project / "notes.txt", "by the person's own tools");
+            _service.EndFrame();
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+
+            EXPECT_STREQ(AuthorOf(kScript).c_str(), "agent");
+            EXPECT_STREQ(AuthorOf("continued.txt").c_str(), "agent");
+            EXPECT_STREQ(AuthorOf("notes.txt").c_str(), "");
+        }
+
+        TEST_F(ProjectHistoryControlTest, ASaveWhileADeferredCallWaitsIsThePersons) {
+            ControlReply reply;
+            Start("write_twice", WriteParams(kScript, "return { first = 1 }"), reply);
+            WriteFile(_project / "notes.txt", "saved by the person");
+            ConfigEvents::ConfigChangedEvent::Emit("notes"_intern, ConfigEvents::ConfigChangeCause::Saved);
+            _session.Update();
+
+            const Vector<ProjectPoint> points = Points();
+            EXPECT_STREQ(points[0].label.c_str(), "Saved");
+            EXPECT_TRUE(points[0].author.empty());
+            ExpectTexts(points[0].added, {"notes.txt"});
+
+            _service.EndFrame();
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+            EXPECT_STREQ(Points().front().author.c_str(), "agent");
+        }
+
+        TEST_F(ProjectHistoryControlTest, WhatChangesWhileAParkedCallWaitsIsNotItsClients) {
+            ControlReply reply;
+            Start("write_parked", WriteParams(kScript, "return { parked = 1 }"), reply);
+            WriteFile(_project / "notes.txt", "by the person's own tools");
+            _service.EndFrame();
+            _parkOver = true;
+            _service.EndFrame();
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+
+            EXPECT_STREQ(AuthorOf(kScript).c_str(), "agent");
+            EXPECT_STREQ(AuthorOf("continued.txt").c_str(), "agent");
+            EXPECT_STREQ(AuthorOf("notes.txt").c_str(), "");
+        }
+
+        TEST_F(ProjectHistoryControlTest, ABatchThatActsOnlyAfterAWaitIsBracketedThen) {
+            ControlReply reply;
+            Start("batch", Format(R"({{"calls":[{{"method":"wait_frame"}},{{"method":"write_file","params":{}}}]}})", WriteParams(kScript, "return { late = 1 }")), reply);
+            WriteFile(_project / "notes.txt", "by the person's own tools");
+            _service.EndFrame();
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+
+            EXPECT_STREQ(AuthorOf(kScript).c_str(), "agent");
+            EXPECT_STREQ(AuthorOf("notes.txt").c_str(), "");
+        }
+
+        TEST_F(ProjectHistoryControlTest, TheWatchIsToldInPairsAroundEveryRun) {
+            String told;
+            _service.SetActingCallWatch({[&told] { told.append("b"); }, [&told](const ControlClient&, StringView, JsonView) { told.append("e"); }});
+
+            ControlReply reply;
+            Start("write_twice", WriteParams(kScript, "return { a = 1 }"), reply);
+            EXPECT_STREQ(told.c_str(), "be");
+            _service.EndFrame();
+            EXPECT_STREQ(told.c_str(), "bebe");
+
+            told.clear();
+            Start("batch", Format(R"({{"calls":[{{"method":"write_later","params":{}}},{{"method":"wait_frame"}}]}})", WriteParams(kScript, "return { b = 1 }")), reply);
+            _service.EndFrame();
+            _service.EndFrame();
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+            EXPECT_STREQ(told.c_str(), "bebebe") << "the handler and both continuations";
         }
 
         TEST_F(ProjectHistoryControlTest, RestoreBringsBackAWrittenAndADeletedScript) {

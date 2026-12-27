@@ -39,7 +39,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 - **`Park(maxSeconds, ready, done)`** waits for `ready()` or the wall-clock limit **without being a barrier**, so its answer may follow later ones (the `id` ties it): the one exception to the order. `CanPark()` is false in a `batch` call.
 - Stop the transport before `Shutdown()`, which answers everything pending with `shutting_down`.
 - A lookup by client text never interns, so a client cannot grow the `PoolString` pool.
-- **`SetActingCallWatch`** brackets every outermost call of a client that runs a method not described `quiet` (the editor's restore points): a new method that only reads is described `quiet`, or each call of it costs a scan of the project.
+- **`SetActingCallWatch`** brackets each run (the handler, then every continuation of a deferred or parked call) of an outermost call of a client that runs a method not described `quiet` (the editor's restore points): a new method that only reads is described `quiet`, or each call of it costs a scan of the project.
 
 ## JSON rules
 

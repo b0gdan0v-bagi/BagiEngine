@@ -186,8 +186,9 @@ namespace BECore {
         Optional<ControlAnswer> _captured;
         uint64_t _touchedNode = 0;          // the first node the call reported (ControlService::ReportTouch), for its journal entry
         ControlCall* _outermost = nullptr;  // of a nested call: the posted one it runs inside, which lives longer
-        // Of an outermost call between the two ends of ControlService::SetActingCallWatch(): the first acting method it ran
+        // Of an outermost call: _watched once it ran an acting method (the first one is kept), _watchOpen between a begin and an end of ControlService::SetActingCallWatch()
         bool _watched = false;
+        bool _watchOpen = false;
         String _actingMethod;
         JsonView _actingParams = EmptyParamsView();
     };

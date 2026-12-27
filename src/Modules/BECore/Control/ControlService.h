@@ -25,11 +25,11 @@ namespace BECore {
     class ControlRoots;
     class ControlTouches;
 
-    /// What ControlService::SetActingCallWatch() takes: the two ends of a call of a client that acts
+    /// What ControlService::SetActingCallWatch() takes: the two ends of one run of the code of a client's call that acts
     struct ControlActingCallWatch {
-        /// Before the first handler of an outermost call that runs an acting method
+        /// Before the code of an outermost call that runs an acting method: that first handler, and each later continuation
         MoveOnlyFunction<void()> begin;
-        /// Once that outermost call is answered, before the answer is sent; @p method and @p params are those of that first acting one
+        /// Once that run is over: the call is answered (before the answer is sent) or left to wait; @p method and @p params are those of the first acting one
         MoveOnlyFunction<void(const ControlClient& client, StringView method, JsonView params)> end;
     };
 
@@ -302,6 +302,8 @@ namespace BECore {
         /**
          * @brief Tells @p watch around the calls of clients that act, for a module that records what they changed; one watch, the next one replaces it
          *
+         * Per run and not per call: a deferred or parked call is told at its handler and again at each continuation, always in pairs, so what
+         * changes while it waits (a person's save, an external editor) is outside it.
          * Acting is a method not described `quiet`; in a `batch` or another RunNested() the first nested acting one counts, under the outermost
          * call. Nothing is told for the engine's own calls, for a call a gate refused, or at Shutdown(). An empty watch ends it; a watch must not set one. Main thread
          */
@@ -445,8 +447,14 @@ namespace BECore {
         /// Puts the answer of @p call into the journal, unless its method is quiet; @p error is empty for a success. Main thread
         void RecordCall(ControlCall& call, StringView error);
 
-        /// The `begin` of SetActingCallWatch() for the outermost call of @p call, once, when @p call is of a client and its method acts
+        /// Marks the outermost call of @p call as one the watch follows, once, when @p call is of a client and its method acts, and begins the run that is on
         void WatchActingCall(ControlCall& call);
+
+        /// The `begin` of SetActingCallWatch() before a run of @p outermost, nothing for a call the watch does not follow
+        void BeginActingRun(ControlCall& outermost);
+
+        /// The `end` that pairs the last `begin` of @p outermost, nothing when it had none since the last `end`
+        void EndActingRun(ControlCall& outermost);
 
         [[nodiscard]] bool BypassesBarrier(const Request& request) const;
         void Process(Request& request);
