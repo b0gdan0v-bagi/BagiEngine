@@ -206,8 +206,9 @@ namespace BECore::Tests {
         EXPECT_EQ(ofParent->TryGetNode(), nullptr);
         EXPECT_EQ(child->GetParent(), nullptr);
         // Joining asks the parents whether the node is in the tree: none of them is the dead one
+        const size_t updaters = Main().GetUpdaterCount(SceneUpdateKind::Frame);
         ofChild->Join();
-        EXPECT_EQ(Main().GetUpdaterCount(SceneUpdateKind::Frame), 0u);
+        EXPECT_EQ(Main().GetUpdaterCount(SceneUpdateKind::Frame), updaters);
     }
 
     TEST_F(ComponentDetachTest, AHeldNodeDoesNotNameADeadScene) {
@@ -229,11 +230,12 @@ namespace BECore::Tests {
         const IntrusivePtr<LateJoinProbe> probe = AddProbe(*node);
         node->RemoveComponent("LateJoinProbe"_intern);
 
+        const size_t updaters = Main().GetUpdaterCount(SceneUpdateKind::Frame);
         probe->Join();
         _manager->UpdateAll();
         InputEvents::ActionEvent::Emit("Anything"_intern);
 
-        EXPECT_EQ(Main().GetUpdaterCount(SceneUpdateKind::Frame), 0u);
+        EXPECT_EQ(Main().GetUpdaterCount(SceneUpdateKind::Frame), updaters);
         EXPECT_EQ(probe->updates, 0);
         EXPECT_EQ(probe->actions, 0);
     }
