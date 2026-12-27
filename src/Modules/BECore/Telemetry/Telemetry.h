@@ -149,7 +149,7 @@ namespace BECore {
          * Every text is scrubbed. The record is a piece of its own, sealed at once; a file over the limits is left out.
          *
          * @return false when the record is not taken: CanTakeFeedback() is false, @p text has nothing but blanks, or the channel has a
-         * folder and the record could not be written there
+         * folder and the record could not be written there. Nothing of this call stays queued then, its files included
          */
         bool SendFeedback(const TelemetryFeedbackDraft& draft, StringView text);
 

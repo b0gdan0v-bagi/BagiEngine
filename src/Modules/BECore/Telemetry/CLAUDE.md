@@ -48,7 +48,7 @@ Every text that may leave the device passes `ScrubTelemetryText`: the home folde
 
 ## Feedback
 
-A feedback is what a player reports from inside the app, taken in two steps so that it shows what the player saw before a form covered it: `DraftFeedback()` (the log tail, the state, the active scene, the language; the caller adds the pixels), then `SendFeedback(draft, text)`. Nothing is taken unless `CanTakeFeedback()`, and `SendFeedback` answers false too when the folder cannot take the record, which is then not sent from memory: the form keeps the text.
+A feedback is what a player reports from inside the app, taken in two steps so that it shows what the player saw before a form covered it: `DraftFeedback()` (the log tail, the state, the active scene, the language; the caller adds the pixels), then `SendFeedback(draft, text)`. Nothing is taken unless `CanTakeFeedback()`, and `SendFeedback` answers false too when the folder cannot take the record, and then neither it nor its files are sent: the form keeps the text.
 
 The files go first, each an attachment: `screenshot.png` (longer side `kTelemetryScreenshotSide`, else `kTelemetrySmallScreenshotSide`, else left out) and `state.json` (left out when over the limit or not whole JSON). Then the record, in a piece of its own sealed at once:
 
