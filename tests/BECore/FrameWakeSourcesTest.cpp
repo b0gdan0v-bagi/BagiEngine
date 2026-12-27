@@ -45,6 +45,8 @@ namespace BECore::Tests {
             }
 
             int replies = 0;
+            // Not a local of the case: a worker may still be inside Interrupt() when the case ends, and only SetWaiter(nullptr) waits for it
+            ConditionFrameWaiter waiter;
         };
 
         Task<void> FinishWhen(const std::atomic<bool>* go) {
@@ -79,7 +81,6 @@ namespace BECore::Tests {
 #if BE_SINGLE_THREAD
         GTEST_SKIP() << "no worker thread";
 #endif
-        ConditionFrameWaiter waiter;
         FrameWake::SetWaiter(&waiter);
         std::atomic<bool> go{false};
         const auto handle = CoreManager::GetTaskManager().Run(FinishWhen(&go));
