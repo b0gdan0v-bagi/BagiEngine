@@ -151,6 +151,47 @@ class CrashScriptTest(unittest.TestCase):
             assert.strictEqual(other.crash.oldest(), "");
         """)
 
+    def test_the_log_starts_where_the_app_armed_it(self):
+        self.run_node(r"""
+            const storage = makeStorage();
+            const logOf = (world, message) => {
+                world.emit("error", {message});
+                return section(drain(world).pop(), "log").filter((line) => !line.startsWith("uncaught error: "));
+            };
+            const world = load(storage);
+            world.console.log("before");
+            world.crash.arm("");
+            world.console.log("after");
+            world.crash.arm("");
+            assert.deepStrictEqual(logOf(world, "one"), ["after"]);
+
+            // armed by an earlier load: the whole of this one
+            const next = load(storage);
+            next.console.log("start");
+            next.crash.arm("");
+            assert.deepStrictEqual(logOf(next, "two"), ["start"]);
+
+            next.crash.disarm();
+            next.console.log("denied");
+            next.crash.arm("");
+            next.console.log("again");
+            assert.deepStrictEqual(logOf(next, "three"), ["again"]);
+
+            // more lines than the list holds, before the arming and after it
+            const full = load(makeStorage());
+            for (let i = 0; i < 300; ++i) {
+                full.console.log("early " + i);
+            }
+            full.crash.arm("");
+            full.console.log("late");
+            assert.deepStrictEqual(logOf(full, "four"), ["late"]);
+            for (let i = 0; i < 300; ++i) {
+                full.console.log("later " + i);
+            }
+            const log = logOf(full, "five");
+            assert.ok(log.length > 0 && log.every((line) => line.startsWith("later ")));
+        """)
+
     def test_the_reports_are_bounded(self):
         self.run_node(r"""
             const storage = makeStorage();
