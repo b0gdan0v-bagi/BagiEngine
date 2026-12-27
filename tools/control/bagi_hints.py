@@ -42,7 +42,7 @@ HINTS: dict[str, str] = {
     "control_hidden": f"The panel does not show the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
     "bad_value": "The value does not fit the field: send a string for a text or a choice (one of its values), a boolean for a check box, a number for a number.",
     # Files of this machine and the app's assets
-    "source_not_found": "Nothing is there: the source is the absolute path of a file that exists on this machine (a folder is no file); ask the person for the path.",
+    "source_not_found": "Nothing is there: the source is the absolute path of a file that exists on this machine (an import takes a folder too); ask the person for the path.",
     "unsupported_asset": "The file is not what the call takes (a picture, sound, font, model or height map of the kind its extension says): the message says what is wrong, or names the tool for a script, scene, node file, screen, material or config.",
     "asset_exists": f"The app has a file of that name: take another name, or use the path that is there (asset_list finds it); asset_import writes over it with replace=true in the spelling given, asset_make never does, terrain_paint over its picture with replace=true ({NATIVE_ONLY}).",
     "needs_consent": "Ask the person in your own words whether this file may be replaced; only when they agree, repeat the call with person_agreed=true. Otherwise import under another name.",

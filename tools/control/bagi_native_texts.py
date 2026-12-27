@@ -175,7 +175,7 @@ TEXTS: dict[str, Text] = {
     ),
     "asset_import": Text(
         "Copies a picture, sound, font, model or .r16 into assets/.",
-        {"source": "absolute path", "person_agreed": "they agreed"},
+        {"source": "file or folder", "person_agreed": "they agreed"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
     "asset_make": Text(

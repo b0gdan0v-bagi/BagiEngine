@@ -11,6 +11,7 @@
 #include <BECore/Utils/AsciiText.h>
 #include <CoreSDL/ImageFile.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
@@ -363,6 +364,30 @@ namespace BECore {
         plan.kind = names.kind;
         plan.sprite = std::move(names.sprite);
         return plan;
+    }
+
+    std::expected<ImportFolderListing, AssetImportError> ListImportFolder(StringView folder) {
+        ImportFolderListing listing;
+        const auto walked = WalkDirectory(folder, WalkMode::Folder, [&](StringView name, FileKind kind) {
+            const Path file = Path(folder) / name;
+            const Optional<FileInfo> info = GetFileInfo(file.View());
+            if (info && info->kind == FileKind::File && IsImportedKind(AssetKindOfName(name))) {
+                listing.sources.push_back(String(file.View()));
+            } else {
+                listing.skipped.push_back(kind == FileKind::Directory ? Format("{}/", name) : String(name));
+            }
+            return true;
+        });
+        if (!walked) {
+            return Refuse(AssetImportCode::ImportFailed, Format("The folder '{}' could not be listed: {}", ShownClientText(folder), walked.error()));
+        }
+        if (listing.sources.size() > kMaxImportBatch) {
+            return Refuse(AssetImportCode::InvalidParams,
+                          Format("The folder '{}' holds {} files to import, over the {} of one call: list them in sources", ShownClientText(folder), listing.sources.size(), kMaxImportBatch));
+        }
+        eastl::sort(listing.sources.begin(), listing.sources.end());
+        eastl::sort(listing.skipped.begin(), listing.skipped.end());
+        return listing;
     }
 
     bool IsHeightMapPicture(StringView source) {

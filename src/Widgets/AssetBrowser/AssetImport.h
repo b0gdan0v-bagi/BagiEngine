@@ -30,6 +30,9 @@ namespace BECore {
     /// The most folders below `assets` an import may name
     inline constexpr size_t kMaxImportFolderDepth = 8;
 
+    /// The most files one call of `asset_import` takes
+    inline constexpr size_t kMaxImportBatch = 200;
+
     /// The longest file name an import may give, extension not counted
     inline constexpr size_t kMaxImportNameLength = 100;
 
@@ -143,6 +146,15 @@ namespace BECore {
      * with every atlas written again for it, after the library's entries follow the new picture.
      */
     [[nodiscard]] std::expected<AssetImported, AssetImportError> WriteAsset(AssetImportPlan plan, const AssetImportServices& services);
+
+    /// What a batch takes from a folder
+    struct ImportFolderListing {
+        Vector<String> sources;  ///< absolute, the files directly in the folder that an import takes, by name
+        Vector<String> skipped;  ///< names of what stays out: other files, and folders with a `/` behind them
+    };
+
+    /// The listing of the folder at the absolute @p folder; more than `kMaxImportBatch` files to take are `InvalidParams`
+    [[nodiscard]] std::expected<ImportFolderListing, AssetImportError> ListImportFolder(StringView folder);
 
     /// Whether an import with `heightMap` would make a height map of the picture at the absolute @p source; reads the file
     [[nodiscard]] bool IsHeightMapPicture(StringView source);

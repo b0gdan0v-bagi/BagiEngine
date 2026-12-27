@@ -15,6 +15,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <CoreSDL/ImageFile.h>
+#include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
@@ -272,6 +273,66 @@ namespace BECore::Tests {
         const String atlas(packed->texturePath.ToStringView());
         EXPECT_EQ(StringsOf(replaced.Result(), "written"), (Vector<String>{String(kHero), atlas, "config/TextureLibrary.xml"}));
         EXPECT_EQ(_takenIn, (Vector<String>{String(kHero), atlas}));
+    }
+
+    TEST_F(AssetImportReplaceTest, AFolderGivesItsOwnFilesAndNamesWhatItLeavesOut) {
+        MakeDirectory(_dir / "batch/deeper");
+        Picture(_dir / "batch/a.png", kNewSide, kNewSide, 90);
+        Picture(_dir / "batch/b.png", kNewSide, kNewSide, 90);
+        Picture(_dir / "batch/deeper/c.png", kNewSide, kNewSide, 90);
+        WriteFile(_dir / "batch/notes.txt", "x");
+
+        const ControlReply imported = Call("asset_import", Format(R"({{"source":"{}"}})", (_dir / "batch").View()));
+
+        ASSERT_TRUE(imported.IsOk()) << imported.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(imported.Result(), "imported"), 2);
+        EXPECT_EQ(IntOf(imported.Result(), "failed"), 0);
+        EXPECT_EQ(StringsOf(imported.Result(), "written"), (Vector<String>{"assets/textures/a.png", "assets/textures/b.png"}));
+        EXPECT_EQ(StringsOf(imported.Result(), "skipped"), (Vector<String>{"deeper/", "notes.txt"}));
+        EXPECT_FALSE(MemberOf(imported.Result(), "restorePoint").IsValid());
+    }
+
+    TEST_F(AssetImportReplaceTest, ARefusedFileOfAListStopsNoneOfTheOthersAndOnePointTakesTheCallBack) {
+        ASSERT_TRUE(Import(Source("own.png"), "").IsOk());
+        const String own = Bytes(_project / "assets/textures/own.png");
+        PersonsHero();
+        const String hero = Bytes(_project / kHero);
+        WriteFile(_dir / "src/bad.png", "no picture");
+        MakeDirectory(_dir / "other");
+        Picture(_dir / "other/fresh.png", kNewSide, kNewSide, 1);
+        const String list = Format(R"(["{0}","{1}","{2}","{3}","{4}"])", Source("own.png", kOldWidth, kOldHeight), Source("hero.png"), (_dir / "src/bad.png").View(), Source("fresh.png"),
+                                   (_dir / "other/fresh.png").View());
+
+        const ControlReply imported = Call("asset_import", Format(R"({{"sources":{},"replace":true}})", list));
+
+        ASSERT_TRUE(imported.IsOk()) << imported.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(imported.Result(), "imported"), 2);
+        EXPECT_EQ(IntOf(imported.Result(), "failed"), 3);
+        Vector<String> codes;
+        for (const JsonView result : MemberOf(imported.Result(), "results").Items()) {
+            codes.push_back(StringOf(MemberOf(result, "error"), "code"));
+        }
+        EXPECT_EQ(codes, (Vector<String>{"", "needs_consent", "unsupported_asset", "", "asset_exists"}));
+        EXPECT_EQ(Bytes(_project / kHero), hero);
+
+        Restore(imported);
+        EXPECT_EQ(Bytes(_project / "assets/textures/own.png"), own);
+        EXPECT_FALSE(IsFile(_project / "assets/textures/fresh.png"));
+    }
+
+    TEST_F(AssetImportReplaceTest, ABatchTakesNoMemberOfOneFileAndNoMoreFilesThanItsLimit) {
+        const String file = Source("a.png");
+        for (const StringView member : {StringView(R"("name":"b")"), StringView(R"("sprite":"b")"), StringView(R"("heightMap":true)"), StringView(R"("source":"/x.png")")}) {
+            const ControlReply refused = Call("asset_import", Format(R"({{"sources":["{}"],{}}})", file, member));
+            EXPECT_EQ(refused.ErrorCode(), "invalid_params") << refused.ErrorMessage().c_str();
+        }
+        String list = Format(R"(["{}")", file);
+        for (size_t i = 0; i < kMaxImportBatch; ++i) {
+            list.append(Format(R"(,"{}")", file));
+        }
+        const ControlReply over = Call("asset_import", Format(R"({{"sources":{}]}})", list));
+        EXPECT_EQ(over.ErrorCode(), "invalid_params") << over.ErrorMessage().c_str();
+        EXPECT_FALSE(IsFile(_project / "assets/textures/a.png"));
     }
 
 }  // namespace BECore::Tests

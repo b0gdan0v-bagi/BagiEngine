@@ -552,6 +552,7 @@ Copies a picture, sound, font, model or height map of this machine into the app'
 - `sprite` (a picture only): also adds a sprite library entry for the whole file and saves the library.
 - `height_map: true`: a square 16-bit grayscale PNG with a side of `2^m + 1` becomes a `.r16`.
 - A taken name is `asset_exists`. `replace: true` writes over the app's file of that path and its users follow (sprites of the whole picture take the new size, atlases are packed again; `warnings` names what did not). A file no agent made is `needs_consent`: ask the person, then `person_agreed: true`. `project_restore(point=restorePoint, paths=written)` brings the old one back.
+- Many: `source` naming a folder (its own files, the rest in `skipped`) or `sources: [...]`, at most 200, without `name`, `sprite`, `height_map`: `{results: [{source, ok, path?, error?}], imported, failed, skipped?, restorePoint?, written}`; a refused file stops no other.
 - A failed call changes nothing. A field takes the answered `path`, never a path of this machine.
 - Errors: `invalid_params`, `source_not_found`, `unsupported_asset`, `asset_exists`, `needs_consent`, `asset_protected`, `sprite_exists`, `import_failed`.
 
