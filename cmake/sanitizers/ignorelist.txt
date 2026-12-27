@@ -20,6 +20,13 @@ src:*SDL_image*src*miniz.h
 [shift-base]
 src:*SDL_image*src*tiny_jpeg.h
 
+# SDL's thread naming (external/SDL/src/thread/windows/SDL_systhread.c, EmptyVectoredExceptionHandler; seen in
+# BagiStressControlSmoke.sdl-gpu-api): the process ends with 0xC0000005 and no report. ASan on Windows commits its shadow from an
+# exception handler; SDL puts its handler ahead of that one, so a shadow fault inside an instrumented SDL handler calls it again until
+# the stack is gone. Vendored code in external/.
+[address]
+src:*SDL*src*thread*windows*SDL_systhread.c
+
 # Dear ImGui (src/Modules/imgui/imgui_internal.h:1684, ImGuiListClipperRange::FromPositions; seen in AssetBrowserAssetTest):
 # "runtime error: ... is outside the range of representable values of type 'int'". ImGui's own list clipper turns its navigation rect,
 # which it starts at +-FLT_MAX and may leave so, into item indices and clamps them afterwards. Vendored code.

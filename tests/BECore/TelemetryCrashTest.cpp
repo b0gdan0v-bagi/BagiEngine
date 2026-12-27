@@ -19,6 +19,13 @@
 #include <csignal>
 #endif
 
+// Windows only: ASan's handler of an access violation ends the process before the unhandled exception filter the engine sets
+#if defined(SDL_PLATFORM_WINDOWS) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define BE_TEST_CHILD_NEEDS_OWN_FAULTS 1
+#endif
+#endif
+
 namespace BECore::Tests {
     namespace {
 
@@ -38,7 +45,19 @@ namespace BECore::Tests {
                 options.removedVariables = {"GTEST_SHARD_INDEX", "GTEST_TOTAL_SHARDS", "GTEST_SHARD_STATUS_FILE", "GTEST_OUTPUT"};
                 SDL_setenv_unsafe(kModeVariable, mode, 1);
                 SDL_setenv_unsafe(kSaveVariable, _save.CStr(), 1);
+#if defined(BE_TEST_CHILD_NEEDS_OWN_FAULTS)
+                const char* inherited = std::getenv("ASAN_OPTIONS");
+                const Optional<String> parentOptions = inherited != nullptr ? Optional<String>(String(inherited)) : std::nullopt;
+                SDL_setenv_unsafe("ASAN_OPTIONS", Format("{}:handle_segv=0", parentOptions.value_or(String())).c_str(), 1);
+#endif
                 auto child = ChildProcess::Start(std::move(options));
+#if defined(BE_TEST_CHILD_NEEDS_OWN_FAULTS)
+                if (parentOptions) {
+                    SDL_setenv_unsafe("ASAN_OPTIONS", parentOptions->c_str(), 1);
+                } else {
+                    SDL_unsetenv_unsafe("ASAN_OPTIONS");
+                }
+#endif
                 SDL_unsetenv_unsafe(kModeVariable);
                 SDL_unsetenv_unsafe(kSaveVariable);
                 if (!child) {
