@@ -4059,8 +4059,7 @@ namespace BECore::Tests {
         const auto value = [this](StringView node, StringView how) {
             const ControlReply reply = ClickNode(node, Format(R"("select":"{}")", how));
             EXPECT_EQ(StringMember(reply.Result(), "action"), "UIControlApiTreePick") << reply.ErrorMessage().c_str();
-            const StringView text = StringMember(reply.Result(), "value");
-            return String(text.data(), text.size());
+            return StringMember(reply.Result(), "value");
         };
 
         EXPECT_EQ(value("1", "add"), "+1");

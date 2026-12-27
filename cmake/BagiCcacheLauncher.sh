@@ -11,7 +11,8 @@
 # The PCH is not taken from the cache either: a PCH of another checkout names that checkout's files and Clang refuses it
 # ("file has been modified since the precompiled header was built"); compiling it takes seconds.
 # The same rule in cmake/BagiCcacheLauncher.py (Windows has no sh): keep the sloppiness, the variables, the way the -o of the PCH is
-# found (the last "-o <file>" or "-o<file>"; emcc joins them) and the exit code in step.
+# found (the last "-o <file>" or "-o<file>"; emcc joins them) and the exit code in step. ccache does not hash the file of
+# -fsanitize-ignorelist=, so both launchers name it in CCACHE_EXTRAFILES: else an edit of it gives back the old object.
 ccache=$1
 base_dir=$2
 shift 2
@@ -45,4 +46,12 @@ if [ "$base_dir" != "-" ]; then
     CCACHE_NOHASHDIR=1
     export CCACHE_BASEDIR CCACHE_NOHASHDIR
 fi
+for argument in "$@"; do
+    case $argument in
+        -fsanitize-ignorelist=*)
+            CCACHE_EXTRAFILES=${CCACHE_EXTRAFILES:+$CCACHE_EXTRAFILES:}${argument#-fsanitize-ignorelist=}
+            export CCACHE_EXTRAFILES
+            ;;
+    esac
+done
 exec "$ccache" "$@"

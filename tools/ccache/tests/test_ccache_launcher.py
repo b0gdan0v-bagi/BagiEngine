@@ -14,7 +14,7 @@ LAUNCHER = CMAKE_DIR / "BagiCcacheLauncher.py"
 LAUNCHER_SH = CMAKE_DIR / "BagiCcacheLauncher.sh"
 EMCC_WRAPPER = CMAKE_DIR / "BagiCcacheEmccWrapper.sh"
 
-WATCHED = ("CCACHE_SLOPPINESS", "CCACHE_PCH_EXTSUM", "CCACHE_BASEDIR", "CCACHE_NOHASHDIR")
+WATCHED = ("CCACHE_SLOPPINESS", "CCACHE_PCH_EXTSUM", "CCACHE_BASEDIR", "CCACHE_NOHASHDIR", "CCACHE_EXTRAFILES")
 
 # What a fake program does: log its arguments and the ccache variables, make the file after -o or joined to it (a compiler only), exit
 # with the code the test set for its role.
@@ -129,6 +129,7 @@ def test_compile_goes_through_ccache_with_the_pch_settings(setup):
         "CCACHE_PCH_EXTSUM": "1",
         "CCACHE_BASEDIR": None,
         "CCACHE_NOHASHDIR": None,
+        "CCACHE_EXTRAFILES": None,
     }
 
 
@@ -138,6 +139,16 @@ def test_base_dir_is_given_to_ccache_with_hash_dir_off(setup):
     [call] = setup.calls()
     assert call["env"]["CCACHE_BASEDIR"] == "D:/work"
     assert call["env"]["CCACHE_NOHASHDIR"] == "1"
+
+
+def test_the_sanitizer_ignore_list_is_part_of_the_cache_key(setup, monkeypatch):
+    setup.run("-", "-fsanitize-ignorelist=D:/work/ignorelist.txt", "-c", "a.cpp", "-o", "a.o")
+    monkeypatch.setenv("CCACHE_EXTRAFILES", "mine.txt")
+    setup.run("-", "-fsanitize-ignorelist=D:/work/ignorelist.txt", "-c", "a.cpp", "-o", "a.o")
+
+    first, second = setup.calls()
+    assert first["env"]["CCACHE_EXTRAFILES"] == "D:/work/ignorelist.txt"
+    assert second["env"]["CCACHE_EXTRAFILES"] == os.pathsep.join(["mine.txt", "D:/work/ignorelist.txt"])
 
 
 def test_ccache_exit_code_is_the_launchers(setup, monkeypatch):
@@ -153,7 +164,7 @@ def test_launcher_and_shell_launcher_hold_the_same_rule():
     sloppiness = re.search(r'^SLOPPINESS = "([^"]+)"', python_text, re.MULTILINE).group(1)
     assert f"CCACHE_SLOPPINESS={sloppiness}\n" in shell_text
     assert "bagi-pch" in shell_text and "bagi-pch" in python_text
-    for variable in ("CCACHE_PCH_EXTSUM", "CCACHE_BASEDIR", "CCACHE_NOHASHDIR"):
+    for variable in ("CCACHE_PCH_EXTSUM", "CCACHE_BASEDIR", "CCACHE_NOHASHDIR", "CCACHE_EXTRAFILES"):
         assert variable in shell_text and variable in python_text
     assert "BagiCcacheLauncher.py" in shell_text
     assert "BagiCcacheLauncher.sh" in python_text
@@ -183,6 +194,7 @@ class TestEmccWrapper:
             "CCACHE_PCH_EXTSUM": "1",
             "CCACHE_BASEDIR": None,
             "CCACHE_NOHASHDIR": None,
+            "CCACHE_EXTRAFILES": None,
         }
 
     def test_base_dir_is_given_to_ccache_with_hash_dir_off(self, setup):

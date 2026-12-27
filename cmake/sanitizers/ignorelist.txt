@@ -2,7 +2,8 @@
 # check. It is the only way to silence a finding here: the runtime suppressions of UBSAN_OPTIONS do not apply to a build with
 # -fno-sanitize-recover (its abort handlers ignore them), and that flag is what makes a finding fail a test.
 # Format: a section [<check>] and under it src:<glob> lines (the glob matches the path as the compiler got it, so it starts with *; on
-# Windows a path can mix both slashes, `.../SDL_image/src\miniz.h`, so a * stands for a separator).
+# Windows a path can mix both slashes and, through ccache's base_dir, be relative (`..\..\external\SDL_image\src\miniz.h`), so a *
+# stands for every separator).
 # Each entry needs a comment that says: the library, the symptom (the report text), why it cannot be fixed here (vendored code, the
 # SDK, a system library). An engine finding is never listed here: it is fixed.
 # No line is added without a finding behind it.
@@ -11,7 +12,19 @@
 # ScreenshotControlTest and the control smokes): "runtime error: applying zero offset to null pointer" (a null pointer plus 0 on an
 # empty buffer). Vendored code in external/, which nobody edits here; the encoded PNG is not affected.
 [pointer-overflow]
-src:*SDL_image/src*miniz.h
+src:*SDL_image*src*miniz.h
+
+# SDL_image's tiny_jpeg (external/SDL_image/src/tiny_jpeg.h:631, the JPEG encoder behind IMG_SaveJPG_IO; seen in ImageFile tests):
+# "runtime error: left shift of ... by ... places cannot be represented in type 'int'" (a 16-bit value promoted to int and shifted into its
+# sign bit). Vendored code in external/; the bytes written are those meant.
+[shift-base]
+src:*SDL_image*src*tiny_jpeg.h
+
+# Dear ImGui (src/Modules/imgui/imgui_internal.h:1684, ImGuiListClipperRange::FromPositions; seen in AssetBrowserAssetTest):
+# "runtime error: ... is outside the range of representable values of type 'int'". ImGui's own list clipper turns its navigation rect,
+# which it starts at +-FLT_MAX and may leave so, into item indices and clamps them afterwards. Vendored code.
+[float-cast-overflow]
+src:*imgui*imgui_internal.h
 
 # Luau's VM (src/Modules/Luau/VM; found by BagiFuzzScriptSource, the seed corpus/script_source/fix-luau-number-casts.luau reaches each file):
 # "runtime error: 1e+300 is outside the range of representable values of type 'int'" (or 'long', 'long long'; -1e+300, inf and NaN too).
