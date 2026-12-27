@@ -2,7 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Renderer/Shader/ShaderBinary.h>
-#include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Renderer/Shader/ShaderSourceView.h>
 #include <BECore/Renderer/Shader/ShaderToolRun.h>
 #include <BECore/Utils/Sha256.h>
 #include <SDL3/SDL_filesystem.h>
@@ -60,26 +60,14 @@ namespace BECore {
             Vector<uint8_t> _bytes;
         };
 
-        bool IsShaderText(StringView name) {
-            const StringView extension = PathExtension(name);
-            return extension == ShaderContent::kSourceExtension || extension == ShaderContent::kIncludeExtension;
-        }
-
         /// The `.slang` and `.slangh` files of one folder as (name, text), by name; false when one does not read
         bool AddFolder(KeyBuilder& key, const String& folder) {
-            Vector<String> names;
-            const auto walked = WalkDirectory(folder, WalkMode::Folder, [&](StringView relative, FileKind kind) {
-                if (kind == FileKind::File && IsShaderText(relative)) {
-                    names.emplace_back(relative);
-                }
-                return true;
-            });
-            if (!walked) {
+            const auto names = ListShaderTexts(folder);
+            if (!names) {
                 return false;
             }
-            std::ranges::sort(names);
-            key.AddNumber(names.size());
-            for (const String& name : names) {
+            key.AddNumber(names->size());
+            for (const String& name : *names) {
                 auto bytes = ReadFileBytes((Path(folder) / name).View(), kMaxShaderCacheSourceBytes);
                 if (!bytes) {
                     return false;
@@ -164,6 +152,11 @@ namespace BECore {
     }
 
     std::expected<CompiledShader, String> ShaderCache::GetOrCompile(StringView name, StringView key, CompileFunction compile) {
+        const auto current = [] { return true; };
+        return GetOrCompile(name, key, compile, current);
+    }
+
+    std::expected<CompiledShader, String> ShaderCache::GetOrCompile(StringView name, StringView key, CompileFunction compile, FunctionRef<bool()> isCurrent) {
         if (!HasFolder() || key.empty() || !IsSafeName(name)) {
             return compile();
         }
@@ -174,7 +167,7 @@ namespace BECore {
             }
         }
         auto compiled = compile();
-        if (compiled) {
+        if (compiled && isCurrent()) {
             Store(path, *compiled);
         }
         return compiled;
@@ -191,8 +184,9 @@ namespace BECore {
             return;
         }
         // The part was just written, so the folder takes files and a refusal here concerns this entry alone: Windows does not replace a file
-        // that someone has open (a reader, or another writer's replace). Every writer of a key writes an entry for the same inputs, so the loser
-        // drops its part; a reader still sees a whole file or none, and a corrupt entry that stays is a miss next time and is written again
+        // that someone has open (a reader, or another writer's replace). A writer of a key stores only what it compiled while the inputs of that
+        // key stood still, so two writers have alike entries and the loser drops its part; a reader still sees a whole file or none, and a
+        // corrupt entry that stays is a miss next time and is written again
         if (const auto renamed = RenameFile(partPath, finalPath); !renamed) {
             static_cast<void>(RemoveFile(partPath));
             LOG_INFO("The shader cache entry '{}' is not replaced: {}", finalPath, renamed.error());
@@ -225,7 +219,8 @@ namespace BECore {
             return compile();
         }
         const Optional<String> key = ShaderCache::Key(descriptorText, request, *versions);
-        return cache->GetOrCompile(name, key.value_or(String()), compile);
+        const auto isCurrent = [&] { return ShaderCache::Key(descriptorText, request, *versions) == key; };
+        return cache->GetOrCompile(name, key.value_or(String()), compile, isCurrent);
     }
 
 }  // namespace BECore

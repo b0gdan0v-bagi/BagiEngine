@@ -154,6 +154,10 @@ namespace BECore::ShaderToolRun {
             }
         }
         arguments.emplace_back("-matrix-layout-column-major");
+        if (!request.lineDirectives) {
+            arguments.emplace_back("-line-directive-mode");
+            arguments.emplace_back("none");
+        }
         for (const String& define : FormDefines(request.descriptor, form, stage)) {
             arguments.push_back(Format("-D{}", define));
         }
