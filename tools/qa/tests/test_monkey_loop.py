@@ -63,7 +63,7 @@ def test_log_add_writes_a_row_from_a_sweep_file(tmp_path, capsys):
     assert run("log-add", "--log", str(log), "--product", "Fake", "--sweep", str(sweep_file), "--date", "2026-11-17") == 0
     (row,) = log_module.parse(log.read_text(encoding="utf-8")).runs
     assert row == log_module.Run("2026-11-17", CHARTER, 6, 8, 60, "", "bugs: generic.log_warning, x|y")
-    assert not list(log.parent.glob(".*.tmp"))
+    assert not list(log.parent.glob("*.tmp"))
 
 
 def test_log_add_keeps_the_text_and_the_title_of_an_existing_log(tmp_path):

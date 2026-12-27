@@ -17,15 +17,14 @@ It reads and writes the files it is given and never the todo store: the skill mo
 import argparse
 import datetime
 import json
-import os
 import re
 import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
 QA_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(QA_DIR.parent / "common"))
 sys.path.insert(0, str(QA_DIR.parent / "control"))
 sys.path.insert(0, str(QA_DIR.parent / "shots"))
 sys.path.insert(0, str(QA_DIR))
@@ -36,6 +35,7 @@ import bagi_monkey_log as log_module  # noqa: E402
 import bagi_qa_checks as checks  # noqa: E402
 import bagi_qa_repro as repro  # noqa: E402
 import png_ops  # noqa: E402
+from bagi_files import write_atomic  # noqa: E402
 from bagi_session import SessionError  # noqa: E402
 
 EXIT_NOTHING = monkey.EXIT_NOTHING
@@ -214,7 +214,7 @@ def _log_add(args: argparse.Namespace) -> int:
         log = log._replace(product=args.product)
     date = args.date or datetime.date.today().isoformat()
     updated = log_module.add_run(log, log_module.Run(date, charter, first, last, moves, args.build, result))
-    _write_whole(args.log, log_module.render(updated))
+    write_atomic(args.log, log_module.render(updated))
     print(f"LOGGED {args.log}: {date} {charter} {first}..{last} {moves} moves, {result}")
     return EXIT_NOTHING
 
@@ -275,19 +275,6 @@ def _sweep(args: argparse.Namespace, clock: Callable[[], float]) -> int:
 
 def _read_log(path: Path) -> log_module.Log:
     return log_module.parse(path.read_text(encoding="utf-8")) if path.is_file() else log_module.Log("", "", ())
-
-
-def _write_whole(path: Path, text: str) -> None:
-    """Writes `text` through a temp file next to `path` and a rename, so a reader never sees half a log."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(text)
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
 
 
 def _slug(text: str) -> str:

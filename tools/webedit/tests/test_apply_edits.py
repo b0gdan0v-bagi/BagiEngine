@@ -73,6 +73,23 @@ class CommandTest(unittest.TestCase):
         return (self.repo / name).read_bytes()
 
 
+class WriteTest(unittest.TestCase):
+    def test_a_file_is_written_when_the_replace_is_refused_for_a_moment(self):
+        real, refused = os.replace, []
+
+        def replace(source, target):
+            if not refused:
+                refused.append(target)
+                raise PermissionError("an editor holds the file")
+            real(source, target)
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch("os.replace", replace):
+            target = Path(folder) / "config" / "a.xml"
+            apply_edits.write_atomically(target, b"new")
+            self.assertEqual((refused, target.read_bytes()), ([target], b"new"))
+            self.assertEqual([path.name for path in target.parent.iterdir()], ["a.xml"])
+
+
 class MigrationTest(CommandTest):
     @needs_program
     def test_a_file_of_an_older_page_lands_in_the_current_format(self):

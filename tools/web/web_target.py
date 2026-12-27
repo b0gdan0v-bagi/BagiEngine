@@ -35,10 +35,12 @@ from typing import Callable, Mapping, NamedTuple, Sequence
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(TOOLS_DIR.parent / "alltests"))
+sys.path.insert(0, str(TOOLS_DIR.parent / "common"))
 sys.path.insert(0, str(TOOLS_DIR.parents[1] / "CI" / "scripts"))
 
 import alltests  # noqa: E402
 import alltests_results  # noqa: E402
+from bagi_files import replace  # noqa: E402
 import build_and_deploy  # noqa: E402
 import deploy_targets  # noqa: E402
 import publish_gate  # noqa: E402
@@ -236,7 +238,7 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
         run_step(check, root, environ, runner)
     try:
         count = site_upload.build_tar(out.dist, out.partial)
-        os.replace(out.partial, out.tar)
+        replace(out.partial, out.tar)
     finally:
         out.partial.unlink(missing_ok=True)
     print(f"package: {count} files, {out.tar.stat().st_size} bytes, sha256 {site_upload.file_sha256(out.tar)}", flush=True)
