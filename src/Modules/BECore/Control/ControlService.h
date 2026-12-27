@@ -147,6 +147,11 @@ namespace BECore {
             return *_activity;
         }
 
+        /// The calls answered so far, `quiet` ones and the engine's own included, the answers of Shutdown() not; unlike Activity() it moves with a client that only reads. Main thread
+        [[nodiscard]] uint64_t GetAnsweredCallCount() const {
+            return _answeredCalls;
+        }
+
         /// Tells @p observer of every call from now on, null for nobody; it outlives the setting of another. Main thread
         void SetCallObserver(IControlCallObserver* observer) {
             _callObserver = observer;
@@ -495,6 +500,7 @@ namespace BECore {
         UniquePtr<ControlFileTouches> _fileTouches;  // behind a pointer for the same reason
         UniquePtr<ControlJobs> _jobs;                // behind a pointer for the same reason; declared before the hooks that poll it
         ControlCall* _currentCall = nullptr;         // whose handler or done runs now
+        uint64_t _answeredCalls = 0;
         IControlCallObserver* _callObserver = nullptr;
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description
         uint64_t _methodsVersion = 0;

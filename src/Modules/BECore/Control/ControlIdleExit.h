@@ -11,8 +11,9 @@ namespace BECore {
     /**
      * @brief Says when a program nobody has used for its limit should quit (`--idle-exit`).
      *
-     * In use is: a client is connected (ControlServerStatus::clients), a deferred call is pending (a `--replay` has no connection),
-     * or the activity journal moved since the last Update() (a connection that came and went in between). Main thread only.
+     * In use is: a client is connected (ControlServerStatus::clients), a deferred call is pending (a `--replay` has no connection), a ControlJob
+     * runs, or since the last Update() a call was answered (an MCP agent is a local client that may only read) or the activity journal moved
+     * (a connection that came and went in between). Main thread only.
      */
     class ControlIdleExit {
     public:
@@ -32,6 +33,7 @@ namespace BECore {
         std::chrono::seconds _limit{0};
         Optional<std::chrono::steady_clock::time_point> _idleSince;
         uint64_t _activityVersion = 0;
+        uint64_t _answeredCalls = 0;
     };
 
 }  // namespace BECore

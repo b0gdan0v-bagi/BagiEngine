@@ -597,7 +597,7 @@ namespace BECore {
         }
 #endif
         if (_idleExit.Update(control, std::chrono::steady_clock::now())) {
-            LOG_INFO("Control API: no client for {} s, quitting ({}=0 keeps the app)", _idleExit.GetLimit().count(), ControlArguments::kIdleExit);
+            LOG_INFO("Control API: no use for {} s, quitting ({}=0 keeps the app)", _idleExit.GetLimit().count(), ControlArguments::kIdleExit);
             ApplicationEvents::QuitEvent::Emit();
         }
     }

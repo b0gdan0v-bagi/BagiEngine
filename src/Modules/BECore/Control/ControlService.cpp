@@ -324,6 +324,7 @@ namespace BECore {
         if (error == ControlErrors::kShuttingDown) {
             return;
         }
+        ++_answeredCalls;
         // Open on an outermost call alone, and ended before the quiet ones return: a `batch` is quiet and its nested calls act
         EndActingRun(call);
         if (call.IsQuiet()) {

@@ -150,6 +150,15 @@ namespace BECore {
         return nullptr;
     }
 
+    bool ControlJobs::HasRunningJob() const {
+        for (const UniquePtr<ControlJob>& job : _jobs) {
+            if (job->IsRunning()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     Vector<const ControlJob*> ControlJobs::List() const {
         Vector<const ControlJob*> listed;
         for (size_t i = _jobs.size(); i > 0; --i) {

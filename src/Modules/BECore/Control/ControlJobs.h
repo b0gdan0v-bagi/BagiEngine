@@ -211,6 +211,9 @@ namespace BECore {
         /// The running jobs, newest first, then the finished, the one that ended last first. Valid until the next call that starts, polls or drops a job
         [[nodiscard]] Vector<const ControlJob*> List() const;
 
+        /// Whether any job has not ended, as of the last read. Allocates nothing
+        [[nodiscard]] bool HasRunningJob() const;
+
         /// Reads every running job; the service calls it at the end of each frame
         void Poll();
 
