@@ -217,7 +217,8 @@ namespace BECore::Tests {
         auto halfway = WebSocketTestClient::Open(port);
         ASSERT_TRUE(silent && halfway);
         halfway->Send(String("GET / HTT"));
-        std::this_thread::sleep_for(50ms);
+        // Connections are accepted in order: the refusal of a later one, which the handler never hears of, proves these two were taken
+        EXPECT_TRUE(StringView(TryHandshake(port, "", "evil.example")).starts_with("HTTP/1.1 403 "));
 
         listener->Stop();
         EXPECT_TRUE(silent->WaitForEndOfStream());
@@ -531,12 +532,13 @@ namespace BECore::Tests {
         WebSocketListenerSettings settings;
         settings.handshakeTimeout = std::chrono::minutes(2);  // longer than any stall of a loaded machine
         const uint16_t port = Start(settings);
-        auto open = Connect(port);
         auto silent = WebSocketTestClient::Open(port);
         auto halfway = WebSocketTestClient::Open(port);
-        ASSERT_TRUE(open && silent && halfway);
+        ASSERT_TRUE(silent && halfway);
         halfway->Send(String("GET / HTT"));
-        std::this_thread::sleep_for(50ms);
+        // Accepted after the two above: its handshake proves they were taken
+        auto open = Connect(port);
+        ASSERT_TRUE(open.has_value());
 
         const auto before = std::chrono::steady_clock::now();
         listener->Stop();

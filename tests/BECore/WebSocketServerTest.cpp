@@ -496,16 +496,15 @@ namespace BECore::Tests {
 
     TEST_F(WebSocketServerTest, StopEndsOpenAndUnfinishedConnections) {
         const uint16_t port = StartServer();
-        auto open = Connect(port);
-        ASSERT_TRUE(open.has_value());
-
         // A client that connected but never finishes its handshake holds a reader thread in the 5 s wait
         auto silent = OpenClient(port);
         ASSERT_TRUE(silent.has_value());
         auto halfway = OpenClient(port);
         ASSERT_TRUE(halfway.has_value());
         halfway->Send(String("GET / HTT"));
-        std::this_thread::sleep_for(50ms);
+        // Accepted after the two above: its handshake proves they were taken
+        auto open = Connect(port);
+        ASSERT_TRUE(open.has_value());
 
         server.Stop();
 

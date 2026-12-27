@@ -27,6 +27,9 @@ namespace BECore::Tests {
 
         using namespace std::chrono_literals;
 
+        /// Time for a thread that has said it is about to call to get into the call
+        constexpr std::chrono::milliseconds kEnterPause{100};
+
         /// A connected pair: the client end and the end the server accepted
         struct SocketPair {
             Socket client;
@@ -96,16 +99,19 @@ namespace BECore::Tests {
         SocketPair pair;
         ASSERT_NO_FATAL_FAILURE(MakePair(pair));
 
+        std::atomic<bool> started{false};
         std::atomic<bool> ended{false};
         std::atomic<bool> closed{false};
         std::thread reader([&] {
             Array<uint8_t, 16> buffer;
+            started = true;
             const auto received = pair.accepted.Receive(Span<uint8_t>(buffer.data(), buffer.size()));
             closed = !received && received.error() == SocketError::Closed;
             ended = true;
         });
 
-        std::this_thread::sleep_for(100ms);  // let the reader block; the peer sends nothing and stays open
+        EXPECT_TRUE(WaitUntil([&] { return started.load(); }));
+        std::this_thread::sleep_for(kEnterPause);  // the peer sends nothing and stays open
         EXPECT_FALSE(ended.load());
         pair.accepted.ShutdownBoth();
 
@@ -123,17 +129,26 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(MakePair(pair));
 
         // The peer never reads, so the buffers fill up and the send has to wait
+        std::atomic<bool> started{false};
         std::atomic<bool> ended{false};
         std::atomic<bool> sent{true};
+        std::atomic<int> blocks{0};
         std::thread writer([&] {
             const Vector<uint8_t> block(64 * 1024, 0x5A);
+            started = true;
             for (int i = 0; i < 4096 && sent; ++i) {
                 sent = pair.accepted.SendAll(Span<const uint8_t>(block.data(), block.size()));
+                ++blocks;
             }
             ended = true;
         });
 
-        std::this_thread::sleep_for(300ms);
+        // The send waits once the count of sent blocks stands still
+        EXPECT_TRUE(WaitUntil([&] {
+            const int before = blocks.load();
+            std::this_thread::sleep_for(kEnterPause);
+            return started.load() && blocks.load() == before;
+        }));
         EXPECT_FALSE(ended.load());
         pair.accepted.ShutdownBoth();
 
