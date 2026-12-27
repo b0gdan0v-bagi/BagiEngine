@@ -8,7 +8,8 @@ A test `<Exe>.Shard<k>` with cases in FAKE_CASES (`<Exe>.Shard<k>=<Suite.Case>` 
 
 The environment steers them: FAKE_CALLS (a file every call appends its arguments to, one JSON list per line), FAKE_FAIL_STEP
 (`configure` or `build`: cmake fails there), FAKE_TESTS (the test names), FAKE_FAILING (fail in both runs), FAKE_FLAKY (fail only
-in the first run), FAKE_LATE (cases that fail only in the second run), FAKE_CRASH (cases that end their shard in the first run),
+in the first run), FAKE_LATE (cases that fail only in the second run), FAKE_CRASH and FAKE_TIMEOUT (a test or a case that
+ends its process, or runs out of time, in the first run; a shard's own name there does so after its cases),
 FAKE_SKIPPED (skip, as exit 77 does), FAKE_SKIPPED_AGAIN (skip in the second run only), FAKE_SMOKE (labelled `smoke`), FAKE_STORE (the JSON file the fake todo CLI
 keeps its entries in), FAKE_TODO_DOWN (set: the todo CLI cannot use its store), FAKE_TODO_REFUSED (entry ids whose write the store
 refuses)."""
@@ -42,7 +43,7 @@ def cmake(args: list[str]) -> int:
     return 0
 
 
-def gtest_shard(shard: str, cases: list[str], failing: set, crashing: set, skipped: set, run: str) -> tuple[str, str, str]:
+def gtest_shard(shard: str, cases: list[str], failing: set, ending: dict, skipped: set, run: str) -> tuple[str, str, str]:
     """`(ctest's status, its failure message, the output)` of a shard."""
     exe = shard.partition(".")[0]
     message = "Failed" if shard in failing else ""
@@ -50,9 +51,9 @@ def gtest_shard(shard: str, cases: list[str], failing: set, crashing: set, skipp
     for case in cases:
         name = f"{exe}:{case}"
         lines.append(f"[ RUN      ] {case}")
-        if name in crashing:
-            lines.append(f"{case} dereferences nothing")
-            message = "SEGFAULT"
+        if name in ending:
+            lines.append(f"{case} never returns ({run})")
+            message = ending[name]
             break
         if name in skipped:
             lines.append(f"[  SKIPPED ] {case} (0 ms)")
@@ -61,6 +62,8 @@ def gtest_shard(shard: str, cases: list[str], failing: set, crashing: set, skipp
             message = message or "Failed"
         else:
             lines.append(f"[       OK ] {case} (1 ms)")
+    else:
+        message = ending.get(shard, message)
     return "fail" if message else "run", message, "\n".join(lines) + "\n"
 
 
@@ -69,9 +72,9 @@ def ctest(args: list[str]) -> int:
     rerun = "--rerun-failed" in args
     preset = option(args, "--preset")
     always, once, late = (set(names(variable, preset)) for variable in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_LATE"))
-    crash = set(names("FAKE_CRASH", preset))
+    ends = {**dict.fromkeys(names("FAKE_CRASH", preset), "SEGFAULT"), **dict.fromkeys(names("FAKE_TIMEOUT", preset), "Timeout")}
     failing = always | late if rerun else always | once
-    crashing = set() if rerun else crash
+    ending = {} if rerun else ends
     skipped = set(names("FAKE_SKIPPED", preset)) | (set(names("FAKE_SKIPPED_AGAIN", preset)) if rerun else set())
     shards = {}
     for item in names("FAKE_CASES", preset):
@@ -79,7 +82,7 @@ def ctest(args: list[str]) -> int:
         shards.setdefault(shard, []).append(case)
     tests = names("FAKE_TESTS", preset)
     if rerun:
-        first = always | once | crash
+        first = always | once | set(ends)
         tests = [name for name in tests
                  if name in first or any(f"{name.partition('.')[0]}:{case}" in first for case in shards.get(name, []))]
     cases, failed = [], False
@@ -91,11 +94,11 @@ def ctest(args: list[str]) -> int:
             continue
         run = "rerun" if rerun else "first run"
         if name in shards:
-            status, message, output = gtest_shard(name, shards[name], failing, crashing, skipped, run)
-        elif name in crashing:
-            status, message, output = "fail", "SEGFAULT", f"[ RUN      ] {name}\n"
+            status, message, output = gtest_shard(name, shards[name], failing, ending, skipped, run)
+        elif name in ending:
+            status, message, output = "fail", ending[name], f"{name} never returns ({run})\n"
         elif name in failing:
-            status, message, output = "fail", "Failed", f"[ RUN      ] {name}\nExpected: 1\n  Actual: 2 ({run})\n"
+            status, message, output = "fail", "Failed", f"[ RUN      ] {name}\nExpected: 1\n  Actual: 2 ({run})\n[  FAILED  ] {name} (1 ms)\n"
         else:
             status, message, output = "run", "", "ok"
         failed = failed or status == "fail"
@@ -139,6 +142,7 @@ def todo(args: list[str]) -> int:
             print(f"409: stale {entry}", file=sys.stderr)
             return STORE_REFUSED_EXIT
         store[entry]["body"] = sys.stdin.read()
+        store[entry]["title"] = option(rest, "--title") or store[entry]["title"]
         store[entry]["status"] = option(rest, "--status") or store[entry]["status"]
         store[entry]["version"] += 1
     else:

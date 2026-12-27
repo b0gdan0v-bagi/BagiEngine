@@ -183,6 +183,11 @@ def _gtest_run(output):
     return cases, running, started_count
 
 
+def gtest_running(output):
+    """The case that started and has no result; None when there is none or ctest cut the output, which hides the end."""
+    return None if OUTPUT_CUT_MARK in output else _gtest_run(output)[1]
+
+
 def failure_kind(message, output):
     """How a failed ctest entry failed: `timeout`, `crash` or `failed`, from ctest's reason and the test's output.
 
@@ -191,7 +196,7 @@ def failure_kind(message, output):
     """
     if TIMEOUT_MESSAGE in message:
         return "timeout"
-    if CRASH_MESSAGE.search(message) or (OUTPUT_CUT_MARK not in output and _gtest_run(output)[1] is not None):
+    if CRASH_MESSAGE.search(message) or gtest_running(output) is not None:
         return "crash"
     return "failed"
 
@@ -225,8 +230,9 @@ def gtest_cases(output):
     result after it is a crash or a timeout and is a `failed` case with no time, except in an output ctest cut, where the end
     is missing for another reason.
     """
-    cases, running, _ = _gtest_run(output)
-    if running is not None and OUTPUT_CUT_MARK not in output:
+    cases = _gtest_run(output)[0]
+    running = gtest_running(output)
+    if running is not None:
         cases.append((running, 0, "failed"))
     return cases
 

@@ -4,7 +4,8 @@ The deploy scripts (`tools/web/build_and_deploy.py`, `tools/rooms/build_and_depl
 standard library only and knows nothing of the run itself. The file is JSON, one per repository:
 
     {"format": 1, "repo": "<name>", "results": {"<sha>": {"status": "green" | "red", "preset": ..., "base": ..., "finished": ...,
-     "presets": [...], "failed": [...], "failedIn": {"<test>": [...]}, "flaky": [...], "skipped": [...], "entries": [...]}},
+     "presets": [...], "failed": [...], "failedIn": {"<test>": [...]}, "flaky": [...], "flakyWhy": {"<test>": {"<preset>": "<reason>"}},
+     "skipped": [...], "entries": [...]}},
      "failing": {"<test>": {"since": "<sha>", "entry": "alltests-..."}},
      "suites": {"<suite>": {"results": {...}, "failing": {...}}}}
 
@@ -194,7 +195,8 @@ def check(source_dir: Path, results_file: Path | None = None, ignored: Sequence[
         return Verdict(False, commit, f"alltests is green for commit {short}, but {source_dir} has uncommitted changes ({'; '.join(changed[:CHANGES_SHOWN])}{more}), "
                                       f"and the deploy builds the working tree: commit them, then run {wanted} on that commit")
     presets = ", ".join(result.get("presets") or [result.get("preset", "?")])
-    return Verdict(True, commit, f"alltests is green for commit {short} ({presets}, {result.get('finished', '?')})")
+    flaky = f"; flaky there: {', '.join(result['flaky'])}" if result.get("flaky") else ""
+    return Verdict(True, commit, f"alltests is green for commit {short} ({presets}, {result.get('finished', '?')}){flaky}")
 
 
 def allows_deploy(verdict: Verdict, skip: bool, dry_run: bool) -> bool:
