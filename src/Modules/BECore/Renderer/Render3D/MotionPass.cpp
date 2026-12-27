@@ -19,14 +19,12 @@ namespace BECore {
             return {reinterpret_cast<const std::byte*>(values.data()), values.size() * sizeof(T)};
         }
 
-        /// Fills @p pipeline from @p desc when it is empty, culling nothing for a double sided draw. A refusal is left in @p error
-        void Make(IGpuDevice& device, PipelineDesc desc, bool doubleSided, IntrusivePtr<IGpuPipeline>& pipeline, std::expected<void, String>& error) {
+        /// Fills @p pipeline from @p desc, culling @p cull, when it is empty. A refusal is left in @p error
+        void Make(IGpuDevice& device, PipelineDesc desc, CullMode cull, IntrusivePtr<IGpuPipeline>& pipeline, std::expected<void, String>& error) {
             if (pipeline) {
                 return;
             }
-            if (doubleSided) {
-                desc.cullMode = CullMode::None;
-            }
+            desc.cullMode = cull;
             std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
             if (!made) {
                 error = std::unexpected(Format("MotionPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
@@ -118,23 +116,23 @@ namespace BECore {
         _joints = {};
         std::expected<void, String> prepared;
         for (const MotionBatch& draw : moved.Draws()) {
-            Make(device, MakeObjectPipelineDesc(draw.skinned), draw.doubleSided, _objectPipelines[ObjectPipelineIndex(draw.skinned, draw.doubleSided)], prepared);
+            Make(device, MakeObjectPipelineDesc(draw.skinned), draw.cull, _objectPipelines[ObjectPipelineIndex(draw.skinned, draw.cull)], prepared);
         }
         if (!SameWind(geometry.wind, geometry.previousWind)) {
             for (const InstanceSetDraw& draw : geometry.setDraws) {
                 if (draw.bends) {
-                    const bool doubleSided = geometry.setBindings[draw.set].doubleSided;
-                    Make(device, MakeWindPipelineDesc(), doubleSided, _windPipelines[doubleSided ? 1 : 0], prepared);
+                    const CullMode cull = geometry.setBindings[draw.set].cull;
+                    Make(device, MakeWindPipelineDesc(), cull, _windPipelines[static_cast<size_t>(cull)], prepared);
                 }
             }
         }
         for (const InstanceBatch& draw : geometry.litDraws) {
             if (TranslucentPart(draw, geometry.translucentBegin).instanceCount != 0) {
-                Make(device, MakeReactivePipelineDesc(draw.skinned), draw.doubleSided, _reactivePipelines[ObjectPipelineIndex(draw.skinned, draw.doubleSided)], prepared);
+                Make(device, MakeReactivePipelineDesc(draw.skinned), draw.cull, _reactivePipelines[ObjectPipelineIndex(draw.skinned, draw.cull)], prepared);
             }
         }
         if (!geometry.billboards.empty()) {
-            Make(device, MakeReactiveBillboardPipelineDesc(), false, _billboardPipeline, prepared);
+            Make(device, MakeReactiveBillboardPipelineDesc(), CullMode::None, _billboardPipeline, prepared);
         }
         if (!moved.Instances().empty()) {
             _instances = device.AddFrameInstances(BytesOf(moved.Instances()), sizeof(MotionInstanceData));
@@ -179,7 +177,7 @@ namespace BECore {
             device.SetFrameStorage(_joints);
         }
         for (const MotionBatch& draw : moved.Draws()) {
-            const IntrusivePtr<IGpuPipeline>& pipeline = _objectPipelines[ObjectPipelineIndex(draw.skinned, draw.doubleSided)];
+            const IntrusivePtr<IGpuPipeline>& pipeline = _objectPipelines[ObjectPipelineIndex(draw.skinned, draw.cull)];
             // Without memory for the joint matrices a skinned mesh has no pose to be drawn in
             if (!pipeline || (draw.skinned && _joints.Empty())) {
                 continue;
@@ -203,7 +201,7 @@ namespace BECore {
             if (!draw.bends) {
                 continue;
             }
-            const IntrusivePtr<IGpuPipeline>& pipeline = _windPipelines[geometry.setBindings[draw.set].doubleSided ? 1 : 0];
+            const IntrusivePtr<IGpuPipeline>& pipeline = _windPipelines[static_cast<size_t>(geometry.setBindings[draw.set].cull)];
             if (!pipeline) {
                 continue;
             }
@@ -225,7 +223,7 @@ namespace BECore {
             }
             for (const InstanceBatch& draw : geometry.litDraws) {
                 const InstanceBatch part = TranslucentPart(draw, geometry.translucentBegin);
-                const IntrusivePtr<IGpuPipeline>& pipeline = _reactivePipelines[ObjectPipelineIndex(draw.skinned, draw.doubleSided)];
+                const IntrusivePtr<IGpuPipeline>& pipeline = _reactivePipelines[ObjectPipelineIndex(draw.skinned, draw.cull)];
                 if (part.instanceCount == 0 || !pipeline || (draw.skinned && geometry.joints.Empty())) {
                     continue;
                 }

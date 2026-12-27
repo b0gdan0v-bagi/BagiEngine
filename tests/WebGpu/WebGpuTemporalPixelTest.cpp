@@ -26,6 +26,10 @@ namespace BECore::Tests {
         WithTemporalBackend([](WebGpuRendererBackend& backend) { GpuMotion::ExpectAHiddenMeshToWriteNoMotion(backend); });
     }
 
+    TEST(WebGpuTemporalPixelTest, AFrontCulledMeshWritesTheMotionOfTheFaceItShows) {
+        WithTemporalBackend([](WebGpuRendererBackend& backend) { GpuMotion::ExpectAFrontCulledMeshToWriteTheMotionOfTheFaceItShows(backend); });
+    }
+
     TEST(WebGpuTemporalPixelTest, ASkinnedBendMovesEachHeightByItsShare) {
         WithTemporalBackend([](WebGpuRendererBackend& backend) { GpuMotion::ExpectASkinnedBendToMoveEachHeightByItsShare(backend); });
     }

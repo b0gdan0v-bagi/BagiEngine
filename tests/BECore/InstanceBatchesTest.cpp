@@ -1,3 +1,4 @@
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <Common/AllocCheck.h>
 #include <Common/RecordingGpuDevice.h>
@@ -72,7 +73,7 @@ namespace BECore::Tests {
                     EXPECT_EQ(actual[i].instanceCount, expected[i].instanceCount);
                     EXPECT_EQ(actual[i].normalMap, expected[i].normalMap);
                     EXPECT_EQ(actual[i].surface, expected[i].surface);
-                    EXPECT_EQ(actual[i].doubleSided, expected[i].doubleSided);
+                    EXPECT_EQ(actual[i].cull, expected[i].cull);
                     EXPECT_EQ(actual[i].cutout, expected[i].cutout);
                     EXPECT_TRUE(actual[i].wraps == expected[i].wraps);
                 }
@@ -199,7 +200,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_batches.ShadowDraws().empty());
     }
 
-    TEST_F(InstanceBatchesTest, SurfaceMaterialsSplitTheLitDrawsAndOnlySidednessSplitsTheShadowDraws) {
+    TEST_F(InstanceBatchesTest, SurfaceMaterialsSplitTheLitDrawsAndOnlyTheCullModeSplitsTheShadowDraws) {
         Add(_cube, _wood);
         Add(_cube, _wood);
         _list[1].material.doubleSided = true;
@@ -220,9 +221,27 @@ namespace BECore::Tests {
         ITexture* stone = _stone.Get();
         InstanceBatch leaf{cube, wood, 3, 1, nullptr, true};
         leaf.cutout = true;
-        ExpectDraws(_batches.LitDraws(), {{cube, wood, 0, 2}, {cube, wood, 2, 1, stone, true}, leaf, {cube, wood, 4, 2, nullptr, true, true}, {cube, wood, 6, 1, stone, true}});
+        ExpectDraws(_batches.LitDraws(), {{cube, wood, 0, 2}, {cube, wood, 2, 1, stone, true}, leaf, {cube, wood, 4, 2, nullptr, true, CullMode::None}, {cube, wood, 6, 1, stone, true}});
         leaf.surface = false;  // a shadow draw says only what its pass binds
-        ExpectDraws(_batches.ShadowDraws(), {{cube, nullptr, 0, 3}, leaf, {cube, nullptr, 4, 2, nullptr, false, true}, {cube, nullptr, 6, 1}});
+        ExpectDraws(_batches.ShadowDraws(), {{cube, nullptr, 0, 3}, leaf, {cube, nullptr, 4, 2, nullptr, false, CullMode::None}, {cube, nullptr, 6, 1}});
+    }
+
+    TEST_F(InstanceBatchesTest, OneMeshCulledBackAndFrontIsTwoShadowDraws) {
+        MaterialAsset asset;
+        asset.cull = CullMode::Front;
+        const IntrusivePtr<MaterialResource> inside = MaterialResource::Create("inside.material.xml"_intern, asset);
+        Add(_cube);
+        Add(_cube);
+        inside->Apply(_list[1].material);
+        Add(_cube);
+        Build();
+
+        const Span<const InstanceBatch> shadows = _batches.ShadowDraws();
+        ASSERT_EQ(shadows.size(), 2u);
+        EXPECT_EQ(shadows[0].cull, CullMode::Back);
+        EXPECT_EQ(shadows[0].instanceCount, 2u);
+        EXPECT_EQ(shadows[1].cull, CullMode::Front);
+        EXPECT_EQ(shadows[1].instanceCount, 1u);
     }
 
     TEST_F(InstanceBatchesTest, CutOutInstancesCastInADrawPerTextureBehindTheSolidOnes) {

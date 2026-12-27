@@ -24,6 +24,10 @@ namespace BECore::Tests {
         ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuMotion::ExpectAHiddenMeshToWriteNoMotion(backend); });
     }
 
+    TEST(VulkanGpuTemporalPixelTest, AFrontCulledMeshWritesTheMotionOfTheFaceItShows) {
+        ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuMotion::ExpectAFrontCulledMeshToWriteTheMotionOfTheFaceItShows(backend); });
+    }
+
     TEST(VulkanGpuTemporalPixelTest, ASkinnedBendMovesEachHeightByItsShare) {
         ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuMotion::ExpectASkinnedBendToMoveEachHeightByItsShare(backend); });
     }

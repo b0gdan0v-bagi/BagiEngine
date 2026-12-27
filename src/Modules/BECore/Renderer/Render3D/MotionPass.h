@@ -50,7 +50,8 @@ namespace BECore {
      *
      * The target is `Rgba16Float`: r, g the UV of this picture minus that of the previous one (u right, v down from the top), b the
      * reactive share (0 or more; 1 and above is all of it), a 1. The camera's motion is written first, then what MotionBatches gathered and the
-     * instance sets the wind moves are drawn over it, then the see-through instances and the billboards add their coverage to b.
+     * instance sets the wind moves are drawn over it, then the see-through instances and the billboards add their coverage to b. What is drawn
+     * again drops the faces its draw says (InstanceBatches::CullOf()), whatever the Make...PipelineDesc() functions name.
      *
      * Knows no scene: Renderer3D says which two cameras, what moved and what else to draw. Owns the target and the pipelines; both are made only when missing or when the size
      * changed. Main thread, with the device of Prepare(); call Reset() before the renderer is destroyed.
@@ -117,10 +118,10 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeReactiveBillboardPipelineDesc();
 
     private:
-        static constexpr size_t kObjectPipelineCount = 4;  ///< static or skinned, culled or not
+        static constexpr size_t kObjectPipelineCount = 2 * EnumUtils<CullMode>::Count();  ///< static or skinned, per cull mode
 
-        [[nodiscard]] static size_t ObjectPipelineIndex(bool skinned, bool doubleSided) {
-            return (skinned ? 2u : 0u) + (doubleSided ? 1u : 0u);
+        [[nodiscard]] static size_t ObjectPipelineIndex(bool skinned, CullMode cull) {
+            return (skinned ? EnumUtils<CullMode>::Count() : 0u) + static_cast<size_t>(cull);
         }
 
         void DrawMoved(IGpuDevice& device, const SceneDepth& depth, const ObjectMotionConstants& constants, const MotionBatches& moved);
@@ -129,7 +130,7 @@ namespace BECore {
 
         IntrusivePtr<IGpuPipeline> _cameraPipeline;
         Array<IntrusivePtr<IGpuPipeline>, kObjectPipelineCount> _objectPipelines;
-        Array<IntrusivePtr<IGpuPipeline>, 2> _windPipelines;  ///< culled or not
+        Array<IntrusivePtr<IGpuPipeline>, EnumUtils<CullMode>::Count()> _windPipelines;  ///< per cull mode
         Array<IntrusivePtr<IGpuPipeline>, kObjectPipelineCount> _reactivePipelines;
         IntrusivePtr<IGpuPipeline> _billboardPipeline;
         GpuFrameInstances _instances;  ///< of PrepareObjects()

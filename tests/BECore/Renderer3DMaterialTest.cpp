@@ -498,6 +498,46 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().cullMode, CullMode::None);
     }
 
+    TEST(Renderer3DMaterialTest, CullFrontDropsTheFrontFacesInEveryPassThatDrawsTheMesh) {
+        MaterialFixture f;
+        const IntrusivePtr<MaterialResource> inside = MakeState(CullMode::Front, BlendMode::Alpha);
+        f.Add(f.SurfaceOf(inside));
+        Material seeThrough = f.SurfaceOf(inside);
+        seeThrough.tint.a = 128;
+        f.Add(seeThrough);
+        f.scene.instances[0].motionId = 1;
+        f.scene.instances[1].motionId = 2;
+        f.CastShadows();
+        f.scene.ambientOcclusion.strength = 1.0f;
+        f.scene.post.tonemap = Tonemap::Aces;
+        f.scene.post.view = PostView::Motion;
+        f.Render();
+        for (MeshInstance& instance : f.scene.instances) {
+            instance.model = Mat4::Translation(Vec3{0.5f, 0.0f, 0.0f});
+        }
+        f.Render();
+
+        size_t depthOnly = 0;
+        size_t moved = 0;
+        size_t reactive = 0;
+        for (const RecordedDraw& draw : f.device->draws) {
+            const PipelineDesc& desc = draw.pipeline->GetDesc();
+            if (!desc.colorAttachment) {
+                ++depthOnly;
+            } else if (desc.shader == PoolString(ShaderIds::objectMotion)) {
+                ++moved;
+            } else if (desc.shader == PoolString(ShaderIds::motionReactive)) {
+                ++reactive;
+            } else {
+                continue;  // the lit pass and the full-screen triangles
+            }
+            EXPECT_EQ(desc.cullMode, CullMode::Front) << desc.shader.CStr();
+        }
+        EXPECT_EQ(depthOnly, 2u) << "the shadow map and the occluders";
+        EXPECT_EQ(moved, 1u);
+        EXPECT_EQ(reactive, 1u);
+    }
+
     TEST(Renderer3DMaterialTest, ACutoutCastsCutOutUnlessItsMaterialHasAShaderOfItsOwn) {
         MaterialFixture f;
         Material shaded = f.SurfaceOf(MakeMaterial(kWater));

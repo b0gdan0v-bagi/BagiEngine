@@ -64,11 +64,11 @@ namespace BECore {
 
     std::expected<void, String> ScreenReflectionPass::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
         for (const InstanceBatch& draw : _draws) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[draw.doubleSided ? 1 : 0];
+            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[draw.cull == CullMode::None ? 1 : 0];
             if (pipeline) {
                 continue;
             }
-            const PipelineDesc desc = MakePipelineDesc(draw.doubleSided ? CullMode::None : CullMode::Back);
+            const PipelineDesc desc = MakePipelineDesc(draw.cull == CullMode::None ? CullMode::None : CullMode::Back);
             std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
             if (!made) {
                 return std::unexpected(Format("ScreenReflectionPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
@@ -112,7 +112,7 @@ namespace BECore {
         };
         const IGpuPipeline* bound = nullptr;
         for (const InstanceBatch& draw : _draws) {
-            IGpuPipeline& pipeline = *_pipelines[draw.doubleSided ? 1 : 0];
+            IGpuPipeline& pipeline = *_pipelines[draw.cull == CullMode::None ? 1 : 0];
             if (bound != &pipeline) {
                 bound = &pipeline;
                 device.SetPipeline(pipeline);
