@@ -56,7 +56,7 @@ def gtest_shard(shard: str, cases: list[str], failing: set, ending: dict, skippe
             message = ending[name]
             break
         if name in skipped:
-            lines.append(f"[  SKIPPED ] {case} (0 ms)")
+            lines += ["/src/Test.cpp:7: Skipped", "no GPU", "", f"[  SKIPPED ] {case} (0 ms)"]
         elif name in failing:
             lines += [f"Expected: {case} ({run})", f"[  FAILED  ] {case} (1 ms)"]
             message = message or "Failed"

@@ -62,7 +62,7 @@ jobs:
 
       - name: Test
         # The preset's job count suits a developer machine; on a small runner it presses the time limits of the tests
-        run: ctest --preset macos-debug -j "$(sysctl -n hw.ncpu)"
+        run: ctest --preset macos-debug -j "$(sysctl -n hw.ncpu)" --test-output-size-passed 100000000 --test-output-size-failed 100000000 --output-junit "$RUNNER_TEMP/ctest.xml"
 
       # These two also after a failed ctest run: every run that built delivers the Python results and the counts
       - name: Test the Python tools
@@ -72,7 +72,7 @@ jobs:
 
       - name: Check the number of tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .venv/bin/python3 CI/scripts/check_test_count.py --preset macos-debug
+        run: .venv/bin/python3 CI/scripts/check_test_count.py --preset macos-debug --junit "$RUNNER_TEMP/ctest.xml"
 
       # An app from the template of tools/newapp, built from nothing: a second build of the engine, in a fixed folder so
       # that ccache hits on the next run

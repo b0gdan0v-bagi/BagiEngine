@@ -1,0 +1,34 @@
+{
+  "presets": {
+    "macos-debug": {
+      "allocations are counted only with BE_PROFILER_ALLOC (the macos-profile preset); the other checks of the case ran": 501,
+      "the allocation counters are off in this preset (ENGINE_PROFILER_ALLOC)": 20,
+      "reading pipelines.toml needs Python 3.11 (tomllib)": 16,
+      "the real OS watch backend runs only in the ctest entry BagiNativeFileWatch (label native-watch), or with BAGI_NATIVE_FILEWATCH_TESTS=1": 13,
+      "no local TLS servers: run it through tls_local_check.py (ctest BagiTlsLocalEndpoint)": 9,
+      "playwright is not installed": 8,
+      "the export needs the profiler": 4,
+      "Record needs the profiler": 2,
+      "the overlay has no zones without the profiler": 2,
+      "the ring has no zones without the profiler": 2,
+      "Playwright is not installed": 1,
+      "allocations are counted with ENGINE_PROFILER_ALLOC only": 1,
+      "needs ENGINE_PROFILER_ALLOC and the profiler views": 1,
+      "profiler zones are tracked with ENGINE_PROFILER_ALLOC only": 1,
+      "set BAGI_FUZZ_WRITE_SEEDS to the corpus folder to write the generated seeds": 1,
+      "the allocation counters are on only in a build with ENGINE_PROFILER_ALLOC": 1,
+      "the body of a child process of the tests below": 1,
+      "the brotli module is not installed": 1,
+      "the counters are recorded only with BE_PROFILER": 1,
+      "the locks keep their site in this build (BE_LOCK_SITES)": 1,
+      "the recorder is the panel's only in a build with the profiler": 1,
+      "the ring is switched only in a build that records zones (ENGINE_PROFILER)": 1,
+      "the ring is the overlay's zone source only in a build with the profiler": 1,
+      "this build has a TLS backend: WssToAPlainServerEndsWithATlsFailureNotAHang covers wss://": 1,
+      "this platform has a TLS backend": 1
+    },
+    "macos-profile": null,
+    "windows-clang-debug": null,
+    "windows-clang-profile-editor": null
+  }
+}

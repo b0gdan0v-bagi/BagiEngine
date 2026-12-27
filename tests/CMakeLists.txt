@@ -186,15 +186,15 @@ if(Python3_FOUND)
     set_tests_properties(BagiMcpExport PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     # the script that starts an app and its template, over a small local engine repository: no network, no build (tools/newapp/new_app.py)
     add_test(NAME BagiNewAppScript
-        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/newapp/tests -p test_*.py)
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/newapp/tests -p test_*.py)
     set_tests_properties(BagiNewAppScript PROPERTIES TIMEOUT 600)
     # the Python side of the web build and its deploys; what needs cmake, ninja, node or a browser skips itself without it (tools/web/CLAUDE.md, "Tests")
     add_test(NAME BagiWebToolsScript
-        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/web/tests -p test_*.py)
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/web/tests -p test_*.py)
     set_tests_properties(BagiWebToolsScript PROPERTIES TIMEOUT 600)
     # the tool that reads what Telemetry sent, against a fake receiver on the loopback (tools/telemetry)
     add_test(NAME BagiTelemetryTool
-        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/telemetry/tests -p test_*.py)
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/telemetry/tests -p test_*.py)
     set_tests_properties(BagiTelemetryTool PROPERTIES TIMEOUT 600)
     # the app of that template from nothing, built and tested: a second build of the engine, which takes every core and only
     # the full run affords; a sanitizer, fuzz, coverage or profiler run would build a plain Debug app all the same

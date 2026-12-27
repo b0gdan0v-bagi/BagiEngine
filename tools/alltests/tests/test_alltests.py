@@ -1006,7 +1006,7 @@ def test_the_junit_of_ctest_gives_the_failed_names_the_count_and_the_output(tmp_
     path = tmp_path / "ctest.xml"
     path.write_text(REAL_JUNIT, encoding="utf-8")
     assert alltests.read_junit(path) == (["Bad/Case.0"], 3, {"Bad/Case.0": "line1 <a & b>\nboom\n"}, ["Skip"], {}, ["Good.Case"],
-                                         {"Bad/Case.0": "Failed"}, set())
+                                         {"Bad/Case.0": "Failed"}, set(), [])
 
 
 def test_a_skipped_test_labelled_smoke_is_read_from_the_labels_ctest_writes(tmp_path):
@@ -1193,3 +1193,22 @@ def test_the_real_todo_cli_of_a_clone_without_a_store_leaves_a_recorded_run_and_
     assert rig.results()["results"][rig.first]["entries"] == ["alltests-Core-Sorts (not filed)"]
     assert rig.drafts() == ["alltests-Core-Sorts.md"]
     assert "TODO_API_URL" in capsys.readouterr().out
+
+
+def test_cases_skipped_inside_a_passing_shard_are_counted_and_a_new_reason_is_named(rig, monkeypatch, capsys):
+    listed = rig.repo / "CI" / "expected_skips.json"
+    listed.parent.mkdir()
+    listed.write_text(json.dumps({"presets": {"macos-debug": {"no shader tools": 1}, "macos-profile": None}}), encoding="utf-8")
+    git(rig.repo, "add", "CI/expected_skips.json")
+    head = commit(rig.repo, "expected skips")
+    monkeypatch.setenv("FAKE_TESTS", "BagiEngineTests.Shard0")
+    monkeypatch.setenv("FAKE_CASES", "BagiEngineTests.Shard0=Gpu.Draws,BagiEngineTests.Shard0=Gpu.Loads")
+    monkeypatch.setenv("FAKE_SKIPPED", "BagiEngineTests:Gpu.Draws")
+    assert rig.run() == alltests.EXIT_GREEN
+    result = rig.results()["results"][head]
+    assert result["skipped"] == []
+    assert result["skippedCases"] == {preset: {"no GPU": 1} for preset in BOTH}
+    out = capsys.readouterr().out
+    assert "alltests: skipped cases (macos-profile-all): 1" in out
+    assert "skips over CI/expected_skips.json (macos-debug-all): new reason 'no GPU' x1" in out
+    assert "expected_skips.json (macos-profile-all)" not in out

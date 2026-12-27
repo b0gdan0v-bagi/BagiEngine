@@ -150,6 +150,8 @@ class Outcome(NamedTuple):
     passed: list[str]
     # The names that crashed in either run
     crashed: set[str]
+    # The cases skipped inside the entries of the first go, by reason (parsers.skip_counts)
+    skipped_cases: dict[str, int]
 
 
 class Merged(NamedTuple):
@@ -183,6 +185,8 @@ class Junit(NamedTuple):
     reasons: dict[str, str]
     # The failed names that ended their process rather than an assertion (parsers.failure_kind)
     crashed: set[str]
+    # `(case, reason)` of parsers.skipped_cases
+    skipped_cases: list[tuple[str, str]]
 
 
 def now() -> str:
@@ -368,7 +372,7 @@ def read_junit(path: Path) -> Junit:
     if not path.is_file():
         raise RunError(f"ctest wrote no {path.name}: see the log beside it")
     entries = list(JUNIT_CASE.finditer(path.read_text(encoding="utf-8", errors="replace")))
-    junit = Junit([], len(entries), {}, [], {}, [], {}, set())
+    junit = Junit([], len(entries), {}, [], {}, [], {}, set(), [])
     for match in entries:
         attributes = {key: html.unescape(value) for key, value in JUNIT_ATTRIBUTE.findall(match["attributes"])}
         content = match["content"] or ""
@@ -400,6 +404,7 @@ def read_junit(path: Path) -> Junit:
         else:
             junit.passed.append(name)
         junit.passed.extend(full for full, _, result in cases if result == "passed")
+        junit.skipped_cases.extend(parsers.skipped_cases(name, text))
     return junit
 
 
@@ -409,7 +414,7 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
     for step, command in (("configure", [*tools.cmake, "--preset", preset]), ("build", [*tools.cmake, "--build", "--preset", preset])):
         if run_logged(command, worktree, logs / f"{step}.log", show):
             text = (logs / f"{step}.log").read_text(encoding="utf-8", errors="replace")
-            return Outcome(results.RED, [BUILD_FAILURE], {}, 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [], [], set())
+            return Outcome(results.RED, [BUILD_FAILURE], {}, 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [], [], set(), {})
     test_preset = ctest_preset(preset, suite)
     # Whole outputs: the cases of a shard are read from them
     whole = [part for option in parsers.CTEST_OUTPUT_OPTIONS for part in (option, str(parsers.CTEST_OUTPUT_LIMIT_BYTES))]
@@ -423,8 +428,10 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
         raise RunError(f"ctest failed with exit code {code} and no failed test: {tail((logs / 'ctest.log').read_text(errors='replace'), 10)}")
     # A skipped smoke test is a failure of its own: it is not run again, as nothing on the machine changes between the two runs
     smoke = {name: f"{SMOKE_SKIPPED}\n{text}" for name, text in first.smoke_skipped.items()}
+    skipped_cases = parsers.skip_counts(first.skipped_cases)
     if not first.failed:
-        return Outcome(results.RED if smoke else results.GREEN, list(smoke), {}, first.tests, smoke, first.skipped, first.passed, set())
+        return Outcome(results.RED if smoke else results.GREEN, list(smoke), {}, first.tests, smoke, first.skipped, first.passed, set(),
+                       skipped_cases)
     # Once more, one at a time: a case that is only slow under the load of a full run passes here
     run_logged([*ctest, "--rerun-failed", "-j1", "--output-junit", str(logs / "rerun.xml")], worktree, logs / "rerun.log", show)
     again = read_junit(logs / "rerun.xml")
@@ -442,7 +449,7 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
     texts = {name: again.texts[name] if name in again.failed else first.texts[name] for name in failed}
     failed += list(smoke)
     return Outcome(results.RED if failed else results.GREEN, failed, flaky, first.tests, {**texts, **smoke}, first.skipped, first.passed,
-                   crashed)
+                   crashed, skipped_cases)
 
 
 def merge(outcomes: dict[str, Outcome]) -> Merged:
@@ -923,6 +930,7 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
             "status": outcome.status, "preset": test_preset, "base": args.base, "finished": now(),
             "failed": outcome.failed, "flaky": outcome.flaky, "entries": entries, "tests": outcome.tests,
             "skipped": outcome.skipped,
+            "skippedCases": {ctest_preset(preset, suite): run.skipped_cases for preset, run in outcome.outcomes.items()},
             "flakyWhy": {name: {ctest_preset(preset, suite): flake.reason for preset, flake in held.items()} for name, held in outcome.flakes.items()},
         }
         if suite:
@@ -936,7 +944,14 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
             print(f"dry run: {results_file} is not written", flush=True)
         else:
             results.save(results_file, data)
+        # Read under the lock: the next run moves the worktree
+        listed = work / "worktree" / parsers.EXPECTED_SKIPS
+        expected = listed.read_text(encoding="utf-8", errors="replace") if listed.is_file() else ""
+        skip_report = [line for preset, run in outcome.outcomes.items()
+                       for line in parsers.skip_lines(ctest_preset(preset, suite), run.skipped_cases, parsers.expected_skips(expected, preset))]
     report(outcome, suite, commit, entries, results_file, logs)
+    for line in skip_report:
+        print(f"alltests: {line}", flush=True)
     return EXIT_GREEN if outcome.status == results.GREEN else EXIT_RED
 
 

@@ -1,11 +1,12 @@
 """
 Parsers of the files a build and a test run leave behind: the `.ninja_log` of a build folder, `ccache --print-log-stats`, the
-JUnit file of `ctest --output-junit` and the output of a gtest shard (tools/runlog/CLAUDE.md). Pure functions over text, so the
-tests need no build. Standard library only.
+JUnit file of `ctest --output-junit` and the output of a gtest shard (tools/runlog/CLAUDE.md), with the skipped cases that
+alltests and check_test_count.py count. Pure functions over text, so the tests need no build. Standard library only.
 """
 
 from __future__ import annotations
 
+import ast
 import html
 import json
 import re
@@ -128,6 +129,13 @@ GTEST_RUN = re.compile(r"^\[ RUN      \] (\S+?)(?:,.*)?$")
 GTEST_RESULT = re.compile(r"^\[ +(OK|FAILED|SKIPPED) +\] (\S+?)(?:,.*?)? \((\d+) ms\)$")
 GTEST_SHARD_ENTRY = re.compile(r"^(?P<exe>[A-Za-z0-9_\-]+)\.Shard\d+$")
 GTEST_RESULTS = {"OK": "passed", "FAILED": "failed", "SKIPPED": "skipped"}
+# The place gtest names before a skip's message, `file:12:` or MSVC's `file(12):`
+GTEST_SKIP_PLACE = re.compile(r"(?::\d+|\(\d+\)): Skipped\s*$")
+# `python -m unittest -v`. Output of the test itself can push `skipped` to a line of its own, below the header.
+UNITTEST_HEADER = re.compile(r"^(?P<method>\w+) \((?P<owner>[\w.]+)\)")
+UNITTEST_SKIP = re.compile(r"""(?:^|\.\.\. )skipped (?P<reason>'.*'|".*")$""")
+# In a repository: `{"presets": {<configure preset>: {<reason prefix>: <cases>} or null}}`, null a preset not measured
+EXPECTED_SKIPS = "CI/expected_skips.json"
 
 
 def parse_junit(text):
@@ -257,6 +265,93 @@ def gtest_blocks(output):
     if name is not None:
         blocks[name] = "\n".join(lines)
     return blocks
+
+
+def _gtest_skips(output):
+    """`[(case, reason)]`; the reason is the first line of the message, empty when the case's own lines hold none (a skip of
+    the whole suite's set-up)."""
+    skips = []
+    for name, block in gtest_blocks(output).items():
+        lines = block.splitlines()
+        result = GTEST_RESULT.match(lines[-1])
+        if result is None or result[1] != "SKIPPED":
+            continue
+        place = next((index for index, line in enumerate(lines) if GTEST_SKIP_PLACE.search(line)), None)
+        skips.append((name, "" if place is None else " ".join(lines[place + 1 : -1][:1]).strip()))
+    return skips
+
+
+def _unittest_skips(output):
+    skips, case = [], ""
+    for line in output.splitlines():
+        header = UNITTEST_HEADER.match(line)
+        if header:
+            owner, method = header["owner"], header["method"]
+            # Before Python 3.11 the parentheses hold the class without the method
+            case = owner if owner.endswith(f".{method}") else f"{owner}.{method}"
+        skipped = UNITTEST_SKIP.search(line)
+        if skipped:
+            try:
+                reason = str(ast.literal_eval(skipped["reason"]))
+            except (ValueError, SyntaxError):
+                reason = skipped["reason"][1:-1]
+            skips.append((case, " ".join(reason.splitlines()[:1]).strip()))
+    return skips
+
+
+def skipped_cases(name, output):
+    """`[(case, reason)]` of the cases a ctest entry skipped inside itself, which ctest does not tell: gtest cases as
+    `<Exe>:<Suite.Case>`, unittest cases of `-v` as `<entry>:<module.Class.test>`."""
+    shard = GTEST_SHARD_ENTRY.match(name)
+    found = _gtest_skips(output) if shard else _gtest_skips(output) + _unittest_skips(output)
+    return [(f"{shard['exe'] if shard else name}:{case}", reason) for case, reason in found]
+
+
+def skip_counts(skips):
+    """`{reason: cases}` of `skipped_cases` results, the most frequent first."""
+    counts = {}
+    for _, reason in skips:
+        counts[reason] = counts.get(reason, 0) + 1
+    return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+
+
+def expected_skips(text, preset):
+    """The `{reason prefix: cases}` of `preset` in the text of `EXPECTED_SKIPS`, or None when it lists nothing for it."""
+    try:
+        row = json.loads(text)["presets"].get(preset)
+        return None if row is None else {prefix: int(count) for prefix, count in row.items()}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def _over_expected(counts, expected):
+    """What `counts` holds beyond `expected`: a reason no prefix lists, or a prefix with more cases than listed. An empty
+    prefix lists only the skips without a reason."""
+    new, listed = [], {}
+    for reason, count in counts.items():
+        prefixes = [prefix for prefix in expected if (reason.startswith(prefix) if prefix else not reason)]
+        if prefixes:
+            prefix = max(prefixes, key=len)
+            listed[prefix] = listed.get(prefix, 0) + count
+        else:
+            new.append(f"new reason {_quoted(reason)} x{count}")
+    more = [f"{_quoted(prefix)} x{count}, listed x{expected[prefix]}" for prefix, count in listed.items() if count > expected[prefix]]
+    return new + more
+
+
+def _quoted(reason):
+    return f"'{reason}'" if reason else "(no reason)"
+
+
+def skip_lines(label, counts, expected):
+    """The lines that report the skipped cases of one preset's run: the totals by reason, then, when `expected` is a row of
+    `EXPECTED_SKIPS`, what is over it."""
+    by_reason = "".join(f"\n  x{count} {_quoted(reason)}" for reason, count in counts.items())
+    lines = [f"skipped cases ({label}): {sum(counts.values())}{by_reason}"]
+    over = [] if expected is None else _over_expected(counts, expected)
+    if over:
+        lines.append(f"skips over {EXPECTED_SKIPS} ({label}): " + "; ".join(over))
+    return lines
 
 
 def test_items(preset, entries):
