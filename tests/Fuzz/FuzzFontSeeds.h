@@ -35,6 +35,18 @@ namespace BECore::Fuzz {
     /// A `cmap` table of one format 4 subtable; the closing segment of U+FFFF is added
     [[nodiscard]] FuzzBytes MakeSegmentCharacterMap(const Vector<FontSeedSegment>& segments);
 
+    /// A `kern` table of one pair of glyphs
+    [[nodiscard]] FuzzBytes MakeKernTable(uint16_t left, uint16_t right, int16_t value);
+
+    /// A `GPOS` table that moves one pair of glyphs, as a set of pairs (format 1)
+    [[nodiscard]] FuzzBytes MakePairPositioningTable(uint16_t left, uint16_t right, int16_t value);
+
+    /// A `GPOS` table that moves one pair of glyphs, through classes of glyphs (format 2)
+    [[nodiscard]] FuzzBytes MakeClassPositioningTable(uint16_t left, uint16_t right, int16_t value);
+
+    /// A `name` table of the family name in ASCII, as the Windows entry
+    [[nodiscard]] FuzzBytes MakeNameTable(StringView family);
+
     /// Writes a big-endian number over the bytes at @p offset
     void PutFontU16(FuzzBytes& bytes, size_t offset, uint16_t value);
     void PutFontU32(FuzzBytes& bytes, size_t offset, uint32_t value);
@@ -47,11 +59,14 @@ namespace BECore::Fuzz {
     struct FontSeed {
         FuzzBytes cmap;
         FuzzBytes glyf;
+        FuzzBytes gpos;
         FuzzBytes head;
         FuzzBytes hhea;
         FuzzBytes hmtx;
+        FuzzBytes kern;
         FuzzBytes loca;
         FuzzBytes maxp;
+        FuzzBytes name;
 
         /// Makes `glyf`, `loca` and `hmtx` of @p glyphs and writes their number into `maxp` and `hhea`
         void SetGlyphs(const Vector<FuzzBytes>& glyphs);

@@ -15,12 +15,21 @@ namespace BECore::Tests {
         using Fuzz::FontSeed;
         using Fuzz::FontSeedComponent;
         using Fuzz::FuzzBytes;
+        using Fuzz::MakeClassPositioningTable;
         using Fuzz::MakeCompositeGlyph;
         using Fuzz::MakeFontSeed;
+        using Fuzz::MakeKernTable;
+        using Fuzz::MakeNameTable;
+        using Fuzz::MakePairPositioningTable;
         using Fuzz::MakeSimpleGlyph;
         using Fuzz::PutFontU16;
 
         constexpr float kSize = 32.0f;
+        // The units per em of the seed: at this size a kerning value reads as the font has it
+        constexpr float kUnitSize = 1000.0f;
+        // Of the seed's kerning tables: the values of the pair 'A', 'B' (the glyphs 1 and 3)
+        constexpr int16_t kKern = -100;
+        constexpr int16_t kPositioning = -70;
         // Of the seed's character map: the subtable, and in it the first of the range offsets of its four segments
         constexpr size_t kSubtable = 12;
         constexpr size_t kRangeOffsets = kSubtable + 16 + 6 * 4;
@@ -46,6 +55,21 @@ namespace BECore::Tests {
 
         FuzzBytes Triangle() {
             return MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}});
+        }
+
+        /// The seed with a `kern` table, a `GPOS` table and a family name
+        FontSeed MakeKernedSeed() {
+            FontSeed seed = MakeFontSeed();
+            seed.kern = MakeKernTable(1, 3, kKern);
+            seed.gpos = MakePairPositioningTable(1, 3, kPositioning);
+            seed.name = MakeNameTable("Seed");
+            return seed;
+        }
+
+        IntrusivePtr<Font> Load(const FontSeed& seed) {
+            auto font = Font::CreateFromMemory("seed"_intern, seed.Build());
+            EXPECT_EQ(font->GetState(), ResourceState::Loaded);
+            return font;
         }
 
     }  // namespace
@@ -251,6 +275,98 @@ namespace BECore::Tests {
         PutFontU16(seed.loca, seed.loca.size() - 2, 0x7FFF);
 
         ExpectRefused(seed.Build(), "'loca'");
+    }
+
+    TEST_F(FontCheckTest, ASoundFontKernsByItsPositioningTableAndNamesItself) {
+        FontSeed seed = MakeKernedSeed();
+
+        EXPECT_EQ(Load(seed)->GetKerning(1, 3, kUnitSize), kPositioning);
+        EXPECT_EQ(Load(seed)->GetFamilyName(), "Seed");
+        seed.gpos = MakeClassPositioningTable(1, 3, kPositioning);
+        EXPECT_EQ(Load(seed)->GetKerning(1, 3, kUnitSize), kPositioning);
+        seed.gpos.clear();
+        EXPECT_EQ(Load(seed)->GetKerning(1, 3, kUnitSize), kKern);
+    }
+
+    TEST_F(FontCheckTest, APositioningTableThatPointsPastItselfIsOffAndTheKernTableKerns) {
+        constexpr size_t kLookupOffset = 12;
+        constexpr size_t kPairSetOffset = 32;
+        constexpr size_t kClassCount = 34;
+        FontSeed seed = MakeKernedSeed();
+        const auto expectKernTable = [&seed] {
+            const auto font = Load(seed);
+            EXPECT_EQ(font->GetKerning(1, 3, kUnitSize), kKern);
+            EXPECT_FALSE(font->RasterizeGlyph(1, kSize).coverage.empty());
+        };
+
+        PutFontU16(seed.gpos, kLookupOffset, 0x7FFF);
+        expectKernTable();
+        seed.gpos = MakePairPositioningTable(1, 3, kPositioning);
+        PutFontU16(seed.gpos, kPairSetOffset, 0x7FFF);
+        expectKernTable();
+        seed.gpos = MakeClassPositioningTable(1, 3, kPositioning);
+        PutFontU16(seed.gpos, kClassCount, 0x7FFF);
+        expectKernTable();
+    }
+
+    // Thousands of lookups that are all walked for every pair of glyphs
+    TEST_F(FontCheckTest, APositioningTableTooLongToWalkIsOff) {
+        constexpr uint16_t kLookups = 5000;
+        FontSeed seed = MakeKernedSeed();
+        seed.gpos.resize(12 + size_t{2} * kLookups + 6, uint8_t{0});
+        PutFontU16(seed.gpos, 10, kLookups);
+        for (size_t i = 0; i < kLookups; ++i) {
+            PutFontU16(seed.gpos, 12 + 2 * i, static_cast<uint16_t>(2 + 2 * kLookups));
+        }
+
+        EXPECT_EQ(Load(seed)->GetKerning(1, 3, kUnitSize), kKern);
+    }
+
+    TEST_F(FontCheckTest, AKernTableWithMorePairsThanItHoldsDoesNotKern) {
+        FontSeed seed = MakeKernedSeed();
+        seed.gpos.clear();
+        PutFontU16(seed.kern, 10, 0x7FFF);
+
+        EXPECT_EQ(Load(seed)->GetKerning(1, 3, kUnitSize), 0.0f);
+    }
+
+    TEST_F(FontCheckTest, ANameTableWithAStringPastItselfNamesNothing) {
+        FontSeed seed = MakeKernedSeed();
+        PutFontU16(seed.name, 6 + 8, 0x7FFF);
+
+        const auto font = Load(seed);
+
+        EXPECT_EQ(font->GetFamilyName(), "");
+        EXPECT_EQ(font->GetKerning(1, 3, kUnitSize), kPositioning);
+    }
+
+    TEST_F(FontCheckTest, AnOptionalTableOutsideTheFileIsOffAndNoRefusal) {
+        FuzzBytes font = MakeKernedSeed().Build();
+        // The length of the first record of the directory, which is that of 'GPOS'
+        Fuzz::PutFontU32(font, 12 + 12, 0x10000);
+
+        const auto loaded = Font::CreateFromMemory("seed"_intern, font);
+
+        ASSERT_EQ(loaded->GetState(), ResourceState::Loaded);
+        EXPECT_EQ(loaded->GetKerning(1, 3, kUnitSize), kKern);
+    }
+
+    TEST_F(FontCheckTest, TheShippedFontsKernByTheirTables) {
+        struct Case {
+            const char* path;
+            float pair;  // of 'A' and 'V'
+        };
+        // Inter keeps its kerning in extension lookups, which the parser does not read
+        for (const auto& [path, pair] : {Case{"assets/fonts/PT_Sans-Web-Regular.ttf", -45.0f}, Case{"assets/fonts/PT_Sans-Web-Bold.ttf", -68.0f}, Case{"assets/fonts/Inter-Regular.ttf", 0.0f}}) {
+            auto bytes = ReadFileBytes(CoreManager::GetFileSystem().ResolvePath(path));
+            ASSERT_TRUE(bytes) << path;
+            const auto tables = CheckFontData(Span<uint8_t>(bytes->data(), bytes->size()));
+            ASSERT_TRUE(tables) << path;
+            EXPECT_TRUE(tables->gpos) << path;
+            EXPECT_TRUE(tables->name) << path;
+            const auto font = Font::CreateFromMemory("shipped"_intern, *bytes);
+            EXPECT_EQ(font->GetKerning(font->FindGlyph(U'A'), font->FindGlyph(U'V'), kUnitSize), pair) << path;
+        }
     }
 
 }  // namespace BECore::Tests

@@ -23,6 +23,11 @@ namespace BECore::FontCheckDetail {
         [[nodiscard]] bool Fits(size_t offset, size_t length) const {
             return offset <= _data.size() && length <= _data.size() - offset;
         }
+        /// The bytes of one table, which its reads are then relative to and bounded by
+        [[nodiscard]] FontBytes Slice(size_t offset, size_t length) const {
+            ASSERT(Fits(offset, length), "a font table past the file");
+            return FontBytes(_data.subspan(offset, length));
+        }
 
         [[nodiscard]] uint8_t U8(size_t offset) const {
             ASSERT(Fits(offset, sizeof(uint8_t)), "a font read past the file");
@@ -60,5 +65,11 @@ namespace BECore::FontCheckDetail {
      * Both tables lie inside the file and @p glyphCount is that of `maxp`. The bytes the file has to be changed at are added to @p patches.
      */
     [[nodiscard]] std::expected<void, StringView> CheckTrueTypeOutlines(const FontBytes& bytes, FontTable loca, FontTable glyf, uint32_t glyphCount, bool longOffsets, Vector<FontPatch>& patches);
+
+    // Whether every read of the parser in an optional table, @p table being its own bytes, stays inside it
+    [[nodiscard]] bool IsKerningReadable(const FontBytes& table);
+    /// Also bounds the lookups and subtables the parser walks for one pair of glyphs
+    [[nodiscard]] bool IsPositioningReadable(const FontBytes& table);
+    [[nodiscard]] bool IsNameReadable(const FontBytes& table);
 
 }  // namespace BECore::FontCheckDetail

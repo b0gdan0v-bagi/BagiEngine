@@ -48,7 +48,8 @@ namespace BECore::Fuzz {
         /// The tables of the font in the order their tags sort, as a font at @p base of a file
         FuzzBytes BuildAt(const FontSeed& seed, size_t base) {
             const NamedTable tables[] = {
-                {"cmap", &seed.cmap}, {"glyf", &seed.glyf}, {"head", &seed.head}, {"hhea", &seed.hhea}, {"hmtx", &seed.hmtx}, {"loca", &seed.loca}, {"maxp", &seed.maxp},
+                {"GPOS", &seed.gpos}, {"cmap", &seed.cmap}, {"glyf", &seed.glyf}, {"head", &seed.head}, {"hhea", &seed.hhea},
+                {"hmtx", &seed.hmtx}, {"kern", &seed.kern}, {"loca", &seed.loca}, {"maxp", &seed.maxp}, {"name", &seed.name},
             };
             uint16_t count = 0;
             for (const auto& [tag, table] : tables) {
@@ -80,6 +81,80 @@ namespace BECore::Fuzz {
         }
 
     }  // namespace
+
+    namespace {
+
+        /// The head of a `GPOS` table of one pair lookup with one subtable, which follows
+        FuzzBytes PositioningHead() {
+            FuzzBytes bytes;
+            for (const uint16_t field : {1, 0, 0, 0, 10}) {  // version 1.0, no scripts and features, the lookup list
+                Append16(bytes, field);
+            }
+            for (const uint16_t field : {1, 4}) {  // one lookup
+                Append16(bytes, field);
+            }
+            for (const uint16_t field : {2, 0, 1, 8}) {  // pair positioning, no flags, one subtable
+                Append16(bytes, field);
+            }
+            return bytes;
+        }
+
+    }  // namespace
+
+    FuzzBytes MakeKernTable(uint16_t left, uint16_t right, int16_t value) {
+        FuzzBytes bytes;
+        for (const uint16_t field : {0, 1, 0, 20, 1, 1, 6, 0, 0}) {  // one horizontal subtable of format 0 with one pair
+            Append16(bytes, field);
+        }
+        Append16(bytes, left);
+        Append16(bytes, right);
+        AppendSigned(bytes, value);
+        return bytes;
+    }
+
+    FuzzBytes MakePairPositioningTable(uint16_t left, uint16_t right, int16_t value) {
+        FuzzBytes bytes = PositioningHead();
+        for (const uint16_t field : {1, 18, 4, 0, 1, 12}) {  // format 1, the coverage, an advance alone, one set of pairs
+            Append16(bytes, field);
+        }
+        Append16(bytes, 1);
+        Append16(bytes, right);
+        AppendSigned(bytes, value);
+        for (const uint16_t field : {uint16_t{1}, uint16_t{1}, left}) {  // the coverage
+            Append16(bytes, field);
+        }
+        return bytes;
+    }
+
+    FuzzBytes MakeClassPositioningTable(uint16_t left, uint16_t right, int16_t value) {
+        FuzzBytes bytes = PositioningHead();
+        for (const uint16_t field : {2, 24, 4, 0, 30, 38, 2, 2, 0, 0, 0}) {  // format 2, the coverage, the classes, 2 x 2 records
+            Append16(bytes, field);
+        }
+        AppendSigned(bytes, value);                                      // of the classes 1 and 1
+        for (const uint16_t field : {uint16_t{1}, uint16_t{1}, left}) {  // the coverage
+            Append16(bytes, field);
+        }
+        for (const uint16_t field : {uint16_t{1}, left, uint16_t{1}, uint16_t{1}}) {  // the class of the first glyph, as a list
+            Append16(bytes, field);
+        }
+        for (const uint16_t field : {uint16_t{2}, uint16_t{1}, right, right, uint16_t{1}}) {  // and of the second, as a range
+            Append16(bytes, field);
+        }
+        return bytes;
+    }
+
+    FuzzBytes MakeNameTable(StringView family) {
+        FuzzBytes bytes;
+        const auto length = static_cast<uint16_t>(2 * family.size());
+        for (const uint16_t field : {uint16_t{0}, uint16_t{1}, uint16_t{18}, uint16_t{3}, uint16_t{1}, uint16_t{0x409}, uint16_t{1}, length, uint16_t{0}}) {
+            Append16(bytes, field);
+        }
+        for (const char letter : family) {
+            Append16(bytes, static_cast<uint8_t>(letter));
+        }
+        return bytes;
+    }
 
     void PutFontU16(FuzzBytes& bytes, size_t offset, uint16_t value) {
         bytes[offset] = static_cast<uint8_t>(value >> 8);

@@ -92,6 +92,7 @@ namespace BECore {
 
     struct Font::Impl {
         stbtt_fontinfo info{};
+        bool hasFamilyName = false;  // the 'name' table passed the check
 
         /// The index the parser may be given: it reads the metrics of one past the glyphs outside their table
         [[nodiscard]] int KnownGlyph(uint32_t glyph) const {
@@ -109,8 +110,9 @@ namespace BECore {
             return font;
         }
         font->_data = std::move(data);
-        if (const auto checked = CheckFontData(Span<uint8_t>(font->_data.data(), font->_data.size())); !checked) {
-            LOG_ERROR("Font: '{}' is refused: {}", name.ToStringView(), checked.error());
+        const auto tables = CheckFontData(Span<uint8_t>(font->_data.data(), font->_data.size()));
+        if (!tables) {
+            LOG_ERROR("Font: '{}' is refused: {}", name.ToStringView(), tables.error());
             font->SetFailed(name);
             return font;
         }
@@ -122,6 +124,14 @@ namespace BECore {
             font->SetFailed(name);
             return font;
         }
+        // The parser reads these tables only where it has an offset for them
+        if (!tables->kern) {
+            font->_impl->info.kern = 0;
+        }
+        if (!tables->gpos) {
+            font->_impl->info.gpos = 0;
+        }
+        font->_impl->hasFamilyName = tables->name;
         font->_path = name;
         font->_state = ResourceState::Loaded;
         return font;
@@ -144,7 +154,7 @@ namespace BECore {
 
     String Font::GetFamilyName() const {
         String family;
-        if (!_impl) {
+        if (!_impl || !_impl->hasFamilyName) {
             return family;
         }
         int length = 0;

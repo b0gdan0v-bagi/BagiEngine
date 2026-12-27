@@ -201,8 +201,13 @@ namespace BECore {
             }
         }
 
+        [[nodiscard]] bool IsReadable(const FontBytes& bytes, const Directory& directory, StringView tag, bool (*check)(const FontBytes&)) {
+            const auto table = directory.FindInside(tag);
+            return table && check(bytes.Slice(table->offset, table->length));
+        }
+
         /// The whole check of bytes that are not changed; @p patches gets what still has to be rewritten
-        std::expected<void, StringView> Validate(const FontBytes& bytes, Vector<FontPatch>& patches) {
+        std::expected<FontOptionalTables, StringView> Validate(const FontBytes& bytes, Vector<FontPatch>& patches) {
             // The parser keeps its offsets in an int
             if (bytes.Size() < kOffsetTableSize || bytes.Size() > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
                 return Refuse("the file is too short or too large");
@@ -259,7 +264,7 @@ namespace BECore {
             }
 
             if (auto characterMap = CheckCharacterMap(bytes, *cmap, patches); !characterMap) {
-                return characterMap;
+                return std::unexpected(characterMap.error());
             }
 
             // The parser takes the TrueType path for any `glyf`, else the CFF one
@@ -270,26 +275,28 @@ namespace BECore {
                     return Refuse("the 'glyf' or 'loca' table is missing or lies outside the file");
                 }
                 if (auto outlines = FontCheckDetail::CheckTrueTypeOutlines(bytes, *loca, *glyf, glyphCount, locaFormat != 0, patches); !outlines) {
-                    return outlines;
+                    return std::unexpected(outlines.error());
                 }
             } else if (!directory.FindInside("CFF ")) {
                 return Refuse("the font has no outlines that can be read");
             }
-            return {};
+            return FontOptionalTables{
+                .kern = IsReadable(bytes, directory, "kern", &FontCheckDetail::IsKerningReadable),
+                .gpos = IsReadable(bytes, directory, "GPOS", &FontCheckDetail::IsPositioningReadable),
+                .name = IsReadable(bytes, directory, "name", &FontCheckDetail::IsNameReadable),
+            };
         }
 
     }  // namespace
 
-    std::expected<void, StringView> CheckFontData(Span<uint8_t> data) {
+    std::expected<FontOptionalTables, StringView> CheckFontData(Span<uint8_t> data) {
         Vector<FontPatch> patches;
         // The bytes of a hostile file may serve two tables at once, so a rewritten file is checked again as a whole
         for (int pass = 0; pass < 2; ++pass) {
             patches.clear();
-            if (auto checked = Validate(FontBytes(data), patches); !checked) {
+            auto checked = Validate(FontBytes(data), patches);
+            if (!checked || patches.empty()) {
                 return checked;
-            }
-            if (patches.empty()) {
-                return {};
             }
             for (const FontPatch& patch : patches) {
                 data[patch.offset] = patch.value;

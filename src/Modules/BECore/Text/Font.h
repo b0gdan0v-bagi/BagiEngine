@@ -78,7 +78,7 @@ namespace BECore {
         [[nodiscard]] FontVerticalMetrics GetVerticalMetrics(float fontSize) const;
         [[nodiscard]] float GetAdvance(uint32_t glyph, float fontSize) const;
 
-        /// The extra advance between two glyphs from the 'kern' table; fonts that keep kerning in GPOS only give 0
+        /// The extra advance between two glyphs: GPOS pair positioning when the font has that table, else its 'kern' table
         [[nodiscard]] float GetKerning(uint32_t left, uint32_t right, float fontSize) const;
 
         /// Draws one glyph. An empty bitmap (width or height 0) is a glyph with no ink, such as a space.
