@@ -322,6 +322,7 @@ namespace BECore::Tests {
     TEST_F(TextComponentTest, ATextThatFitsIsNotClipped) {
         Draw("Plain");
 
+        ASSERT_FALSE(_renderer->calls.empty());
         for (const DrawCall& call : _renderer->calls) {
             EXPECT_FALSE(call.clip.has_value());
         }

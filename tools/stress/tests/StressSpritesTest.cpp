@@ -382,6 +382,7 @@ namespace BECore::Stress::Tests {
         SetCount(20);
         Update();
 
+        ASSERT_EQ(Field().GetChildren().size(), 20u);
         for (const auto& node : Field().GetChildren()) {
             ASSERT_TRUE(node->GetChildren().empty());
         }
@@ -614,6 +615,7 @@ namespace BECore::Stress::Tests {
         for (int frame = 0; frame < 400; ++frame) {
             Update();
         }
+        ASSERT_EQ(Field().GetChildren().size(), 30u);
         for (const auto& node : Field().GetChildren()) {
             const float rotation = node->GetComponent<TransformComponent>()->GetRotationDegrees();
             EXPECT_GE(rotation, 0.0f);
