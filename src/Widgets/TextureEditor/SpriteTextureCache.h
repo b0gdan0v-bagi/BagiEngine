@@ -21,9 +21,8 @@ namespace BECore {
      * @brief Textures of the Sprite Library's list and atlas preview, one handle per virtual path.
      *
      * A texture is loaded once and kept until `Trim` or `Clear` lets it go; when the resource cache no longer holds it (Pack,
-     * Unpack and Accept evict the paths they
-     * rewrite) the next `Get` loads the path again, so the picture is never stale. A failed load is remembered, so a file that is
-     * gone logs once and not on every frame, until `ForgetFailed`.
+     * Unpack and Accept evict the paths they rewrite) the next `Get` loads the path again, so the picture is never stale. A failed
+     * load is remembered, so a file that is gone logs once and not on every frame, until `ForgetFailed`.
      */
     class SpriteTextureCache {
     public:

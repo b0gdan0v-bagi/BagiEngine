@@ -21,8 +21,7 @@ namespace BECore {
      * Owned by `AssetBrowserPanelModel`, which registers them as the slots `assetKinds` and `assetTree` in its `Initialize` and takes them back when
      * it dies. **A slot notes, the model applies**: a click is handed to the model (`Note...`) and applied in its `EndUpdate`, because applying it
      * inside the walk would change the rows that are being drawn. The thumbnails live here: only a row or a tile in view loads its texture, and of
-     * those gone from view
-     * a bounded amount stays held (`SpriteTextureCache::Trim`).
+     * those gone from view a bounded amount stays held (`SpriteTextureCache::Trim`).
      */
     class AssetBrowserSlots {
     public:
