@@ -81,8 +81,9 @@ namespace BECore {
     /**
      * @brief The layout `BuildAtlas` writes, from the sources' sizes alone: no pixel is read and nothing changes.
      *
-     * It is the one planning step of Pack and of the editor's preview, so a preview is never another layout than the file. Every error
-     * names the sprite.
+     * It is the one planning step of Pack and of the editor's preview, so a preview is never another layout than the file. Refused, before
+     * any size is asked for, when the atlas file is the source of a member or of any packed sprite (the path compared ignoring ASCII case).
+     * Every error names the sprite.
      */
     [[nodiscard]] std::expected<PlannedAtlas, String> PlanAtlas(const TextureLibrary& library, StringView atlasName, const PackSettings& settings, AtlasSizeLookup sizeOf);
 
@@ -126,7 +127,9 @@ namespace BECore {
     /**
      * @brief `BuildAtlas`, the PNG replaced atomically at `<assetsDir>/atlases/<atlas>.png`, and only then the library's entries replaced in place.
      *
-     * The order is the contract: on any error the library and the old atlas file are as they were.
+     * The order is the contract: on any error the library and the old atlas file are as they were. A picture at the atlas path (under
+     * `assetsDir`, else what `resolve` finds) is not replaced when it is the file of such a source under another spelling or a link, or when
+     * it is not known as this atlas's: no sprite is packed on it, the group has no pack record and its pixels are not those to be written.
      */
     [[nodiscard]] std::expected<AtlasWritten, String> WriteAtlas(TextureLibrary& library, StringView atlasName, const PackSettings& settings, const AtlasIo& io);
 
