@@ -101,16 +101,27 @@ namespace BECore {
             result[level].screenSize = deepest ? deepest->screenSizes[level] : 0.0f;
         }
 
+        // A node draws its last level at every level past it, so each node is walked over its own levels and what it draws past them is
+        // summed once: one deep node beside many shallow ones stays linear
+        Vector<size_t> past(result.size() + 1, 0);
         for (const ModelNode& node : model.nodes) {
             if (node.isLowerLevel || !node.mesh) {
                 continue;
             }
             const ModelLod* lod = node.lod ? &model.lods[*node.lod] : nullptr;
-            for (size_t level = 0; level < result.size(); ++level) {
-                const size_t own = lod ? eastl::min(level, lod->levels.size()) : 0;
-                const Optional<uint32_t> mesh = own == 0 ? node.mesh : model.nodes[lod->levels[own - 1]].mesh;
-                result[level].triangles += mesh ? triangles[*mesh] : 0;
+            const size_t own = lod ? lod->levels.size() : 0;
+            size_t last = 0;
+            for (size_t level = 0; level <= own; ++level) {
+                const Optional<uint32_t> mesh = level == 0 ? node.mesh : model.nodes[lod->levels[level - 1]].mesh;
+                last = mesh ? triangles[*mesh] : 0;
+                result[level].triangles += last;
             }
+            past[own + 1] += last;
+        }
+        size_t carried = 0;
+        for (size_t level = 0; level < result.size(); ++level) {
+            carried += past[level];
+            result[level].triangles += carried;
         }
         return result;
     }

@@ -83,6 +83,23 @@ namespace BECore::Tests {
             return ModelClip{.name = "clip"_intern, .duration = 1.0f, .channels = {std::move(move), std::move(rotate), std::move(grow)}};
         }
 
+        /// A clip that moves node 0 to each of @p at in turn, the keys evenly apart over one second
+        ModelClip Route(const Vector<Vec3>& at) {
+            ModelChannel move{.node = 0, .path = ModelChannelPath::Translation};
+            for (size_t i = 0; i < at.size(); ++i) {
+                move.times.push_back(static_cast<float>(i) / static_cast<float>(at.size() - 1));
+                move.values.push_back({at[i].x, at[i].y, at[i].z, 0.0f});
+            }
+            return ModelClip{.name = "clip"_intern, .duration = 1.0f, .channels = {std::move(move)}};
+        }
+
+        /// OneTriangle(true) with so many more nodes that kMaxAnimatedSkinBoundsWork pays for a few hundred moments
+        ModelData CostlyTriangle() {
+            ModelData model = OneTriangle(true);
+            model.nodes.resize(10000);
+            return model;
+        }
+
         /// The box of the one triangle of OneTriangle(true) in @p pose
         ModelBounds TriangleBox(const ModelData& model, const ModelPose& pose) {
             Vector<Mat4> world;
@@ -155,6 +172,46 @@ namespace BECore::Tests {
             SampleClip(model.clips.front(), time, pose);
             ExpectInside(TriangleBox(model, pose), box, "a moment of the long clip");
         }
+    }
+
+    TEST(ModelSkinBoundsTest, ClipsOverTheTotalBudgetStillHaveTheirFirstAndLastKeyInTheBox) {
+        constexpr uint32_t kClips = 8;
+        constexpr uint32_t kKeys = 256;
+        constexpr float kSpike = 1000.0f;
+        ModelData model = CostlyTriangle();
+        for (uint32_t clip = 0; clip < kClips; ++clip) {
+            const float reach = static_cast<float>(clip + 1);
+            Vector<Vec3> at(kKeys);
+            at.front() = {0.0f, reach, 0.0f};
+            at.back() = {reach, 0.0f, 0.0f};
+            // A key that only the full sampling would see
+            at[1] = {0.0f, 0.0f, kSpike};
+            model.clips.push_back(Route(at));
+        }
+        const ModelBounds box = Require(ComputeAnimatedSkinBounds(model, ComputeMeshBounds(model)));
+
+        ModelPose pose;
+        for (const ModelClip& clip : model.clips) {
+            for (const float time : {0.0f, 1.0f}) {
+                ResetToRest(model, pose);
+                SampleClip(clip, time, pose);
+                ExpectInside(TriangleBox(model, pose), box, "an end of a clip");
+            }
+        }
+        EXPECT_LT(box.max.z, kSpike / 2.0f);
+    }
+
+    TEST(ModelSkinBoundsTest, ClipsPastASpentBudgetAreNotSampled) {
+        constexpr uint32_t kClips = 300;
+        constexpr float kFar = 1000.0f;
+        ModelData model = CostlyTriangle();
+        for (uint32_t clip = 0; clip + 1 < kClips; ++clip) {
+            model.clips.push_back(Route({{}, {0.0f, 2.0f, 0.0f}}));
+        }
+        model.clips.push_back(Route({{}, {0.0f, kFar, 0.0f}}));
+        const ModelBounds box = Require(ComputeAnimatedSkinBounds(model, ComputeMeshBounds(model)));
+        EXPECT_GE(box.max.y, 3.0f);
+        EXPECT_LT(box.max.y, kFar / 2.0f);
     }
 
     TEST(ModelSkinBoundsTest, OnlyAModelWithASkinnedMeshHasOne) {
