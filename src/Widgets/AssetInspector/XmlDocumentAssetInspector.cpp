@@ -9,6 +9,7 @@
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -150,6 +151,19 @@ namespace BECore {
             _line = saved.error().message;
         }
         _lineRevision = _file->GetRevision();
+    }
+
+    uint32_t XmlDocumentAssetInspector::FindChangeOwner(uint32_t heldBefore) {
+        const ImGuiContext& context = *ImGui::GetCurrentContext();
+        if (context.ActiveId != 0 && context.ActiveIdHasBeenEditedBefore) {
+            return context.ActiveId;
+        }
+        // In a press frame what was held ahead of the widgets can be the tab or button just pressed, with a value a field gives as it is left
+        return ImGui::IsMouseClicked(ImGuiMouseButton_Left) ? 0 : heldBefore;
+    }
+
+    bool XmlDocumentAssetInspector::IsHeldByMouse(uint32_t item) {
+        return item != 0 && ImGui::GetActiveID() == item && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     }
 
     bool XmlDocumentAssetInspector::BeginDocument() {

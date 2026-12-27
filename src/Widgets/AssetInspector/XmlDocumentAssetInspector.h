@@ -85,6 +85,16 @@ namespace BECore {
             _editLine = line;
         }
 
+        /**
+         * @brief The ImGui item whose gesture made the change of this frame; 0 for a change that is over with it
+         *
+         * @p heldBefore is the active id from ahead of the widgets: a drag of a number's name marks no edit of its own
+         */
+        [[nodiscard]] static uint32_t FindChangeOwner(uint32_t heldBefore);
+
+        /// Whether @p item is a drag the mouse still holds
+        [[nodiscard]] static bool IsHeldByMouse(uint32_t item);
+
     private:
         /// Opens the document of the file, or sets `_refusal`
         void FindDocument();

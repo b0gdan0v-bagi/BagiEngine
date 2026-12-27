@@ -26,6 +26,7 @@ namespace BECore {
         explicit NodeAssetInspector(const AssetInspectorContext& context);
 
         void Draw() override;
+        void OnHidden() override;
 
         /// The document the window edits; null while the file takes no edit here
         [[nodiscard]] NodeFileDocument* GetDocument() const;
@@ -40,8 +41,10 @@ namespace BECore {
         void DrawBody();
         /// The name, the origin, the layer and the components of the selected node
         void DrawNode();
-        /// Writes what the widgets changed once no item is held, and then takes the click the tree waits with
+        /// Writes what the widgets changed once the item that changed it lets go, and then takes the click the tree waits with
         void FinishGesture();
+        /// Writes what the widgets changed as one step; false when the document did not take it, which the view then no longer shows
+        bool WriteEdit();
         /// Makes the labels of the headers of the selected node's components again when the view or the selection moved
         void UpdateLabels();
 
@@ -51,7 +54,10 @@ namespace BECore {
         Vector<String> _labels;  // of the headers of the components of `_labelsNode`
         const SceneNode* _labelsNode = nullptr;
         uint64_t _labelsGeneration = 0;
-        bool _editing = false;  // a widget changed the view, and the document does not hold it yet
+        bool _editing = false;            // a widget changed the view, and the document does not hold it yet
+        uint32_t _editingItem = 0;        // the item that makes that change
+        uint32_t _heldBeforeWidgets = 0;  // the active item as the frame's widgets found it
+        bool _textHeld = false;           // a text field of the selected node has the keyboard
     };
 
 }  // namespace BECore
