@@ -25,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 
+import bagi_git  # noqa: E402
 import bagi_process  # noqa: E402
 import perf_baseline  # noqa: E402
 import perf_stats  # noqa: E402
@@ -215,7 +216,11 @@ def check_requirements(benches: list[dict], bench_set: dict, root: Path) -> tupl
 
 
 def git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+    """What git prints, "" when it fails: a commit that cannot be read does not stop a measurement."""
+    try:
+        return bagi_git.git(root, *args)
+    except bagi_git.GitError:
+        return ""
 
 
 def commit_of(root: Path) -> str:

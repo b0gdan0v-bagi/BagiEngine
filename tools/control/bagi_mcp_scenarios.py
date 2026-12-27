@@ -4,6 +4,8 @@ build them over their own `call(method, params)`."""
 from collections.abc import Callable
 from typing import Any
 
+from bagi_mcp_tools import read_job
+
 
 def make_scenario_tools(call: Callable[[str, dict[str, Any]], Any]) -> dict[str, Callable[..., Any]]:
     """The three tools by name; a member left out is not sent. The caller turns refusals into the text a model reads."""
@@ -39,9 +41,6 @@ def make_job_status(call: Callable[[str, dict[str, Any]], Any]) -> Callable[...,
 
         state: running, succeeded, failed or cancelled. wait: seconds to wait for the end, 0 to 30; poll with it and never loop without it. since: the logNext of an earlier answer.
         """
-        params: dict[str, Any] = {"id": id, "wait": wait}
-        if since is not None:
-            params["since"] = since
-        return call("job_status", params)
+        return read_job(call, id, wait, since)
 
     return job_status

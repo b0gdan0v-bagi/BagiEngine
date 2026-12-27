@@ -54,7 +54,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "common"))
 
 import alltests_host as host  # noqa: E402
 import alltests_results as results  # noqa: E402
-from alltests_results import GitError, git  # noqa: E402
+from alltests_results import GitError, common_dir, git  # noqa: E402
 import parsers  # noqa: E402
 from artgen_gpu_lock import FileLock  # noqa: E402
 from bagi_files import remove_tree  # noqa: E402
@@ -293,8 +293,8 @@ def git_step(repo: Path, *args: str) -> str:
 def update_worktree(repo: Path, worktree: Path, commit: str) -> None:
     """The worktree of `repo` at `commit`, detached: it holds no branch, so the owner's checkout can still switch to the base."""
     if (worktree / ".git").exists():
-        own = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
-        theirs = Path(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+        own = common_dir(repo).resolve()
+        theirs = common_dir(worktree).resolve()
         if own != theirs:
             raise RunError(f"{worktree} is a worktree of another repository ({theirs}); name another --work-dir")
         git_step(worktree, "checkout", "--quiet", "--force", "--detach", commit)

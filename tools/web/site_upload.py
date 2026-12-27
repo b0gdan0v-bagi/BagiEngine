@@ -42,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 
 import bagi_env  # noqa: E402
+import bagi_git  # noqa: E402
 from bagi_files import file_sha256  # noqa: E402
 
 ENV_VARIABLE = "ENGINE_SITE_UPLOAD_TOKEN"
@@ -120,10 +121,11 @@ def env_value(path: Path, variable: str = ENV_VARIABLE) -> str | None:
 def main_checkout(folder: Path) -> Path:
     """The folder whose `.env` holds the secrets of `folder`: the main checkout when `folder` is a linked worktree of a repository (a CI job
     builds in a worktree it cleans each time, so no `.env` survives there), else `folder` itself (no git, a submodule)."""
-    completed = subprocess.run(["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
-    common = Path(completed.stdout.strip()) if completed.returncode == 0 and completed.stdout.strip() else None
-    return common.parent if common is not None and common.name == ".git" else Path(folder)
+    try:
+        common = bagi_git.common_dir(folder)
+    except bagi_git.GitError:
+        return Path(folder)
+    return common.parent if common.name == ".git" else Path(folder)
 
 
 def read_token(env_dir: Path, environ=os.environ) -> str:

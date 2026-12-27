@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "common")
 
 import freshness  # noqa: E402
 from bagi_files import write_atomic  # noqa: E402
+from bagi_git import GitError, common_dir, git  # noqa: E402
 
 EXIT_OK, EXIT_MISS, EXIT_ERROR = 0, 1, 2
 EXIT_REFUSED = EXIT_MISS
@@ -45,25 +46,12 @@ SECONDS_PER_DAY = 24 * 60 * 60
 PRESET_NAME = re.compile(r"[A-Za-z0-9._-]+")
 
 
-class GitError(Exception):
-    pass
-
-
-def git(root: Path, args: List[str]) -> str:
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if result.returncode != 0:
-        raise GitError(result.stderr.strip() or f"git {' '.join(args)} failed")
-    return result.stdout.strip()
-
-
 def cache_folder(root: Path) -> Path:
-    common = Path(git(root, ["rev-parse", "--git-common-dir"]))
-    # A relative answer is relative to the directory git ran in, which is `root`.
-    return (common if common.is_absolute() else root / common).resolve() / CACHE_FOLDER
+    return common_dir(root).resolve() / CACHE_FOLDER
 
 
 def cache_file(root: Path, commit: str, preset: str) -> Path:
-    full = git(root, ["rev-parse", "--verify", f"{commit}^{{commit}}"])
+    full = git(root, "rev-parse", "--verify", f"{commit}^{{commit}}")
     return cache_folder(root) / f"{full}-{preset}.txt"
 
 
@@ -87,7 +75,7 @@ def confirmed(first: List[str], again: List[str]) -> str:
 
 def build_refusal(root: Path, preset: str) -> Optional[str]:
     """Why a run in the build folder of `preset` is not a run of this commit, or None. A root that builds nowhere there passes."""
-    top = Path(git(root, ["rev-parse", "--show-toplevel"]))
+    top = Path(git(root, "rev-parse", "--show-toplevel"))
     build = top / "build" / freshness.build_folder_name(preset)
     if not (build / "CMakeCache.txt").is_file():
         return None

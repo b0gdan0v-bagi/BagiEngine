@@ -27,6 +27,10 @@ Also in `bagi_files.py`: `file_sha256(path)`, and `remove_tree(folder)` for a tr
 
 `free_port()` and `chunk(kind, data)`. The scripts that generate committed content keep their own PNG writers: their output stays byte for byte.
 
+## Git (`bagi_git.py`)
+
+`git(repo, ...)` is the plain "its output, or a `GitError`" and `common_dir(repo)` finds what the worktrees of a repository share. A tool that needs bytes, its own environment or the exit code keeps a call of its own.
+
 ## Deploys (`bagi_deploy.py`)
 
 What the deploys of a page (`tools/web`) and of the room server (`tools/rooms`) must not differ in. `empty_stage` is the rule of which folder a deploy may delete: change it only there. Each script keeps its own steps and runner.

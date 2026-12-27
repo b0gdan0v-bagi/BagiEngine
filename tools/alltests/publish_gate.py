@@ -43,7 +43,7 @@ class PublishError(Exception):
 
 def owner_checkout(root: Path) -> Path:
     """The main worktree of the repository of `root`, where its `.env` lives: the folder that holds the common `.git`."""
-    common = Path(alltests_results.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    common = alltests_results.common_dir(root)
     if common.name != ".git":
         raise PublishError(f"{root}: the repository keeps its git data in {common}, so its checkout and .env are unknown; pass --env-dir")
     return common.parent

@@ -206,3 +206,11 @@ DENIED_BUILT_INS = (
     "SlashCommand",
     "ExitPlanMode",
 )
+
+
+def read_job(call, id: str, wait: float, since) -> dict:
+    """The control call behind the `job_status` tools, which the local server and a profile declare apart: their schemas differ."""
+    params = {"id": id, "wait": wait}
+    if since is not None:
+        params["since"] = since
+    return call("job_status", params)
