@@ -60,9 +60,10 @@ namespace BECore {
          *
          * The write is WriteFileAtomically, so a failed save leaves the old file; the file that replaces it has the default permissions.
          * A symbolic link is followed and stays: the file it names is replaced.
+         * @param written gets, on success, the text the file holds now
          * @return false when the file cannot be written, or @p filepath is a link that leads nowhere
          */
-        bool SaveToFile(const Path& filepath) const;
+        bool SaveToFile(const Path& filepath, String* written = nullptr) const;
 
         /// The root element of the document (the comments and the declaration before it are not the root), or an empty node
         XmlNode GetRoot() const;

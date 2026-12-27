@@ -10,6 +10,7 @@
 #include <BECore/Reflection/BinaryContent.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <TaskSystem/Task.h>
 #include <atomic>
 #include <cstddef>
@@ -35,6 +36,9 @@ namespace BECore {
     /// Whether the file at @p relativePath (from a layer's root, `/` separators) is a node file, which takes its stem only when no config has it
     [[nodiscard]] bool IsNodeFilePath(StringView relativePath);
 
+    /// How the file of a loaded config stands against the text its cached document reflects
+    CORE_ENUM(ConfigDiskState, uint8_t, Same, Changed, Gone, Unreadable)
+
     /**
      * @brief Loads and caches every XML and every cooked `.bin` config of the `config` mount layers by file stem
      *
@@ -45,7 +49,7 @@ namespace BECore {
      * that is not a node file, whatever the layers of the two.
      *
      * A `.bin` is a stamped binary document (`CheckContentStamp`), read through CreateDeserializer() only. What is XML-only for it:
-     * GetConfig() (an invalid node), SaveConfig(), SaveConfigText(), ReloadConfig() and the hot reload of a changed file.
+     * GetConfig() (an invalid node), SaveConfig(), SaveConfigOverDisk(), SaveConfigText(), ReloadConfig() and the hot reload of a changed file.
      */
     class ConfigManager {
     public:
@@ -144,12 +148,29 @@ namespace BECore {
         /// The file the config was loaded from (the layer that won), or an empty path when the name is unknown
         Path GetConfigFilePath(PoolString name) const;
 
-        /// Writes the cached document back to the file it was loaded from, then emits ConfigEvents::ConfigChangedEvent; a `.bin` config is read-only: false, one `LOG_ERROR`
+        /**
+         * @brief Whether the file of the config @p name still holds what its cached document reflects, watched or not; the answer to why SaveConfig refused
+         *
+         * The file is the one the document was read from and, under a content overlay, also the copy a save would replace. `Same` too for an unknown name
+         * and a `.bin` config, which no save writes.
+         */
+        [[nodiscard]] ConfigDiskState GetConfigDiskState(PoolString name) const;
+
+        /**
+         * @brief Writes the cached document back to the file it was loaded from, then emits ConfigEvents::ConfigChangedEvent
+         *
+         * False, one `LOG_ERROR` and nothing written for a file whose state is `Changed` (the document is stale: ReloadConfig, or SaveConfigOverDisk), for an
+         * unknown or a read-only `.bin` config and for a failed write.
+         */
         bool SaveConfig(PoolString name);
+
+        /// SaveConfig that writes whatever the file holds now: for a caller whose user chose to drop the change on disk
+        bool SaveConfigOverDisk(PoolString name);
 
         /**
          * @brief SaveConfig for a caller that wrote the file's text itself: the file gets @p text byte for byte (into the content overlay, when there is one)
          *
+         * The file is not compared with the document: the caller patched a text it has just read, or compares the bytes itself.
          * The cached document becomes the parse of @p text and ConfigEvents::ConfigChangedEvent is emitted with the cause `Saved`. False, one `LOG_ERROR` and nothing changed for an unknown or a
          * `.bin` config, a text that does not parse and a failed write.
          */
@@ -175,8 +196,8 @@ namespace BECore {
         /// The virtual path of the file of a content root's document, or empty for any other config and an unknown name
         StringView GetContentDocumentPath(PoolString name) const;
 
-        /// Replaces the cached document with the file's current content and emits ConfigEvents::ConfigChangedEvent; an XmlNode taken before is stale after it. A `.bin` config is not reloaded: false,
-        /// one `LOG_ERROR`
+        /// Replaces the cached document with the file's current content (under a content overlay the copy there, once there is one) and emits ConfigEvents::ConfigChangedEvent; an XmlNode taken before
+        /// is stale after it. A `.bin` config is not reloaded: false, one `LOG_ERROR`
         bool ReloadConfig(PoolString name);
 
         /**
@@ -209,11 +230,20 @@ namespace BECore {
         struct ConfigEntry {
             IntrusivePtr<XmlDocument> doc;  ///< null for a `.bin`
             Path filePath;
-            uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, SaveConfig, SaveConfigText and ReloadConfig
+            uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, at a save (of the bytes written) and at ReloadConfig
             BinaryContent content;  ///< a `.bin`: the validated file, never replaced; a deserializer borrows its `bytes` and `strings` (a `Vector`'s block stays when the entry is moved)
             bool binary = false;
             String contentPath;  ///< The virtual path of a content root's document; empty for a config of the `config` mount
         };
+
+        /// The writes of SaveConfig and SaveConfigOverDisk; with @p overDisk the file is not compared first
+        bool WriteConfig(PoolString name, bool overDisk);
+
+        /// GetConfigDiskState of @p entry, a loaded XML config; under `_writeMutex`
+        ConfigDiskState DiskStateOf(const ConfigEntry& entry) const;
+
+        /// The file a reload of a config loaded from @p file reads: the copy in the content overlay when there is one, which is what wins at the next start
+        Path PathToRead(const Path& file) const;
 
         /// An XML or a binary deserializer over @p entry, or nullptr when the entry is null or cannot be read
         static UniquePtr<IDeserializer> MakeDeserializerOf(const ConfigEntry* entry);
@@ -259,7 +289,7 @@ namespace BECore {
 
         const FileSystem* _fileSystem = nullptr;  ///< null: CoreManager's
         FileWatchHandle _watch;
-        Mutex _writeMutex{BE_LOCK_SITE("Config write")};
+        mutable Mutex _writeMutex{BE_LOCK_SITE("Config write")};
         UnorderedPoolMap<ConfigEntry> _configs;
         Vector<PoolString> _loadedRoots;  ///< Names of the content roots LoadContentRoots has added; under `_writeMutex`
         Vector<PoolString> _contentMounts;

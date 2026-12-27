@@ -156,7 +156,7 @@ namespace BECore {
         return SerializeCanonical(_doc, _hasByteOrderMark);
     }
 
-    bool XmlDocument::SaveToFile(const Path& filepath) const {
+    bool XmlDocument::SaveToFile(const Path& filepath, String* written) const {
         // The text stays on the heap, as it outlives the scratch scope. It is reserved like the file that is there: a hand-laid file is about as
         // long as its canonical text, so a save grows it rarely
         String text;
@@ -177,12 +177,21 @@ namespace BECore {
                     text.append(laidOut->data(), laidOut->size());
                 }
                 if (onDisk == StringView(text)) {
+                    if (written != nullptr) {
+                        *written = std::move(text);
+                    }
                     return true;
                 }
             }
         }
 
-        return WriteFileAtomicallyThroughLink(filepath, StringView(text)).has_value();
+        if (!WriteFileAtomicallyThroughLink(filepath, StringView(text))) {
+            return false;
+        }
+        if (written != nullptr) {
+            *written = std::move(text);
+        }
+        return true;
     }
 
     XmlNode XmlDocument::GetRoot() const {
