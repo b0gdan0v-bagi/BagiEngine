@@ -291,6 +291,10 @@ namespace BECore {
         _backGuard = CoreManager::GetLifecycle().AddBackGuard([this] { return OnBack(EditorBackAction::AskToQuit); });
         _leaveGuard = CoreManager::GetLifecycle().SetLeaveGuard([this](LeaveKind kind) { return OnLeaveRequest(kind); });
         if (TakeHeldQuit()) {
+            // The session takes no Save of the scene while the editor shows the Play that the Play mode began
+            if (CoreManager::GetSceneEditHistory().IsDirty()) {
+                CoreManager::GetPlaySession().RequestStop();
+            }
             // Held like typed text: asked once the panels made after this widget have registered their documents
             _heldLeave = EditorLeaveAction::Quit;
             _heldLeaveFrames = kFramesForCommit;

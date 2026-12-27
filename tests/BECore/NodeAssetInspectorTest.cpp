@@ -1086,6 +1086,36 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadValue(kProbe, "number"), "42");
     }
 
+    TEST_F(NodeAssetInspectorTest, NumbersTypedOneAfterAnotherByTabAreAStepEach) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry::GetInstance().FocusScene();
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+        const String speed = ReadValue(kProbe, "speed");
+
+        ASSERT_NO_FATAL_FAILURE(EditNumber(kBoxFile, "number##label_"));
+        ImGui::GetIO().AddInputCharactersUTF8("42");
+        Settle();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Tab, true);
+        Frame();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Tab, false);
+        Settle(kPauseFrames);
+        ImGui::GetIO().AddInputCharactersUTF8("7");
+        Settle();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+        Frame();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+        Settle(kPauseFrames);
+
+        ASSERT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 2u);
+        EXPECT_EQ(ReadValue(kProbe, "number"), "42");
+        ASSERT_NE(ReadValue(kProbe, "speed"), speed) << "the field after it took what was typed";
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ReadValue(kProbe, "speed"), speed);
+        EXPECT_EQ(ReadValue(kProbe, "number"), "42");
+    }
+
     TEST_F(NodeAssetInspectorTest, ATypedValueOutlivesAListButtonThatIsRefused) {
         ASSERT_NO_FATAL_FAILURE(StartWindow());
         Open(kBoxFile);

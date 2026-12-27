@@ -57,7 +57,7 @@ namespace BECore {
         bool _editing = false;            // a widget changed the view, and the document does not hold it yet
         uint32_t _editingItem = 0;        // the item that makes that change
         uint32_t _heldBeforeWidgets = 0;  // the active item as the frame's widgets found it
-        bool _textHeld = false;           // a text field of the selected node has the keyboard
+        bool _textHeld = false;           // a text field of the selected node, not a number's, has the keyboard
     };
 
 }  // namespace BECore

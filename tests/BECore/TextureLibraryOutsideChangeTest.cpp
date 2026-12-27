@@ -280,6 +280,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(_model->GetView().changedOnDisk);
     }
 
+    // "Save over" does nothing with nothing to save, so it is not offered
+    TEST_F(TextureLibraryOutsideChange, AnUndoAfterAFailedReloadTakesSaveOverAndKeepsTheSentence) {
+        ASSERT_TRUE(RenameFirstSprite());
+        WriteFile(Path(_temp.PathOf("config/TextureLibrary.xml")), "<<<<<<< ours\n");
+        EXPECT_FALSE(_model->SaveLibrary());
+        Run(EditorCommandIds::kSpriteLibraryReloadLibrary);
+        ASSERT_TRUE(_model->GetView().changedOnDisk);
+
+        ASSERT_TRUE(_model->GetDocument().JumpTo(0).has_value());
+        _model->Update();
+
+        EXPECT_FALSE(_model->IsDirty());
+        EXPECT_TRUE(_model->GetView().hasSaveError);
+        EXPECT_FALSE(_model->GetView().changedOnDisk);
+    }
+
     TEST_F(TextureLibraryOutsideChange, SaveAllReportsTheEditsItsOwnLookDropped) {
         // Registered before the panel's source, so it writes first: the file is read again between the rows of Save All and the library's saver
         _model.Reset();

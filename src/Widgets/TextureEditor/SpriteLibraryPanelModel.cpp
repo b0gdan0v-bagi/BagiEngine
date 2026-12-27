@@ -367,9 +367,13 @@ namespace BECore {
     void SpriteLibraryPanelModel::Update() {
         // Before the view's edits are applied: they were made over the entries of before
         SyncLibraryRead();
-        // An undo can leave nothing to save after a refused save, and "Save over" with it
-        if (_view.hasSaveError && !_reloadFailed && !IsDirty()) {
-            ShowSaveError({}, false);
+        // An undo can leave nothing to save after a refused save, and "Save over" with it. The sentence of a failed reload stays
+        if (_view.hasSaveError && !IsDirty()) {
+            if (_reloadFailed) {
+                _view.changedOnDisk = false;
+            } else {
+                ShowSaveError({}, false);
+            }
         }
         // The first listing reads the disk, so it waits for a form that shows the rows
         if (_textureVersion != 0 || GetSelected() != nullptr) {

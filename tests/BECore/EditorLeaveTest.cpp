@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -118,6 +119,7 @@ namespace BECore::Tests {
                 manager.SetWidgetLoader([](RunMode) { return Vector<IntrusivePtr<IWidget>>(); });
                 manager.CreateWidgets(*_modeBefore);
                 manager.SetWidgetLoader({});
+                CoreManager::GetPlaySession().Reset();
                 CoreManager::GetSceneEditHistory().Clear();
                 CoreManager::GetLifecycle().Reset();
                 EXPECT_FALSE(TakeHeldQuit()) << "a held quit that no editor took would be asked about by the next case";
@@ -522,6 +524,47 @@ namespace BECore::Tests {
         EXPECT_TRUE(NothingLeft());
 
         ASSERT_NO_FATAL_FAILURE(Click("Discard"));
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
+    }
+
+    // The switch to the Play mode begins a Play, and the editor that shows it takes no Save of the scene
+    TEST_F(EditorLeaveTest, SaveAfterAQuitInThePlayRunModeWritesTheScene) {
+        _dirty = false;
+        PlaySession& session = CoreManager::GetPlaySession();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        int sceneSaves = 0;
+        // As the Scene Editor's row: the history's unsaved mark, and a save that is refused while the session blocks it
+        const EditorDocumentsHandle scene = CoreManager::GetEditorDocuments().Add(
+            [&](Vector<EditorDocumentState>& documents) {
+                EditorDocumentState& row = documents.emplace_back();
+                row.id = "scene:Test";
+                row.dirty = history.IsDirty();
+                row.blocked = session.IsSaveBlocked();
+            },
+            [&](StringView) {
+                if (!session.IsSaveBlocked()) {
+                    ++sceneSaves;
+                    history.MarkSaved();
+                }
+            });
+        ASSERT_NO_FATAL_FAILURE(StartWithModeSwitches());
+        session.BeginEditing();
+        history.MarkChangedOutside();
+        WidgetManager& manager = CoreManager::GetWidgetManager();
+        manager.RequestMode(RunMode::Play);
+        ASSERT_NO_FATAL_FAILURE(ApplyPendingMode());
+        // What the application does once a frame, ahead of the widgets
+        session.ApplyRequests(manager.GetMode());
+
+        CoreManager::GetLifecycle().RequestQuit();
+        ASSERT_NO_FATAL_FAILURE(ApplyPendingMode());
+        session.ApplyRequests(manager.GetMode());
+        Settle();
+        ASSERT_TRUE(IsAsking());
+        ASSERT_NO_FATAL_FAILURE(Click("Save"));
+
+        EXPECT_EQ(sceneSaves, 1);
+        EXPECT_FALSE(IsAsking());
         EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
     }
 

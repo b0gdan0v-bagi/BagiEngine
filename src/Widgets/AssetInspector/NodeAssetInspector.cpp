@@ -181,12 +181,15 @@ namespace BECore {
             _editingItem = FindChangeOwner(_heldBeforeWidgets);
             SetEditLine({});
         }
-        _textHeld = ImGui::GetCurrentContext()->PlatformImeData.WantTextInput && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
+        // A number's typing is kept by its field's id through new trees, while a committed text field drops it. ImGui's flag tells a number's input
+        const ImGuiContext& context = *ImGui::GetCurrentContext();
+        const bool number = context.InputTextState.ID == context.ActiveId && (context.InputTextState.Flags & ImGuiInputTextFlags_LocalizeDecimalPoint) != 0;
+        _textHeld = !number && context.PlatformImeData.WantTextInput && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
     }
 
     void NodeAssetInspector::FinishGesture() {
         if (_editing) {
-            // A write makes the trees anew, and a name field taken up over the old ones loses what is typed and the keyboard: it is waited for
+            // A write makes the trees anew, and a text field taken up over the old ones loses what is typed and the keyboard: it is waited for
             if (_textHeld || (_editingItem != 0 && ImGui::GetActiveID() == _editingItem)) {
                 return;
             }

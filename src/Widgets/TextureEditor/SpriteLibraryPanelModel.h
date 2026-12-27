@@ -320,7 +320,7 @@ namespace BECore {
         PoolString _picture;       // empty: the whole library
         bool _panelDirty = false;  // the panel changed the library past the history since the last save
         uint32_t _seenRead = 0;    // the library's read count as the model last saw it
-        /// Set by a re-read that dropped unsaved edits, until a `doc_save` or a deliberate reload
+        /// Set by a re-read that dropped unsaved edits, until a `doc_save`, a deliberate reload or a save that wrote the file
         bool _droppedEdits = false;
         bool _reloadFailed = false;    // the sentence under the Save row is of a reload, which a clean library does not answer
         PoolString _textureMount;      // empty: `assets`
