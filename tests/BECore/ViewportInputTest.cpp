@@ -383,6 +383,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(_pointer.IsGameHeld());
     }
 
+    TEST_F(ViewportInputTest, AClickOfAPointerThatMovedInTheFrameOfTheReleaseStillClicks) {
+        Send(Press(kBoxX, kBoxY), ViewportInputMode::Play);
+        ViewportPointerFrame release = Release(kBoxX + 1.0f, kBoxY);
+        release.deltaX = 1.0f;
+        Send(release, ViewportInputMode::Play);
+
+        EXPECT_EQ(_recorder.actions, 1);
+    }
+
     TEST_F(ViewportInputTest, AGamePressIsFollowedOutsideTheImageAndResetForgetsIt) {
         Send(Press(kGroundX, kGroundY), ViewportInputMode::Play);
         ViewportPointerFrame outside = At(-50.0f, -50.0f);

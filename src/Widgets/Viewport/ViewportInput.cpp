@@ -110,7 +110,8 @@ namespace BECore {
             motion.xrel = frame.deltaX;
             motion.yrel = frame.deltaY;
             for (int i = 0; i < kViewportButtonCount; ++i) {
-                if (frame.down[i]) {
+                // The motion of a release frame goes before the up, so the button is still held in it, as in SDL's own: a handler takes a motion without it for a lost release
+                if (frame.down[i] || (frame.released[i] && _held[i] == ViewportPressTarget::Game)) {
                     motion.state |= SDL_BUTTON_MASK(kSDLButtons[i]);
                 }
             }
