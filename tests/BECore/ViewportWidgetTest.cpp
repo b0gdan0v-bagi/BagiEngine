@@ -17,6 +17,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/RecordingTextWindow.h>
+#include <Common/SceneTestSupport.h>
 #include <CoreSDL/SDLEventsProvider.h>
 #include <Events/SDLEvents.h>
 #include <Widgets/ImGuiTheme.h>
@@ -550,16 +551,15 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportWidgetTest, ThePassOfTheViewportLeavesTheCameraOutWhileTheScenesAreEdited) {
-        XmlDeserializer deserializer;
-        ASSERT_TRUE(deserializer.LoadFromString(R"(<SceneManager><scenes>
+        _scenes = LoadTestScenes(R"(<SceneManager><scenes>
   <scene type="Scene" name="Camera" viewWidth="400" viewHeight="200"><nodes>
     <node name="Camera"><components>
       <component type="TransformComponent" x="300" y="150"/>
       <component type="Camera2DComponent" zoom="2"/>
     </components></node>
   </nodes></scene>
-</scenes></SceneManager>)"));
-        _scenes->Deserialize(deserializer);
+</scenes></SceneManager>)");
+        EngineEnvironment::UseSceneManager(_scenes);
         _scenes->Initialize();
         _scenes->SetActiveScene("Camera"_intern);
         Scene* const scene = _scenes->GetSceneByName("Camera"_intern);

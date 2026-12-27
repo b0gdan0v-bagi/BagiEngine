@@ -354,9 +354,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportCaptureWidgetTest, OnlyTheCapturedPassGoesWithoutThePhysicsDebugDraw) {
-        XmlDeserializer scene;
-        ASSERT_TRUE(scene.LoadFromString(SceneConfigText("")));
-        _scenes->Deserialize(scene);
+        _scenes = LoadTestScenes(SceneConfigText(""));
+        EngineEnvironment::UseSceneManager(_scenes);
         _scenes->Initialize();
         DebugDrawProbe& probe = Require(_scenes->GetActiveScene()).GetOrMakeSystem<DebugDrawProbe>();
         bool& enabled = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
