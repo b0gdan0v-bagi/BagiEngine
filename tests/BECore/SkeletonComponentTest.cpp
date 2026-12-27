@@ -456,6 +456,37 @@ namespace BECore::Tests {
         EXPECT_EQ(BindCountOf("Hero"), binds + 1) << "a library that did not change binds nothing";
     }
 
+    TEST_F(SkeletonComponentTest, ASkeletonThatStandsStillIsSkinnedAgainOnlyWhenSomethingMoved) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", Format(R"({} loop="false")", SlideAttributes()).c_str())));
+        SkeletonComponent& hero = Skeleton("Hero");
+        // Long past the end of the clip
+        Step(20);
+        Draw();
+        const uint32_t built = hero.GetBuildCount();
+        Step(2);
+        ASSERT_EQ(GeometryOf(Draw()).size(), 1u) << "what stands still is still drawn";
+        EXPECT_EQ(hero.GetBuildCount(), built);
+
+        const float left = TopLeft().x;
+        Require(Node("Hero").GetComponent<TransformComponent>().Get()).SetPosition2D({100.0f, 20.0f});
+        EXPECT_NE(TopLeft().x, left);
+        EXPECT_EQ(hero.GetBuildCount(), built + 1) << "a move";
+
+        AddSprite(kBody, kAtlas);
+        Step();
+        Draw();
+        EXPECT_EQ(hero.GetBuildCount(), built + 2) << "a rebind";
+
+        hero.OnPropertyWritten("skins");
+        Draw();
+        EXPECT_EQ(hero.GetBuildCount(), built + 3) << "the skins set again";
+
+        ASSERT_TRUE(hero.Play("slide"_intern, {.loop = false, .restart = true}));
+        Step();
+        Draw();
+        EXPECT_EQ(hero.GetBuildCount(), built + 4) << "a new play";
+    }
+
     TEST_F(SkeletonComponentTest, ASkinSwapsTheAttachmentThatIsDrawn) {
         ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", Format(R"(skeleton="{}/arm.skeleton.xml")", kMount).c_str())));
         Step();

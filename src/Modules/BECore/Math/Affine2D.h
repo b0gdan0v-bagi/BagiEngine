@@ -32,6 +32,8 @@ namespace BECore {
         Vec2 axisY{0.0f, 1.0f};
         Vec2 origin;
 
+        [[nodiscard]] constexpr bool operator==(const Affine2D&) const = default;
+
         [[nodiscard]] static constexpr Affine2D Identity() {
             return {};
         }

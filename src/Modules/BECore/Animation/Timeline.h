@@ -217,6 +217,7 @@ namespace BECore {
         void Run(double local, bool finishing, const MoveOnlyFunction<bool()>& stop);
         // Moves `_iteration` on by whole periods of @p period iterations and leaves in @p local the time still to walk
         void SkipIterations(double& local, int period);
+        void SortClips();
         void VisitClips(float time, const MoveOnlyFunction<bool()>& stop);
         void VisitClip(Clip& clip, float time, const MoveOnlyFunction<bool()>& stop, bool backward);
         void RestartClips();
@@ -237,7 +238,7 @@ namespace BECore {
         static constexpr int kMaxSeekWalk = 8;  // iterations ahead a seek walks one by one
 
         MoveOnlyFunction<bool()> _shouldStop;  // asked after every clip; true ends the `Evaluate` in progress
-        Vector<Clip> _clips;                   // in order of start, equal starts in insertion order
+        Vector<Clip> _clips;                   // in order of start, equal starts in insertion order, once `_isUnsorted` is false
         Vector<size_t> _backOrder;             // indices into `_clips` in the order of a backward iteration; built at the first one
         size_t _cursor = 0;                    // positions before it (in the order in use) are done in this iteration
         size_t _inserted = 0;                  // clips added so far: the next insertion number
@@ -255,6 +256,7 @@ namespace BECore {
         bool _reversed = false;  // set by the parent on every call: this timeline is played backwards as a whole
         bool _silent = false;    // set on every call: a `Seek` is in progress, callbacks do not fire
         bool _backOrderBuilt = false;
+        bool _isUnsorted = false;  // a clip was added that starts before the one added before it
         bool _finished = false;
     };
 

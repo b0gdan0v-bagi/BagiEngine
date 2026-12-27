@@ -86,10 +86,18 @@ namespace BECore {
         _backOrderBuilt = false;
         _lastStart = clip.start;
         _end = std::max(_end, (clip.start + clip.delay) + clip.length);
-        // After every clip that starts at the same time or earlier: equal starts keep the insertion order
-        const auto position = eastl::upper_bound(_clips.begin(), _clips.end(), clip.start, [](float start, const Clip& other) { return start < other.start; });
-        _clips.insert(position, std::move(clip));
+        // Sorted by the next walk, not here: an insert into the middle moves every later clip, and a builder adds one track after another over one time line
+        _isUnsorted = _isUnsorted || (!_clips.empty() && clip.start < _clips.back().start);
+        _clips.push_back(std::move(clip));
+        // The positions before the cursor may hold other clips now; the ones already done are skipped again
+        _cursor = 0;
         return *this;
+    }
+
+    void Timeline::SortClips() {
+        // `order` makes the key total, so equal starts keep the insertion order without a stable sort, which would allocate
+        eastl::sort(_clips.begin(), _clips.end(), [](const Clip& left, const Clip& right) { return left.start != right.start ? left.start < right.start : left.order < right.order; });
+        _isUnsorted = false;
     }
 
     void Timeline::Evaluate(float time) {
@@ -224,6 +232,9 @@ namespace BECore {
     }
 
     void Timeline::VisitClips(float time, const MoveOnlyFunction<bool()>& stop) {
+        if (_isUnsorted) {
+            SortClips();
+        }
         const bool backward = IsBackward();
         if (backward && !_backOrderBuilt) {
             BuildBackwardOrder();

@@ -450,6 +450,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(calls.ids == std::initializer_list<int>({0, 1, 2, 3}));
     }
 
+    TEST(TimelineTest, ClipsAddedOutOfOrderPlayInTheOrderOfTheirStartsAlsoBackward) {
+        Calls calls;
+        Timeline timeline;
+        timeline.InsertCallback(kThreeQuarters, calls.Callback(3)).InsertCallback(kQuarter, calls.Callback(1)).InsertCallback(kHalf, calls.Callback(2)).InsertCallback(kQuarter, calls.Callback(10));
+        // A tail after the last one, so that no step ends on the turn of the legs
+        timeline.AppendDelay(kQuarter).Repeat(2).Yoyo();
+        timeline.Evaluate(kThreeQuarters);
+        EXPECT_TRUE(calls.ids == std::initializer_list<int>({1, 10, 2, 3}));
+        calls.ids.clear();
+        timeline.Evaluate(timeline.GetDuration());
+        EXPECT_TRUE(calls.ids == std::initializer_list<int>({3, 2, 10, 1}));
+    }
+
+    TEST(TimelineTest, AClipAddedAfterPlaybackBeganTakesItsPlaceAndNoneIsCalledTwice) {
+        Calls calls;
+        Timeline timeline;
+        timeline.InsertCallback(kEighth, calls.Callback(1)).InsertCallback(kThreeQuarters, calls.Callback(3));
+        timeline.Evaluate(kQuarter);
+        timeline.InsertCallback(kHalf, calls.Callback(2));
+        timeline.Evaluate(kOneSecond);
+        EXPECT_TRUE(calls.ids == std::initializer_list<int>({1, 2, 3}));
+    }
+
     TEST(TimelineTest, BadTimesCountAsZero) {
         constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
         constexpr float kInfinity = std::numeric_limits<float>::infinity();
