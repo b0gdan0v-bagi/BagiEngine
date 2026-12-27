@@ -117,7 +117,10 @@ JUNIT_FAILURE_MESSAGE = re.compile(r'<(?:failure|error)\b[^>]*?\bmessage="([^"]*
 # What ctest says of a test ended by a signal or an exception; an exit code of its own is `Failed`.
 CRASH_MESSAGE = re.compile(r"SEGFAULT|ILLEGAL|NUMERICAL|INTERRUPT|Bus error|Subprocess (?:aborted|killed|terminated)|Exit code 0x|SIG[A-Z]+")
 TIMEOUT_MESSAGE = "Timeout"
-# ctest cuts a test's output in the middle past `--test-output-size-*` and says so; the cut hides the end of a shard.
+# ctest cuts a test's output in the middle past `--test-output-size-*` and says so; the cut hides the end of a shard. By
+# default it keeps 1 KB of a passing test, a few cases of a gtest shard, and 300 KB of a failed one.
+CTEST_OUTPUT_LIMIT_BYTES = 100_000_000
+CTEST_OUTPUT_OPTIONS = ("--test-output-size-passed", "--test-output-size-failed")
 OUTPUT_CUT_MARK = "This part of the test output was removed"
 
 GTEST_RUNNING = re.compile(r"^\[==========\] Running (\d+) tests? from ", re.M)
@@ -226,6 +229,28 @@ def gtest_cases(output):
     if running is not None and OUTPUT_CUT_MARK not in output:
         cases.append((running, 0, "failed"))
     return cases
+
+
+def gtest_blocks(output):
+    """`{name: text}` of a gtest run: each case's own lines, from its `[ RUN      ]` line to its result, or to where the output
+    goes on without one."""
+    blocks = {}
+    name, lines = None, []
+    for line in output.splitlines():
+        started = GTEST_RUN.match(line)
+        if started:
+            if name is not None:
+                blocks[name] = "\n".join(lines)
+            name, lines = started[1], []
+        if name is None:
+            continue
+        lines.append(line)
+        if GTEST_RESULT.match(line):
+            blocks[name] = "\n".join(lines)
+            name = None
+    if name is not None:
+        blocks[name] = "\n".join(lines)
+    return blocks
 
 
 def test_items(preset, entries):

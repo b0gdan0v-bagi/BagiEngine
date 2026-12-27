@@ -34,9 +34,6 @@ SLOWEST_STEPS = 200
 LINK_STEPS = 100
 INTERRUPTED_EXIT = 130
 CCACHE_STATS_TIMEOUT_S = 30
-# ctest cuts a passing test's output at 1 KB by default, which leaves a gtest shard with a few of its cases.
-CTEST_OUTPUT_LIMIT_BYTES = 100_000_000
-CTEST_OUTPUT_OPTIONS = ("--test-output-size-passed", "--test-output-size-failed")
 JUNIT_OPTION = "--output-junit"
 # Where a failed run leaves its JUnit file, under the build folder
 KEPT_JUNIT_NAME = "runlog-failed-junit.xml"
@@ -280,9 +277,9 @@ def test_command(options, extra, junit):
     ctest = ["--preset", options.preset] if options.preset else ["--test-dir", options.test_dir]
     if junit is not None and not has_option(extra, JUNIT_OPTION):
         ctest += [JUNIT_OPTION, str(junit)]
-    for option in CTEST_OUTPUT_OPTIONS:
+    for option in parsers.CTEST_OUTPUT_OPTIONS:
         if not has_option(extra, option):
-            ctest += [option, str(CTEST_OUTPUT_LIMIT_BYTES)]
+            ctest += [option, str(parsers.CTEST_OUTPUT_LIMIT_BYTES)]
     ctest += extra
     if options.deadline is not None:
         return [sys.executable, str(RUN_CTEST), "--deadline", str(options.deadline), "--", *ctest]

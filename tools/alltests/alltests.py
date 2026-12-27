@@ -46,10 +46,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Appended, so that a module of runlog never shadows one of the program that imports this file
+sys.path.append(str(Path(__file__).resolve().parents[1] / "runlog"))
 
 import alltests_host as host  # noqa: E402
 import alltests_results as results  # noqa: E402
 from alltests_results import GitError, git  # noqa: E402
+import parsers  # noqa: E402
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 TODO_SCRIPT = TOOLS_DIR / "todo" / "todo.py"
@@ -146,7 +149,11 @@ class Merged(NamedTuple):
 
 
 class Junit(NamedTuple):
+    """The names are ctest's, but a gtest shard is known by its cases, `<Exe>:<Suite.Case>`, since a changed case count moves a
+    case to another shard. A failed shard keeps its own name only when no case of its output can be named."""
+
     failed: list[str]
+    # The ctest entries
     tests: int
     texts: dict[str, str]
     skipped: list[str]
@@ -324,24 +331,28 @@ def has_commit(repo: Path, commit: str) -> bool:
 
 
 def read_junit(path: Path) -> Junit:
-    """The failed test names in the file's order, the count of tests, the output of each failed one, the skipped names and, with
-    their output, the skipped smoke tests that fail a run.
+    """The failed names in the file's order, the count of tests, the output of each failed one, the skipped names, with their
+    output the skipped smoke tests that fail a run, and the passed names. The output of a case is its own lines of its shard's.
 
     Read with patterns rather than an XML parser: ctest writes a fixed form, and the parser needs pyexpat, which a Homebrew Python
     can lack (a library of the OS older than the one it was built against)."""
     if not path.is_file():
         raise RunError(f"ctest wrote no {path.name}: see the log beside it")
-    cases = list(JUNIT_CASE.finditer(path.read_text(encoding="utf-8", errors="replace")))
-    junit = Junit([], len(cases), {}, [], {}, [])
-    for match in cases:
+    entries = list(JUNIT_CASE.finditer(path.read_text(encoding="utf-8", errors="replace")))
+    junit = Junit([], len(entries), {}, [], {}, [])
+    for match in entries:
         attributes = {key: html.unescape(value) for key, value in JUNIT_ATTRIBUTE.findall(match["attributes"])}
         content = match["content"] or ""
         name = attributes.get("name", "")
         output = JUNIT_OUTPUT.search(content)
         text = html.unescape(output[1]) if output else ""
+        shard = parsers.GTEST_SHARD_ENTRY.match(name)
+        cases = [(f"{shard['exe']}:{case}", case, result) for case, _, result in parsers.gtest_cases(text)] if shard else []
         if attributes.get("status") == "fail" or "<failure" in content or "<error" in content:
-            junit.failed.append(name)
-            junit.texts[name] = text
+            blocks = parsers.gtest_blocks(text) if cases else {}
+            failed = {full: blocks.get(case, "") for full, case, result in cases if result == "failed"} or {name: text}
+            junit.failed.extend(failed)
+            junit.texts.update(failed)
         elif attributes.get("status") in JUNIT_NOT_RUN or "<skipped" in content:
             junit.skipped.append(name)
             labels = JUNIT_LABELS.search(content)
@@ -349,6 +360,7 @@ def read_junit(path: Path) -> Junit:
                 junit.smoke_skipped[name] = text
         else:
             junit.passed.append(name)
+        junit.passed.extend(full for full, _, result in cases if result == "passed")
     return junit
 
 
@@ -360,7 +372,10 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
             text = (logs / f"{step}.log").read_text(encoding="utf-8", errors="replace")
             return Outcome(results.RED, [BUILD_FAILURE], [], 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [], [])
     test_preset = ctest_preset(preset, suite)
-    code = run_logged([*tools.ctest, "--preset", test_preset, "--output-junit", str(logs / "ctest.xml")], worktree, logs / "ctest.log", show)
+    # Whole outputs: the cases of a shard are read from them
+    whole = [part for option in parsers.CTEST_OUTPUT_OPTIONS for part in (option, str(parsers.CTEST_OUTPUT_LIMIT_BYTES))]
+    ctest = [*tools.ctest, "--preset", test_preset, *whole]
+    code = run_logged([*ctest, "--output-junit", str(logs / "ctest.xml")], worktree, logs / "ctest.log", show)
     first = read_junit(logs / "ctest.xml")
     # A suite is a filter a repository writes: one that matches nothing would be a green that tested nothing
     if suite and not first.tests:
@@ -371,12 +386,18 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
     smoke = {name: f"{SMOKE_SKIPPED}\n{text}" for name, text in first.smoke_skipped.items()}
     if not first.failed:
         return Outcome(results.RED if smoke else results.GREEN, list(smoke), [], first.tests, smoke, first.skipped, first.passed)
-    # Once more alone: a case that is only slow under the load of a full run passes here, and the second output is the one filed
-    run_logged([*tools.ctest, "--preset", test_preset, "--rerun-failed", "--output-junit", str(logs / "rerun.xml")], worktree, logs / "rerun.log", show)
+    # Once more alone: a case that is only slow under the load of a full run passes here
+    run_logged([*ctest, "--rerun-failed", "--output-junit", str(logs / "rerun.xml")], worktree, logs / "rerun.log", show)
     again = read_junit(logs / "rerun.xml")
-    still = [name for name in first.failed if name in again.failed] + list(smoke)
-    flaky = [name for name in first.failed if name not in again.failed]
-    return Outcome(results.RED if still else results.GREEN, still, flaky, first.tests, {**again.texts, **smoke}, first.skipped, first.passed)
+    # What failed at the first go is cleared only by passing now. What fails only now is flaky when it passed at the first go and
+    # failed when it did not run then (a crash before it).
+    failed = dict.fromkeys(first.failed + again.failed)
+    flaky = [name for name in failed if name in (again.passed if name in first.failed else first.passed)]
+    still = [name for name in failed if name not in flaky]
+    # The second output is the one filed, where it shows the failure
+    texts = {name: again.texts[name] if name in again.failed else first.texts[name] for name in still}
+    still += list(smoke)
+    return Outcome(results.RED if still else results.GREEN, still, flaky, first.tests, {**texts, **smoke}, first.skipped, first.passed)
 
 
 def merge(outcomes: dict[str, Outcome]) -> Merged:
@@ -462,7 +483,7 @@ def entry_text(context: Context, test: str, since: str, texts: dict[str, str], r
                  "so many failures are usually one cause." for preset in presets]
     else:
         title = f"alltests: {test} fails"
-        wrong = f"`{test}` fails twice in a row in {run_words} ({quoted_presets(presets, suite)}) of `{context.repo_name}` at `{short}`."
+        wrong = f"`{test}` fails in {run_words} ({quoted_presets(presets, suite)}) of `{context.repo_name}` at `{short}`, and does not pass when run again."
         # A preset whose build failed says nothing about the test
         others = {preset: held for preset, held in outcome.outcomes.items() if preset not in texts and BUILD_FAILURE not in held.failed}
         passed = [preset for preset, held in others.items() if test in held.passed]
@@ -471,8 +492,14 @@ def entry_text(context: Context, test: str, since: str, texts: dict[str, str], r
         for words, named in (("It does not fail with", passed), ("It is flaky with", flaky), ("It was not run with", not_run)):
             if named:
                 wrong += f" {words} {quoted_presets(named, suite)}."
-        again = [f"- Reproduce: `{build[preset]} && ctest --preset {ctest_preset(preset, suite)} -R '^{re.escape(test)}$' "
-                 "--output-on-failure` on that commit." for preset in presets]
+        # A case of a gtest shard is `<Exe>:<Suite.Case>` (Junit); no ctest name of the repository holds a colon
+        exe, _, case = test.partition(":")
+        if case:
+            again = [f"- Reproduce: `{build[preset]}` on that commit, then `bin/{exe} --gtest_filter='{case}'` from `build/{preset}`."
+                     for preset in presets]
+        else:
+            again = [f"- Reproduce: `{build[preset]} && ctest --preset {ctest_preset(preset, suite)} -R '^{re.escape(test)}$' "
+                     "--output-on-failure` on that commit." for preset in presets]
     blocks = []
     for preset, text in texts.items():
         label = preset if test == BUILD_FAILURE else ctest_preset(preset, suite)
@@ -485,7 +512,7 @@ def entry_text(context: Context, test: str, since: str, texts: dict[str, str], r
         *again,
         "- Filed by `alltests` (`tools/alltests/CLAUDE.md`): the next failure of the same test updates this entry; a green run does not close it.",
         "",
-        f"**Failure text** (the last {FAILURE_TEXT_LINES} lines of the second run):",
+        f"**Failure text** (the last {FAILURE_TEXT_LINES} lines, of the second run where it fails there):",
         "",
         *blocks,
     ])

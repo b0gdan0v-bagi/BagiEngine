@@ -40,7 +40,8 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_STORE", str(tmp_path / "store.json"))
     monkeypatch.setenv("FAKE_TESTS", TESTS)
     monkeypatch.setenv("FAKE_SMOKE", "BagiStressControlSmoke")
-    for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED"):
+    for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_LATE", "FAKE_CRASH", "FAKE_CASES", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_SKIPPED_AGAIN",
+                 "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED"):
         monkeypatch.delenv(name, raising=False)
     # A run in this process must change neither the priority of pytest nor the sleep of the machine
     monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: None)
@@ -302,6 +303,92 @@ def test_a_test_that_passes_alone_is_flaky_not_a_failure(rig, monkeypatch, capsy
     assert "--rerun-failed" in rig.calls("ctest")[1]
     assert rig.store() == {}
     assert "flaky" in capsys.readouterr().out
+
+
+CASE_A, CASE_B, CASE_C = (f"BagiEngineTests:Core.{letter}" for letter in "ABC")
+ENTRY_A = "alltests-BagiEngineTests-Core-A"
+
+
+def shards(monkeypatch, *cases: tuple[str, ...]) -> None:
+    """The tests are gtest shards, one per argument, holding the named cases."""
+    cases = cases or (("Core.A", "Core.B"), ("Core.C",))
+    monkeypatch.setenv("FAKE_TESTS", ",".join(f"BagiEngineTests.Shard{index}" for index in range(len(cases))))
+    monkeypatch.setenv("FAKE_CASES", ",".join(f"BagiEngineTests.Shard{index}={case}" for index, held in enumerate(cases) for case in held))
+
+
+def test_two_cases_of_one_shard_are_two_entries_with_their_own_output(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FAILING", f"{CASE_A},{CASE_B}")
+    assert rig.run() == alltests.EXIT_RED
+    assert rig.results()["results"][rig.first]["failed"] == [CASE_A, CASE_B]
+    assert sorted(rig.store()) == [ENTRY_A, "alltests-BagiEngineTests-Core-B"]
+    body = rig.store()[ENTRY_A]["body"]
+    assert "Expected: Core.A (rerun)" in body and "Core.B" not in body
+    assert "`cmake --preset macos-debug && cmake --build --preset macos-debug` on that commit, then `bin/BagiEngineTests " \
+           "--gtest_filter='Core.A'` from `build/macos-debug`." in body
+
+
+def test_a_case_that_moves_to_another_shard_keeps_its_entry_and_its_first_commit(rig, monkeypatch):
+    shards(monkeypatch, ("Core.A", "Core.B"), ("Core.C",))
+    monkeypatch.setenv("FAKE_FAILING", CASE_A)
+    rig.run()
+    second = commit(rig.repo, "second")
+    shards(monkeypatch, ("Core.B",), ("Core.A", "Core.C"))
+    rig.run()
+    assert list(rig.store()) == [ENTRY_A] and rig.store()[ENTRY_A]["version"] == 2
+    assert f"First seen failing at `{rig.first[:12]}`; last at `{second[:12]}`" in rig.store()[ENTRY_A]["body"]
+    assert rig.results()["failing"][CASE_A]["since"] == rig.first
+
+
+def test_one_case_failing_at_first_and_another_only_in_the_rerun_is_no_failure_of_either(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FLAKY", CASE_A)
+    monkeypatch.setenv("FAKE_LATE", CASE_B)
+    assert rig.run() == alltests.EXIT_GREEN
+    result = rig.results()["results"][rig.first]
+    assert (result["failed"], result["flaky"]) == ([], [CASE_A, CASE_B])
+
+
+def test_a_case_that_fails_only_in_the_rerun_is_failed_when_a_crash_kept_it_from_running(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_CRASH", CASE_A)
+    monkeypatch.setenv("FAKE_LATE", CASE_B)
+    assert rig.run() == alltests.EXIT_RED
+    assert CASE_B in rig.results()["results"][rig.first]["failed"]
+
+
+def test_a_case_that_the_rerun_skips_stays_failed_with_the_first_output(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FLAKY", CASE_A)
+    monkeypatch.setenv("FAKE_SKIPPED_AGAIN", CASE_A)
+    assert rig.run() == alltests.EXIT_RED
+    assert rig.results()["results"][rig.first]["failed"] == [CASE_A]
+    assert "Expected: Core.A (first run)" in rig.store()[ENTRY_A]["body"]
+
+
+def test_a_shard_that_fails_with_every_case_passing_keeps_its_own_name(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FAILING", "BagiEngineTests.Shard1")
+    assert rig.run() == alltests.EXIT_RED
+    assert rig.results()["results"][rig.first]["failed"] == ["BagiEngineTests.Shard1"]
+    assert "-R '^BagiEngineTests\\.Shard1$'" in rig.store()["alltests-BagiEngineTests-Shard1"]["body"]
+
+
+def test_a_preset_that_passed_the_case_is_said_to(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FAILING", f"{CASE_A}@macos-profile-all")
+    assert rig.run() == alltests.EXIT_RED
+    assert "It does not fail with `macos-debug-all`." in rig.store()[ENTRY_A]["body"]
+
+
+def test_both_ctest_calls_keep_the_whole_output(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    rig.run()
+    calls = rig.calls("ctest")
+    assert any("--rerun-failed" in call for call in calls)
+    for call in calls:
+        for option in alltests.parsers.CTEST_OUTPUT_OPTIONS:
+            assert call[call.index(option) + 1] == str(alltests.parsers.CTEST_OUTPUT_LIMIT_BYTES)
 
 
 def test_a_skipped_test_is_counted_and_named_and_leaves_the_run_green(rig, monkeypatch, capsys):
