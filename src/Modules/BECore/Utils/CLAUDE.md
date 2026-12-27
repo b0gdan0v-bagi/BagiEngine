@@ -36,6 +36,12 @@
 
 `EnvironmentVariable(name)` (`Environment.h`) is the live value of the process as UTF-8, empty counted as unset. `SDL_getenv` answers from SDL's own copy, which misses a change made through the C runtime or the OS; `ToolProcess.h` takes a secret out of the environment with `TakeEnvironmentVariable`.
 
+## Registrations
+
+`RegistrationToken<TOwner, &TOwner::Unregister>` (`RegistrationToken.h`) is the move-only handle of an owner that hands out numbered registrations: an owner with such an `Unregister(uint64_t)` needs no handle class of its own. It holds the owner by a raw pointer, so it must not outlive it.
+
+`NamedRegistry<TValue>` (`NamedRegistry.h`) holds values by name behind such a handle, with a parent for the names it does not have itself. A name registered again replaces the value with a warning, and the older handle then removes nothing, so two owners of one name never remove each other's entry.
+
 ## ASCII text rules
 
 `AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`, `EndsWithIgnoreCase`, `ContainsIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list), `ParsePort` (1..65535, digits only), control bytes (`IsControl`), name characters of files and ids (`IsNameCharacter`) and identifiers (`IsIdentifierStart`, `IsIdentifierPart`, `IsIdentifier`). A byte over 0x7F is never a letter. `UI` uses these too, with its own CSS blank set (`UIWebText::TrimSpace`: form feed counts); Parts of `Widgets` keep copies of their own for now.
