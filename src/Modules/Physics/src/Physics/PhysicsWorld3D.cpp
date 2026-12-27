@@ -43,6 +43,7 @@ namespace BECore {
     void PhysicsWorld3D::DrawOverlay(IRenderer& renderer) {
         const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
         if (options.enabled) {
+            FlushPhysicsPairs3D(*_state);
             DrawPhysicsDebug3D(*_state, _scene, options, renderer);
         }
     }
@@ -70,6 +71,11 @@ namespace BECore {
     Span<const PhysicsContact> PhysicsWorld3D::GetContacts(PhysicsContactKind kind) const {
         const Vector<PhysicsContact>& contacts = _state->contacts[static_cast<size_t>(kind)];
         return {contacts.data(), contacts.size()};
+    }
+
+    size_t PhysicsWorld3D::CountTouchingPairs() {
+        FlushPhysicsPairs3D(*_state);
+        return _state->touching.size();
     }
 
     uint64_t PhysicsWorld3D::GetStepCount() const {
@@ -167,6 +173,8 @@ namespace BECore {
         state.listener.SetHitSpeed(state.built.hitSpeedThreshold);
         const PhysicsDebugDrawOptions& debug = PhysicsDebugDraw::GetInstance().GetOptions();
         state.listener.SetKeepPlaces(debug.enabled && debug.contacts);
+        // The listener reads the pairs on the workers: one of a shape that is gone or remade would pass for one that persists
+        FlushPhysicsPairs3D(state);
         const Time::Clock::time_point updateStart = Time::Clock::now();
         const JPH::EPhysicsUpdateError error = state.world.Step(deltaTime);
         state.stepMs = std::chrono::duration<float, std::milli>(Time::Clock::now() - updateStart).count();

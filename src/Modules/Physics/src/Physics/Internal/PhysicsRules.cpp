@@ -341,14 +341,14 @@ namespace BECore {
 
     float FindUnitsPerMeter(const SceneNode& node) {
         const Scene* const scene = node.TryGetScene();
-        ComponentProblems ignored;  // the world component reports its own
+        // Not CheckWorldValues(): an editor asks every frame, and there each value out of range is a formatted message
         switch (FindWorldKind(scene)) {
             case PhysicsWorldKind::None:
                 break;
             case PhysicsWorldKind::TwoD:
-                return CheckWorldValues(*scene->FindSystem<PhysicsWorld2D>()->GetState().worlds.front(), ignored).unitsPerMeter;
+                return TakenUnitsPerMeter(scene->FindSystem<PhysicsWorld2D>()->GetState().worlds.front()->GetUnitsPerMeter(), PhysicsLimits::kDefaultUnitsPerMeter);
             case PhysicsWorldKind::ThreeD:
-                return CheckWorld3DValues(*scene->FindSystem<PhysicsWorld3D>()->GetState().worlds.front(), ignored).unitsPerMeter;
+                return TakenUnitsPerMeter(scene->FindSystem<PhysicsWorld3D>()->GetState().worlds.front()->GetUnitsPerMeter(), PhysicsLimits::kDefaultUnitsPerMeter3D);
         }
         return PhysicsLimits::kDefaultUnitsPerMeter;
     }

@@ -232,6 +232,49 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contacts(PhysicsContactKind::EndTouch).empty()) << "the new world has no memory of the old one";
     }
 
+    TEST_F(PhysicsContact3DTest, ManyBodiesTakenOutBetweenTwoStepsEndEachTouchOnceInTheOrderTheyWent) {
+        String nodes = Format("{}{}{}{}", kWorld3D, ContactFloor3D(), Crate("Low", 7.5f, 0.5f), Crate("High", 7.5f, 1.5f));
+        for (int i = 0; i < 10; ++i) {
+            nodes += ContactBall3D(Format("Ball{}", i), -6.0f + 1.2f * static_cast<float>(i), 0.5f);
+        }
+        const auto run = [&](uint32_t threads) {
+            Load(nodes);
+            Physics3D().SetThreadCount(threads);
+            Step(kStepsPerSecond);
+            EXPECT_EQ(Physics3D().CountTouchingPairs(), 12u);
+
+            const auto disable = [this](StringView name) { Component<RigidBodyComponent>(name).SetEnabled(false); };
+            const auto remove = [this](StringView name) { Main().GetRootNode().RemoveChild(&Node(name)); };
+            remove("Ball5");
+            disable("Ball2");
+            remove("High");
+            remove("Ball9");
+            disable("Ball0");
+            remove("Low");
+            // Reshaped by the next step, so after the others, in the order of the tree
+            Component<SphereColliderComponent>("Ball7").SetRadius(0.55f);
+            Component<SphereColliderComponent>("Ball3").SetRadius(0.55f);
+            EXPECT_EQ(Physics3D().CountTouchingPairs(), 6u);
+            Step();
+
+            String ends;
+            for (const PhysicsContact& contact : Contacts(PhysicsContactKind::EndTouch)) {
+                const String a = NameOf(contact.a);
+                const String b = NameOf(contact.b);
+                ends += Format("{}+{} ", eastl::min(a, b).c_str(), eastl::max(a, b).c_str());
+            }
+            EXPECT_EQ(ends, "Ball5+Floor Ball2+Floor High+Low Ball9+Floor Ball0+Floor Floor+Low Ball3+Floor Ball7+Floor ");
+            const String dump = DumpContacts();
+            Step();
+            EXPECT_TRUE(Contacts(PhysicsContactKind::EndTouch).empty());
+            return dump;
+        };
+        const String single = run(1);
+#if !BE_SINGLE_THREAD
+        EXPECT_EQ(run(4), single);
+#endif
+    }
+
     TEST_F(PhysicsContact3DTest, TheArraysOfAPileOfBoxesAreEqualEntryByEntryWithOneThreadAndWithFour) {
         String nodes = Format("{}{}", kWorld3D, ContactFloor3D());
         for (int i = 0; i < 12; ++i) {
