@@ -79,6 +79,9 @@ namespace BECore {
         void OnPropertyWritten(StringView /*field*/) override {
             Invalidate();
         }
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
         bool HasOnDraw() const override {
             return false;
         }

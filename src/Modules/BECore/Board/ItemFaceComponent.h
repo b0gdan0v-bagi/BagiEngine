@@ -34,6 +34,9 @@ namespace BECore {
         BE_CPP_ONLY("a call carries no ItemFaceIds") void ShowFace(PoolString face, ItemFaceIds& ids);
 
         void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
         bool HasOnDraw() const override {
             return false;
         }

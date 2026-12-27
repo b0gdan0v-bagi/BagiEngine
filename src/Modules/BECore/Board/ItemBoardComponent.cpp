@@ -398,7 +398,7 @@ namespace BECore {
     }
 
     void ItemBoardComponent::OnPropertyWritten(StringView field) {
-        if (field == ItemBoardNames::prefabField || field == ItemBoardNames::flightLayerField) {
+        if (field.empty() || field == ItemBoardNames::prefabField || field == ItemBoardNames::flightLayerField) {
             Apply(false);
         }
     }

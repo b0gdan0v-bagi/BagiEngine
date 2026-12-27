@@ -53,6 +53,9 @@ namespace BECore {
         ~ItemGesturesComponent() override = default;
 
         void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
 
     protected:
         void OnTargetAttached() override;
