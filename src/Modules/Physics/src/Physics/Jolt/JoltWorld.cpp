@@ -10,10 +10,22 @@ namespace BECore {
         // What Jolt's pair and contact queues hold for each body of a busy world; a step that fills one drops the rest and says so
         constexpr uint32_t kPairsPerBody = 8;
         constexpr uint32_t kContactsPerBody = 4;
-        // The block Jolt's step takes its temporary arrays from; a step that needs more falls back to the heap
-        constexpr uint32_t kTempBytes = 10 * 1024 * 1024;
+        // What a step's other arrays take for each contact (indices, island links, the island splitter's) and for each body (islands, split masks,
+        // the sweeps of bullets), rounded up
+        constexpr uint64_t kTempBytesPerContact = 32;
+        constexpr uint64_t kTempBytesPerBody = 256;
+        // For what does not follow the body limit (joints, characters, the parts of a cut step) and for alignment
+        constexpr uint64_t kTempSpareBytes = 1024 * 1024;
         // 0: Jolt picks the number of body mutexes
         constexpr JPH::uint kAutoBodyMutexes = 0;
+
+        // Jolt sizes the contact buffer of a step by the contact limit, not by what the scene holds
+        JPH::uint TempBlockBytes(uint64_t bodies, uint64_t inFlightBodyPairs) {
+            const uint64_t contacts = bodies * kContactsPerBody;
+            const uint64_t bytes =
+                contacts * (JPH::ContactConstraintManager::cMaxConstraintSize + kTempBytesPerContact) + inFlightBodyPairs * sizeof(JPH::BodyPair) + bodies * kTempBytesPerBody + kTempSpareBytes;
+            return static_cast<JPH::uint>(eastl::min(bytes, uint64_t{std::numeric_limits<JPH::uint>::max()}));
+        }
 
     }  // namespace
 
@@ -27,11 +39,12 @@ namespace BECore {
         const uint32_t bodies = eastl::clamp(settings.maxBodies, uint32_t{1}, uint32_t{JPH::PhysicsSystem::cMaxBodiesLimit});
         ThreadPool* const pool = settings.threads > 1 ? settings.pool : nullptr;
         _collisionSteps = eastl::max(settings.collisionSteps, 1);
-        _tempAllocator = MakeUnique<JPH::TempAllocatorImplWithMallocFallback>(kTempBytes);
         _jobs = MakeUnique<JoltJobSystem>(pool);
         _system = MakeUnique<JPH::PhysicsSystem>();
         _system->Init(bodies, kAutoBodyMutexes, bodies * kPairsPerBody, bodies * kContactsPerBody, _broadPhaseLayers, _objectVsBroadPhase, _objectVsObject);
         _system->SetGravity(settings.gravity);
+        // The block holds a step of a world within its limits; only what goes past it (many joints) comes from the heap
+        _tempAllocator = MakeUnique<JPH::TempAllocatorImplWithMallocFallback>(TempBlockBytes(bodies, static_cast<uint64_t>(_system->GetPhysicsSettings().mMaxInFlightBodyPairs)));
     }
 
     void JoltWorld::Reset() {
