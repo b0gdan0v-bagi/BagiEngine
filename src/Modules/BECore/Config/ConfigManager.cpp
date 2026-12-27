@@ -343,6 +343,30 @@ namespace BECore {
         return DiskStateOf(it->second);
     }
 
+    Optional<ConfigDiskState> ConfigManager::RefuseSave(PoolString name, ConfigEntry& entry) {
+        const ConfigDiskState state = DiskStateOf(entry);
+        if (state == ConfigDiskState::Changed) {
+            LOG_ERROR("[ConfigManager] SaveConfig: {} changed on disk since config '{}' was read, nothing is written", PathToRead(entry.filePath).View(), name.ToStringView());
+        } else if (state == ConfigDiskState::Gone && !entry.lastSaveFailed) {
+            LOG_ERROR("[ConfigManager] SaveConfig: {} of config '{}' was deleted or moved, nothing is written; the next save writes it anew", entry.filePath.View(), name.ToStringView());
+        } else {
+            return std::nullopt;
+        }
+        entry.lastSaveFailed = true;
+        return state;
+    }
+
+    Optional<ConfigDiskState> ConfigManager::CheckSave(PoolString name) {
+        BE_PROFILE_SCOPE("ConfigManager::CheckSave");
+        ASSERT(_initialized.load(std::memory_order_acquire));
+        LockGuard lock(_writeMutex);
+        const auto it = _configs.find(name);
+        if (it == _configs.end() || it->second.binary || !it->second.doc) {
+            return std::nullopt;
+        }
+        return RefuseSave(name, it->second);
+    }
+
     bool ConfigManager::SaveConfig(PoolString name) {
         return WriteConfig(name, false);
     }
@@ -372,14 +396,14 @@ namespace BECore {
                 return false;
             }
             // Before PrepareConfigWrite, which copies into the overlay
-            if (!overDisk && DiskStateOf(entry) == ConfigDiskState::Changed) {
-                LOG_ERROR("[ConfigManager] SaveConfig: {} changed on disk since config '{}' was read, nothing is written", PathToRead(entry.filePath).View(), name.ToStringView());
+            if (!overDisk && RefuseSave(name, entry)) {
                 return false;
             }
             // With a content overlay the file is written into the overlay and the entry follows it: a reload and the watcher read the copy
             const Path target = PrepareConfigWrite(GetFileSystem(), entry.filePath);
             String written;
             ok = entry.doc->SaveToFile(target, &written);
+            entry.lastSaveFailed = !ok;
             if (ok) {
                 entry.filePath = target;
                 // The bytes written and not a read-back: a write of somebody else in between must not pass for this one
@@ -418,6 +442,7 @@ namespace BECore {
             entry.doc = doc;
             entry.filePath = target;
             entry.fileHash = HashFileText(text);
+            entry.lastSaveFailed = false;
             LOG_INFO("[ConfigManager] Saved config '{}' to {}", name.ToStringView(), entry.filePath.View());
             NoteProjectFileWritten(GetFileSystem(), target);
         }
@@ -579,6 +604,7 @@ namespace BECore {
                 it->second.doc = newDoc;
                 it->second.filePath = filePath;
                 it->second.fileHash = hash;
+                it->second.lastSaveFailed = false;
             }
         }
 

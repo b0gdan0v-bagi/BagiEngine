@@ -84,6 +84,20 @@ namespace BECore {
             _showChangedOnDisk = shown;
         }
 
+        /// Whether the file changed on disk and could not be read, so the document is stale and a save is refused; a later read of it and a save over it end it
+        [[nodiscard]] bool ShowsReloadFailedNotice() const {
+            return _showReloadFailed;
+        }
+
+        void SetReloadFailedNotice(bool shown) {
+            _showReloadFailed = shown;
+        }
+
+        /// Whether the edits still wait after a save refused because the file changed on disk, which `SaveOverDisk` gets past; a later save and `Reset` end it
+        [[nodiscard]] bool OffersSaveOverDisk() const {
+            return _offersSaveOverDisk && HasUnsavedEdits();
+        }
+
         /// While `Save` or `Reload` runs: a change of the config announced then is the session's own, and its document stays good
         [[nodiscard]] bool IsMakingOwnChange() const {
             return _makingOwnChange;
@@ -92,7 +106,7 @@ namespace BECore {
         /// Drops the unsaved edits and the steps, and opens the config as the manager holds it now
         void Reset();
 
-        /// Reads the file again, then `Reset`; a file that cannot be read leaves the loaded XML, which is opened instead
+        /// Reads the file again, then `Reset`; a file that cannot be read leaves the loaded XML, which is opened instead, with the notice of a failed reload
         void Reload();
 
         /// Whether the type of the objects has a check (`ConfigCheck`, `EditableConfigRegistry`), which `Save` and `content_validate` run
@@ -104,12 +118,16 @@ namespace BECore {
         /**
          * @brief Writes the edits into the config and saves its file, asking for an error toast when it cannot
          *
-         * The check of the document's type runs first: a refusal writes nothing and keeps the edits and the steps (`GetSaveRefusal`). The steps stay after
+         * The check of the document's type runs first, then the comparison with the disk (`ConfigManager::CheckSave`): a refusal of either writes nothing,
+         * leaves the loaded XML as it was and keeps the edits and the steps (`GetSaveRefusal`). The steps stay after
          * a save, so a saved edit can be taken back; a text config that opens as objects after the save loses them. After a save that cannot write the
          * file the config is unsaved until one succeeds.
          * @return false when the file was not written
          */
         bool Save();
+
+        /// `Save` that writes whatever the file holds now, for a person or a client who chose to drop the change on disk; the check of the type still runs
+        bool SaveOverDisk();
 
         /// The reasons the last `Save` was refused for; empty after a save that wrote, after any step since the refusal and after `Reset`
         [[nodiscard]] const Vector<String>& GetSaveRefusal() const;
@@ -140,6 +158,8 @@ namespace BECore {
         };
 
         void Open();
+        /// `Save` and, with @p overDisk, `SaveOverDisk`
+        bool Write(bool overDisk);
         [[nodiscard]] const ConfigCheckFunction* FindCheck() const;
         [[nodiscard]] Optional<TextValue> FindTextValue(const ConfigTextAddress& address) const;
         /// Makes @p value what a Save writes there: staged, or nothing staged when the file holds it
@@ -162,6 +182,8 @@ namespace BECore {
         bool _unwritten = false;  // a save put the edits into the XML and could not write the file
         bool _makingOwnChange = false;
         bool _showChangedOnDisk = false;
+        bool _showReloadFailed = false;
+        bool _offersSaveOverDisk = false;
     };
 
 }  // namespace BECore

@@ -15,25 +15,28 @@ namespace BECore {
 
     struct AssetSelectedEvent;
 
-    /// What `ConfigEditorPanel.xml` binds to: the question of a Reload that would drop edits
+    /// What `ConfigEditorPanel.xml` binds to: the question of a Reload that would drop edits, and the choice after a save refused for a change on disk
     struct ConfigEditorView {
         BE_CLASS(ConfigEditorView)
 
         BE_REFLECT_FIELD bool reloadConfirmOpen = false;
         BE_REFLECT_FIELD String reloadMessage;
+        BE_REFLECT_FIELD bool saveRefusedOpen = false;
+        BE_REFLECT_FIELD String saveRefusedMessage;
     };
 
     /**
      * @brief The model of the config editor: the sessions of the configs, the selected one and the commands about it
      *
-     * It has no window of its own: the configs are shown and edited in Files and in the windows of their assets, and the asset of this model hosts the Reload
-     * question alone. It holds the `ConfigDocumentStore`, which whoever else edits configs finds in `ConfigDocumentStoreRegistry`; the `doc_*` control methods
+     * It has no window of its own: the configs are shown and edited in Files and in the windows of their assets, and the asset of this model hosts its two
+     * dialogs alone. It holds the `ConfigDocumentStore`, which whoever else edits configs finds in `ConfigDocumentStoreRegistry`; the `doc_*` control methods
      * edit the same sessions (`ConfigDocumentSource`). Edits stay in memory until Save; Reload asks first when there are some.
      *
      * The file chosen in Files is the selected config (`AssetSelectedEvent`): none for a file that is no `Config` or no loaded one, except that the file of the
      * selected config keeps it, whatever its kind. It asks nothing and discards nothing.
      *
-     * Commands (`EditorCommandIds`): `config.save`, `configEditor.select` (the argument is the name of a loaded config; any other text does nothing; its file is
+     * Commands (`EditorCommandIds`): `config.save`, `configEditor.saveOverDisk` (after a save refused for a change on disk) and `configEditor.saveRefusedCancel`,
+     * which closes the dialog of that refusal; `configEditor.select` (the argument is the name of a loaded config; any other text does nothing; its file is
      * shown in Files), `configEditor.reload` and the two that answer its question.
      */
     class ConfigEditorPanelModel : public IPanelModel, public IAssetConfigFiles, public SubscriptionHolder {
@@ -85,7 +88,7 @@ namespace BECore {
          */
         void SelectConfig(PoolString name);
 
-        /// The path of the command: `ConfigDocumentSession::Save` of the selected config
+        /// The path of the command: `ConfigDocumentSession::Save` of the selected config, and the dialog of the choice when the file changed on disk
         void SaveSelectedConfig();
 
         /// `ConfigDocumentSession::StageText` of the selected config
@@ -119,6 +122,8 @@ namespace BECore {
         void OnAssetSelected(const AssetSelectedEvent& event);
         void RequestReload();
         void ReloadSelectedConfig();
+        /// `configEditor.saveOverDisk`: only for a save that was refused for a change on disk, so that nothing is written over unasked
+        void SaveSelectedOverDisk();
 
         ConfigDocumentStore _store;
         ConfigDocumentSource _documentSource{_store};

@@ -159,10 +159,18 @@ namespace BECore {
         /**
          * @brief Writes the cached document back to the file it was loaded from, then emits ConfigEvents::ConfigChangedEvent
          *
-         * False, one `LOG_ERROR` and nothing written for a file whose state is `Changed` (the document is stale: ReloadConfig, or SaveConfigOverDisk), for an
-         * unknown or a read-only `.bin` config and for a failed write.
+         * False, one `LOG_ERROR` and nothing written for a file whose state is `Changed` (the document is stale: ReloadConfig, or SaveConfigOverDisk), for a
+         * `Gone` one the first time (the save after a refused or failed one writes it anew), for an unknown or a read-only `.bin` config and for a failed write.
          */
         bool SaveConfig(PoolString name);
+
+        /**
+         * @brief The comparison SaveConfig starts with, for a caller that has to know before it changes the document
+         *
+         * The state the save is refused for, logged and counted as a refusal (so a second call lets a `Gone` file through), or nothing when the write would
+         * be tried.
+         */
+        [[nodiscard]] Optional<ConfigDiskState> CheckSave(PoolString name);
 
         /// SaveConfig that writes whatever the file holds now: for a caller whose user chose to drop the change on disk
         bool SaveConfigOverDisk(PoolString name);
@@ -233,7 +241,8 @@ namespace BECore {
             uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, at a save (of the bytes written) and at ReloadConfig
             BinaryContent content;  ///< a `.bin`: the validated file, never replaced; a deserializer borrows its `bytes` and `strings` (a `Vector`'s block stays when the entry is moved)
             bool binary = false;
-            String contentPath;  ///< The virtual path of a content root's document; empty for a config of the `config` mount
+            String contentPath;           ///< The virtual path of a content root's document; empty for a config of the `config` mount
+            bool lastSaveFailed = false;  ///< the last save was refused or failed, so a gone file is written anew by the next one
         };
 
         /// The writes of SaveConfig and SaveConfigOverDisk; with @p overDisk the file is not compared first
@@ -241,6 +250,9 @@ namespace BECore {
 
         /// GetConfigDiskState of @p entry, a loaded XML config; under `_writeMutex`
         ConfigDiskState DiskStateOf(const ConfigEntry& entry) const;
+
+        /// CheckSave of @p entry, the loaded XML config @p name; under `_writeMutex`
+        Optional<ConfigDiskState> RefuseSave(PoolString name, ConfigEntry& entry);
 
         /// The file a reload of a config loaded from @p file reads: the copy in the content overlay when there is one, which is what wins at the next start
         Path PathToRead(const Path& file) const;

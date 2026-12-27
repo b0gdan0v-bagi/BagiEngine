@@ -23,6 +23,7 @@
 #include <Common/TestFiles.h>
 #include <EASTL/sort.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -642,6 +643,59 @@ namespace BECore::Tests {
         EXPECT_EQ(after.find("<item"), String::npos) << "the file's own name, not the reflected one: " << after.c_str();
         EXPECT_NE(after.find("<!-- kept -->"), String::npos) << after.c_str();
         EXPECT_EQ(Get(R"({"document":"config:DocRows","path":"list[0].width"})"), "7");
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASaveOverAChangeOnDiskIsRefusedAndTheDocumentStaysUnsaved) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        constexpr StringView kConflictText = "<<<<<<< ours\n<root/>\n=======\n<root/>\n>>>>>>> theirs\n";
+        WriteFile(LoggerFile(), kConflictText);
+
+        const ControlReply refused = Call("doc_save", kSaveLogger);
+
+        EXPECT_EQ(refused.ErrorCode(), "save_failed");
+        EXPECT_NE(refused.ErrorMessage().find("changed on disk since it was read"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFile(LoggerFile()), String(kConflictText));
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
+        EXPECT_EQ(Get(kGetLevel), "\"Warning\"") << "the edits stay";
+    }
+
+    TEST_F(ConfigDocumentControlTest, TheChoiceAfterARefusedSaveWritesOverTheChangeOnlyWhenAsked) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _model->SelectConfig(kLoggerConfig);
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        WriteFile(LoggerFile(), "<root/>\n");
+        const auto run = [this](PoolString command) { return _model->RunCommand(command.ToStringView(), {}); };
+        run(EditorCommandIds::kConfigEditorSaveOverDisk);
+        EXPECT_EQ(ReadFile(LoggerFile()), "<root/>\n") << "no save was refused yet";
+
+        run(EditorCommandIds::kConfigSave);
+        EXPECT_TRUE(_model->GetView().saveRefusedOpen);
+        EXPECT_EQ(ReadFile(LoggerFile()), "<root/>\n");
+        run(EditorCommandIds::kConfigEditorSaveOverDisk);
+
+        EXPECT_FALSE(_model->GetView().saveRefusedOpen);
+        EXPECT_NE(ReadFile(LoggerFile()).find("minLevel=\"Warning\""), String::npos);
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASaveOfADeletedFileIsRefusedOnceAndThenWritesIt) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        RemoveFileIfPresent(LoggerFile());
+
+        const ControlReply refused = Call("doc_save", kSaveLogger);
+
+        EXPECT_EQ(refused.ErrorCode(), "save_failed");
+        EXPECT_NE(refused.ErrorMessage().find("deleted or moved on disk"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_FALSE(PathExists(LoggerFile()));
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
+
+        ASSERT_TRUE(Call("doc_save", kSaveLogger).IsOk());
+        EXPECT_NE(ReadFile(LoggerFile()).find("minLevel=\"Warning\""), String::npos);
     }
 
 }  // namespace BECore::Tests

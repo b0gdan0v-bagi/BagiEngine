@@ -478,6 +478,9 @@ namespace BECore {
         BE_EDITOR_COMMAND(kConfigEditorReload, "configEditor.reload", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadDiscard, "configEditor.reloadDiscard", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadCancel, "configEditor.reloadCancel", CATEGORY = Assets);
+        /// Writes over a config file that changed on disk, after a save of it was refused for that; whoever claims `config.save` takes it
+        BE_EDITOR_COMMAND(kConfigEditorSaveOverDisk, "configEditor.saveOverDisk", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kConfigEditorSaveRefusedCancel, "configEditor.saveRefusedCancel", CATEGORY = Assets);
         /// The sprite library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them; its asset is a `Bar`,
         /// so it runs them always. Only select takes an argument, a sprite's name. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
         /// sliceFindIslands and sliceAdd the buttons of the Slice sheet section, atlasName the group field's `commitCommand`, pack and unpack the buttons of the

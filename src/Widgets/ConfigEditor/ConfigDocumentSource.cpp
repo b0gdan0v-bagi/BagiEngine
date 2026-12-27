@@ -180,7 +180,7 @@ namespace BECore {
                 return Vector<String>();
             }
             if (!session.Save()) {
-                // The reasons are the check's, and the edits stay: a client undoes or fixes the value and saves again
+                // The reasons are the check's or the disk's, and the edits stay: a client fixes what is named and saves again
                 if (!session.GetSaveRefusal().empty()) {
                     return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the config '{}' is not written: {}", _name.ToStringView(), session.DescribeSaveRefusal())));
                 }

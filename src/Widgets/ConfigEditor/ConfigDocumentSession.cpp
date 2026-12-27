@@ -113,27 +113,48 @@ namespace BECore {
         _history.Clear();
         _saveRefusal.clear();
         _unwritten = false;
+        _showReloadFailed = false;
+        _offersSaveOverDisk = false;
         Open();
     }
 
     void ConfigDocumentSession::Reload() {
         _makingOwnChange = true;
-        _manager.ReloadConfig(_name);
+        const bool reloaded = _manager.ReloadConfig(_name);
         _makingOwnChange = false;
         _showChangedOnDisk = false;
         Reset();
+        // A cooked file is never read again, which is no failure of it
+        _showReloadFailed = !reloaded && !_manager.IsBinaryConfig(_name);
     }
 
     bool ConfigDocumentSession::Save() {
+        return Write(false);
+    }
+
+    bool ConfigDocumentSession::SaveOverDisk() {
+        return Write(true);
+    }
+
+    bool ConfigDocumentSession::Write(bool overDisk) {
         _saveRefusal.clear();
+        _offersSaveOverDisk = false;
+        // Both ahead of `Apply`, so a refused save leaves the XML as it was and not ahead of the file
         if (_document) {
-            // Before `Apply`, so a refused save leaves the XML as the file has it
             _saveRefusal = RunCheck();
-            if (!_saveRefusal.empty()) {
-                _refusalVersion = _history.Version();
-                EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}: {}"_format(_name.ToStringView(), DescribeSaveRefusal()));
-                return false;
+        }
+        if (_saveRefusal.empty() && !overDisk) {
+            if (const Optional<ConfigDiskState> state = _manager.CheckSave(_name)) {
+                _offersSaveOverDisk = *state == ConfigDiskState::Changed;
+                _saveRefusal.push_back(_offersSaveOverDisk ? "changed on disk since it was read" : "deleted or moved on disk: save again to write it anew");
             }
+        }
+        if (!_saveRefusal.empty()) {
+            _refusalVersion = _history.Version();
+            EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}: {}"_format(_name.ToStringView(), DescribeSaveRefusal()));
+            return false;
+        }
+        if (_document) {
             _document->Apply();
         } else if (GetXmlRoot()) {
             _staged.ApplyTo();
@@ -142,7 +163,7 @@ namespace BECore {
             return false;
         }
         _makingOwnChange = true;
-        const bool saved = _manager.SaveConfig(_name);
+        const bool saved = overDisk ? _manager.SaveConfigOverDisk(_name) : _manager.SaveConfig(_name);
         _makingOwnChange = false;
         // Applying left a document clean and the XML holding the edits, so after a failed write nothing but this flag says what the file lacks
         _unwritten = !saved;
@@ -151,6 +172,7 @@ namespace BECore {
             return false;
         }
         _showChangedOnDisk = false;
+        _showReloadFailed = false;
         _history.MarkSaved();
         // The objects agree with the XML as `Apply` left them. A text config is read again: what was saved may open as objects now
         if (!_document) {

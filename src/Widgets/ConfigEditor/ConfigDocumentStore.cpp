@@ -29,6 +29,7 @@ namespace BECore {
 
     void ConfigDocumentStore::Initialize() {
         Subscribe<ConfigEvents::ConfigChangedEvent, &ConfigDocumentStore::OnConfigChanged>(this);
+        Subscribe<ConfigEvents::ConfigReloadFailedEvent, &ConfigDocumentStore::OnReloadFailed>(this);
     }
 
     void ConfigDocumentStore::UseConfigManager(ConfigManager* manager) {
@@ -168,6 +169,12 @@ namespace BECore {
         const ConfigDocumentSession* const session = Find(event.name);
         if (session != nullptr && !session->IsMakingOwnChange()) {
             DropForChange(event.name);
+        }
+    }
+
+    void ConfigDocumentStore::OnReloadFailed(const ConfigEvents::ConfigReloadFailedEvent& event) {
+        if (ConfigDocumentSession* const session = Find(event.name)) {
+            session->SetReloadFailedNotice(true);
         }
     }
 

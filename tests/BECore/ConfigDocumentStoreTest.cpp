@@ -369,4 +369,43 @@ namespace BECore::Tests {
         EXPECT_LT(description.size(), 300u);
     }
 
+    TEST_F(ConfigDocumentStoreTest, ASaveOverAChangeOnDiskLeavesTheLoadedXmlAndTheStagedEdits) {
+        ConfigDocumentSession& session = _store.Hold(kTextConfig);
+        session.StageText(kValue, "two");
+        const Path file = _dir / "StoreTextConfig.xml";
+        WriteFile(file, kChangedText);
+
+        EXPECT_FALSE(session.Save());
+
+        EXPECT_EQ(ReadFile(file), String(kChangedText));
+        EXPECT_STREQ(_manager.GetConfig(kTextConfig).GetPugiNode().attribute("value").as_string(), "one") << "the document is not ahead of the file";
+        EXPECT_TRUE(session.HasUnsavedEdits());
+        EXPECT_TRUE(session.OffersSaveOverDisk());
+        ASSERT_EQ(session.Undo([](StringView) {}), EditResult::Applied);
+        EXPECT_FALSE(session.OffersSaveOverDisk()) << "nothing waits to be written over the change";
+        ASSERT_EQ(session.Redo([](StringView) {}), EditResult::Applied);
+
+        EXPECT_TRUE(session.SaveOverDisk());
+        EXPECT_NE(ReadFile(file).find("value=\"two\""), String::npos);
+        EXPECT_FALSE(session.OffersSaveOverDisk());
+        EXPECT_FALSE(session.HasUnsavedEdits());
+    }
+
+    TEST_F(ConfigDocumentStoreTest, AFailedReloadStaysOnTheSessionUntilTheFileIsReadAgain) {
+        ConfigDocumentSession& session = _store.Hold(kTextConfig);
+        const Path file = _dir / "StoreTextConfig.xml";
+        WriteFile(file, "<<<<<<< ours\n");
+
+        _manager.TakeInFile("config/StoreTextConfig.xml");  // what the watcher does with a changed file
+
+        EXPECT_TRUE(session.ShowsReloadFailedNotice());
+        session.Reload();
+        EXPECT_TRUE(session.ShowsReloadFailedNotice()) << "a Reload that reads nothing";
+
+        WriteFile(file, kChangedText);
+        _manager.TakeInFile("config/StoreTextConfig.xml");
+
+        EXPECT_FALSE(session.ShowsReloadFailedNotice());
+    }
+
 }  // namespace BECore::Tests
