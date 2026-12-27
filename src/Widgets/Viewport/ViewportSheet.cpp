@@ -1,6 +1,5 @@
 #include "ViewportSheet.h"
 
-
 namespace BECore {
 
     PixelBuffer MakeSheet(Span<const PixelBuffer> pictures) {

@@ -30,12 +30,14 @@ namespace BECore {
             return PathIsUnder(path, PoolString(MountPoints::assets).ToStringView());
         }
 
+        bool IsTextureLibrary(StringView path) {
+            return PathIsUnder(path, PoolString(MountPoints::config).ToStringView()) && PathStem(path) == PoolString(ConfigNames::textureLibrary).ToStringView();
+        }
+
         /// The services that hold a copy of a config and do not listen for its change
         void TakeInHeldConfig(StringView path) {
             const StringView name = PathStem(path);
-            if (name == PoolString(ConfigNames::textureLibrary).ToStringView()) {
-                CoreManager::GetTextureLibrary().Initialize();  // a save of the library writes what it holds
-            } else if (name == kStringsConfig) {
+            if (name == kStringsConfig) {
                 CoreManager::GetUIStrings().Initialize();
             } else if (name == kThemesConfig) {
                 CoreManager::GetUIThemes().Initialize();
@@ -57,7 +59,15 @@ namespace BECore {
             }
         }
 
-        // Assets before configs, and both before the scenes, which load them
+        ConfigManager& configs = CoreManager::GetConfigManager();
+        // The sprite library first: a reloaded picture has its sprites read their rects and mips from it
+        for (const StringView path : paths) {
+            if (IsTextureLibrary(path)) {
+                configs.TakeInFile(path);
+                CoreManager::GetTextureLibrary().Initialize();  // a save of the library writes what it holds
+            }
+        }
+        // Then assets before the other configs, and both before the scenes, which load them
         for (const StringView path : paths) {
             if (path.ends_with(kScriptSuffix)) {
                 scripts = true;
@@ -71,9 +81,8 @@ namespace BECore {
                 AssetMovedEvent::Emit(PoolString::Intern(path), PoolString());
             }
         }
-        ConfigManager& configs = CoreManager::GetConfigManager();
         for (const StringView path : paths) {
-            if (!PathIsUnder(path, PoolString(MountPoints::config).ToStringView())) {
+            if (!PathIsUnder(path, PoolString(MountPoints::config).ToStringView()) || IsTextureLibrary(path)) {
                 continue;
             }
             configs.TakeInFile(path);

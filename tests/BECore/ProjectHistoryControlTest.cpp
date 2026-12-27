@@ -12,10 +12,14 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -30,6 +34,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/ConfigEvents.h>
+#include <Widgets/AssetBrowser/AssetReload.h>
 #include <Widgets/Feedback/ProjectHistoryControl.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
 #include <gtest/gtest.h>
@@ -100,6 +105,7 @@ namespace BECore::Tests {
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
                 static_cast<void>(EngineEnvironment::UseConfigManager(std::move(_engineConfigs)));
+                CoreManager::GetTextureLibrary().Initialize();
                 CoreManager::GetResourceManager().ClearCache();
                 FileSystem& engine = CoreManager::GetFileSystem();
                 engine.Unmount(MountPoints::assets);
@@ -496,6 +502,44 @@ namespace BECore::Tests {
 
             ASSERT_TRUE(Restore(before).IsOk());
             EXPECT_NEAR(GroundHeight(), 0.0f, 1e-3f);
+        }
+
+        // With a watch the restore rebuilds no scene, so the sprite on the screen is the one that was there
+        TEST_F(ProjectHistoryControlTest, ARestoredSpriteRectReachesTheRendererUnderAFileWatch) {
+            constexpr StringView kPicture = "assets/textures/hero.png";
+            constexpr StringView kLibrary = "config/TextureLibrary.xml";
+            const auto libraryOf = [kPicture](int width, int height) {
+                return Format(R"(<root><sprites><sprite name="restored_hero" texturePath="{}"><srcRect x="0" y="0" w="{}" h="{}"/></sprite></sprites></root>)", kPicture, width, height);
+            };
+            WriteFile(_project / kPicture, "old pixels");
+            WriteFile(_project / kLibrary, libraryOf(6, 4));
+            WriteFile(
+                _project / kSceneFile,
+                SceneText(
+                    R"(<scene type="Scene" name="Main"><nodes><node name="Hero"><components><component type="SpriteRendererComponent" spriteId="restored_hero"/></components></node></nodes></scene>)"));
+            CoreManager::GetConfigManager().TakeInFile(kLibrary);
+            CoreManager::GetTextureLibrary().Initialize();
+            CoreManager::GetConfigManager().TakeInFile(kSceneFile);
+            ASSERT_TRUE(ReloadScenesFromConfig(*_scenes));
+            const auto shown = [this] {
+                SceneNode& hero = Require(FindNodeBelow(Require(_scenes->GetActiveScene()).GetRootNode(), "Hero"));
+                return Require(hero.GetComponent<SpriteRendererComponent>())._srcRect;
+            };
+            const uint64_t before = *Capture();
+
+            AgentWrites(kPicture, "new pixels");
+            AgentWrites(kLibrary, libraryOf(8, 8));
+            CoreManager::GetConfigManager().TakeInFile(kLibrary);
+            CoreManager::GetTextureLibrary().Initialize();
+            ReloadAsset(PoolString::Intern(kPicture));
+            ASSERT_EQ(shown(), Rect(0.0f, 0.0f, 8.0f, 8.0f));
+
+            CoreManager::GetFileWatcher().Start(New<FakeFileWatchBackend>());
+            const ControlReply restored = Restore(before);
+            CoreManager::GetFileWatcher().Stop();
+
+            ASSERT_TRUE(restored.IsOk()) << restored.ErrorMessage().c_str();
+            EXPECT_EQ(shown(), Rect(0.0f, 0.0f, 6.0f, 4.0f));
         }
 
         TEST_F(ProjectHistoryControlTest, ARestoreWithNoSceneLeavesFilesAndScenesAsTheyWere) {
