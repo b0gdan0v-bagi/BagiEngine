@@ -40,6 +40,11 @@ namespace BECore {
             return {origin.x + target.x * scale, origin.y + target.y * scale};
         }
 
+        /// The screen positions of the left top and the right bottom corner of @p target, a rect in target pixels
+        [[nodiscard]] Pair<ImVec2, ImVec2> ToScreenCorners(const Rect& target) const {
+            return {ToScreen({target.x, target.y}), ToScreen({target.x + target.w, target.y + target.h})};
+        }
+
         [[nodiscard]] Vec2 ToTarget(const ImVec2& screen) const {
             return {(screen.x - origin.x) / scale, (screen.y - origin.y) / scale};
         }
