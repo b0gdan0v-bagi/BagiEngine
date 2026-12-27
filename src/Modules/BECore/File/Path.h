@@ -46,6 +46,20 @@ namespace BECore {
     [[nodiscard]] bool PathIsUnder(StringView path, StringView root);
 
     /**
+     * Whether @p relativePath cannot leave the folder it is joined to: not empty, no NUL byte, no leading separator and no name that is empty
+     * or `..` (`.` and one trailing separator are allowed). On Windows a name with `:` and a name of dots and spaces other than `.` are
+     * refused too. Lexical: links are followed by the OS.
+     */
+    [[nodiscard]] bool PathIsConfined(StringView relativePath);
+
+    /**
+     * Whether Windows takes the file name @p name for a device: what stands before its first `.`, without spaces around it, is CON, PRN,
+     * AUX, NUL, COM0 to COM9 or LPT0 to LPT9 in any case. The same answer on every platform, because a file made here may travel there.
+     * @p name is one name, not a path.
+     */
+    [[nodiscard]] bool PathIsDeviceName(StringView name);
+
+    /**
      * The order of `std::filesystem::path::compare`: the root name, then a root directory after none, then the names one by one, each byte by
      * byte as unsigned values. `a/b` comes before `a-b` and `a.txt`, which a comparison of the whole text would put after them, and `a//b`
      * equals `a/b`. A trailing separator is a last empty name: `a` comes before `a/`. Negative, zero or positive.

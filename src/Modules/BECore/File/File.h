@@ -93,12 +93,21 @@ namespace BECore {
     /// Whether there is a folder at @p path, a link to one included; false also for what cannot be read
     [[nodiscard]] bool IsDirectory(StringView path);
 
+    /// Whether there is a file at @p path, a link to one included; false for a folder, a link that leads nowhere and what cannot be read
+    [[nodiscard]] bool IsRegularFile(StringView path);
+
     /// Whether the folder @p path has no entry, hidden ones included; the error of a folder that cannot be listed, as of WalkDirectory
     [[nodiscard]] std::expected<bool, String> IsEmptyDirectory(StringView path);
 
     /// Whether @p path is itself a symbolic link (on Windows also a reparse point such as a junction), which GetFileInfo cannot tell: it follows links.
     /// False for a path that is missing.
     [[nodiscard]] bool IsSymbolicLink(StringView path);
+
+    /**
+     * Whether @p path or a folder on the way to it below @p folder is a symbolic link (`IsSymbolicLink`); @p folder itself is not asked.
+     * The two are compared as text (`PathIsUnder`), so a @p path outside @p folder gives false: the caller checks confinement first.
+     */
+    [[nodiscard]] bool IsReachedByLink(StringView folder, StringView path);
 
 #ifdef _WIN32
     /// UTF-16 text (the names of the Windows APIs) as UTF-8; @p length is in `wchar_t`, the text need not end in a zero

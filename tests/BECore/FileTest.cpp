@@ -3,6 +3,7 @@
 #include <Common/Printers.h>
 #include <Common/ScopedPipe.h>
 #include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -367,6 +368,54 @@ namespace BECore::Tests {
 
         EXPECT_EQ(GetFile(filePath), "deep");
         EXPECT_TRUE(GetFileInfo(filePath).has_value());
+    }
+
+    TEST_F(FileTest, IsRegularFileTellsAFileFromAFolderAndNothing) {
+        const String file = _folder.Write("a.txt", "a");
+
+        EXPECT_TRUE(IsRegularFile(file));
+        EXPECT_FALSE(IsRegularFile(_folder.PathOf("missing")));
+        ASSERT_TRUE(CreateDirectories(_folder.PathOf("folder")).has_value());
+        EXPECT_FALSE(IsRegularFile(_folder.PathOf("folder")));
+    }
+
+    TEST_F(FileTest, IsRegularFileFollowsALink) {
+        _folder.Write("a.txt", "a");
+        ASSERT_TRUE(CreateDirectories(_folder.PathOf("folder")).has_value());
+        CreateSymlink(_folder.PathOf("toFile"), _folder.PathOf("a.txt"));
+        CreateSymlink(_folder.PathOf("toFolder"), _folder.PathOf("folder"));
+        CreateSymlink(_folder.PathOf("toNothing"), _folder.PathOf("missing"));
+
+        EXPECT_TRUE(IsRegularFile(_folder.PathOf("toFile")));
+        EXPECT_FALSE(IsRegularFile(_folder.PathOf("toFolder")));
+        EXPECT_FALSE(IsRegularFile(_folder.PathOf("toNothing")));
+    }
+
+    TEST_F(FileTest, IsReachedByLinkAsksEveryStepBelowTheFolder) {
+        _folder.Write("root/clean/a.txt", "a");
+        _folder.Write("outside/b.txt", "b");
+        CreateSymlink(_folder.PathOf("root/linked.txt"), _folder.PathOf("root/clean/a.txt"));
+        CreateSymlink(_folder.PathOf("root/linkedFolder"), _folder.PathOf("outside"));
+        const String root = _folder.PathOf("root");
+
+        EXPECT_TRUE(IsReachedByLink(root, _folder.PathOf("root/linked.txt")));
+        EXPECT_TRUE(IsReachedByLink(root, _folder.PathOf("root/linkedFolder")));
+        EXPECT_TRUE(IsReachedByLink(root, _folder.PathOf("root/linkedFolder/b.txt")));
+        EXPECT_TRUE(IsReachedByLink(root, _folder.PathOf("root/linkedFolder/missing")));
+        EXPECT_FALSE(IsReachedByLink(root, _folder.PathOf("root/clean/a.txt")));
+        EXPECT_FALSE(IsReachedByLink(root, _folder.PathOf("root/clean/missing")));
+        EXPECT_FALSE(IsReachedByLink(root, root));
+        EXPECT_FALSE(IsReachedByLink(root, _folder.PathOf("outside/b.txt")));
+    }
+
+    TEST_F(FileTest, IsReachedByLinkDoesNotAskTheFolderItself) {
+        _folder.Write("real/a.txt", "a");
+        CreateSymlink(_folder.PathOf("root"), _folder.PathOf("real"));
+        const String file = _folder.PathOf("root/a.txt");
+
+        EXPECT_FALSE(IsReachedByLink(_folder.PathOf("root"), file));
+        EXPECT_FALSE(IsReachedByLink(_folder.PathOf("root/"), file));
+        EXPECT_FALSE(IsReachedByLink(_folder.PathOf("root/."), file));
     }
 
 }  // namespace BECore::Tests
