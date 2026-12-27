@@ -56,6 +56,24 @@ namespace BECore {
             }
         }
 
+        [[nodiscard]] bool IsHumanSeat(const LobbySnapshot& lobby, int seat) {
+            return std::ranges::any_of(lobby.seats, [seat](const LobbySeat& entry) { return entry.seat == seat && entry.kind == SeatKind::Human; });
+        }
+
+        /// Where this player moved between two lobbies, its seat having been @p seat. No lobby names the receiver's seat, but each carries one
+        /// change: when that seat is vacated, the one that turned human is the player's
+        [[nodiscard]] Optional<int> FindMovedSeat(const LobbySnapshot& before, const LobbySnapshot& after, int seat) {
+            if (after.phase != RoomPhase::Lobby || !IsHumanSeat(before, seat) || IsHumanSeat(after, seat)) {
+                return std::nullopt;
+            }
+            for (const LobbySeat& entry : after.seats) {
+                if (entry.kind == SeatKind::Human && !IsHumanSeat(before, entry.seat)) {
+                    return entry.seat;
+                }
+            }
+            return std::nullopt;
+        }
+
     }  // namespace
 
     RoomClient::RoomClient(RoomClientSettings settings) : _settings(std::move(settings)) {}
@@ -222,9 +240,20 @@ namespace BECore {
         if (auto sent = SendToServer(ChooseSeatMessage{seat}); !sent) {
             return sent;
         }
-        _seatBeforeRequest = _seat;
-        _seat = seat;
+        _askedSeats.push_back(seat);
+        DropSettledRequests();
         return {};
+    }
+
+    void RoomClient::DropSettledRequests() {
+        // The server answers a request for the seat the player has with nothing, so no answer would remove it
+        while (!_askedSeats.empty() && _askedSeats.front() == _confirmedSeat) {
+            _askedSeats.erase(_askedSeats.begin());
+        }
+    }
+
+    void RoomClient::UpdateHost() {
+        _host = _lobby.hostSeat >= 0 && _lobby.hostSeat == _confirmedSeat;
     }
 
     std::expected<void, ControlError> RoomClient::Start() {
@@ -401,7 +430,7 @@ namespace BECore {
         _state = RoomClientState::InRoom;
         _room = std::move(message.room);
         _player = message.player;
-        _seat = message.seat;
+        _confirmedSeat = message.seat;
         _host = message.host;
         _account = message.account;
         _session.url = _url;
@@ -420,8 +449,16 @@ namespace BECore {
             LOG_WARNING("Room client: a lobby message outside the room was dropped");
             return;
         }
+        if (const Optional<int> moved = FindMovedSeat(_lobby, message, _confirmedSeat)) {
+            _confirmedSeat = *moved;
+            // The move answers the first request for that seat; those before it have had their answers
+            if (auto answered = std::ranges::find(_askedSeats, *moved); answered != _askedSeats.end()) {
+                _askedSeats.erase(_askedSeats.begin(), answered + 1);
+            }
+            DropSettledRequests();
+        }
         _lobby = std::move(message);
-        _host = _lobby.hostSeat >= 0 && _lobby.hostSeat == _seat;
+        UpdateHost();
         Emit(RoomClientEventKind::LobbyChanged);
     }
 
@@ -431,13 +468,14 @@ namespace BECore {
             return;
         }
         _hasView = true;
-        _seat = message.seat;
+        _confirmedSeat = message.seat;
+        _askedSeats.clear();
         _viewVersion = message.version;
         _finished = message.finished;
         _turnDeadline = message.timeLeft ? Optional<RoomTime>(_now + *message.timeLeft) : std::nullopt;
         _view = std::move(message.view);
         _actions = std::move(message.actions);
-        _host = _lobby.hostSeat >= 0 && _lobby.hostSeat == _seat;
+        UpdateHost();
         Emit(RoomClientEventKind::ViewChanged);
     }
 
@@ -455,7 +493,14 @@ namespace BECore {
             _awaitingJoin = false;
         }
         if (message.ref == RoomMessageTypes::kChooseSeat) {
-            _seat = _seatBeforeRequest;
+            // The server answers in order, so this refuses the oldest request
+            if (!_askedSeats.empty()) {
+                _askedSeats.erase(_askedSeats.begin());
+                DropSettledRequests();
+            }
+        } else if (message.ref.empty() && message.code == RoomErrors::kRateLimited) {
+            // The refused message is not named, so no request can be counted as pending. A granted one still moves the player by its lobby
+            _askedSeats.clear();
         }
         _lastError = MakeControlError(message.code, message.message);
         Emit(RoomClientEventKind::Error, message.code, message.message, message.ref);
@@ -506,6 +551,7 @@ namespace BECore {
         _transportOpened = false;
         _connectStart.reset();
         _pingOutstanding = false;
+        _askedSeats.clear();
         _record = {};
     }
 
@@ -652,8 +698,8 @@ namespace BECore {
     void RoomClient::ForgetRoom() {
         _room.clear();
         _player = 0;
-        _seat = -1;
-        _seatBeforeRequest = -1;
+        _confirmedSeat = -1;
+        _askedSeats.clear();
         _host = false;
         _account = false;
         _lobby = {};
