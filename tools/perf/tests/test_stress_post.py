@@ -1,5 +1,6 @@
 """stress_post.py: the table over a fake `stress_frames.run()` (the lines of the real game are checked by hand; the scripts around it by test_stress_frames.py)."""
 
+import io
 import json
 import sys
 from pathlib import Path
@@ -116,6 +117,26 @@ def test_a_failed_run_marks_its_row_and_the_exit_code(monkeypatch, capsys, tmp_p
     rows = rows_of(out, "vulkan")
     assert rows["tonemap+bloom"][:3] == ["failed"] * 3 and rows["tonemap"][0] == "2.50"
     assert "tonemap+bloom: the game ended with exit code 4" in err
+
+
+def test_a_stdout_without_the_delta_sign_still_gets_the_table_and_out_holds_it(monkeypatch, tmp_path):
+    fake_run(monkeypatch)
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="cp1251")
+    exe, out = tmp_path / "BagiStress", tmp_path / "table.md"
+    exe.write_text("")
+    monkeypatch.setattr(sys, "argv", ["stress_post.py", "--exe", str(exe), "--backends", "vulkan", "--repetitions", "1", "--out", str(out)])
+    monkeypatch.setattr(sys, "stdout", stdout)
+    assert stress_post.main() == 0
+    stdout.flush()
+    assert "Δ frame" in out.read_text(encoding="utf-8")
+    assert "\\u0394 frame" in stdout.buffer.getvalue().decode("cp1251")
+
+
+def test_an_out_that_cannot_be_written_still_prints_the_table(monkeypatch, capsys, tmp_path):
+    fake_run(monkeypatch)
+    with pytest.raises(OSError):
+        run_script(monkeypatch, capsys, tmp_path, "--backends", "vulkan", "--repetitions", "1", "--out", str(tmp_path / "missing" / "table.md"))
+    assert "| row | frame ms |" in capsys.readouterr().out
 
 
 def test_the_runs_are_the_small_fixed_runs_of_a_3d_scene(monkeypatch, capsys, tmp_path):
