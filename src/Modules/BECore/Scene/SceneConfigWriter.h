@@ -29,6 +29,9 @@ namespace BECore {
     /// invalid node
     [[nodiscard]] pugi::xml_node FindSceneElement(pugi::xml_node configRoot, StringView sceneName);
 
+    /// The reason SaveSceneToConfig gives for a write that failed; the other reasons say what was refused and are worth telling a person
+    inline constexpr StringView kSceneWriteFailedReason = "SceneConfig could not be written, the log says why";
+
     /// Whether a save compares the file with what the scene was loaded from (Compare), or writes over whatever it holds (Overwrite)
     CORE_ENUM(SceneSaveMode, uint8_t, Compare, Overwrite)
 

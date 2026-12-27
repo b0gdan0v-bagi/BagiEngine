@@ -215,7 +215,7 @@ namespace BECore::Tests {
         RemoveFileIfPresent(File());
         MakeDirectory(File());
         // A folder cannot be compared with, so the write is tried, and it cannot replace the folder
-        EXPECT_NE(Save().find("could not be written"), String::npos);
+        EXPECT_EQ(Save(), String(kSceneWriteFailedReason));
         RemoveDirectory(File());
         WriteFile(File(), loaded);
 

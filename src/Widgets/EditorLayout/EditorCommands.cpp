@@ -135,6 +135,8 @@ namespace BECore {
                 {kSceneEditorAddNodeFile, "Add Node File", std::nullopt, false},
                 {kSceneEditorSelectNode, "Select Node", std::nullopt, false},
                 {kSceneEditorRenameNode, "Apply Node Name", std::nullopt, false},
+                {kSceneEditorReloadFromDisk, "Scene: Reload From Disk", std::nullopt, false},
+                {kSceneEditorSaveOverDisk, "Scene: Save Over Disk", std::nullopt, false},
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},
                 {kSceneEditorSelectionForward, "Selection Forward", kAltRight, true},
                 {kConfigSave, "Save Config", kCtrlShiftS, true},

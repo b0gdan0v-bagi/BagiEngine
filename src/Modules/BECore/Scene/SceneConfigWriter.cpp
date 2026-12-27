@@ -30,7 +30,6 @@ namespace BECore {
         constexpr StringView kPlayingReason = "the app is playing and the scene holds what it did to it: Stop first";
         constexpr StringView kCookedReason = "SceneConfig is a cooked file, which is read only";
         constexpr StringView kNoConfigReason = "there is no SceneConfig";
-        constexpr StringView kWriteFailedReason = "SceneConfig could not be written, the log says why";
         constexpr StringView kShiftedReason = "the origin of the scene was shifted, so its positions are not the places a file holds";
         constexpr StringView kChangedConfigReason = "SceneConfig changed on disk since it was read";
         constexpr StringView kGoneConfigReason = "SceneConfig was deleted or moved on disk: save again to write it anew";
@@ -312,7 +311,7 @@ namespace BECore {
                 element.parent().insert_copy_before(before, element);
             }
             element.parent().remove_child(element);
-            return std::unexpected(kWriteFailedReason);
+            return std::unexpected(kSceneWriteFailedReason);
         }
         scene.SetSourceElement(std::move(source));
         return notes;
@@ -350,7 +349,7 @@ namespace BECore {
         } else {
             scenesEl.append_copy(copy);
         }
-        return std::unexpected(kWriteFailedReason);
+        return std::unexpected(kSceneWriteFailedReason);
     }
 
 }  // namespace BECore

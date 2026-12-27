@@ -61,6 +61,7 @@ namespace BECore {
         const SceneInspectedNode inspected = host != nullptr ? host->GetInspected() : SceneInspectedNode{};
         _view.dirty = inspected.dirty;
         _view.canSave = inspected.dirty && !inspected.saveBlocked;
+        _view.changedOnDisk = inspected.changedOnDisk;
         _view.hasSelection = inspected.hasSelection;
         _view.locked = inspected.locked;
         _view.nameReadOnly = inspected.locked || inspected.nameReadOnly;

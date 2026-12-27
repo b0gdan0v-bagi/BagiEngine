@@ -188,6 +188,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneEditorSelectNode, "sceneEditor.selectNode", CATEGORY = Scene);
         /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
         BE_EDITOR_COMMAND(kSceneEditorRenameNode, "sceneEditor.renameNode", CATEGORY = Scene);
+        /// Loads the active scene from SceneConfig on disk again and drops its unsaved changes (`SceneEditorWidget`): the way out after the file changed outside
+        BE_EDITOR_COMMAND(kSceneEditorReloadFromDisk, "sceneEditor.reloadFromDisk", CATEGORY = Scene);
+        /// Saves the active scene over what SceneConfig on disk holds of it (`SceneEditorWidget`); the other scenes of the file are read first and kept
+        BE_EDITOR_COMMAND(kSceneEditorSaveOverDisk, "sceneEditor.saveOverDisk", CATEGORY = Scene);
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)
         BE_EDITOR_COMMAND(kSceneEditorSelectionBack, "sceneEditor.selectionBack", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneEditorSelectionForward, "sceneEditor.selectionForward", CATEGORY = Scene);
