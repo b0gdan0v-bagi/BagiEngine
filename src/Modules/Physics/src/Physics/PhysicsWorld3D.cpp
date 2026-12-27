@@ -66,7 +66,8 @@ namespace BECore {
     }
 
     bool PhysicsWorld3D::WillStep() const {
-        return !_state->worlds.empty() && _state->worlds.front()->IsEnabled();
+        const PhysicsWorld3DComponent* const runner = _state->worlds.GetRunner();
+        return runner != nullptr && runner->IsEnabled();
     }
 
     Span<const PhysicsContact> PhysicsWorld3D::GetContacts(PhysicsContactKind kind) const {
@@ -100,30 +101,19 @@ namespace BECore {
     }
 
     void PhysicsWorld3D::AddWorld(PhysicsWorld3DComponent& component, PassKey<PhysicsWorld3DComponent>) {
-        if (!_state->worlds.empty()) {
-            LOG_ERROR("Physics: the scene '{}' has a PhysicsWorld3DComponent already ('{}'), so that of the node '{}' does nothing while it is there", _scene.GetName().CStr(),
-                      PhysicsNodePath(_state->worlds.front()->GetNode()), PhysicsNodePath(component.GetNode()));
-        }
-        _state->worlds.push_back(&component);
+        _state->worlds.Add(component, _scene.GetName().CStr());
         static_cast<void>(IsRunIn2D());
     }
 
     void PhysicsWorld3D::RemoveWorld(PhysicsWorld3DComponent& component, PassKey<PhysicsWorld3DComponent>) {
-        Vector<PhysicsWorld3DComponent*>& worlds = _state->worlds;
-        const auto found = eastl::find(worlds.begin(), worlds.end(), &component);
-        if (found == worlds.end()) {
-            return;
-        }
-        const bool ran = found == worlds.begin();
-        worlds.erase(found);
-        if (ran) {
+        if (_state->worlds.Remove(component)) {
             Drop();
         }
     }
 
     void PhysicsWorld3D::ApplySettings(const PhysicsWorld3DComponent& component, PassKey<PhysicsWorld3DComponent>) {
         PhysicsWorld3DState& state = *_state;
-        if (!IsBuilt() || state.worlds.front() != &component) {
+        if (!IsBuilt() || state.worlds.GetRunner() != &component) {
             return;
         }
         ComponentProblems problems;
@@ -150,7 +140,7 @@ namespace BECore {
 
     bool PhysicsWorld3D::Step(const PhysicsWorld3DComponent& component, float deltaTime, PassKey<PhysicsWorld3DComponent>) {
         PhysicsWorld3DState& state = *_state;
-        if (state.worlds.front() != &component) {
+        if (state.worlds.GetRunner() != &component) {
             return false;
         }
         if (IsRunIn2D()) {
@@ -593,14 +583,14 @@ namespace BECore {
     bool PhysicsWorld3D::IsRunIn2D() {
         PhysicsWorld3DState& state = *_state;
         const PhysicsWorld2D* const world2D = _scene.FindSystem<PhysicsWorld2D>();
-        if (world2D == nullptr || world2D->GetState().worlds.empty()) {
+        if (world2D == nullptr || world2D->GetState().worlds.IsEmpty()) {
             state.conflictReported = false;
             return false;
         }
-        if (!state.conflictReported && !state.worlds.empty()) {
+        if (!state.conflictReported && !state.worlds.IsEmpty()) {
             state.conflictReported = true;
             LOG_ERROR("Physics: the scene '{}' has a PhysicsWorld2DComponent ('{}'), so it is simulated in 2D and the PhysicsWorld3DComponent of '{}' does nothing", _scene.GetName().CStr(),
-                      PhysicsNodePath(world2D->GetState().worlds.front()->GetNode()), PhysicsNodePath(state.worlds.front()->GetNode()));
+                      PhysicsNodePath(world2D->GetState().worlds.GetRunner()->GetNode()), PhysicsNodePath(state.worlds.GetRunner()->GetNode()));
         }
         return true;
     }

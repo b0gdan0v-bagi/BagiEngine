@@ -1,4 +1,4 @@
-// The rules both physics worlds keep for their records, each held in 2D and in 3D.
+// The rules both physics worlds keep alike: a case here has its twin in the other kind of world, or in another test of that kind.
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
@@ -67,6 +67,14 @@ namespace BECore::Tests {
 
     TEST_F(PhysicsWorldRulesTest, ATypeWrittenToABodyNeverMadeReachesTheBodiesBelowIn3D) {
         ExpectAWrittenTypeOfAnUnmadeBodyToReachTheBodiesBelow(kWorld3D);
+    }
+    TEST_F(PhysicsWorldRulesTest, AWorldThatWaitsIsAFindingOfItsOwnIn2D) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld, R"(<node name="Other"><components><component type="PhysicsWorld2DComponent"/></components></node>)")));
+
+        const ContentFindings findings = Validate();
+
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "Other", "", "has a PhysicsWorld2DComponent already"), 1u);
+        EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, "World", "", "already"), 0u);
     }
 
 }  // namespace BECore::Tests

@@ -124,7 +124,7 @@ namespace BECore {
         const PhysicsFrame above = ComposeAbove(origin).value_or(PhysicsFrame{});
         Optional<ColliderPlacement> placement = PlaceCollider(origin, above, node, _offset, FindUnitsPerMeter(node));
         if (!placement) {
-            problems.Add(ContentSeverity::Error, {}, "a scale between the body and the collider is not even and positive: no shape is made");
+            ReportUnevenPlacement2D(problems);
         } else if (CheckOffset(_offset, problems)) {
             const RigidBodyComponent* const body = FindBodyComponent(origin);
             placement->onDynamicBody = body != nullptr && body->GetBodyType() == RigidBodyType::Dynamic;

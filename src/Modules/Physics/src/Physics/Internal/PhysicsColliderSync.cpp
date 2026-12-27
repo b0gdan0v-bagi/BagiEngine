@@ -90,7 +90,7 @@ namespace BECore {
                 // Asked at every step while it lasts, which then allocates nothing
                 if (!record.reported) {
                     ComponentProblems problems;
-                    problems.Add(ContentSeverity::Error, {}, "a scale between the body and the collider is not even and positive: no shape is made");
+                    ReportUnevenPlacement2D(problems);
                     ReportWhileFound(record, problems);
                 }
                 return;

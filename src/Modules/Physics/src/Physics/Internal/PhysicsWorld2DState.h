@@ -12,6 +12,7 @@
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
+#include <Physics/Internal/PhysicsWorldList.h>
 #include <box2d/id.h>
 #include <box2d/math_functions.h>
 #include <cstdint>
@@ -70,7 +71,7 @@ namespace BECore {
 
     /// What a PhysicsWorld2D holds
     struct PhysicsWorld2DState {
-        Vector<PhysicsWorld2DComponent*> worlds;  // in the order they registered; the first one runs the world
+        PhysicsWorldList<PhysicsWorld2DComponent> worlds;
         PhysicsRecords<PhysicsBodyRecord> bodies;
         PhysicsRecords<PhysicsColliderRecord> colliders;
         PhysicsRecords<PhysicsJointRecord> joints;

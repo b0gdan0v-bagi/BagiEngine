@@ -56,7 +56,8 @@ namespace BECore {
     }
 
     bool PhysicsWorld2D::WillStep() const {
-        return !_state->worlds.empty() && _state->worlds.front()->IsEnabled() && !_state->buildFailed;
+        const PhysicsWorld2DComponent* const runner = _state->worlds.GetRunner();
+        return runner != nullptr && runner->IsEnabled() && !_state->buildFailed;
     }
 
     void PhysicsWorld2D::SetThreadCount(uint32_t threads) {
@@ -72,22 +73,11 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::AddWorld(PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
-        if (!_state->worlds.empty()) {
-            LOG_ERROR("Physics: the scene '{}' has a PhysicsWorld2DComponent already ('{}'), so that of the node '{}' does nothing while it is there", _scene.GetName().CStr(),
-                      PhysicsNodePath(_state->worlds.front()->GetNode()), PhysicsNodePath(component.GetNode()));
-        }
-        _state->worlds.push_back(&component);
+        _state->worlds.Add(component, _scene.GetName().CStr());
     }
 
     void PhysicsWorld2D::RemoveWorld(PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
-        Vector<PhysicsWorld2DComponent*>& worlds = _state->worlds;
-        const auto found = eastl::find(worlds.begin(), worlds.end(), &component);
-        if (found == worlds.end()) {
-            return;
-        }
-        const bool ran = found == worlds.begin();
-        worlds.erase(found);
-        if (ran) {
+        if (_state->worlds.Remove(component)) {
             Drop();
             // The next component has not tried yet
             _state->buildFailed = false;
@@ -95,7 +85,7 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::ApplySettings(const PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
-        if (!IsBuilt() || _state->worlds.front() != &component) {
+        if (!IsBuilt() || _state->worlds.GetRunner() != &component) {
             return;
         }
         ComponentProblems problems;
@@ -119,7 +109,7 @@ namespace BECore {
     }
 
     bool PhysicsWorld2D::Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>) {
-        if (_state->worlds.front() != &component) {
+        if (_state->worlds.GetRunner() != &component) {
             return false;
         }
         if (PhysicsWorld3D* const world3D = _scene.FindSystem<PhysicsWorld3D>()) {

@@ -20,14 +20,8 @@ namespace BECore {
 
     namespace {
 
-        /// The body @p id names while it is part of the simulation; null for one that is gone or switched off
-        JPH::Body* FindAddedBody(PhysicsWorld3DState& state, const JPH::BodyID& id) {
-            JPH::Body* const body = id.IsInvalid() ? nullptr : state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(id);
-            return body != nullptr && body->IsInBroadPhase() ? body : nullptr;
-        }
-
         void Wake(PhysicsWorld3DState& state, const JPH::BodyID& id) {
-            const JPH::Body* const body = FindAddedBody(state, id);
+            const JPH::Body* const body = state.world.FindAddedBody(id);
             if (body != nullptr && !body->IsStatic()) {
                 state.world.GetSystem().GetBodyInterfaceNoLock().ActivateBody(id);
             }
@@ -92,8 +86,8 @@ namespace BECore {
             }
             const PhysicsBodyRecord3D& bodyA = state.bodies.Get(*targets.bodyA);
             const PhysicsBodyRecord3D& bodyB = state.bodies.Get(*targets.bodyB);
-            JPH::Body* const joltA = FindAddedBody(state, bodyA.body);
-            JPH::Body* const joltB = FindAddedBody(state, bodyB.body);
+            JPH::Body* const joltA = state.world.FindAddedBody(bodyA.body);
+            JPH::Body* const joltB = state.world.FindAddedBody(bodyB.body);
             // What keeps a body out of the world is said of the body
             if (joltA == nullptr || joltB == nullptr) {
                 Withhold(state, record, PhysicsJointRefusal::None);

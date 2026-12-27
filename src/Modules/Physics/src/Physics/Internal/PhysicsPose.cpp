@@ -3,6 +3,7 @@
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Physics/Internal/PhysicsFrameChain.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <cmath>
 #include <numbers>
@@ -32,19 +33,6 @@ namespace BECore {
             frame.rotation = b2NormalizeRot(b2MulRot(frame.rotation, heading));
             frame.scale *= scale.x;
             return true;
-        }
-
-        /// The nodes from below @p top, which is null for all of them, down to @p node
-        bool ComposeChain(const SceneNode* node, const SceneNode* top, PhysicsFrame& frame) {
-            return node == nullptr || node == top || (ComposeChain(node->GetParent(), top, frame) && AppendNode(*node, frame));
-        }
-
-        Optional<PhysicsFrame> Compose(const SceneNode* node, const SceneNode* top) {
-            PhysicsFrame frame;
-            if (!ComposeChain(node, top, frame) || !(frame.scale >= PhysicsLimits::kMinScale && frame.scale <= PhysicsLimits::kMaxScale)) {
-                return {};
-            }
-            return frame;
         }
 
     }  // namespace
@@ -80,11 +68,11 @@ namespace BECore {
     }
 
     Optional<PhysicsFrame> ComposeAbove(const SceneNode& node) {
-        return Compose(node.GetParent(), nullptr);
+        return ComposeFrame(node.GetParent(), nullptr, &AppendNode);
     }
 
     Optional<PhysicsFrame> ComposeBetween(const SceneNode& top, const SceneNode& node) {
-        return Compose(node.GetParent(), &top);
+        return ComposeFrame(node.GetParent(), &top, &AppendNode);
     }
 
     PhysicsBodyInputs ReadBodyInputs(const SceneNode& node, const TransformComponent& transform, const PhysicsFrame& above) {
