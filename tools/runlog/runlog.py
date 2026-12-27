@@ -85,6 +85,8 @@ def ccache_stats(statslog, env):
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=CCACHE_STATS_TIMEOUT_S,
         )
     except (OSError, subprocess.SubprocessError):

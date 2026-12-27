@@ -275,7 +275,9 @@ def run_logged(command: list[str], cwd: Path, log: Path, show: bool = False) -> 
             with subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
                 for line in process.stdout:
                     stream.write(line)
-                    print(line.decode("utf-8", "replace"), end="", flush=True)
+                    # A piped stdout on Windows takes only the locale's characters, and a print that cannot ends the run
+                    own = sys.stdout.encoding or "utf-8"
+                    print(line.decode("utf-8", "replace").encode(own, "replace").decode(own), end="", flush=True)
             return process.returncode
         except OSError as error:
             raise RunError(f"cannot start `{command[0]}`: {error}") from error
@@ -425,7 +427,7 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
     if suite and not first.tests:
         raise RunError(f"the test preset {test_preset} ran no test: see its filter and {logs / 'ctest.log'}")
     if code and not first.failed:
-        raise RunError(f"ctest failed with exit code {code} and no failed test: {tail((logs / 'ctest.log').read_text(errors='replace'), 10)}")
+        raise RunError(f"ctest failed with exit code {code} and no failed test: {tail((logs / 'ctest.log').read_text(encoding='utf-8', errors='replace'), 10)}")
     # A skipped smoke test is a failure of its own: it is not run again, as nothing on the machine changes between the two runs
     smoke = {name: f"{SMOKE_SKIPPED}\n{text}" for name, text in first.smoke_skipped.items()}
     skipped_cases = parsers.skip_counts(first.skipped_cases)
@@ -604,7 +606,7 @@ def entry_text(context: Context, test: str, since: str, texts: dict[str, str], r
 
 def last_line(done: subprocess.CompletedProcess) -> str:
     """The last line the CLI printed: its loader may put a warning before the error."""
-    lines = (done.stderr.strip() or done.stdout.strip()).splitlines()
+    lines = ((done.stderr or "").strip() or (done.stdout or "").strip()).splitlines()
     return lines[-1] if lines else f"exit code {done.returncode}"
 
 
@@ -612,7 +614,7 @@ def todo(context: Context, *args: str, body: str | None = None) -> subprocess.Co
     """One call of the todo CLI, which ends with 0 or with the store's refusal; anything else raises StoreUnavailable."""
     command = [*context.tools.todo, "--actor", ACTOR, *args]
     try:
-        done = subprocess.run(command, cwd=context.repo, input=body, capture_output=True, text=True, check=False, timeout=STORE_TIMEOUT_S)
+        done = subprocess.run(command, cwd=context.repo, input=body, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=STORE_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         raise StoreUnavailable(f"the todo CLI gave no answer within {STORE_TIMEOUT_S} s") from None
     except (OSError, ValueError) as error:
@@ -631,7 +633,7 @@ def file_entry(context: Context, test: str, title: str, body: str) -> str:
         done = "filed"
     else:
         try:
-            data = json.loads(shown.stdout)
+            data = json.loads(shown.stdout or "")
         except ValueError:
             raise StoreUnavailable(f"todo show {entry} printed no JSON: {last_line(shown)}") from None
         data = data.get("entry", data)
@@ -799,7 +801,7 @@ class Lock:
         except FileExistsError:
             # A run that takes no guard came first
             return False
-        with os.fdopen(handle, "w") as stream:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
             stream.write(f"{os.getpid()}\n{self.commit}\n" + (f"{self.suite}\n" if self.suite else ""))
         return True
 

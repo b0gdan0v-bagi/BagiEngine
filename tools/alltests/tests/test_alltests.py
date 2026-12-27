@@ -12,6 +12,7 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -1212,3 +1213,49 @@ def test_cases_skipped_inside_a_passing_shard_are_counted_and_a_new_reason_is_na
     assert "alltests: skipped cases (macos-profile-all): 1" in out
     assert "skips over CI/expected_skips.json (macos-debug-all): new reason 'no GPU' x1" in out
     assert "expected_skips.json (macos-profile-all)" not in out
+
+
+# alltests.run in a process of its own, as only a new interpreter takes the locale of its environment
+CHILD = """
+import contextlib, platform, sys
+import alltests
+alltests.host.leave_background_band = lambda restart=None: None
+alltests.host.keep_awake = contextlib.nullcontext
+alltests.DEFAULT_PRESETS = {platform.system(): "macos-debug"}
+alltests.PROFILE_PRESETS = {platform.system(): "macos-profile"}
+sys.exit(alltests.run(sys.argv[1:]))
+"""
+CP1251 = {"LC_ALL": "ru_RU.CP1251", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "PYTHONIOENCODING": ""}
+
+
+def test_a_failure_with_text_outside_the_locale_encoding_is_filed(rig, monkeypatch):
+    for name, value in CP1251.items():
+        monkeypatch.setenv(name, value)
+    probe = subprocess.run([sys.executable, "-c", "import locale; print(locale.getpreferredencoding(False))"],
+                           capture_output=True, encoding="ascii", check=True)
+    if probe.stdout.strip().lower() != "cp1251":
+        pytest.skip("this system has no ru_RU.CP1251 locale")
+    # A green run, so that the entry lists the commits since it
+    rig.run()
+    monkeypatch.setenv("FAKE_NON_ASCII", "1")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    monkeypatch.setenv("PYTHONPATH", str(Path(alltests.__file__).parent))
+    commit(rig.repo, "Изменение")
+    fake = f"{sys.executable} {FAKES}"
+    command = [sys.executable, "-c", CHILD, "--repo", str(rig.repo), "--work-dir", str(rig.work), "--preset", "macos-debug", "--show-output",
+               "--cmake", f"{fake} cmake", "--ctest", f"{fake} ctest", "--todo", f"{fake} todo"]
+    # The second run reads the first one's entry back from the CLI
+    for _ in range(2):
+        done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False)
+        assert done.returncode == alltests.EXIT_RED, done.stdout + done.stderr
+        assert "not filed" not in done.stdout
+    entry = rig.store()["alltests-Core-Sorts"]
+    assert entry["version"] == 2
+    assert "\ufffd Итог" in entry["body"] and "Изменение" in entry["body"]
+
+
+@pytest.mark.parametrize("answer", [None, ""])
+def test_an_empty_answer_of_the_store_is_a_store_that_cannot_be_used(monkeypatch, answer):
+    monkeypatch.setattr(alltests, "todo", lambda context, *args, body=None: subprocess.CompletedProcess(args, 0, stdout=answer, stderr=answer))
+    with pytest.raises(alltests.StoreUnavailable):
+        alltests.file_entry(SimpleNamespace(area="engine"), "Core.Sorts", "title", "body")

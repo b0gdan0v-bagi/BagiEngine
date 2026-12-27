@@ -12,7 +12,7 @@ in the first run), FAKE_LATE (cases that fail only in the second run), FAKE_CRAS
 ends its process, or runs out of time, in the first run; a shard's own name there does so after its cases),
 FAKE_SKIPPED (skip, as exit 77 does), FAKE_SKIPPED_AGAIN (skip in the second run only), FAKE_SMOKE (labelled `smoke`), FAKE_STORE (the JSON file the fake todo CLI
 keeps its entries in), FAKE_TODO_DOWN (set: the todo CLI cannot use its store), FAKE_TODO_REFUSED (entry ids whose write the store
-refuses)."""
+refuses), FAKE_NON_ASCII (set: the output of a failing test holds NON_ASCII_NOTE)."""
 
 import json
 import os
@@ -22,6 +22,8 @@ from pathlib import Path
 
 CTEST_FAILED_EXIT = 8
 STORE_REFUSED_EXIT = 2
+# A replacement character, which cp1251 lacks, and a letter whose UTF-8 form holds a byte that cp1251 cannot decode
+NON_ASCII_NOTE = "\ufffd Итог"
 
 
 def names(variable: str, preset: str = "") -> list[str]:
@@ -98,7 +100,9 @@ def ctest(args: list[str]) -> int:
         elif name in ending:
             status, message, output = "fail", ending[name], f"{name} never returns ({run})\n"
         elif name in failing:
-            status, message, output = "fail", "Failed", f"[ RUN      ] {name}\nExpected: 1\n  Actual: 2 ({run})\n[  FAILED  ] {name} (1 ms)\n"
+            note = NON_ASCII_NOTE + "\n" if os.environ.get("FAKE_NON_ASCII") else ""
+            sys.stdout.buffer.write(note.encode("utf-8"))
+            status, message, output = "fail", "Failed", f"[ RUN      ] {name}\nExpected: 1\n  Actual: 2 ({run})\n{note}[  FAILED  ] {name} (1 ms)\n"
         else:
             status, message, output = "run", "", "ok"
         failed = failed or status == "fail"
@@ -116,6 +120,9 @@ def todo(args: list[str]) -> int:
     if args[:1] == ["--actor"]:
         args = args[2:]
     command, entry, rest = args[0], args[1], args[2:]
+    # As the real CLI does, whatever the locale says
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     if os.environ.get("FAKE_TODO_DOWN"):
         print("todo loader: the service did not answer; running the last copy", file=sys.stderr)
         print("todo: the todo service does not answer", file=sys.stderr)
@@ -129,7 +136,7 @@ def todo(args: list[str]) -> int:
         if entry not in store:
             print(f"404: no entry {entry}", file=sys.stderr)
             return STORE_REFUSED_EXIT
-        print(json.dumps({"id": entry, **store[entry]}))
+        print(json.dumps({"id": entry, **store[entry]}, ensure_ascii=False))
         return 0
     if command == "add":
         if entry in store:
