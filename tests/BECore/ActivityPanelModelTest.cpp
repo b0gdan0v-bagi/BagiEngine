@@ -60,8 +60,7 @@ namespace BECore::Tests {
                 XmlDeserializer deserializer;
                 const String xml = SceneConfigText(R"(<node name="A"><children><node name="B"/></children></node>)");
                 ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _manager->Initialize();
                 EngineEnvironment::UseSceneManager(_manager);

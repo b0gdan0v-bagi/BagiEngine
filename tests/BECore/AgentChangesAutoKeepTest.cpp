@@ -34,8 +34,7 @@ namespace BECore::Tests {
             void SetUp() override {
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(kKeptScenes));
-                _manager = New<SceneManager>();
-                _manager->Deserialize(deserializer);
+                _manager = LoadTestScenes(deserializer);
                 _manager->Initialize();
                 _scene = _manager->GetSceneByName("Main"_intern);
                 ASSERT_NE(_scene, nullptr);

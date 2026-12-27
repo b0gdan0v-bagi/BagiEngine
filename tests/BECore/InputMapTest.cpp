@@ -9,6 +9,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/UIInputEvents.h>
@@ -484,8 +485,7 @@ namespace BECore::Tests {
         map.Reload();
         XmlDeserializer reader;
         ASSERT_TRUE(reader.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="Game"/><scene type="Scene" name="Menu"/></scenes></SceneManager>)"));
-        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
-        scenes->Deserialize(reader);
+        const IntrusivePtr<SceneManager> scenes = LoadTestScenes(reader);
         ASSERT_FALSE(reader.HasErrors());
         scenes->Initialize();
         map.SetPointerAction(kFinger, "Jump"_intern, true);

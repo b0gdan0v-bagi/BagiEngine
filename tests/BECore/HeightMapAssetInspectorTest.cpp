@@ -6,6 +6,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <Common/PngBuilder.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/HeightMapAssetInspector.h>
 #include <Widgets/AssetInspector/TextureAssetInspector.h>
@@ -61,8 +62,7 @@ namespace BECore::Tests {
         void LoadScene() {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kSceneXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);

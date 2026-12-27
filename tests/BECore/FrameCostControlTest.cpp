@@ -13,6 +13,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/SceneTestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -66,8 +67,7 @@ namespace BECore::Tests {
             XmlDeserializer deserializer;
             const String xml = Format(kSceneXml, camera);
             ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

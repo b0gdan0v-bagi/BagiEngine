@@ -38,8 +38,7 @@ namespace BECore::Tests {
                 WriteSound("radio.wav", 8);
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
-                _scenes = New<SceneManager>();
-                _scenes->Deserialize(deserializer);
+                _scenes = LoadTestScenes(deserializer);
                 ASSERT_FALSE(deserializer.HasErrors());
                 _scenes->Initialize();
                 EngineEnvironment::UseSceneManager(_scenes);

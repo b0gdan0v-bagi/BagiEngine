@@ -132,8 +132,7 @@ namespace BECore::Tests {
     <node name="Box"><components><component type="MeshRendererComponent"/></components></node>
   </children></node>
 </nodes></scene></scenes></SceneManager>)"));
-        IntrusivePtr<SceneManager> manager = New<SceneManager>();
-        manager->Deserialize(reader);
+        IntrusivePtr<SceneManager> manager = LoadTestScenes(reader);
         ASSERT_FALSE(reader.HasErrors());
         manager->Initialize();
         Scene& scene = Require(manager->GetSceneByName("Space"_intern));

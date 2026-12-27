@@ -13,6 +13,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
 #include <Events/InputEvents.h>
 #include <Events/SDLEvents.h>
@@ -108,8 +109,7 @@ namespace BECore::Tests {
         void LoadScenes(const String& xml) {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml.c_str())) << xml.c_str();
-            _manager = BECore::New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
         }

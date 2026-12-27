@@ -64,7 +64,7 @@ namespace BECore::Tests {
     <node name="Second"><components><component type="BndFarComponent" tag="second"/></components></node>
     <node name="Menu"><components>
       <component type="UICanvasComponent" space="Screen" visible="false">
-        <elements><element type="UIElement" name="Hint"><style visible="false"/></element></elements>
+        <elements><element type="UIElement" name="Hint" visible="false"/></elements>
       </component>
     </components></node>
   </nodes></scene>
@@ -124,8 +124,7 @@ namespace BECore::Tests {
         void SetUp() override {
             XmlDeserializer reader;
             ASSERT_TRUE(reader.LoadFromString(kScenesXml));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(reader);
+            _manager = LoadTestScenes(reader);
             ASSERT_FALSE(reader.HasErrors());
             _manager->Initialize();
             _manager->SetActiveScene("Main"_intern);

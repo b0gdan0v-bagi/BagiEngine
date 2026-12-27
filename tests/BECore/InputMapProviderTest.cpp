@@ -17,6 +17,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/RecordingTextWindow.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
 #include <CoreSDL/SDLEventsProvider.h>
 #include <Events/SDLEvents.h>
@@ -703,8 +704,7 @@ namespace BECore::Tests {
         {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kTouchScreenXml));
-            auto scenes = New<SceneManager>();
-            scenes->Deserialize(deserializer);
+            auto scenes = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             scenes->Initialize();
             scenes->DrawAll();
@@ -731,8 +731,7 @@ namespace BECore::Tests {
         {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kLookScreenXml));
-            auto scenes = New<SceneManager>();
-            scenes->Deserialize(deserializer);
+            auto scenes = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             scenes->Initialize();
             scenes->DrawAll();

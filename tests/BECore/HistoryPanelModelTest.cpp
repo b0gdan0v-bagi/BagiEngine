@@ -54,8 +54,7 @@ namespace BECore::Tests {
             History().Clear();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText(R"(<node name="A"/>)").c_str()));
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
+            _manager = LoadTestScenes(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);
