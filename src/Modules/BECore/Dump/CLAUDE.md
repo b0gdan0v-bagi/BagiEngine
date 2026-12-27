@@ -21,7 +21,7 @@ Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h
 
 | Code | When |
 |------|------|
-| `invalid_params` | no `path`, or one that names no dump file; `state_load` while a recording runs, whose entries follow from each other |
+| `invalid_params` | no `path`, or one that names no dump file; `state_load` while a session or a scenario is recorded, whose entries follow from each other |
 | `not_playing` | the scenes are edited: a dump is of a running app |
 | `no_active_app` | no app is active |
 | `dump_version` | `VersionMismatch` ("One build reads it") |

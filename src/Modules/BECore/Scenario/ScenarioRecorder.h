@@ -138,7 +138,8 @@ namespace BECore {
         uint64_t _requestId = 0;
 
         bool _recording = false;
-        bool _started = false;  ///< the frame that starts the app is past
+        bool _playConfirmed = false;  ///< `play` was answered ok, so the end of that Play ends the recording
+        bool _started = false;        ///< the frame that starts the app is past
         bool _full = false;
         String _name;
         String _scene;

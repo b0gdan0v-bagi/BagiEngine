@@ -50,7 +50,7 @@ A failure does not stop the next scenario. A run is refused while a Play runs, a
 
 ## Recording
 
-`ScenarioControl::StartRecording` starts a Play as the runner does (the test values emptied, not paused) and `StopRecording` writes the file and stops it; the header's `scene` is the one the Play shows once it has started (an app may show one of its own), the last line judges `logNoErrors`. A recording and a run are never at once. The person's Stop of the Play ends it and keeps what was played.
+`ScenarioControl::StartRecording` starts a Play as the runner does (the test values emptied, not paused) and `StopRecording` writes the file and stops it; the header's `scene` is the one the Play shows once it has started (an app may show one of its own), the last line judges `logNoErrors`. A recording and a run are never at once. The person's Stop of the Play, or an answered `stop`, ends it and keeps what was played; before the first moving frame nothing is written. A `state_load` is refused while it records, since no line could say it.
 
 A person's input and a client's come through different doors, so neither is written twice:
 

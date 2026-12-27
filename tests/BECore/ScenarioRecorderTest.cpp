@@ -1,3 +1,4 @@
+#include <Apps/StateDumpControl.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlJobs.h>
@@ -396,6 +397,38 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder->StopRecording().error().code, "not_started");
         Frames(2);
         EXPECT_FALSE(host.playing);
+        EXPECT_FALSE(PathExists(project.Root() / "scenarios" / "walk.jsonl"));
+    }
+
+    TEST_F(ScenarioRecorderTest, AStateLoadIsRefusedWhileItRecords) {
+        RegisterStateDumpControl(service, recorder.get());
+        Begin();
+        EXPECT_EQ(Call("state_load", R"({"path":"moment.state.xml"})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(ScenarioRecorderTest, AStopBeforeTheFirstFrameEndsTheRecording) {
+        // On the manual clock no frame has passed between the calls
+        ASSERT_TRUE(recorder->StartRecording(kName).has_value());
+        service.Drain();
+        ASSERT_TRUE(host.playing);
+        service.Post(MakeRequestText(++lastId, "stop"), [](const String&) {}, agent);
+        service.Post(MakeRequestText(++lastId, "play"), [](const String&) {}, agent);
+        service.Drain();
+        EXPECT_FALSE(recorder->IsRecording());
+
+        Frames(2);
+        ASSERT_TRUE(Call("stop").IsOk());
+        Frames(1);
+        EXPECT_FALSE(PathExists(project.Root() / "scenarios" / "walk.jsonl"));
+    }
+
+    TEST_F(ScenarioRecorderTest, APlayThatEndsBeforeItsFirstFrameEndsTheRecording) {
+        ASSERT_TRUE(recorder->StartRecording(kName).has_value());
+        service.Drain();
+        // Ended by no call, as a toolbar's Stop is
+        host.playing = false;
+        service.EndFrame();
+        EXPECT_FALSE(recorder->IsRecording());
         EXPECT_FALSE(PathExists(project.Root() / "scenarios" / "walk.jsonl"));
     }
 
