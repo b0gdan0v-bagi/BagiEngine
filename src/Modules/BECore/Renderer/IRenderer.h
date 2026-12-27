@@ -74,8 +74,9 @@ namespace BECore {
             return _id;
         }
 
-        // Blocks until the GPU has finished everything that was submitted. Call it before releasing textures that a
-        // frame in flight may still use. The default does nothing (the SDL renderer has no frames in flight).
+        // Blocks until the GPU has finished everything that was submitted, which leaves out a frame still being recorded.
+        // A texture or a render target needs no wait before its release: the backend keeps its GPU objects until the GPU
+        // is done with them. The default does nothing (the SDL renderer has no frames in flight).
         virtual void WaitIdle() {}
 
         // The GPU interface (Renderer/Gpu/IGpuDevice.h), or null: the SDL 2D renderer has none. Owned by the renderer, valid until Destroy().

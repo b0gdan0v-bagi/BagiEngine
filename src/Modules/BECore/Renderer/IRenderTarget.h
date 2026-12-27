@@ -19,7 +19,7 @@ namespace BECore {
         // The format a pipeline drawn into this target must have been made with (PipelineDesc::colorFormat)
         virtual ColorFormat GetColorFormat() const = 0;
 
-        // The native handle as an ImTextureID: a VkDescriptorSet (ImGui_ImplVulkan_AddTexture()) on Vulkan, an SDL_Texture* on SDL, an
+        // The native handle as an ImTextureID: a VkDescriptorSet of the target's own on Vulkan, an SDL_Texture* on SDL, an
         // SDL_GPUTexture* on SDL GPU, the GL name on WebGL, a WGPUTextureView on WebGPU
         virtual void* GetImGuiTextureId() const = 0;
     };

@@ -12,7 +12,7 @@
 - **`VulkanDevice`:** without a window there is no swapchain extension, and of the `VulkanDeviceError`s only `NoDriver` lets a test skip.
 - **Uploads** are not batched with the frame: a copy cannot be recorded inside the open render pass. `EndSingleTimeCommands` waits on a fence of its own submit, which signals after every earlier submit on the graphics queue, so the frames in flight are waited for too; without a fence it falls back to `vkQueueWaitIdle`, since the caller frees its staging buffer at once.
 - **The swapchain's render pass is created once and kept:** ImGui's pipeline was built against it, the pipelines of `Gpu/` draw in it and the colour space follows its format. So a recreated swapchain must have the same image format; a surface that no longer offers it (another display) makes `Recreate` fail with a logged error, the frame is skipped and a later one tries again.
-- **Textures** are destroyed only when the GPU is idle. A cooked file's texture has the file's own levels and its block format (sRGB); pixels get the `MipChain` the caller built. On an Intel device an uncompressed one is made with colour attachment usage too (`GetSampledImageExtraUsage()`): the driver shows wrong mip levels of some widths without it.
+- **Textures** may be released at any point of a frame, with no `WaitIdle()`: their Vulkan objects are retired (`Gpu/CLAUDE.md`, "Release"). A cooked file's texture has the file's own levels and its block format (sRGB); pixels get the `MipChain` the caller built. On an Intel device an uncompressed one is made with colour attachment usage too (`GetSampledImageExtraUsage()`): the driver shows wrong mip levels of some widths without it.
 - **Pipelines** blend alpha as "over", so a translucent draw into an offscreen target, which `ImGui::Image` samples with blending, leaves no hole.
 
 ## Frame lifecycle
@@ -56,13 +56,13 @@ ImGui's vertex colours are sRGB values, so on an sRGB swapchain they would come 
 
 - No event and no ImGui: the caller runs `BeginFrame()` (which acquires the frame), draws, then `Present()`. The submit has no semaphores.
 - The "swapchain pass" is the pass of the `VulkanOffscreenOutput`; the frames in flight share its image, so a barrier precedes the first pass of a frame.
-- `Destroy()` is safe after a failed start (call it then) and leaves the object able to start again, after a lost device too. Release targets before it; a texture or GPU resource still held is harmless: its Vulkan objects are gone.
+- `Destroy()` is safe after a failed start (call it then) and leaves the object able to start again, after a lost device too. A target, texture or GPU resource still held is harmless: its Vulkan objects are gone.
 
 ## Capture
 
 `RequestCapture()` serves both outputs: the next submitted frame copies its back buffer after its last pass (`VulkanReadback`), and `Present()` waits for that submit and calls back with the `PixelBuffer` before it presents (a stall). A skipped frame keeps the request; a replaced one and one pending at `Destroy()` get an error. A window's picture is opaque; a surface without the transfer-source usage, or in a format other than 8-bit BGRA or RGBA, is refused at once (`ChooseCaptureOrder()`).
 
-`RequestTargetCapture()` takes the same path for a render target: at its size, its alpha as stored, whatever the surface allows; a target nothing has written (`IsWritten()`) is an error. The request holds the target, which must not outlive the backend or ImGui's: `Destroy()` releases it with the device alive, and the ImGui shutdown first answers the request with an error.
+`RequestTargetCapture()` takes the same path for a render target: at its size, its alpha as stored, whatever the surface allows; a target nothing has written (`IsWritten()`) is an error. The request holds the target until it is answered: `Destroy()` answers a pending one with an error, and so does the ImGui shutdown with a target's, since the editor whose picture it was ends there.
 
 ## 2D draws
 
