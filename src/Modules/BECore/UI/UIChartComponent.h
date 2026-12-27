@@ -161,9 +161,11 @@ namespace BECore {
         /// What a draw gives the layout
         struct Frame {
             Rect area;
-            float pixelsPerUnit = 0.0f;
+            float pixelsPerUnit = 0.0f;  ///< at rest (`ViewTransform::RestScale()`)
             GeometryDetail detail = GeometryDetail::Full;
             float fontSize = 0.0f;
+            /// `UIChartHeatmap::Pixels::perUnit`: of this draw, not at rest, since the edges are snapped with it; zero with no `heatmap`, so that a transition rebuilds no plain chart
+            float heatmapPerUnit = 0.0f;
             Vec2 phase;  ///< `UIChartHeatmap::Pixels::phase`; zero with no `heatmap`, so that a camera that moves rebuilds no plain chart
             Vec2 whole;  ///< `UIChartHeatmap::Pixels::whole`, zero likewise
 

@@ -86,6 +86,11 @@ namespace BECore {
             return std::isfinite(value) ? value - std::floor(value) : 0.0f;
         }
 
+        /// Pixels per unit as a draw can divide by them
+        float BoundedScale(float scale) {
+            return std::isfinite(scale) ? std::clamp(scale, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f;
+        }
+
         /// The colour of @p series at @p position in the list: its own, else the palette's
         Color SeriesColor(const UIChartSeries& series, size_t position) {
             return series.color.a > 0 ? Color(series.color) : UIChartComponent::GetPaletteColor(position);
@@ -678,7 +683,7 @@ namespace BECore {
     }
 
     void UIChartComponent::BuildHeatmap(const Frame& frame, const UIChartGrid& shown) {
-        const UIChartHeatmap::Pixels pixels{frame.pixelsPerUnit, frame.phase, frame.whole};
+        const UIChartHeatmap::Pixels pixels{frame.heatmapPerUnit, frame.phase, frame.whole};
         _heatmap.Clear();
         if (_scale) {
             _heatmap.Build(shown, _mapping, pixels, *_scale);
@@ -818,14 +823,14 @@ namespace BECore {
         if (!(area.w > 0.0f && area.h > 0.0f)) {
             return;
         }
-        const float scale = renderer.GetViewTransform().RestScale();
         Frame frame;
         frame.area = area;
-        frame.pixelsPerUnit = std::isfinite(scale) ? std::clamp(scale, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f;
+        frame.pixelsPerUnit = BoundedScale(renderer.GetViewTransform().RestScale());
         frame.detail = renderer.GetGeometryDetail();
         frame.fontSize = UITextPainter::EffectiveFontSize(UIBounds::Bound(owner.active.fontSize));
         if (!heatmap.Empty()) {
             const ViewTransform& view = renderer.GetViewTransform();
+            frame.heatmapPerUnit = BoundedScale(view.scale);
             frame.phase = {Fraction(view.offsetX), Fraction(view.offsetY)};
             frame.whole = {std::floor(view.offsetX), std::floor(view.offsetY)};
         }
