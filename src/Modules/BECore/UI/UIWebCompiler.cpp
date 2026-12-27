@@ -1429,6 +1429,8 @@ namespace BECore {
                                                        {"tint", kWhiteText}};
         constexpr StringView kPseudoColorKeys[] = {"hoverColor", "pressedColor", "disabledColor", "selectedColor"};  // what the `:hover`... rules become
         constexpr StringView kBackgroundPrefix = "background";                                                       // the properties that give a fill
+        constexpr StringView kEdgeKeys[] = {"anchorMin", "anchorMax", "pivot"};                                      // the placement no variant writes
+        constexpr StringView kPlacementKeys[] = {"anchor", "x", "y"};                                                // what only means something with the edges it was made for
         constexpr StringView kVariantCan = "a variant can change only visibility, anchor, offset, size, direction, font size, colors, the border, shadows and opacity";
 
         const OverridableKey* FindOverridable(StringView key) {
@@ -1643,7 +1645,8 @@ namespace BECore {
 
             /// Whether @p className is a state the cascade running now has on, which counts as a class of the elements that declare it
             [[nodiscard]] bool IsOnClass(int node, const String& className) const {
-                return _onStates != nullptr && eastl::find(_onStates->begin(), _onStates->end(), className) != _onStates->end() && _states.IsDeclared(node, className);
+                const bool on = _everyStateOn || (_onStates != nullptr && eastl::find(_onStates->begin(), _onStates->end(), className) != _onStates->end());
+                return on && _states.IsDeclared(node, className);
             }
 
             /// Which (part of the selector, level above the element) pairs were tried and did not match. A selector is `a b c` and an ancestor chain is a path, so the same pair is
@@ -2269,6 +2272,7 @@ namespace BECore {
 
             /// What the text of a label, a button or a toggle drops of the elements inside it: all but their characters
             void ReportInlineContent(int htmlIndex, const char* owner) {
+                const DeclarationList inherited = LastInherited(_baseStyles[htmlIndex]);
                 for (const int child : _document.nodes[htmlIndex].children) {
                     const UIHtmlNode& html = _document.nodes[child];
                     if (!html.IsElement() || IsIgnoredTag(html.tag)) {
@@ -2286,34 +2290,47 @@ namespace BECore {
                             report(Format("{} on a <{}> inside the text of a <{}> is left out: it makes no element", UIText::Excerpt(name).c_str(), html.tag.c_str(), owner));
                         }
                     }
-                    if (HasOwnStyle(child)) {
+                    if (HasOwnStyle(child, inherited)) {
                         report(Format("the style of a <{}> inside the text of a <{}> is not applied: a text has one style", html.tag.c_str(), owner));
                     }
                     ReportInlineContent(child, owner);
                 }
             }
 
-            /// Whether a declaration of the element's `style` or of any rule that can match it (in any `@media` block, pseudo-class or state) would change how it looks
-            [[nodiscard]] bool HasOwnStyle(int htmlIndex) {
-                const Vector<String>* const previous = _onStates;
-                Vector<String> states;
-                for (const auto& declared : _states.declared) {
-                    for (const UIWebDeclaredState& state : declared) {
-                        states.push_back(state.name);
+            /// The declaration of each inherited property that wins in @p list: what an element inside takes unless it says otherwise
+            [[nodiscard]] static DeclarationList LastInherited(const DeclarationList& list) {
+                DeclarationList last;
+                for (auto it = list.rbegin(); it != list.rend(); ++it) {
+                    const UICssDeclaration* declaration = *it;
+                    const bool later = std::any_of(last.begin(), last.end(), [declaration](const UICssDeclaration* kept) { return kept->property == declaration->property; });
+                    if (!later && IsInherited(declaration->property)) {
+                        last.push_back(declaration);
                     }
                 }
-                _onStates = &states;
-                const auto changes = [&](const UICssDeclaration& declaration) { return ChangesInline(htmlIndex, declaration); };
-                const bool styled =
-                    std::any_of(_inlineStyles[htmlIndex].begin(), _inlineStyles[htmlIndex].end(), changes) || std::any_of(_sheet.rules.begin(), _sheet.rules.end(), [&](const UICssRule& rule) {
-                        return std::any_of(rule.declarations.begin(), rule.declarations.end(), changes) &&
-                               std::any_of(rule.selectors.begin(), rule.selectors.end(), [&](const UICssSelector& selector) { return MatchesSelector(htmlIndex, selector); });
-                    });
-                _onStates = previous;
+                return last;
+            }
+
+            /// Whether a declaration of the element's `style` or of any rule that can match it (in any `@media` block, pseudo-class or state) would change how it looks.
+            /// No cascade has paid for this, so it takes its steps from the same total (UIWebCompiler::kMaxCascadeWork)
+            [[nodiscard]] bool HasOwnStyle(int htmlIndex, const DeclarationList& inherited) {
+                const auto changes = [&inherited](const UICssDeclaration& declaration) { return ChangesInline(inherited, declaration); };
+                if (std::any_of(_inlineStyles[htmlIndex].begin(), _inlineStyles[htmlIndex].end(), changes)) {
+                    return true;
+                }
+                if (!SpendCascadeWork(_sheet.rules.size())) {
+                    return false;
+                }
+                _everyStateOn = true;
+                const bool styled = std::any_of(_sheet.rules.begin(), _sheet.rules.end(), [&](const UICssRule& rule) {
+                    const bool matched =
+                        std::any_of(rule.selectors.begin(), rule.selectors.end(), [&](const UICssSelector& selector) { return SpendCascadeWork(1) && MatchesSelector(htmlIndex, selector); });
+                    return matched && SpendCascadeWork(rule.declarations.size()) && std::any_of(rule.declarations.begin(), rule.declarations.end(), changes);
+                });
+                _everyStateOn = false;
                 return styled;
             }
 
-            [[nodiscard]] bool ChangesInline(int htmlIndex, const UICssDeclaration& declaration) const {
+            [[nodiscard]] static bool ChangesInline(const DeclarationList& inherited, const UICssDeclaration& declaration) {
                 Resolved scratch;
                 if (ApplyDeclaration(scratch, declaration) != ApplyResult::Applied || IsReset(declaration.property, declaration.value)) {
                     return false;
@@ -2321,9 +2338,8 @@ namespace BECore {
                 if (!IsInherited(declaration.property)) {
                     return true;
                 }
-                const DeclarationList& inherited = _baseStyles[_document.nodes[htmlIndex].parent];
-                const auto last = std::find_if(inherited.rbegin(), inherited.rend(), [&](const UICssDeclaration* above) { return above->property == declaration.property; });
-                return last == inherited.rend() || AsciiText::ToLowerString((*last)->value) != AsciiText::ToLowerString(declaration.value);
+                const auto above = std::find_if(inherited.begin(), inherited.end(), [&](const UICssDeclaration* kept) { return kept->property == declaration.property; });
+                return above == inherited.end() || !AsciiText::EqualsIgnoreCase((*above)->value, declaration.value);
             }
 
             /// A badge or a counter written on what becomes no element would be lost in silence
@@ -3742,6 +3758,15 @@ namespace BECore {
                         consider(key);
                     }
                 }
+                // A new anchor or offset over the edges of the base would move the element by half (a filled one collapses), so its placement stays the base's
+                const bool otherEdges = std::any_of(std::begin(kEdgeKeys), std::end(kEdgeKeys), [&](StringView key) {
+                    const String* was = before.Find(key);
+                    const String* is = after.Find(key);
+                    return was == nullptr || is == nullptr ? was != is : *was != *is;
+                });
+                if (otherEdges) {
+                    eastl::erase_if(entry.values, [](const Pair<String, String>& value) { return IsKeyOf(kPlacementKeys, value.first); });
+                }
                 const bool fades = std::any_of(entry.values.begin(), entry.values.end(), [](const Pair<String, String>& value) { return value.first == "opacity"; });
                 if (fades && input.states != nullptr && input.media == -1 && _baseAttrs[index].Find("stateDuration") == nullptr && _stateDurations[index].empty()) {
                     const Resolved style = Resolve(input.styles[_nodes[index].html]);
@@ -4424,6 +4449,7 @@ namespace BECore {
             HashMap<String, int> _nextNameSuffix;  ///< per tag, where UniqueName goes on counting
             UIWebStates _states;
             const Vector<String>* _onStates = nullptr;  ///< the states of the cascade running now
+            bool _everyStateOn = false;                 ///< every declared state is on, whatever _onStates says
             Vector<String> _stateDurations;             ///< by node, the `stateDuration` the state rules give an element that had none
             HashSet<String> _changedByMedia;            ///< the changes no variant can write that were reported, `node key value`
             HashSet<String> _changedByStates;
