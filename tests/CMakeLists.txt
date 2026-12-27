@@ -10,6 +10,7 @@ file(GLOB_RECURSE TESTS_SOURCES
 
 # A build without the editor (BE_WITH_EDITOR, cmake/BagiEngine.cmake) has no code behind the editor's headers, so a test that includes one, directly or
 # through a header of the tests, stays out. Read from the includes at configure time: a new editor test needs no line here.
+set(EDITOR_ONLY_TEST_HEADERS)  # for BagiHeadersStandalone, below
 if(NOT BE_EDITOR_ENABLED)
     file(GLOB_RECURSE SEARCHED_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Common/*.h")
     list(APPEND SEARCHED_SOURCES ${TESTS_SOURCES})
@@ -23,6 +24,7 @@ if(NOT BE_EDITOR_ENABLED)
                 list(REMOVE_ITEM SEARCHED_SOURCES "${SOURCE}")
                 list(REMOVE_ITEM TESTS_SOURCES "${SOURCE}")
                 if(SOURCE MATCHES "\\.h$")
+                    list(APPEND EDITOR_ONLY_TEST_HEADERS "${SOURCE}")
                     cmake_path(GET SOURCE FILENAME HEADER_NAME)
                     string(REPLACE "." "\\." HEADER_NAME "${HEADER_NAME}")
                     list(APPEND EDITOR_TEST_HEADERS "${HEADER_NAME}")
@@ -239,11 +241,16 @@ if(Python3_FOUND)
     if(NOT ENGINE_WITH_WEBGPU)
         list(APPEND HEADERS_STANDALONE_EXCLUDE --exclude src/Modules/WebGpu --exclude tests/WebGpu)
     endif()
-    # the editor's widget folders, whose sources a build without the editor leaves out (src/CMakeLists.txt): their headers use editor-only types
+    # the editor's widget folders, whose sources a build without the editor leaves out (src/CMakeLists.txt), and the test headers over them: these
+    # use editor-only types
     if(NOT BE_EDITOR_ENABLED)
         string(REPLACE "|" ";" HEADERS_STANDALONE_EDITOR_FOLDERS "${BE_EDITOR_WIDGET_FOLDERS}")
         foreach(WIDGET_FOLDER IN LISTS HEADERS_STANDALONE_EDITOR_FOLDERS)
             list(APPEND HEADERS_STANDALONE_EXCLUDE --exclude src/Widgets/${WIDGET_FOLDER})
+        endforeach()
+        foreach(HEADER IN LISTS EDITOR_ONLY_TEST_HEADERS)
+            cmake_path(RELATIVE_PATH HEADER BASE_DIRECTORY "${BAGI_ENGINE_DIR}")
+            list(APPEND HEADERS_STANDALONE_EXCLUDE --exclude "${HEADER}")
         endforeach()
     endif()
     add_test(NAME BagiHeadersStandalone
