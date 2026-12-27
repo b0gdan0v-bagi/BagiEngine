@@ -16,6 +16,10 @@ namespace BECore {
         vkDestroyImage(device, image, nullptr);
         vkDestroyBuffer(device, buffer, nullptr);
         vkFreeMemory(device, memory, nullptr);
+        if (commandBuffer != VK_NULL_HANDLE) {
+            vkFreeCommandBuffers(device, commandPool, 1, &commandBuffer);
+        }
+        vkDestroyFence(device, fence, nullptr);
         *this = {};
     }
 
@@ -45,7 +49,7 @@ namespace BECore {
             return;
         }
         ASSERT(slot < _pending.size());
-        DestroyPending(_pending[slot]);
+        DestroyFinished(_pending[slot]);
         _newestSlot = slot;
     }
 
@@ -83,6 +87,19 @@ namespace BECore {
         ASSERT(found != _owners.end());
         _owners.erase_unsorted(found);
         _pending[_newestSlot].push_back(owner._handles);
+    }
+
+    void VulkanRetireQueue::DestroyFinished(Vector<VulkanGpuHandles>& pending) {
+        size_t kept = 0;
+        for (VulkanGpuHandles& handles : pending) {
+            // A lost device answers an error, not VK_NOT_READY: its objects go
+            if (handles.fence != VK_NULL_HANDLE && vkGetFenceStatus(_device, handles.fence) == VK_NOT_READY) {
+                pending[kept++] = handles;
+            } else {
+                handles.Destroy(_device);
+            }
+        }
+        pending.erase(pending.begin() + kept, pending.end());
     }
 
     void VulkanRetireQueue::DestroyPending(Vector<VulkanGpuHandles>& pending) {

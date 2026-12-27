@@ -144,9 +144,9 @@ namespace BECore {
         void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles, uint32_t instances) {
             CountInstancedDraw(texture, triangles, instances);
         }
-        /// A call of the frame failed; true when it is worth a log line (SdlGpuFailureStreak)
-        [[nodiscard]] bool FailFrameCall(PassKey<SdlGpuDevice>) {
-            return _frameFailures.Fail();
+        /// The streak that the device's failures of per-frame calls count into, together with the backend's own
+        [[nodiscard]] SdlGpuFailureStreak& GetFrameFailures(PassKey<SdlGpuDevice>) {
+            return _frameFailures;
         }
         void CountGpuUpload(PassKey<SdlGpuDevice>, uint64_t bytes) {
             CountGeometryUpload(bytes);

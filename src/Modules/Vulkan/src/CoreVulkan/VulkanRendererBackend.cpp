@@ -262,13 +262,6 @@ namespace BECore {
             _renderFinishedSemaphores.clear();
             _inFlightFences.clear();
 
-            if (_commandPool != VK_NULL_HANDLE) {
-                vkDestroyCommandPool(vkDevice, _commandPool, nullptr);
-                _commandPool = VK_NULL_HANDLE;
-            }
-            _commandBuffers.clear();
-            _spareCommandBuffers.clear();
-
             _gpuTimer.Destroy(vkDevice);
 
             // The painter first: what it made is the device's, and its white texel is a texture of this backend. Both before the texture
@@ -278,6 +271,14 @@ namespace BECore {
                 _gpuDevice->Destroy();
                 _gpuDevice = {};
             }
+
+            // After the device: its retire queue frees the command buffers of the targets' clears to the pool
+            if (_commandPool != VK_NULL_HANDLE) {
+                vkDestroyCommandPool(vkDevice, _commandPool, nullptr);
+                _commandPool = VK_NULL_HANDLE;
+            }
+            _commandBuffers.clear();
+            _spareCommandBuffers.clear();
 
             _readback.Destroy(vkDevice);
             _texturePipeline.Destroy(vkDevice);
@@ -1157,7 +1158,8 @@ namespace BECore {
             return {};
         }
         auto target = New<VulkanRenderTarget>();
-        if (!target->Initialize(_device, _commandPool, _texturePipeline, GetRetireQueue(), format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
+        // Not cleared: ImGui does not sample it, and SetTargetTexture() refuses it until a pass has written it
+        if (!target->Initialize(_device, VK_NULL_HANDLE, _texturePipeline, GetRetireQueue(), format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
             LOG_ERROR("VulkanRendererBackend: CreateColorTarget failed");
             return {};
         }

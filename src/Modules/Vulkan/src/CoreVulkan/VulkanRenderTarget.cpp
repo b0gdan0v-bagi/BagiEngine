@@ -11,10 +11,13 @@ namespace BECore {
         constexpr VkClearColorValue kNewTargetColor{{0.0f, 0.0f, 0.0f, 1.0f}};
 
         // A floating ImGui window samples a target whether a frame has drawn into it or not (a minimized main window draws nothing), so the
-        // image gets a content and the layout it is sampled in as it is made
-        bool ClearNewTarget(const VulkanDevice& vulkanDevice, VkCommandPool commandPool, const VulkanGpuHandles& handles, VkExtent2D extent) {
-            const VkCommandBuffer cmd = vulkanDevice.BeginSingleTimeCommands(commandPool);
-            if (cmd == VK_NULL_HANDLE) {
+        // image gets a content and the layout it is sampled in as it is made. Nothing waits for the submit: the dependencies of the render
+        // passes order what draws into the image or samples it afterwards, and the fence in @p handles keeps them alive until the clear has run
+        bool SubmitClear(const VulkanDevice& vulkanDevice, VkCommandPool commandPool, VulkanGpuHandles& handles, VkExtent2D extent) {
+            const VkDevice device = vulkanDevice.GetDevice();
+            handles.commandPool = commandPool;
+            handles.commandBuffer = vulkanDevice.BeginSingleTimeCommands(commandPool);
+            if (handles.commandBuffer == VK_NULL_HANDLE) {
                 return false;
             }
             VkClearValue clearValue{};
@@ -26,9 +29,22 @@ namespace BECore {
             info.renderArea = {{0, 0}, extent};
             info.clearValueCount = 1;
             info.pClearValues = &clearValue;
-            vkCmdBeginRenderPass(cmd, &info, VK_SUBPASS_CONTENTS_INLINE);
-            vkCmdEndRenderPass(cmd);
-            return vulkanDevice.EndSingleTimeCommands(commandPool, cmd);
+            vkCmdBeginRenderPass(handles.commandBuffer, &info, VK_SUBPASS_CONTENTS_INLINE);
+            vkCmdEndRenderPass(handles.commandBuffer);
+            if (!VulkanSucceeded(vkEndCommandBuffer(handles.commandBuffer), "vkEndCommandBuffer")) {
+                return false;
+            }
+
+            VkFenceCreateInfo fenceInfo{};
+            fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            if (!VulkanSucceeded(vkCreateFence(device, &fenceInfo, nullptr, &handles.fence), "vkCreateFence")) {
+                return false;
+            }
+            VkSubmitInfo submitInfo{};
+            submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            submitInfo.commandBufferCount = 1;
+            submitInfo.pCommandBuffers = &handles.commandBuffer;
+            return VulkanSucceeded(vkQueueSubmit(vulkanDevice.GetGraphicsQueue(), 1, &submitInfo, handles.fence), "vkQueueSubmit");
         }
 
         // False (logged) on a failed step; @p handles then holds what the steps before it made
@@ -142,7 +158,7 @@ namespace BECore {
         }
     }
 
-    bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VkCommandPool commandPool, VulkanTexturePipeline& texturePipeline, VulkanRetireQueue& queue, ColorFormat colorFormat,
+    bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VkCommandPool clearPool, VulkanTexturePipeline& texturePipeline, VulkanRetireQueue& queue, ColorFormat colorFormat,
                                         VkFormat format, uint32_t width, uint32_t height, bool shownByImGui) {
         _device = vulkanDevice.GetDevice();
         _colorFormat = colorFormat;
@@ -152,8 +168,8 @@ namespace BECore {
         _shownByImGui = shownByImGui;
 
         VulkanGpuHandles handles;
-        if (!MakeTargetHandles(vulkanDevice, texturePipeline, format, width, height, handles) || !ClearNewTarget(vulkanDevice, commandPool, handles, {width, height})) {
-            // No frame has used them
+        if (!MakeTargetHandles(vulkanDevice, texturePipeline, format, width, height, handles) || (clearPool != VK_NULL_HANDLE && !SubmitClear(vulkanDevice, clearPool, handles, {width, height}))) {
+            // Nothing the GPU was given uses them
             handles.Destroy(_device);
             return false;
         }

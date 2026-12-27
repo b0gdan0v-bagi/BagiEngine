@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <CoreSdlGpu/SdlGpuFailureStreak.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -44,9 +45,10 @@ namespace BECore {
             uint32_t offset = 0;  ///< bytes
         };
 
-        /// @p device is alive until Destroy()
-        void Initialize(SDL_GPUDevice& device) {
+        /// @p device and @p failures, the frame's streak, are alive until Destroy()
+        void Initialize(SDL_GPUDevice& device, SdlGpuFailureStreak& failures) {
             _device = &device;
+            _failures = &failures;
         }
 
         /// Drops the copies not yet submitted and releases the buffers. Safe to repeat
@@ -93,6 +95,7 @@ namespace BECore {
         void ReleaseOutgrown();
 
         SDL_GPUDevice* _device = nullptr;
+        SdlGpuFailureStreak* _failures = nullptr;
         // The command buffer of the copies, null while the frame has none to submit
         SDL_GPUCommandBuffer* _copies = nullptr;
         // Open in _copies from the first copy until Submit() or Destroy()

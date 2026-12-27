@@ -36,7 +36,7 @@ The storage block and the screen texture share set 0 because the numbered textur
 
 ## Release
 
-A resource, a texture of the backend (`VulkanTexture`: its image and each of its sets) and a render target (`VulkanRenderTarget`) keep their Vulkan handles in a `VulkanOwnedHandles` and never destroy them themselves: releasing it queues them for the frame slot of the newest frame, and `BeginFrame(slot)`, called after that slot's fence was waited on, destroys them. So a caller may replace a depth texture in the middle of a run without `WaitIdle()`. A frame that began and was not submitted needs the device idle before the next `BeginFrame`, since the fence of its slot proves nothing then.
+A resource, a texture of the backend (`VulkanTexture`: its image and each of its sets) and a render target (`VulkanRenderTarget`) keep their Vulkan handles in a `VulkanOwnedHandles` and never destroy them themselves: releasing it queues them for the frame slot of the newest frame, and `BeginFrame(slot)`, called after that slot's fence was waited on, destroys them. An object with a submit of its own (the clear of a new render target) brings that submit's fence, since a slot's fence does not cover a submit made after the slot's last one: it stays queued until the fence has signaled. So a caller may replace a depth texture in the middle of a run without `WaitIdle()`. A frame that began and was not submitted needs the device idle before the next `BeginFrame`, since the fence of its slot proves nothing then.
 
 `Destroy()` (the GPU idle, the `VkDevice` and the texture set layout still alive) destroys the objects of the live resources too, which then read null handles: check them before recording a command. A resource, a texture or a target may outlive the backend.
 

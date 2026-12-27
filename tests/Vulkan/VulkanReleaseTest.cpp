@@ -125,6 +125,43 @@ namespace BECore::Tests {
         });
     }
 
+    // A viewport resized every frame: each new target has its clear on the way, and the one before it is drawn by a frame in flight. The
+    // validation layer tells of an object destroyed under either
+    TEST(VulkanReleaseTest, TargetsRemadeEveryFrameAreDestroyedByLaterFrames) {
+        ForEachOffscreenBackend(GpuSampling::kWidth, GpuSampling::kHeight, [](VulkanRendererBackend& backend) {
+            constexpr uint32_t kResizes = 8;
+            const auto frame = [&](IRenderTarget* target) {
+                backend.BeginFrame(GpuSampling::kBackground);
+                if (target != nullptr) {
+                    backend.SetRenderTarget(target);
+                    backend.DrawFilledRect(0, 0, kSide, kSide, kRed);
+                    backend.UnsetRenderTarget();
+                }
+                backend.Present();
+            };
+            const auto turnEverySlot = [&] {
+                for (int i = 0; i < VulkanRendererBackend::kMaxFramesInFlight; ++i) {
+                    frame(nullptr);
+                }
+            };
+            turnEverySlot();
+            const size_t before = CountPending(backend);
+
+            // Released as soon as it is made
+            ASSERT_TRUE(backend.CreateRenderTarget(kSide, kSide));
+            IntrusivePtr<IRenderTarget> target;
+            for (uint32_t i = 0; i < kResizes; ++i) {
+                target = backend.CreateRenderTarget(kSide + i, kSide);
+                ASSERT_TRUE(target);
+                frame(target.Get());
+            }
+            target = {};
+            backend.WaitIdle();  // every clear has run, so nothing waits past the turn of its slot
+            turnEverySlot();
+            EXPECT_EQ(CountPending(backend), before);
+        });
+    }
+
     // The validation layer tells of an object of the target that Destroy() leaves behind
     TEST(VulkanReleaseTest, ATargetMayOutliveItsBackend) {
         IntrusivePtr<IRenderTarget> kept;

@@ -30,6 +30,7 @@ namespace BECore {
         _storage.clear();
         _storageUsed = 0;
         _device = nullptr;
+        _failures = nullptr;
     }
 
     void SdlGpuFrameGeometry::BeginFrame() {
@@ -99,7 +100,7 @@ namespace BECore {
             _copies = SDL_AcquireGPUCommandBuffer(_device);
         }
         _pass = _copies ? SDL_BeginGPUCopyPass(_copies) : nullptr;
-        if (!_pass) {
+        if (!_pass && _failures->Fail()) {
             LOG_ERROR("SDL GPU: the frame geometry cannot be copied: {}", SDL_GetError());
         }
         return _pass;
@@ -128,7 +129,7 @@ namespace BECore {
             BE_MEM_TAG(Driver);
             submitted = SDL_SubmitGPUCommandBuffer(_copies);
         }
-        if (!submitted) {
+        if (!submitted && _failures->Fail()) {
             LOG_ERROR("SDL GPU: the frame geometry was not submitted: {}", SDL_GetError());
         }
         _copies = nullptr;
@@ -144,7 +145,9 @@ namespace BECore {
         const bool cycle = stream.used == 0;
         auto* mapped = static_cast<std::byte*>(SDL_MapGPUTransferBuffer(_device, stream.source, cycle));
         if (!mapped) {
-            LOG_ERROR("SDL GPU: the transfer buffer of the frame geometry cannot be mapped: {}", SDL_GetError());
+            if (_failures->Fail()) {
+                LOG_ERROR("SDL GPU: the transfer buffer of the frame geometry cannot be mapped: {}", SDL_GetError());
+            }
             return {};
         }
         std::memcpy(mapped + stream.used, bytes.data(), bytes.size());
