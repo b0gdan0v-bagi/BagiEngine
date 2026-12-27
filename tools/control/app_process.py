@@ -23,8 +23,9 @@ from typing import Mapping, Sequence
 
 from bagi_control_client import BagiControlClient
 
-DEFAULT_STARTUP_TIMEOUT = 30.0
-DEFAULT_SHUTDOWN_TIMEOUT = 10.0
+# Both only end a hung app: beside other test runs a sound one takes far longer than on a quiet machine
+DEFAULT_STARTUP_TIMEOUT = 60.0
+DEFAULT_SHUTDOWN_TIMEOUT = 60.0
 CONNECT_RETRY_SECONDS = 0.1
 LOG_TAIL_LINES = 25
 BACKEND_UNAVAILABLE_MARKER = "is not available on this machine"  # what the app logs when a backend asked for with --backend cannot start (SDL3ApplicationFabric::Create)

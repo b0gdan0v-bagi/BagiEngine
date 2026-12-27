@@ -7,6 +7,7 @@ The environment variable FAKE_GAME_EXIT makes it exit at once (code 3) like --ex
 the 2x1 one (a test makes the picture of the game change this way); FAKE_GAME_WINDOW_PICTURE does the same for a start without `--headless` (a window), and
 FAKE_GAME_NO_WINDOW makes such a start exit at once (no display). FAKE_GAME_NO_PICTURE makes `screenshot` answer without a picture.
 FAKE_GAME_EDITOR_DIR_OUT names a file the game writes the BAGI_EDITOR_DIR it was started with into (empty when it had none).
+FAKE_GAME_IGNORE_QUIT makes `quit` answer without ending the game (an app that hangs at shutdown).
 
 Methods: ping, status (also `log`: the totals of warnings and errors, and `window`), set_window (the limits of WindowLimits; on a start without `--headless`
 `not_headless`; `--window=WxH` and `--density=D` give the start size, the picture served by `screenshot` keeps its own size), list_apps, get_state (echoes the flags), list_actions, perform_action (a refusal for {"type": "bad"}, and for
@@ -434,6 +435,8 @@ def main() -> int:
             tick()
             return {"events": len((params or {})["events"]), "frames": 2, "wantCaptureKeyboard": False, "wantCaptureMouse": True, "wantTextInput": False}
         if method == "quit":
+            if os.environ.get("FAKE_GAME_IGNORE_QUIT"):
+                return {"quitting": True}
             raise QuitServer({"quitting": True})
         raise FakeError("unknown_method", method)
 

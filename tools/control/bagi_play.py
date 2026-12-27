@@ -124,7 +124,9 @@ def play(
             result.error = str(error)
             return result
         result.exit_code = quit_answer.get("exitCode", 0)
-        if result.exit_code != 0:
+        if "killedAfter" in quit_answer:
+            result.error = session.finished_app.exit_report()
+        elif result.exit_code != 0:
             result.error = f"the app exited with code {result.exit_code} after quit"
         elif not update:
             _check_log(steps, problems, result)

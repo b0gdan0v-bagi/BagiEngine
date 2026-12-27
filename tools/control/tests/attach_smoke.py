@@ -33,7 +33,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "qa"))
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
 import bagi_qa_editor as editor  # noqa: E402
 from bagi_session import AppSession, SessionError  # noqa: E402
-from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
+from app_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 SCENE_FLAGS = ["--stress-scene=ui", "--stress-count=6"]  # a canvas of labels to click on, the same in the editor and a desktop app
@@ -46,10 +46,9 @@ VIEWPORT = "Viewport"
 PICTURE_ITEM = "##RemoteImage"
 SCENE_FILE = Path("config") / "SceneConfig.xml"  # in a content overlay
 LAYER_STEP_BUTTON = "+"  # of the inspector's layer stepper, the one such button while every component section is closed
-WAIT_SECONDS = 30.0
+WAIT_SECONDS = 60.0  # ends a hung program only
 WEB_STARTUP_TIMEOUT = 120.0  # a browser starts, loads the page and compiles the app
 RETRY_SECONDS = 0.1
-SHUTDOWN_TIMEOUT = 15.0
 EDITOR_FRAMES = 5  # ImGui lays its docks out over more than one frame
 ATTACHED_LINE = "Remote editor: attached to"
 LOST_LINE = "Remote editor: no connection to"
@@ -175,7 +174,7 @@ def drive(app: AppProcess, app_client: BagiControlClient, session: AppSession, p
 
     check(takes_input(session), "the hierarchy of an attached editor takes no input")
     app_client.call("quit")
-    check(app.stop(SHUTDOWN_TIMEOUT) == 0, f"the app exited with code {app.exit_code} after quit")
+    check(app.stop(DEFAULT_SHUTDOWN_TIMEOUT) == 0, f"the app exited with code {app.exit_code} after quit")
     wait_until(lambda: not takes_input(session), "a read-only hierarchy after the app quit")
     name = path.rsplit("/", 1)[-1]
     check(name in editor.hierarchy_names(session), f"the rows that were read left the screen: {editor.hierarchy_names(session)}")
@@ -237,7 +236,7 @@ def play(exe: Path, app_exe: Path, folders: Overlays) -> None:
         drive(app, app_client, session, (x, y, path), overlays, editor_process.log_path)
 
         session.call("quit")
-        check(editor_process.stop(SHUTDOWN_TIMEOUT) == 0, f"the editor exited with code {editor_process.exit_code} after quit")
+        check(editor_process.stop(DEFAULT_SHUTDOWN_TIMEOUT) == 0, f"the editor exited with code {editor_process.exit_code} after quit")
         check_log(app, "app")
         check_saved_line(check_log(editor_process, "editor", (ATTACHED_LINE, SAVED_LINE, LOST_LINE)), overlays)
         written = sorted(str(file) for file in folders.editor.rglob(SCENE_FILE.name))
