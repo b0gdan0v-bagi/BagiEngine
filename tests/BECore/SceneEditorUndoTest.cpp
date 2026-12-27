@@ -62,6 +62,7 @@
 #include <Widgets/Viewport/ViewportEvents.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportToolbarModel.h>
+#include <Widgets/Viewport/ViewportUIGizmos.h>
 #include <Widgets/Viewport/ViewportWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -519,6 +520,24 @@ namespace BECore::Tests {
             }
             ASSERT_TRUE(session.Begin(ActiveScene(), nodes, items, Gizmo::Tool::Translate, Gizmo::Space::World, Gizmo::Handle::Free, Vec2{}, Gizmo::SnapSettings{}));
             session.Update(ActiveScene(), Vec2{kDragPixels, 0.0f}, false, false);
+        }
+
+        /// Gives the element "Panel" a size and a layout, without which no drag takes it
+        void SizePanel() {
+            UIElement& panel = Panel();
+            panel.style.rect.width = UILength::Px(200.0f);
+            panel.style.rect.height = UILength::Px(100.0f);
+            UICanvasComponent& canvas = Require(Node("Hud").GetComponent<UICanvasComponent>());
+            canvas.Invalidate();
+            canvas.UpdateLayout(kDisplaySize.x, kDisplaySize.y);
+        }
+
+        /// A press on the body of the sized element "Panel" and a drag of it to the right; the caller ends the session
+        void MoveElement(UIElementEditSession& session) {
+            SceneNode& hud = Node("Hud");
+            UICanvasComponent& canvas = Require(hud.GetComponent<UICanvasComponent>());
+            ASSERT_TRUE(session.BeginHandle(ActiveScene(), hud, canvas, Panel(), UIDragHandle::Body, Vec2{}));
+            session.Update({.pointer = {kDragPixels, 0.0f}, .snap = false});
         }
 
         /// The ids of the unsaved documents of the editor: the scene and the node files that wait for a Save
@@ -1290,6 +1309,71 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kEditRedo);
         EXPECT_EQ(panel.style.rect, moved);
         EXPECT_EQ(UnsavedNodeFiles(), 1u);
+    }
+
+    TEST_F(SceneEditorUndoTest, ANodeRemovedInTheMiddleOfAnElementDragComesBackWithTheRectOfBeforeTheDrag) {
+        SizePanel();
+        const UIRectSpec loaded = Panel().style.rect;
+        UIElementEditSession session;
+        ASSERT_NO_FATAL_FAILURE(MoveElement(session));
+        ASSERT_NE(Panel().style.rect, loaded);
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Hud"})"));
+        EXPECT_FALSE(session.IsActive());
+        Run(EditorCommandIds::kEditUndo);
+
+        EXPECT_EQ(Panel().style.rect, loaded);
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, AClientsRemovalOfTheCanvasEndsTheDragOfItsElementAtOnce) {
+        SizePanel();
+        UIElementEditSession session;
+        ASSERT_NO_FATAL_FAILURE(MoveElement(session));
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_component", R"({"node":"Hud","component":"UICanvasComponent"})"));
+
+        EXPECT_FALSE(session.IsActive());
+    }
+
+    TEST_F(SceneEditorUndoTest, APlayInTheMiddleOfADragIsStoppedToTheSceneOfBeforeTheDragWithNoStep) {
+        SizePanel();
+        Node("Token").AddComponent(New<BoxColliderComponent>());
+        const UIRectSpec rect = Panel().style.rect;
+        const String loaded = SceneText();
+
+        UIElementEditSession element;
+        ASSERT_NO_FATAL_FAILURE(MoveElement(element));
+        Play();
+        element.Finish();
+        Stop();
+        EXPECT_EQ(Panel().style.rect, rect);
+        EXPECT_EQ(SceneText(), loaded);
+
+        GizmoEditSession gizmo;
+        SceneNode* const nodes[] = {&Node("Board")};
+        ASSERT_NO_FATAL_FAILURE(MoveWithGizmo(gizmo, nodes));
+        ASSERT_NE(SceneText(), loaded);
+        Play();
+        gizmo.Finish(ActiveScene());
+        Stop();
+        EXPECT_EQ(SceneText(), loaded);
+
+        BoxColliderComponent& box = Require(Node("Token").GetComponent<BoxColliderComponent>());
+        const Optional<ColliderOutline> outline = OutlineCollider(box);
+        ASSERT_TRUE(outline.has_value());
+        const ColliderHandle& corner = outline->handles.front();
+        ColliderEditSession collider;
+        ASSERT_TRUE(collider.Begin(ActiveScene(), box, corner.id, corner.position, 0.0f));
+        collider.Update(ActiveScene(), corner.position + Vec2{kDragPixels, kDragPixels}, false);
+        ASSERT_NE(SceneText(), loaded);
+        Play();
+        collider.Finish(ActiveScene());
+        Stop();
+        EXPECT_EQ(SceneText(), loaded);
+
+        EXPECT_EQ(StepCount(), 0u);
+        EXPECT_FALSE(IsDirty());
     }
 
     TEST_F(SceneEditorUndoTest, ASettledFrameWithASelectionAllocatesNothing) {

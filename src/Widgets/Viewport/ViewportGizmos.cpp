@@ -2,12 +2,10 @@
 
 #include <BECore/Board/BoardPreview.h>
 #include <BECore/Edit/PlayEvents.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -355,11 +353,15 @@ namespace BECore {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &GizmoEditSession::OnSceneStructureEdited>(this);
         Subscribe<SceneEvents::SceneNodeRemovingEvent, &GizmoEditSession::OnSceneNodeRemoving>(this);
         Subscribe<ScenesWillRestoreEvent, &GizmoEditSession::OnScenesWillRestore>(this);
+        Subscribe<ScenesWillCaptureEvent, &GizmoEditSession::OnScenesWillCapture>(this);
+    }
+
+    void GizmoEditSession::OnScenesWillCapture() {
+        Abort(FindActiveScene());
     }
 
     void GizmoEditSession::OnScenesWillRestore() {
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        Abort(sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr);
+        Abort(FindActiveScene());
         _scene = nullptr;
         _nodes.clear();
         _edits.clear();
@@ -371,8 +373,7 @@ namespace BECore {
         if (!_drag.IsActive()) {
             return;
         }
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        Scene* const active = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
+        Scene* const active = FindActiveScene();
         // Asked now: by the next frame a new node may have the address of one the drag lost
         if (active == nullptr || active != _scene || !ConfirmNodes(*active)) {
             Abort(active);
@@ -386,8 +387,7 @@ namespace BECore {
         // Looked for below the leaving node, so that no pointer of the drag is read
         const bool leaves = eastl::any_of(_nodes.begin(), _nodes.end(), [&event](const SceneNode* node) { return HierarchyModel::ContainsNode(*event.node, node); });
         if (leaves) {
-            SceneManager* const sceneManager = CoreManager::FindSceneManager();
-            Abort(sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr);
+            Abort(FindActiveScene());
         }
     }
 

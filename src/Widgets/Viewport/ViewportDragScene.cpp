@@ -6,6 +6,11 @@
 
 namespace BECore {
 
+    Scene* FindActiveScene() {
+        const SceneManager* const sceneManager = CoreManager::FindSceneManager();
+        return sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
+    }
+
     Scene* FindDragScene(Scene* activeScene, const Scene* dragScene) {
         if (activeScene == dragScene) {
             return activeScene;

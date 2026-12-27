@@ -1,9 +1,7 @@
 #include "RopeEditSession.h"
 
 #include <BECore/Edit/PlayEvents.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Events/SceneEvents.h>
 #include <Physics/Components/RopeComponent.h>
@@ -12,19 +10,11 @@
 
 namespace BECore {
 
-    namespace {
-
-        Scene* FindActiveScene() {
-            SceneManager* const sceneManager = CoreManager::FindSceneManager();
-            return sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
-        }
-
-    }  // namespace
-
     RopeEditSession::RopeEditSession() {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &RopeEditSession::OnSceneStructureEdited>(this);
         Subscribe<SceneEvents::SceneNodeRemovingEvent, &RopeEditSession::OnSceneNodeRemoving>(this);
         Subscribe<ScenesWillRestoreEvent, &RopeEditSession::OnScenesWillRestore>(this);
+        Subscribe<ScenesWillCaptureEvent, &RopeEditSession::OnScenesWillCapture>(this);
     }
 
     // The rope is held by a pointer whose class is complete here
@@ -130,6 +120,10 @@ namespace BECore {
     }
 
     void RopeEditSession::OnScenesWillRestore() {
+        Abort(FindActiveScene());
+    }
+
+    void RopeEditSession::OnScenesWillCapture() {
         Abort(FindActiveScene());
     }
 

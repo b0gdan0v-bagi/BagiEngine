@@ -1,5 +1,6 @@
 // The handles of a rope's pins, seen through a 3D camera, and one drag of them: what is written, the phases it tells and where it gives up.
 
+#include <BECore/Edit/PlayEvents.h>
 #include <BECore/Physics/PhysicsRopeTestSupport.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/SceneCatalog.h>
@@ -195,6 +196,19 @@ namespace BECore::Tests {
         _session.Update(Main(), press);
         _session.Finish(Main());
         ASSERT_NO_FATAL_FAILURE(ExpectPhases({RopeEditPhase::Begin, RopeEditPhase::Cancel}));
+    }
+
+    TEST_F(RopeEditSessionTest, ACaptureOfTheScenesEndsTheDragWithTheOffsetOfBeforeIt) {
+        ASSERT_NO_FATAL_FAILURE(LoadSeen(Format("{}{}", Peg("Left", -2, 1), Rope("Left", ""))));
+        const Vec2 press = Handles()[0].position;
+        ASSERT_TRUE(_session.Begin(Main(), TheRope(), RopeEnd::Start, press));
+        _session.Update(Main(), press + Vec2{30.0f, 0.0f});
+
+        ScenesWillCaptureEvent::Emit();
+
+        EXPECT_FALSE(_session.IsActive());
+        ExpectNear(TheRope().GetStart().offset, {0.0f, 0.0f, 0.0f});
+        ASSERT_NO_FATAL_FAILURE(ExpectPhases({RopeEditPhase::Begin, RopeEditPhase::Change, RopeEditPhase::Cancel}));
     }
 
     TEST_F(RopeEditSessionTest, AbortAfterASwitchOfTheActiveSceneGivesTheOffsetBack) {

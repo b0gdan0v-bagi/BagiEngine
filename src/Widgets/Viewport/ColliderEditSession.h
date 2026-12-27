@@ -23,7 +23,7 @@ namespace BECore {
      * The contract of GizmoEditSession: every Update() counts from the sizes at the press, Finish() tells a @c Commit only when a stored size moved and a @c Cancel otherwise,
      * and Abort() gives the stored sizes back. Nothing is written before the node and its collider are found in the tree of the scene of the drag, and the drag ends at once when a
      * client's structural edit takes either away or the scenes are restored. A removal of the node through the edit history ends it ahead of
-     * what the removal keeps for the undo.
+     * what the removal keeps for the undo, and a Play ahead of what it captures for its Stop.
      */
     class ColliderEditSession : public SubscriptionHolder {
     public:
@@ -66,6 +66,7 @@ namespace BECore {
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
         void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event);
         void OnScenesWillRestore();
+        void OnScenesWillCapture();
         void End();
 
         const Scene* _scene = nullptr;  // compared with the active scene, never dereferenced

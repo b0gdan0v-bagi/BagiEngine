@@ -66,6 +66,7 @@ namespace BECore {
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
         void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event);
         void OnScenesWillRestore();
+        void OnScenesWillCapture();
         void End();
 
         const Scene* _scene = nullptr;  // compared with the active scene, never dereferenced

@@ -4,6 +4,10 @@
 
 namespace BECore {
 
+    /// PlaySession::Play() is going to capture the scenes, which are still edited: whoever holds in them a value that is not an edit yet, as a drag in progress does, gives it back now, or
+    /// the Stop would bring it back. A handler changes no structure and makes no step of the edit history
+    struct ScenesWillCaptureEvent : public EventBase<ScenesWillCaptureEvent> {};
+
     /// PlaySession::Play() captured the scenes and the game has not started: whoever is to show the same again after the Stop notes it now
     struct ScenesCapturedEvent : public EventBase<ScenesCapturedEvent> {};
 
