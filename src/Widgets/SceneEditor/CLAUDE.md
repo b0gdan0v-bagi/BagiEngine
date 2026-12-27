@@ -34,7 +34,7 @@ A save is refused over somebody else's change (`src/Modules/BECore/Scene/CLAUDE.
 - **The event is only noted.** `ConfigChangedEvent` may come from inside a save or a panel that holds the scene, and a reload makes its nodes anew: the next `Update` does it, with the window closed too, and waits for a Stop and for the end of a drag or an edit group.
 - **A scene with no unsaved edit is loaded again**, with a toast. The active one with edits (a pending rect of a node file counts) keeps them; a scene whose element is gone stays.
 - **`scene.changedOnDisk`** shows Reload (`sceneEditor.reloadFromDisk`, drops the edits) and Save over (`sceneEditor.saveOverDisk`). Without the file watch a refused save is what turns it on.
-- A save of another writer (`Saved` cause, such as a rename of string keys) marks the scene but reloads nothing.
+- A save of another writer (`Saved` cause, such as the delete of a scene) marks the scene but reloads nothing.
 
 ## Pieces of a streamed world
 

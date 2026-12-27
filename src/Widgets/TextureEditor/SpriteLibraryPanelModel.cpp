@@ -148,10 +148,10 @@ namespace BECore {
         EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}"_format(_view.saveError));
     }
 
-    void SpriteLibraryPanelModel::SyncLibraryRead() {
+    bool SpriteLibraryPanelModel::SyncLibraryRead() {
         const uint32_t read = Library().GetReadCount();
         if (read == _seenRead) {
-            return;
+            return false;
         }
         _seenRead = read;
         const bool dropped = IsDirty();
@@ -164,6 +164,7 @@ namespace BECore {
         if (dropped) {
             EditorToastEvent::Emit(ToastLevel::Warning, kDroppedText);
         }
+        return dropped;
     }
 
     void SpriteLibraryPanelModel::ReloadLibrary() {
@@ -240,6 +241,8 @@ namespace BECore {
         _view.renameRefused = false;
         _view.renameRefusedText.clear();
         _key.built = false;
+        // A re-read before the next Update finds the selection by this name
+        _key.name = entry != nullptr ? entry->name : PoolString{};
     }
 
     void SpriteLibraryPanelModel::NoteSpriteListChange(size_t at, bool inserted) {
@@ -657,6 +660,7 @@ namespace BECore {
     }
 
     bool SpriteLibraryPanelModel::RunCommand(StringView id, StringView argument) {
+        SyncLibraryRead();
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         if (is(EditorCommandIds::kEditUndo) || is(EditorCommandIds::kEditRedo)) {
             if (!EditorUndoRegistry::GetInstance().IsTarget(*this)) {

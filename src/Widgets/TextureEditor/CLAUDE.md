@@ -10,7 +10,7 @@ It has no window: `config/panels/SpriteLibraryPanel.xml` is a `Bar` asset (`<wid
 
 ## The file changed outside
 
-`TextureLibrary` follows a re-read of its config, and `Save` refuses a file that changed or vanished on disk. So the model watches `GetReadCount` (no event: the library may hear one after it): a library read again wins, the unsaved edits and the steps are dropped with a warning toast. A refused save says why under the Save row; for a changed file it offers `spriteLibrary.reloadLibrary` and `spriteLibrary.saveOverDisk`, the only ways out while nothing watches the file.
+`TextureLibrary` follows a re-read of its config, and `Save` refuses a file that changed or vanished on disk. So the model watches `GetReadCount` (no event: the library may hear one after it): a library read again wins, the unsaved edits and the steps are dropped with a warning toast. Every command and document operation looks first, because control calls run between the re-read and the next `Update`; a `doc_save` whose own look dropped edits answers `save_failed`. A refused save says why under the Save row; for a changed file it offers `spriteLibrary.reloadLibrary` and `spriteLibrary.saveOverDisk`, the only ways out while nothing watches the file.
 
 ## The detail
 

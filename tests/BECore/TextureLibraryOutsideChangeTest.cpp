@@ -98,6 +98,11 @@ namespace BECore::Tests {
             _model->Update();
         }
 
+        /// A client's write through the document, with no Update of the panel around it
+        [[nodiscard]] bool RenameFirstSprite() {
+            return _model->GetDocument().Set({.path = "sprites[0].name"}, PropertyValue{String("renamed")}).has_value();
+        }
+
         /// An edit of the panel that nothing has saved
         void AddSprite() {
             Run(EditorCommandIds::kSpriteLibraryAdd);
@@ -148,6 +153,36 @@ namespace BECore::Tests {
         EXPECT_TRUE(Has("outside"));
         EXPECT_FALSE(Has("new_sprite"));
         EXPECT_EQ(toasts.warnings, 1);
+    }
+
+    TEST_F(TextureLibraryOutsideChange, AClientsWriteBeforeThePanelSawTheRereadIsSaved) {
+        WriteOutsideSprite();
+        ASSERT_TRUE(Reload());
+
+        ASSERT_TRUE(RenameFirstSprite());
+        ASSERT_TRUE(_model->GetDocument().Save().has_value());
+        EXPECT_NE(FileText().find("name=\"renamed\""), String::npos);
+        EXPECT_NE(FileText().find("name=\"outside\""), String::npos);
+    }
+
+    TEST_F(TextureLibraryOutsideChange, ASaveWhoseEditsARereadDroppedIsNotAnsweredAsSaved) {
+        ASSERT_TRUE(RenameFirstSprite());
+        WriteOutsideSprite();
+        const String outside = FileText();
+        ASSERT_TRUE(Reload());
+
+        EXPECT_FALSE(_model->GetDocument().Save().has_value());
+        EXPECT_EQ(FileText(), outside);
+    }
+
+    TEST_F(TextureLibraryOutsideChange, ACommandBeforeThePanelSawTheRereadIsSaved) {
+        WriteOutsideSprite();
+        ASSERT_TRUE(Reload());
+
+        const PoolString add = EditorCommandIds::kSpriteLibraryAdd;
+        ASSERT_TRUE(_model->RunCommand(add.ToStringView(), {}));
+        ASSERT_TRUE(_model->SaveLibrary());
+        EXPECT_NE(FileText().find("name=\"new_sprite\""), String::npos);
     }
 
     TEST_F(TextureLibraryOutsideChange, ARefusedSaveOfThePanelSaysWhyAndReloadTakesTheFile) {

@@ -262,8 +262,10 @@ namespace BECore {
         /// The row of `editor_state` and of the document
         [[nodiscard]] EditorDocumentState DocumentRow() const;
         void OnCommand(const EditorCommandEvent& event);
-        /// Takes in a library that was read again since the last look: unsaved edits and steps are gone
-        void SyncLibraryRead();
+        /// Takes in a library that was read again since the last look: unsaved edits and steps are gone. Every command and document operation looks
+        /// first, or the next look would drop what it wrote into the new entries
+        /// @return true when unsaved edits were dropped
+        bool SyncLibraryRead();
         /// Nothing is unsaved: after a save or a re-read
         void MarkClean();
         void ShowSaveError(StringView why, bool changedOnDisk);
