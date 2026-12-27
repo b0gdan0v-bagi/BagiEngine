@@ -40,8 +40,9 @@ namespace BECore::Tests {
         };
 
         String TextOf(JsonView value) {
-            const auto text = value.Text();
-            return text ? String(text->data(), text->size()) : String();
+            String text;
+            EXPECT_TRUE(value.ReadText(text));
+            return text;
         }
 
         Record ReadRecord(StringView line) {
@@ -322,7 +323,8 @@ namespace BECore::Tests {
             EXPECT_EQ(StringView(piece.bytes).find("s3cret"), StringView::npos) << piece.bytes.c_str();
             EXPECT_EQ(StringView(piece.bytes).find(folder), StringView::npos) << piece.bytes.c_str();
         }
-        EXPECT_EQ(StringView(SentRecord(telemetry).text), "see ~/notes, BAGI_MCP_TOKEN=***");
+        // The separator after the folder stays as the system writes it
+        EXPECT_EQ(SentRecord(telemetry).text, Format("see ~{}notes, BAGI_MCP_TOKEN=***", StringView(home).back()));
         EXPECT_EQ(Names(SentRecord(telemetry)).size(), 2u) << "a scrubbed state is still whole";
     }
 
