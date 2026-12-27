@@ -189,7 +189,7 @@ Try it on the running demo. Start it as above, with `--editor` and the copy in `
 [Info] [12:00:00.000] [ConfigManager] Reloaded config 'SceneConfig'
 ```
 
-and the corner of the editor shows a toast, `Config reloaded: SceneConfig`. The engine read the file again. **The scene that is running did not change**: `scene_get` still says `offsetX` is 640, and the star still goes to 800. The manager holds a new document, and a scene that was built from the old one keeps what it built; it reads the new file the next time the scene loads, for example at the next start. A config that something follows, as the next section shows, does change at once.
+and the corner of the editor shows a toast, `Config reloaded: SceneConfig`. The engine read the file again. **The scene that is running did not change**: `scene_get` still says `offsetX` is 640, and the star still goes to 800. The manager holds a new document, and a scene that was built from the old one keeps what it built; it reads the new file the next time the scene loads, for example at the next start. In the editor, outside Play, a scene without unsaved edits is loaded again by itself. A config that something follows, as the next section shows, does change at once.
 
 Now break the file: delete the last `>` of `SceneConfig.xml` and save. The log has an error and the toast reads `Config reload failed: SceneConfig`:
 
