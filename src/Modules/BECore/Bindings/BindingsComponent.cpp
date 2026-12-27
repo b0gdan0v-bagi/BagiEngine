@@ -5,6 +5,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
@@ -19,6 +20,9 @@ namespace BECore {
 
         constexpr StringView kDocumentField = "document";
         constexpr StringView kMachinesField = "machines";
+
+        constexpr StringView kRunDocument = "document";
+        constexpr StringView kRunMachines = "machines";
 
         [[nodiscard]] bool IsInTree(const SceneNode* node, const SceneNode& root) {
             while (node != nullptr && node != &root) {
@@ -83,6 +87,64 @@ namespace BECore {
         }
     }
 
+    void BindingsComponent::SaveRunState(ISerializer& serializer, RunStateNotes& /*notes*/) {
+        if (!_runner) {
+            return;
+        }
+        const Vector<LinkedMachine>& machines = _runner->Bindings().machines;
+        Vector<BindingSavedMachine> saved;
+        saved.reserve(machines.size());
+        for (size_t i = 0; i < machines.size(); ++i) {
+            const BindingMachineStatus status = _runner->MachineStatus(i);
+            if (status.started) {
+                BindingSavedMachine machine;
+                machine.machine = machines[i].id;
+                machine.state = status.state;
+                machine.transitions = status.transitions;
+                machine.ignored = status.ignored;
+                saved.push_back(machine);
+            }
+        }
+        if (!saved.empty()) {
+            Ser::Save(serializer, _runner->Bindings().documentName, kRunDocument);
+            Ser::Save(serializer, saved, kRunMachines);
+        }
+    }
+
+    bool BindingsComponent::ReadRunState(IDeserializer& deserializer) {
+        Ser::Load(deserializer, _dumpedDocument, kRunDocument);
+        Ser::Load(deserializer, _dumpedMachines, kRunMachines);
+        return !_dumpedDocument.empty() && !_dumpedMachines.empty();
+    }
+
+    void BindingsComponent::ApplyRunState(const IComponent& dumped) {
+        const BindingsComponent& kept = static_cast<const BindingsComponent&>(dumped);
+        // The load may have written another `document`, whose read still waits for an update
+        ReloadIfAsked();
+        // Ids of another document may collide with these
+        if (!_runner || _runner->Bindings().documentName != kept._dumpedDocument) {
+            return;
+        }
+        for (const BindingSavedMachine& saved : kept._dumpedMachines) {
+            _runner->Resume(saved.machine, saved.state, saved.transitions, saved.ignored);
+        }
+        ShowMachines();
+        RequestFrame();
+    }
+
+    void BindingsComponent::ReloadIfAsked() {
+        if (!_reload) {
+            return;
+        }
+        _reload = false;
+        if (_document.Empty() && _runner) {
+            _runner->Detach();
+            _runner.Reset();
+            ShowMachines();
+        }
+        Load();
+    }
+
     void BindingsComponent::Load() {
         if (_document.Empty()) {
             return;
@@ -128,15 +190,7 @@ namespace BECore {
     void BindingsComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
         // A call of the runner may remove this component and let go of the last other reference to it
         const IntrusivePtr<BindingsComponent> self(this);
-        if (_reload) {
-            _reload = false;
-            if (_document.Empty() && _runner) {
-                _runner->Detach();
-                _runner.Reset();
-                ShowMachines();
-            }
-            Load();
-        }
+        ReloadIfAsked();
         if (!_runner) {
             return;
         }

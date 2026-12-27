@@ -102,19 +102,25 @@ namespace BECore {
     }
 
     void BindingRunner::Inherit(const BindingRunner& older) {
-        for (size_t i = 0; i < _machines.size(); ++i) {
-            const LinkedMachine& linked = _bindings->machines[i];
-            for (size_t j = 0; j < older._machines.size(); ++j) {
-                const MachineRun& from = older._machines[j];
-                if (!from.started || older._bindings->machines[j].id != linked.id) {
-                    continue;
-                }
-                const PoolString current = older._bindings->machines[j].states[from.state].id;
-                const auto state = eastl::find_if(linked.states.begin(), linked.states.end(), [current](const LinkedState& candidate) { return candidate.id == current; });
-                if (state != linked.states.end()) {
-                    _machines[i] = MachineRun{.state = static_cast<size_t>(state - linked.states.begin()), .transitions = from.transitions, .ignored = from.ignored, .started = true};
-                }
+        for (size_t i = 0; i < older._machines.size(); ++i) {
+            const MachineRun& from = older._machines[i];
+            if (from.started) {
+                const LinkedMachine& linked = older._bindings->machines[i];
+                Resume(linked.id, linked.states[from.state].id, from.transitions, from.ignored);
             }
+        }
+    }
+
+    void BindingRunner::Resume(PoolString machine, PoolString state, uint64_t transitions, uint64_t ignored) {
+        const Vector<LinkedMachine>& machines = _bindings->machines;
+        const auto linked = eastl::find_if(machines.begin(), machines.end(), [machine](const LinkedMachine& candidate) { return candidate.id == machine; });
+        if (linked == machines.end()) {
+            return;
+        }
+        const auto found = eastl::find_if(linked->states.begin(), linked->states.end(), [state](const LinkedState& candidate) { return candidate.id == state; });
+        if (found != linked->states.end()) {
+            _machines[static_cast<size_t>(linked - machines.begin())] =
+                MachineRun{.state = static_cast<size_t>(found - linked->states.begin()), .transitions = transitions, .ignored = ignored, .started = true};
         }
     }
 

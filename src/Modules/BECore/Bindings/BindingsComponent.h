@@ -28,6 +28,16 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString state;
     };
 
+    /// A started machine of a `BindingsComponent` as a state dump keeps it
+    struct BindingSavedMachine {
+        BE_CLASS(BindingSavedMachine)
+
+        BE_REFLECT_FIELD PoolString machine;
+        BE_REFLECT_FIELD PoolString state;
+        BE_REFLECT_FIELD uint64_t transitions = 0;
+        BE_REFLECT_FIELD uint64_t ignored = 0;
+    };
+
     /**
      * @brief Runs a bindings document in a scene (`Bindings/CLAUDE.md`, "The component")
      *
@@ -50,6 +60,11 @@ namespace BECore {
 
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;
+
+        /// The run state is the started machines, under the name of the document they are of (`Bindings/CLAUDE.md`, "The component")
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
 
         bool IsFieldSaved(StringView field) const override {
             return field != "machines";
@@ -85,6 +100,8 @@ namespace BECore {
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         /// Reads `document` and runs it; a refused one leaves what runs
         void Load();
+        /// The read that a change of `document` or of its config has asked for, when one waits
+        void ReloadIfAsked();
         /// Makes `machines` say what the runner has; empty with no runner
         void ShowMachines();
         /// The component of @p type or of a type derived from it that the level stands for: the one on the own node, else the first of the scene
@@ -99,6 +116,9 @@ namespace BECore {
         Array<IntrusivePtr<IComponent>, kMaxContextLevels> _found;
         /// Null for the configs of the program
         const ConfigManager* _configs = nullptr;
+        /// What ReadRunState() read, on the detached component of a state dump load
+        String _dumpedDocument;
+        Vector<BindingSavedMachine> _dumpedMachines;
         bool _reload = false;
         /// The levels of what runs have not been looked at after an update yet
         bool _checkLevels = false;

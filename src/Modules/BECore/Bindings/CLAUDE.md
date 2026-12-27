@@ -86,6 +86,7 @@ The editor's `doc_*` methods open any file whose document element is `Bindings`,
 - In a steady run the runner itself allocates nothing: a delivery, an `Update()`, a `Refresh()` that finds nothing new.
 - `Counts` and `MachineStatus` are what there is to see of a run. The host is also told of every state a machine enters, since an event may move one when no update follows.
 - `Inherit` takes the machines of an older runner over where they are, without enter actions: a document read again must not repeat what a state did to the app.
+- `Resume` puts one machine, by id, into a state as a started one with its counts; `Inherit` is written over it, so a reload and a state dump load share the rule.
 
 ### Machines at run time
 
@@ -109,6 +110,8 @@ Where the object of a level comes from, in this order:
 A level that still has no object after the first update is warned about once.
 
 The document is read at attach and again at the update after a change of the config or of the field `document`. A refused one leaves the running one. The same document read again keeps every machine whose current state it still has (`Inherit`).
+
+A state dump keeps the machines that have started (state, `transitions`, `ignored`) under the name of their document, and a load resumes them: no enter action runs, so the restored variables stay. It applies them only to a document of that name; a machine the dump does not have, or whose state the document has lost, starts as a new one. `calls` and `skips` of the bindings are not kept.
 
 `Use(linked)` and `UseConfigs(configs)` are for tests, which mount no config of an app.
 
