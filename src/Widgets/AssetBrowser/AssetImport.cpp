@@ -14,6 +14,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
+#include <Widgets/AssetBrowser/AssetReplaceSprites.h>
 
 namespace BECore {
 
@@ -22,6 +23,7 @@ namespace BECore {
         constexpr StringView kAssetsMount = "assets";
         constexpr StringView kPngExtension = ".png";
         constexpr StringView kHeightMapExtension = ".r16";
+        constexpr StringView kTextureLibraryFile = "config/TextureLibrary.xml";
         constexpr StringView kScriptExtensions[] = {kScriptExtension, ".lua"};
 
         /// The first bytes of the font files the engine loads
@@ -171,6 +173,64 @@ namespace BECore {
             return map;
         }
 
+        /// What a plan that writes over @p file needs to know of it
+        std::expected<AssetReplacement, AssetImportError> ReadReplaced(const FileSystem& fileSystem, const Path& file, AssetKind kind, bool keepBytes) {
+            AssetReplacement replaced;
+            replaced.fileSystem = &fileSystem;
+            if (kind == AssetKind::Texture) {
+                if (const auto old = ReadImageFile(file, kMaxImportImageSide)) {
+                    replaced.oldWidth = old->width;
+                    replaced.oldHeight = old->height;
+                }
+            }
+            if (keepBytes) {
+                auto bytes = ReadFileBytes(file.View(), kMaxImportBytes);
+                if (!bytes) {
+                    return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be read, so it could not be put back: {}", file.View(), bytes.error()));
+                }
+                replaced.oldBytes = std::move(*bytes);
+            }
+            return replaced;
+        }
+
+        void TakeInWritten(const AssetImportServices& services, StringView path, AssetKind kind) {
+            const PoolString name = PoolString::Intern(path);
+            if (services.takeIn) {
+                (*services.takeIn)(name);
+                return;
+            }
+            services.evict(path);
+            if (kind == AssetKind::HeightMap) {
+                services.reloadHeightMap(name);
+            }
+        }
+
+        /// Brings the sprites of a replaced picture up to it and has the holders of every written file take it in
+        void FollowReplacement(const AssetImportPlan& plan, const AssetImportServices& services, AssetImported& imported) {
+            Vector<PoolString> atlases;
+            if (plan.kind == AssetKind::Texture && services.library != nullptr) {
+                const FileSystem& files = *plan.replaced->fileSystem;
+                const auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
+                const AtlasIo io{files.GetMountedPath(MountPoints::assets), resolve};
+                ReplacedPicture picture{PoolString::Intern(plan.path), std::nullopt, {*plan.width, *plan.height}};
+                if (plan.replaced->oldWidth && plan.replaced->oldHeight) {
+                    picture.oldSize = ImageSize{*plan.replaced->oldWidth, *plan.replaced->oldHeight};
+                }
+                ReplacedSprites sprites = UpdateSpritesOfReplaced(*services.library, picture, io, services.saveLibrary);
+                imported.savedLibrary = imported.savedLibrary || sprites.savedLibrary;
+                imported.warnings = std::move(sprites.warnings);
+                atlases = std::move(sprites.atlases);
+            }
+            if (plan.kind == AssetKind::Font) {
+                imported.warnings.push_back(Format("Texts already shown keep the old '{}' until their scene is loaded again", plan.path));
+            }
+            TakeInWritten(services, plan.path, plan.kind);
+            for (const PoolString atlas : atlases) {
+                TakeInWritten(services, atlas.ToStringView(), AssetKind::Texture);
+                imported.written.push_back(String(atlas.ToStringView()));
+            }
+        }
+
         /// A link on the way from the folder of the mount down to the target would lead the write to wherever it points
         bool IsReachedThroughLink(const Path& target, const Path& mountRoot) {
             for (Path step = target.Parent(); step != mountRoot && !step.Empty() && step.IsUnder(mountRoot); step = step.Parent()) {
@@ -257,23 +317,48 @@ namespace BECore {
         return target;
     }
 
-    std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library) {
-        const StringView mountFolder = names.folder.size() > kAssetsMount.size() ? StringView(names.folder).substr(kAssetsMount.size() + 1) : StringView();
-        if (auto free = CheckAssetNameFree(fileSystem, MountPoints::assets.ToPoolString(), mountFolder, names.fileName); !free) {
-            return Refuse(AssetImportCode::AssetExists, Format("{}; a new file does not replace one", free.error()));
+    std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library, bool replace) {
+        String path = Format("{}/{}", names.folder, names.fileName);
+        const Optional<String> listed = replace ? FindListedAsset(fileSystem, path) : Optional<String>();
+        if (listed && *listed != path) {
+            // An import writes its extension in lower case, so a file that differs there alone could be replaced under no name the caller can give
+            const size_t stem = path.size() - PathExtension(path).size();
+            if (StringView(*listed).substr(0, stem) != StringView(path).substr(0, stem)) {
+                return Refuse(AssetImportCode::AssetExists,
+                              Format("'{}' is taken: the content has it as '{}', and names that differ only in case are one file on macOS and Windows; write that spelling", path, *listed));
+            }
+            path = *listed;
+        }
+
+        if (!listed) {
+            const StringView mountFolder = names.folder.size() > kAssetsMount.size() ? StringView(names.folder).substr(kAssetsMount.size() + 1) : StringView();
+            if (auto free = CheckAssetNameFree(fileSystem, MountPoints::assets.ToPoolString(), mountFolder, names.fileName); !free) {
+                return Refuse(AssetImportCode::AssetExists, Format("{}; a new file does not replace one", free.error()));
+            }
         }
         if (names.sprite && library->GetSprite(PoolString::Intern(*names.sprite)) != nullptr) {
             return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", ShownClientText(*names.sprite)));
         }
 
-        String path = Format("{}/{}", names.folder, names.fileName);
-        std::expected<Path, String> target = FindAssetWriteTarget(fileSystem, path);
-        if (!target) {
-            return Refuse(AssetImportCode::ImportFailed, std::move(target.error()));
-        }
-
         AssetImportPlan plan;
-        plan.target = std::move(*target);
+        if (listed) {
+            auto change = CheckAssetChange(fileSystem, path);
+            if (!change) {
+                return Refuse(AssetImportCode::AssetProtected, std::move(change.error()));
+            }
+            auto replaced = ReadReplaced(fileSystem, change->file, names.kind, names.sprite.has_value());
+            if (!replaced) {
+                return std::unexpected(std::move(replaced.error()));
+            }
+            plan.target = std::move(change->file);
+            plan.replaced = std::move(*replaced);
+        } else {
+            std::expected<Path, String> target = FindAssetWriteTarget(fileSystem, path);
+            if (!target) {
+                return Refuse(AssetImportCode::ImportFailed, std::move(target.error()));
+            }
+            plan.target = std::move(*target);
+        }
         plan.path = std::move(path);
         plan.kind = names.kind;
         plan.sprite = std::move(names.sprite);
@@ -337,7 +422,7 @@ namespace BECore {
             return std::unexpected(judged.error());
         }
 
-        auto plan = PlaceAsset(fileSystem, std::move(*names), library);
+        auto plan = PlaceAsset(fileSystem, std::move(*names), library, request.replace);
         if (!plan) {
             return std::unexpected(std::move(plan.error()));
         }
@@ -352,28 +437,45 @@ namespace BECore {
         if (auto written = WriteFileAtomically(plan.target.View(), Span<const uint8_t>(plan.bytes.data(), plan.bytes.size())); !written) {
             return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be written: {}", ShownClientText(plan.path), written.error()));
         }
-        services.evict(plan.path);
-        if (plan.kind == AssetKind::HeightMap) {
-            services.reloadHeightMap(PoolString::Intern(plan.path));
+        if (!plan.replaced) {
+            services.evict(plan.path);
+            if (plan.kind == AssetKind::HeightMap) {
+                services.reloadHeightMap(PoolString::Intern(plan.path));
+            }
         }
 
-        bool savedLibrary = false;
+        AssetImported imported;
         if (plan.sprite) {
             const SpriteEntry entry = AcceptedSpriteEntry(*services.library, PoolString::Intern(*plan.sprite), PoolString::Intern(plan.path), *plan.width, *plan.height);
             const auto stored = StoreSpriteEntry(*services.library, entry, services.saveLibrary);
             if (!stored) {
                 String message = Format("The sprite entry '{}' was not saved: {}; the library is as it was", ShownClientText(*plan.sprite), stored.error());
-                if (auto removed = RemoveFile(plan.target.View()); removed) {
+                if (plan.replaced) {
+                    const Vector<uint8_t>& old = plan.replaced->oldBytes;
+                    if (auto back = WriteFileAtomically(plan.target.View(), Span<const uint8_t>(old.data(), old.size())); back) {
+                        message += Format("; the old {} was put back", ShownClientText(plan.path));
+                    } else {
+                        message += Format("; the old {} could not be put back: {}", plan.target.View(), back.error());
+                    }
+                    TakeInWritten(services, plan.path, plan.kind);
+                } else if (auto removed = RemoveFile(plan.target.View()); removed) {
                     message += Format("; the new file {} was removed", ShownClientText(plan.path));
                 } else {
                     message += Format("; the new file {} could not be removed: {}", plan.target.View(), removed.error());
                 }
                 return Refuse(AssetImportCode::ImportFailed, std::move(message));
             }
-            savedLibrary = *stored;
+            imported.savedLibrary = *stored;
         }
 
-        AssetImported imported;
+        imported.written.push_back(plan.path);
+        imported.replaced = plan.replaced.has_value();
+        if (plan.replaced) {
+            FollowReplacement(plan, services, imported);
+        }
+        if (imported.savedLibrary) {
+            imported.written.push_back(String(kTextureLibraryFile));
+        }
         imported.bytes = plan.bytes.size();
         imported.path = std::move(plan.path);
         imported.kind = plan.kind;
@@ -381,7 +483,6 @@ namespace BECore {
         imported.height = plan.height;
         imported.sprite = std::move(plan.sprite);
         imported.model = std::move(plan.model);
-        imported.savedLibrary = savedLibrary;
         return imported;
     }
 

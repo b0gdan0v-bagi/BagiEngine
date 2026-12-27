@@ -784,4 +784,23 @@ namespace BECore {
         return content && content->digest == file->digest ? Optional<String>(file->author) : std::nullopt;
     }
 
+    Optional<ProjectFileCopy> ProjectHistory::FindCopy(StringView path) const {
+        const Path history = HistoryRoot(_folder);
+        const auto numbers = ListNumbers(history);
+        if (!numbers || numbers->empty() || !IsRecordPath(path)) {
+            return std::nullopt;
+        }
+        const auto newest = ReadRecord(history, numbers->back());
+        const HistoryFile* file = newest ? FindFile(newest->files, path) : nullptr;
+        if (file == nullptr || file->digest.empty() || !HasObject(history, file->digest, file->size)) {
+            return std::nullopt;
+        }
+        Vector<uint8_t> piece;
+        const auto content = HashFile(_folder / path, piece);
+        if (!content || content->digest != file->digest) {
+            return std::nullopt;
+        }
+        return ProjectFileCopy{newest->number, file->author};
+    }
+
 }  // namespace BECore

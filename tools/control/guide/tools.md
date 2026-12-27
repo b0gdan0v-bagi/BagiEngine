@@ -543,16 +543,17 @@ The content files of the app by kind: `{assets: [{kind, path, sprites?}], total,
 - Errors: `invalid_params` (an unknown `kind`, which lists the valid ones, a bad `limit` or `folder`).
 
 ## asset_import
-<!-- keywords: asset_import, import, file from disk, png, r16, font, sprite entry, copy into assets -->
+<!-- keywords: asset_import, import, file from disk, png, r16, font, sprite entry, replace a file -->
 
-Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
+Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary, replaced, restorePoint?, written, warnings?}`.
 
-- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` height map is `n x n` 16-bit samples, `n = 2^m + 1` up to 4097 (answered as `width`, `height`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, levels, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
-- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models` or `assets/terrain` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
-- `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
-- `height_map: true`: writes a square 16-bit grayscale PNG of such a side `n` as a `.r16`, values kept, top row the -Z edge; another depth, colour or size is `unsupported_asset`.
-- It never replaces a file; a failed call changes nothing. A field takes the answered `path` (`scene_set`, `doc_set`), never a path of this machine: `content_validate` calls one an error.
-- Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
+- `source`: the absolute path of the file, at most 64 MiB; it must be what its extension says (a `.r16` is `n x n` 16-bit samples, `n = 2^m + 1`). A `.glb` is read by the engine's own import (see `model_check`): a refused one is `unsupported_asset`, a good one answers `model`. A script is `script_write`'s; a scene, node file, screen, material or config the `doc_*` and `scene_*` tools'.
+- `folder`: `assets/<part>/...`; none: by kind. `name`: the file name without its extension; none: the source's.
+- `sprite` (a picture only): also adds a sprite library entry for the whole file and saves the library.
+- `height_map: true`: a square 16-bit grayscale PNG with a side of `2^m + 1` becomes a `.r16`.
+- A taken name is `asset_exists`. `replace: true` writes over the app's file of that path and its users follow (sprites of the whole picture take the new size, atlases are packed again; `warnings` names what did not). A file no agent made is `needs_consent`: ask the person, then `person_agreed: true`. `project_restore(point=restorePoint, paths=written)` brings the old one back.
+- A failed call changes nothing. A field takes the answered `path`, never a path of this machine.
+- Errors: `invalid_params`, `source_not_found`, `unsupported_asset`, `asset_exists`, `needs_consent`, `asset_protected`, `sprite_exists`, `import_failed`.
 
 ## asset_make
 <!-- keywords: asset_make, make a sprite, draw a shape, circle, placeholder art, make a sound, beep, coin sound -->

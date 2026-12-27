@@ -23,7 +23,9 @@ namespace BECore {
         inline constexpr StringView kSpriteExists = "sprite_exists";
         /// `asset_import`, `asset_make`, `model_make_lods`: nothing was written for a reason of the disk or the library file; `model_check`: the file cannot be read
         inline constexpr StringView kImportFailed = "import_failed";
-        /// `asset_delete`, `model_make_lods`: a file the game does not change (another layer's, a config, a scene file, a link, a content overlay)
+        /// `asset_import` with `replace`: the person did not make this file over to the agent, so their word is needed (`personAgreed`)
+        inline constexpr StringView kNeedsConsent = "needs_consent";
+        /// `asset_delete`, `model_make_lods`, `asset_import` with `replace`: a file the game does not change (another layer's, a config, a scene file, a link, a content overlay)
         inline constexpr StringView kAssetProtected = "asset_protected";
         /// `asset_delete`: an editor document holds edits that a saved file does not show
         inline constexpr StringView kUnsavedChanges = "unsaved_changes";
@@ -78,9 +80,13 @@ namespace BECore {
         BE_REFLECT_FIELD AssetKind kind = AssetKind::None;
         BE_REFLECT_FIELD Optional<ModelReportAnswer> model;  ///< a model only
         BE_REFLECT_FIELD TextView path;                      ///< virtual: what a field of the content takes
+        BE_REFLECT_FIELD bool replaced = false;
+        BE_REFLECT_FIELD Optional<uint64_t> restorePoint;  ///< of the project's history: holds the replaced version
         BE_REFLECT_FIELD bool savedLibrary = false;
         BE_REFLECT_FIELD Optional<TextView> sprite;
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> warnings;
         BE_REFLECT_FIELD Optional<uint32_t> width;
+        BE_REFLECT_FIELD ArenaVector<TextView> written;  ///< every file the call wrote
     };
 
     /// `asset_delete`. The text is that of the handler's own local

@@ -38,6 +38,8 @@ namespace BECore {
         using Eviction = MoveOnlyFunction<void(StringView)>;
         /// Takes a changed model in, keeping the cached one when the file is refused
         using ModelReload = MoveOnlyFunction<void(PoolString)>;
+        /// Has every holder of a virtual `assets/` path take in the file written over it
+        using AssetTakeIn = MoveOnlyFunction<void(PoolString)>;
 
         AssetInspectorHost() = default;
         AssetInspectorHost(const AssetInspectorHost&) = delete;
@@ -53,6 +55,8 @@ namespace BECore {
         void SetWatcher(FileWatcher& watcher);
         /// Evicts through @p eviction instead of CoreManager's resource cache
         void SetEviction(Eviction eviction);
+        /// Takes a written-over asset in through @p takeIn instead of `ReloadAsset` (a test)
+        void SetTakeIn(AssetTakeIn takeIn);
         /// Reloads a changed `.glb` through @p reload instead of CoreManager's ModelHotReload
         void SetModelReload(ModelReload reload);
 
@@ -80,6 +84,9 @@ namespace BECore {
         /// Makes a cached model follow its rewritten file at the call, telling whoever holds it: the seam's reload, else `ModelHotReload::Reload`.
         /// An eviction would leave a running scene on the old model
         void ReloadModel(PoolString path);
+
+        /// `ReloadAsset`, or the seam's
+        void TakeIn(PoolString path);
 
         /// Marks every window and the detail, for a look at files no watcher reports (`assetBrowser.rescan`)
         void CheckFiles();
@@ -162,6 +169,7 @@ namespace BECore {
         FileWatcher* _watcher = nullptr;
         Eviction _eviction;
         ModelReload _modelReload;
+        AssetTakeIn _takeIn;
         TerrainFileEdits _terrainEdits;
         Vector<UniquePtr<AssetInspectorWindow>> _windows;
         AssetDetailSlot _detail;

@@ -139,6 +139,20 @@ namespace BECore {
         Capture({}, std::exchange(_saveSeen, false) ? kSavedLabel : kOutsideLabel);
     }
 
+    void ProjectHistorySession::KeepNow(StringView label) {
+        if (!_history) {
+            return;
+        }
+        if (_actingCalls == 0) {
+            CaptureOutsideChanges();
+            return;
+        }
+        Array<char, kControlClientLabelSize> buffer{};
+        const ControlClient* const client = _service->GetCurrentClient();
+        Capture(client != nullptr ? ControlClientLabel(client, buffer) : StringView{}, label);
+        _saveSeen = false;  // what was saved by now is in the point
+    }
+
     void ProjectHistorySession::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
         if (event.cause == ConfigEvents::ConfigChangeCause::Saved) {
             _saveSeen = true;

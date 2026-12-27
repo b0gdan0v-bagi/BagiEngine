@@ -35,6 +35,13 @@ namespace BECore {
         Vector<String> notKept;
     };
 
+    /// The copy a point holds of a file as it is now
+    struct ProjectFileCopy {
+        uint64_t point = 0;
+        /// Who made this content; empty when no client did
+        String author;
+    };
+
     struct ProjectRestore {
         /// Rewritten or made again
         Vector<String> written;
@@ -94,6 +101,9 @@ namespace BECore {
          * content, and a moved one, stays its maker's.
          */
         [[nodiscard]] Optional<String> LastAuthorOf(StringView path) const;
+
+        /// The newest point, when it holds a copy of the file @p path as it is now: the way back from a write over it
+        [[nodiscard]] Optional<ProjectFileCopy> FindCopy(StringView path) const;
 
     private:
         Path _folder;

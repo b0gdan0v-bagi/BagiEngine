@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -18,9 +19,12 @@
 #include <Widgets/AssetBrowser/AssetMake.h>
 #include <Widgets/AssetBrowser/AssetModelLods.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
+#include <Widgets/AssetBrowser/AssetReload.h>
 #include <Widgets/AssetBrowser/LoadedTerrains.h>
 #include <Widgets/AssetInspector/AssetInspectorControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
+#include <Widgets/Feedback/AgentChanges.h>
+#include <Widgets/Feedback/ProjectHistorySession.h>
 
 namespace BECore {
 
@@ -49,6 +53,7 @@ namespace BECore {
         constexpr StringView kReplaceKey = "replace";
         constexpr StringView kRatiosKey = "ratios";
         constexpr StringView kScreenSizesKey = "screenSizes";
+        constexpr StringView kPersonAgreedKey = "personAgreed";
 
         /// The users a refusal lists; the rest are counted
         constexpr size_t kMaxListedUsers = 8;
@@ -127,6 +132,8 @@ namespace BECore {
                     return AssetFilesControlErrors::kAssetExists;
                 case AssetImportCode::SpriteExists:
                     return AssetFilesControlErrors::kSpriteExists;
+                case AssetImportCode::AssetProtected:
+                    return AssetFilesControlErrors::kAssetProtected;
                 case AssetImportCode::ImportFailed:
                     break;
             }
@@ -206,38 +213,86 @@ namespace BECore {
             call.ReplyObject(*answer);
         }
 
+        /// A boolean member that may be left out (or null); a member of another type is the `invalid_params` that names it
+        [[nodiscard]] Optional<ControlError> ReadOptionalBool(JsonView params, StringView key, bool& target) {
+            if (const Optional<JsonView> found = FindParam(params, key); found && !found->IsNull()) {
+                const Optional<bool> value = GetParamBool(params, key);
+                if (!value) {
+                    return MakeControlError(kInvalidParams, Format("'{}' must be true or false", key));
+                }
+                target = *value;
+            }
+            return std::nullopt;
+        }
+
+        /// Whether @p path may be written over: an agent made what it holds, the person keeps agent changes without asking, or said yes to this one.
+        /// The answer is the restore point that holds the file as it is, none when no point does
+        [[nodiscard]] std::expected<Optional<uint64_t>, ControlError> CheckReplaceConsent(StringView path, bool personAgreed) {
+            const ProjectHistory* const history = ProjectHistorySession::GetInstance().FindHistory();
+            const Optional<ProjectFileCopy> copy = history != nullptr ? history->FindCopy(path) : std::nullopt;
+            if (!personAgreed && !(copy && IsAgentAuthor(copy->author)) && !AgentChanges::GetInstance().IsAutoKeep()) {
+                const StringView why = copy ? StringView("is not a file an agent made, and replacing it changes the person's work; a restore point keeps the old version")
+                                            : StringView("has no restore point (no history of this project, or none holds the file), so only git would bring it back");
+                return std::unexpected(
+                    MakeControlError(AssetFilesControlErrors::kNeedsConsent, Format("'{}' {}: ask the person, and when they agree repeat the call with personAgreed=true", path, why)));
+            }
+            return copy ? Optional<uint64_t>(copy->point) : std::nullopt;
+        }
+
         /// What `asset_import` and `asset_make` write through: the widget's library and the host's cache
         template <typename TWrite>
-        void WriteNewAsset(ControlCall& call, ControlService& service, AssetInspectorWidget& widget, TWrite&& write) {
+        [[nodiscard]] std::expected<AssetImported, AssetImportError> WriteWithServices(AssetInspectorWidget& widget, TWrite&& write) {
             const auto save = [&widget]() { return widget.SaveTextureLibrary(); };
             const auto evict = [&widget](StringView path) { widget.GetHost().Evict(path); };
-            const AssetImportServices services{&widget.GetTextureLibrary(), save, evict, ReloadLoadedTerrains};
-            const std::expected<AssetImported, AssetImportError> imported = write(services);
-            if (!imported) {
-                call.Fail(ErrorCodeOf(imported.error().code), imported.error().message);
-                return;
-            }
+            const auto takeIn = [&widget](PoolString path) { widget.GetHost().TakeIn(path); };
+            return write(AssetImportServices{&widget.GetTextureLibrary(), save, evict, ReloadLoadedTerrains, takeIn});
+        }
+
+        /// The answer of a write that was done; the texts point into @p imported
+        void ReplyImported(ControlCall& call, ControlService& service, AssetInspectorWidget& widget, const AssetImported& imported, Optional<uint64_t> restorePoint) {
             widget.AssetFilesChanged();
-            service.ReportFileTouch(StringView(imported->path), ControlFileChange::PastUndo);
+            for (const String& path : imported.written) {
+                service.ReportFileTouch(StringView(path), ControlFileChange::PastUndo);
+            }
 
             AssetImportAnswer answer;
-            answer.bytes = imported->bytes;
-            answer.height = imported->height;
-            answer.kind = imported->kind;
-            if (imported->model) {
-                answer.model = MakeModelAnswer(*imported->model);
+            answer.bytes = imported.bytes;
+            answer.height = imported.height;
+            answer.kind = imported.kind;
+            if (imported.model) {
+                answer.model = MakeModelAnswer(*imported.model);
             }
-            answer.path = TextView(StringView(imported->path));
-            answer.savedLibrary = imported->savedLibrary;
-            if (imported->sprite) {
-                answer.sprite = TextView(StringView(*imported->sprite));
+            answer.path = TextView(StringView(imported.path));
+            answer.replaced = imported.replaced;
+            answer.restorePoint = restorePoint;
+            answer.savedLibrary = imported.savedLibrary;
+            if (imported.sprite) {
+                answer.sprite = TextView(StringView(*imported.sprite));
             }
-            answer.width = imported->width;
+            if (!imported.warnings.empty()) {
+                ArenaVector<TextView>& warnings = answer.warnings.emplace();
+                for (const String& warning : imported.warnings) {
+                    warnings.push_back(TextView(StringView(warning)));
+                }
+            }
+            answer.width = imported.width;
+            for (const String& path : imported.written) {
+                answer.written.push_back(TextView(StringView(path)));
+            }
             call.ReplyObject(answer);
         }
 
+        /// Writes the plan of a `asset_import`; @p restorePoint is the one of a replaced file, which is told when there is none
+        [[nodiscard]] std::expected<AssetImported, AssetImportError> WritePlan(AssetInspectorWidget& widget, AssetImportPlan plan, Optional<uint64_t> restorePoint) {
+            std::expected<AssetImported, AssetImportError> imported = WriteWithServices(widget, [&plan](const AssetImportServices& services) { return WriteAsset(std::move(plan), services); });
+            if (imported && imported->replaced && !restorePoint) {
+                imported->warnings.push_back(Format("No restore point holds the old version of '{}': git is the way back", imported->path));
+            }
+            return imported;
+        }
+
         void HandleImport(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
-            constexpr StringView keys[] = {kSourceKey, kFolderKey, kNameKey, kSpriteKey, kHeightMapKey};
+            constexpr StringView keys[] = {kSourceKey, kFolderKey, kNameKey, kSpriteKey, kHeightMapKey, kReplaceKey, kPersonAgreedKey};
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kImportMethod, keys)) {
                 call.Fail(*refused);
                 return;
@@ -250,20 +305,43 @@ namespace BECore {
             }
             request.source = std::move(*source);
             const StringParam reads[] = {{kFolderKey, &request.folder}, {kNameKey, &request.name}, {kSpriteKey, &request.sprite}};
-            if (const Optional<ControlError> refused = ReadOptionalStrings(call.Params(), reads)) {
+            bool personAgreed = false;
+            Optional<ControlError> refused = ReadOptionalStrings(call.Params(), reads);
+            if (!refused) {
+                refused = ReadOptionalBool(call.Params(), kHeightMapKey, request.heightMap);
+            }
+            if (!refused) {
+                refused = ReadOptionalBool(call.Params(), kReplaceKey, request.replace);
+            }
+            if (!refused) {
+                refused = ReadOptionalBool(call.Params(), kPersonAgreedKey, personAgreed);
+            }
+            if (refused) {
                 call.Fail(*refused);
                 return;
             }
-            if (const Optional<JsonView> heightMap = FindParam(call.Params(), kHeightMapKey); heightMap && !heightMap->IsNull()) {
-                const Optional<bool> value = GetParamBool(call.Params(), kHeightMapKey);
-                if (!value) {
-                    call.Fail(kInvalidParams, "'heightMap' must be a boolean");
+
+            std::expected<AssetImportPlan, AssetImportError> plan = CheckAssetImport(widget.GetHost().Files(), request, &widget.GetTextureLibrary());
+            if (!plan) {
+                call.Fail(ErrorCodeOf(plan.error().code), plan.error().message);
+                return;
+            }
+            Optional<uint64_t> restorePoint;
+            if (plan->replaced) {
+                ProjectHistorySession::GetInstance().KeepNow("Before replacing {}"_format(plan->path));
+                const auto consent = CheckReplaceConsent(plan->path, personAgreed);
+                if (!consent) {
+                    call.Fail(consent.error());
                     return;
                 }
-                request.heightMap = *value;
+                restorePoint = *consent;
             }
-
-            WriteNewAsset(call, service, widget, [&widget, &request](const AssetImportServices& services) { return ImportAsset(widget.GetHost().Files(), request, services); });
+            const std::expected<AssetImported, AssetImportError> imported = WritePlan(widget, std::move(*plan), restorePoint);
+            if (!imported) {
+                call.Fail(ErrorCodeOf(imported.error().code), imported.error().message);
+                return;
+            }
+            ReplyImported(call, service, widget, *imported, restorePoint);
         }
 
         void HandleMake(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
@@ -303,7 +381,13 @@ namespace BECore {
                 return;
             }
 
-            WriteNewAsset(call, service, widget, [&widget, &request](const AssetImportServices& services) { return MakeAsset(widget.GetHost().Files(), request, services); });
+            const std::expected<AssetImported, AssetImportError> made =
+                WriteWithServices(widget, [&widget, &request](const AssetImportServices& services) { return MakeAsset(widget.GetHost().Files(), request, services); });
+            if (!made) {
+                call.Fail(ErrorCodeOf(made.error().code), made.error().message);
+                return;
+            }
+            ReplyImported(call, service, widget, *made, std::nullopt);
         }
 
         /// The first of @p names with the count of the rest
@@ -506,13 +590,15 @@ namespace BECore {
                                               {"limit", "integer", false, "1 to 500, default 200; total and truncated say how many matched"}},
                                              /*quiet=*/true});
         service.DescribeMethod(kImportMethod,
-                               {"Copies a picture, sound, font, model or height map from this machine into the app's assets, with a sprite entry for a picture if asked; never replaces a file; a "
-                                "model the engine's import refuses is unsupported_asset",
+                               {"Copies a picture, sound, font, model or height map from this machine into the app's assets, with a sprite entry for a picture if asked; writes over a file of the "
+                                "app only with `replace`; a model the engine's import refuses is unsupported_asset",
                                 {{"source", "string", true, "The absolute path of an existing file on this machine"},
                                  {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures, fonts, sounds, models or terrain by the kind"},
                                  {"name", "string", false, "The new file's name without the extension; default the source's"},
                                  {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"},
-                                 {"heightMap", "boolean", false, "A 16-bit grayscale PNG with a side of 2^m + 1: written as a .r16 height map"}}});
+                                 {"heightMap", "boolean", false, "A 16-bit grayscale PNG with a side of 2^m + 1: written as a .r16 height map"},
+                                 {"replace", "boolean", false, "Writes over the app's own file of the same path; everything that uses it follows"},
+                                 {"personAgreed", "boolean", false, "The person agreed to replacing a file no agent made (needs_consent)"}}});
         service.DescribeMethod(kMakeMethod, {"Draws a simple picture (a PNG), synthesizes a simple sound (a WAV) or writes a flat height map (a .r16) into the app's assets, answered as asset_import; "
                                              "never replaces a file",
                                              {{"kind", "string", true, "circle, ring, square, rounded, triangle or star (a picture); beep, hit or coin (a sound); heightmap"},

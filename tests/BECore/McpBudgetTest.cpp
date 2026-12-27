@@ -31,10 +31,11 @@ namespace BECore::Tests {
         // The three `scenario_*` have theirs: a project of data and scripts has no Python and no other way to write or run a playtest of its own
         // `project_history` and `project_restore` have theirs: a script or a deleted file an agent wants back has no other call, `undo` reaching no file.
         // `walk_to` has its own: a person walks a hero by the keys while they look, which takes an agent a call per turn of the way and a wall between
-        // takes its own steering; the other rows have no prose left that the guide could take
-        constexpr size_t kToolsListBudget = 28800;
+        // takes its own steering; the other rows have no prose left that the guide could take.
+        // `replace` and `person_agreed` of `asset_import` have theirs: a file that content uses cannot be deleted and imported again, so no other calls replace it
+        constexpr size_t kToolsListBudget = 28900;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 30050;
+        constexpr size_t kTotalBudget = 30150;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

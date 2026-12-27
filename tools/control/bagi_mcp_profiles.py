@@ -342,14 +342,24 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         return call("asset_list", bagi_mcp.given(kind=kind, folder=folder, name=name, limit=limit))
 
     @reports_refusals
-    def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None, height_map: bool | None = None) -> dict[str, Any]:
-        """Copies a picture, sound, font, model or height map (.r16) of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+    def asset_import(
+        source: str,
+        folder: str | None = None,
+        name: str | None = None,
+        sprite: str | None = None,
+        height_map: bool | None = None,
+        replace: bool | None = None,
+        person_agreed: bool | None = None,
+    ) -> dict[str, Any]:
+        """Copies a picture, sound, font, model or height map (.r16) of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary, replaced, restorePoint?, written, warnings?}.
 
         source: the absolute path of the file. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
-        the name of a sprite entry for the whole file. height_map: a square 16-bit grayscale PNG with a side of 2^m + 1 becomes a .r16 height map. Never replaces a file. `path` is what a field
+        the name of a sprite entry for the whole file. height_map: a square 16-bit grayscale PNG with a side of 2^m + 1 becomes a .r16 height map. `path` is what a field
         takes; a field never takes a path of this machine.
+        replace: write over the app's file of the same path; what uses it follows. A file no agent made is needs_consent: ask the person, then person_agreed.
+        project_restore(point=restorePoint, paths=written) brings the old version back.
         """
-        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite, heightMap=height_map))
+        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite, heightMap=height_map, replace=replace, personAgreed=person_agreed))
 
     @reports_refusals
     def asset_make(

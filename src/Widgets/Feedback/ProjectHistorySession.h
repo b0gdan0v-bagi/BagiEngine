@@ -71,6 +71,14 @@ namespace BECore {
         /// Why Restore() would be refused now
         [[nodiscard]] Optional<ControlError> FindRestoreRefusal() const;
 
+        /**
+         * @brief Makes a point of the files as they are now, before a call writes over one: of the client whose call runs, since what differs from
+         * the newest point is what its own code wrote
+         *
+         * Nothing while off. FindHistory() then tells what the point holds.
+         */
+        void KeepNow(StringView label);
+
         /// What Restore() of all of @p point would do to the files as they are now, which first become a point when they are not one
         [[nodiscard]] std::expected<ProjectRestore, ControlError> PreviewRestore(uint64_t point);
 
