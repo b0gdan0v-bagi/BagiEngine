@@ -35,6 +35,9 @@ namespace BECore {
     /// The `label` of the node of a fused `MulAddSlot`: its children are the field, the factor and the addend, in that order
     inline constexpr StringView kMulAddLabel = "MulAdd";
 
+    /// The `label` of the root that a cut trace makes when it did not record how the result was written; its child, if any, is what the result register last held
+    inline constexpr StringView kCutRootLabel = "result";
+
     inline constexpr uint32_t kNoTraceNode = std::numeric_limits<uint32_t>::max();
 
     /**
@@ -70,10 +73,10 @@ namespace BECore {
     struct ProgramTrace {
         Vector<TraceNode> nodes;
         Vector<uint32_t> childIndexes;
-        /// The node of the result register, `kNoTraceNode` when no node was made (a missing level, or a trace cut before the result was written)
+        /// The node of the result, `kNoTraceNode` when no node was made (a missing level)
         uint32_t root = kNoTraceNode;
         ProgramType resultType = ProgramType::Int32;
-        /// The program's value: what `Run` writes, which the root holds too (a cut trace sets the root's value to it, the nodes below are what the cut left)
+        /// The program's value: what `Run` writes, which the root holds too; in a cut trace the nodes below the root are what the cut left
         RegisterImage result;
         /// The enum or registered type of the result, as `TraceNode::described`
         const TypeDesc* resultDescribed = nullptr;

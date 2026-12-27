@@ -5,6 +5,8 @@
 #include <BECore/ProgramRowTypes.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Explain/ProgramTrace.h>
+#include <BECore/Values/Explain/ValueExplain.h>
+#include <BECore/Values/Explain/ValueTooltip.h>
 #include <BECore/Values/Programs/Interpreter.h>
 #include <BECore/Values/Programs/Kernels.h>
 #include <BECore/Values/Programs/ProgramCompiler.h>
@@ -406,6 +408,32 @@ namespace BECore::Tests {
         ExpectChildrenPrecede(trace, "cut");
         const String text = FormatTrace(trace);
         EXPECT_NE(text.find("the trace stops at 512 nodes"), String::npos);
+    }
+
+    TEST(ValueTraceTest, ACutThatMissesTheResultLeavesTheOperandsAloneAndTheTooltipIsTheValue) {
+        NativeWorld world;
+        world.hand.none.resize(kLongList);
+        for (size_t i = 0; i < kLongList; i += 2) {
+            world.hand.none[i].rank = 3;
+        }
+        // `a.i32` is loaded into the result register, and the loop runs above it: the final addition is past the cut
+        const Value<int32_t> value = Compile<int32_t>(NativeProgramSetDeclaration(), "a.i32 + count(hand.none, t, t.rank == 3)");
+        const ValueExplanation explanation = ExplainValue(value, world.context, NativeProgramSetDeclaration());
+        const ProgramTrace& trace = explanation.trace;
+        const int32_t total = value.Evaluate(world.context);
+        const int32_t operand = total - static_cast<int32_t>(kLongList / 2);
+
+        ASSERT_TRUE(trace.truncated);
+        EXPECT_EQ(trace.nodes.size(), kMaxTraceNodes);
+        EXPECT_EQ(Root(trace).label, kCutRootLabel);
+        EXPECT_EQ(IntOf(Root(trace)), total);
+        ASSERT_EQ(Root(trace).childCount, 1U);
+        EXPECT_EQ(ChildAt(trace, Root(trace), 0).label, "a.i32");
+        EXPECT_EQ(IntOf(ChildAt(trace, Root(trace), 0)), operand);
+        ExpectChildrenPrecede(trace, "cut");
+
+        const TooltipBinding bindings[] = {{"damage", &explanation}};
+        EXPECT_EQ(FormatTooltip("{damage}", Span<const TooltipBinding>(bindings), TooltipWords{}), Format("{}", total));
     }
 
     TEST(ValueTraceTest, ACallOfAGamesOperationCarriesItsNameAndItsArguments) {
