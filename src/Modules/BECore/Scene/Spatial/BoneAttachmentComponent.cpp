@@ -50,6 +50,7 @@ namespace BECore {
     }  // namespace
 
     void BoneAttachmentComponent::OnAttached() {
+        ForgetTarget();
         if (Scene* const scene = GetNode().TryGetScene()) {
             _system = &scene->GetOrMakeSystem<BoneAttachmentSystem>();
             _system->Add(*this, {});
@@ -58,6 +59,7 @@ namespace BECore {
     }
 
     void BoneAttachmentComponent::OnDetached() {
+        ForgetTarget();
         if (_system != nullptr) {
             _system->Remove(*this, {});
             _system = nullptr;
@@ -83,7 +85,9 @@ namespace BECore {
         // A node file is in no scene and cannot say what the scene of an instance holds
         if (refusal == BoneAttachmentRefusal::None && scene != nullptr) {
             String segmentBuffer;
-            const std::expected<Mat4, BoneAttachmentRefusal> joint = FindJointWorld(node, scene->GetRootNode(), segmentBuffer);
+            const auto found = FindSceneNodeByPath(scene->GetRootNode(), _node, segmentBuffer);
+            JointSlot slot;
+            const std::expected<Mat4, BoneAttachmentRefusal> joint = FindJointWorld(node, found ? *found : nullptr, slot);
             refusal = joint ? BoneAttachmentRefusal::None : joint.error();
         }
         if (refusal != BoneAttachmentRefusal::None) {
@@ -91,25 +95,64 @@ namespace BECore {
         }
     }
 
-    std::expected<Mat4, BoneAttachmentRefusal> BoneAttachmentComponent::FindJointWorld(const SceneNode& node, SceneNode& root, String& segmentBuffer) const {
+    bool BoneAttachmentComponent::IsTargetCurrent(const SceneNode& root) const {
+        if (_steps.empty() || _steps.front().parent != &root || _resolvedPath != _node) {
+            return false;
+        }
+        // Strictly from the root down: only a parent whose number stands proves that the next one is still its child, and so alive
+        for (const PathStep& step : _steps) {
+            if (step.parent->GetChildrenRevision() != step.revision) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void BoneAttachmentComponent::ForgetTarget() {
+        _steps.clear();
+        _target = nullptr;
+    }
+
+    SceneNode* BoneAttachmentComponent::FindTarget(SceneNode& root, String& segmentBuffer) {
+        if (IsTargetCurrent(root)) {
+            return _target;
+        }
+        ForgetTarget();
         const auto found = FindSceneNodeByPath(root, _node, segmentBuffer);
         if (!found || *found == nullptr) {
+            return nullptr;
+        }
+        for (const SceneNode* at = (*found)->GetParent(); at != nullptr; at = at->GetParent()) {
+            _steps.push_back({at, at->GetChildrenRevision()});
+        }
+        eastl::reverse(_steps.begin(), _steps.end());
+        _resolvedPath = _node;
+        _target = *found;
+        return _target;
+    }
+
+    std::expected<Mat4, BoneAttachmentRefusal> BoneAttachmentComponent::FindJointWorld(const SceneNode& node, const SceneNode* target, JointSlot& slot) const {
+        if (target == nullptr) {
             return std::unexpected(BoneAttachmentRefusal::NoNode);
         }
-        for (const SceneNode* at = *found; at != nullptr; at = at->GetParent()) {
+        for (const SceneNode* at = target; at != nullptr; at = at->GetParent()) {
             if (at == &node) {
                 return std::unexpected(BoneAttachmentRefusal::OwnModel);
             }
         }
-        const IntrusivePtr<ModelRendererComponent> renderer = (*found)->GetComponent<ModelRendererComponent>();
+        const IntrusivePtr<ModelRendererComponent> renderer = target->GetComponent<ModelRendererComponent>();
         if (!renderer || !renderer->GetModel()) {
             return std::unexpected(BoneAttachmentRefusal::NoJoint);
         }
-        const Optional<uint32_t> joint = FindNode(renderer->GetModel()->GetData(), _joint);
-        if (!joint) {
-            return std::unexpected(BoneAttachmentRefusal::NoJoint);
+        const ModelData& data = renderer->GetModel()->GetData();
+        if (slot.data != &data || slot.index >= data.nodes.size() || data.nodes[slot.index].name != _joint) {
+            const Optional<uint32_t> found = FindNode(data, _joint);
+            if (!found) {
+                return std::unexpected(BoneAttachmentRefusal::NoJoint);
+            }
+            slot = {&data, *found};
         }
-        return GetSpatialWorld(**found) * renderer->GetNodeMatrices()[*joint];
+        return GetSpatialWorld(*target) * renderer->GetNodeMatrices()[slot.index];
     }
 
     void BoneAttachmentComponent::Follow(SceneNode& root, String& segmentBuffer, PassKey<BoneAttachmentSystem>) {
@@ -121,7 +164,7 @@ namespace BECore {
         TransformComponent* const transform = node.FindTransform();
         std::expected<Mat4, BoneAttachmentRefusal> joint = std::unexpected(BoneAttachmentRefusal::NoTransform);
         if (transform != nullptr) {
-            joint = FindJointWorld(node, root, segmentBuffer);
+            joint = FindJointWorld(node, FindTarget(root, segmentBuffer), _jointSlot);
         }
         const BoneAttachmentRefusal refusal = joint ? BoneAttachmentRefusal::None : joint.error();
         if (refusal != _refused && refusal != BoneAttachmentRefusal::None) {
