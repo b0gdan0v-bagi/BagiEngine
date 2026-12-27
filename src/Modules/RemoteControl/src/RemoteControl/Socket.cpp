@@ -1,5 +1,7 @@
 #include "Socket.h"
 
+#include <SDL3/SDL_timer.h>
+
 #ifdef PLATFORM_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -29,6 +31,7 @@ namespace BECore {
         constexpr int kPublicListenBacklog = 128;
         constexpr std::chrono::milliseconds kLoopbackConnectTimeout{10'000};
         constexpr const char* kUnknownPeerAddress = "?";
+        constexpr std::chrono::seconds kAcceptWarningInterval{5};
 
 #ifdef PLATFORM_WINDOWS
         using NativeSocket = SOCKET;
@@ -201,6 +204,20 @@ namespace BECore {
             return WaitFor(handle, POLLIN, timeout);
         }
 
+        std::chrono::milliseconds TimeLeft(std::chrono::steady_clock::time_point deadline) {
+            return std::max(std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()), std::chrono::milliseconds::zero());
+        }
+
+        /// Limited in rate: a lack of descriptors gives the same error every Socket::kWakeInterval for as long as it lasts
+        void WarnAcceptFailure(std::chrono::steady_clock::time_point& nextWarning, StringView call, int error) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now < nextWarning) {
+                return;
+            }
+            nextWarning = now + kAcceptWarningInterval;
+            LOG_WARNING("Socket: {} failed (error {}), a client was not taken; the listener goes on", call, error);
+        }
+
         struct AddrInfoDeleter {
             void operator()(addrinfo* list) const {
                 freeaddrinfo(list);
@@ -283,6 +300,24 @@ namespace BECore {
         }
 
     }  // namespace
+
+    namespace Detail {
+
+        bool IsBrokenListenerError(int error) {
+#ifdef PLATFORM_WINDOWS
+            return error == WSAENOTSOCK || error == WSAEINVAL || error == WSAEOPNOTSUPP || error == WSANOTINITIALISED;
+#else
+#ifndef __linux__
+            // Linux hands a pending network error of the new connection to accept(), EOPNOTSUPP among them
+            if (error == EOPNOTSUPP) {
+                return true;
+            }
+#endif
+            return error == EBADF || error == EINVAL || error == ENOTSOCK;
+#endif
+        }
+
+    }  // namespace Detail
 
     Socket::~Socket() {
         Close();
@@ -376,13 +411,17 @@ namespace BECore {
         if (!IsValid()) {
             return std::unexpected(SocketError::Failed);
         }
-        // Closing or shutting down a listening socket does not wake accept() on every system, so the wait is a poll
-        // that the caller repeats; a shut down socket makes poll() report it readable and accept() fail
-        if (!WaitReadable(ToNative(_handle), timeout)) {
-            return std::unexpected(SocketError::TimedOut);
-        }
-
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
         for (;;) {
+            if (_shutDown) {
+                return std::unexpected(SocketError::Failed);
+            }
+            // Closing or shutting down a listening socket does not wake accept() on every system, so the wait is a poll
+            // that the caller repeats; a shut down socket makes poll() report it readable and accept() fail
+            if (!WaitReadable(ToNative(_handle), TimeLeft(deadline))) {
+                return std::unexpected(SocketError::TimedOut);
+            }
+
             sockaddr_in peer{};
 #ifdef PLATFORM_WINDOWS
             int peerSize = sizeof(peer);
@@ -401,12 +440,24 @@ namespace BECore {
 #endif
                 Socket connection(static_cast<intptr_t>(accepted));  // closes the handle if the next call fails
                 if (!MakeNonBlocking(accepted)) {
-                    return std::unexpected(SocketError::Failed);
+                    WarnAcceptFailure(_nextAcceptWarning, "ioctlsocket()", LastError());
+                    return std::unexpected(SocketError::TimedOut);  // this client is dropped, the listener is not at fault
                 }
                 return connection;
             }
-            if (!IsInterrupted(LastError())) {
+
+            const int error = LastError();
+            if (IsInterrupted(error)) {
+                continue;
+            }
+            if (_shutDown || Detail::IsBrokenListenerError(error)) {
                 return std::unexpected(SocketError::Failed);
+            }
+            WarnAcceptFailure(_nextAcceptWarning, "accept()", error);
+            // The connection may stay in the queue, so poll() would report it again at once
+            SDL_Delay(static_cast<uint32_t>(std::min(kWakeInterval, TimeLeft(deadline)).count()));
+            if (TimeLeft(deadline) == std::chrono::milliseconds::zero()) {
+                return std::unexpected(_shutDown ? SocketError::Failed : SocketError::TimedOut);
             }
         }
     }

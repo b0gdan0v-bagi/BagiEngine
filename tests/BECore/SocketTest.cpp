@@ -3,6 +3,21 @@
 #include <gtest/gtest.h>
 #include <thread>
 
+#ifdef PLATFORM_WINDOWS
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
 namespace BECore::Tests {
 
     namespace {
@@ -25,6 +40,37 @@ namespace BECore::Tests {
             pair.client = std::move(*client);
             pair.accepted = std::move(*accepted);
         }
+
+#ifndef PLATFORM_WINDOWS
+        /// The descriptor limit of the process is @p limit while the object lives
+        class DescriptorLimit {
+        public:
+            explicit DescriptorLimit(rlim_t limit) {
+                if (getrlimit(RLIMIT_NOFILE, &_saved) == 0) {
+                    rlimit lowered = _saved;
+                    lowered.rlim_cur = limit;
+                    _lowered = setrlimit(RLIMIT_NOFILE, &lowered) == 0;
+                }
+            }
+
+            ~DescriptorLimit() {
+                if (_lowered) {
+                    setrlimit(RLIMIT_NOFILE, &_saved);
+                }
+            }
+
+            DescriptorLimit(const DescriptorLimit&) = delete;
+            DescriptorLimit& operator=(const DescriptorLimit&) = delete;
+
+            [[nodiscard]] bool IsLowered() const {
+                return _lowered;
+            }
+
+        private:
+            rlimit _saved{};
+            bool _lowered = false;
+        };
+#endif
 
     }  // namespace
 
@@ -247,6 +293,58 @@ namespace BECore::Tests {
         pair.accepted.FinishSending(kWaitLimit);
         EXPECT_LT(std::chrono::steady_clock::now() - started, kWaitLimit);
     }
+
+    TEST(SocketTest, OnlyAListenerThatCannotBeUsedAnyMoreIsBroken) {
+#ifdef PLATFORM_WINDOWS
+        for (const int error : {WSAENOTSOCK, WSAEINVAL, WSAEOPNOTSUPP, WSANOTINITIALISED}) {
+            EXPECT_TRUE(Detail::IsBrokenListenerError(error)) << error;
+        }
+        for (const int error : {WSAEMFILE, WSAENOBUFS, WSAECONNRESET, WSAECONNABORTED, WSAENETDOWN}) {
+            EXPECT_FALSE(Detail::IsBrokenListenerError(error)) << error;
+        }
+#else
+        for (const int error : {EBADF, EINVAL, ENOTSOCK}) {
+            EXPECT_TRUE(Detail::IsBrokenListenerError(error)) << error;
+        }
+        for (const int error : {EMFILE, ENFILE, ENOBUFS, ENOMEM, ECONNABORTED, ENETDOWN, EPROTO, EHOSTUNREACH}) {
+            EXPECT_FALSE(Detail::IsBrokenListenerError(error)) << error;
+        }
+#endif
+    }
+
+#ifndef PLATFORM_WINDOWS
+    TEST(SocketTest, ALackOfDescriptorsDoesNotFailTheListener) {
+        auto listener = Socket::Listen(0);
+        ASSERT_TRUE(listener.has_value());
+        auto client = Socket::Connect(listener->GetLocalPort());
+        ASSERT_TRUE(client.has_value());
+
+        const int lowestFree = open("/dev/null", O_RDONLY);
+        ASSERT_GE(lowestFree, 0);
+        close(lowestFree);
+        {
+            const DescriptorLimit limit(static_cast<rlim_t>(lowestFree));
+            ASSERT_TRUE(limit.IsLowered());
+            const auto refused = listener->Accept(200ms);
+            ASSERT_FALSE(refused.has_value());
+            EXPECT_EQ(refused.error(), SocketError::TimedOut);
+        }
+
+        // Linux keeps the first client queued through the refused accept(), macOS drops it: the listener takes a later one either way
+        client->Close();
+        auto later = Socket::Connect(listener->GetLocalPort());
+        ASSERT_TRUE(later.has_value());
+        ASSERT_TRUE(later->SendAll(AsBytes("x")));
+        bool taken = false;
+        while (!taken) {
+            auto accepted = listener->Accept(kWaitLimit);
+            ASSERT_TRUE(accepted.has_value());
+            accepted->SetReceiveTimeout(kWaitLimit);
+            Array<uint8_t, 1> byte{};
+            taken = accepted->Receive(Span<uint8_t>(byte.data(), byte.size())).has_value();  // the closed one only ends
+        }
+    }
+#endif
 
     TEST(SocketTest, ConnectToTheLoopbackByPortOnlyStillWorks) {
         auto listener = Socket::Listen(0);

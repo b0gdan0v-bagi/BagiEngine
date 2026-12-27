@@ -21,6 +21,14 @@ namespace BECore {
         return Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
     }
 
+    namespace Detail {
+
+        /// Whether the system error of a failed accept() (errno, WSAGetLastError() on Windows) says that the listening
+        /// socket cannot be used any more; every other one passes, and Accept() waits it out
+        [[nodiscard]] bool IsBrokenListenerError(int error);
+
+    }  // namespace Detail
+
     /**
      * @brief A TCP socket (IPv4), POSIX or Winsock behind one interface.
      *
@@ -58,7 +66,9 @@ namespace BECore {
         /// @p timeout. The error is a message for the log and names host:port
         [[nodiscard]] static std::expected<Socket, String> Connect(StringView host, uint16_t port, std::chrono::milliseconds timeout, const std::atomic<bool>* cancel = nullptr);
 
-        /// Waits up to @p timeout for a connection: TimedOut when none came, Failed when the socket is broken or was shut down.
+        /// Waits up to @p timeout for a connection: TimedOut when none came, Failed only when the socket is broken or was shut down.
+        /// What may pass (no free descriptor or buffer, a client gone before it was taken) is logged now and then, tried again
+        /// while the timeout lasts and answered with TimedOut, so a caller that polls goes on.
         /// @p peerAddress, when given, gets the IPv4 address of the client as dotted text ("?" when it is unknown)
         [[nodiscard]] std::expected<Socket, SocketError> Accept(std::chrono::milliseconds timeout, String* peerAddress = nullptr);
 
@@ -95,6 +105,7 @@ namespace BECore {
         intptr_t _handle = kInvalidHandle;
         std::chrono::milliseconds _receiveTimeout = std::chrono::milliseconds::zero();  // zero: wait for ever
         std::atomic<bool> _shutDown{false};                                             // set by ShutdownBoth() from any thread, read by the thread that waits
+        std::chrono::steady_clock::time_point _nextAcceptWarning{};                     // of the accepting thread alone
     };
 
 }  // namespace BECore

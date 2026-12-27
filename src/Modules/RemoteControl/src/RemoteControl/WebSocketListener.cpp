@@ -8,19 +8,17 @@ namespace BECore {
 
         constexpr std::chrono::milliseconds kAcceptPollInterval{50};  // how soon Stop() is noticed by the accept thread
         constexpr uint32_t kFlushPollMs = 1;
-        constexpr std::chrono::milliseconds kBusyDrainTimeout{100};  // how long a refused client gets to send its request before the 503
-        constexpr size_t kMaxQueuedRefusals = 32;                    // more refused clients at once are closed without an answer
+        constexpr std::chrono::milliseconds kBusyDrainLimit{1000};  // how long a refused client gets to send its request and close
+        constexpr size_t kMaxQueuedRefusals = 32;                   // more refused clients at once are closed without an answer
         constexpr size_t kReadChunkSize = 16 * 1024;
         constexpr int kServiceUnavailable = 503;
 
-        /// Answers a client that cannot be served now. The request is read before the socket closes: closing with unread data makes the
-        /// system reset the connection, and the client could lose the answer
+        /// Answers a client that cannot be served now. What it sends is read before the socket closes: closing with unread data, or a
+        /// request that comes after the close, resets the connection, and the client could lose the answer
         void RejectBusy(Socket socket, const String& message) {
             const String response = BuildRejectResponse(HandshakeError{kServiceUnavailable, message});
             (void)socket.SendAll(AsBytes(response));
-            socket.SetReceiveTimeout(kBusyDrainTimeout);
-            Array<uint8_t, kMaxHandshakeBytes> discarded;
-            (void)socket.Receive(Span<uint8_t>(discarded.data(), discarded.size()));
+            socket.FinishSending(kBusyDrainLimit);
         }
 
         [[nodiscard]] String MakeThreadName(const WebSocketListenerSettings& settings, StringView role) {
