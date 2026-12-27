@@ -32,6 +32,10 @@
 
 `WideText.h` is UTF-8 text as the zero-terminated UTF-16 of a wide Windows call, without the heap for a text of a path's length; Windows only, no Windows type in its header.
 
+## Environment variables
+
+`EnvironmentVariable(name)` (`Environment.h`) is the live value of the process as UTF-8, empty counted as unset. `SDL_getenv` answers from SDL's own copy, which misses a change made through the C runtime or the OS; `ToolProcess.h` takes a secret out of the environment with `TakeEnvironmentVariable`.
+
 ## ASCII text rules
 
 `AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`, `EndsWithIgnoreCase`, `ContainsIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list), `ParsePort` (1..65535, digits only), control bytes (`IsControl`), name characters of files and ids (`IsNameCharacter`) and identifiers (`IsIdentifierStart`, `IsIdentifierPart`, `IsIdentifier`). A byte over 0x7F is never a letter. `UI` uses these too, with its own CSS blank set (`UIWebText::TrimSpace`: form feed counts); Parts of `Widgets` keep copies of their own for now.
