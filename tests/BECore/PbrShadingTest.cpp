@@ -1,3 +1,4 @@
+#include <BECore/Renderer/Environment/HalfFloat.h>
 #include <BECore/Renderer/Render3D/PbrShading.h>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -213,6 +214,19 @@ namespace BECore::Tests {
         EXPECT_NEAR(tinted.z, 0.0f, kNear);
         // a black factor shows nothing whatever the map says
         EXPECT_NEAR(PbrEmission(PbrSurface{}, {1.0f, 1.0f, 1.0f}).Length(), 0.0f, kNear);
+    }
+
+    TEST(PbrShadingTest, TheHighlightOfAMirrorPassesAHalfFloatAndIsHeldBelowIt) {
+        constexpr float kBright = 20.0f;
+        PbrSurface mirror;
+        mirror.metallic = 1.0f;
+        mirror.roughness = 0.0f;
+        const Vec3 lit = PbrLightResponse(mirror, kUp, kUp, kUp) * kBright;
+        ASSERT_GT(lit.x, kHalfMax);
+
+        const Vec3 held = HoldHdr(lit);
+        EXPECT_TRUE(IsFinite(held));
+        EXPECT_LT(std::max({held.x, held.y, held.z}), kHalfMax);
     }
 
     static_assert(PbrDiffuseColor(PbrSurface{}).x == 1.0f);

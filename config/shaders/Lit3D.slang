@@ -19,6 +19,7 @@
 // the vertex stage is that of the lit pass, so the depths agree.
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 #ifdef TERRAIN
 #include "Srgb.slangh"
 #endif
@@ -347,7 +348,7 @@ float4 fsMain(VertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target {
             added = PbrAmbientSpecularResponse(pbr, normal, toViewer) * difference * share;
         }
     }
-    return float4(added, 1.0);
+    return float4(HoldHdr(added), 1.0);
 }
 #else
 // The texel is already linear (an sRGB texture) and the target encodes on write, so all of this is linear light
@@ -439,12 +440,12 @@ float4 fsMain(VertexOutput input) : SV_Target {
     shaded.lights = input.lights;
     shaded.lightCount = input.params.w;
     const float3 color = ApplyFrameFog(LitColor(environmentMap, shaded), input.world);
-    return float4(color, alpha);
+    return float4(HoldHdr(color), alpha);
 #else
     // LambertTerm() of Renderer3DConstants.h
     const float lambert = max(0.0, dot(normal, frame.lit.lightDirection.xyz));
     const float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
-    return float4(texel.rgb * tint.rgb * light, alpha);
+    return float4(HoldHdr(texel.rgb * tint.rgb * light), alpha);
 #endif
 }
 #endif

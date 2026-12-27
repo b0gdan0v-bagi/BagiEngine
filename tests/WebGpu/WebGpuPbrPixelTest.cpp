@@ -77,4 +77,12 @@ namespace BECore::Tests {
         WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectInstancesWithDifferentMapsToShowTheirOwn(backend); });
     }
 
+    TEST(WebGpuPbrPixelTest, ASharpHighlightAboveTheHalfRangeStaysWhite) {
+        WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectASharpHighlightAboveTheHalfRangeToStayWhite(backend); });
+    }
+
+    TEST(WebGpuPbrPixelTest, WhatPassesTheHalfRangeStaysWhiteUnderBloom) {
+        WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectWhatPassesTheHalfRangeToStayWhiteUnderBloom(backend); });
+    }
+
 }  // namespace BECore::Tests

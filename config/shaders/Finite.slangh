@@ -1,0 +1,12 @@
+#pragma once
+
+// What keeps the values of a shader finite.
+
+// Under the largest half float (65504). PbrShading.h has the same
+static const float kLargestHdrColor = 64000.0;
+
+// A colour that a float target keeps finite. Every writer of the HDR picture calls it, and every reader of it for each sample: blends add up past
+// what one writer holds, and an infinity in a pass turns into NaN
+float3 HoldHdr(float3 color) {
+    return min(color, float3(kLargestHdrColor, kLargestHdrColor, kLargestHdrColor));
+}

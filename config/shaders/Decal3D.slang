@@ -9,6 +9,7 @@
 #define INSTANCED
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 #include "SceneDepth.slangh"
 #include "LitShading.slangh"
 
@@ -201,5 +202,5 @@ float4 fsMain(VertexOutput input) : SV_Target {
             color *= alpha;
         }
     }
-    return float4(color, alpha);
+    return float4(HoldHdr(color), alpha);
 }
