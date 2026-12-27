@@ -86,6 +86,23 @@ namespace BECore::Tests {
         EXPECT_EQ(body.GetLinearVelocity().y, 0.0f);
     }
 
+    TEST_F(PhysicsWorld2DTest, AChangedGravityWakesASleepingBodyAndAnotherWriteDoesNot) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, kFloor, kBall)));
+        Step(kSettleSteps);
+        RigidBodyComponent& body = Component<RigidBodyComponent>("Ball");
+        ASSERT_FALSE(body.IsAwake());
+        PhysicsWorld2DComponent& world = Component<PhysicsWorld2DComponent>("World");
+        const float rest = PositionOf("Ball").y;
+
+        world.SetGravity(world.GetGravity());
+        EXPECT_FALSE(body.IsAwake());
+
+        world.SetGravity({0.0f, -9.81f, 0.0f});
+        Step(kStepsPerSecond);
+
+        EXPECT_LT(PositionOf("Ball").y, rest - kRestTolerance);
+    }
+
     TEST_F(PhysicsWorld2DTest, AKinematicBodyGoesByItsVelocityAndTheVelocityOfABodyIsTheLiveOne) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld, BallNode("Mover", 0.0f, 0.0f, R"(bodyType="Kinematic")"))));
         RigidBodyComponent& body = Component<RigidBodyComponent>("Mover");

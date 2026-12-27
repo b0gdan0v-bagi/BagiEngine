@@ -180,6 +180,9 @@ namespace BECore {
 
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
         bool HasOnDraw() const override {
             return false;
         }

@@ -36,6 +36,8 @@ namespace BECore {
         /// Takes the press, its release and the motion over the shape even with no action, and emits nothing: a shield for what is drawn below
         BE_REFLECT_FIELD bool _blocksInput = false;
 
+        void OnPropertyWritten(StringView field) override;
+
     protected:
         void OnTargetAttached() override;
         [[nodiscard]] bool ContainsScenePoint(float sceneX, float sceneY) const override;

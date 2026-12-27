@@ -5,7 +5,9 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 // clang-format on
+#include <BECore/Logger/LogEvent.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
+#include <Common/LogRecorder.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/Polygon2DColliderComponent.h>
@@ -238,6 +240,21 @@ namespace BECore::Tests {
             EXPECT_EQ(ErrorsOf(made, test.field, test.part), 1u) << String(test.component).c_str();
             EXPECT_EQ(made.problems.GetAll().size(), 1u) << String(test.component).c_str();
         }
+    }
+
+    TEST_F(PhysicsShape3DTest, ASecondBadWriteOfAColliderIsLoggedAgain) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, NodeXml("Body", "", Format("{}{}", kBody, R"(<component type="SphereColliderComponent" radius="1"/>)")))));
+        Step();
+        SphereColliderComponent& collider = Component<SphereColliderComponent>("Body");
+        LogRecorder log;
+
+        for (const float radius : {-1.0f, -2.0f}) {
+            collider.SetRadius(radius);
+            Step();
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Body", "radius"}), 2u);
     }
 
     TEST_F(PhysicsShape3DTest, ACapsuleThatLeavesNoSegmentIsASphereAndAShapeOnTheOriginIsNotWrapped) {
