@@ -605,6 +605,63 @@ def test_a_live_lock_refuses_a_second_run(rig, capsys):
     assert "another alltests run" in capsys.readouterr().err
 
 
+def test_a_second_holder_between_the_read_and_the_write_of_the_first_is_refused(tmp_path, monkeypatch):
+    path = tmp_path / alltests.LOCK_FILE
+    real_read, refused = alltests.read_lock, []
+
+    def read_then_race(lock_file):
+        found = real_read(lock_file)
+        monkeypatch.setattr(alltests, "read_lock", real_read)
+        with pytest.raises(alltests.RunError), alltests.Lock(lock_file, "second"):
+            pass
+        refused.append(True)
+        return found
+
+    monkeypatch.setattr(alltests, "read_lock", read_then_race)
+    with alltests.Lock(path, "first"):
+        assert refused and alltests.read_lock(path)[1] == "first"
+    assert not path.exists()
+
+
+def test_a_run_leaves_the_lock_file_that_another_run_put_in_its_place(tmp_path):
+    path = tmp_path / alltests.LOCK_FILE
+    with alltests.Lock(path, "mine"):
+        # As a run of an older engine does, which takes no guard
+        path.write_text(f"{os.getppid()}\ntheirs\n", encoding="utf-8")
+    assert alltests.read_lock(path) == (os.getppid(), "theirs", "")
+
+
+def test_the_lock_of_a_killed_holder_is_taken_over(tmp_path):
+    path = tmp_path / alltests.LOCK_FILE
+    script = ("import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import alltests; "
+              "alltests.Lock(pathlib.Path(sys.argv[2]), 'killed').__enter__(); print('held', flush=True); time.sleep(600)")
+    holder = subprocess.Popen([sys.executable, "-c", script, str(TESTS_DIR.parent), str(path)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline() == "held\n"
+        message = path.read_text(encoding="utf-8")
+        # The guard holds the folder by itself
+        path.unlink()
+        with pytest.raises(alltests.RunError), alltests.Lock(path):
+            pass
+        path.write_text(message, encoding="utf-8")
+    finally:
+        holder.kill()
+        holder.wait()
+        holder.stdout.close()
+    with alltests.Lock(path, "next"):
+        assert alltests.read_lock(path)[:2] == (os.getpid(), "next")
+
+
+def test_a_run_with_wait_waits_for_a_holder_that_has_not_written_its_lock_file(tmp_path, monkeypatch, capsys):
+    path = tmp_path / alltests.LOCK_FILE
+    ahead = alltests.Lock(path)
+    assert ahead.guard.try_acquire()
+    monkeypatch.setattr(alltests, "pause", lambda seconds: ahead.guard.release())
+    with alltests.Lock(path, "next", wait=True):
+        assert alltests.read_lock(path)[1] == "next"
+    assert "waiting for the run of another commit to end" in capsys.readouterr().out
+
+
 def test_show_output_prints_every_step_beside_its_log_file(rig, monkeypatch, capsys):
     shown = []
     real = alltests.run_logged

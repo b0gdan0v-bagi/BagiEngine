@@ -49,11 +49,13 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Appended, so that a module of runlog never shadows one of the program that imports this file
 sys.path.append(str(Path(__file__).resolve().parents[1] / "runlog"))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "artgen"))
 
 import alltests_host as host  # noqa: E402
 import alltests_results as results  # noqa: E402
 from alltests_results import GitError, git  # noqa: E402
 import parsers  # noqa: E402
+from artgen_gpu_lock import FileLock  # noqa: E402
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 TODO_SCRIPT = TOOLS_DIR / "todo" / "todo.py"
@@ -81,6 +83,9 @@ SPECIAL_IDS = {BUILD_FAILURE: "build", MANY_FAILURES: "many-failures"}
 # More failing tests than this are one broken thing more often than many: one entry lists them instead of one entry each
 DEFAULT_MAX_ENTRIES = 10
 LOCK_FILE = "alltests.lock"
+# Added to the lock's name: the file whose OS lock makes the holder unique. Not the lock file itself, as a Windows lock is
+# mandatory and would stop its readers.
+LOCK_GUARD_SUFFIX = ".guard"
 # How often a run started with --wait looks whether the run ahead of it has ended
 WAIT_POLL_S = 5.0
 # Win32: the least right to ask a process anything, the exit code of one that has not ended, and the refusal to open one that exists
@@ -742,38 +747,62 @@ def running_commit(work: Path, suite: str = "") -> str | None:
 
 class Lock:
     """One run per work folder: the worktree and the build folder are shared by every run of the repository. With `wait`, a
-    second run waits for the first to end instead of failing (an APK build's run in the background and Publish meet here)."""
+    second run waits for the first to end instead of failing (an APK build's run in the background and Publish meet here).
+
+    The holder is whoever has the OS lock of the guard file, for as long as it lives. The lock file says who that is, is written
+    and removed only under the guard, and alone also holds the folder while its process lives: a run of an older engine takes
+    no guard."""
 
     def __init__(self, path: Path, commit: str = "", wait: bool = False, *, suite: str = ""):
         self.path, self.commit, self.wait, self.suite = path, commit, wait, suite
+        self.guard = FileLock(path.with_name(path.name + LOCK_GUARD_SUFFIX))
 
     def __enter__(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         told = False
-        while True:
+        while not self._take():
             pid, commit, _ = read_lock(self.path)
-            if pid and pid_alive(pid):
-                if not self.wait:
-                    raise RunError(f"another alltests run (pid {pid}) holds {self.path}")
-                if not told:
-                    print(f"alltests: waiting for the run of {commit[:12] or 'another commit'} (pid {pid}) to end", flush=True)
-                    told = True
-                pause(WAIT_POLL_S)
-                continue
-            self.path.unlink(missing_ok=True)
-            try:
-                handle = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            except FileExistsError:
-                # Another waiter took the stale lock between the read and the open
-                if not self.wait:
-                    raise RunError(f"another alltests run holds {self.path}") from None
-                continue
-            with os.fdopen(handle, "w") as stream:
-                stream.write(f"{os.getpid()}\n{self.commit}\n" + (f"{self.suite}\n" if self.suite else ""))
-            return self
+            # A holder that has not written the lock file yet has no pid to name
+            holder = f" (pid {pid})" if pid and pid_alive(pid) else ""
+            if not self.wait:
+                raise RunError(f"another alltests run{holder} holds {self.path}")
+            if not told:
+                print(f"alltests: waiting for the run of {commit[:12] or 'another commit'}{holder} to end", flush=True)
+                told = True
+            pause(WAIT_POLL_S)
+        return self
+
+    def _take(self) -> bool:
+        if not self.guard.try_acquire():
+            return False
+        written = False
+        try:
+            written = self._write()
+        finally:
+            if not written:
+                self.guard.release()
+        return written
+
+    def _write(self) -> bool:
+        pid = read_lock(self.path)[0]
+        if pid and pid_alive(pid):
+            return False
+        self.path.unlink(missing_ok=True)
+        try:
+            handle = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            # A run that takes no guard came first
+            return False
+        with os.fdopen(handle, "w") as stream:
+            stream.write(f"{os.getpid()}\n{self.commit}\n" + (f"{self.suite}\n" if self.suite else ""))
+        return True
 
     def __exit__(self, *exc):
-        self.path.unlink(missing_ok=True)
+        try:
+            # A run that takes no guard may have replaced the file, and it is that run's then
+            if read_lock(self.path)[0] == os.getpid():
+                self.path.unlink(missing_ok=True)
+        finally:
+            self.guard.release()
 
 
 def windows_pid_alive(pid: int) -> bool:
