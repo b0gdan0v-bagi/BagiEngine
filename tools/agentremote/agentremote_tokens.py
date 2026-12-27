@@ -6,9 +6,8 @@ import hmac
 import ipaddress
 import json
 import logging
-import os
 import secrets
-import tempfile
+import sys
 import time
 from dataclasses import asdict, dataclass, fields, replace
 from datetime import datetime, timezone
@@ -25,6 +24,9 @@ FILE_MODE = 0o600
 LOCK_WAIT_S = 5.0
 LOCK_POLL_S = 0.02
 HEX_DIGITS = frozenset("0123456789abcdef")
+
+# Imported only where the store is changed: a host that mounts the gateway verifies, and needs neither folder
+TOOLS = Path(__file__).resolve().parents[1]
 
 LOG = logging.getLogger("agentremote")
 
@@ -46,6 +48,11 @@ class TokenRecord:
 
 # The gateway takes one of these, plain or async: the token text to its record, or None. The file store below is one; a site puts its accounts here
 Verifier = Callable[[str], TokenRecord | None | Awaitable[TokenRecord | None]]
+
+
+def _search(folder: str) -> None:
+    if str(TOOLS / folder) not in sys.path:
+        sys.path.insert(0, str(TOOLS / folder))
 
 
 def digest(token: str) -> str:
@@ -157,34 +164,29 @@ class TokenStore:
     @contextlib.contextmanager
     def _locked(self) -> Iterator[None]:
         """One change at a time over processes: two that read the same file would lose a token, or bring a revoked one back."""
-        lock = self.path.with_name(self.path.name + ".lock")
+        _search("artgen")
+        from artgen_gpu_lock import FileLock
+
+        lock = FileLock(self.path.with_name(self.path.name + ".lock"))
         deadline = time.monotonic() + LOCK_WAIT_S
         while True:
             try:
-                handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, FILE_MODE)
-                break
-            except FileExistsError as error:
-                if time.monotonic() > deadline:
-                    raise StoreError(f"{lock} is held by another command; delete it when none is running") from error
-                time.sleep(LOCK_POLL_S)
+                if lock.try_acquire():
+                    break
             except OSError as error:
-                raise StoreError(f"{lock} cannot be made ({type(error).__name__})") from error
+                raise StoreError(f"{lock.path} cannot be locked ({type(error).__name__})") from error
+            if time.monotonic() > deadline:
+                raise StoreError(f"{lock.path} is held by another command")
+            time.sleep(LOCK_POLL_S)
         try:
             yield
         finally:
-            os.close(handle)
-            lock.unlink(missing_ok=True)
+            lock.release()
 
     def _write(self, records: list[TokenRecord]) -> None:
         """Atomically: a reader sees the old file or the new one."""
+        _search("common")
+        import bagi_files
+
         document = {"version": STORE_VERSION, "tokens": [asdict(record) for record in records]}
-        handle, temporary = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name + ".", suffix=".tmp")
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8") as file:
-                json.dump(document, file, indent=2)
-                file.flush()
-                os.fsync(file.fileno())
-            os.chmod(temporary, FILE_MODE)
-            os.replace(temporary, self.path)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+        bagi_files.write_atomic(self.path, json.dumps(document, indent=2), mode=FILE_MODE)

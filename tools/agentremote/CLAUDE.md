@@ -36,7 +36,7 @@ Its one user is whoever reaches it: loopback only, never a server for others. Th
 ## Tokens
 
 - A token reaches one editor: a **loopback** host and a port, or with neither the tab its user's page holds linked (`TokenStore.issue(user)`; the command line issues none, `serve` having no sessions). Anything else, one of the two alone included, is refused at issue and at read: the gateway must not become a way into the network behind it.
-- The file holds a SHA-256, never a token; `issue` answers the token once. Mode 0600, written atomically, one writer at a time (`<file>.lock`: two at once could bring a revoked token back). It is read on every request, so a revocation holds from the next one. A file that does not parse denies everyone and is not written over.
+- The file holds a SHA-256, never a token; `issue` answers the token once. Mode 0600, written atomically, one writer at a time (two at once could bring a revoked token back): the OS locks `<file>.lock`, which stays, and drops the lock of a command that dies. Changing the store imports from `tools/artgen` and `tools/common`; verifying needs neither. It is read on every request, so a revocation holds from the next one. A file that does not parse denies everyone and is not written over.
 - The app takes a `Verifier` (token text to its record, or None); the file store is one. A site with accounts passes its own. The hooks of a host (`verify`, `session`) may be plain or `async` and run on the event loop, so one that does I/O is `async`.
 
 ## What a request goes through

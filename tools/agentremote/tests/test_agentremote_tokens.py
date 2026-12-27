@@ -8,6 +8,7 @@ import threading
 
 import pytest
 
+import agentremote_tokens
 from agentremote_tokens import StoreError, TokenStore
 
 
@@ -25,7 +26,7 @@ def test_the_file_holds_no_token_is_private_and_the_token_reaches_its_record_onl
     assert store.verify(token + "x") is None and store.verify("") is None and store.verify(record.sha256) is None
     if sys.platform != "win32":
         assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
-    assert [entry.name for entry in tmp_path.iterdir()] == ["tokens.json"], "no lock or temporary file is left"
+    assert sorted(entry.name for entry in tmp_path.iterdir()) == ["tokens.json", "tokens.json.lock"], "no temporary file is left"
 
 
 def test_a_revocation_holds_for_a_store_that_has_already_read_the_file(tmp_path):
@@ -91,3 +92,42 @@ def test_issues_at_the_same_time_all_stay(tmp_path):
         thread.join(30)
 
     assert len(tokens) == 20 and all(TokenStore(path).verify(token) for token in tokens)
+
+
+def test_the_lock_file_of_a_killed_command_blocks_nothing(tmp_path):
+    path = tmp_path / "tokens.json"
+    (tmp_path / "tokens.json.lock").touch()
+
+    token, record = TokenStore(path).issue("alice", "127.0.0.1", 8765)
+
+    assert TokenStore(path).revoke(record.id) and TokenStore(path).verify(token) is None
+
+
+def test_a_change_gives_up_while_another_holds_the_lock(tmp_path, monkeypatch):
+    path = tmp_path / "tokens.json"
+    token, record = TokenStore(path).issue("alice", "127.0.0.1", 8765)
+    with TokenStore(path)._locked():
+        monkeypatch.setattr(agentremote_tokens, "LOCK_WAIT_S", 0.05)
+        with pytest.raises(StoreError, match="held by another command"):
+            TokenStore(path).revoke(record.id)
+    assert TokenStore(path).verify(token) == record
+
+
+def test_a_revocation_waits_for_a_reader_that_holds_the_file_and_the_file_stays_private(tmp_path, monkeypatch):
+    path = tmp_path / "tokens.json"
+    token, record = TokenStore(path).issue("alice", "127.0.0.1", 8765)
+    real_replace = os.replace
+    refusals = [PermissionError("in use")] * 2
+
+    def replace(source, target):
+        if refusals:
+            raise refusals.pop()
+        real_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+
+    assert TokenStore(path).revoke(record.id)
+
+    assert not refusals and TokenStore(path).verify(token) is None
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
