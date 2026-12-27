@@ -479,6 +479,7 @@ namespace BECore::Tests {
         Write(kPlain);
         ChangeFiles();
         EXPECT_NE(Inspector().GetDocument(), nullptr) << String(Inspector().GetRefusal()).c_str();
+        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsTarget(Inspector())) << "the focused window takes the target without a new focus";
     }
 
     TEST_F(MaterialAssetInspectorTest, ADragShowsInTheResourceAtOnceAndIsOneStep) {

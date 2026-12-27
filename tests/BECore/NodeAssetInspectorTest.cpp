@@ -768,6 +768,92 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadX(), "77.0");
     }
 
+    TEST_F(NodeAssetInspectorTest, AFocusedWindowWhoseFileIsRepairedBecomesTheUndoTarget) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        WriteFile(NodePath("Box"), Format(R"(<node ref="nodes/Crate" contentVersion="{}"/>)", kContentVersion));
+        registry.FocusScene();
+        Open(kBoxFile);
+        ASSERT_EQ(Inspector(kBoxFile).GetDocument(), nullptr);
+        ASSERT_TRUE(registry.IsSceneTarget());
+
+        WriteFile(NodePath("Box"), Format(kNode, kContentVersion));
+        Run(EditorCommandIds::kAssetBrowserRescan);
+
+        ASSERT_TRUE(registry.IsTarget(Inspector(kBoxFile)));
+        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
+        Settle();
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ReadX(), "10.0");
+    }
+
+    TEST_F(NodeAssetInspectorTest, AWindowThatLostTheFocusTakesNoTargetWhenItsFileIsRepaired) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        WriteFile(NodePath("Box"), Format(R"(<node ref="nodes/Crate" contentVersion="{}"/>)", kContentVersion));
+        registry.FocusScene();
+        Open(kBoxFile);
+        Frame([] { ImGui::SetWindowFocus(static_cast<const char*>(nullptr)); });
+        Settle();
+
+        WriteFile(NodePath("Box"), Format(kNode, kContentVersion));
+        Run(EditorCommandIds::kAssetBrowserRescan);
+
+        ASSERT_NE(Inspector(kBoxFile).GetDocument(), nullptr);
+        EXPECT_TRUE(registry.IsSceneTarget());
+    }
+
+    TEST_F(NodeAssetInspectorTest, AnOpenSectionAsConfigKeepsTheTargetFromAFileThatBecomesEditableAbove) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        // A node file that is a reference is one the node inspector refuses and the config editor edits
+        WriteFile(NodePath("Badge"), Format(kBadge, kContentVersion));
+        WriteFile(NodePath("Box"), Format(R"(<node ref="nodes/Badge" contentVersion="{}"/>)", kContentVersion));
+        _manager.Initialize();
+        _model = New<ConfigEditorPanelModel>();
+        _model->Initialize();
+        _model->UseConfigManager(&_manager);
+        const auto frame = [this] {
+            Frame([this] {
+                ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+                ImGui::SetNextWindowSize(kDisplaySize);
+                if (ImGui::Begin("files")) {
+                    _widget->DrawDetail(PoolString::Intern(kBoxFile), AssetKind::Node);
+                }
+                ImGui::End();
+            });
+        };
+        const auto settle = [&frame] {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                frame();
+            }
+        };
+        registry.FocusScene();
+        settle();
+        const ImGuiItemRecord* header = nullptr;
+        for (const ImGuiItemRecord& item : _index.Items()) {
+            if (item.visible && item.label.find("As config") != String::npos) {
+                header = &item;
+            }
+        }
+        ASSERT_NE(header, nullptr);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(header->CenterX(), header->CenterY());
+        frame();
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        io.AddMouseButtonEvent(0, false);
+        settle();
+        ASSERT_EQ(registry.GetTarget().GetDocumentName(), "Box");
+
+        WriteFile(NodePath("Box"), Format(kNode, kContentVersion));
+        EditorCommandEvent::Emit(EditorCommandIds::kAssetBrowserRescan);
+        settle();
+
+        EXPECT_NE(_documents.Open("config/nodes/Box.xml").value_or(nullptr), nullptr) << "the file above takes edits now";
+        EXPECT_EQ(registry.GetTarget().GetDocumentName(), "Box");
+    }
+
     TEST_F(NodeAssetInspectorTest, ClosingAWindowDropsNoEditAndAReopenShowsThemWithTheirSteps) {
         ASSERT_NO_FATAL_FAILURE(StartWindow());
         Open(kBoxFile);

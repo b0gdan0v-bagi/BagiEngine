@@ -11,6 +11,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
@@ -272,12 +273,15 @@ namespace BECore {
                 detail.inspector->OnFocusGained();
             }
             detail.focused = focused;
+            // A file above that takes edits again claims the undo target in its draw; an open section takes it back
+            const EditorUndoRegistry& undo = EditorUndoRegistry::GetInstance();
+            const bool sectionHadTarget = hasSection && undo.IsTarget(*section);
             if (detail.inspector) {
                 DrawDetailUses(detail);
                 detail.inspector->Draw();
             }
             if (hasSection) {
-                DrawConfigSection(detail, arrived);
+                DrawConfigSection(detail, arrived || (sectionHadTarget && !undo.IsTarget(*section)));
             }
         } else if (editor) {
             // Nothing of a gone file is drawn, so it holds no undo target either

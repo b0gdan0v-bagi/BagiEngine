@@ -168,9 +168,14 @@ namespace BECore {
 
     bool XmlDocumentAssetInspector::BeginDocument() {
         if (_file == nullptr) {
+            _drewRefusal = true;
             GiveBackUndoTarget();
             DrawAssetWarning(_refusal);
             return false;
+        }
+        // The focus may have arrived while there was no document to claim for, and it does not arrive again
+        if (eastl::exchange(_drewRefusal, false) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+            OnFocusGained();
         }
         // Every frame: a store that is new since the window opened has to hear of it
         if (EditorUndoRegistry::GetInstance().IsTarget(*this)) {

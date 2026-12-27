@@ -117,6 +117,7 @@ namespace BECore {
         Vector<String> _notes;       // what the last save could not keep as it was
         uint64_t _lineRevision = 0;  // of the document when `_line` and `_notes` were set: they go with its next change
         bool _written = false;
+        bool _drewRefusal = false;  // the last Draw() had no document
     };
 
 }  // namespace BECore
