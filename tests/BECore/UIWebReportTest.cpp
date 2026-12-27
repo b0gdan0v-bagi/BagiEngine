@@ -1,6 +1,10 @@
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/UI/UICssParser.h>
+#include <BECore/UI/UILayout.h>
+#include <BECore/UI/UIScreenContent.h>
 #include <BECore/UI/UIWebCompiler.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -11,6 +15,28 @@ namespace BECore::Tests {
         struct Compiled {
             String xml;
             UIWebReport report;
+
+            /// An attribute of the element of that name; "" when there is none
+            [[nodiscard]] String Attr(const char* name, const char* attribute) const {
+                pugi::xml_document document;
+                EXPECT_TRUE(document.load_string(xml.c_str()));
+                return document.find_node([name](pugi::xml_node node) { return String(node.attribute("name").as_string()) == name; }).attribute(attribute).as_string();
+            }
+
+            /// The rect of an element of a screen of 1280 x 720 units
+            [[nodiscard]] Rect RectOf(const char* name) const {
+                XmlDeserializer deserializer;
+                EXPECT_TRUE(deserializer.LoadFromString(xml));
+                UIScreenContent content;
+                content.Deserialize(deserializer);
+                for (const auto& element : content.elements) {
+                    if (const UIElement* found = element->FindByName(PoolString::Intern(name))) {
+                        return UILayout::ResolveRect({0.0f, 0.0f, 1280.0f, 720.0f}, found->style.rect);
+                    }
+                }
+                ADD_FAILURE() << "no element " << name;
+                return {};
+            }
 
             [[nodiscard]] size_t IssuesMentioning(const char* text) const {
                 size_t count = 0;
@@ -79,6 +105,78 @@ namespace BECore::Tests {
         const auto compiled = Compile(R"(<div id="d" style="; color: red;; /* last */">text</div>)", "/* head */ #d { ; /* one */ ; font-size: 20px;; /* two */ } /* tail */");
         EXPECT_FALSE(compiled->report.HasIssues()) << compiled->report.issues[0].message.c_str();
         EXPECT_FALSE(compiled->report.broken);
+    }
+
+    TEST_F(UIWebReportTest, APictureNothingDrawsIsReported) {
+        for (const char* html : {R"(<button id="e">Go</button>)", R"(<div id="e">text</div>)", R"(<img id="e" src="Coin">)", R"(<div id="e" data-widget="segmented" data-bind="v"></div>)",
+                                 R"(<div id="e" data-widget="toggle" data-bind="v">On</div>)", R"(<div id="e" data-widget="slider" data-bind="v"></div>)",
+                                 R"(<div id="e" data-widget="progress" data-bind="v"></div>)", R"(<input id="e">)"}) {
+            for (const char* declaration : {"background-image: url(Panel9)", "border-image-slice: 8"}) {
+                const auto compiled = Compile(html, Format("#e {{ display: flex; {} }}", declaration));
+                const String property(declaration, StringView(declaration).find(':'));
+                EXPECT_EQ(compiled->IssuesMentioning(Format("{} is not drawn", property).c_str()), 1u) << html << declaration;
+            }
+        }
+        EXPECT_FALSE(Compile(R"(<div id="e"></div>)", "#e { background-image: url(Panel9); border-image-slice: 8 }")->report.HasIssues());
+        for (const char* css : {"button:hover { background-image: url(Panel9) }", "@media (orientation: portrait) { button { background-image: url(Panel9) } }"}) {
+            EXPECT_EQ(Compile(R"(<button id="e">Go</button>)", css)->IssuesMentioning("background-image is not drawn"), 1u) << css;
+        }
+    }
+
+    TEST_F(UIWebReportTest, AStateThatTakesSomethingAwayIsReported) {
+        constexpr const char* kButton = R"(<button id="b">Go</button>)";
+        EXPECT_EQ(Compile(kButton, "button { background: #333 } button:hover { background: transparent }")->IssuesMentioning("transparent fill"), 1u);
+        EXPECT_EQ(Compile(kButton, "button { box-shadow: 0 2px 4px black } button:active { box-shadow: none }")->IssuesMentioning("'shadow'"), 1u);
+        EXPECT_EQ(Compile(kButton, "button { opacity: 0.5 } button:hover { opacity: 1 }")->IssuesMentioning("'opacity'"), 1u);
+        const auto solid = Compile(kButton, "button { background: linear-gradient(#111, #222) } button:hover { background: #333 }");
+        EXPECT_FALSE(solid->report.HasIssues()) << solid->report.issues[0].message.c_str();
+    }
+
+    TEST_F(UIWebReportTest, TwoOppositeSidesStretchOneAxis) {
+        const auto stretched = Compile(R"(<div id="e"></div>)", "#e { left: 10px; right: 30px; top: 20px; height: 40px; margin: 0 1px }");
+        EXPECT_FALSE(stretched->report.HasIssues()) << stretched->report.issues[0].message.c_str();
+        const Rect wide = stretched->RectOf("e");
+        EXPECT_FLOAT_EQ(wide.x, 11.0f);
+        EXPECT_FLOAT_EQ(wide.w, 1280.0f - 10.0f - 30.0f - 2.0f);
+        EXPECT_FLOAT_EQ(wide.y, 20.0f);
+        EXPECT_FLOAT_EQ(wide.h, 40.0f);
+
+        const auto up = Compile(R"(<div id="e"></div>)", "#e { top: 10px; bottom: 30px; right: 5px; width: 40px }");
+        const Rect tall = up->RectOf("e");
+        EXPECT_FLOAT_EQ(tall.x, 1280.0f - 5.0f - 40.0f);
+        EXPECT_FLOAT_EQ(tall.y, 10.0f);
+        EXPECT_FLOAT_EQ(tall.h, 720.0f - 40.0f);
+
+        for (const char* css : {"#e { left: 10px; right: 30px; width: 100px }", "#e { left: 10px; right: 30px; top: 0; bottom: 0; width: 100px; height: 50px }"}) {
+            const auto sized = Compile(R"(<div id="e"></div>)", css);
+            EXPECT_EQ(sized->IssuesMentioning("right is ignored"), 1u) << css;
+            EXPECT_EQ(sized->Attr("e", "x"), "10") << css;
+            EXPECT_EQ(sized->Attr("e", "anchor"), "") << css;
+        }
+        EXPECT_EQ(Compile(R"(<div id="e"></div>)", "#e { inset: 4px }")->Attr("e", "anchor"), "Stretch");
+        const auto corner = Compile(R"(<div id="e"></div>)", "#e { right: 5px; bottom: 6px }");
+        EXPECT_EQ(corner->Attr("e", "anchor"), "BottomRight");
+        EXPECT_EQ(corner->Attr("e", "x"), "-5");
+        EXPECT_EQ(Compile(R"(<div id="e"></div>)", "#e { anchor: top; left: 0; right: 0 }")->IssuesMentioning("opposite sides"), 1u);
+    }
+
+    TEST_F(UIWebReportTest, ADeclarationTheElementCannotShowIsReported) {
+        for (const char* flex : {"0 0 200px", "1 1 30%", "1 40px"}) {
+            EXPECT_EQ(Compile(R"(<div id="e"></div>)", Format("#e {{ flex: {} }}", flex))->IssuesMentioning("basis of flex"), 1u) << flex;
+        }
+        for (const char* flex : {"1", "1 1 0", "2 0 0%", "1 1 auto", "1 1"}) {
+            EXPECT_FALSE(Compile(R"(<div id="e"></div>)", Format("#e {{ flex: {} }}", flex))->report.HasIssues()) << flex;
+        }
+        for (const char* declaration : {"vertical-align: middle", "text-overflow: ellipsis", "-be-text-fit: shrink", "-be-min-font-size: 10px"}) {
+            EXPECT_EQ(Compile(R"(<div id="e"><div></div></div>)", Format("#e {{ {} }}", declaration))->IssuesMentioning("an element with text"), 1u) << declaration;
+        }
+        EXPECT_FALSE(Compile(R"(<div id="e"><span>a</span></div>)", "#e { font-size: 20px; color: red; text-align: center }")->report.HasIssues());
+
+        const auto media = Compile(R"(<div id="e" hidden></div>)", "@media (orientation: portrait) { #e { display: flex } }");
+        EXPECT_EQ(media->IssuesMentioning("hidden wins"), 1u);
+        const auto state = Compile(R"(<div id="e" hidden data-state="on"></div>)", "#e.on { visibility: visible }");
+        EXPECT_EQ(state->IssuesMentioning("hidden wins"), 1u);
+        EXPECT_FALSE(Compile(R"(<div id="e" hidden></div>)", "#e { display: flex }")->report.HasIssues());
     }
 
 }  // namespace BECore::Tests

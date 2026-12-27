@@ -28,7 +28,7 @@ button:hover { background: #3a6; }
 
 ## Elements
 
-`id` is the `name`; `class` is for selectors; `data-state` declares named states ("Named states"); `hidden` hides; `html` / `body` are transparent; `head`, `style`, `link`, `script`, `meta`, `title` are skipped.
+`id` is the `name`; `class` is for selectors; `data-state` declares named states ("Named states"); `hidden` hides, whatever a `@media` or state rule says (a `display` or `visibility: visible` it adds is reported); `html` / `body` are transparent; `head`, `style`, `link`, `script`, `meta`, `title` are skipped.
 
 | HTML | Becomes |
 |------|---------|
@@ -62,11 +62,11 @@ CSS's cascade: `!important`, `style=""`, specificity, source order. Selectors: t
 | CSS | Engine |
 |-----|--------|
 | `display: none`, `visibility: hidden` | `visible="false"` |
-| `display: flex`, `flex-direction`, `gap`, `padding`, `flex-wrap`, `align-items`, `flex` / `flex-grow` | `layout="Stack"`, `direction`, `spacing`, `padding`, `wrapChildren`, `crossAlign`, `flex`. No `justify-content` |
-| `left` / `top` / `right` / `bottom` (px) | anchor `TopLeft` unless only right/bottom; all four or `inset` = `Stretch` with margins |
+| `display: flex`, `flex-direction`, `gap`, `padding`, `flex-wrap`, `align-items`, `flex` / `flex-grow` | `layout="Stack"`, `direction`, `spacing`, `padding`, `wrapChildren`, `crossAlign`, `flex`. A basis of `flex` other than zero or `auto` is reported. No `justify-content` |
+| `left` / `top` / `right` / `bottom` (px) | anchor `TopLeft` unless only right/bottom; all four or `inset` = `Stretch` with margins. Without `anchor`, each axis alone: both sides and no size stretch it (`anchorMin` / `anchorMax`, the sides are margins), both sides and a size keep left / top and report the other. With `anchor` the sides add up, and a pair with no size is reported |
 | `anchor` (engine-only): `top-left` ... `stretch` | `anchor` (centering needs it) |
 | `width`, `height`, `min-*`, `max-*`, `aspect-ratio`, `object-fit: cover` | lengths, `aspectRatio`, `aspectMode="Fill"` |
-| `background`, `background-image: url(Name)`, `border-image-slice` | `color`, `sprite`, `sliceBorder` |
+| `background`, `background-image: url(Name)`, `border-image-slice` | `color`, `sprite`, `sliceBorder`. Only a `UIPanel` draws the last two: on any other element they are reported, and so are `vertical-align`, `text-overflow` and the `-be-` text fit properties on an element with no text |
 | `border-radius` (1 to 4 px values, CSS order) and the four `border-*-radius` | `cornerRadius` (`999px` is a pill; the builder clamps) |
 | `border: <width> [solid\|none] <color>`, `border-width`, `border-color`, `border-style` | `borderWidth`, `borderColor` |
 | `linear-gradient([dir,] c1, c2)` in `background` or `background-image` | `color` = c1, `gradientColor` = c2, `gradientDirection` |
@@ -87,7 +87,7 @@ CSS's cascade: `!important`, `style=""`, specificity, source order. Selectors: t
 | `transition: <property> <time> [<easing>], ...`, `-be-transition-scale: <n>`, `-be-transition-slide: <x>px <y>px`, `-be-transition-input: allow\|block` | `opacity` makes a `UITransitionComponent` (fade) and `transform` its scale / slide (the end values are the two `-be-` properties; the page `ui-transitions.md`); the first time of those two entries in the source is `duration` (a `transform` with no end value does not count); `-be-transition-scale` is 0 or more; `allow` is `inputDuringTransition`. `background-color`, `color`, `border-color`, `all` are the `stateDuration` of the element (the state look eases; its curve is fixed, so an easing word there is not read). Easings: `linear`, `ease` and `ease-in-out` (`QuadInOut`), `ease-in`, `ease-out`; no word is `ease`. A delay, one `duration` for several entries, a second easing, a property or easing it cannot place (`width`, `cubic-bezier()`) are reported and the rest applies; `none` clears. `-be-transition-*` without the entry they belong to is reported |
 | `:hover`, `:active`, `:disabled`, `:checked` with `background` | `hoverColor`, `pressedColor`, `disabledColor`, `selectedColor` of a button, a header cell of a table, a row template of a table with `data-action` and a row template of a tree, the first three of an `input`. Not on toggle / slider / progress (their states are derived; reported) |
 
-**The box** (`.claude/rules/ui-shapes.md`): px only. A border is drawn inside the rect, so it is not layout (as with `box-sizing: border-box`); the same for shadows. The gradient takes two colors with no stop positions and the directions `to bottom|right|top|left` or `180|90|0|270deg` (`to top` and `to left` swap the colors); it replaces `background-color`, a `url()` beside it is the sprite drawn over it, and a `background` shorthand after it resets it. `box-shadow` has no `inset`, a colour is required, a third layer is reported. A box effect alone does not make a group take clicks, a visible gradient start does. The shifts of a button's states are automatic from its fill: a pseudo-class rule changes the background only (the far end of a gradient is derived from its start; one that changes another box property is reported).
+**The box** (`.claude/rules/ui-shapes.md`): px only. A border is drawn inside the rect, so it is not layout (as with `box-sizing: border-box`); the same for shadows. The gradient takes two colors with no stop positions and the directions `to bottom|right|top|left` or `180|90|0|270deg` (`to top` and `to left` swap the colors); it replaces `background-color`, a `url()` beside it is the sprite drawn over it, and a `background` shorthand after it resets it. `box-shadow` has no `inset`, a colour is required, a third layer is reported. A box effect alone does not make a group take clicks, a visible gradient start does. The shifts of a button's states are automatic from its fill: a pseudo-class rule changes the background only (the far end of a gradient is derived from its start; one that changes another box property is reported), and so is one that takes something away (a transparent fill, `box-shadow: none`, `opacity: 1`).
 
 Lengths px and %; colors `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, a few names.
 
