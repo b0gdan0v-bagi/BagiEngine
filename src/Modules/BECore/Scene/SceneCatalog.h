@@ -53,4 +53,15 @@ namespace BECore {
      */
     [[nodiscard]] bool ReplaceSceneNodes(SceneManager& scenes, PoolString name, const SceneStateSnapshot& snapshot);
 
+    /**
+     * @brief Puts the whole of @p scenes back to what the `SceneConfig` file and the node files say, after they were written past the editor
+     *
+     * Every scene is a new object: one the file lacks goes, one it brings comes, and the active one stays by name (SceneManager::TakeScenes).
+     * The node-file images are read again first. Between ScenesWillRestoreEvent and ScenesRestoredEvent; the scene edit history is emptied, its
+     * steps name what is gone. Not to be called while a scene updates or draws.
+     *
+     * @return false, with nothing changed, when the file gives no scene
+     */
+    [[nodiscard]] bool ReloadScenesFromConfig(SceneManager& scenes);
+
 }  // namespace BECore

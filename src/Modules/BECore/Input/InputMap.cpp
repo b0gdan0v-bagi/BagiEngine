@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
 #include <BECore/Input/InputActions.h>
+#include <BECore/Input/InputObserver.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <Events/ConfigEvents.h>
@@ -261,6 +262,9 @@ namespace BECore {
         if (CoreManager::GetUIInput().GetTextInput().DispatchKeyDown(key, mod, repeat)) {
             return;
         }
+        if (_observer != nullptr && source == InputSource::Device) {
+            _observer->OnKeyDown(scancode, repeat);
+        }
         // Escape is the desktop's Back for what the UI shows: it never reaches the app's Back handlers, which may quit
         if (key == SDLK_ESCAPE && !repeat && CoreManager::GetUIInput().DispatchBack()) {
             return;
@@ -273,6 +277,9 @@ namespace BECore {
     }
 
     void InputMap::DispatchKeyUp(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, InputSource source) {
+        if (_observer != nullptr && source == InputSource::Device) {
+            _observer->OnKeyUp(scancode);
+        }
         SetKey(scancode, false, source);
         SDLEvents::KeyUpEvent::Emit(key, mod);
     }
@@ -410,6 +417,9 @@ namespace BECore {
     }
 
     void InputMap::AddMouseMovement(float dx, float dy) {
+        if (_observer != nullptr) {
+            _observer->OnMouseMovement(dx, dy);
+        }
         _pendingMovement[0] += dx;
         _pendingMovement[1] += dy;
     }

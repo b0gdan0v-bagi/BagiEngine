@@ -10,6 +10,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/UI/UISprite.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -22,6 +23,7 @@
 #include <Widgets/AssetBrowser/AssetBrowserPanelModel.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteImage.h>
 #include <gtest/gtest.h>
 
@@ -34,6 +36,10 @@ namespace BECore::Tests {
         constexpr uint32_t kNewSide = 4;
         constexpr StringView kFolder = "assets/editor_texture_reload_test";
         constexpr StringView kPicturePath = "assets/editor_texture_reload_test/hero.png";
+        constexpr StringView kOtherPicturePath = "assets/editor_texture_reload_test/other.png";
+        // Entries of the app's own library, which a UISprite reads: TearDown removes them
+        constexpr StringView kHeroSprite = "editor_reload_hero";
+        constexpr StringView kOtherSprite = "editor_reload_other";
 
         /// The engine's PNG loader on CoreManager's resource manager, only while a case of this file runs: a loader cannot be taken back
         class SwitchedTextureLoader final : public IResourceLoader {
@@ -110,6 +116,8 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetTextureLibrary().Remove(PoolString::Intern(kHeroSprite));
+            CoreManager::GetTextureLibrary().Remove(PoolString::Intern(kOtherSprite));
             _browser.reset();
             _widget.Reset();
             CoreManager::GetTextureHotReload().StopWatching();
@@ -158,6 +166,29 @@ namespace BECore::Tests {
             _browser->SetDocuments(_documents);
             _browser->Initialize();
             _browser->Update();
+        }
+
+        static void AddAppSprite(StringView name, StringView texturePath, uint32_t side, StringView atlas = {}) {
+            SpriteEntry entry;
+            entry.name = PoolString::Intern(name);
+            entry.texturePath = PoolString::Intern(texturePath);
+            entry.srcRect = Rect(0.0f, 0.0f, static_cast<float>(side), static_cast<float>(side));
+            if (!atlas.empty()) {
+                SpriteAtlasLink link;
+                link.name = PoolString::Intern(atlas);
+                entry.atlas = link;
+            }
+            CoreManager::GetTextureLibrary().AddOrUpdate(entry);
+        }
+
+        /// `asset_import` over hero.png with a picture of @p side, through the widget's own follow-up
+        void ReplaceHero(uint32_t side) {
+            MakeWidget();
+            _widget->SetTextureLibrary(CoreManager::GetTextureLibrary(), []() { return true; });
+            const Path source = _dir / "src" / "hero.png";
+            WritePicture(source, side);
+            const ControlReply replaced = Call("asset_import", Format("{{\"source\":\"{}\",\"folder\":\"{}\",\"replace\":true,\"personAgreed\":true}}", source.View(), kFolder));
+            ASSERT_TRUE(replaced.IsOk()) << replaced.ErrorMessage().c_str();
         }
 
         ControlReply Call(StringView method, StringView params) {
@@ -276,6 +307,43 @@ namespace BECore::Tests {
         ASSERT_FALSE(IsFile(FileOf("game")));
         EXPECT_EQ(LoadPicture().Get(), texture.Get());
         EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kNewSide));
+    }
+
+    TEST_F(EditorTextureReloadTest, AUiSpriteTakesTheNewSizeOfAReplacedPicture) {
+        Write("game", kOldSide);
+        AddAppSprite(kHeroSprite, kPicturePath, kOldSide);
+        UISprite sprite;
+        ASSERT_NE(sprite.Resolve(PoolString::Intern(kHeroSprite)), nullptr);
+        ASSERT_EQ(sprite.GetSource(), Rect(0.0f, 0.0f, kOldSide, kOldSide));
+
+        ASSERT_NO_FATAL_FAILURE(ReplaceHero(kNewSide));
+
+        ASSERT_NE(sprite.Resolve(PoolString::Intern(kHeroSprite)), nullptr);
+        EXPECT_EQ(sprite.GetSource(), Rect(0.0f, 0.0f, kNewSide, kNewSide));
+    }
+
+    TEST_F(EditorTextureReloadTest, AUiSpriteFollowsItsCellInARepackedAtlas) {
+        constexpr uint32_t kOtherSide = 8;
+        Write("game", kNewSide);
+        WritePicture(_dir / "game" / kFolder / "other.png", kOtherSide);
+        AddAppSprite(kHeroSprite, kPicturePath, kNewSide, "editor_reload_group");
+        AddAppSprite(kOtherSprite, kOtherPicturePath, kOtherSide, "editor_reload_group");
+        const auto resolve = [this](StringView path) { return _fileSystem.ResolvePath(path); };
+        const auto packed = WriteAtlas(CoreManager::GetTextureLibrary(), "editor_reload_group", {}, AtlasIo{_dir / "game" / "assets", resolve});
+        ASSERT_TRUE(packed.has_value()) << packed.error().c_str();
+        const PoolString other = PoolString::Intern(kOtherSprite);
+        const Rect before = CoreManager::GetTextureLibrary().GetSprite(other)->srcRect;
+        UISprite sprite;
+        ASSERT_NE(sprite.Resolve(other), nullptr);
+        ASSERT_EQ(sprite.GetSource(), before);
+
+        // The larger picture is packed first, so the other one moves
+        ASSERT_NO_FATAL_FAILURE(ReplaceHero(kOldSide));
+
+        const Rect after = CoreManager::GetTextureLibrary().GetSprite(other)->srcRect;
+        ASSERT_NE(after, before);
+        ASSERT_NE(sprite.Resolve(other), nullptr);
+        EXPECT_EQ(sprite.GetSource(), after);
     }
 
     TEST_F(EditorTextureReloadTest, ANoticeLeavesACachedTextureInTheCacheAndOneOfARemovedFileEvictsIt) {

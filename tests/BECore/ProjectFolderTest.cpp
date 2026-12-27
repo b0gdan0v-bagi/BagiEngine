@@ -2,6 +2,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/FileSystem/SentProject.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -306,6 +307,46 @@ namespace BECore::Tests {
 
         EXPECT_EQ(OpenError(migrate), String());
         EXPECT_EQ(calls, 1);
+    }
+
+    TEST_F(ProjectFolderTest, AMigrationOnOpenIsNoEditOfAFolderFromTheBuilds) {
+        const Path scene = _project / "config" / "SceneConfig.xml";
+        const auto migrate = [&scene](const Path&, const Path&) -> std::expected<void, String> {
+            WriteFile(scene, SceneText(kContentVersion));
+            return {};
+        };
+        // Opens the folder again as an older one, its record made of the files before @p edit
+        const auto openRecorded = [&](StringView edit) {
+            WriteFile(scene, SceneText(kContentVersion - 1));
+            const auto before = HashProjectFiles(_project);
+            EXPECT_TRUE(before.has_value());
+            const ProjectBuildRecord record{"Sample", 4, "a", "mac", "t", before ? before->fingerprint : String(), {}};
+            EXPECT_TRUE(WriteProjectBuildRecord(_project, record).has_value());
+            if (!edit.empty()) {
+                WriteFile(_project / "assets" / "mine.txt", edit);
+            }
+            EXPECT_EQ(OpenError(migrate), String());
+            return MakePair(record.files, ReadProjectBuildRecord(_project));
+        };
+
+        const auto [sent, kept] = openRecorded({});
+        const auto migrated = HashProjectFiles(_project);
+        ASSERT_TRUE(migrated.has_value());
+        EXPECT_NE(migrated->fingerprint, sent);
+        EXPECT_EQ(Require(kept).files, migrated->fingerprint);
+        EXPECT_EQ(Require(kept).stamp, migrated->stamp);
+        EXPECT_EQ(Require(kept).build, 4);
+
+        const auto [beforeEdit, afterEdit] = openRecorded("mine");
+        EXPECT_EQ(Require(afterEdit).files, beforeEdit);
+    }
+
+    TEST_F(ProjectFolderTest, AMigrationOfAFolderWithNoRecordMakesNone) {
+        WriteFile(_project / "config" / "SceneConfig.xml", SceneText(kContentVersion - 1));
+
+        EXPECT_EQ(OpenError(&MigrateProjectContent), String());
+
+        EXPECT_FALSE(PathExists(InProject(Format(".bagi-backup/{}", kProjectBuildRecordFile))));
     }
 
     TEST_F(ProjectFolderTest, AFailedMigrationAndOneThatLeavesAnOldFileDoNotOpen) {

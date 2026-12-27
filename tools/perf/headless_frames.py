@@ -57,8 +57,8 @@ def summarize_frames(frames: list[dict]) -> dict:
         "textureSwitches": mean([frame["textureSwitches"] for frame in frames]),
         "allocsPerFrame": mean([frame["allocCount"] for frame in frames]),
         "allocBytesPerFrame": mean([frame["allocBytes"] for frame in frames]),
-        # 0 is no value (no backend that times the GPU, or none for that frame)
-        "gpuMs": mean([frame["gpuMs"] for frame in frames if frame["gpuMs"] > 0.0]),
+        # None is a renderer that cannot time the GPU, 0 a frame it has no value for yet
+        "gpuMs": mean([frame["gpuMs"] for frame in frames if frame["gpuMs"]]),
     }
     for key in ("geometryUploadBytes", "textureUploadBytes"):
         result[key] = mean([frame[key] for frame in frames])

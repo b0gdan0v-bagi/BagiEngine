@@ -10,6 +10,7 @@
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/Spatial/FrameCostSources.h>
 #include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
@@ -115,7 +116,7 @@ namespace BECore {
         _fields.erase(std::remove_if(_fields.begin(), _fields.end(), [&component](const Field& field) { return field.component == &component; }), _fields.end());
     }
 
-    void ScatterSets::Fill(IRenderer& renderer, FindDevice findDevice, TakeModel takeModel, Report report, Vector<InstanceSet>& sets) {
+    void ScatterSets::Fill(IRenderer& renderer, FindDevice findDevice, TakeModel takeModel, Report report, Vector<InstanceSet>& sets, FrameCosts* costs, uint32_t levelSkip) {
         for (Field& field : _fields) {
             const ModelScatterComponent& component = *field.component;
             if (field.revision != 0 && field.revision != component.GetRevision()) {
@@ -138,6 +139,15 @@ namespace BECore {
             const float flatSize = component._flatSize > 0.0f ? std::min(component._flatSize, 1.0f) : 0.0f;
             for (const Primitive& primitive : field.primitives) {
                 LodFade fade = primitive.fade;
+                if (primitive.kind != ScatterSetKind::Picture) {
+                    if (primitive.level < levelSkip && !primitive.isLastLevel) {
+                        continue;
+                    }
+                    // The first level kept takes the sizes of the skipped ones
+                    if (primitive.previousLevel < levelSkip) {
+                        fade.nearScreenSize = 0.0f;
+                    }
+                }
                 if (primitive.kind == ScatterSetKind::Picture) {
                     if (flatSize == 0.0f) {
                         continue;
@@ -152,6 +162,12 @@ namespace BECore {
                 }
                 fade.drawDistance = component._drawDistance;
                 const bool isBounded = fade.nearScreenSize > 0.0f || fade.farScreenSize > 0.0f || fade.drawDistance > 0.0f;
+                if (costs != nullptr) {
+                    FrameCostSource source = MakeFrameCostSource(FrameCostKind::Scatter, component);
+                    source.model = primitive.model;
+                    source.levels = primitive.levels;
+                    costs->NameSet(sets.size(), costs->FindOrAddSource(&component, std::move(source)));
+                }
                 sets.push_back({.mesh = primitive.mesh,
                                 .material = primitive.material,
                                 .instances = primitive.buffer.Get(),
@@ -159,7 +175,8 @@ namespace BECore {
                                 .density = component._density,
                                 .shadowDistance = component._shadowDistance,
                                 .fade = isBounded ? Optional<LodFade>(fade) : std::nullopt,
-                                .receiveDecals = component._receiveDecals});
+                                .receiveDecals = component._receiveDecals,
+                                .thinByQuality = component._thinByQuality});
             }
         }
         DropUnusedPictures(renderer);
@@ -308,8 +325,15 @@ namespace BECore {
                 continue;
             }
             const ScatterSetKind kind = isPicture ? ScatterSetKind::Picture : (hasPicture ? ScatterSetKind::LevelOverPicture : ScatterSetKind::Level);
-            Primitive primitive{
-                .mesh = part.mesh, .material = part.material, .fade = {.radius = radius, .nearScreenSize = levelPart.nearScreenSize, .farScreenSize = levelPart.farScreenSize}, .kind = kind};
+            Primitive primitive{.mesh = part.mesh,
+                                .material = part.material,
+                                .model = resource.GetPath(),
+                                .levels = CountLodLevels(source),
+                                .fade = {.radius = radius, .nearScreenSize = levelPart.nearScreenSize, .farScreenSize = levelPart.farScreenSize},
+                                .level = levelPart.level,
+                                .previousLevel = levelPart.previousLevel,
+                                .isLastLevel = levelPart.isLastLevel,
+                                .kind = kind};
             instances.clear();
             // The material is the same for every copy, so only the matrix is written per copy
             const InstanceData partData = InstanceBatches::MakeData(part);

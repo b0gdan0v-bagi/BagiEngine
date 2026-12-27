@@ -95,10 +95,29 @@ namespace BECore {
         BE_EDITOR_COMMAND(kProjectNewCreate, "project.new.create", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewChooseFolder, "project.new.chooseFolder", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewCancel, "project.new.cancel", CATEGORY = File);
-        /// Opens the project of the folder in the argument in place of this editor, or asks for one and starts the program on it, and closes
-        /// the window that says why it did not. NewAppPanelModel owns both, offered like `project.new`
+        /// With a folder in the argument opens its project in place of this editor (NewAppPanelModel, as is the window that says why it did
+        /// not); with none opens the dialog of the projects (ProjectsPanelModel). Offered like `project.new`
         BE_EDITOR_COMMAND(kProjectOpen, "project.open", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectOpenClose, "project.open.close", CATEGORY = File);
+        /// Opens or refreshes the dialog of the projects, and closes it. `project.lists.openLocal` starts the program on the folder in the
+        /// argument (ProjectsPanelModel); `project.lists.folder` asks for a folder with the system dialog instead (NewAppPanelModel)
+        BE_EDITOR_COMMAND(kProjectLists, "project.lists", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsClose, "project.lists.close", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsFolder, "project.lists.folder", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsOpenLocal, "project.lists.openLocal", CATEGORY = File);
+        /// Of the sent projects (ProjectsPanelModel): `openBuild` downloads and opens the project named in the argument, `refresh` asks for
+        /// the list again, `cancel` stops a download. `project.fetch` downloads the project of the argument and opens nothing. The two that
+        /// download need `bagi-ci` (EditorHost.h)
+        BE_EDITOR_COMMAND(kProjectListsOpenBuild, "project.lists.openBuild", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsRefresh, "project.lists.refresh", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsCancel, "project.lists.cancel", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectFetch, "project.fetch", CATEGORY = File);
+        /// Opens the dialog that sends a project folder to the builds (SendProjectPanelModel): the folder of the argument, else the open
+        /// project. `start`, `cancel` and `close` are the dialog's buttons. Opening and sending need `bagi-ci` (EditorHost.h)
+        BE_EDITOR_COMMAND(kProjectSend, "project.send", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectSendStart, "project.send.start", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectSendCancel, "project.send.cancel", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectSendClose, "project.send.close", CATEGORY = File);
         /// Opens the page of the newer release in the browser. MainMenuModel owns it and does nothing while ReleaseCheck knows none
         BE_EDITOR_COMMAND(kHelpOpenRelease, "help.openRelease", CATEGORY = File);
         /// The next step of the program's own update, and the end of the one that runs (AppUpdate/CLAUDE.md). MainMenuModel owns both
@@ -203,6 +222,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewportCameraReset, "viewport.cameraReset", CATEGORY = Scene);
         /// Saves the viewport's image as a PNG file (ViewportCapture.h). ViewportWidget runs it, with the picture of its next scene pass
         BE_EDITOR_COMMAND(kViewportCapture, "viewport.capture", CATEGORY = Scene);
+        /// The "Preview: ..." button of the viewport's toolbar: ends the preview of a quality level. ViewportToolbarModel owns the action
+        BE_EDITOR_COMMAND(kViewportPreviewOff, "viewport.previewOff", CATEGORY = Scene);
         /// Switches Play and Editor. Application reads Ctrl+Shift+E from the raw SDL event (RunMode.h), before ImGui, so
         /// this command is fixed: the map lists it, the palette runs it through WidgetManager::RequestToggle().
         BE_EDITOR_COMMAND(kModeToggle, "mode.toggle", CATEGORY = View);
@@ -287,6 +308,11 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtInboxRejectOrder, "artInbox.rejectOrder", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtInboxListen, "artInbox.listen", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtInboxAccept, "artInbox.accept", CATEGORY = Assets);
+        /// Shows and hides the Art Sources panel: the `command` of config/panels/ArtSourcesPanel.xml
+        BE_EDITOR_COMMAND(kViewArtSources, "view.artSources", CATEGORY = Assets);
+        /// The Art Sources panel's buttons: ArtSourcesPanelModel runs them only while its panel is open. The argument of `use` is the id of a source
+        BE_EDITOR_COMMAND(kArtSourcesRefresh, "artSources.refresh", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtSourcesUse, "artSources.use", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
         /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu
@@ -355,14 +381,24 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAssetBrowserCloseFile, "assetBrowser.closeFile", CATEGORY = Assets);
         /// Show and hide the Export window (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewExport, "view.export", CATEGORY = Build);
-        /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open; none takes an argument. openFolder and run do
-        /// nothing before an export succeeded; run of a web package serves it until stop; check lists the missing and unused assets
+        /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open. openFolder and run take the platform of one
+        /// package of the last run (empty: the first that can) and do nothing before an export succeeded; run of a web package serves it until stop;
+        /// check lists the missing and unused assets; upload sends the named package (empty: every one) to the builds, holding it when the project was
+        /// saved since, and uploadAnyway sends what is held
         BE_EDITOR_COMMAND(kExportStart, "export.start", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportCancel, "export.cancel", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportOpenFolder, "export.openFolder", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportRun, "export.run", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportStop, "export.stop", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportCheck, "export.check", CATEGORY = Build);
+        /// Opens the builds page the last send named, when it is a web address
+        BE_EDITOR_COMMAND(kExportOpenPage, "export.openPage", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportUpload, "export.upload", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportUploadAnyway, "export.uploadAnyway", CATEGORY = Build);
+        /// The Export window's Device section; runOnDevice takes a serial, else the only ready device
+        BE_EDITOR_COMMAND(kExportListDevices, "export.listDevices", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportRunOnDevice, "export.runOnDevice", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportOpenScreenshot, "export.openScreenshot", CATEGORY = Build);
         /// Show and hide the Activity panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewActivity, "view.activity", CATEGORY = Agents);
         /// The Activity panel's Clear button: ActivityPanelModel empties the control journal, only while its panel is open
@@ -373,11 +409,25 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewHistory, "view.history", CATEGORY = Edit);
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open
         BE_EDITOR_COMMAND(kHistoryJump, "history.jump", CATEGORY = Edit);
+        /// The Project files tab of the History panel, which HistoryPanelModel runs the same way. restore asks about the point the argument names and
+        /// lists what would change; restoreConfirm then restores all of it, restoreFile the one file of that list the argument names, restoreCancel nothing
+        BE_EDITOR_COMMAND(kHistoryRestore, "history.restore", CATEGORY = Edit);
+        BE_EDITOR_COMMAND(kHistoryRestoreFile, "history.restoreFile", CATEGORY = Edit);
+        BE_EDITOR_COMMAND(kHistoryRestoreConfirm, "history.restoreConfirm", CATEGORY = Edit);
+        BE_EDITOR_COMMAND(kHistoryRestoreCancel, "history.restoreCancel", CATEGORY = Edit);
         /// Show and hide the Physics panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewPhysics, "view.physics", CATEGORY = App);
         /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
         BE_EDITOR_COMMAND(kPhysicsPause, "physics.pause", CATEGORY = App);
         BE_EDITOR_COMMAND(kPhysicsStep, "physics.step", CATEGORY = App);
+        /// Show and hide the Scenarios panel (the `command` of its asset); hidden at start, no default chord
+        BE_EDITOR_COMMAND(kViewScenarios, "view.scenarios", CATEGORY = App);
+        /// The buttons of the Scenarios panel: ScenariosPanelModel runs the scenario the argument names, every one, or ends the run, only while its panel is open
+        BE_EDITOR_COMMAND(kScenarioRun, "scenario.run", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioRunAll, "scenario.runAll", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioStop, "scenario.stop", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioRecord, "scenario.record", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioStopRecording, "scenario.stopRecording", CATEGORY = App);
         /// Show and hide the Particle Editor panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewParticleEditor, "view.particleEditor", CATEGORY = Scene);
         /// The buttons of the Particle Editor: ParticleEditorModel pauses or resumes the preview of the selected emitter, restarts it and bursts it, only

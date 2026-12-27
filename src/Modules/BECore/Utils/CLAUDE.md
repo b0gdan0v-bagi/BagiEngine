@@ -40,7 +40,7 @@
 
 ## Child processes
 
-`ChildProcess.h`: `ChildProcess::Start(options)` for a program that runs beside this one and is read while it runs (an agent's CLI); `RunTool` is for one that ends by itself soon. A thread of the object reads both pipes, `Poll` hands the lines and then the exit code over without waiting, `onActivity` wakes a sleeping loop. `FindProgram` searches `PATH` and then the usual install folders, because an application started from a desktop has a short `PATH`.
+`ChildProcess.h`: `ChildProcess::Start(options)` for a program that runs beside this one and is read while it runs (an agent's CLI); `RunTool` is for one that ends by itself soon. A thread of the object reads both pipes, `Poll` hands the lines of standard output (with `errorLines`, of standard error too, for a program that reports its progress there) and then the exit code over without waiting, `onActivity` wakes a sleeping loop. `FindProgram` searches `PATH` and then the usual install folders, because an application started from a desktop has a short `PATH`.
 
 - **No shell,** here too. On Windows a batch file is refused: `cmd.exe` would read its arguments by its own rules.
 - **Own platform code** (`ChildProcessPosix.cpp`, `ChildProcessWindows.cpp`) because SDL 3.2 starts a process in no chosen folder.

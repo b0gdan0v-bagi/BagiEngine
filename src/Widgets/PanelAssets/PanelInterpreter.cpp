@@ -495,6 +495,10 @@ namespace BECore {
                     prepared.bind = PrepareBinding(table.source, BindingForm::Field);
                     prepared.columns.reserve(table.columns.size());
                     for (const PanelColumn& column : table.columns) {
+                        // As an element of a command the host does not offer; a cell of another type shows its text all the same
+                        if (column.type == PanelColumnType::Button && !IsEditorCommandAvailable(column.command)) {
+                            continue;
+                        }
                         const char* glyph = GlyphOf(column.icon);
                         prepared.columns.push_back(PreparedColumn{&column, glyph, HintOf(glyph, column.hint)});
                     }

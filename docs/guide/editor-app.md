@@ -149,7 +149,7 @@ The editor draws with Vulkan, which your graphics driver brings. On a PC whose d
 In the plain editor, a project is an ordinary folder with your app in it. It lies outside the app, and outside the `BagiEngine` folder on Windows. The demo's editor app has no **New app...** and no **Open project...**: see "Which editor app is this".
 
 - **File**, then **New app...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
-- **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
+- **File**, then **Open project...**: pick a project in the dialog, or press **Open folder...** and choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes. The editor shows the same dialog when it starts with no project.
 - The **scene button** beside the menu button, which says the name of the open scene: its list has the scenes of the project, marks the one that is open and the one the app starts with, and has a button per row that opens a scene and one that deletes it. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the app again. To start the scene from a node file, type its name, such as `nodes/Hud`, in **Template** first: the new scene begins with an instance of that file, and a file that cannot be used is named under the field and nothing is made. An app written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. Scenes are switched, made and deleted only while the app is not playing.
 
 - In the scene's hierarchy (the **Scene** tab), right-click a node and choose **New Node File...**: see [Make a prefab from what you built](prefab.md#make-a-prefab-from-what-you-built).
@@ -157,6 +157,33 @@ In the plain editor, a project is an ordinary folder with your app in it. It lie
 macOS asks once whether the app may use your **Documents** folder. Say yes, or keep your projects somewhere else. On Windows, **Controlled folder access**, when it is on, may stop the editor from writing into **Documents**: keep your projects somewhere else then.
 
 The editor itself is described in [The editor](editor.md). Its **Play** button runs your app.
+
+### A project from another computer
+
+The dialog of **Open project...** has two lists. **On this computer** holds the projects in the `Bagi` folder of your documents and those this editor opened before. **In builds** holds the projects sent to your builds, one row per project, the one sent last.
+
+Press the folder button of a row in **In builds**. The editor downloads the project into a new folder `Bagi/<name>` of your documents and opens it. It asks no question about the folder and writes over nothing. A version that is already here opens with no download. A project made with a newer engine is refused: update the editor first. The download button beside it only downloads.
+
+The list comes from the program `bagi-ci`, which the editor does not carry. Install it on that computer and sign it in with `bagi-ci token` and `bagi-ci drive login`. Without it the dialog says so, and **On this computer** still works.
+
+### Send a project to your builds
+
+Open the project, then choose **File**, then **Send project to builds...**. Write a note if you like, and press **Send**. The dialog shows the packing and the sending, and then the number the builds gave this version. The saved files are sent: when a file is not saved, the dialog names it, so save first. You can close the dialog while the send runs, but quitting the editor ends it. **Cancel send** stops it. A send needs `bagi-ci`, as the list does.
+
+These do not travel: the `dist/` folder with your exports, `.env` files and `.claude/settings.local.json`. The token of an agent belongs to the editor, not to the project. The key that signs your APK lies outside the project too, so a second computer signs with a key of its own. A phone then refuses the new version, unless you copy the key's folder to that computer first: see **Keep your key** in [An Android app of your project](#an-android-app-of-your-project).
+
+### When both computers have the project
+
+The editor remembers which version a folder came from and what its files were then. The dialog of **Open project...** says where each project stands:
+
+| Mark under On this computer | Meaning | What you can do |
+|---|---|---|
+| `same as in builds` | nothing changed | nothing |
+| `newer in builds` | another computer sent a later version | **Get the newer one** downloads it into a new folder, or send yours |
+| `changed here` | you edited the project | send it |
+| `changed here and in builds` | both changed | download the other one beside yours, or send yours, which makes it the latest |
+
+A row under **In builds** says whether that version is on this computer, or is newer than yours. A project with no mark cannot be compared, for example one that was never sent. Nothing is merged, and nothing is sent or downloaded until you press a button. A download never writes over a folder. To carry both sets of changes into one project, copy them by hand.
 
 ## 5. Connect an agent
 
@@ -191,11 +218,27 @@ The app has no certificate. It opens on your Mac as it is, but a person who down
 
 The Windows editor has no **Export**, so it cannot make an app of your project.
 
+To make several packages in one go, tick each of them at **Targets** and press **Export** once. They are made one after another: one that fails does not stop the others, and the window lists the result of each, with its own **Open folder** and **Run**. With an output folder of your own each package goes into a folder of its own inside it (`desktop`, `web`, `android`).
+
+### Send the packages to your builds
+
+On a computer where the program `bagi-ci` is installed and signed in, the window also has the box **Upload to builds**. It is off until you tick it, and your choice is kept on this computer.
+
+1. Tick **Upload to builds** and press **Export**.
+2. After the packages are made, the editor sends those that succeeded. The status says **Uploading to builds...**, and **Cancel** stops the send.
+3. Press **Open builds page** to see your builds in the browser.
+
+A package that could not be sent stays in its folder, and the window says why it was not sent.
+
+To send a package you made before, press the button **Upload to builds** next to **Export**: it sends every package of the last export. In the list of several results each row has a button that sends that one alone.
+
+When you saved your project after the package was made, the editor does not send it and says so. Press **Export** again, or press **Upload anyway** to send the package as it is.
+
 ### A web page of your project
 
 The same window makes a page that runs in a browser, with no compiler and no Python either:
 
-1. Pick **Web** at **Target**.
+1. At **Targets**, tick **Web** and untick **Mac app**.
 2. Press **Export**. The last line starts with `== export ok:`.
 3. Press **Run**. The editor serves the page to your Mac only and opens your browser; **Stop** ends it.
 
@@ -207,13 +250,21 @@ A project with shaders of its own cannot be made into a page here, since the edi
 
 The same window makes an APK, the file an Android phone installs. It needs no Android Studio, no Java and no compiler. **Only the phone that the Android SDK imitates was tried**, not a real one.
 
-1. Pick **Android** at **Target**.
+1. At **Targets**, tick **Android** and untick **Mac app**.
 2. Press **Export**. The last line starts with `== export ok:`.
 3. Press **Open folder**.
 
-The folder is `dist/<Name>-android-release` inside your project. It holds `<Name>.apk` and a marker for the next export. When the **Target** row has no **Android**, your editor carries no player for the phone ([step 1](#on-a-mac)).
+The folder is `dist/<Name>-android-release` inside your project. It holds `<Name>.apk` and a marker for the next export. When the **Targets** row has no **Android**, your editor carries no player for the phone ([step 1](#on-a-mac)).
 
 **Put it on a phone.** Copy the `.apk` file to the phone, for example over a cable or through your cloud drive, and tap it there. The first time, the phone asks you to allow installs from the app you opened it with: allow it, then tap the file again and press **Install**.
+
+**Run it from the editor.** With a phone plugged in (USB debugging on), or an emulator running, the section **Device** of the same window can install the APK, start it and measure its frames. All it needs of your computer is Android's [platform-tools](https://developer.android.com/tools/releases/platform-tools), which hold `adb`. **So far it was tried with an emulator only**, not with a real phone.
+
+1. Export the APK, as above.
+2. Press **Refresh** when your phone is not in the list. A phone that is `unauthorized` asks on its screen whether to allow USB debugging.
+3. Press the button with the arrow in the row of the phone.
+
+The editor shows the frame time, the GPU time when the phone gives one, the numbers of errors and warnings in the app's log, and **Open screenshot** shows the screen. It installs over the app that is there and never uninstalls it, so what the app saved stays. An emulator's numbers are marked: they say nothing of a phone.
 
 **Keep your key.** The first export makes a key of your own and signs the app with it, and every later export of any of your projects uses the same one. A phone takes a new version only when it is signed with the same key. So keep a copy of the key's folder, `~/Library/Application Support/BagiEngine/android-signing`. Nothing can make the same key again. Without it, people have to remove your app, with what it saved, before they can install a new version.
 
@@ -337,6 +388,8 @@ A 3D model can also be made from a picture, such as one you accepted. Pick the p
 ### What has arrived
 
 **Assets**, then **Art Inbox**, lists the art that is in your project's `artgen/out` folder, whoever ordered it: your orders that finished while the editor was closed, those another computer made with your token, and an archive of records you unzipped there. Pick an order to see its pictures, hear its sounds or turn its models, then choose, reject or **Accept** one into the project. An order made for another project says so, and is taken from the server only when you press **Get files**. For an order of your server the choice travels both ways: what you choose or reject here is sent to the server, also after you were offline, and what was marked there, on a web page for instance, shows here after **Refresh**. A connected agent can do the same.
+
+**Assets**, then **Art Sources**, shows where art can be made: this computer, your GPU machine, the CI and Gemini. Each row says whether the source is ready, what it makes (pictures, sounds, models) and how long its queue is; a dash means the editor does not know. **Use** makes this computer or your GPU machine the default, which is kept on this computer and not in your project. The CI is ordered on its own page, not from the editor. A connected agent can do the same.
 
 ## Update it
 

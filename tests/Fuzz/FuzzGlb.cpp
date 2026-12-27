@@ -212,18 +212,8 @@ namespace BECore::Fuzz {
             }
         }
 
-        /// The writer of levels over a model that imported: what it answers imports, and the levels it made come off again
-        void CheckLevelWriter(Span<const uint8_t> bytes, const ModelData& model) {
-            size_t size = 0;
-            for (const ModelMesh& mesh : model.meshes) {
-                for (const ModelPrimitive& primitive : mesh.primitives) {
-                    size += primitive.mesh.vertices.size() + primitive.mesh.indices.size();
-                }
-            }
-            if (size > kMaxLevelledSize) {
-                return;
-            }
-            const std::expected<ModelLodFile, String> made = MakeModelLods(bytes, {});
+        /// What the writer of levels answers imports, and the levels it made come off again
+        void CheckMadeLevels(const std::expected<ModelLodFile, String>& made) {
             if (!made) {
                 FUZZ_CHECK(!made.error().empty() && made.error().size() <= kMaxRefusalBytes);
                 FUZZ_CHECK(!HasControlCharacter(made.error()));
@@ -234,6 +224,26 @@ namespace BECore::Fuzz {
             const std::expected<ModelLodFile, String> removed = MakeModelLods(levelled, {.levels = 1});
             FUZZ_CHECK(removed.has_value());
             FUZZ_CHECK(ImportGlb({removed->bytes.data(), removed->bytes.size()}).has_value());
+        }
+
+        /// The writer of levels over a model that imported, with the levels of others refused and replaced
+        void CheckLevelWriter(Span<const uint8_t> bytes, const ModelData& model) {
+            size_t size = 0;
+            for (const ModelMesh& mesh : model.meshes) {
+                for (const ModelPrimitive& primitive : mesh.primitives) {
+                    size += primitive.mesh.vertices.size() + primitive.mesh.indices.size();
+                }
+            }
+            if (size > kMaxLevelledSize) {
+                return;
+            }
+            CheckMadeLevels(MakeModelLods(bytes, {}));
+            CheckMadeLevels(MakeModelLods(bytes, {.replace = true}));
+            const std::expected<ModelLodFile, String> bare = MakeModelLods(bytes, {.levels = 1, .replace = true});
+            if (bare) {
+                const std::expected<ModelData, String> read = ImportGlb({bare->bytes.data(), bare->bytes.size()});
+                FUZZ_CHECK(read.has_value() && read->lods.empty());
+            }
         }
 
         /// Everything the model holds, field by field: structs have padding

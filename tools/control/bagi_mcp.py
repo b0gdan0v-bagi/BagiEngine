@@ -19,6 +19,7 @@ from pydantic import PlainValidator, WithJsonSchema
 
 import bagi_guide
 import bagi_hints
+import bagi_mcp_scenarios
 import bagi_project
 import bagi_scripts
 from bagi_control_client import ControlError
@@ -1336,12 +1337,12 @@ def imgui_key(key: str, mods: list[str] | None = None) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def frame_stats(frames: int = 1) -> dict[str, Any]:
-    """What the last frames cost, oldest first: {frames: [...], allocTracking, arenas, pools}.
+    """What the last frames cost, oldest first: {frames: [...], allocTracking, arenas, gpuTime, pools}.
 
     frames: how many (1 to 240). Each has frame, frameMs (end to end), cpuMs, stagesMs (Update, SceneUpdate, Render, SceneDraw, Present, Wait,
     Submit; the scene stages are inside the other two, Wait is the display wait the Vulkan backend times, inside cpuMs, Submit is the batch
-    submissions, inside whichever stage flushed), gpuMs (the GPU time of the newest finished frame, some frames old; 0: no value, either
-    a backend without GPU time or a frame its driver gave none for), drawCalls, triangles, textureSwitches (the engine's draws; ImGui's are the counters
+    submissions, inside whichever stage flushed), gpuMs (the GPU time of the newest finished frame, some frames old; 0: a frame the driver gave no
+    value for yet; null with gpuTime.measured false, for a renderer that cannot time the GPU, whose gpuTime.note says what to compare instead), drawCalls, triangles, textureSwitches (the engine's draws; ImGui's are the counters
     "ImGui draw calls" / "ImGui triangles"), culledInstances, culledShadowInstances (3D mesh instances culling left out of the picture and of the
     shadow map), groupedInstances (those of instance sets drawn into the picture; a set's culled groups count in the two above too), localLights,
     droppedLights, lightLimitedInstances (3D point and spot lights the picture got, those in view over its cap, and the instances more lights reach
@@ -1472,6 +1473,14 @@ def state_load(path: str) -> dict[str, Any]:
 def quit_app() -> dict[str, Any]:
     """Quits the app and waits for it to exit. Answers the exit code of an app that launch_app started."""
     return session.quit()
+
+
+def _call_app(method: str, params: dict[str, Any]) -> Any:
+    return session.call(method, params)
+
+
+for _tool in (*bagi_mcp_scenarios.make_scenario_tools(_call_app).values(), bagi_mcp_scenarios.make_job_status(_call_app)):
+    server.tool()(reports_errors(_tool))
 
 
 def main() -> None:

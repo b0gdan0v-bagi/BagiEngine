@@ -157,6 +157,9 @@ namespace BECore::Fuzz {
     /// written and taken again, every other is a refusal that says why
     void FuzzStateDump(const uint8_t* data, size_t size);
 
+    /// ParseScenario and the judge of its expectations (BECore/Scenario): a refusal has a reason and a line, an accepted file is written back as the same calls
+    void FuzzScenarioFile(const uint8_t* data, size_t size);
+
     /// The app FuzzStateDump reads dumps of
     inline constexpr StringView kFuzzDumpApp = "FuzzApp";
 

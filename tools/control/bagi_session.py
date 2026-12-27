@@ -19,6 +19,7 @@ the hook is AppSession.call, so the file holds what was called and how the app a
 import base64
 import collections
 import copy
+import math
 import os
 import re
 import sys
@@ -48,6 +49,10 @@ STEP_METHOD = "step"
 BATCH_METHOD = "batch"
 RUN_UNTIL_METHOD = "run_until"
 INPUT_PLAY_METHOD = "input_play"
+WALK_TO_METHOD = "walk_to"
+WALK_TO_DEFAULT_SECONDS = 30  # the app's default for the `timeout` of walk_to, which is game seconds
+WALK_TO_MAX_SECONDS = 60
+WALK_FRAMES_PER_SECOND = 60  # walk_to runs frames of 1/60
 DEFAULT_RUN_UNTIL_FRAMES = 600  # the app's default for maxFrames, which the timeout of a run_until counts when none is given
 LOG_LEVEL_WARNING = "warning"
 SET_WINDOW_METHOD = "set_window"
@@ -242,7 +247,7 @@ class AppSession:
 
     def call(self, method: str, params: dict[str, Any] | None = None, timeout: float | None = None) -> Any:
         """One control call. `timeout` (seconds) replaces the default for a call that is known to take long; a call that waits for frames
-        (`step`, `run_until`, a `batch` holding them) gets one for the frames it may wait.
+        (`step`, `run_until`, `walk_to`, a `batch` holding them) gets one for the frames it may wait.
 
         While recording, a call the app answered (or refused with a ControlError) becomes a line of the scenario; a SessionError is not recorded.
         """
@@ -629,6 +634,11 @@ class AppSession:
             return max(cls._count(params.get("frames"), 1), 0)
         if method == RUN_UNTIL_METHOD:
             return max(cls._count(params.get("maxFrames"), DEFAULT_RUN_UNTIL_FRAMES), 0)
+        if method == WALK_TO_METHOD:
+            seconds = params.get("timeout")
+            if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or not 0 < seconds <= WALK_TO_MAX_SECONDS:
+                seconds = WALK_TO_DEFAULT_SECONDS
+            return math.ceil(seconds * WALK_FRAMES_PER_SECOND)
         if method == INPUT_PLAY_METHOD:
             steps = params.get("steps")
             return sum(cls._step_frames(step) for step in steps if isinstance(step, dict)) if isinstance(steps, list) else 0

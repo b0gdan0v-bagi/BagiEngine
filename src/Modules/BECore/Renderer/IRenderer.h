@@ -87,6 +87,12 @@ namespace BECore {
         // Why GetGpuDevice() is null, for the log line of a caller that wanted 3D
         [[nodiscard]] virtual String GetNoGpuDeviceReason() const;
 
+        // Whether FrameStats::gpuMs gets values from this renderer on this device. A reader of the statistics says "not measured" where it
+        // is false, so that no value is not taken for a GPU that costs nothing. Not BE_FUNCTION (an engine query, not a control API call).
+        [[nodiscard]] virtual bool MeasuresGpuTime() const {
+            return false;
+        }
+
         // How much detail generated geometry (the shadows and glows of UIBoxMesh) should have: Reduced where each blended triangle costs a surface
         // and a blit (the SDL software renderer). Not BE_FUNCTION (an engine query, not a control API call).
         [[nodiscard]] virtual GeometryDetail GetGeometryDetail() const {

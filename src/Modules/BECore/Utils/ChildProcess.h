@@ -35,6 +35,8 @@ namespace BECore {
         /// A longer line is dropped whole: a cut line of a structured stream is of no use
         size_t maxLineBytes = kDefaultChildLineBytes;
         size_t errorTailBytes = kDefaultChildErrorTailBytes;
+        /// `Poll` gives the lines of standard error too, among those of standard output as they arrive
+        bool errorLines = false;
         uint32_t killGraceMs = kDefaultChildKillGraceMs;
         /// Called when there is something for `Poll`: new lines, or the end. On the reading thread, so it must be safe there (waking a sleeping loop)
         MoveOnlyFunction<void()> onActivity;
@@ -63,7 +65,8 @@ namespace BECore {
         ChildProcess& operator=(const ChildProcess&) = delete;
 
         /**
-         * @brief Moves into @p lines (cleared first) the lines of standard output that arrived since the last call, without their line ends.
+         * @brief Moves into @p lines (cleared first) the lines of standard output (with `errorLines`, of both outputs) that arrived since the last call,
+         * without their line ends.
          *
          * The answer is empty while the program runs, then its exit code (negative: the signal that ended it). No line follows the call that
          * answers a code. Never blocks on the program.
@@ -81,16 +84,25 @@ namespace BECore {
     private:
         /// The body of the reading thread
         void Follow();
-        /// Cuts @p output into lines, keeps the tail of @p errors and tells `onActivity` when there is something new
+
+        /// The line of one output that has no end yet
+        struct Partial {
+            String text;
+            bool dropping = false;
+        };
+
+        /// Cuts @p output, and @p errors when they are asked for, into lines, keeps the tail of @p errors and tells `onActivity` when there is something new
         void Take(StringView output, StringView errors);
+        /// Queues the lines that end in @p chunk; whether there was one
+        [[nodiscard]] bool CutLines(StringView chunk, Partial& partial);
         void Finish(int exitCode);
 
         ChildProcessOptions _options;
         UniquePtr<Detail::IChildPipes> _pipes;
 
-        // The reading thread's own: the line that has no end yet
-        String _partial;
-        bool _dropping = false;
+        // The reading thread's own
+        Partial _partialOutput;
+        Partial _partialError;
 
         mutable Mutex _mutex{BE_LOCK_SITE("Child process output")};
         Vector<String> _lines;

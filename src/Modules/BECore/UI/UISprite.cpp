@@ -10,8 +10,8 @@ namespace BECore {
         if (_direct) {
             return _texture.Get();
         }
-        // A failed load leaves no texture, so it is not asked again here (it is logged once, until the name changes)
-        if (name == _loadedName && (!_texture || CoreManager::GetResourceManager().GetCache().Holds(_loadedPath, _texture.Get()))) {
+        // A failed load leaves no texture, so it is not asked again here (it is logged once, until the name or its entry changes)
+        if (name == _loadedName && !TakeEntryMove() && (!_texture || CoreManager::GetResourceManager().GetCache().Holds(_loadedPath, _texture.Get()))) {
             return _texture.Get();
         }
         _loadedName = name;
@@ -22,20 +22,32 @@ namespace BECore {
             return nullptr;
         }
 
-        const SpriteEntry* entry = CoreManager::GetTextureLibrary().GetSprite(name);
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        _libraryRevision = library.GetRevision();
+        const SpriteEntry* entry = library.GetSprite(name);
         if (!entry) {
             LOG_ERROR("UISprite: sprite '{}' is not in the TextureLibrary", name.ToStringView());
             return nullptr;
         }
+        _loadedPath = entry->texturePath;
+        _source = entry->srcRect;
         const auto handle = CoreManager::GetResourceManager().Load<ITexture>(entry->texturePath.ToStringView());
         if (!handle) {
             LOG_ERROR("UISprite: cannot load the texture '{}' of sprite '{}'", entry->texturePath.ToStringView(), name.ToStringView());
             return nullptr;
         }
         _texture = handle.GetPtr();
-        _loadedPath = entry->texturePath;
-        _source = entry->srcRect;
         return _texture.Get();
+    }
+
+    bool UISprite::TakeEntryMove() {
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        if (library.GetRevision() == _libraryRevision) {
+            return false;
+        }
+        _libraryRevision = library.GetRevision();
+        const SpriteEntry* entry = library.GetSprite(_loadedName);
+        return entry && (entry->texturePath != _loadedPath || entry->srcRect != _source);
     }
 
     void UISprite::SetTexture(IntrusivePtr<ITexture> texture, const Rect& source) {

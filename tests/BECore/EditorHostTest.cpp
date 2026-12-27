@@ -16,6 +16,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/Projects/Builds/BagiCi.h>
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -47,10 +48,11 @@ namespace BECore::Tests {
 
     TEST(EditorHostTest, ABrowserDoesNotOfferWhatNeedsAProcessAFileWatchOrAFileToTakeAway) {
         const ScopedEditorHost host(EditorHostKind::Browser);
-        for (const StringView id :
-             {"view.generate",  "artgen.run",      "artgen.accept",    "view.export",      "view.artInbox",     "artInbox.choose",         "export.start",   "view.fileChanges", "fileChanges.apply",
-              "profiler.trace", "view.attach",     "remote.attach",    "remote.detach",    "project.new",       "project.new.create",      "view.todo",      "todo.send",        "terminal.newChat",
-              "terminal.begin", "view.mcpConnect", "mcpConnect.start", "workspace.agents", "terminal.fileTodo", "todo.entries.startAgent", "workspace.chat", "help.updateApp",   "help.cancelUpdate"}) {
+        for (const StringView id : {"view.generate",      "artgen.run",        "artgen.accept",    "view.export",       "view.artInbox",           "artInbox.choose", "export.start",
+                                    "view.fileChanges",   "fileChanges.apply", "profiler.trace",   "view.attach",       "remote.attach",           "remote.detach",   "project.new",
+                                    "project.new.create", "view.todo",         "todo.send",        "terminal.newChat",  "terminal.begin",          "view.artSources", "artSources.use",
+                                    "view.mcpConnect",    "mcpConnect.start",  "workspace.agents", "terminal.fileTodo", "todo.entries.startAgent", "workspace.chat",  "help.updateApp",
+                                    "help.cancelUpdate"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
         for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "play.pause", "workspace.profiling", "help.getEditor"}) {
@@ -94,6 +96,8 @@ namespace BECore::Tests {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         const ScopedEngineTools tools(true);
+        const ScopedBagiCi bagiCi(true);
+        const ScopedExportAdb adb("/sdk/platform-tools/adb");
         for (const EditorCommand& command : GetEditorCommands()) {
             const bool offered = command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport && command.id != EditorCommandIds::kHelpGetEditor;
             EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), offered) << command.id.ToStringView().data();
@@ -119,7 +123,23 @@ namespace BECore::Tests {
             const ScopedProjectTemplates templates(shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.new"), shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.open"), shipped);
+            EXPECT_EQ(IsEditorCommandAvailable("project.lists"), shipped);
             EXPECT_EQ(Offers(FilterCommands("new app", GetEditorCommands()), "project.new"), shipped);
+        }
+    }
+
+    TEST(EditorHostTest, FetchingAndSendingAProjectNeedBagiCiAndTheListsDoNot) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedProjectTemplates templates(true);
+        for (const bool installed : {false, true}) {
+            const ScopedBagiCi bagiCi(installed);
+            EXPECT_EQ(IsEditorCommandAvailable("project.fetch"), installed);
+            EXPECT_EQ(IsEditorCommandAvailable("project.lists.openBuild"), installed);
+            EXPECT_EQ(IsEditorCommandAvailable("project.send"), installed);
+            EXPECT_EQ(IsEditorCommandAvailable("project.send.start"), installed);
+            EXPECT_TRUE(IsEditorCommandAvailable("project.send.close"));
+            EXPECT_TRUE(IsEditorCommandAvailable("project.lists"));
+            EXPECT_TRUE(IsEditorCommandAvailable("project.lists.openLocal"));
         }
     }
 
@@ -185,13 +205,30 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsEditorCommandAvailable("artgen.service"));
     }
 
+    TEST(EditorHostTest, TheBuildsPageIsOfferedOnlyWhereTheProgramThatSendsIs) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedEngineTools tools(true);
+        {
+            const ScopedBagiCi bagiCi(true);
+            EXPECT_TRUE(IsEditorCommandAvailable("export.openPage"));
+            EXPECT_TRUE(IsEditorCommandAvailable("export.upload"));
+        }
+        EXPECT_FALSE(IsEditorCommandAvailable("export.upload"));
+        EXPECT_FALSE(IsEditorCommandAvailable("export.uploadAnyway"));
+        EXPECT_TRUE(IsEditorCommandAvailable("export.start"));
+        const Optional<StringView> reason = FindEditorCommandUnavailableReason("export.openPage");
+        ASSERT_TRUE(reason.has_value());
+        EXPECT_NE(reason->find("bagi-ci"), StringView::npos) << reason->data();
+    }
+
     TEST(EditorHostTest, GenerateNeedsNoScriptOnADesktopThatCanReachAGpuMachine) {
         for (const bool shipped : {false, true}) {
             const ScopedEngineTools tools(shipped);
             for (const EditorHostKind kind : {EditorHostKind::Desktop, EditorHostKind::Browser, EditorHostKind::Phone}) {
                 const ScopedEditorHost host(kind);
                 const bool desktop = kind == EditorHostKind::Desktop;
-                for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "artgen.preset", "artgen.pasteToken", "artgen.signOut", "view.artInbox", "artInbox.choose"}) {
+                for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "artgen.preset", "artgen.pasteToken", "artgen.signOut", "view.artInbox", "artInbox.choose",
+                                            "view.artSources", "artSources.use"}) {
                     EXPECT_EQ(IsEditorCommandAvailable(id), desktop && (shipped || BE_WITH_REMOTE_CONTROL)) << id.data() << shipped << static_cast<int>(desktop);
                 }
                 for (const StringView id : {"artgen.service", "artgen.setup"}) {

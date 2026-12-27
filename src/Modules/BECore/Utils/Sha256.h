@@ -32,6 +32,9 @@ namespace BECore {
         size_t _hashedBytes = 0;
     };
 
+    /// @p digest as its 64 lower-case hex digits
+    [[nodiscard]] String Sha256Hex(const Sha256Digest& digest);
+
     /// HMAC-SHA256 (RFC 2104) of @p data under @p key, which may have any length
     [[nodiscard]] Sha256Digest HmacSha256(Span<const uint8_t> key, Span<const uint8_t> data);
 

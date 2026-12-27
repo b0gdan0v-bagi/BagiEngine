@@ -69,17 +69,19 @@ namespace BECore {
         }
     }
 
-    bool ViewportCaptureSlot::Request(CaptureCallback onImage, RefuseFn onRefused) {
+    bool ViewportCaptureSlot::Request(CaptureCallback onImage, RefuseFn onRefused, Optional<ViewportShot> shot) {
         if (IsWaiting()) {
             return false;
         }
         _onImage = std::move(onImage);
         _onRefused = std::move(onRefused);
+        _shot = std::move(shot);
         return true;
     }
 
     CaptureCallback ViewportCaptureSlot::Take() {
         _onRefused = {};
+        _shot.reset();
         return std::exchange(_onImage, {});
     }
 
@@ -88,6 +90,7 @@ namespace BECore {
             return;
         }
         _onImage = {};
+        _shot.reset();
         // Moved out first: the owner's answer may ask for a new capture
         const RefuseFn onRefused = std::exchange(_onRefused, {});
         if (onRefused) {

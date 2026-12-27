@@ -4,6 +4,7 @@
 #include <BECore/Model/GltfLodWriter.h>
 #include <BECore/Model/ModelImpostor.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -92,6 +93,7 @@ namespace BECore::Tests {
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
             CoreManager::GetResourceManager().ClearCache();
+            CoreManager::GetRenderQuality().Initialize();
             CoreManager::GetTime().Reset();
             CoreManager::GetFrameDemand().Reset();
         }
@@ -479,6 +481,71 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(sets[0].density, 0.5f);
         EXPECT_EQ(sets[1].density, 0.5f);
+    }
+
+    /// The level `low` of the running quality skips @p levels, and the others none
+    void UseLevelSkip(uint32_t levels) {
+        RenderQualitySettings settings;
+        settings._low._modelLodSkip = levels;
+        CoreManager::GetRenderQuality().Initialize(std::move(settings));
+    }
+
+    TEST_F(ModelScatterComponentTest, ALevelSkippedByTheShownQualityIsNotDrawnWithoutPlacingAgain) {
+        UseLevels("[0.2,0.05]");
+        UseLevelSkip(1);
+        const IntrusivePtr<IGpuBuffer> buffer = Buffer();
+        const float radius = Require(At(Fill(), 0).fade).radius;
+        const uint32_t made = _device->buffersCreated;
+
+        // Past the last level of the model too
+        for (const uint32_t skip : {1u, 5u}) {
+            UseLevelSkip(skip);
+            CoreManager::GetRenderQuality().SetPreview(QualityLevel::Low);
+            const Vector<InstanceSet>& sets = Fill();
+            ASSERT_EQ(sets.size(), 1u) << skip;
+            EXPECT_EQ(At(sets, 0).mesh->IndexCount(), 3u) << skip;
+            const LodFade fade = Require(At(sets, 0).fade);
+            EXPECT_EQ(fade.nearScreenSize, 0.0f) << skip;
+            EXPECT_EQ(fade.farScreenSize, 0.05f) << skip;
+            EXPECT_EQ(fade.radius, radius) << "the sphere stays that of level 0";
+        }
+        CoreManager::GetRenderQuality().SetPreview(std::nullopt);
+
+        ASSERT_EQ(Fill().size(), 2u);
+        EXPECT_EQ(At(Fill(), 0).instances, buffer.Get());
+        EXPECT_EQ(_device->buffersCreated, made);
+    }
+
+    TEST_F(ModelScatterComponentTest, TheLevelKeptAboveAFlatPictureFadesToItFromEverySize) {
+        UseLevels("[0.2,0.05]");
+        UseFlat(0.1f);
+        UseLevelSkip(1);
+        CoreManager::GetRenderQuality().SetPreview(QualityLevel::Low);
+
+        const Vector<InstanceSet>& sets = Fill();
+
+        ASSERT_EQ(sets.size(), 2u);
+        const LodFade mesh = Require(At(sets, 0).fade);
+        EXPECT_EQ(mesh.nearScreenSize, 0.0f);
+        EXPECT_EQ(mesh.farScreenSize, 0.1f);
+        EXPECT_EQ(Require(At(sets, 1).fade).nearScreenSize, 0.1f);
+    }
+
+    TEST_F(ModelScatterComponentTest, AModelRendererSkipsTheLevelsOfTheShownQualityToo) {
+        UseLevels("[0.2,0.0]");
+        const IntrusivePtr<ModelRendererComponent> renderer = New<ModelRendererComponent>();
+        renderer->_model = Field()._models[0].model;
+        Node("Eye").AddComponent(renderer);
+        UseLevelSkip(1);
+        const auto indices = [this] {
+            Fill();
+            const Vector<MeshInstance>& instances = System().GetFilledScene().instances;
+            return instances.size() == 1 ? instances[0].mesh->IndexCount() : 0u;
+        };
+
+        EXPECT_EQ(indices(), 6u);
+        CoreManager::GetRenderQuality().SetPreview(QualityLevel::Low);
+        EXPECT_EQ(indices(), 3u);
     }
 
     TEST_F(ModelScatterComponentTest, AWrittenDrawDistanceBoundsTheSetsWithoutPlacingAgain) {

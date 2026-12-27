@@ -423,12 +423,13 @@ namespace BECore {
         }
 
         if (_renderTarget) {
-            renderer->Clear(_clearColor);
-            renderer->SetRenderTarget(_renderTarget.Get());
             // The target is not the window, so its safe area is the simulated one (the whole target for "No safe area"), never the window's
             UIEnvironment& uiEnvironment = CoreManager::GetUIEnvironment();
             const PreviewDevice* device = DeviceOf(preview.shape);
             const Rect safeArea = UIPreview::SimulatedSafeArea(preview.safeArea, device, size.x, size.y);
+            DrawViewportShot(*renderer, _capture, toolbar, {w, h, _clearColor, safeArea, device ? Optional<bool>(device->touch) : Optional<bool>(), editingScenes});
+            renderer->Clear(_clearColor);
+            renderer->SetRenderTarget(_renderTarget.Get());
             uiEnvironment.SetSafeAreaOverride(safeArea);
             uiEnvironment.SetTouchDeviceOverride(device ? Optional<bool>(device->touch) : Optional<bool>());
             // The target has one pixel per ImGui unit at zoom 1, so its pixel density is 1 even when the window runs in the

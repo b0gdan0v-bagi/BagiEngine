@@ -75,6 +75,7 @@ namespace BECore::Tests {
         const FakePanel preferences("PreferencesPanel", "view.preferences");
         EXPECT_FALSE(FindPanelRefusal(preferences).has_value());
         EXPECT_TRUE(Mentions(FindBindingRefusal("PreferencesPanel", "prefs.externalEditor"), "program"));
+        EXPECT_TRUE(Mentions(FindBindingRefusal("PreferencesPanel", "prefs.keepAgentChanges"), "consent"));
         EXPECT_FALSE(FindBindingRefusal("PreferencesPanel", "prefs.autostartMcp").has_value());
         EXPECT_FALSE(FindBindingRefusal("PreferencesPanel", "prefs.fontScale").has_value());
         EXPECT_FALSE(FindBindingRefusal("OtherPanel", "prefs.externalEditor").has_value()) << "an entry is per panel";

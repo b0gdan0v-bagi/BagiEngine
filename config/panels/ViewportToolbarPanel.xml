@@ -71,14 +71,16 @@
             </element>
           </elements>
         </element>
+        <element type="PanelButton" id="qualityPreview" text="Preview" textBind="tb.qualityBadge" icon="gauge" visible="tb.previewing" command="viewport.previewOff" tooltip="The 3D picture is drawn with another quality level than the app's. Press this to draw it as set"/>
         <element type="PanelButton" id="cameraReset" text="Reset" textBind="tb.zoomText" icon="focus" visible="tb.cameraMoved" command="viewport.cameraReset" tooltip="Show the whole image again (zoom 100% of the fit, no pan). The number is the size of the image on the screen"/>
-        <element type="PanelDropdown" id="more" icon="ellipsis" textBind="tb.sizeBadge" overflow="true" tooltip="The size and shape of the image, the safe area, a picture of it, the view, and what does not fit this row">
+        <element type="PanelDropdown" id="more" icon="ellipsis" textBind="tb.sizeBadge" overflow="true" tooltip="The size and shape of the image, the safe area, the quality preview, a picture of it, the view, and what does not fit this row">
           <elements>
             <element type="PanelCombo" id="size" bind="tb.sizeRow" items="tb.sizeItems" itemField="text" separatorField="separator" width="12" tooltip="The shape of the image: free (fills the panel), an aspect ratio, a device or a custom size"/>
             <element type="PanelNumber" id="customWidth" bind="tb.customWidth" text="W" min="64" max="4096" input="true" width="4.3" visible="tb.isCustom" tooltip="The width of the image in pixels"/>
             <element type="PanelNumber" id="customHeight" bind="tb.customHeight" text="H" min="64" max="4096" input="true" width="4.3" visible="tb.isCustom" tooltip="The height of the image in pixels"/>
             <element type="PanelCheckbox" id="rotate" bind="tb.rotated" text="Rotate" icon="rotate-cw" enableWhen="!tb.sizeFree" tooltip="Swap the width and the height of a device or custom size, turn the ratio of an aspect (not for Free)"/>
             <element type="PanelCombo" id="safeArea" bind="tb.safeAreaRow" items="tb.safeAreaItems" width="9.3" tooltip="Simulate a safe area for the canvases: a notch, side insets or the cut-out of the chosen device"/>
+            <element type="PanelCombo" id="quality" bind="tb.qualityRow" items="tb.qualityItems" itemField="text" separatorField="separator" width="12" tooltip="Draw the 3D as a weaker device would: a quality level, or the level a platform starts with (not stored, the app's own level stays)"/>
             <element type="PanelButton" id="capture" text="Save picture" icon="camera" closePopup="true" command="viewport.capture" tooltip="Save the image as a PNG at the size picked above, without the editor's drawing: into Pictures/Bagi Captures, or into the editor's folder in a run no person watches. Hotkey: F9 by default"/>
             <element type="PanelCombo" id="view" bind="tb.viewRow" items="tb.viewItems" width="9.3" visible="tb.hasViews" tooltip="Force a view variant of the scene; Auto picks it by the size of the image"/>
             <element type="PanelText" id="viewText" bind="tb.viewText" style="Disabled" visible="tb.hasScene"/>

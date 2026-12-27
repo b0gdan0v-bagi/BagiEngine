@@ -7,6 +7,8 @@
 
 namespace BECore {
 
+    class IInputObserver;
+
     /// A position left of and above the output, so no element and no shape is under it: of a press that is released where nobody is, and of a captured cursor
     inline constexpr float kOffTheOutput = -1.0e6f;
 
@@ -126,6 +128,12 @@ namespace BECore {
             return _textInput;
         }
 
+        /// Tells @p observer of the input of this door and of the text focus from now on, null for nobody. It outlives the setting of another
+        void SetObserver(IInputObserver* observer) {
+            _observer = observer;
+            _textInput.SetObserver(observer);
+        }
+
         /// @return true when a handler consumed the event, so game code did not get it
         bool DispatchMouseButtonDown(const SDL_MouseButtonEvent& event);
         bool DispatchMouseButtonUp(const SDL_MouseButtonEvent& event);
@@ -163,6 +171,7 @@ namespace BECore {
         Vector<Entry> _registeredDuringDispatch;
         PointerTracker _tracker;
         UITextInput _textInput;
+        IInputObserver* _observer = nullptr;
         int _dispatchDepth = 0;
         uint64_t _dispatchSerial = 0;
         const IUIInputHandler* _lastPressTaker = nullptr;

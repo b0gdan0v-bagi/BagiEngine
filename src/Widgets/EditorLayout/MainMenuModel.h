@@ -38,6 +38,8 @@ namespace BECore {
         /// An app of this build has a document (Widgets/AppDocuments); the document items are shown only then
         BE_REFLECT_FIELD bool hasDocumentKinds = false;
         BE_REFLECT_FIELD bool documentOpen = false;
+        /// The editor has a project folder; `project.send` is disabled without one
+        BE_REFLECT_FIELD bool projectOpen = false;
         /// The host does not offer `view.export`: the Build menu shows `noExportReason` where the row would be
         BE_REFLECT_FIELD bool cannotExport = false;
         BE_REFLECT_FIELD String noExportReason;

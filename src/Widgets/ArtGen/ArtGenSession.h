@@ -279,7 +279,7 @@ namespace BECore {
         [[nodiscard]] bool IsLocalServiceAvailable() const {
             return _localService;
         }
-        /// Where a comfyui preset runs when a request names no target
+        /// Where a comfyui preset runs when a request names no target. With "My GPU machine" enabled it is kept for this computer
         void SetTarget(ArtGenTarget target);
         [[nodiscard]] ArtGenTarget GetTarget() const;
         /// Keeps the sign-in for this and the later runs of the editor. Only the person's own act calls it: no control method takes a token
@@ -511,6 +511,13 @@ namespace BECore {
         std::expected<ArtGenKeepAnswer, ControlError> HandleKeep(JsonView params);
         std::expected<ArtGenMoreAnswer, ControlError> HandleMore(JsonView params);
         [[nodiscard]] ArtGenStateAnswer BuildState() const;
+        std::expected<ArtGenSourcesAnswer, ControlError> HandleSources(JsonView params);
+        /// Where art can be made, as `artgen_sources` and the panel Art Sources show it (Sources/CLAUDE.md)
+        [[nodiscard]] ArtGenSourcesAnswer BuildSources() const;
+        /// Makes the source @p id the default; why it cannot be, and then nothing changes
+        std::expected<void, String> SetDefaultSource(StringView id);
+        /// Asks the server of "My GPU machine" for its status and its list again; nothing waits
+        void AskSources();
 
     private:
         /// The write of an accept of a variant, whoever holds it: the run or the inbox
@@ -523,6 +530,11 @@ namespace BECore {
         /// The node "Use on selected" asks for: null when it was not asked, the refusal when none is selected
         [[nodiscard]] std::expected<SceneNode*, ControlError> NodeToUse(bool useOnSelected) const;
         void RegisterInboxControl(ControlService& service);
+        void RegisterSourcesControl(ControlService& service);
+        /// The source of a provider of the generation service, and the runs of this editor waiting or in work on it
+        [[nodiscard]] ArtGenSourceAnswer ServiceSource(StringView id, StringView title) const;
+        [[nodiscard]] int32_t QueueOnService(StringView provider) const;
+        [[nodiscard]] ArtGenSourceAnswer GpuSource() const;
         [[nodiscard]] std::expected<ArtInboxFound, ControlError> FindInboxVariant(StringView order, int64_t seed);
         /// The run a report of the service is about, or null when it is about an older one (a late message after a new request)
         ArtGenRun* RunOf(JsonView params);

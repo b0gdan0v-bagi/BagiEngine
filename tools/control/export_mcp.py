@@ -31,10 +31,10 @@ RUN_GUIDE = "guide"  # answered from the file's guide topics, with no editor
 RUN_HOWTO = "howto"  # answered from the file's recipes, with no editor
 RUN_IMAGE = "image"  # the method's `png_base64` is answered as an image content
 RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the file's `scriptGuide` when the call named no type
-IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
+IMAGE_TOOLS = ("viewport_screenshot", "screenshot", "device_screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
-RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}, "drag_at": {"to_x": "toX", "to_y": "toY"}, "asset_import": {"height_map": "heightMap"}, "terrain_edit": {"tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "terrain_paint": {"height_map": "heightMap", "tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "artgen_accept": {"use_on_selected": "useOnSelected"}}
+RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "device_screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}, "drag_at": {"to_x": "toX", "to_y": "toY"}, "asset_import": {"height_map": "heightMap", "person_agreed": "personAgreed"}, "terrain_edit": {"tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "terrain_paint": {"height_map": "heightMap", "tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "artgen_accept": {"use_on_selected": "useOnSelected"}}
 # The text arguments the C++ server adds when the client gave none; the Python tool sends the same ones from its own code
 DEFAULTS = {"doc_list": {"scope": "app"}, "scene_pick": {"view": "viewport"}}
 

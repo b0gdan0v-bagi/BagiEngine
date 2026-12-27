@@ -6,6 +6,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/SentProject.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -64,6 +65,34 @@ namespace BECore {
             return Format("'{}': content version {}, this program reads {}", folder.View(), version, kContentVersion);
         }
 
+        /// The record of @p folder while its files are still the recorded ones
+        Optional<ProjectBuildRecord> UneditedRecord(const Path& folder) {
+            Optional<ProjectBuildRecord> record = ReadProjectBuildRecord(folder);
+            if (!record || record->files.empty()) {
+                return std::nullopt;
+            }
+            const auto files = HashProjectFiles(folder);
+            if (!files || files->fingerprint != record->files) {
+                return std::nullopt;
+            }
+            return record;
+        }
+
+        /// Records the files of @p folder as they are now as those of @p record; a failure is a logged warning, since the project opens all the same
+        void RenewRecord(const Path& folder, ProjectBuildRecord record) {
+            constexpr StringView kWarning = "The migrated files of '{}' will count as edited: {}";
+            auto files = HashProjectFiles(folder);
+            if (!files) {
+                LOG_WARNING(kWarning, folder.View(), files.error());
+                return;
+            }
+            record.files = std::move(files->fingerprint);
+            record.stamp = std::move(files->stamp);
+            if (const auto written = WriteProjectBuildRecord(folder, record); !written) {
+                LOG_WARNING(kWarning, folder.View(), written.error());
+            }
+        }
+
         /// Refuses newer content and has older content migrated, so that every content file is at kContentVersion on success
         std::expected<void, String> BringContentUpToDate(const CommandLine& commandLine, const Path& folder, const ProjectManifest& manifest, ProjectMigrator migrate) {
             const ProjectContentVersions found = ReadProjectContentVersions(folder, manifest);
@@ -79,14 +108,20 @@ namespace BECore {
                 return std::unexpected(
                     Format("{}, and with {} nothing is migrated. Open it once without the flag, or run: python3 <engine>/tools/migrate/migrate.py \"{}\"", older, kContentOverlayFlag, folder.View()));
             }
-            const Path backup = AbsoluteNormalPath(folder) / kProjectBackupFolder / "content-{}"_format(found.oldest);
-            if (auto migrated = migrate(AbsoluteNormalPath(folder), backup); !migrated) {
+            const Path project = AbsoluteNormalPath(folder);
+            const Path backup = project / kProjectBackupFolder / "content-{}"_format(found.oldest);
+            // A migration is no edit of the person's: asked before it, while the files can still be told from edited ones
+            Optional<ProjectBuildRecord> unedited = UneditedRecord(project);
+            if (auto migrated = migrate(project, backup); !migrated) {
                 return std::unexpected(Format("{}: {}", older, migrated.error()));
             }
             // The files decide, not the answer of the migrator
             const ProjectContentVersions left = ReadProjectContentVersions(folder, manifest);
             if (left.oldest < kContentVersion) {
                 return std::unexpected(Format("'{}': content version {} is left after the migration", folder.View(), left.oldest));
+            }
+            if (unedited) {
+                RenewRecord(project, std::move(*unedited));
             }
             return CheckNotNewer(folder, left);
         }

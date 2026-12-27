@@ -1,14 +1,17 @@
 #include "ExportLaunch.h"
 
 #include <BECore/File/FileStream.h>
+#include <BECore/Utils/ChildProcess.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_timer.h>
+#include <Widgets/Export/Device/ExportDeviceRun.h>
 #include <Widgets/Export/ExportAndroid.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportWeb.h>
+#include <Widgets/Export/Upload/ExportUpload.h>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/PageServer.h>
 #endif
@@ -85,17 +88,17 @@ namespace BECore {
             bool _killed = false;
         };
 
-        /// What runs a planned export of a package to its exit code
-        using PackageExport = MoveOnlyFunction<int(File& log, const std::atomic<bool>& cancel)>;
+        /// What runs a planned export of a package, or a run on a device, to its exit code; @p report is for `IExportProcess::GetReport`
+        using ThreadedWork = MoveOnlyFunction<int(File& log, const std::atomic<bool>& cancel, String& report)>;
 
-        /// The export of a package on a thread of its own
-        class PackageExportProcess final : public IExportProcess {
+        /// Work of the editor's own on a thread of its own
+        class ThreadedExportProcess final : public IExportProcess {
         public:
-            PackageExportProcess(PackageExport run, File log) : _run(std::move(run)), _log(std::move(log)) {
-                _thread = Thread("ExportPackage", [this] { Run(); });
+            ThreadedExportProcess(const char* name, ThreadedWork run, File log) : _run(std::move(run)), _log(std::move(log)) {
+                _thread = Thread(name, [this] { Run(); });
             }
 
-            ~PackageExportProcess() override {
+            ~ThreadedExportProcess() override {
                 Cancel();
                 // Waited for: a detached thread could outlive the services it uses
                 if (_thread.joinable()) {
@@ -103,8 +106,8 @@ namespace BECore {
                 }
             }
 
-            PackageExportProcess(const PackageExportProcess&) = delete;
-            PackageExportProcess& operator=(const PackageExportProcess&) = delete;
+            ThreadedExportProcess(const ThreadedExportProcess&) = delete;
+            ThreadedExportProcess& operator=(const ThreadedExportProcess&) = delete;
 
             Optional<int> Poll() override {
                 const int code = _exitCode.load(std::memory_order_acquire);
@@ -118,20 +121,26 @@ namespace BECore {
                 _cancel.store(true);
             }
 
+            StringView GetReport() const override {
+                // The thread writes it until it stores the exit code
+                return _exitCode.load(std::memory_order_acquire) == kStillRunning ? StringView() : StringView(_report);
+            }
+
         private:
             /// No exit code of the export is negative
             static constexpr int kStillRunning = -1;
 
             void Run() {
-                const int code = _run(_log, _cancel);
+                const int code = _run(_log, _cancel, _report);
                 // Every line was flushed as it was written, so a close that fails loses nothing
                 static_cast<void>(_log.Close());
                 // Last: who reads the code reads the whole log after it
                 _exitCode.store(code, std::memory_order_release);
             }
 
-            PackageExport _run;
+            ThreadedWork _run;
             File _log;
+            String _report;
             std::atomic<bool> _cancel{false};
             std::atomic<int> _exitCode{kStillRunning};
             Thread _thread;
@@ -177,28 +186,27 @@ namespace BECore {
             }
 
             std::expected<UniquePtr<IExportProcess>, String> StartPackageExport(const ExportAppRequest& request, StringView log) override {
-                if constexpr (!Thread::kAvailable) {
-                    return std::unexpected(String("this build has no thread to export on"));
-                }
                 if (request.platform == ExportPlatform::Web) {
                     auto page = PlanExportWeb(request);
                     if (!page) {
                         return std::unexpected(std::move(page.error()));
                     }
-                    return StartOnThread([this, plan = std::move(*page)](File& file, const std::atomic<bool>& cancel) { return RunExportWeb(plan, file, _runTool, cancel); }, log);
+                    return StartOnThread(
+                        kPackageThread, [this, plan = std::move(*page)](File& file, const std::atomic<bool>& cancel, String&) { return RunExportWeb(plan, file, _runTool, cancel); }, log);
                 }
                 if (request.platform == ExportPlatform::Android) {
                     auto apk = PlanExportAndroid(request);
                     if (!apk) {
                         return std::unexpected(std::move(apk.error()));
                     }
-                    return StartOnThread([this, plan = std::move(*apk)](File& file, const std::atomic<bool>& cancel) { return RunExportAndroid(plan, file, _runTool, cancel); }, log);
+                    return StartOnThread(
+                        kPackageThread, [this, plan = std::move(*apk)](File& file, const std::atomic<bool>& cancel, String&) { return RunExportAndroid(plan, file, _runTool, cancel); }, log);
                 }
                 auto app = PlanExportApp(request);
                 if (!app) {
                     return std::unexpected(std::move(app.error()));
                 }
-                return StartOnThread([this, plan = std::move(*app)](File& file, const std::atomic<bool>& cancel) { return RunExportApp(plan, file, _runTool, cancel); }, log);
+                return StartOnThread(kPackageThread, [this, plan = std::move(*app)](File& file, const std::atomic<bool>& cancel, String&) { return RunExportApp(plan, file, _runTool, cancel); }, log);
             }
 
             std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) override {
@@ -250,17 +258,42 @@ namespace BECore {
 #endif
             }
 
+            std::expected<UniquePtr<IExportProcess>, String> StartUpload(Span<const String> arguments, StringView log) override {
+                // Destroying a send waits for its end, so never as long as a build is given
+                return StartExportUpload(arguments, log, static_cast<uint32_t>(std::min<uint64_t>(_killGraceMs, kDefaultChildKillGraceMs)));
+            }
+
+            std::expected<UniquePtr<IExportProcess>, String> StartDeviceList(StringView adb, StringView log) override {
+                return StartOnThread(
+                    kDeviceThread,
+                    [this, program = String(adb.data(), adb.size())](File& file, const std::atomic<bool>& cancel, String& report) {
+                        return RunExportDeviceList(program, file, _runTool, cancel, report);
+                    },
+                    log);
+            }
+
+            std::expected<UniquePtr<IExportProcess>, String> StartDeviceRun(const ExportDeviceRunRequest& request, StringView log) override {
+                return StartOnThread(
+                    kDeviceThread, [this, run = request](File& file, const std::atomic<bool>& cancel, String& report) { return RunExportDevice(run, file, _runTool, cancel, report); }, log);
+            }
+
             std::expected<void, String> StartDetached(Span<const String> arguments) override {
                 return StartDetachedProgram(arguments);
             }
 
         private:
-            static std::expected<UniquePtr<IExportProcess>, String> StartOnThread(PackageExport run, StringView log) {
+            static constexpr const char* kPackageThread = "ExportPackage";
+            static constexpr const char* kDeviceThread = "ExportDevice";
+
+            static std::expected<UniquePtr<IExportProcess>, String> StartOnThread(const char* name, ThreadedWork run, StringView log) {
+                if constexpr (!Thread::kAvailable) {
+                    return std::unexpected(String("this build has no thread to export on"));
+                }
                 auto file = File::Open(log, FileMode::Write);
                 if (!file) {
                     return std::unexpected(std::move(file.error()));
                 }
-                return UniquePtr<IExportProcess>(MakeUnique<PackageExportProcess>(std::move(run), std::move(*file)));
+                return UniquePtr<IExportProcess>(MakeUnique<ThreadedExportProcess>(name, std::move(run), std::move(*file)));
             }
 
             ExportStoredRunner _runTool;

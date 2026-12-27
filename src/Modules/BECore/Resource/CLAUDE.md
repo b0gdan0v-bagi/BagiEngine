@@ -53,7 +53,7 @@ IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
 
 - A file that does not decode is logged (an `Apply` reports it) and the old picture stays; a removed file keeps it too, unless an editor panel evicts it. A `Request` still on the way reads the file again before it delivers.
 - UVs a holder computed from the size at its load (a mesh material, a skeleton sprite with a sub-rect) stay until it loads again, and the rects of `TextureLibrary.xml` do not move.
-- A panel must not evict what `TextureHotReload::Takes`, a pending load of a texture included: the holders' object would leave the cache (or never enter it) and no later change would reach it. A change that must show at the call (the editor's own write or delete, a rescan) goes through `Reload`, since the watch may be late or lose it. The editor's writes of atlases still evict, because rects move with the picture.
+- A panel must not evict what `TextureHotReload::Takes`, a pending load of a texture included: the holders' object would leave the cache (or never enter it) and no later change would reach it. A change that must show at the call (the editor's own write or delete, a rescan) goes through `Reload`, since the watch may be late or lose it. The editor's writes of atlases still evict, because rects move with the picture. A replaced or restored picture (`ReloadAsset`) does not: `UISprite` and particle emitters read an entry again that moved (`GetRevision`), sprite renderers are reloaded, so the library is taken in before the pictures.
 
 A changed screen file of `assets` is another watcher's: `UIDocumentHotReload` (`UI/CLAUDE.md`, "A changed screen file").
 

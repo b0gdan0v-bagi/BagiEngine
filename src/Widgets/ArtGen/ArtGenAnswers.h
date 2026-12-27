@@ -484,4 +484,26 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<String> target;
     };
 
+    /// One row of `artgen_sources`: an absent `queue` or `answers` means "not known", never 0 or false
+    struct ArtGenSourceAnswer {
+        BE_CLASS(ArtGenSourceAnswer)
+
+        BE_REFLECT_FIELD Optional<bool> answers;
+        BE_REFLECT_FIELD bool canBeDefault = false;
+        BE_REFLECT_FIELD String id;
+        BE_REFLECT_FIELD Vector<String> kinds;
+        BE_REFLECT_FIELD Optional<int32_t> queue;
+        BE_REFLECT_FIELD Optional<String> reason;
+        BE_REFLECT_FIELD String state;
+        BE_REFLECT_FIELD String title;
+    };
+
+    /// `artgen_sources`
+    struct ArtGenSourcesAnswer {
+        BE_CLASS(ArtGenSourcesAnswer)
+
+        BE_REFLECT_FIELD Vector<ArtGenSourceAnswer> sources;
+        BE_REFLECT_FIELD String target;
+    };
+
 }  // namespace BECore

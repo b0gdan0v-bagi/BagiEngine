@@ -3,6 +3,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputMap.h>
+#include <BECore/Input/InputObserver.h>
 #include <BECore/Time/FrameDemand.h>
 #include <EASTL/algorithm.h>
 #include <Events/SDLEvents.h>
@@ -101,6 +102,9 @@ namespace BECore {
 
     bool UIInput::DispatchMouseButtonDown(const SDL_MouseButtonEvent& event) {
         NotePointerInput();
+        if (_observer != nullptr) {
+            _observer->OnPointerPressing(event);
+        }
         BeginDispatch();
         const uint32_t textClaims = _textInput.BeginPress({});
         const Consumption result = Walk(event, event.x, event.y, &IUIInputHandler::OnMouseButtonDown, nullptr);
@@ -113,6 +117,9 @@ namespace BECore {
             _textInput.EndPress({}, textClaims);
         }
         EndDispatch();
+        if (_observer != nullptr) {
+            _observer->OnPointerPressed(event, result.taker);
+        }
 
         if (!result.consumed) {
             if (!CoreManager::GetPlaySession().IsEditing()) {
@@ -125,6 +132,9 @@ namespace BECore {
 
     bool UIInput::DispatchMouseButtonUp(const SDL_MouseButtonEvent& event) {
         NotePointerInput();
+        if (_observer != nullptr) {
+            _observer->OnPointerReleasing(event);
+        }
         BeginDispatch();
         bool consumed = false;
         // A dispatch nested in a handler's up has its own answer to IsDeliveringCapture, so the outer holder is put back after
@@ -152,6 +162,9 @@ namespace BECore {
 
     bool UIInput::DispatchMouseMotion(const SDL_MouseMotionEvent& event) {
         NotePointerInput();
+        if (_observer != nullptr) {
+            _observer->OnPointerMoving(event);
+        }
         BeginDispatch();
 
         Consumption result;
@@ -185,6 +198,9 @@ namespace BECore {
 
     bool UIInput::DispatchMouseWheel(const SDL_MouseWheelEvent& event) {
         NotePointerInput();
+        if (_observer != nullptr) {
+            _observer->OnWheelTurned(event);
+        }
         BeginDispatch();
         const bool consumed = Walk(event, event.mouse_x, event.mouse_y, &IUIInputHandler::OnMouseWheel, nullptr).consumed;
         EndDispatch();

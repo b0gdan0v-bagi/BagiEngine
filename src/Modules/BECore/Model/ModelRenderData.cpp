@@ -282,6 +282,21 @@ namespace BECore {
             return {screenSizes.size(), 1.0f};
         }
 
+        /// The finest level drawn with @p skip of them left out: one that some size asks for, since another has no mesh picked for it
+        size_t FirstDrawnLevel(Span<const float> screenSizes, size_t skip) {
+            const auto hasSize = [screenSizes](size_t level) { return level == 0 || std::max(screenSizes[level], 0.0f) < screenSizes[level - 1]; };
+            size_t level = std::min(skip, screenSizes.size() - 1);
+            while (level < screenSizes.size() && !hasSize(level)) {
+                ++level;
+            }
+            if (level == screenSizes.size()) {
+                do {
+                    --level;
+                } while (!hasSize(level));
+            }
+            return level;
+        }
+
         /// Uploads the forms of @p primitive that @p use asks for; false when one could not be
         bool MakeMeshes(IGpuDevice& device, const ModelPrimitive& primitive, const MeshUse& use, ModelRenderPrimitive& made) {
             const MeshData& data = primitive.mesh;
@@ -410,7 +425,7 @@ namespace BECore {
     }
 
     void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
-                                          const Camera3D* view, bool exactSkinBounds, uint32_t motionOwner) const {
+                                          const Camera3D* view, bool exactSkinBounds, uint32_t motionOwner, uint32_t levelSkip) const {
         const Optional<Aabb> skinBounds = exactSkinBounds ? std::nullopt : _skinBounds;
         ForEachShownNode(model, [&](size_t i, const ModelNode& node) {
             const size_t first = instances.size();
@@ -424,14 +439,19 @@ namespace BECore {
                     instances[instance].motionId = MakeMotionId(motionOwner, static_cast<uint32_t>(i) << kMotionNodeShift | primitive << 1 | second);
                 }
             };
-            AppendLevel(model, node, 0, world[i], palettes, modelMatrix, skinBounds, instances);
-            if (view == nullptr || !node.lod) {
+            const ModelLod* const lod = node.lod ? &model.lods[*node.lod] : nullptr;
+            const size_t finest = lod != nullptr ? FirstDrawnLevel({lod->screenSizes.data(), lod->screenSizes.size()}, levelSkip) : 0;
+            if (view == nullptr || lod == nullptr) {
+                AppendLevel(model, node, finest, world[i], palettes, modelMatrix, skinBounds, instances);
                 name(first, 0);
                 return;
             }
             // Level 0 is measured as it would be drawn, and taken back when another level stands for it
-            const ModelLod& lod = model.lods[*node.lod];
-            const LevelChoice chosen = ChooseLevels({lod.screenSizes.data(), lod.screenSizes.size()}, SizeOnScreen(*view, {instances.data() + first, instances.size() - first}));
+            AppendLevel(model, node, 0, world[i], palettes, modelMatrix, skinBounds, instances);
+            LevelChoice chosen = ChooseLevels({lod->screenSizes.data(), lod->screenSizes.size()}, SizeOnScreen(*view, {instances.data() + first, instances.size() - first}));
+            if (chosen.level < finest) {
+                chosen = {finest, 1.0f};
+            }
             const auto appendLevel = [&](size_t level) { AppendLevel(model, node, level, world[i], palettes, modelMatrix, skinBounds, instances); };
             const auto fadeFrom = [&instances](size_t begin, float fade) {
                 for (size_t instance = begin; instance < instances.size(); ++instance) {
@@ -459,6 +479,8 @@ namespace BECore {
         ForEachShownNode(model, [&](size_t i, const ModelNode& node) {
             const ModelLod* const lod = node.lod ? &model.lods[*node.lod] : nullptr;
             const size_t count = lod != nullptr ? lod->screenSizes.size() : 1;
+            const size_t firstPart = parts.size();
+            uint32_t previousLevel = 0;
             for (size_t level = 0; level < count; ++level) {
                 const float nearScreenSize = level > 0 ? lod->screenSizes[level - 1] : 0.0f;
                 const float farScreenSize = lod != nullptr && !(isLastOpen && level + 1 == count) ? lod->screenSizes[level] : 0.0f;
@@ -469,8 +491,14 @@ namespace BECore {
                 instances.clear();
                 AppendLevel(model, node, level, world[i], palettes, modelMatrix, {}, instances);
                 for (const MeshInstance& instance : instances) {
-                    parts.push_back({instance, static_cast<uint32_t>(level), nearScreenSize, farScreenSize});
+                    parts.push_back({instance, static_cast<uint32_t>(level), nearScreenSize, farScreenSize, previousLevel});
                 }
+                if (!instances.empty()) {
+                    previousLevel = static_cast<uint32_t>(level);
+                }
+            }
+            for (size_t part = firstPart; part < parts.size(); ++part) {
+                parts[part].isLastLevel = parts[part].level == previousLevel;
             }
         });
     }

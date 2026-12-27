@@ -124,11 +124,13 @@ namespace BECore {
         _loadedPath = PoolString();
         _source = Rect();
 
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        _libraryRevision = library.GetRevision();
         PoolString path = _effect.texturePath;
         if (!_effect.spriteId.Empty()) {
             // The sprite wins over the path; an unknown one draws plain squares
             path = PoolString();
-            if (const auto* entry = CoreManager::GetTextureLibrary().GetSprite(_effect.spriteId)) {
+            if (const auto* entry = library.GetSprite(_effect.spriteId)) {
                 path = entry->texturePath;
                 _source = entry->srcRect;
             } else {
@@ -146,6 +148,20 @@ namespace BECore {
         _loadedPath = path;
     }
 
+    bool ParticleEmitterBaseComponent::TakeEntryMove() {
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        if (library.GetRevision() == _libraryRevision) {
+            return false;
+        }
+        _libraryRevision = library.GetRevision();
+        // No loaded path: a texture of SetTexture, or nothing was loaded
+        if (_loadedPath.Empty() || _resolvedSpriteId.Empty()) {
+            return false;
+        }
+        const SpriteEntry* entry = library.GetSprite(_resolvedSpriteId);
+        return entry && (entry->texturePath != _loadedPath || entry->srcRect != _source);
+    }
+
     void ParticleEmitterBaseComponent::ReservePools() {
         const int32_t wanted = std::clamp(_effect.maxParticles, ParticleLimits::kMinParticles, ParticleLimits::kMaxParticles);
         if (wanted <= _reservedParticles) {
@@ -159,7 +175,7 @@ namespace BECore {
     void ParticleEmitterBaseComponent::PrepareToStep() {
         // The lookup of a loaded texture in the cache is a shared lock per update, no allocation: the price of noticing an evict
         const bool evicted = _texture && !_loadedPath.Empty() && !CoreManager::GetResourceManager().GetCache().Holds(_loadedPath, _texture.Get());
-        if (evicted || _effect.spriteId != _resolvedSpriteId || _effect.texturePath != _resolvedTexturePath) {
+        if (TakeEntryMove() || evicted || _effect.spriteId != _resolvedSpriteId || _effect.texturePath != _resolvedTexturePath) {
             ResolveSprite();
         }
         ReservePools();

@@ -140,9 +140,12 @@ namespace BECore {
         // The texture is a GPU object, and components outlive the renderer: it goes when the application cleans up
         void OnApplicationCleanUp();
 
-        /// Loads the texture of the effect's sprite or path. `OnUpdate` calls it again when the effect names another one, and when the cache no
-        /// longer holds the loaded texture (an Accept or a switch of the Generate panel evicted the path); a texture of `SetTexture` is not checked
+        /// Loads the texture of the effect's sprite or path. `OnUpdate` calls it again when the effect names another one, when the library's entry
+        /// of the sprite names another file or rect, and when the cache no longer holds the loaded texture (an Accept or a switch of the Generate
+        /// panel evicted the path); a texture of `SetTexture` is not checked
         void ResolveSprite();
+        /// Whether the library changed since the last look and the entry of the loaded sprite now names another file or rect
+        [[nodiscard]] bool TakeEntryMove();
         /// What an update needs before it steps the simulation: a changed or evicted sprite loaded again, the pool for the effect
         void PrepareToStep();
 
@@ -153,6 +156,7 @@ namespace BECore {
         PoolString _loadedPath;          ///< the path `_texture` was loaded from; empty for none or a `SetTexture` one
         size_t _parallelMinParticles;    ///< the live count from which the picture is built in parallel; 0 never
         int32_t _reservedParticles = 0;  ///< the pool size reserved so far
+        uint32_t _libraryRevision = 0;   ///< `TextureLibrary::GetRevision` at the last look at the entry
     };
 
 }  // namespace BECore

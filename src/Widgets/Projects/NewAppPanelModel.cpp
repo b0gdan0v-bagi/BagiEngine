@@ -1,21 +1,18 @@
 #include "NewAppPanelModel.h"
 
 #include <BECore/Application/CommandLine.h>
-#include <BECore/Application/RunMode.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/NewAppPanelModel.gen.hpp>
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_error.h>
-#include <SDL3/SDL_filesystem.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/Projects/ProjectFolders.h>
 
 namespace BECore {
 
@@ -23,43 +20,6 @@ namespace BECore {
 
         constexpr StringView kDefaultName = "My App";
         constexpr StringView kNeedsFullPath = "Give the full path of the folder";
-        /// Below the person's documents: where new projects are suggested
-        constexpr StringView kProjectsFolderName = "Bagi";
-        /// What a file system of some platform refuses in the name of a folder
-        constexpr StringView kNotInFolderNames = "/\\:*?\"<>|";
-
-        StringView Trimmed(StringView text) {
-            const size_t first = text.find_first_not_of(' ');
-            if (first == StringView::npos) {
-                return {};
-            }
-            return text.substr(first, text.find_last_not_of(' ') - first + 1);
-        }
-
-        /// The name of an app as the name of a folder; empty when nothing of it can be one
-        String FolderNameOf(StringView name) {
-            String result(Trimmed(name));
-            for (char& symbol : result) {
-                if (static_cast<uint8_t>(symbol) < 0x20 || symbol == 0x7F || kNotInFolderNames.find(symbol) != StringView::npos) {
-                    symbol = '-';
-                }
-            }
-            // A leading dot hides a folder, and Windows drops a trailing one
-            const size_t first = result.find_first_not_of('.');
-            if (first == String::npos) {
-                return {};
-            }
-            return result.substr(first, result.find_last_not_of('.') - first + 1);
-        }
-
-        Path DocumentsProjectsFolder() {
-            const char* documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
-            if (documents == nullptr) {
-                documents = SDL_GetUserFolder(SDL_FOLDER_HOME);
-            }
-            return documents != nullptr ? Path(StringView(documents)) / kProjectsFolderName : Path();
-        }
-
         void SDLCALL OnFolderChosen(void* userdata, const char* const* files, int /*filter*/) {
             const UniquePtr<NewAppPanelModel::FolderSink> done(static_cast<NewAppPanelModel::FolderSink*>(userdata));
             if (files == nullptr) {
@@ -128,12 +88,10 @@ namespace BECore {
             ChooseFolder(argument);
         } else if (is(EditorCommandIds::kProjectNewCancel)) {
             _view.open = false;
-        } else if (is(EditorCommandIds::kProjectOpen)) {
-            if (argument.empty()) {
-                ChooseProject();
-            } else {
-                TakeProjectPath(argument);
-            }
+        } else if (is(EditorCommandIds::kProjectOpen) && !argument.empty()) {
+            TakeProjectPath(argument);
+        } else if (is(EditorCommandIds::kProjectListsFolder)) {
+            ChooseProject();
         } else if (is(EditorCommandIds::kProjectOpenClose)) {
             _view.openFailed = false;
         } else {
@@ -189,13 +147,13 @@ namespace BECore {
             ShowError("This program has no template to copy");
             return;
         }
-        const Path folder(Trimmed(_view.folder));
+        const Path folder(TrimmedSpaces(_view.folder));
         // A relative path would start at the working folder, which the person does not see
         if (!folder.IsAbsolute()) {
             ShowError(Format("{}, or choose one", kNeedsFullPath));
             return;
         }
-        const StringView name = Trimmed(_view.name);
+        const StringView name = TrimmedSpaces(_view.name);
         if (const auto made = CreateProjectFromTemplate(_templates[static_cast<size_t>(_view.templateIndex)].folder, folder, name); !made) {
             ShowError(made.error());
             return;
@@ -212,22 +170,7 @@ namespace BECore {
     }
 
     std::expected<void, String> NewAppPanelModel::OpenProject(StringView folder) {
-        const CommandLine& commandLine = _commandLine != nullptr ? *_commandLine : CoreManager::GetCommandLine();
-        const auto program = ResolveExportExecutable(commandLine.GetProgramPath());
-        if (!program) {
-            return std::unexpected(Format("the file of this program is not found, start it with {}={}", kProjectFlag, folder));
-        }
-        Vector<String> arguments;
-        arguments.emplace_back(*program);
-        arguments.emplace_back(RunModeArguments::kEditor);
-        arguments.emplace_back(Format("{}={}", kProjectFlag, folder));
-        if (auto launched = _launcher({arguments.data(), arguments.size()}); !launched) {
-            return launched;
-        }
-        if (Files().GetProjectFolder().Empty()) {
-            CoreManager::GetLifecycle().RequestQuit();
-        }
-        return {};
+        return OpenInNewProgram(folder, _commandLine != nullptr ? *_commandLine : CoreManager::GetCommandLine(), Files(), _launcher);
     }
 
     std::expected<void, String> NewAppPanelModel::ReplaceEditor(const Path& folder) {
@@ -317,7 +260,7 @@ namespace BECore {
             const bool known = _describedIndex >= 0 && static_cast<size_t>(_describedIndex) < _templates.size();
             _view.description = known ? _templates[static_cast<size_t>(_describedIndex)].description : String();
         }
-        _view.canCreate = !_templates.empty() && !Trimmed(_view.name).empty() && !Trimmed(_view.folder).empty();
+        _view.canCreate = !_templates.empty() && !TrimmedSpaces(_view.name).empty() && !TrimmedSpaces(_view.folder).empty();
     }
 
     void NewAppPanelModel::SuggestFolder() {

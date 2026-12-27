@@ -24,6 +24,9 @@ namespace BECore {
             {"help.cancelUpdate", kSelfUpdateReason},
             {"artgen.pasteToken", kGpuSignInReason},
             {"artgen.signOut", kGpuSignInReason},
+            {"project.lists.folder", "The system folder dialog is answered by a person: run project.open with the folder."},
+            {"project.lists.openLocal", "It starts a second program, which an agent cannot reach: run project.open with the folder."},
+            {"project.lists.openBuild", "It opens a second program, which an agent cannot reach: run project.fetch, then project.open."},
         };
 
         constexpr StringView kOtherProjectClosing = "The editor restarts on the other project, and its chats and a running export end.";
@@ -70,6 +73,10 @@ namespace BECore {
             {"play.timeScale", Number("game seconds per real second")},
             {"play.saveState", OptionalText("the path of the file to write, ending in .state.xml; without one quicksave.state.xml in the editor's user folder")},
             {"play.loadState", OptionalText("the path of the file to load, ending in .state.xml; without one quicksave.state.xml in the editor's user folder")},
+            {"export.openFolder", OptionalText("the package to show, `Desktop` (the Mac app), `Web` or `Android`; without one the first made")},
+            {"export.run", OptionalText("the package to start, `Desktop` (the Mac app), `Web` or `Android`; without one the first that can")},
+            {"export.upload", OptionalText("the package to send to the builds, `Desktop` (the Mac app), `Web` or `Android`; without one every package made")},
+            {"export.runOnDevice", OptionalText("the serial of a device (`serial` of its row in `export.devices`); without one the only ready one")},
             {"profiler.trace", Literal("what the Chrome trace does", kProfilerTraceValues)},
             {"artgen.service", Literal("what the button of the service line does", kArtGenServiceValues)},
             {"artgen.setup", Literal("what the button of the setup section does", kArtGenSetupValues)},
@@ -79,8 +86,10 @@ namespace BECore {
             {"artgen.accept", Literal("which kind of variant is accepted", kArtGenAcceptValues)},
             {"artInbox.select", Text("the id of an order of the Art Inbox (`id` of its row)")},
             {"artInbox.get", Text("the id of a remote order of the Art Inbox (`id` of its row)")},
+            {"artSources.use", Text("the id of a source of the Art Sources panel (`id` of its row): `comfyui` or `gpu`")},
             {"project.open", Text("the full path of the folder of a project, which takes the place of this editor's")},
             {"project.new.chooseFolder", Text("the full path of a folder: an empty one takes the project, any other gets a folder of its own in it")},
+            {"project.fetch", Text("the name of a sent project (`project` of its row in `projects.builds`), which is downloaded and not opened")},
             {"project.new.create", Literal("`here` opens the new project in place of this editor, `only` makes it and opens nothing", kProjectCreateValues)},
             {"phone.open", Text("the id of a panel (`panel.id` of its row)")},
             {"view.movePanelLeft", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
@@ -94,6 +103,10 @@ namespace BECore {
             {"fileChanges.apply", Text("the virtual path of a pending row")},
             {"activity.selectNode", Integer("the runtime id of the node of a row, a whole number")},
             {"history.jump", Integer("the position in the undo history to go to, a whole number")},
+            {"history.restore", Integer("the index of a restore point (`point` of its row), a whole number")},
+            {"history.restoreFile", Text("the path of a file of the open restore question")},
+            {"scenario.run", Text("the name of a scenario (`name` of its row on the Scenarios panel, `scenario_list` gives them)")},
+            {"scenario.record", OptionalText("the name of the new scenario; without one the panel's name field")},
             {"particles.applyPreset", Text("the name of a preset of the emitter")},
             {"fieldHelp.select", Text("the name of a field of the chosen class")},
             {"stringTable.select", Text("a string key")},
@@ -122,16 +135,35 @@ namespace BECore {
         };
 
         constexpr StringView kExportStartWatch[] = {"export.status", "export.countsText", "export.canCancel", "export.hasResult"};
+        constexpr StringView kExportUploadWatch[] = {"export.status", "export.staleUpload", "export.canCancel", "export.pageUrl"};
+        constexpr StringView kExportDeviceListWatch[] = {"export.deviceNote", "export.hasDevices"};
+        constexpr StringView kExportDeviceRunWatch[] = {"export.status", "export.deviceSummary", "export.canCancel"};
         constexpr StringView kExportCheckWatch[] = {"export.checked", "export.checkSummary"};
         constexpr StringView kArtGenRunWatch[] = {"art.run.state", "art.run.progress", "art.run.doneText", "art.run.failedText", "art.run.requestError"};
         constexpr StringView kArtGenSetupWatch[] = {"art.setup.busy", "art.setup.current", "art.setup.progress", "art.setup.failed", "art.setup.error"};
 
+        constexpr StringView kProjectFetchWatch[] = {"projects.status", "projects.progress", "projects.ready"};
+
+        constexpr StringView kProjectSendWatch[] = {"send.status", "send.progress", "send.sent"};
+
+        constexpr StringView kScenarioWatch[] = {"scenarios.status", "scenarios.error", "scenarios.report"};
+
         constexpr EditorLongRow kLongRows[] = {
             {"export.start", {}, kExportStartWatch, "export"},
             {"export.check", {}, kExportCheckWatch, {}},
+            {"export.upload", {}, kExportUploadWatch, "export"},
+            {"export.uploadAnyway", {}, kExportUploadWatch, "export"},
+            {"export.listDevices", {}, kExportDeviceListWatch, {}},
+            {"export.runOnDevice", {}, kExportDeviceRunWatch, "export"},
             {"artgen.run", "generate", kArtGenRunWatch, "artgen.run"},
             {"artgen.setup", "install", kArtGenSetupWatch, "artgen.setup"},
             {"artgen.setup", "start", kArtGenSetupWatch, "artgen.setup"},
+            {"project.fetch", {}, kProjectFetchWatch, {}},
+            {"project.send.start", {}, kProjectSendWatch, {}},
+            {"scenario.run", {}, kScenarioWatch, "scenario"},
+            {"scenario.runAll", {}, kScenarioWatch, "scenario"},
+            {"scenario.record", {}, kScenarioWatch, {}},
+            {"scenario.stopRecording", {}, kScenarioWatch, {}},
         };
 
         bool Matches(StringView entry, StringView id) {

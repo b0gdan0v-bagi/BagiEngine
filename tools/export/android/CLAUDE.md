@@ -62,6 +62,8 @@ The same output with no Android SDK, NDK or JDK. The player file (its engine ver
 
 A package of the editor makes the same APK with no script (`ExportAndroid` of `src/Widgets/Export/`, "The APK"); `tests/android_bundle_cases.json` holds both to the same bundle index and stamp. ctest `BagiEditorExportSmoke` runs it in the editor's package over a made-up player and reads the APK back with `tests/apk_verifier.py`; that a phone takes it is checked by hand.
 
+The editor also runs the APK on a connected device or emulator by itself, with `adb` alone (`src/Widgets/Export/Device/CLAUDE.md`).
+
 ## The warning about touch
 
 A phone gives a project its screen and nothing else, so the export warns, on one `warning:` line with their names, of actions and axes no finger can give (`touch_controls.py`, over the staged copy; cases `tests/touch_cases.json`, which `ExportTouch` of the editor follows too). It never stops the export. In the map in force an action has a touch form with a `mouse="left"` row (a finger is the left mouse button) or a `UITouchButtonComponent` that holds it; an axis that is not of the mouse, with a `UITouchStickComponent` that feeds it; an axis of the mouse, with a `UITouchLookComponent` anywhere, which feeds them all.

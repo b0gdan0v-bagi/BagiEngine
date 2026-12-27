@@ -107,11 +107,20 @@ namespace BECore {
         /// The virtual path of the file the scene is saved into; its touch is settled with the last card of the scene. With none set the list knows no
         /// file of the scene
         MoveOnlyFunction<String()> sceneFile;
+        /// The person's preference to keep changes without asking; with none set it is off. Read on every Update()
+        MoveOnlyFunction<bool()> autoKeep;
+        MoveOnlyFunction<void(bool)> setAutoKeep;
     };
+
+    /// The most cards and the most file rows the list of what was kept without asking holds; the oldest go
+    inline constexpr size_t kMaxKeptChanges = 100;
 
     /**
      * @brief What agents changed and the person has not decided on yet, read off the edit histories of the scene and of the documents, and the files an
      * agent made or deleted. No ImGui.
+     *
+     * With the preference to keep without asking on, Update() keeps every card and file as it appears, except while an edit group is open or a Play
+     * runs, and holds what it kept in a list of its own until ClearKept().
      *
      * Nothing is recorded beside the histories: an undo takes a card away and a redo brings it back, and whatever drops the steps (another scene, a reload, a
      * closed document, a restart of the editor) drops the cards, the content staying as it is. Update() reads them only when something that shows moved, and
@@ -147,6 +156,35 @@ namespace BECore {
             return !_groups.empty() || !_files.empty();
         }
 
+        /// The person's preference to keep changes without asking
+        [[nodiscard]] bool IsAutoKeep() const {
+            return _autoKeep && _autoKeep();
+        }
+
+        /// Writes the preference, for the person's own control alone; the next Update() keeps what waits
+        void SetAutoKeep(bool on) {
+            if (_setAutoKeep) {
+                _setAutoKeep(on);
+            }
+        }
+
+        /// The cards and the files kept without asking, the one kept last first; the files include one an agent only rewrote, which no card and no waiting
+        /// row names. A card goes when its history drops its steps; good as long as GetGroups()
+        [[nodiscard]] Span<const AgentChangeGroup> GetKeptGroups() const {
+            return {_keptGroups.data(), _keptGroups.size()};
+        }
+        [[nodiscard]] Span<const AgentFileChange> GetKeptFiles() const {
+            return {_keptFiles.data(), _keptFiles.size()};
+        }
+
+        /// Empties both lists of what was kept; the content and the histories stay as they are
+        void ClearKept();
+
+        /// Whether there is anything to show: a card or a file that waits, or one that was kept without asking
+        [[nodiscard]] bool HasRows() const {
+            return HasPending() || !_keptGroups.empty() || !_keptFiles.empty();
+        }
+
         /// The nodes the pending cards of the scene name, and the files an agent changed that the person has not decided on, as the last Update() read them
         [[nodiscard]] size_t CountChangedNodes() const {
             return _changedNodes;
@@ -180,6 +218,9 @@ namespace BECore {
         [[nodiscard]] uint64_t GetRevision() const {
             return _revision;
         }
+
+        /// Keep() and KeepFile() of everything GetGroups() and GetFiles() hold, past the caps of `editor_changes` too; answers how many were kept
+        size_t KeepAll();
 
         /// Marks the steps of the card kept and dismisses the marks of its fields (TouchHighlights); false for a card that is not there as it was read
         bool Keep(AgentChangeId id);
@@ -225,6 +266,12 @@ namespace BECore {
         void ReadDocuments(const Key& key);
         void ReadFiles();
 
+        /// Keeps every card and settles every agent's touch that waits, and lists them as kept
+        void KeepWithoutAsking();
+
+        /// Drops the kept cards whose steps their history no longer holds
+        void PruneKept(const Key& key);
+
         SceneEditHistory* _history = nullptr;
         SceneProvider _activeScene;
         MoveOnlyFunction<String()> _sceneFile;
@@ -232,7 +279,12 @@ namespace BECore {
         ControlFileTouches* _touches = nullptr;
         Vector<AgentChangeGroup> _groups;
         Vector<AgentFileChange> _files;
-        Vector<Marked> _marked;  ///< the rows of _groups sorted by place, one per place; good as long as _groups
+        MoveOnlyFunction<bool()> _autoKeep;
+        MoveOnlyFunction<void(bool)> _setAutoKeep;
+        Vector<AgentChangeGroup> _keptGroups;
+        Vector<AgentFileChange> _keptFiles;
+        bool _keepingWithoutAsking = false;  ///< a Keep() inside reads the cards again, which must not start over
+        Vector<Marked> _marked;              ///< the rows of _groups sorted by place, one per place; good as long as _groups
         size_t _changedNodes = 0;
         size_t _changedFiles = 0;
         Optional<Key> _key;  ///< of the last reading; empty before the first

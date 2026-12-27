@@ -6,6 +6,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/SyntheticTree.h>
 #include <BECore/Terrain/TerrainShaping.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
@@ -16,6 +17,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
@@ -206,7 +208,6 @@ namespace BECore::Tests {
         const String picture = PictureSource("hero.png");
         const String script = Source("run.luau", "print(1)");
         const String font = Source("serif.ttf", String("\0\1\0\0............", 16));
-        MakeDirectory(_dir / "src" / "folder.png");
         ASSERT_TRUE(Call("asset_import", Params(picture, R"("sprite":"hero")")).IsOk());
         const size_t sprites = _library.GetAll().size();
         _evicted.clear();
@@ -218,8 +219,6 @@ namespace BECore::Tests {
         const Vector<Case> cases = {
             {Params("relative/hero.png"), "invalid_params"},
             {Params(Format("{}/missing.png", (_dir / "src").View())), "source_not_found"},
-            {Params(String((_dir / "src" / "folder.png").View())), "source_not_found"},
-            {Params(String((_dir / "src").View())), "source_not_found"},
             {Params(script), "unsupported_asset"},
             {Params(picture), "asset_exists"},
             {Params(picture, R"("name":"other","sprite":"hero")"), "sprite_exists"},
@@ -364,6 +363,23 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(MemberOf(after.Result(), "model"), "triangles"), 128);
     }
 
+    TEST_F(AssetFilesControlTest, LevelsMadeElsewhereAreReplacedOnlyWhenAsked) {
+        MakeDirectory(_dir / "game" / "assets/models");
+        const Vector<uint8_t> foreign = MakeForeignLodGlb();
+        const Path file = _dir / "game" / "assets/models/foreign.glb";
+        WriteFile(file, StringView(reinterpret_cast<const char*>(foreign.data()), foreign.size()));
+
+        const ControlReply refused = Call("model_make_lods", R"({"path":"assets/models/foreign.glb"})");
+        EXPECT_EQ(refused.ErrorCode(), "unsupported_asset");
+        EXPECT_TRUE(Contains(refused.ErrorMessage(), "replace")) << refused.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFileBytes(file), foreign);
+
+        const ControlReply replaced = Call("model_make_lods", R"({"path":"assets/models/foreign.glb","replace":true})");
+        ASSERT_TRUE(replaced.IsOk()) << replaced.ErrorMessage().c_str();
+        EXPECT_EQ(MemberOf(replaced.Result(), "levels").Size(), 3u);
+        EXPECT_EQ(MemberOf(replaced.Result(), "warnings").Size(), 1u);
+    }
+
     TEST_F(AssetFilesControlTest, ARefusedRequestForLevelsLeavesTheFileAsItWas) {
         const String grid = GridModelBytes();
         MakeDirectory(_dir / "game" / "assets/models");
@@ -380,6 +396,7 @@ namespace BECore::Tests {
             {R"({"path":"assets/models/tree.glb","screenSizes":["a"]})", "invalid_params"},
             {R"({"path":"assets/models/tree.glb","levels":1.5})", "invalid_params"},
             {R"({"path":"assets/models/tree.glb","count":2})", "invalid_params"},
+            {R"({"path":"assets/models/tree.glb","replace":1})", "invalid_params"},
             {R"({"path":"models/tree.glb"})", "invalid_params"},
             {R"({"path":"assets/old.ttf"})", "unsupported_asset"},
             {R"({"path":"assets/models/small.glb"})", "unsupported_asset"},

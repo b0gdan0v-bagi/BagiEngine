@@ -457,9 +457,9 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(settings.SavePreferences());
         const JsonFile file = ReadJsonFile("preferences.json");
-        // The keys the old file had keep their values, the seven of later builds are added, and nothing else is
+        // The keys the old file had keep their values, the eight of later builds are added, and nothing else is
         ASSERT_TRUE(file.Root().IsObject());
-        EXPECT_EQ(file.Root().Size(), 13u);
+        EXPECT_EQ(file.Root().Size(), 14u);
         EXPECT_EQ(Under(file, {"version"}).AsInt64(), 1);
         EXPECT_EQ(TextUnder(file, {"theme"}), "Classic");
         EXPECT_EQ(Under(file, {"fontScale"}).AsDouble(), 1.5);
@@ -472,6 +472,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Under(file, {"externalEditor"}).IsString());
         EXPECT_TRUE(Under(file, {"consoleHistory"}).IsArray());
         EXPECT_EQ(Under(file, {"autostartMcp"}).AsBool(), false);
+        EXPECT_EQ(Under(file, {"keepAgentChanges"}).AsBool(), false);
         EXPECT_EQ(TextUnder(file, {"layout"}), "auto");
         EXPECT_TRUE(Under(file, {"recentFiles"}).IsArray());
     }
@@ -673,6 +674,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(reader.GetPreferences().autostartMcp);
     }
 
+    TEST_F(EditorSettingsTest, KeepAgentChangesIsOffByDefaultAndRoundTrips) {
+        {
+            EditorSettings settings(_directory);
+            settings.Load();
+            EXPECT_FALSE(settings.GetPreferences().keepAgentChanges);
+            EditorPreferences changed = settings.GetPreferences();
+            changed.keepAgentChanges = true;
+            settings.SetPreferences(changed);
+            ASSERT_TRUE(settings.SavePreferences());
+        }
+        EditorSettings reader(_directory);
+        reader.Load();
+        EXPECT_TRUE(reader.GetPreferences().keepAgentChanges);
+    }
+
     TEST_F(EditorSettingsTest, AnAutostartMcpOfTheWrongTypeIsOffAndKeepsTheFile) {
         for (const char* text : {R"({"autostartMcp":"yes","fontScale":1.5})", R"({"autostartMcp":1,"fontScale":1.5})"}) {
             WriteFile("preferences.json", text);
@@ -766,6 +782,7 @@ namespace BECore::Tests {
   ],
   "externalEditor": "code -g {file}:{line}",
   "fontScale": 1.100000023841858,
+  "keepAgentChanges": false,
   "layout": "auto",
   "recentFiles": [],
   "theme": "Classic",

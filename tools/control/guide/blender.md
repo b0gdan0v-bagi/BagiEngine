@@ -27,7 +27,7 @@ The engine takes one `.glb` within limits. These are the art pipeline's settings
 ## Import and place
 <!-- keywords: asset_import, place model, ModelRendererComponent, check model, glb check, scene -->
 
-`asset_import(source=<that file>, name=<snake_case name>)` answers `path` (`assets/models/<name>.glb`). A taken name is `asset_exists`: pick another or ask; never overwrite.
+`asset_import(source=<that file>, name=<snake_case name>)` answers `path` (`assets/models/<name>.glb`). A taken name is `asset_exists`: pick another, or `replace=true`.
 
 The check: when the answer has a `model` member (meshes, triangles, joints, `warnings`) the engine has read the file, so tell the person the warnings. When the tool list has `model_check`, run it on the exported file before the import. With neither, the engine refuses a bad file only when a scene loads it: after the scene write read `log_since(0, "error")` and `content_validate()`.
 
@@ -37,6 +37,8 @@ If a step fails, say which and stop; do not model another one.
 
 ## Publish a linked model
 <!-- keywords: bagi_model, live link, linked, publish, update the model, reload -->
+
+A `.blend` or a generator script you make for the app goes into the project's `sources/`, not into `assets/`.
 
 A `.blend` the person linked to a model of the app needs no import: a publish replaces the app's `.glb`, and the editor reloads it by itself while it watches files (it does by default).
 

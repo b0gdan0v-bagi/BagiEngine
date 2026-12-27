@@ -439,7 +439,7 @@ namespace BECore::Tests {
         _recorded.clear();
         const ControlReply refused = CallTool("viewport_screenshot", R"({"maxSize":64})");
         EXPECT_TRUE(IsToolError(refused));
-        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: viewport_screenshot has no argument 'maxSize'; it takes: max_size");
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: viewport_screenshot has no argument 'maxSize'; it takes: every, frames, max_size, node, position, target, ui, view");
         EXPECT_TRUE(_recorded.empty());
     }
 
@@ -656,6 +656,15 @@ namespace BECore::Tests {
         const ControlReply empty = CallTool("guide", R"({"topic":"tools","recipe":""})");
         EXPECT_FALSE(IsToolError(empty));
         EXPECT_EQ(ContentOf(empty, "text"), "# Tools\n");
+    }
+
+    TEST_F(McpProtocolTest, TheGuideTakesARecipeByItsTitleInAnyAsciiCase) {
+        ASSERT_NO_FATAL_FAILURE(UseRecipeTable(kTwoRecipes));
+
+        const ControlReply reply = CallTool("guide", R"({"topic":"tools","recipe":"setting a FIELD"})");
+        EXPECT_FALSE(IsToolError(reply));
+        EXPECT_EQ(ContentOf(reply, "text"), "## Setting a field\nUse scene_set.\n");
+        EXPECT_TRUE(IsToolError(CallTool("guide", R"({"topic":"content","recipe":"Setting a field"})"))) << "a title is of its topic";
     }
 
     TEST_F(McpProtocolTest, AGuideRecipeThatDoesNotExistListsTheTopicsRecipes) {

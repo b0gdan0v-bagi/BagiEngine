@@ -132,7 +132,7 @@ The sun of the example stands behind the plants, so you see the difference: set 
 
 A plant that covers a few pixels does not need all its leaves. Three settings cut that work. All of them change over a fine pattern of pixels: for a moment some pixels show the old look and the rest the new one, so nothing pops.
 
-**Levels of detail in the model.** A `.glb` can carry coarser copies of a node with the glTF extension `MSFT_lod`. `MSFT_screencoverage`, in the node's `extras`, says at which size each takes over: the share of the picture's height that the model covers. Each copy of a field picks its level by its own size on screen. A model on a node of its own changes levels the same way. The engine makes the coarse levels for you: double click the model in the **Files** panel and press **Make levels of detail** in its window, or have an agent call the control method `model_make_lods`. The plant of this page is too small to need any.
+**Levels of detail in the model.** A `.glb` can carry coarser copies of a node with the glTF extension `MSFT_lod`. `MSFT_screencoverage`, in the node's `extras`, says at which size each takes over: the share of the picture's height that the model covers. Each copy of a field picks its level by its own size on screen. A model on a node of its own changes levels the same way. The engine makes the coarse levels for you: double click the model in the **Files** panel and press **Make levels of detail** in its window, or have an agent call the control method `model_make_lods`. A model can come with levels of its own, made in another tool: the engine draws them as they are, and does not write over them unless you press **Replace levels made elsewhere** (for an agent, `replace`). The plant of this page is too small to need any.
 
 **The flat picture.** Below the size `flatSize`, a copy is drawn as two crossed flat cards with a picture of the model on them. The engine takes the picture itself, from two sides, the first time the field is drawn. At 0.05, the default, a copy lower than a twentieth of the picture's height is flat. 0 turns it off. With a flat picture the coarsest level lasts down to `flatSize`, whatever the last value of `MSFT_screencoverage` says. Both sizes are the same measure, so a level that takes over only below `flatSize` is never drawn: with the levels the engine makes, whose sizes are 0.25, 0.125 and 0, keep `flatSize` under 0.125.
 
@@ -184,6 +184,7 @@ Its grass is this:
 **How much of it is drawn.**
 
 - `density`, 0 to 1, is the share of the copies that are drawn, spread evenly. The copies that stay at a lower value do not move, so a low quality setting can turn it down.
+- `thinByQuality` set to false keeps a quality level from thinning the field: every level draws the copies `density` asks for. Use it when something else stands where the copies do, as colliders your script places, so that a weaker device does not show a collider with no tree. The level still shortens the shadows.
 - `shadowDistance` is how far from the camera, in metres, the copies still cast a shadow. 0 casts none.
 - `groupSize` is the side, in metres, of the squares of ground whose copies are drawn or skipped together. Smaller squares follow the edge of the view more closely, but take more draw calls.
 

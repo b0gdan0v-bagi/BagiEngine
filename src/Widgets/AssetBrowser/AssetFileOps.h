@@ -54,6 +54,9 @@ namespace BECore {
     /// Whether @p path is a file under `assets/` in the very letters its listing has, so that a change takes no other spelling of it
     [[nodiscard]] bool IsListedAsset(const FileSystem& fileSystem, StringView path);
 
+    /// The listed file under `assets/` whose path is @p path, in the very letters or else in any case of them; nothing when there is none
+    [[nodiscard]] Optional<String> FindListedAsset(const FileSystem& fileSystem, StringView path);
+
     /// Fails with the sentence when a layer of the mount @p mount holds, in its folder @p folder (below the mount, `/`-separated, empty for the mount itself),
     /// a name that is @p name on a file system that ignores case; a folder that does not exist in a layer holds none
     [[nodiscard]] std::expected<void, String> CheckAssetNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name);
