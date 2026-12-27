@@ -221,7 +221,9 @@ namespace BECore {
             return false;
         }
 
-        const uint32_t next = (_currentMusic + 1) % kMusicVoices;
+        // A current track that has ended left its own voice free: the one still fading out in the other goes on
+        const uint32_t other = (_currentMusic + 1) % kMusicVoices;
+        const uint32_t next = !current.source && _music[other].source ? _currentMusic : other;
         MusicTrack& incoming = _music[next];
         StopMusicTrack(incoming);  // a track still fading out there is the oldest of three
         incoming.source = std::move(*source);
@@ -237,7 +239,9 @@ namespace BECore {
             Record(clipPath, AudioBus::Music, volume, false);
             return false;
         }
-        FadeOutMusic(current, fadeSeconds);
+        if (next != _currentMusic) {
+            FadeOutMusic(current, fadeSeconds);
+        }
         _currentMusic = next;
         FeedMusic(incoming);  // the first buffer now: a stream that starts empty would wait a frame
         Record(clipPath, AudioBus::Music, volume, true);
