@@ -21,6 +21,9 @@ namespace BECore {
 
     [[nodiscard]] NodePlace PlaceOf(const SceneNode& node);
 
+    /// Appends to @p into the node files that @p node and every node above it were made from: those its data may come from
+    void AppendSourceRefsUpFrom(const SceneNode& node, Vector<PoolString>& into);
+
     /// The place of @p component among the components of @p node, which holds it
     [[nodiscard]] size_t ComponentIndexOf(const SceneNode& node, const IComponent& component);
 
@@ -53,6 +56,9 @@ namespace BECore {
 
         /// Appends to @p into the runtime ids of the authored descendants of the node the snapshot holds
         void AppendIdsBelow(Vector<uint64_t>& into) const;
+
+        /// Appends to @p into the node files the data held here may come from; nothing while it holds nothing
+        void AppendSourceRefs(Vector<PoolString>& into) const;
 
         /// A copy that comes back under the node of runtime id @p parent, for a scene of the same shape as the one it was taken of (its root has another id)
         [[nodiscard]] NodeSnapshot Reparented(uint64_t parent) const;
@@ -91,6 +97,7 @@ namespace BECore {
         NodePlace _place;
         String _xml;
         Vector<Kept> _nodes;
+        Vector<PoolString> _above;  // the source references of the nodes above
     };
 
     /// What a removed component comes back from: the XML of its fields and its place. State outside the reflected fields is not kept
@@ -109,10 +116,14 @@ namespace BECore {
          */
         [[nodiscard]] IComponent* Restore(Scene& scene) const;
 
+        /// Appends to @p into the node files the data held here may come from; nothing while it holds nothing
+        void AppendSourceRefs(Vector<PoolString>& into) const;
+
     private:
         uint64_t _node = 0;
         size_t _index = 0;
         String _xml;
+        Vector<PoolString> _sources;
     };
 
 }  // namespace BECore

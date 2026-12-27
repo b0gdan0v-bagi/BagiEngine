@@ -3,20 +3,24 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/UI/UICanvasComponent.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -30,10 +34,13 @@ namespace BECore::Tests {
 
     namespace {
 
-        // One and Two are instances of one file, Two below an inline node
+        // One and Two are instances of one file, Two below an inline node; every other file has one instance
         constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node ref="nodes/Badge" name="One"/>
   <node name="Holder"><components><component type="TransformComponent"/></components><children><node ref="nodes/Badge" name="Two"/></children></node>
+  <node ref="nodes/Panel" name="Panel"/>
+  <node ref="nodes/Solo" name="Solo"/>
+  <node ref="nodes/Screen" name="Hud"/>
 </nodes></scene></scenes></SceneManager>)";
 
         constexpr const char* kBadgeBody = R"(<components>
@@ -42,6 +49,23 @@ namespace BECore::Tests {
 </components>
 <children><node name="Dot"/></children>)";
 
+        constexpr const char* kSoloBody = R"(<components><component type="TransformComponent" x="10"/></components>)";
+
+        constexpr const char* kScreenBody = R"(<components><component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"><elements>
+  <element type="UIElement" name="Plate" width="{}" height="100"/>
+  <element type="UIElement" name="Seat" width="10" height="10"/>
+</elements></component></components>)";
+
+        /// The Panel file: an inline child with a tint of its own
+        String PanelBody(float x, int32_t red) {
+            return Format(R"(<components><component type="TransformComponent" x="{}"/></components>
+<children><node name="Inner"><components><component type="TransformComponent" x="1"/><component type="QuadRendererComponent"><color r="{}" g="2" b="3" a="255"/></component></components></node></children>)",
+                          x, red);
+        }
+
+        constexpr float kPlateWidth = 200.0f;
+        constexpr float kNewPlateWidth = 300.0f;
+        constexpr float kDrawnX = 90.0f;
         constexpr float kBadgeX = 10.0f;
         constexpr float kAppliedX = 50.0f;
         constexpr float kLaterX = 60.0f;
@@ -56,6 +80,9 @@ namespace BECore::Tests {
                 _folder = TestTempDirectory("BagiEnginePrefabUndoLossTest");
                 RemoveDirectory(_folder);
                 WriteNodeFile("Badge", kBadgeBody);
+                WriteNodeFile("Panel", PanelBody(0.0f, 1));
+                WriteNodeFile("Solo", kSoloBody);
+                WriteNodeFile("Screen", Format(kScreenBody, kPlateWidth));
                 _fileSystem.AddContentRoot(_folder / "root");
                 _fileSystem.Initialize();
                 ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
@@ -122,6 +149,16 @@ namespace BECore::Tests {
                 History().BeginEdit(*_scene, capture, components);
                 transform.SetPosition2D({x, y});
                 EXPECT_TRUE(History().CommitEdit(*_scene, capture, "Move"));
+            }
+
+            /// The scene document as a save writes it now
+            String Written() {
+                XmlDocument document;
+                EXPECT_TRUE(document.LoadFromString(kSceneConfig));
+                const NodeFileLoader loader = _images.MakeLoader();
+                const AuthoredView authored(*_scene);
+                EXPECT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), *_scene, &loader));
+                return XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode());
             }
 
             Vector<String> Labels(SceneNode& node) {
@@ -245,6 +282,89 @@ namespace BECore::Tests {
             EXPECT_EQ(Text("Badge"), before);
             EXPECT_EQ(XOf(Node("One")), kAppliedX);
             EXPECT_EQ(XOf(Node("Two")), kBadgeX);
+        }
+
+        TEST_F(PrefabUndoLossTest, AnUndoOfADeletionBringsNothingBackFromANodeFileThatChanged) {
+            const String untouched = Written();
+            ASSERT_TRUE(History().RemoveNode(*_scene, Node("Solo")));
+            WriteNodeFile("Solo", R"(<components><component type="TransformComponent" x="50"/></components>)");
+            EXPECT_EQ(_sync.Apply(), 0u);
+            const String deleted = Written();
+
+            EXPECT_EQ(History().Undo(*_scene), EditResult::NothingToDo);
+
+            EXPECT_EQ(Written(), deleted);
+            EXPECT_NE(deleted, untouched);
+            EXPECT_TRUE(History().IsDirty());
+        }
+
+        TEST_F(PrefabUndoLossTest, ARedoOfAnUndoneAdditionBringsNothingBackFromANodeFileThatChanged) {
+            WriteNodeFile("Spare", kSoloBody);
+            pugi::xml_document reference;
+            pugi::xml_node element = reference.append_child("node");
+            element.append_attribute("ref").set_value("nodes/Spare");
+            element.append_attribute("name").set_value("Added");
+            const NodeFileLoader loader = _images.MakeLoader();
+            SceneNode& added = Require(_scene->InstantiateNode(element, loader, nullptr));
+            added.SetGenerated(false);
+            ASSERT_TRUE(History().RecordAddedNode(*_scene, added));
+            ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+
+            WriteNodeFile("Spare", R"(<components><component type="TransformComponent" x="50"/></components>)");
+            EXPECT_EQ(_sync.Apply(), 0u);
+
+            EXPECT_EQ(History().Redo(*_scene), EditResult::NothingToDo);
+            EXPECT_FALSE(Has("Added"));
+        }
+
+        TEST_F(PrefabUndoLossTest, AChangeThatReplacesNothingDropsAStepThatHoldsARemovedComponentOfItsFile) {
+            SceneNode& inner = Require(FindNodeBelow(Node("Panel"), "Inner"));
+            ASSERT_TRUE(History().RemoveComponent(*_scene, inner, "QuadRendererComponent"));
+
+            WriteNodeFile("Panel", PanelBody(0.0f, 9));
+            EXPECT_EQ(_sync.Apply(), 0u);
+
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        }
+
+        TEST_F(PrefabUndoLossTest, AChangeThatReplacesNothingDropsAStepThatHoldsARemovedCanvasElementOfItsFile) {
+            UICanvasComponent& canvas = Require(Node("Hud").GetComponent<UICanvasComponent>());
+            ASSERT_TRUE(History().RemoveListElement(*_scene, canvas, "elements", 0).has_value());
+
+            WriteNodeFile("Screen", Format(kScreenBody, kNewPlateWidth));
+            EXPECT_EQ(_sync.Apply(), 0u);
+
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        }
+
+        TEST_F(PrefabUndoLossTest, AChangeThatReplacesNothingKeepsStepsThatHoldNothingOfItsFile) {
+            ASSERT_TRUE(History().RemoveNode(*_scene, Require(FindNodeBelow(Node("One"), "Dot"))));
+            Move(Node("Panel"), kAppliedX);
+
+            WriteNodeFile("Panel", PanelBody(kAppliedX, 1));
+            EXPECT_EQ(_sync.Apply(), 0u);
+
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 2u);
+        }
+
+        TEST_F(PrefabUndoLossTest, ANodeFileSwapInAPlayKeepsWhatADrawWroteOutOfTheScene) {
+            const String untouched = Written();
+            DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
+            drawn.BeginDraw(*_scene);
+            Require(Node("One").GetComponent<TransformComponent>()).SetPosition2D({kDrawnX, 0.0f});
+            drawn.EndDraw(*_scene);
+            PlaySession& session = CoreManager::GetPlaySession();
+            session.Play(false);
+            String body(kBadgeBody);
+            body.replace(body.find("<node name=\"Dot\"/>"), 0, "<node name=\"Star\"/>");
+            WriteNodeFile("Badge", body);
+            EXPECT_GT(_sync.Apply(), 0u);
+
+            session.Stop();
+            _sync.Update();
+
+            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+            EXPECT_EQ(Written(), untouched);
         }
 
     }  // namespace

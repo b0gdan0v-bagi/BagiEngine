@@ -26,6 +26,14 @@ namespace BECore {
         return {parent->GetRuntimeId(), static_cast<size_t>(at - siblings.begin())};
     }
 
+    void AppendSourceRefsUpFrom(const SceneNode& node, Vector<PoolString>& into) {
+        for (const SceneNode* at = &node; at != nullptr; at = at->GetParent()) {
+            if (!at->GetSourceRef().Empty()) {
+                into.push_back(at->GetSourceRef());
+            }
+        }
+    }
+
     size_t ComponentIndexOf(const SceneNode& node, const IComponent& component) {
         const auto& components = node.GetComponents();
         const auto at = eastl::find_if(components.begin(), components.end(), [&component](const IntrusivePtr<IComponent>& other) { return other.Get() == &component; });
@@ -62,6 +70,9 @@ namespace BECore {
         AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepUnsavedFields = true});
         snapshot._xml = XmlFieldDiff::CompactText(document.document_element());
         snapshot.Keep(node);
+        if (const SceneNode* const parent = node.GetParent()) {
+            AppendSourceRefsUpFrom(*parent, snapshot._above);
+        }
         return snapshot;
     }
 
@@ -112,6 +123,15 @@ namespace BECore {
         }
     }
 
+    void NodeSnapshot::AppendSourceRefs(Vector<PoolString>& into) const {
+        into.insert(into.end(), _above.begin(), _above.end());
+        for (const Kept& kept : _nodes) {
+            if (!kept.sourceRef.Empty()) {
+                into.push_back(kept.sourceRef);
+            }
+        }
+    }
+
     NodeSnapshot NodeSnapshot::Reparented(uint64_t parent) const {
         NodeSnapshot copy = *this;
         copy._place.parent = parent;
@@ -158,7 +178,12 @@ namespace BECore {
         pugi::xml_document document;
         AppendComponentElement(document, component, NodeWriteOptions{.keepUnsavedFields = true});
         snapshot._xml = XmlFieldDiff::CompactText(document.document_element());
+        AppendSourceRefsUpFrom(node, snapshot._sources);
         return snapshot;
+    }
+
+    void ComponentSnapshot::AppendSourceRefs(Vector<PoolString>& into) const {
+        into.insert(into.end(), _sources.begin(), _sources.end());
     }
 
     IComponent* ComponentSnapshot::Restore(Scene& scene) const {

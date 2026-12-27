@@ -50,7 +50,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **Only while edited**, and only in authored nodes. A Play and the Play mode save what the objects hold.
 - **Every other write is an edit**, also one a component makes when attached, updated or sent an event: nothing tells it from a tool's, and losing a real edit is worse than keeping an extra value. Canvas elements a draw adds, removes or moves stay too: no field write takes that back.
 - **A record** keeps the authored and the drawn value of one field. A draw over the drawn value keeps the authored one; over another value, that one is the authored; a draw that writes the authored value back ends it. Another value seen outside a draw supersedes the record; only an undo, redo or jump that brings the drawn one back revives it.
-- **It follows its target** (also to a new object at the same path and name). A component or element gone from its node takes its records; a node out of the scene keeps them, and a Play does too; whoever makes nodes anew from authored data calls `Forget`.
+- **It follows its target** (also to a new object at the same path and name). A component or element gone from its node takes its records; a node out of the scene keeps them, and a Play does too; whoever makes nodes anew from authored data calls `Forget`, but not in a Play: those nodes are thrown away at Stop, and the records are of the scenes that come back.
 - Whoever saves or copies the live objects holds an `AuthoredView`.
 
 ## The edit journal
@@ -67,7 +67,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **The unit** is the first instance on a path from the root with a changed file in its live subtree or in what its node file loads as. Its difference is what a save would write against the images, read with the new files, so an override written with the file's own value follows the file.
 - **A unit that cannot take the change keeps all its values**, with one warning: no reference can say its difference and keep every link below, the new files make its reference unusable, a nested instance would be dropped, or a `patch-set` / `patch-add` would be skipped and the node differ. A skipped `patch-remove` or a missing anchor only warns. The images move on all the same, so the unit's next save writes its difference to the new file.
 - **The swap** makes every new node before the first old one goes, between `ScenesWillRestoreEvent` and `ScenesRestoredEvent`. A new node takes the runtime id and editor flags of the old one it pairs with by name; the rest is new.
-- **History:** a replacement drops the steps (in a Play those of the trial) and keeps the unsaved mark, since a list step addresses by index, which may name another element now. A change that replaces nothing keeps them, as an editor's own save of a value does.
+- **History:** a replacement drops the steps (in a Play those of the trial) and keeps the unsaved mark, since a list step addresses by index, which may name another element now. A change that replaces nothing keeps them, as an editor's own save of a value does, unless they hold removed content read from a changed file (`CollectHeldSources`): brought back, its old values would be saved as overrides of the new one.
 
 ## What an instance overrides
 

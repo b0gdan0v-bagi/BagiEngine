@@ -724,6 +724,22 @@ namespace BECore {
         }
     }
 
+    void SceneEditHistory::CollectHeldSources(Vector<PoolString>& into) const {
+        const auto collect = [&into](const Vector<UniquePtr<IEditCommand>>& commands) {
+            for (const UniquePtr<IEditCommand>& command : commands) {
+                if (const auto* const held = dynamic_cast<const SceneEditCommand*>(command.get())) {
+                    held->AppendHeldSources(into);
+                }
+            }
+        };
+        for (size_t i = 0; i < _steps.GetStepCount(); ++i) {
+            collect(_steps.GetStep(i).commands);
+        }
+        if (_group) {
+            collect(_group->commands);
+        }
+    }
+
     void SceneEditHistory::DropSteps() {
         DiscardGroup();
         const uint64_t version = Version();

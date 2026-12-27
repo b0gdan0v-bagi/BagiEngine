@@ -240,6 +240,10 @@ namespace BECore {
             return _setAside.has_value();
         }
 
+        /// Appends to @p into the node files that the steps, the redo tail and the open group hold data of, to bring back what is not in the scene
+        /// (SceneEditCommand::AppendHeldSources)
+        void CollectHeldSources(Vector<PoolString>& into) const;
+
         /// CommandHistory::MarkKept of GetSteps()
         void MarkKept(size_t first, size_t count) {
             _steps.MarkKept(first, count);
