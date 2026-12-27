@@ -85,4 +85,8 @@ namespace BECore::Tests {
         WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectWhatPassesTheHalfRangeToStayWhiteUnderBloom(backend); });
     }
 
+    TEST(WebGpuPbrPixelTest, AFlattenedMeshShowsTheAmbientLight) {
+        WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectAFlattenedMeshToShowTheAmbientLight(backend); });
+    }
+
 }  // namespace BECore::Tests

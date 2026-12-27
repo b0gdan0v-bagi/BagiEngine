@@ -84,4 +84,8 @@ namespace BECore::Tests {
         ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectWhatPassesTheHalfRangeToStayWhiteUnderBloom(backend); });
     }
 
+    TEST(VulkanGpuPbrPixelTest, AFlattenedMeshShowsTheAmbientLight) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectAFlattenedMeshToShowTheAmbientLight(backend); });
+    }
+
 }  // namespace BECore::Tests

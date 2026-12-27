@@ -279,7 +279,7 @@ float3 MappedNormal(float3 surface, float3 world, float2 uv, float3 texel, float
     if (longest > 0.0) {
         const float3 map = texel * 2.0 - 1.0;
         const float2 lean = float2(map.x, -map.y) * (scale * rsqrt(longest));
-        normal = normalize(tangent * lean.x + bitangent * lean.y + surface * map.z);
+        normal = SafeNormalize(tangent * lean.x + bitangent * lean.y + surface * map.z);
     }
     return normal;
 }
@@ -304,7 +304,7 @@ float3 MixLayers(float2 uv, out float roughness) {
 [shader("fragment")]
 float4 fsMain(VertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target {
     const float4 texel = baseColor.Sample(input.uv);
-    float3 surface = normalize(input.normal);
+    float3 surface = SafeNormalize(input.normal);
     // Every read that needs derivatives comes before a discard, which takes them from the neighbours
     const float3 mapped = MappedNormal(surface, input.world, input.uv, normalMap.Sample(input.uv).rgb, input.params.y);
     const float3 metallicRoughnessTexel = metallicRoughnessMap.Sample(input.uv).rgb;
@@ -369,7 +369,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #else
     const float4 tint = draw.tint;
 #endif
-    float3 surface = normalize(input.normal);
+    float3 surface = SafeNormalize(input.normal);
     float alpha = texel.a * tint.a;
 #ifdef SURFACE
     float3 normal = MappedNormal(surface, input.world, input.uv, normalMap.Sample(input.uv).rgb, input.params.y);

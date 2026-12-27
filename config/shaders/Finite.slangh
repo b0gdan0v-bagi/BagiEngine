@@ -10,3 +10,9 @@ static const float kLargestHdrColor = 64000.0;
 float3 HoldHdr(float3 color) {
     return min(color, float3(kLargestHdrColor, kLargestHdrColor, kLargestHdrColor));
 }
+
+// The unit vector along v, and 0 for 0, as Vec3::Normalized() gives: normalize() of a zero vector is undefined. An instance scaled by 0 along
+// its normal has a zero normal
+float3 SafeNormalize(float3 v) {
+    return v / sqrt(max(dot(v, v), 1.0e-12));
+}

@@ -774,4 +774,31 @@ namespace BECore::Tests::GpuPbr {
         ExpectPixel(image, added.x, added.y, Color{255, 255, 255, 255});
     }
 
+    /// A quad scaled by 0 along its normal has a zero normal: it shows the ambient light the model gives one, and its neighbour and the bloom
+    /// stay as they are
+    inline void ExpectAFlattenedMeshToShowTheAmbientLight(IRenderer& backend) {
+        ASSERT_TRUE(GpuHdr::DrawsIntoFloatTargets(backend));
+        GpuLight::Stage stage(backend);
+        LightWithTheSun(stage.scene);
+        stage.scene.ambient.intensity = 0.5f;
+        const Material material = MakeMaterial(0.0f, kRoughness);
+        const Vec3 atFlat{-1.5f, 0.0f, 0.0f};
+        const Vec3 atWhole{1.5f, 0.0f, 0.0f};
+        stage.scene.instances.push_back(MeshInstance{stage.quad.Get(), material, Mat4::Translation(atFlat) * Mat4::Scale(Vec3{1.0f, 1.0f, 0.0f})});
+        stage.AddQuad({atWhole.x, atWhole.y}, {1.0f, 1.0f}, material);
+
+        ASSERT_TRUE(Differ(Expected(stage, material, atFlat, Vec3{}), Expected(stage, material, atFlat)));
+        const PixelBuffer straight = stage.Capture(backend);
+        ExpectSurface(stage, straight, material, atFlat, Vec3{});
+        ExpectSurface(stage, straight, material, atWhole);
+
+        stage.scene.post.tonemap = Tonemap::Aces;
+        stage.scene.post.bloom.strength = 1.0f;
+        const PixelBuffer toned = stage.Capture(backend);
+        for (const Vec3& at : {atFlat, atWhole}) {
+            const GpuLight::Sample sample = GpuLight::SampleAt(stage.scene.camera, at, GpuLight::kUp);
+            EXPECT_GT(Brightest(toned, sample.x, sample.y), kPixelTolerance) << "at x " << at.x;
+        }
+    }
+
 }  // namespace BECore::Tests::GpuPbr

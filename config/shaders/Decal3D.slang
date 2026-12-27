@@ -129,7 +129,7 @@ float3 LeanedNormal(VertexOutput input, float3 normal, float3 texel) {
     const float2 lean = map.xy * weights * input.surface.w;
     const float3 tangent = AlongSurface(input.toLocal0.xyz, normal);
     const float3 bitangent = -AlongSurface(input.toLocal2.xyz, normal);
-    return normalize(tangent * lean.x + bitangent * lean.y + normal * map.z);
+    return SafeNormalize(tangent * lean.x + bitangent * lean.y + normal * map.z);
 }
 
 [shader("fragment")]

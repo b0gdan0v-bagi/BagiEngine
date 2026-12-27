@@ -4,6 +4,8 @@
 // The engine's light units have no division by pi (a light of intensity 1 gives a surface facing it its albedo), so the specular is
 // multiplied by pi to stay beside the diffuse.
 
+#include "Finite.slangh"
+
 static const float kMinRoughness = 0.045;
 static const float kMinNormalDotView = 0.0001;
 static const float kDielectricF0 = 0.04;
@@ -49,7 +51,7 @@ float3 PbrSpecularResponse(PbrSurface surface, float3 normal, float3 toViewer, f
         return float3(0.0, 0.0, 0.0);
     }
     const float normalDotView = max(dot(normal, toViewer), kMinNormalDotView);
-    const float3 halfway = normalize(toLight + toViewer);
+    const float3 halfway = SafeNormalize(toLight + toViewer);
     const float normalDotHalf = saturate(dot(normal, halfway));
     const float viewDotHalf = saturate(dot(toViewer, halfway));
 
