@@ -190,20 +190,18 @@ class DockerCheck:
     def stop_and_check(self, host: Human) -> None:
         """docker stop (SIGTERM) in a thread while this one watches the client: it has to be closed with 1001 before the container ends."""
         result = SimpleNamespace(stopped=None)
-        started = time.monotonic()
         stopper = threading.Thread(target=lambda: setattr(result, "stopped", self.docker(["stop", "-t", str(STOP_TIMEOUT_SECONDS), self.name])))
         stopper.start()
-        while host.closed is None and time.monotonic() - started < STOP_TIMEOUT_SECONDS:
+        deadline = time.monotonic() + smoke.STEP_LIMIT_SECONDS  # ends a hung wait only
+        while host.closed is None and time.monotonic() < deadline:
             host.poll(0.05)
         stopper.join()
-        elapsed = time.monotonic() - started
         check(host.closed is not None, f"the client was not closed by `docker stop`\n{self.log_tail()}")
         check(host.closed.code == smoke.CLOSE_GOING_AWAY and host.closed.reason == smoke.STOPPING_REASON, f"the client was closed with {host.closed}, not {smoke.CLOSE_GOING_AWAY} {smoke.STOPPING_REASON}")
         host.close()
         check(result.stopped is not None and result.stopped.returncode == 0, f"docker stop failed: {combined_output(result.stopped) if result.stopped else 'did not return'}")
         code = self.docker(["inspect", "-f", "{{.State.ExitCode}}", self.name]).stdout.strip()
         check(code == "0", f"the container ended with exit code {code}, not 0 (137 is a kill after {STOP_TIMEOUT_SECONDS} s)\n{self.log_tail()}")
-        check(elapsed < STOP_TIMEOUT_SECONDS, f"the container took {elapsed:.1f} s to stop")
         check(STOPPED_LINE in combined_output(self.docker(["logs", self.name])), f"no `{STOPPED_LINE}` line: the server was not ended by its own shutdown\n{self.log_tail()}")
 
     def run(self) -> None:
