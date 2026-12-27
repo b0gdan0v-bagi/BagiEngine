@@ -1,6 +1,6 @@
 # tools/changelog
 
-The engine's changelog and version. Standard library only, Python 3.10+. `changelog.py` is run by the skill `todo-merge` after it merges an engine entry (never by a developer: the fragment of an entry is written from the merged result); the files it owns are `changelog/*.md`, `CHANGELOG.md` and the three macro lines of `src/Modules/BECore/Utils/EngineVersion.h`. Tests: `.venv/bin/python -m pytest tools/changelog/tests` (on a copy of the layout in a temp folder, never on the real files).
+The engine's changelog and version, and on request an app's own ("An app's changelog"). Standard library only, Python 3.10+. `changelog.py` is run by the skill `todo-merge` after it merges an engine entry (never by a developer: the fragment of an entry is written from the merged result); the files it owns are `changelog/*.md`, `CHANGELOG.md` and the three macro lines of `src/Modules/BECore/Utils/EngineVersion.h`. Tests: `.venv/bin/python -m pytest tools/changelog/tests` (on a copy of the layout in a temp folder, never on the real files).
 
 ```bash
 python3 <engine>/tools/changelog/changelog.py current                         # the version of the header
@@ -15,7 +15,7 @@ python3 <engine>/tools/changelog/changelog.py install-driver                   #
 python3 <engine>/tools/changelog/changelog.py settle                           # inside a merge in progress (below)
 ```
 
-Every command takes `--root E` (the engine folder; default the one the tool is in); `breaking` calls it `--repo E` (`engine` in an app) too.
+Every command takes `--root E` (the engine folder, or an app's; default the engine the tool is in); `breaking` calls it `--repo E` (`engine` in an app) too.
 
 ## Fragments
 
@@ -104,3 +104,29 @@ Before the counter, `main` and each `games/*` numbered entries on their own, so 
 The steps are the owner's, on one PC, with the other PCs pushed first: on `main` and each `games/*` run `--apply` and commit `Changelog: renumber after the shared counter`; then raise the counter to `highest:` when that is above its value (`todo.py version set <highest> --expected <value>`). Do it before the next `todo-merge` of an engine entry: until then `add --version` refuses a number that is not above the tree's fragments.
 
 Exit codes: 0 ok, 1 a refusal of `add`, a failed `check` or `render --check`, or `breaking --check` with a Breaking entry; 2 a file or a point the command needs is not there (no version header, no draft, an unknown commit, not a submodule), for every command including `add` and `check`, and also input that `propose` or `breaking` cannot read (a malformed draft or log).
+
+## An app's changelog
+
+An app turns its changelog on with one file, `<app root>/changelog/version.txt`, one line `x.y.z`. The root picks the layout: with `src/Modules/BECore/Utils/EngineVersion.h` it is the engine, else with that file an app, else an error. The fragments lie beside the file and `CHANGELOG.md` is at the app's root. The bump rules, sections, keys and refusals are the engine's, except:
+
+- the version is read from and written to `version.txt`;
+- there is no content version: `add` and `check` refuse a `Content version` line;
+- `CHANGELOG.md` is for the app's users: no note about the generator and no `Entry` and `Bump` line;
+- `renumber` is refused.
+
+The commands run from the app's root with `--root .` (the default is the engine):
+
+```bash
+python3 engine/tools/changelog/changelog.py check --root .
+```
+
+The number comes from a counter of the app's own in the store, `<area>-version`, so two PC branches never give one number twice: `todo.py version next --counter <area>-version --bump <b> --entry <key>`, passed to `add --version`. The owner makes the counter once, equal to the first `version.txt`: `todo.py version set <v> --counter <area>-version --expected none`. A new MAJOR is also `version set`.
+
+Turning it on:
+
+1. write `changelog/version.txt`;
+2. add a baseline draft (`- Entry: baseline`, one `Added` bullet) with `add --draft FILE --bump patch --root .`;
+3. add to `.gitattributes` the lines `/changelog/version.txt merge=bagi-changelog text eol=lf` and `/CHANGELOG.md merge=bagi-changelog text eol=lf`;
+4. run `install-driver --root .` once per clone.
+
+The driver takes the higher of the two versions; `settle --root .` does for an app what it does for the engine.
