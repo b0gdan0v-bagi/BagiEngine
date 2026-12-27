@@ -289,12 +289,6 @@ def expect_error(human: Human, codes: set[str], what: str) -> dict:
     return error
 
 
-def expect_raw_error(client: RawClient, codes: set[str], what: str, pump: Callable[[], None] | None = None) -> dict:
-    error = client.wait_text("error", pump=pump)
-    check(error.get("code") in codes, f"{what}: the answer was {error}, not one of {sorted(codes)}")
-    return error
-
-
 def expect_pong(client: RawClient, what: str) -> None:
     client.wait_text("pong")
     check(client.closing is None, f"{what}: the connection was closed ({client.closing})")
