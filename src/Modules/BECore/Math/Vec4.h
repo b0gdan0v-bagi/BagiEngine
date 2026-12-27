@@ -51,6 +51,11 @@ namespace BECore {
             return std::sqrt(LengthSquared());
         }
 
+        /// False for a NaN or an infinity in any component
+        [[nodiscard]] bool IsFinite() const {
+            return std::isfinite(x) && std::isfinite(y) && std::isfinite(z) && std::isfinite(w);
+        }
+
         /// The unit vector with the same direction; a zero vector stays zero (no NaN)
         [[nodiscard]] Vec4 Normalized() const {
             const float length = Length();

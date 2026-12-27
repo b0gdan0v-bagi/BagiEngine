@@ -10,6 +10,8 @@ Small value types, header-only except `Color`: `Vec2`, `IVec2`, `Vec3`, `Vec4`, 
 
 `Aabb` is an axis-aligned box (`TransformBounds()`: the box around it moved; `TransformCenterExtents()`: the same as center and half size, the form a plane test takes, also of a box already in that form, `CenterExtentsOf()`). `Frustum` is what a `projection * view` keeps, perspective or orthographic; its box and sphere tests are for culling, so they err toward keeping; `Contains()` (all of what another matrix keeps, or all of an `Aabb`, is inside) errs toward no. Code that culls very many boxes keeps them in `AabbBlock`s and calls `IntersectsEach()`: portable code that the compiler vectorizes while the lane loop has no branch.
 
+`AlignUp` (`NumberUtils.h`) takes a power of two alone.
+
 `MakeSinCos` (`SinCos.h`) is the sine and the cosine inline, for code that turns very many things a frame; elsewhere `std::sin` and `std::cos` do.
 
 A turn written in degrees (a script's, a control client's) becomes a `Quat` in `QuatDegrees.h` alone: with `MakeSinCos` and without floating-point contraction, since physics reads the result.
@@ -22,7 +24,7 @@ One set for the scene, `Renderer3D` and every backend, so no matrix has a varian
 
 - `float`, **right-handed**, **Y up** in the world; the camera looks down **-Z** in view space. `Cross(X, Y) == Z`.
 - **A 2D scene** is the same right-handed space looked at along +Z with up -Y: +X is right, **+Y is down** and a positive turn about +Z is clockwise on the screen. Its picture is the XY projection (`TransformComponent`, `Scene/CLAUDE.md`, "Transform hierarchy"); "Y up" above is the 3D camera's world.
-- **Angles are radians** in the math types. The scene's degrees (`SetRotationDegrees`) stay in the scene (and 2D `DrawTransform::rotation` is degrees, clockwise on screen: a different thing); what turns them into radians multiplies by `kDegreesToRadians` (`Angles.h`).
+- **Angles are radians** in the math types. The scene's degrees (`SetRotationDegrees`) stay in the scene (and 2D `DrawTransform::rotation` is degrees, clockwise on screen: a different thing); what turns them into radians multiplies by `kDegreesToRadians` (`Angles.h`); `kDegreesInOneRadian` is the way back.
 - `Mat4` is **column-major in memory** (`Data()[12..14]` are the translation), **column vectors**, `Mat4 * Vec4`; `a * b` applies `b` first (`Translation * Rotation` rotates, then moves). The bytes go to a constant buffer as they are; a Slang shader declares `float4x4` with its default column-major storage and uses `mul(M, v)` (checked, rule file).
 - **Clip space:** depth **0 to 1** (Vulkan, Metal, D3D), Y **up** as in Metal and D3D. The Vulkan backend flips with a negative-height viewport; the matrices stay the same. `Perspective()` maps `near` to depth 0 and `far` to 1; `Orthographic()` takes distances along -Z.
 - `Mat4::Inverse()` is an `Optional` (`nullopt` when singular), `Normalized()` of a zero vector is zero (no NaN).
