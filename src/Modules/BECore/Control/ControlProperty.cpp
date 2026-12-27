@@ -16,6 +16,9 @@ namespace BECore {
         template <typename TPath>
         std::expected<void, PropertyError> SetAsClient(TypedRef root, const TPath& path, const PropertyValue& value, bool authoring) {
             const String* const text = std::get_if<String>(&value);
+            if (text != nullptr && text->find('\0') != String::npos) {
+                return std::unexpected(PropertyError{PropertyErrorCode::out_of_range, "a text holds no NUL byte: a saved XML file would keep it only up to that byte"});
+            }
             const bool control = text != nullptr && HasControlCharacter(StringView(*text));
             const bool newAllowed = authoring && !control && text != nullptr && text->size() <= ReaderLimits::kMaxPoolStringBytes;
             const SetOptions options{.allowInterning = text != nullptr && (newAllowed || PoolString::Find(StringView(*text)).has_value())};

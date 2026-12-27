@@ -656,7 +656,8 @@ namespace BECore::Tests {
             const String name = stem + control + 'x';
             const String value = Format("\"{}{}x\"", stem, control == '\0' ? "\\u0000" : "\\n");
 
-            EXPECT_EQ(Set("ClickableComponent", "actionName", value).ErrorCode(), "interning") << value.c_str();
+            // A NUL is refused of every text field, before the question whether a name may be new
+            EXPECT_EQ(Set("ClickableComponent", "actionName", value).ErrorCode(), control == '\0' ? "out_of_range" : "interning") << value.c_str();
 
             EXPECT_FALSE(PoolString::Find(StringView(name)).has_value());
             EXPECT_EQ(Read("ClickableComponent", "actionName"), R"("SceneControlKnown")");

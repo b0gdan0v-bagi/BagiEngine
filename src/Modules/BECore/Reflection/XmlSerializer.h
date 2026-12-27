@@ -9,6 +9,9 @@ namespace BECore {
     /**
      * @brief XML serializer (writer) on pugixml: human-readable save files and configuration
      *
+     * XML cannot hold a NUL byte: a written text is kept only up to its first one. The serializer notes that (`HasCutText`), logs the first such
+     * write and saves no file of it.
+     *
      * @example
      * XmlSerializer serializer;
      * serializer.BeginObject("player");
@@ -26,10 +29,15 @@ namespace BECore {
         XmlSerializer(XmlSerializer&&) = default;
         XmlSerializer& operator=(XmlSerializer&&) = default;
 
-        /// Writes the document to a file; true on success.
+        /// Writes the document to a file; true on success. A document with a cut text is not written
         bool SaveToFile(const Path& path) const;
 
         String SaveToString() const;
+
+        /// Whether a written text held a NUL byte, so the document holds less than the object
+        [[nodiscard]] bool HasCutText() const {
+            return _cutText;
+        }
 
         using ISerializer::Write;
         using ISerializer::WriteAttribute;
@@ -89,6 +97,8 @@ namespace BECore {
 
         pugi::xml_attribute GetOrCreateAttribute(StringView name);
 
+        void NoteText(StringView name, StringView text);
+
         /// Sets the text of the child element @p name, made when it is missing; defined in the .cpp, which alone calls it
         template <typename T>
         void WriteValue(StringView name, const T& value);
@@ -106,6 +116,7 @@ namespace BECore {
             size_t currentIndex = 0;
         };
         Vector<ArrayContext> _arrayStack;
+        bool _cutText = false;
     };
 
 }  // namespace BECore
