@@ -103,4 +103,26 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(AsciiTextTest, ControlAndNameCharactersOverEveryByte) {
+        for (int byte = 0; byte < 256; ++byte) {
+            const char letter = static_cast<char>(byte);
+            const bool word = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || byte == '_';
+            const bool digit = byte >= '0' && byte <= '9';
+            EXPECT_EQ(IsControl(letter), byte < ' ' || byte == 127) << byte;
+            EXPECT_EQ(IsIdentifierStart(letter), word) << byte;
+            EXPECT_EQ(IsIdentifierPart(letter), word || digit) << byte;
+            EXPECT_EQ(IsNameCharacter(letter), word || digit || byte == '-') << byte;
+        }
+    }
+
+    TEST(AsciiTextTest, IdentifierHasNoDigitFirstAndNoOtherCharacter) {
+        static_assert(IsIdentifier("_a9"));
+        static_assert(!IsIdentifier(""));
+        static_assert(!IsIdentifier("9a"));
+        static_assert(!IsIdentifier("a-b"));
+        static_assert(!IsIdentifier("a b"));
+        static_assert(IsControl('\n') && IsNameCharacter('-'));
+        EXPECT_FALSE(IsIdentifier("имя"));
+    }
+
 }  // namespace BECore::Tests

@@ -1,6 +1,9 @@
 #pragma once
 
+#include <BECore/Assert/AssertMacros.h>
 #include <BECore/Types/Types.h>
+#include <bit>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 
@@ -40,6 +43,14 @@ namespace BECore {
             return count + 9;
         }
         return count + 10;
+    }
+
+    /// The first multiple of @p alignment, a power of two, at or above @p value. A result over the largest `T` wraps around
+    template <std::unsigned_integral T>
+    [[nodiscard]] constexpr T AlignUp(T value, T alignment) {
+        ASSERT(std::has_single_bit(alignment));
+        const T mask = static_cast<T>(alignment - 1);
+        return static_cast<T>(static_cast<T>(value + mask) & static_cast<T>(~mask));
     }
 
     template <typename T, typename Seed>

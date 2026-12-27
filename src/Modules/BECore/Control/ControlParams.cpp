@@ -9,6 +9,42 @@ namespace BECore {
         /// Bytes of a client's text that an error message quotes
         constexpr size_t kMaxShownBytes = 64;
 
+        template <typename T>
+        constexpr StringView ParamTypeName() {
+            if constexpr (std::is_same_v<T, bool>) {
+                return "a boolean";
+            } else if constexpr (std::is_same_v<T, int64_t>) {
+                return "an integer";
+            } else if constexpr (std::is_same_v<T, String>) {
+                return "a string";
+            } else {
+                return "a number";
+            }
+        }
+
+        template <typename T>
+        Optional<T> ReadTypedParam(JsonView params, StringView key) {
+            if constexpr (std::is_same_v<T, bool>) {
+                return GetParamBool(params, key);
+            } else if constexpr (std::is_same_v<T, int64_t>) {
+                return GetParamInt(params, key);
+            } else if constexpr (std::is_same_v<T, String>) {
+                return GetParamString(params, key);
+            } else if constexpr (std::is_same_v<T, double>) {
+                return GetParamNumber(params, key);
+            } else {
+                const Optional<double> number = GetParamNumber(params, key);
+                if (!number || std::abs(*number) > static_cast<double>(std::numeric_limits<float>::max())) {
+                    return std::nullopt;
+                }
+                return static_cast<float>(*number);
+            }
+        }
+
+        std::unexpected<ControlError> RefuseIntegerRange(StringView key, auto smallest, auto largest) {
+            return RefuseInvalidParams(Format("'{}' has to be an integer from {} to {}", key, smallest, largest));
+        }
+
     }  // namespace
 
     Optional<JsonView> FindParam(JsonView params, StringView key) {
@@ -84,6 +120,58 @@ namespace BECore {
             }
         }
         return std::nullopt;
+    }
+
+    std::unexpected<ControlError> RefuseInvalidParams(String message) {
+        return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
+    }
+
+    Optional<JsonView> FindGivenParam(JsonView params, StringView key) {
+        Optional<JsonView> member = FindParam(params, key);
+        if (member && member->IsNull()) {
+            return std::nullopt;
+        }
+        return member;
+    }
+
+    template <typename T>
+    std::expected<Optional<T>, ControlError> ReadOptionalParam(JsonView params, StringView key) {
+        if (!FindGivenParam(params, key)) {
+            return Optional<T>();
+        }
+        Optional<T> value = ReadTypedParam<T>(params, key);
+        if (!value) {
+            return RefuseInvalidParams(Format("'{}' has to be {}", key, ParamTypeName<T>()));
+        }
+        return value;
+    }
+
+    template std::expected<Optional<bool>, ControlError> ReadOptionalParam<bool>(JsonView params, StringView key);
+    template std::expected<Optional<int64_t>, ControlError> ReadOptionalParam<int64_t>(JsonView params, StringView key);
+    template std::expected<Optional<double>, ControlError> ReadOptionalParam<double>(JsonView params, StringView key);
+    template std::expected<Optional<float>, ControlError> ReadOptionalParam<float>(JsonView params, StringView key);
+    template std::expected<Optional<String>, ControlError> ReadOptionalParam<String>(JsonView params, StringView key);
+
+    std::expected<int64_t, ControlError> ReadParamInt(JsonView params, StringView key, int64_t fallback, int64_t smallest, int64_t largest) {
+        if (!FindGivenParam(params, key)) {
+            return fallback;
+        }
+        const Optional<int64_t> number = GetParamInt(params, key);
+        if (!number || *number < smallest || *number > largest) {
+            return RefuseIntegerRange(key, smallest, largest);
+        }
+        return *number;
+    }
+
+    std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
+        if (!FindParam(params, key)) {
+            return fallback;
+        }
+        const Optional<int64_t> number = GetParamInt(params, key);
+        if (!number || *number < static_cast<int64_t>(smallest) || *number > static_cast<int64_t>(largest)) {
+            return RefuseIntegerRange(key, smallest, largest);
+        }
+        return static_cast<size_t>(*number);
     }
 
 }  // namespace BECore

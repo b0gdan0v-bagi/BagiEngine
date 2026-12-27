@@ -10,6 +10,7 @@ The frame clock, the pause, and who asks the main loop for a frame. The clock an
 | `PlayPause.h/.cpp`, `FrameKind.h` | Whether a frame is Running, Stepped or Held |
 | `FrameDemand.h/.cpp` | Who asks for the next frame, and how long the loop may wait when nobody does. Pure: every moment is passed in |
 | `FrameWake.h/.cpp` | `WakeMainLoop()` from any thread, and `IFrameWaiter`, the platform half of a wait |
+| `Backoff.h` | The doubling waits between retries, up to a limit; counts only, the caller keeps the deadline |
 
 ## Pacing
 

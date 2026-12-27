@@ -12,6 +12,8 @@ namespace BECore::AsciiText {
     inline constexpr uint32_t kMaxPort = 65535;
     inline constexpr StringView kHeaderBlanks = " \t";
     inline constexpr StringView kWhitespace = " \t\r\n";
+    inline constexpr uint8_t kFirstPrintable = 0x20;
+    inline constexpr uint8_t kDelete = 0x7F;
 
     /// @p letter with `A`..`Z` made lower case, anything else unchanged
     [[nodiscard]] constexpr char ToLower(char letter) noexcept {
@@ -35,6 +37,39 @@ namespace BECore::AsciiText {
     /// A letter, a digit, `-` or `.`: what the host of an Origin may spell (a URL's host adds `_` on its own)
     [[nodiscard]] constexpr bool IsHostCharacter(char letter) noexcept {
         return IsAlpha(letter) || IsDigit(letter) || letter == '-' || letter == '.';
+    }
+
+    /// A C0 control or DEL. A byte of a UTF-8 sequence is none: text that may hold C1 controls takes `Utf8::HasControlCharacter`
+    [[nodiscard]] constexpr bool IsControl(char letter) noexcept {
+        const auto byte = static_cast<uint8_t>(letter);
+        return byte < kFirstPrintable || byte == kDelete;
+    }
+
+    /// A letter, a digit, `_` or `-`: what a file name or an id may spell
+    [[nodiscard]] constexpr bool IsNameCharacter(char letter) noexcept {
+        return IsAlpha(letter) || IsDigit(letter) || letter == '_' || letter == '-';
+    }
+
+    /// A letter or `_`: what a word of a script or a command name may start with
+    [[nodiscard]] constexpr bool IsIdentifierStart(char letter) noexcept {
+        return IsAlpha(letter) || letter == '_';
+    }
+
+    [[nodiscard]] constexpr bool IsIdentifierPart(char letter) noexcept {
+        return IsIdentifierStart(letter) || IsDigit(letter);
+    }
+
+    /// Letters, digits and `_`, not empty, no digit first
+    [[nodiscard]] constexpr bool IsIdentifier(StringView text) noexcept {
+        if (text.empty() || !IsIdentifierStart(text.front())) {
+            return false;
+        }
+        for (const char letter : text) {
+            if (!IsIdentifierPart(letter)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     [[nodiscard]] inline String ToLowerString(StringView text) {

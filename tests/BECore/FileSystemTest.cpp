@@ -1,4 +1,5 @@
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -104,6 +105,32 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(PathExists(_game / "config" / "A.xml"));
         EXPECT_FALSE(PathExists(_game / "config" / "made"));
+    }
+
+    TEST_F(FileSystemTest, FindInTopLayerGivesTheFileOfTheHighestLayerThatHasOne) {
+        Touch(_engine / "config" / "Both.xml");
+        Touch(_game / "config" / "Both.xml");
+        Touch(_engine / "config" / "deep" / "Engine.xml");
+        // A folder of the name is no file: the layer below answers
+        Touch(_engine / "config" / "Shadowed.xml");
+        MakeDirectory(_game / "config" / "Shadowed.xml");
+
+        FileSystem fs;
+        fs.AddContentRoot(_engine);
+        fs.AddContentRoot(_game);
+        fs.Initialize();
+
+        EXPECT_EQ(fs.FindInTopLayer(MountPoints::config, "Both.xml"), Normal(_game / "config" / "Both.xml"));
+        EXPECT_EQ(fs.FindInTopLayer(MountPoints::config, "deep/Engine.xml"), Normal(_engine / "config" / "deep" / "Engine.xml"));
+        EXPECT_EQ(fs.FindInTopLayer(MountPoints::config, "Shadowed.xml"), Normal(_engine / "config" / "Shadowed.xml"));
+        EXPECT_TRUE(fs.FindInTopLayer(MountPoints::config, "Missing.xml").Empty());
+        EXPECT_TRUE(fs.FindInTopLayer(MountPoints::config, "deep").Empty());
+        EXPECT_TRUE(fs.FindInTopLayer(MountPoints::assets, "Both.xml").Empty());
+        EXPECT_TRUE(fs.FindInTopLayer("nowhere"_intern, "Both.xml").Empty());
+        for (const StringView name : {StringView(""), StringView("../config/Both.xml"), StringView("deep/../Both.xml")}) {
+            EXPECT_TRUE(fs.FindInTopLayer(MountPoints::config, name).Empty()) << String(name).c_str();
+        }
+        EXPECT_TRUE(fs.FindInTopLayer(MountPoints::config, (_engine / "config" / "Both.xml").View()).Empty());
     }
 
     TEST_F(FileSystemTest, ResolvePathDoesNotFollowAVirtualPathOutOfWhereItLooks) {

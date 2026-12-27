@@ -192,6 +192,18 @@ namespace BECore::Tests {
 
     // ---- the targets of a gizmo -----------------------------------------------------------------------------------------
 
+    TEST(ViewportFrameTest, TheScreenCornersOfARectAreItsTopLeftAndBottomRight) {
+        const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {100.0f, 50.0f}, {400.0f, 300.0f}, {800.0f, 600.0f}, 0.5f);
+        const Rect rect{10.0f, 20.0f, 30.0f, 40.0f};
+        const auto [min, max] = frame.ToScreenCorners(rect);
+        const ImVec2 topLeft = frame.ToScreen({10.0f, 20.0f});
+        const ImVec2 bottomRight = frame.ToScreen({40.0f, 60.0f});
+        EXPECT_FLOAT_EQ(min.x, topLeft.x);
+        EXPECT_FLOAT_EQ(min.y, topLeft.y);
+        EXPECT_FLOAT_EQ(max.x, bottomRight.x);
+        EXPECT_FLOAT_EQ(max.y, bottomRight.y);
+    }
+
     TEST_F(ViewportGizmosTest, AnItemOfANodeWithoutARectHasNoSizeAndStillMovesAndTurnsIt) {
         SceneNode& node = Node("Main", "A");
         node.RemoveComponent("RectComponent"_intern);

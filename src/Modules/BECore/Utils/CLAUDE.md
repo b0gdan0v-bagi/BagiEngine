@@ -26,9 +26,27 @@
 
 `Sha256.h` (SHA-256, HMAC-SHA256, `ConstantTimeEquals`) and `Base64.h` (the standard form and base64url) are written from their specifications, no library. They read text a peer sends: the decoders are strict, and a MAC or a secret is compared with `ConstantTimeEquals` only.
 
+`StringUtils.h` joins texts (`Join`, with a projection) and hashes with FNV-1a: `GetHash` for text, `HashBytes` for bytes (`AsBytes` views a text as them), `FoldHash` for one step over a whole word.
+
+`HexText.h` writes and checks lower-case hex (`AppendHexWord`, `RandomHex`, `IsLowerHex`). `RandomHex` without a source takes the system's generator, not `BECore/Random`: its ids must differ between runs.
+
+`WideText.h` is UTF-8 text as the zero-terminated UTF-16 of a wide Windows call, without the heap for a text of a path's length; Windows only, no Windows type in its header.
+
+`ByteStream.h` writes and reads little-endian binary: `AppendU16` / `AppendU32`, `LoadU16` / `LoadU32` for bytes already known to be there, and `ByteCursor` for a file that may be cut short or hostile. A read that does not fit moves nothing, and a count is compared with what is left, so a length taken from the file cannot wrap the position.
+
+## Environment variables
+
+`ReadEnvironmentVariable(name)` (`Environment.h`) is the live value of the process as UTF-8, empty counted as unset. `SDL_getenv` answers from SDL's own copy, which misses a change made through the C runtime or the OS; `ToolProcess.h` takes a secret out of the environment with `TakeEnvironmentVariable`.
+
+## Registrations
+
+`RegistrationToken<TOwner, &TOwner::Unregister>` (`RegistrationToken.h`) is the move-only handle of an owner that hands out numbered registrations: an owner with such an `Unregister(uint64_t)` needs no handle class of its own. It holds the owner by a raw pointer, so it must not outlive it.
+
+`NamedRegistry<TValue>` (`NamedRegistry.h`) holds values by name behind such a handle, with a parent for the names it does not have itself. A name registered again replaces the value with a warning, and the older handle then removes nothing, so two owners of one name never remove each other's entry.
+
 ## ASCII text rules
 
-`AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`, `EndsWithIgnoreCase`, `ContainsIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list) and `ParsePort` (1..65535, digits only). A byte over 0x7F is never a letter. `UI` uses these too, with its own CSS blank set (`UIWebText::TrimSpace`: form feed counts); Parts of `Widgets` keep copies of their own for now.
+`AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`, `EndsWithIgnoreCase`, `ContainsIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list), `ParsePort` (1..65535, digits only), control bytes (`IsControl`), name characters of files and ids (`IsNameCharacter`) and identifiers (`IsIdentifierStart`, `IsIdentifierPart`, `IsIdentifier`). A byte over 0x7F is never a letter. `UI` uses these too, with its own CSS blank set (`UIWebText::TrimSpace`: form feed counts); Parts of `Widgets` keep copies of their own for now.
 
 ## Tool processes
 
