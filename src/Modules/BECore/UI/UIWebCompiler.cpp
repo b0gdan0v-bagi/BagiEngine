@@ -92,15 +92,15 @@ namespace BECore {
         constexpr FilterName kFilterNames[] = {{"digits", UITextFilter::Digits}, {"latin", UITextFilter::Latin}, {"latin-digits", UITextFilter::LatinDigits}};
 
         // The fields of the `UIChartComponent` of a chart, in the order they are written, and the `data-*` attributes of the element that give them
-        constexpr StringView kChartKeys[] = {"xMin",   "xMax",      "yMin",    "yMax", "grid",    "axisColor", "gridColor", "xTitle",   "yTitle",
-                                             "legend", "textColor", "readout", "zoom", "heatmap", "lowColor",  "highColor", "valueMin", "valueMax"};
+        constexpr StringView kChartKeys[] = {"xMin",   "xMax",      "yMin",    "yMax", "axes",    "grid",     "axisColor", "gridColor", "xTitle",  "yTitle",
+                                             "legend", "textColor", "readout", "zoom", "heatmap", "lowColor", "highColor", "valueMin",  "valueMax"};
         struct ChartAttribute {
             const char* attribute;
             const char* field;
         };
         constexpr ChartAttribute kChartNumbers[] = {{"data-x-min", "xMin"}, {"data-x-max", "xMax"},         {"data-y-min", "yMin"},
                                                     {"data-y-max", "yMax"}, {"data-value-min", "valueMin"}, {"data-value-max", "valueMax"}};
-        constexpr ChartAttribute kChartSwitches[] = {{"data-grid", "grid"}, {"data-legend", "legend"}, {"data-readout", "readout"}};
+        constexpr ChartAttribute kChartSwitches[] = {{"data-axes", "axes"}, {"data-grid", "grid"}, {"data-legend", "legend"}, {"data-readout", "readout"}};
         constexpr ChartAttribute kChartTexts[] = {{"data-x-title", "xTitle"}, {"data-y-title", "yTitle"}, {"data-heatmap", "heatmap"}};
         constexpr const char* kChartZoomAttribute = "data-zoom";
         // The children of a chart are its series: what they are made from, and the key among the attributes of the chart's node under which the colour of each is (so a variant
@@ -1910,13 +1910,10 @@ namespace BECore {
                             report(Format("{} only applies to an element with data-widget=\"chart\"", attribute));
                         }
                     };
-                    for (const auto* table : {&kChartSwitches, &kChartTexts}) {
-                        for (const ChartAttribute& entry : *table) {
+                    for (const Span<const ChartAttribute> table : {Span<const ChartAttribute>(kChartSwitches), Span<const ChartAttribute>(kChartTexts), Span<const ChartAttribute>(kChartNumbers)}) {
+                        for (const ChartAttribute& entry : table) {
                             stray(entry.attribute);
                         }
-                    }
-                    for (const ChartAttribute& entry : kChartNumbers) {
-                        stray(entry.attribute);
                     }
                     stray(kChartZoomAttribute);
                     return;
