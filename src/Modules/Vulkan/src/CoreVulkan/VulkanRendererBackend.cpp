@@ -1030,9 +1030,12 @@ namespace BECore {
     }
 
     IntrusivePtr<IRenderTarget> VulkanRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
+        if (!_gpuDevice) {
+            return {};
+        }
         auto target = New<VulkanRenderTarget>();
         // Without a window there is no ImGui backend to show the target
-        if (!target->Initialize(_device, _texturePipeline, ColorFormat::Output, GetBackBufferFormat(), width, height, !_offscreen)) {
+        if (!target->Initialize(_device, _texturePipeline, GetRetireQueue(), ColorFormat::Output, GetBackBufferFormat(), width, height, !_offscreen)) {
             LOG_ERROR("VulkanRendererBackend: CreateRenderTarget failed");
             return {};
         }
@@ -1044,7 +1047,7 @@ namespace BECore {
             return {};
         }
         auto target = New<VulkanRenderTarget>();
-        if (!target->Initialize(_device, _texturePipeline, format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
+        if (!target->Initialize(_device, _texturePipeline, GetRetireQueue(), format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
             LOG_ERROR("VulkanRendererBackend: CreateColorTarget failed");
             return {};
         }
@@ -1189,7 +1192,7 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::OnImGuiShutdown() {
-        // The request may hold the last reference to a target whose widget is gone, and its destructor calls ImGui's backend
+        // A target capture is of the editor's picture, and the editor ends with ImGui: the request ends here too, as on SdlGpu
         if (_capture.target) {
             _captureOutcome.reset();
             _capture.Answer(std::unexpected(String("ImGui was shut down before the capture was taken")));

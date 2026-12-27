@@ -56,13 +56,13 @@ ImGui's vertex colours are sRGB values, so on an sRGB swapchain they would come 
 
 - No event and no ImGui: the caller runs `BeginFrame()` (which acquires the frame), draws, then `Present()`. The submit has no semaphores.
 - The "swapchain pass" is the pass of the `VulkanOffscreenOutput`; the frames in flight share its image, so a barrier precedes the first pass of a frame.
-- `Destroy()` is safe after a failed start (call it then) and leaves the object able to start again, after a lost device too. Release targets before it; a texture or GPU resource still held is harmless: its Vulkan objects are gone.
+- `Destroy()` is safe after a failed start (call it then) and leaves the object able to start again, after a lost device too. A target, texture or GPU resource still held is harmless: its Vulkan objects are gone.
 
 ## Capture
 
 `RequestCapture()` serves both outputs: the next submitted frame copies its back buffer after its last pass (`VulkanReadback`), and `Present()` waits for that submit and calls back with the `PixelBuffer` before it presents (a stall). A skipped frame keeps the request; a replaced one and one pending at `Destroy()` get an error. A window's picture is opaque; a surface without the transfer-source usage, or in a format other than 8-bit BGRA or RGBA, is refused at once (`ChooseCaptureOrder()`).
 
-`RequestTargetCapture()` takes the same path for a render target: at its size, its alpha as stored, whatever the surface allows; a target nothing has written (`IsWritten()`) is an error. The request holds the target, which must not outlive the backend or ImGui's: `Destroy()` releases it with the device alive, and the ImGui shutdown first answers the request with an error.
+`RequestTargetCapture()` takes the same path for a render target: at its size, its alpha as stored, whatever the surface allows; a target nothing has written (`IsWritten()`) is an error. The request holds the target until it is answered: `Destroy()` answers a pending one with an error, and so does the ImGui shutdown with a target's, since the editor whose picture it was ends there.
 
 ## 2D draws
 

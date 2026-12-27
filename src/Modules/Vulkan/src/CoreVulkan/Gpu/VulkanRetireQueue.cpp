@@ -5,11 +5,13 @@ namespace BECore {
     void VulkanGpuHandles::Destroy(VkDevice device) {
         // Vulkan takes a null handle in each of these; what uses another object goes before it
         vkDestroyFramebuffer(device, framebuffer, nullptr);
+        vkDestroyRenderPass(device, renderPass, nullptr);
         vkDestroyPipeline(device, pipeline, nullptr);
         vkDestroyPipelineLayout(device, pipelineLayout, nullptr);
         if (descriptorSet != VK_NULL_HANDLE) {
             vkFreeDescriptorSets(device, descriptorPool, 1, &descriptorSet);
         }
+        vkDestroySampler(device, sampler, nullptr);
         vkDestroyImageView(device, imageView, nullptr);
         vkDestroyImage(device, image, nullptr);
         vkDestroyBuffer(device, buffer, nullptr);

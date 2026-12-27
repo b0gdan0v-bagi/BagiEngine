@@ -102,4 +102,42 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(VulkanReleaseTest, ATargetReleasedInTheOpenFrameStaysUntilTheFrameIsDone) {
+        ForEachOffscreenBackend(GpuSampling::kWidth, GpuSampling::kHeight, [](VulkanRendererBackend& backend) {
+            const GpuSampling::Painter painter(backend);
+            IntrusivePtr<IRenderTarget> released = backend.CreateRenderTarget(kSide, kSide);
+            ASSERT_TRUE(painter.pipeline && released);
+
+            const PixelBuffer image = CaptureFrame(backend, GpuSampling::kBackground, [&] {
+                backend.SetRenderTarget(released.Get());
+                backend.DrawFilledRect(0, 0, kSide, kSide, kRed);
+                backend.UnsetRenderTarget();
+                // A pass of the device makes a framebuffer of its own for the target
+                painter.BeginPass(released.Get());
+                painter.device->EndPass();
+                const size_t before = CountPending(backend);
+                released = {};
+                // The objects of the target and that framebuffer
+                EXPECT_EQ(CountPending(backend), before + 2);
+            });
+            // The frame that drew into the target was submitted
+            ExpectPixel(image, 0, 0, GpuSampling::kBackground);
+        });
+    }
+
+    // The validation layer tells of an object of the target that Destroy() leaves behind
+    TEST(VulkanReleaseTest, ATargetMayOutliveItsBackend) {
+        IntrusivePtr<IRenderTarget> kept;
+        ForEachOffscreenBackend(GpuSampling::kWidth, GpuSampling::kHeight, [&kept](VulkanRendererBackend& backend) {
+            const GpuSampling::Painter painter(backend);
+            kept = backend.CreateRenderTarget(kSide, kSide);
+            ASSERT_TRUE(painter.pipeline && kept);
+            // The target then holds the GPU device, and the device a framebuffer of it
+            CaptureFrame(backend, GpuSampling::kBackground, [&] {
+                painter.BeginPass(kept.Get());
+                painter.device->EndPass();
+            });
+        });
+    }
+
 }  // namespace BECore::Tests
