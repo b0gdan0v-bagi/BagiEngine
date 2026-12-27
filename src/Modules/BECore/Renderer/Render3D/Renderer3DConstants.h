@@ -240,8 +240,8 @@ namespace BECore {
 
     /// ConstantsSlot::Frame of the pipeline `Sky`, drawn first in the lit pass: the camera as `SkyDirection` of `EnvironmentShading.h` takes it
     struct SkyConstants {
-        Vec4 right;    ///< xyz: the camera's right, unit, times `tan(fovY / 2) * aspect`
-        Vec4 up;       ///< xyz: the camera's up, unit, times `tan(fovY / 2)`
+        Vec4 right;    ///< xyz: the camera's right, unit, times `tan(fovY / 2) * aspect`; w: as `LitFrameConstants::irradiance[0].w`
+        Vec4 up;       ///< xyz: the camera's up, unit, times `tan(fovY / 2)`; w: as `LitFrameConstants::irradiance[1].w`
         Vec4 forward;  ///< xyz: unit, the way the camera looks
         /// x: the sky's intensity; y, z: the cosine and the sine of the environment's yaw as `LitFrameConstants::environment` carries them
         /// (the shader turns the direction by the opposite); w is not read
@@ -532,7 +532,9 @@ namespace BECore {
         ShadowedFrameConstants shadowed;
         Array<LocalLightData, kMaxLocalLights> localLights{};
         Vec4 cameraPosition{0.0f, 0.0f, 0.0f, 1.0f};  ///< xyz: world space; w: 1
-        /// The nine spherical-harmonic coefficients of the environment's diffuse light (`EnvironmentIrradiance`), xyz each; w is not read
+        /// The nine spherical-harmonic coefficients of the environment's diffuse light (`EnvironmentIrradiance`), xyz each, already mixed for
+        /// a blend. The w of the first: 0 for a single sky, else the height of level 0 of one sky of the pair texture in texels; of the second:
+        /// the blend's weight, 0 to 1; the others are not read
         Array<Vec4, kShCoefficients> irradiance{};
         /// x: the environment's intensity, 0 for no environment; y: the top level of its specular texture (`EnvironmentLod`'s `topLevel`);
         /// z, w: the cosine and the sine of its yaw, by which the shader turns every direction it looks up the opposite way, so that the sky

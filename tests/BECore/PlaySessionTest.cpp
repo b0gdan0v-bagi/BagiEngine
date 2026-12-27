@@ -329,6 +329,8 @@ namespace BECore::Tests {
         const QualityLevel before = quality.GetLevel();
         const ScopeGuard restore([&quality, before] { quality.SetLevel(before); });
         quality.SetLevel(QualityLevel::Medium);
+        quality.SetPreview(QualityLevel::Low);
+        const ScopeGuard endPreview([&quality] { quality.SetPreview(std::nullopt); });
         _session.BeginEditing();
 
         for (const ScriptStoreSide side : {ScriptStoreSide::Person, ScriptStoreSide::Test}) {
@@ -337,6 +339,7 @@ namespace BECore::Tests {
             _session.Stop();
 
             EXPECT_EQ(quality.GetLevel(), QualityLevel::Medium) << "as at the start of the Play, not the platform's default";
+            EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(QualityLevel::Low)) << "a preview is the person's, not the run's";
         }
     }
 

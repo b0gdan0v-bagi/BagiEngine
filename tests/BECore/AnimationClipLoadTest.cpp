@@ -212,6 +212,18 @@ namespace BECore::Tests {
         EXPECT_EQ(loaded->tracks[0].keys[0].valueY, 4.0f);
     }
 
+    TEST_F(AnimationClipLoadTest, ARotationTrackReadsItsThreeAngles) {
+        const auto loaded = LoadXml(R"(<Clip><tracks>
+            <track path="component/T/turn" kind="Rotation"><keys><key time="2" value="3" valueY="4" valueZ="370"/></keys></track>
+        </tracks></Clip>)");
+        ASSERT_TRUE(loaded.has_value()) << Lines(loaded.error()).c_str();
+        ASSERT_EQ(loaded->tracks.size(), 1U);
+        EXPECT_EQ(loaded->tracks[0].kind, ClipTrackKind::Rotation);
+        EXPECT_EQ(loaded->tracks[0].keys[0].value, 3.0f);
+        EXPECT_EQ(loaded->tracks[0].keys[0].valueY, 4.0f);
+        EXPECT_EQ(loaded->tracks[0].keys[0].valueZ, 370.0f) << "an angle is kept as written, not brought into a turn";
+    }
+
     TEST_F(AnimationClipLoadTest, ACookedClipLoadsEqualToItsXml) {
         const auto fromXml = LoadXml(kExampleClip);
         ASSERT_TRUE(fromXml.has_value()) << Lines(fromXml.error()).c_str();
@@ -232,6 +244,7 @@ namespace BECore::Tests {
         ClipTrack broken = TrackOf("b", {kNaN, -1.0f, 1.0e9f});
         broken.keys[0].value = kNaN;
         broken.keys[1].valueY = std::numeric_limits<float>::infinity();
+        broken.keys[2].valueZ = kNaN;
         clip.tracks.push_back(broken);
         clip.tracks.push_back(TrackOf("empty", {}));
         clip.tracks.push_back(TrackOf(String(ClipLimits::kMaxPathBytes + 1, 'x'), {0.0f}));
@@ -249,7 +262,7 @@ namespace BECore::Tests {
         EXPECT_EQ(keys[3].time, 0.5f);
 
         for (const ClipKey& key : safe.tracks[1].keys) {
-            EXPECT_TRUE(std::isfinite(key.time) && std::isfinite(key.value) && std::isfinite(key.valueY));
+            EXPECT_TRUE(std::isfinite(key.time) && std::isfinite(key.value) && std::isfinite(key.valueY) && std::isfinite(key.valueZ));
             EXPECT_GE(key.time, 0.0f);
             EXPECT_LE(key.time, ClipLimits::kMaxTime);
         }

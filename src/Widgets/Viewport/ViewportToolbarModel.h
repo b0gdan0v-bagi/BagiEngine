@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Scene/SceneView.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIPreview.h>
@@ -60,6 +61,12 @@ namespace BECore {
         /// The row of `safeAreaItems`, in the order of `SafeAreaSimulation`
         BE_REFLECT_FIELD int32_t safeAreaRow = 0;
         BE_REFLECT_FIELD Vector<String> safeAreaItems;
+        /// The row of `qualityItems`: As set, the levels, a separator, the platforms with their starting levels
+        BE_REFLECT_FIELD int32_t qualityRow = 0;
+        BE_REFLECT_FIELD Vector<ViewportSizeItem> qualityItems;
+        /// A quality level is previewed (`RenderQuality::SetPreview`): the badge is shown
+        BE_REFLECT_FIELD bool previewing = false;
+        BE_REFLECT_FIELD String qualityBadge;
         BE_REFLECT_FIELD bool overlaySafeArea = PreviewOverlays{}.safeArea;
         BE_REFLECT_FIELD bool overlayViewBounds = false;
         BE_REFLECT_FIELD bool overlayCanvasBounds = false;
@@ -129,11 +136,14 @@ namespace BECore {
      * restored (ScenesWillRestoreEvent: the nodes are made anew). While the scenes are edited the view shows the input mode in effect (EffectiveInputMode) and
      * `viewport.inputMode` does nothing; the choice stays and `GetInputMode` answers it. The physics checkboxes are not the model's choice: they show the
      * switch of `PhysicsDebugDraw`, which the control API sets too, and are neither stored nor told with an event.
+     * The quality combo is likewise the preview of `RenderQuality`, which `render_quality_preview` sets too: not stored, shown in edit and Play alike,
+     * turned off by `viewport.previewOff` and by the destructor, so that no preview stays where no toolbar shows it.
      */
     class ViewportToolbarModel : public IPanelModel, public SubscriptionHolder, public IViewportToolbar {
         BE_CLASS(ViewportToolbarModel)
     public:
         ViewportToolbarModel();
+        ~ViewportToolbarModel() override;
 
         [[nodiscard]] TypedRef GetObject() override;
         void Initialize() override;
@@ -179,6 +189,10 @@ namespace BECore {
         void ChooseSizeRow(int32_t row);
         /// Applies the choice of the view combo's row @p row in @p scene; a row past its variants changes nothing
         void ChooseViewRow(const Scene* scene, int32_t row);
+        /// Previews what the row @p row of the quality combo names; a separator or a row past the end changes nothing
+        void ChooseQualityRow(int32_t row);
+        /// The quality combo and badge from the preview as it is now
+        void WriteQuality();
         /// The rows of the view combo and the view text of @p scene, made again when the scene, a variant's name or the active view moved
         void SyncScene(const Scene* scene);
         /// `snapText` and `sizeBadge`, made again when the snap, the shape or the view forced in @p scene moved
@@ -209,6 +223,9 @@ namespace BECore {
         Optional<int32_t> _forcedView;                                  // the forced variant, -1 the default view, nullopt Auto
         PoolString _forcedViewScene;                                    // the scene the choice was made in
         int32_t _writtenViewRow = 0;
+        int32_t _writtenQualityRow = 0;
+        Optional<RenderPlatform> _qualityPlatform;  // the platform last picked, whose row stands for its level
+        Optional<QualityLevel> _badgeQuality;       // the preview `qualityBadge` was made for
         // What the view's scene part was made for: the scene, the names of its variants, the view it drew with
         const Scene* _itemsScene = nullptr;  // compared, never dereferenced
         Vector<PoolString> _itemsNames;

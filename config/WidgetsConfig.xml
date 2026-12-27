@@ -41,6 +41,12 @@
       asset="NewAppPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ProjectsPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="SendProjectPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="AttachPanel" />
     <widget
       type="ViewportWidget">
@@ -113,6 +119,9 @@
       asset="ArtInboxPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ArtSourcesPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="AssetBrowserPanel" />
     <!-- After ImGuiWidget, the config editor's model and the Asset Browser: its inspectors use the first two, so it dies before them -->
     <widget
@@ -132,5 +141,8 @@
     <widget
       type="AssetPanelWidget"
       asset="ParticleEditorPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="ScenariosPanel" />
   </widgets>
 </root>

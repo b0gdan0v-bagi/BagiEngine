@@ -41,6 +41,12 @@ namespace BECore {
         /// on Windows an open reader would keep the process from opening the file to write
         void Follow(StringView path);
 
+        /// Follows the file @p path keeping the lines and the counts so far; the result folder, the reason and the address are of the new file alone
+        void FollowNext(StringView path);
+
+        /// Takes a line of the editor's own, between two files
+        void Add(StringView line);
+
         void Read();
 
         /// The writer is gone: reads the rest, takes an unended last line as a line and closes the file

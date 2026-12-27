@@ -446,6 +446,23 @@ namespace BECore::Tests {
         EXPECT_TRUE(Exists("o2", "b.png"));
     }
 
+    TEST_F(ArtInboxServerTest, TheOpenOrdersAreThoseTheLastListNamedQueuedOrRunning) {
+        EXPECT_FALSE(Reader().GetOpenOrders().has_value());
+        List({{"a", "project", "queued"}, {"b", "project", "running"}, {"c", "project", "failed"}});
+        Reader().AskList();
+        PumpAfter(seconds(60));
+        EXPECT_EQ(Reader().GetOpenOrders(), Optional<int32_t>(2));
+
+        List({});
+        Reader().AskList();
+        Pump();
+        EXPECT_EQ(Reader().GetOpenOrders(), Optional<int32_t>(0));
+
+        ASSERT_TRUE(_session->SignOutGpu().has_value());
+        Pump();
+        EXPECT_FALSE(Reader().GetOpenOrders().has_value());
+    }
+
     TEST_F(ArtInboxServerTest, ARunThatMadeModelsGivesOnlyThem) {
         List({{"o1"}});
         Order("o1", {"chair.png", "chair.glb", "chair.raw.glb"});

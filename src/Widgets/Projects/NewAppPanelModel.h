@@ -8,6 +8,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/Projects/ProjectOpen.h>
 #include <cstdint>
 #include <expected>
 
@@ -67,8 +68,8 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the "New app" dialog and of File > Open project...: makes a project from a template or takes an existing folder and
-     * opens it, with no ImGui
+     * @brief The model of the "New app" dialog and of the folder dialog of the projects: makes a project from a template or takes an existing
+     * folder and opens it, with no ImGui
      *
      * The templates are those of ProjectTemplateFolders(), listed at each opening; of two with one id the higher content root's one is taken.
      * The project folder is set before the application starts, so opening takes another process. With no argument, which is a person's click, a
@@ -79,8 +80,8 @@ namespace BECore {
      *
      * Commands (`EditorCommandIds`): `project.new` opens the dialog, `project.new.create` (argument: `ProjectCreateArgs`),
      * `project.new.chooseFolder` (argument: the folder, else the system dialog) and `project.new.cancel` (also the popup's `closeCommand`) act
-     * on an open one. `project.open` takes the folder of a project as argument or asks for one, and `project.open.close` closes the popup of
-     * its refusal.
+     * on an open one. `project.open` with the folder of a project as argument, `project.lists.folder` (the system dialog for one) and
+     * `project.open.close`, which closes the popup of a refusal, are this model's too.
      */
     class NewAppPanelModel : public IPanelModel {
         BE_CLASS(NewAppPanelModel)
@@ -89,8 +90,6 @@ namespace BECore {
         using FolderSink = MoveOnlyFunction<void(FolderAnswer answer)>;
         /// Asks the person for a folder, starting at @p start
         using FolderPicker = MoveOnlyFunction<void(StringView start, FolderSink done)>;
-        /// Starts a program that outlives this one; the first argument is its file
-        using ProgramLauncher = MoveOnlyFunction<std::expected<void, String>(Span<const String> arguments)>;
 
         NewAppPanelModel();
 
@@ -131,7 +130,7 @@ namespace BECore {
     private:
         void Open();
         void Create(StringView argument);
-        /// Starts this program on the project in @p folder, and quits this one when it has no project
+        /// OpenInNewProgram() with this model's program, project and launcher
         [[nodiscard]] std::expected<void, String> OpenProject(StringView folder);
         /// Asks the application to restart this editor on @p folder, when CheckProjectOpens() takes it
         [[nodiscard]] std::expected<void, String> ReplaceEditor(const Path& folder);
@@ -158,7 +157,7 @@ namespace BECore {
         FolderPicker _folderPicker;
         ProgramLauncher _launcher;
         IntrusivePtr<FolderMailbox> _mailbox;
-        /// Of File > Open project..., so that neither dialog takes the other's answer
+        /// Of the dialog for a project to open, so that neither dialog takes the other's answer
         IntrusivePtr<FolderMailbox> _openMailbox;
         /// Empty: `Bagi` in the documents
         Path _projectsFolder;

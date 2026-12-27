@@ -13,7 +13,12 @@
 #include <BECore/Input/InputMapControl.h>
 #include <BECore/Input/InputSequenceControl.h>
 #include <BECore/Mcp/McpTable.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/ProfilerControl.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Renderer/Render3D/RenderQualityControl.h>
+#include <BECore/Scenario/EngineScenarioHost.h>
+#include <BECore/Scenario/ScenarioControl.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
@@ -26,6 +31,7 @@
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/ScenePickControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Scene/Spatial/FrameCostControl.h>
 #include <BECore/Scene/Spatial/SceneClickControl.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIControl.h>
@@ -37,13 +43,18 @@
 #include <Common/EngineEnvironment.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <LuauHost/ScriptControl.h>
+#include <Physics/PhysicsWalkControl.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/AssetInspector/TerrainFilesControl.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
+#include <Widgets/Export/Device/ExportDevice.h>
+#include <Widgets/Export/Device/ExportDeviceControl.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/AgentChangesControl.h>
+#include <Widgets/Feedback/ProjectHistoryControl.h>
+#include <Widgets/Feedback/ProjectHistorySession.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
 #include <Widgets/Viewport/ViewportCapture.h>
@@ -64,8 +75,11 @@ namespace BECore::Tests {
         ViewportCaptureSlot viewport;
         AudioManager audio;
         AgentChanges changes;
+        ProjectHistorySession projectHistory;
         ArtGenSession artGen;
+        ExportDevice device;
         ControlService service;
+        ExportDeviceControl deviceControl;
         const auto scene = []() -> Scene* { return nullptr; };
         const auto editor = [] { return true; };
         RegisterControlBuiltins(service);
@@ -81,6 +95,8 @@ namespace BECore::Tests {
         RegisterSceneSaveControl(service, scene, []() -> ConfigManager* { return nullptr; });
         RegisterScenePickControl(service, scene, [] { return false; });
         RegisterSceneClickControl(service, scene);
+        RegisterFrameCostControl(service, scene, CoreManager::GetRenderQuality(), CoreManager::GetFrameStats());
+        RegisterRenderQualityControl(service, CoreManager::GetRenderQuality());
         RegisterAudioControl(service, audio);
         RegisterSceneUndoControl(service, scene, history, {&documents, &panels, editor});
         RegisterDocumentControl(service, documents, panels, editor);
@@ -96,15 +112,20 @@ namespace BECore::Tests {
         RegisterInputMapControl(service, CoreManager::GetInputMap());
         RegisterInputSequenceControl(service, CoreManager::GetInputMap());
         RegisterScreenshotControl(service);
+        deviceControl.Register(service, device);
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         RegisterPanelRootControl(service);
         RegisterAgentChangesControl(service, changes);
+        RegisterProjectHistoryControl(service, projectHistory);
         RegisterJobsControl(service);
         RegisterStateDumpControl(service);
+        RegisterPhysicsWalkControl(service);
         const auto assets = New<AssetInspectorWidget>();
         RegisterAssetFilesControl(service, *assets);
         RegisterTerrainFilesControl(service, *assets);
         artGen.RegisterControl(service);
+        EngineScenarioHost scenarioHost([] { return RunMode::Editor; });
+        const ScenarioControl scenarios(service, scenarioHost, CoreManager::GetFileSystem());
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {
@@ -114,6 +135,7 @@ namespace BECore::Tests {
         UnregisterTerrainFilesControl(service);
         UnregisterAssetFilesControl(service);
         UnregisterAgentChangesControl(service);
+        UnregisterProjectHistoryControl(service);
         UnregisterPanelRootControl(service);
         UnregisterEditorCommandControl(service);
         UnregisterViewportControl(service);

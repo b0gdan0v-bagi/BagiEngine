@@ -77,7 +77,8 @@ namespace BECore {
         _view.externalEditor = preferences.externalEditor;
         _view.layout = preferences.layout;
         _view.autostartMcp = preferences.autostartMcp;
-        _applied = {_view.fontScale, _view.viewportGrid, _view.viewportGridStep, _view.externalEditor, _view.layout, _view.autostartMcp};
+        _view.keepAgentChanges = preferences.keepAgentChanges;
+        _applied = {_view.fontScale, _view.viewportGrid, _view.viewportGridStep, _view.externalEditor, _view.layout, _view.autostartMcp, _view.keepAgentChanges};
         _loaded = true;
     }
 
@@ -141,13 +142,19 @@ namespace BECore {
             _view.autostartMcp = preferences.autostartMcp;
             _applied.autostartMcp = preferences.autostartMcp;
         }
+        // And the cards of agent changes have this one
+        if (_view.keepAgentChanges == _applied.keepAgentChanges && preferences.keepAgentChanges != _applied.keepAgentChanges) {
+            _view.keepAgentChanges = preferences.keepAgentChanges;
+            _applied.keepAgentChanges = preferences.keepAgentChanges;
+        }
     }
 
     void PreferencesPanelModel::ApplyView(IEditorLayoutHost& host) {
         const bool gridChanged = _view.viewportGrid != _applied.viewportGrid;
         const bool layoutChanged = _view.layout != _applied.layout;
         const bool autostartChanged = _view.autostartMcp != _applied.autostartMcp;
-        const bool changed = gridChanged || layoutChanged || autostartChanged || _view.fontScale != _applied.fontScale || _view.viewportGridStep != _applied.viewportGridStep ||
+        const bool keepChanged = _view.keepAgentChanges != _applied.keepAgentChanges;
+        const bool changed = gridChanged || layoutChanged || autostartChanged || keepChanged || _view.fontScale != _applied.fontScale || _view.viewportGridStep != _applied.viewportGridStep ||
                              _view.externalEditor != _applied.externalEditor;
         if (!changed) {
             return;
@@ -161,12 +168,13 @@ namespace BECore {
         preferences.externalEditor = _view.externalEditor;
         preferences.layout = _view.layout;
         preferences.autostartMcp = _view.autostartMcp;
+        preferences.keepAgentChanges = _view.keepAgentChanges;
         settings.SetPreferences(preferences);
         host.NotifyPreferencesChanged();
 
         // The settings clamp what they take: show the value that holds
         LoadFromSettings(settings.GetPreferences());
-        if (gridChanged || layoutChanged || autostartChanged) {
+        if (gridChanged || layoutChanged || autostartChanged || keepChanged) {
             Save(settings);
         }
     }

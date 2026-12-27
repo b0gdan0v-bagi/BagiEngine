@@ -16,6 +16,7 @@
 #include <BECore/Scene/Spatial/DecalComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/EnvironmentComponent.h>
+#include <BECore/Scene/Spatial/FrameCostSources.h>
 #include <BECore/Scene/Spatial/LocalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
@@ -115,6 +116,11 @@ namespace BECore {
         if (!Fill(*renderer)) {
             return;
         }
+        // A tool's own picture takes no costs meant for the next picture of the scene and asks for no frame
+        const bool isShot = _scene.GetShotOverride().eye.has_value();
+        if (!isShot) {
+            _renderer3D.RequestFrameCosts(std::move(_frameCosts));
+        }
         PassDesc pass;
         pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with
         pass.debugName = Names::pass;
@@ -123,7 +129,9 @@ namespace BECore {
             Report(drawn.error());
             return;
         }
-        KeepRefining();
+        if (!isShot) {
+            KeepRefining();
+        }
     }
 
     void SceneSpatialSystem::KeepRefining() {
@@ -262,6 +270,14 @@ namespace BECore {
         _scene3D.billboardGroups.clear();
         _scene3D.decals.clear();
         ++_fillCount;
+        if (_frameCosts && _frameCosts->GetRefCount() == 1) {
+            _frameCosts = {};
+        }
+        const Optional<Camera3D>& eye = _scene.GetShotOverride().eye;
+        FrameCosts* const costs = eye ? nullptr : _frameCosts.Get();
+        if (costs != nullptr) {
+            costs->Restart();
+        }
 
         const Camera3DComponent* const camera = FindShown(_cameras);
         FillTemporal(camera);
@@ -271,16 +287,30 @@ namespace BECore {
             _scene3D.post = camera->MakePostSettings();
             _scene3D.post.view = _view;
             _scene3D.post.ldr.grade.lut = FindLut(renderer, camera->_lutTexture);
-            FollowFocus(*camera, _scene3D.camera, _scene3D.post.depthOfField);
+            if (!eye) {
+                FollowFocus(*camera, _scene3D.camera, _scene3D.post.depthOfField);
+            }
             _scene3D.anisotropy = camera->_anisotropy;
             _scene3D.ambientOcclusion = camera->MakeAmbientOcclusionSettings();
             _scene3D.screenReflections = camera->MakeScreenReflectionSettings();
+        } else if (eye) {
+            const Scene3D defaults;  // the scene of the pass is reused and may hold the steps of a camera that left
+            _scene3D.post = defaults.post;
+            _scene3D.post.view = _view;
+            _scene3D.anisotropy = defaults.anisotropy;
+            _scene3D.ambientOcclusion = defaults.ambientOcclusion;
+            _scene3D.screenReflections = defaults.screenReflections;
+        }
+        if (eye) {
+            _scene3D.camera = *eye;
+            _scene3D.post.depthOfField = {};  // its focus is that of the camera of the scene
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;
         // What a shown component is drawn on; null when nothing can be. Asked for only once there is something to draw
-        const auto findDrawDevice = [this, &renderer, camera, &device, &deviceAsked]() -> IGpuDevice* {
-            if (camera == nullptr) {
+        const bool hasEye = camera != nullptr || eye.has_value();
+        const auto findDrawDevice = [this, &renderer, hasEye, &device, &deviceAsked]() -> IGpuDevice* {
+            if (!hasEye) {
                 if (!_warnedNoCamera) {
                     _warnedNoCamera = true;
                     LOG_WARNING("Scene '{}': it has 3D meshes, models or particles and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
@@ -310,6 +340,7 @@ namespace BECore {
                 shared = &MakeMesh(*drawOn, key);
             }
             const Mat4 model = GetSpatialWorld(component->GetNode());
+            const size_t first = _scene3D.instances.size();
             if (shared->body) {
                 _scene3D.instances.push_back({shared->body.Get(), component->MakeBodyMaterial(), model});
                 _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kBodyPart);
@@ -320,7 +351,12 @@ namespace BECore {
                 _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kFacePart);
                 _scene3D.instances.back().receiveDecals = component->_receiveDecals;
             }
+            if (costs != nullptr) {
+                const uint32_t source = costs->FindOrAddSource(component, MakeFrameCostSource(FrameCostKind::Mesh, *component));
+                costs->NameInstances(first, _scene3D.instances.size() - first, source);
+            }
         }
+        const uint32_t levelSkip = CoreManager::GetRenderQuality().GetLimits()._modelLodSkip;
         for (const ModelRendererComponent* component : _modelRenderers) {
             const IntrusivePtr<ModelResource>& resource = component->GetModel();
             if (!resource) {
@@ -339,11 +375,19 @@ namespace BECore {
             if (shared->data) {
                 const size_t first = _scene3D.instances.size();
                 shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
-                                              &_scene3D.camera, component->_exactBounds, component->GetMotionOwner());
+                                              &_scene3D.camera, component->_exactBounds, component->GetMotionOwner(), levelSkip);
                 const Span<MeshInstance> appended{_scene3D.instances.data() + first, _scene3D.instances.size() - first};
                 component->OverrideMaterials(appended);
                 for (MeshInstance& instance : appended) {
                     instance.receiveDecals = component->_receiveDecals;
+                }
+                if (costs != nullptr) {
+                    // The renderers of one file are one row, named by the file and standing at the first of them
+                    FrameCostSource source = MakeFrameCostSource(FrameCostKind::Model, *component);
+                    source.name = String(resource->GetPath().ToStringView());
+                    source.model = resource->GetPath();
+                    source.levels = CountLodLevels(resource->GetData());
+                    costs->NameInstances(first, appended.size(), costs->FindOrAddSource(nullptr, std::move(source)));
                 }
             }
         }
@@ -364,8 +408,8 @@ namespace BECore {
             return shared->data.Get();
         };
         const auto report = [this](const String& reason) { Report(reason); };
-        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets);
-        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances);
+        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs, levelSkip);
+        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
         DropUnused(renderer);
         if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;
@@ -403,7 +447,10 @@ namespace BECore {
 
     void SceneSpatialSystem::FillTemporal(const Camera3DComponent* camera) {
         const uint32_t cuts = camera != nullptr ? camera->GetHistoryCuts() : 0;
-        if (camera != _viewCamera || cuts != _viewCameraCuts) {
+        // The picture through a shot's eye is no neighbour of the ones before and after it
+        const bool isShot = _scene.GetShotOverride().eye.has_value();
+        if (camera != _viewCamera || cuts != _viewCameraCuts || isShot || _lastFillWasShot) {
+            _lastFillWasShot = isShot;
             _viewCamera = camera;
             _viewCameraCuts = cuts;
             ++_cut;
@@ -658,19 +705,16 @@ namespace BECore {
             return;
         }
         const PoolString path = component->_environment;
-        if (path != _environmentPath) {
+        const PoolString blendPath = component->_blendEnvironment;
+        if (path != _environmentPath || blendPath != _blendEnvironmentPath) {
             if (_environment) {
                 renderer.WaitIdle();  // the frame in flight may still read the maps
                 _environment.reset();
             }
             _environmentPath = path;
+            _blendEnvironmentPath = blendPath;
             if (!path.Empty()) {
-                std::expected<Environment3D, String> loaded = LoadEnvironmentTexture(renderer, path);
-                if (loaded) {
-                    _environment = std::move(*loaded);
-                } else {
-                    Report(Format("{}; the scene draws with the flat ambient", loaded.error()));
-                }
+                LoadEnvironment(renderer);
             }
         }
         if (_environment) {
@@ -678,8 +722,33 @@ namespace BECore {
             _environment->yawRadians = component->GetYawRadians();
             _environment->showSky = component->_showSky;
             _environment->skyIntensity = component->_skyIntensity;
+            if (_environment->blend) {
+                _environment->blend->weight = component->_blendWeight;
+            }
         }
         _scene3D.environment = _environment;
+    }
+
+    void SceneSpatialSystem::LoadEnvironment(IRenderer& renderer) {
+        String pairRefusal;
+        if (!_blendEnvironmentPath.Empty()) {
+            std::expected<Environment3D, String> pair = LoadEnvironmentPairTexture(renderer, _environmentPath, _blendEnvironmentPath);
+            if (pair) {
+                _environment = std::move(*pair);
+                return;
+            }
+            pairRefusal = std::move(pair.error());
+        }
+        std::expected<Environment3D, String> single = LoadEnvironmentTexture(renderer, _environmentPath);
+        // One report: when the first sky fails too, its own reason is the one that matters
+        if (!single) {
+            Report(Format("{}; the scene draws with the flat ambient", single.error()));
+            return;
+        }
+        _environment = std::move(*single);
+        if (!pairRefusal.empty()) {
+            Report(Format("{}; the scene draws with the first sky alone", pairRefusal));
+        }
     }
 
     void SceneSpatialSystem::FillWind(const WindComponent* component) {
@@ -708,6 +777,7 @@ namespace BECore {
         _lutPath = {};
         _environment.reset();
         _environmentPath = {};
+        _blendEnvironmentPath = {};
         // A flat picture of _scatter comes with a model of _models, so there is nothing a frame may still draw when these are empty
         const bool isHeld = !_meshes.empty() || !_models.empty() || _terrainSets.HoldsMeshes() || _rendered;
         if (isHeld) {

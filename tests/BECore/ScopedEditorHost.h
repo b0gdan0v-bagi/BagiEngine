@@ -1,6 +1,8 @@
 #pragma once
 
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/Export/Device/ExportAdb.h>
+#include <Widgets/Projects/Builds/BagiCi.h>
 
 namespace BECore::Tests {
 
@@ -32,6 +34,37 @@ namespace BECore::Tests {
 
         ScopedEngineTools(const ScopedEngineTools&) = delete;
         ScopedEngineTools& operator=(const ScopedEngineTools&) = delete;
+    };
+
+    /// Says for the life of the object whether this computer has `bagi-ci`, then goes back to none: the test program never asks the computer
+    /// (`ExportUploadTest.cpp`)
+    class ScopedBagiCi {
+    public:
+        explicit ScopedBagiCi(bool present) {
+            SetBagiCiForTests(present ? Optional<String>(String("/tools/bagi-ci")) : std::nullopt);
+        }
+
+        ~ScopedBagiCi() {
+            SetBagiCiForTests(std::nullopt);
+        }
+
+        ScopedBagiCi(const ScopedBagiCi&) = delete;
+        ScopedBagiCi& operator=(const ScopedBagiCi&) = delete;
+    };
+
+    /// Gives the computer the `adb` at @p path (empty: none) for the life of the object; after it the program has none, as `BagiEngineTests` sets
+    class ScopedExportAdb {
+    public:
+        explicit ScopedExportAdb(StringView path) {
+            SetExportAdb(String(path));
+        }
+
+        ~ScopedExportAdb() {
+            SetExportAdb(String());
+        }
+
+        ScopedExportAdb(const ScopedExportAdb&) = delete;
+        ScopedExportAdb& operator=(const ScopedExportAdb&) = delete;
     };
 
     /// Says for the life of the object whether the program runs from a package that exports by itself, then lets the package say again

@@ -558,3 +558,17 @@ def test_start_command_hands_engine_arguments_only_when_given():
     assert plain == [*adb, "shell", "am", "start", "-n", "dev.bagi.demo/dev.bagi.engine.BagiActivity"]
     with_args = android_apk.start_command(adb, "dev.bagi.demo", ["--webgl-lose-context=120", "--x"])
     assert with_args == [*plain, "--esa", android_apk.ARGUMENTS_EXTRA, "--webgl-lose-context=120,--x"]
+
+
+def test_the_activity_turns_the_frame_report_extra_into_the_engines_argument():
+    source = (android_apk.ENGINE_ANDROID / "java" / "dev" / "bagi" / "engine" / "BagiActivity.java").read_text(encoding="utf-8")
+    assert '"dev.bagi.frameReport"' in source
+    assert '"--frame-report="' in source
+
+
+def test_the_editor_starts_an_apk_with_the_extra_the_activity_reads():
+    engine = android_apk.ENGINE_ANDROID.parents[1]
+    header = (engine / "src" / "Widgets" / "Export" / "Device" / "ExportDeviceRun.h").read_text(encoding="utf-8")
+    named = re.search(r'kExportDeviceFramesExtra = "([^"]+)"', header)
+    activity = (android_apk.ENGINE_ANDROID / "java" / "dev" / "bagi" / "engine" / "BagiActivity.java").read_text(encoding="utf-8")
+    assert named and f'FRAME_REPORT_KEY = "{named.group(1)}"' in activity

@@ -50,6 +50,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 | `..`, encoded separators, backslash, NUL, a link out of the root -> 404 | The path is checked in segments before the file system is touched |
 | Only `GET` / `HEAD` (else 405, connection closed); `Server: BagiWebServe` | No Python version on the wire |
 | COOP `same-origin` + COEP `require-corp` on every answer. Decided by the switch, then `COOP_COEP`, then `threads` of `manifest.json`, then **on**; the start line prints the decision | A pthread wasm needs `SharedArrayBuffer`, which only an isolated page gets. The single-thread build is served without them, so it runs on a host that cannot send them. Unknown means on: a missing header costs an app that does not start |
+| A file is closed before the write that completes its answer (`StaticHandler.send_content`) | Windows refuses to remove or replace an open file, and whoever holds the whole answer may do either at once |
 
 ## The editor page
 
@@ -102,4 +103,4 @@ Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" /
 
 ## Tests
 
-`python -m unittest discover tools/web/tests` from the engine root (in an app from `engine/`; pytest runs them too); in the engine the default `ctest` preset runs them as `BagiWebToolsScript`. Servers start on port 0; deploy tests hand a fake runner to `build_and_deploy.run`, so no `railway`, `docker`, `cmake` or emsdk runs; the cases that need cmake, ninja, node or a browser skip when those are missing. `docker build` of the staging is a manual check.
+`python -m unittest discover tools/web/tests` from the engine root (in an app from `engine/`; pytest runs them too); in the engine the default `ctest` preset runs them as `BagiWebToolsScript`. Servers start on port 0; `ServerTestCase` joins the request threads of its server before the temp folder goes, so each case closes its connections; deploy tests hand a fake runner to `build_and_deploy.run`, so no `railway`, `docker`, `cmake` or emsdk runs; the cases that need cmake, ninja, node or a browser skip when those are missing. `docker build` of the staging is a manual check.

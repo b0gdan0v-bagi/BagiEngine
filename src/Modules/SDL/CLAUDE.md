@@ -22,7 +22,7 @@ The web (Emscripten) has no Vulkan: its window config and renderer come from the
 - `SDLMainWindow` sets `SDL_HINT_VIDEO_DRIVER` to `dummy` before `SDL_Init` (reset on `Destroy()`) and takes `SDL_WINDOW_VULKAN` out of the flags. Its size is the configured one, or that of `--window` / `--density` / `set_window` (`.claude/rules/control-window-api.md`).
 - The fabric ignores `renderer` and creates `SDLRendererBackend`, which asks SDL for the `software` renderer. The texture loader follows the renderer.
 - The `dummy` driver with the software renderer works on macOS and Windows 11, the Editor run mode included (`--headless --editor`); a hidden `cocoa` window with it does not (`software not available`), and `offscreen` needs OpenGL.
-- There is no vsync, so on the real clock it draws as fast as it can: use `--manual-clock`.
+- There is no vsync (`SDLRendererBackend` asks for it only on a window with a display, and not on a hidden one), so on the real clock it draws as fast as it can: use `--manual-clock`.
 
 **`--hidden-window`** shows no window on the screen but uses a real GPU: a borderless, unfocusable utility window moved off every display and then shown, because one left hidden is vsync-paced, which an "uncapped" benchmark would measure. On macOS the run is also a background app (`SDL_HINT_MAC_BACKGROUND_APP`). The display may sleep: SDL starts with `SDL_HINT_VIDEO_ALLOW_SCREENSAVER` and `SDLDeviceBackend` ignores a wish to keep the screen on, which `Device` has by default. `IMainWindow::IsHidden()` is true and `IsHeadless()` false. The output is the config's size in pixels on every display (`SDLUtils::ApplyStartOptions`), and the fabric calls `IRenderer::SetUncapped(true)`.
 

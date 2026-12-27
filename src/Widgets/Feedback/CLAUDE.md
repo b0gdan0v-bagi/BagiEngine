@@ -12,6 +12,9 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 | `AgentChanges.{h,cpp}` | the cards of what agents changed and the person has not decided on, with Keep and Revert; no ImGui |
 | `AgentChangesView.{h,cpp}` | those cards on screen; ImGui |
 | `AgentChangesControl.{h,cpp}` | `editor_changes` and `editor_change_settle`, the same list for a control client (`.claude/rules/control-editor-api.md`) |
+| `ProjectHistorySession.{h,cpp}` | when the open project's restore points are made, and the restore under the running editor; no ImGui |
+| `ProjectRestoreFollow.{h,cpp}` | what takes the restored files into the running editor; no ImGui |
+| `ProjectHistoryControl.{h,cpp}` | `project_history` and `project_restore` (`.claude/rules/control-editor-api.md`) |
 | `ActivityPanelModel.{h,cpp}` | the model of the Activity panel (`config/panels/ActivityPanel.xml`): the control journal as rows; no ImGui |
 | `UIMotion.{h,cpp}` | what moves by the frame's time: `Fade`, `HoverBlendTable`, the durations; no ImGui |
 | `TouchHighlights.{h,cpp}` | the flashes and the "who changed it" marks of what control API clients touched; no ImGui |
@@ -69,13 +72,27 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 - **Rows** are what the run changed in the end: a field written back is no row, nor is what came and went inside the run, also below a removed node. A component is followed through the places the run's own additions, removals and moves give it. A card of steps that left nothing is not listed. `CollapseAgentChanges` shortens a long card to lines.
 - **A document's rows** come from what `doc_set` and the other writes named (`DocumentWrite` on the step): one value has its before and after, a put or a list edit its address alone. A scene's `doc_*` writes are steps of the scene history and are in its cards.
 - **A file made or deleted** (`ControlFileChange::PastUndo`) is a row of `GetFiles` that can only be kept: no history holds it.
-- **Revert** moves the history below the card, so only the top one can be taken back; `block` says why not, as a sentence to show before the press. **Keep** marks the steps kept, which neither a card below nor a chat's Revert passes. Both dismiss the marks of the card's fields ("Touched nodes").
+- **Revert** moves the history below the card, so only the top one can be taken back; `block` says why not, as a sentence to show before the press. **Keep** marks the steps kept, which neither a card below nor a chat's Revert passes. Both dismiss the marks of the card's fields ("Touched nodes"). **Keep all** (`KeepAll`) does it for every card and file row at once: keeping cannot lose content, so there is no Revert of all, which would have to skip the blocked cards.
 - **Deciding settles the file.** With the last card of a file its touch is settled (`ControlFileTouches::Settle`), for the scene the file it is saved into, so the Files panel's section and the rail's count let it go until a client touches it again. Not after a decision in a Play, whose earlier cards are set aside. A save asks for no decision of its own: a touch that only saves made (`savedOnly`) is settled by the next reading unless a card of its file waits, again not in a Play.
+- **Keep without asking** (`EditorPreferences::keepAgentChanges`, read through `AgentChangeSources::autoKeep`) is the person's consent: `PanelAccess` refuses it to an agent. `Update` then keeps what appears and settles every agent's touch, also of a file no card names, and holds copies in a list of its own, since a kept step is in no card. It waits while an edit group is open or a Play runs. A kept card goes from the list when its history drops the step, the whole list with `ClearKept` or a restart.
 - **In a Play** the scene history holds the steps of the Play alone, which its Stop throws away: they are listed with no Revert, and the cards of before come back at Stop.
 - Files an agent wrote with its own tools are in no history and in no row, which a card says.
-- **On screen** `AgentChangesView` draws the cards in each chat window and, with no chat, in the column's own window (`EditorLayout/PanelShell/CLAUDE.md`, "The chat column"). What is pressed is carried out after the last card, because `Keep` and `Revert` invalidate what `GetGroups()` returned. A line shows a file through `AssetRevealRequestEvent`, which opens a closed Files panel.
+- **On screen** `AgentChangesView` draws the cards in each chat window and, with no chat, in the column's own window (`EditorLayout/PanelShell/CLAUDE.md`, "The chat column"). What is pressed is carried out after the last card, because `Keep` and `Revert` invalidate what `GetGroups()` returned. A file row's path is cut in the middle (`ShortenPathMiddle`) so that the name and the author stay in sight; the tooltip has it whole. A line shows a file through `AssetRevealRequestEvent`, which opens a closed Files panel.
 - `EditorLayoutWidget` connects the list, updates it before the panels are drawn and resets it when it dies, as `TouchHighlights`.
 - `Update` reads the cards only when a history, the active scene, an open group, a remote program, a trial or the file record moved, and reads no content file: it takes `PeekSteps`, so a change of a document's file on disk shows at the next operation on it, which drops the steps.
+
+## Project history
+
+The points themselves are `ProjectHistory` (`BECore/FileSystem/CLAUDE.md`, "Project folder"). `ProjectHistorySession` is the one that makes them in the editor, so the control methods and a panel restore by the same rules.
+
+- **It is on for an open project folder with no content overlay.** An app with sources has git; an overlay takes the writes past the folder. `GetOffReason()` is what a client or a panel says.
+- **A point is made** at the editor's open, around every run of an acting call of a client (`ControlService::SetActingCallWatch`: before it, what changed meanwhile, with no author; after it, with the client and the method) and after a person's save, at the next `Update` so that all files of a save are one point, and before a call writes over a file that must have a way back (`KeepNow`). Never per frame: each is a scan of the project.
+- **An author is only of what the call's own code wrote.** What changes while a deferred or parked call waits, a write its effect makes a frame later included, has no author: a wrong "the person's" costs a question, a wrong "the agent's" the file.
+- **A restore is refused** while something would write the undone state back or cannot take it in: a Play, an attached program, an open edit group, any unsaved document. Content newer than the editor reads, and a scene file that gives no scene, is undone again; older content is migrated, as at the open of a project.
+- **What follows a restore** (`TakeInRestoredFiles`) does not wait for a file watch, which may be off: assets (`ReloadAsset` of `AssetBrowser/AssetReload.h`, the one way the editor takes in a rewritten asset), configs, the services that hold a copy of one, scripts (`script_reload`) and, when `SceneConfig` or a node file changed, the whole scene list anew with the scene history emptied. Something that holds a copy of a project file and hears no `ConfigChangedEvent` gets a line there.
+- Tests: `ProjectHistoryControlTest`.
+
+The History panel's Project files tab (`HistoryPanelModel`) reads the points again only when `Revision()` moves. It asks `FindRestoreBlock()` on every frame, which allocates nothing and so leaves out unsaved documents other than the scene: those show in the restore question, from `FindRestoreRefusal()`.
 
 ## Motion
 

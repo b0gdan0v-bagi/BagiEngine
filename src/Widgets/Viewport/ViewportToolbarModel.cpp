@@ -20,6 +20,16 @@ namespace BECore {
         constexpr const char* kSafeAreaLabels[] = {ICON_LC_SHIELD_CHECK " No safe area", ICON_LC_SHIELD_CHECK " Notch", ICON_LC_SHIELD_CHECK " Side insets", ICON_LC_SHIELD_CHECK " Device"};
         static_assert(std::size(kAspectLabels) == EnumUtils<ViewportAspect>::Count());
         static_assert(std::size(kSafeAreaLabels) == EnumUtils<SafeAreaSimulation>::Count());
+        // In the order of QualityLevel and RenderPlatform
+        constexpr const char* kQualityNames[] = {"Low", "Medium", "High"};
+        constexpr const char* kPlatformLabels[] = {ICON_LC_MONITOR " Desktop", ICON_LC_SMARTPHONE " Android", ICON_LC_SMARTPHONE " iOS", ICON_LC_GLOBE " Web"};
+        static_assert(std::size(kQualityNames) == EnumUtils<QualityLevel>::Count());
+        static_assert(std::size(kPlatformLabels) == EnumUtils<RenderPlatform>::Count());
+        constexpr const char* kQualityAsSetLabel = ICON_LC_GAUGE " As set";
+        // The rows of the quality combo: As set, the levels, a separator, the platforms
+        constexpr int32_t kQualityRowAsSet = 0;
+        constexpr int32_t kQualityRowFirstLevel = 1;
+        constexpr int32_t kQualityRowFirstPlatform = kQualityRowFirstLevel + static_cast<int32_t>(std::size(kQualityNames)) + 1;
         constexpr const char* kCustomLabel = ICON_LC_RULER " Custom...";
         constexpr const char* kViewAutoLabel = ICON_LC_EYE " Auto";
         constexpr const char* kViewDefaultLabel = ICON_LC_EYE " Default";
@@ -149,11 +159,29 @@ namespace BECore {
         for (size_t i = 0; i < shapeDevices; ++i) {
             _view.devices[i].name = String(devices[i].name.data(), devices[i].name.size());
         }
+        const auto addQualityRow = [this](String text, bool separator) {
+            ViewportSizeItem& item = _view.qualityItems.emplace_back();
+            item.text = std::move(text);
+            item.separator = separator;
+        };
+        addQualityRow(kQualityAsSetLabel, false);
+        for (const char* name : kQualityNames) {
+            addQualityRow(Format("{} {}", ICON_LC_GAUGE, name), false);
+        }
+        addQualityRow({}, true);
+        for (const RenderPlatform platform : EnumUtils<RenderPlatform>::Values()) {
+            const QualityLevel level = CoreManager::GetRenderQuality().GetDefaultLevel(platform);
+            addQualityRow(Format("{}: {}", kPlatformLabels[static_cast<size_t>(platform)], kQualityNames[static_cast<size_t>(level)]), false);
+        }
         _view.viewItems.push_back(kViewAutoLabel);
         _view.viewItems.push_back(kViewDefaultLabel);
         PublishCamera(0.0f, false);
         WriteView();
         SyncButtonTexts(nullptr);
+    }
+
+    ViewportToolbarModel::~ViewportToolbarModel() {
+        CoreManager::GetRenderQuality().SetPreview(std::nullopt);
     }
 
     TypedRef ViewportToolbarModel::GetObject() {
@@ -207,6 +235,8 @@ namespace BECore {
             Gizmo::SnapSettings& snap = _gizmo.snap;
             const bool anyOn = snap.position || snap.angle || snap.scale;
             snap.position = snap.angle = snap.scale = !anyOn;
+        } else if (id == EditorCommandIds::kViewportPreviewOff.View()) {
+            CoreManager::GetRenderQuality().SetPreview(std::nullopt);
         } else {
             return false;
         }
@@ -326,6 +356,9 @@ namespace BECore {
         if (_view.viewRow != _writtenViewRow) {
             ChooseViewRow(scene, _view.viewRow);
         }
+        if (_view.qualityRow != _writtenQualityRow) {
+            ChooseQualityRow(_view.qualityRow);
+        }
         if (_view.safeAreaRow != _writtenSafeAreaRow && _view.safeAreaRow >= 0 && static_cast<size_t>(_view.safeAreaRow) < EnumUtils<SafeAreaSimulation>::Count()) {
             _safeArea = static_cast<SafeAreaSimulation>(_view.safeAreaRow);
         }
@@ -379,6 +412,40 @@ namespace BECore {
         } else if (row == CustomRow()) {
             _shape.custom = true;
             dropDeviceSafeArea();
+        }
+    }
+
+    void ViewportToolbarModel::ChooseQualityRow(int32_t row) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        const int32_t platform = row - kQualityRowFirstPlatform;
+        const int32_t level = row - kQualityRowFirstLevel;
+        if (row == kQualityRowAsSet) {
+            quality.SetPreview(std::nullopt);
+        } else if (level >= 0 && level < static_cast<int32_t>(std::size(kQualityNames))) {
+            _qualityPlatform.reset();
+            quality.SetPreview(static_cast<QualityLevel>(level));
+        } else if (platform >= 0 && platform < static_cast<int32_t>(std::size(kPlatformLabels))) {
+            _qualityPlatform = static_cast<RenderPlatform>(platform);
+            quality.SetPreview(quality.GetDefaultLevel(*_qualityPlatform));
+        }
+    }
+
+    void ViewportToolbarModel::WriteQuality() {
+        const RenderQuality& quality = CoreManager::GetRenderQuality();
+        const Optional<QualityLevel> preview = quality.GetPreview();
+        if (!preview) {
+            _qualityPlatform.reset();
+            _writtenQualityRow = kQualityRowAsSet;
+        } else if (_qualityPlatform && quality.GetDefaultLevel(*_qualityPlatform) == *preview) {
+            _writtenQualityRow = kQualityRowFirstPlatform + static_cast<int32_t>(*_qualityPlatform);
+        } else {
+            _writtenQualityRow = kQualityRowFirstLevel + static_cast<int32_t>(*preview);
+        }
+        _view.qualityRow = _writtenQualityRow;
+        _view.previewing = preview.has_value();
+        if (preview && preview != _badgeQuality) {
+            _badgeQuality = preview;
+            _view.qualityBadge = Format("Preview: {}", kQualityNames[static_cast<size_t>(*preview)]);
         }
     }
 
@@ -521,6 +588,7 @@ namespace BECore {
         _view.scaleStep = _gizmo.snap.scaleStep;
         _writtenViewRow = _forcedView ? kViewRowFirstVariant + *_forcedView : kViewRowAuto;
         _view.viewRow = _writtenViewRow;
+        WriteQuality();
     }
 
     void ViewportToolbarModel::EmitChanges() {

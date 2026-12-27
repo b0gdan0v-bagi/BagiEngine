@@ -179,6 +179,14 @@ namespace BECore {
         /// one `LOG_ERROR`
         bool ReloadConfig(PoolString name);
 
+        /**
+         * @brief For who wrote or removed the config file at @p virtualPath (`config/...`) and cannot wait for the watch
+         *
+         * Its config is read again or loaded, by the layer that wins now; when no file of it is left, the config is dropped. Each emits
+         * ConfigEvents::ConfigChangedEvent. A path that is no `.xml` or `.bin` of `config` does nothing. Main thread
+         */
+        void TakeInFile(StringView virtualPath);
+
         /// Emits ConfigEvents::ConfigChangedEvent for a caller that changed the cached document in place
         void NotifyConfigChanged(PoolString name) const;
 

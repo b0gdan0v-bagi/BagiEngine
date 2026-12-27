@@ -17,6 +17,10 @@ namespace BECore {
         void Create();
         /// Ends an open query and deletes them all, while the context is current. Safe to repeat
         void Destroy();
+        /// Whether Create() found the extension
+        [[nodiscard]] bool IsAvailable() const {
+            return _enabled;
+        }
 
         /// Opens the query of a new frame; a frame goes unmeasured while every query still waits for its answer
         void Begin();

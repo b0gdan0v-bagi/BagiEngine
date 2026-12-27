@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlCallObserver.h>
 #include <BECore/Control/ControlEnvelope.h>
 #include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlJobs.h>
@@ -288,8 +289,44 @@ namespace BECore {
         return description != _descriptions.end() && description->second.movesApp;
     }
 
-    void ControlService::RecordCall(const ControlCall& call, StringView error) {
-        if (error == ControlErrors::kShuttingDown || call.IsQuiet()) {
+    void ControlService::WatchActingCall(ControlCall& call) {
+        ControlCall& outermost = call._outermost != nullptr ? *call._outermost : call;
+        if (!_actingWatch.begin || outermost._watched || call.GetClient() == nullptr) {
+            return;
+        }
+        const auto description = _descriptions.find(call.GetMethod());
+        if (description != _descriptions.end() && description->second.quiet) {
+            return;
+        }
+        outermost._watched = true;
+        outermost._actingMethod = call.GetMethod();
+        outermost._actingParams = call.Params();
+        BeginActingRun(outermost);
+    }
+
+    void ControlService::BeginActingRun(ControlCall& outermost) {
+        if (outermost._watched && !outermost._watchOpen && _actingWatch.begin) {
+            outermost._watchOpen = true;
+            _actingWatch.begin();
+        }
+    }
+
+    void ControlService::EndActingRun(ControlCall& outermost) {
+        if (std::exchange(outermost._watchOpen, false) && _actingWatch.end) {
+            _actingWatch.end(*outermost.GetClient(), outermost._actingMethod, outermost._actingParams);
+        }
+    }
+
+    void ControlService::RecordCall(ControlCall& call, StringView error) {
+        if (_callObserver != nullptr) {
+            _callObserver->OnCallAnswered(call, error);
+        }
+        if (error == ControlErrors::kShuttingDown) {
+            return;
+        }
+        // Open on an outermost call alone, and ended before the quiet ones return: a `batch` is quiet and its nested calls act
+        EndActingRun(call);
+        if (call.IsQuiet()) {
             return;
         }
         const auto description = _descriptions.find(call.GetMethod());
@@ -581,6 +618,11 @@ namespace BECore {
             return;
         }
 
+        WatchActingCall(call);
+        if (_callObserver != nullptr) {
+            _callObserver->OnCallStarted(call);
+        }
+
         // The running handler is moved out of the table: it may register and remove handlers, its own too, and its capture must outlive the call
         const uint64_t generation = entry.generation;
         Handler handler = std::move(entry.handler);
@@ -612,6 +654,7 @@ namespace BECore {
         }
 
         auto nested = MakeUnique<ControlCall>(PassKey<ControlService>{}, *this, String(method), params, outer._client);
+        nested->_outermost = outer._outermost != nullptr ? outer._outermost : &outer;
         InvokeHandler(entry->second, *nested);
         return AwaitNested(outer, nested, onAnswer);
     }
@@ -659,6 +702,7 @@ namespace BECore {
 
         if (call->_parked) {
             call->_parked = false;
+            EndActingRun(*call);
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(call->_parkSeconds));
             _parked.push_back({std::move(call), deadline});
             return;
@@ -683,6 +727,7 @@ namespace BECore {
             _pause->RequestSteps(_pendingFramesLeft, _pendingSeconds);  // no frame runs by itself: the pause steps the frames the call waits for
         }
         call->_deferFrames = 0;
+        EndActingRun(*call);
         _pending = std::move(call);
     }
 
@@ -727,6 +772,7 @@ namespace BECore {
             ControlCall* const outer = std::exchange(_currentCall, call.get());
             {
                 ScratchScope scratch;  // as in InvokeHandler: the answer struct of `done` dies with the reply; the continuation of a nested call runs here too
+                BeginActingRun(*call);
                 done(*call);
             }
             _currentCall = outer;
@@ -757,6 +803,7 @@ namespace BECore {
                 ControlCall* const outer = std::exchange(_currentCall, owned.get());
                 {
                     ScratchScope scratch;  // as in EndFrame: the answer struct of `done` dies with the reply
+                    BeginActingRun(*owned);
                     done(*owned);
                 }
                 _currentCall = outer;

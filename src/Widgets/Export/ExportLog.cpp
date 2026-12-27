@@ -37,18 +37,27 @@ namespace BECore {
     }
 
     void ExportLog::Follow(StringView path) {
-        _file = File{};
-        _path.assign(path.data(), path.size());
         _lines.clear();
-        _partial.clear();
-        _resultFolder.clear();
-        _failure.clear();
-        _serveUrl.clear();
         _oldest = 0;
         _dropped = 0;
         _errors = 0;
         _warnings = 0;
+        FollowNext(path);
+    }
+
+    void ExportLog::FollowNext(StringView path) {
+        _file = File{};
+        _path.assign(path.data(), path.size());
+        _partial.clear();
+        _resultFolder.clear();
+        _failure.clear();
+        _serveUrl.clear();
         ++_revision;
+    }
+
+    void ExportLog::Add(StringView line) {
+        Take(line);
+        CompleteLine();
     }
 
     void ExportLog::Read() {

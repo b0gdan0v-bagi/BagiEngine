@@ -7,6 +7,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/IComponent.h>
@@ -29,9 +30,11 @@ namespace BECore {
                     return _bools;
                 } else if constexpr (std::is_same_v<T, Color>) {
                     return _colors;
-                } else {
-                    static_assert(std::is_same_v<T, Vec2>);
+                } else if constexpr (std::is_same_v<T, Vec2>) {
                     return _vectors;
+                } else {
+                    static_assert(std::is_same_v<T, Vec3>);
+                    return _turns;
                 }
             }
 
@@ -40,6 +43,7 @@ namespace BECore {
             Vector<ClipBinding::TrackTarget<bool>> _bools;
             Vector<ClipBinding::TrackTarget<Color>> _colors;
             Vector<ClipBinding::TrackTarget<Vec2>> _vectors;
+            Vector<ClipBinding::TrackTarget<Vec3>> _turns;
         };
 
         /// The sink of `PlayClip`: a sample is written to its field at once
@@ -139,6 +143,9 @@ namespace BECore {
                             break;
                         case ClipTrackKind::Vec2:
                             failure(ClipBinding::ResolveTarget<Vec2>(root, path));
+                            break;
+                        case ClipTrackKind::Rotation:
+                            failure(ClipBinding::ResolveTarget<Vec3>(root, path));
                             break;
                     }
                 }

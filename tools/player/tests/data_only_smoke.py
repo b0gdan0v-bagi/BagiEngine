@@ -8,7 +8,9 @@ BagiPlayerDataOnlySealed with --sealed: the flat package of the editor on a frie
 What is carried out is read from a recipe's text: its calls in backticks and its fenced blocks, the placeholders (`<name>`, `...`) filled
 here. So a recipe that names a lost tool or an argument the editor refuses fails the run by its name. The program is started and quit
 over the control API, as a person does it; only MCP calls write a file of the project. Art is ordered from a fake server of "My GPU machine"
-on the loopback, signed in by the login file the editor keeps: signing in is the person's, so no call does it.
+on the loopback, signed in by the login file the editor keeps: signing in is the person's, so no call does it. The sent projects come from a
+stand-in `bagi-ci` (app_smoke.stand_in_bagi_ci), which also takes the send of the made project; none is fetched: that would write into
+the person's documents.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor).
 """
 
@@ -38,6 +40,9 @@ from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  #
 # (topic, recipe) of the guide: what this check follows. A feature of the runtime or the editor that needs new calls adds its recipe here
 FOLLOWED = (
     ("format", "make-or-open-a-project"),
+    ("format", "open-a-project-sent-from-another-computer"),
+    ("format", "send-a-project-to-builds"),
+    ("format", "go-back-to-an-earlier-version"),
     ("bindings", "add-a-rule"),
     ("content", "a-ui-button"),
     ("content", "a-key-on-a-button"),
@@ -49,13 +54,21 @@ FOLLOWED = (
     ("commands", "long-rows"),
     ("content", "check-and-save"),
     ("format", "export-an-android-app"),
+    ("format", "run-an-apk-on-a-phone-or-an-emulator"),
     ("commands", "playing"),
+    ("playtest", "write-and-run-a-scenario"),
+    ("playtest", "record-a-scenario"),
+    ("playtest", "walk-a-character-to-a-node"),
+    ("scripts", "walk-a-character-to-a-point"),
     ("art", "order-a-picture-a-sound-or-a-model"),
     ("art", "a-model-from-a-picture"),
     ("art", "accept-a-variant"),
     ("art", "cancel-an-order"),
     ("art", "what-has-arrived"),
+    ("art", "choose-where-art-is-made"),
     ("panels", "lay-out-the-editor"),
+    ("scene3d", "finding-what-makes-a-3d-scene-heavy"),
+    ("scene3d", "replace-a-model-and-look-at-it-from-three-sides"),
 )
 
 PROJECT_NAME = "Data only"
@@ -63,12 +76,19 @@ TEMPLATE = "Empty project"  # the manifest name of the template `empty`, which t
 BINDINGS = "AppBindings"  # the bindings document of that template
 CANVAS = "Screen"  # its node with a UICanvasComponent
 LABEL_SHOWN = "1"  # the label of the rule's recipe once the rule ran
+LABEL_MISSED = "2"  # a text the label never shows, for a scenario that has to fail
 LOOK_NODE = "Look"
 GROUND = "ground"  # the file name of the terrain
 GROUND_NODE = "Ground"  # the nodes of the ground's recipe that the probe asks about
 HERO_NODE = "Hero"
 PROBE_NODE = "Probe"
+SWAP = "Swap"  # the model a recipe replaces, and the node that shows it
 PROBE_SCRIPT = "assets/scripts/probe.luau"
+SHOP_NODE = "Shop"
+WALLED_NODE = "Walled"  # a second walker inside four walls
+PEN_CENTER = (-3.5, 3.0)  # x, z on the flat disc of the ground
+PEN_HALF = 1.5
+WALK_STEPS = 60  # calls of step, enough for the walk of the script's recipe
 SETTLE_STEPS = 8  # steps of the playing recipe, more than the walker's fall takes
 # Runs the block of the queries' recipe as it is written: the check gives it the names it reads and keeps what it met.
 # It also counts what the game hears of the touch button
@@ -108,7 +128,9 @@ ARRIVED = ("order-elsewhere", "a blue ring", 7, "ring")
 ART_FROM_PICTURE = "idol"  # the name of the model ordered from the first of ART, the picture
 ART_SOUND = player_smoke.ENGINE_DIR / "tests" / "BECore" / "AudioData" / "mono-24bit.flac"
 ART_MODEL = player_smoke.ENGINE_DIR / "tests" / "BECore" / "ModelData" / "sample_rig.glb"
+FOREIGN_MODEL = player_smoke.ENGINE_DIR / "tools" / "demo" / "assets" / "models" / "vegetation_tree.glb"  # levels of its own, not ours
 ART_SECONDS = 60.0  # the editor looks at an order every few seconds
+SCENARIO_SECONDS = 120.0
 CONNECT_SECONDS = 30.0
 POLL_SECONDS = 0.1
 
@@ -197,6 +219,18 @@ class Server:
         text = "\n".join(item["text"] for item in answer["result"]["content"] if item["type"] == "text")
         check(not answer["result"].get("isError"), f"{why}: {tool} {json.dumps(arguments)} was refused: {text}")
         return text
+
+    def refusal(self, tool: str, arguments: dict, why: str) -> str:
+        """The text of the refusal of a call that has to fail."""
+        answer = self._request("tools/call", {"name": tool, "arguments": arguments})
+        check("result" in answer and answer["result"].get("isError"), f"{why}: {tool} {json.dumps(arguments)} was not refused: {answer}")
+        return "\n".join(item["text"] for item in answer["result"]["content"] if item["type"] == "text")
+
+    def picture(self, tool: str, arguments: dict, why: str) -> None:
+        answer = self._request("tools/call", {"name": tool, "arguments": arguments})
+        result = answer.get("result", {})
+        check(not result.get("isError") and any(item["type"] == "image" for item in result.get("content", [])),
+              f"{why}: {tool} {json.dumps(arguments)} answered no picture: {result}")
 
     def ask(self, tool: str, arguments: dict | None = None, why: str = "the check") -> dict:
         return json.loads(self.text(tool, arguments or {}, why))
@@ -342,23 +376,34 @@ def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[s
             scene.arguments("doc_open", fill)["path"]: scene.name}
 
 
+def check_device_run(recipes: dict[str, Recipe], exports: bool) -> None:
+    """The run on a device is not offered without `adb` (`check_data_only` takes it away), so nothing is ever installed."""
+    recipe = recipes["run-an-apk-on-a-phone-or-an-emulator"]
+    row = recipe.run("editor_commands", id="export.runOnDevice")
+    check(row["available"] is False and row.get("unavailable"), f"{recipe.name}: a run on a device is offered without adb: {row}")
+    # Without the export itself the row says that instead
+    check(not exports or "adb" in row["unavailable"], f"{recipe.name}: the reason does not name adb: {row}")
+
+
 def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
-    """The row of the export says whether this editor has it; where it has, the window takes the target Android. No export runs
+    """The row of the export says whether this editor has it; where it has, the window takes the box of Android alone. No export runs
     (BagiEditorExportSmoke does)."""
     rows = recipes["long-rows"]
     row = rows.run("editor_commands", id="export.start")
     check(isinstance(row.get("available"), bool), f"{rows.name}: the row of the export does not say whether it is available: {row}")
     check(row["available"] or row.get("unavailable"), f"{rows.name}: the row of the export is not available and does not say why: {row}")
+    check_device_run(recipes, row["available"])
     if not row["available"]:
         return
     android = recipes["export-an-android-app"]
-    target = android.arguments("editor_panel_set", bind="export.platform")
+    boxes = [android.arguments("editor_panel_set", bind=bind) for bind in ("export.android", "export.desktop")]
     opened = {panel["id"]: panel["open"] for panel in android.run("editor_panels")["panels"]}
-    check(target["id"] in opened, f"{android.name}: the editor lists no panel {target['id']}: {sorted(opened)}")
-    if not opened[target["id"]]:
+    check(boxes[0]["id"] in opened, f"{android.name}: the editor lists no panel {boxes[0]['id']}: {sorted(opened)}")
+    if not opened[boxes[0]["id"]]:
         android.run("editor_command", id="view.export")
-    chosen = server.ask("editor_panel_set", target, android.name)
-    check(chosen["value"] == target["value"], f"{android.name}: the target was not taken: {chosen}")
+    for box in boxes:
+        chosen = server.ask("editor_panel_set", box, android.name)
+        check(chosen["value"] == box["value"], f"{android.name}: the box was not taken: {chosen}")
 
 
 def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
@@ -376,6 +421,108 @@ def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
     check(state.get("hitNode") == GROUND_NODE, f"the probe's ray meets {state.get('hitNode')!r}, not {GROUND_NODE!r}")
 
 
+def check_sent_projects(recipe: Recipe) -> None:
+    """The fetch says whether this computer can; where the stand-in runs, the list asked for shows its project."""
+    row = recipe.run("editor_commands", id="project.fetch")
+    if os.name == "nt":
+        check(row["available"] is False and row.get("unavailable"), f"{recipe.name}: with no bagi-ci the fetch does not say why not: {row}")
+        return
+    check(row["available"] is True, f"{recipe.name}: the fetch is not available with a bagi-ci: {row}")
+    recipe.run("editor_command", id="project.lists")
+    deadline = time.monotonic() + CONNECT_SECONDS
+    while True:
+        builds = recipe.run("editor_panels", bind="projects.builds")
+        if builds["count"]:
+            break
+        line = recipe.run("editor_panels", bind="projects.buildsLine")
+        check(time.monotonic() < deadline, f"{recipe.name}: no sent project is listed in {CONNECT_SECONDS} s: {line}")
+        time.sleep(POLL_SECONDS)
+    check(builds["count"] == 1 and app_smoke.STAND_IN_PROJECT in json.dumps(builds["rows"]),
+          f"{recipe.name}: the list is not the stand-in's: {builds}")
+    recipe.run("editor_panels", bind="projects.local")
+
+
+def check_send(recipe: Recipe) -> None:
+    """The send says whether this computer can; where the stand-in runs, the open project is sent and then reads as sent."""
+    row = recipe.run("editor_commands", id="project.send")
+    if os.name == "nt":
+        check(row["available"] is False and row.get("unavailable"), f"{recipe.name}: with no bagi-ci the send does not say why not: {row}")
+        return
+    check(row["available"] is True, f"{recipe.name}: the send is not available with a bagi-ci: {row}")
+    recipe.run("editor_command", id="project.send")
+    recipe.run("editor_panel_set", {"<note>": "from the smoke"}, bind="send.note")
+    recipe.run("editor_command", id="project.send.start")
+    deadline = time.monotonic() + CONNECT_SECONDS
+    while True:
+        sent = json.dumps(recipe.run("editor_panels", bind="send.sent"))
+        if f"#{app_smoke.STAND_IN_SENT_BUILD} of" in sent:
+            break
+        status = recipe.run("editor_panels", bind="send.status")
+        check(time.monotonic() < deadline, f"{recipe.name}: the project is not sent in {CONNECT_SECONDS} s: {status}")
+        time.sleep(POLL_SECONDS)
+    recipe.run("editor_command", id="project.send.close")
+    recipe.run("editor_command", id="project.lists")
+    while True:
+        local = json.dumps(recipe.server.ask("editor_panels", {"id": "ProjectsPanel", "bind": "projects.local"}, recipe.name))
+        if "same as in builds" in local:
+            break
+        check(time.monotonic() < deadline, f"{recipe.name}: the sent project is not marked as in builds: {local}")
+        time.sleep(POLL_SECONDS)
+
+
+def add_pen(server: Server) -> None:
+    """A walker closed in by four static walls, from which there is no way to the shop. The walker inside, not the target: a search from
+    outside covers the whole ground before it gives up."""
+    x, z = PEN_CENTER
+    server.ask("scene_add_node", {"name": WALLED_NODE, "components": [
+        {"type": "TransformComponent", "x": x, "y": 4, "z": z},
+        {"type": "CharacterControllerComponent"},
+        {"type": "CapsuleColliderComponent", "radius": 0.3, "height": 1.8}]})
+    length = 2 * PEN_HALF + 0.5
+    sides = ((0, -PEN_HALF, length, 0.5), (0, PEN_HALF, length, 0.5), (-PEN_HALF, 0, 0.5, length), (PEN_HALF, 0, 0.5, length))
+    for index, (dx, dz, width, depth) in enumerate(sides):
+        server.ask("scene_add_node", {"name": f"Pen{index}", "components": [
+            {"type": "TransformComponent", "x": x + dx, "y": 4, "z": z + dz},
+            {"type": "RigidBodyComponent", "bodyType": "Static"},
+            {"type": "BoxColliderComponent", "size": {"x": width, "y": 3, "z": depth}}]})
+
+
+def walk_in_script(server: Server, recipes: dict[str, Recipe]) -> None:
+    """The script of the recipe walks the hero to the shop. Its node goes again, so that no later play walks by itself."""
+    recipe, playing = recipes["walk-a-character-to-a-point"], recipes["playing"]
+    recipe.run("script_write", {"text": recipe.block("lua")})
+    recipe.run("scene_add_node")
+    node = recipe.arguments("scene_add_node")["name"]
+    playing.run("play", paused=True)
+    state: dict = {}
+    for _ in range(WALK_STEPS):
+        server.ask("step", {"frames": 10})
+        state = server.ask("script_state", {"node": node})["state"]
+        if state.get("state") == "Arrived":
+            break
+    printed = server.ask("script_log", {"mark": 0})["lines"]
+    check(state.get("state") == "Arrived" and state.get("walking") is True and state.get("points", 0) > 1,
+          f"{recipe.name}: the hero did not walk to the shop: {state}, {printed}")
+    playing.run("stop")
+    server.ask("scene_remove_node", {"node": node})
+
+
+def walk_to_node(server: Server, recipes: dict[str, Recipe]) -> None:
+    """The walk of the recipe, in a play and as a scenario, and a walker that is closed in."""
+    recipe, playing = recipes["walk-a-character-to-a-node"], recipes["playing"]
+    recipe.run("play", paused=True)
+    recipe.run("step")
+    walked = recipe.run("walk_to")
+    check(walked["arrived"] is True, f"{recipe.name}: the hero did not arrive: {walked}")
+    refused = server.refusal("walk_to", {"node": WALLED_NODE, "target": SHOP_NODE}, recipe.name)
+    check("no_path" in refused, f"{recipe.name}: a walled-in walker was refused otherwise: {refused}")
+    playing.run("stop")
+
+    written = recipe.block("jsonl").replace("<app>", PROJECT_NAME)
+    passed = run_scenario(recipes["write-and-run-a-scenario"], "walk", written)
+    check(passed["state"] == "succeeded" and passed["result"]["passed"] == 1, f"{recipe.name}: the scenario did not pass: {passed}")
+
+
 def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], what: str) -> dict:
     """The answer of the recipe's artgen_state once `reached` says so of its run."""
     deadline = time.monotonic() + ART_SECONDS
@@ -385,6 +532,22 @@ def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], 
             return state
         check(time.monotonic() < deadline, f"{recipe.name}: the run is not {what} in {ART_SECONDS} s: {state['run']}, {state.get('gpu')}")
         time.sleep(POLL_SECONDS)
+
+
+def choose_source(server: Server, recipe: Recipe) -> None:
+    """The four sources read once the GPU server has answered, and My GPU machine made the default, by the recipe."""
+    deadline = time.monotonic() + ART_SECONDS
+    while True:
+        listed = recipe.run("artgen_sources")
+        sources = {source["id"]: source for source in listed["sources"]}
+        check(list(sources) == ["comfyui", "gpu", "ci", "gemini"], f"{recipe.name}: other sources: {listed}")
+        if sources["gpu"]["state"] == "ready":
+            break
+        check(time.monotonic() < deadline, f"{recipe.name}: My GPU machine is not ready in {ART_SECONDS} s: {sources['gpu']}")
+        time.sleep(POLL_SECONDS)
+    recipe.run("artgen_sources", target="gpu")
+    kept = recipe.run("artgen_sources")["target"]
+    check(kept == "gpu", f"{recipe.name}: the default is {kept!r}")
 
 
 def order_art(server: Server, recipes: dict[str, Recipe], art: FakeArtServer) -> list[str]:
@@ -444,6 +607,50 @@ def sign_in(editor_folder: Path, url: str, token: str = TOKEN) -> None:
     login = editor_folder / LOGIN_FILE
     login.touch(mode=0o600)
     login.write_text(json.dumps({"url": url, "token": token}), encoding="utf-8")
+
+
+def check_frame_costs(server: Server, recipe: Recipe) -> None:
+    """A headless editor draws no 3D, which the recipe's call has to say rather than fail on."""
+    previewed = recipe.run("render_quality_preview", platform="android")
+    check(previewed.get("preview") == previewed["platforms"]["android"], f"{recipe.name}: the preview answers {previewed}")
+    recipe.run("render_quality_preview", level="off")
+    costs = recipe.run("frame_costs", limit=10)
+    check(costs["drawn"] is False and "draws no 3D" in costs.get("note", ""), f"{recipe.name}: the ground's scene answers {costs}")
+    recipe.run("doc_open", path="config/RenderQualityConfig.xml")
+    recipe.run("doc_set", document="config:RenderQualityConfig", path="medium.modelLodSkip", value=1)
+    recipe.run("doc_save", document="config:RenderQualityConfig")
+    server.ask("scene_add_node", {"name": "Field", "components": [{"type": "ModelScatterComponent"}]})
+    recipe.run("scene_set", path="thinByQuality")
+    written = server.ask("scene_get", {"node": "Field", "component": "ModelScatterComponent", "path": "thinByQuality"})["value"]
+    check(written is False, f"{recipe.name}: the field's thinByQuality reads {written}")
+    server.ask("scene_remove_node", {"node": "Field"})  # it names no model, which the project's check refuses
+    imported = server.ask("asset_import", {"source": str(FOREIGN_MODEL), "name": "Tree"})
+    replaced = recipe.run("model_make_lods", {"path": imported["path"]}, replace=True)
+    check(replaced["path"] == imported["path"] and replaced["warnings"], f"{recipe.name}: replacing the tree's levels answers {replaced}")
+
+
+def replace_model(server: Server, recipe: Recipe, project: Path) -> None:
+    """The model a node shows is replaced, looked at and brought back: the same bytes, and no node more or less."""
+    path = server.ask("asset_import", {"source": str(ART_MODEL), "name": SWAP})["path"]
+    server.ask("scene_add_node", {"name": SWAP, "components": [{"type": "TransformComponent"},
+                                                               {"type": "ModelRendererComponent", "model": path}]})
+    server.ask("scene_save")
+    nodes = server.ask("scene_tree")
+    before = (project / path).read_bytes()
+    fill = {"<name>": SWAP, "<file>": str(FOREIGN_MODEL), "<node>": SWAP}
+    check(len(recipe.run("model_check", fill)["model"]["levels"]) == 1, f"{recipe.name}: the old model has levels")
+    imported = recipe.run("asset_import", fill, replace=True)
+    check(imported["replaced"] and (project / path).read_bytes() == FOREIGN_MODEL.read_bytes(), f"{recipe.name}: the import answers {imported}")
+    for view in ("front", "left", "top"):
+        server.picture("viewport_screenshot", recipe.arguments("viewport_screenshot", fill, view=view), recipe.name)
+    recipe.run("play", paused=True)
+    server.picture("viewport_screenshot", recipe.arguments("viewport_screenshot", fill, frames=8), recipe.name)
+    recipe.run("stop")
+    recipe.run("scene_save")
+    recipe.run("project_restore", {"point": imported["restorePoint"], "paths": imported["written"]})
+    check((project / path).read_bytes() == before, f"{recipe.name} did not bring {path} back")
+    after = server.ask("scene_tree")
+    check(after == nodes, f"{recipe.name} left the scene's nodes changed: {nodes} became {after}")
 
 
 def check_and_save(recipes: dict[str, Recipe]) -> None:
@@ -531,6 +738,61 @@ def play_touch(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
     touch.run("scene_save")
 
 
+def run_scenario(recipe: Recipe, name: str, text: str) -> dict:
+    """The ended job of the scenario `name`, written and run by the recipe."""
+    recipe.run("scenario_write", {"<name>": name, "text": text})
+    return ended_run(recipe, recipe.run("scenario_run", {"<name>": name}))
+
+
+def ended_run(recipe: Recipe, started: dict) -> dict:
+    """The job of a started scenario run once it ended, followed by the calls of `recipe`."""
+    deadline = time.monotonic() + SCENARIO_SECONDS
+    while True:
+        job = recipe.run("job_status", {"id": started["job"]})
+        if job["state"] != "running":
+            return job
+        check(time.monotonic() < deadline, f"{recipe.name}: the run has not ended in {SCENARIO_SECONDS} s: {job}")
+
+
+def play_scenario(recipes: dict[str, Recipe], made: Made) -> None:
+    """The recipe's scenario over the project's button passes; the same one expecting another text fails and says both texts."""
+    recipe = recipes["write-and-run-a-scenario"]
+    written = recipe.block("jsonl").replace("<app>", PROJECT_NAME).replace("<button>", made.button).replace("<label>", made.label)
+
+    passed = run_scenario(recipe, "click", written.replace("<text>", LABEL_SHOWN))
+    check(passed["state"] == "succeeded" and passed["result"]["passed"] == 1, f"{recipe.name}: the scenario did not pass: {passed}")
+
+    failed = run_scenario(recipe, "click", written.replace("<text>", LABEL_MISSED))
+    rows = failed.get("result", {}).get("scenarios", [])
+    check(failed["state"] == "failed" and len(rows) == 1 and not rows[0]["passed"], f"{recipe.name}: the scenario did not fail: {failed}")
+    check(LABEL_MISSED in rows[0].get("expected", "") and LABEL_SHOWN in rows[0].get("actual", ""),
+          f"{recipe.name}: the report does not say what was expected and what came: {rows[0]}")
+
+
+def record_scenario(recipes: dict[str, Recipe], made: Made) -> None:
+    """A click of the project's button, recorded by the recipe, is in the written file, and the file passes."""
+    recipe, runs = recipes["record-a-scenario"], recipes["write-and-run-a-scenario"]
+    fill = {"<name>": "recorded"}
+
+    def command(command_id: str) -> None:
+        answer = recipe.run("editor_command", fill, id=command_id)
+        refused = [row["value"] for row in answer["watch"] if row["bind"] == "scenarios.error" and row["value"]]
+        check(not refused, f"{recipe.name}: {command_id} was refused: {refused}")
+
+    if not any(panel["id"] == "ScenariosPanel" and panel["open"] for panel in recipe.run("editor_panels")["panels"]):
+        recipe.run("editor_command", id="view.scenarios")
+    command("scenario.record")
+    recipe.run("step")
+    recipes["playing"].run("ui_click", {"name": made.button})
+    recipe.run("step")
+    command("scenario.stopRecording")
+
+    text = recipe.run("scenario_list", fill)["text"]
+    check(made.button in text, f"{recipe.name}: the click of {made.button!r} is not in the recording: {text}")
+    played = ended_run(runs, recipe.run("scenario_run", fill))
+    check(played["state"] == "succeeded" and played["result"]["passed"] == 1, f"{recipe.name}: the recording did not pass: {played}")
+
+
 def write_layout(project: Path, recipe: Recipe) -> None:
     """The two files the recipe shows, written as an agent's own file tool writes them."""
     workspaces, config = recipe.blocks.get("xml", ["", ""])
@@ -548,6 +810,14 @@ def check_layout(server: Server, recipe: Recipe) -> None:
           f"{recipe.name}: the panels stand elsewhere: {places['History']}, {places['AssetBrowser']}")
 
 
+def take_back(server: Server, recipe: Recipe, project: Path, made: Made) -> None:
+    server.ask("script_write", {"path": made.script, "text": "return {}"}, recipe.name)
+    points = server.ask("project_history", why=recipe.name)["points"]
+    check(points[0]["label"] == f"script_write {made.script}", f"{recipe.name}: the newest point is not of the write: {points[0]}")
+    recipe.follow_all({"point": points[1]["point"], "<path>": made.script})
+    check((project / made.script).read_text(encoding="utf-8") == made.source, f"{recipe.name} did not bring {made.script} back")
+
+
 def check_logs(server: Server) -> None:
     logged = server.ask("log_since", {"mark": 0, "level": "error"})
     check(not logged["lines"] and logged["dropped"] == 0, f"the editor logged errors: {logged['lines']}, dropped {logged['dropped']}")
@@ -561,7 +831,8 @@ def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
                            (Path("config") / f"{BINDINGS}.xml", "<binding "), (Path("config") / "InputActions.xml", f'key="{made.key}"'),
                            (Path(made.script), made.source),
                            (player_smoke.SCENE_CONFIG, f'name="{made.touch_button}"'), (player_smoke.SCENE_CONFIG, 'showOn="Touch"'),
-                           (player_smoke.SCENE_CONFIG, "UITouchLookComponent")):
+                           (player_smoke.SCENE_CONFIG, "UITouchLookComponent"),
+                           (Path("config") / "RenderQualityConfig.xml", 'modelLodSkip="1"')):
         path = project / relative
         check(path.is_file() and text in path.read_text(encoding="utf-8"), f"the project's {relative} does not hold {text!r}")
     for relative, recipe in ground.items():
@@ -570,6 +841,7 @@ def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
 
 def check_data_only(package: app_smoke.Package, work: Path) -> None:
     project = work / "project"
+    os.environ["BAGI_ADB"] = str(work / "no-adb")
     print("making a project: running", flush=True)
     with editor(package, work, []) as server:
         make_project(server, project)
@@ -580,10 +852,25 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             recipes = follow(server)
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
+            check_frame_costs(server, recipes["finding-what-makes-a-3d-scene-heavy"])
+            nodes = recipes["walk-a-character-to-a-node"]
+            for name in (SHOP_NODE, "Wall"):
+                nodes.run("scene_add_node", name=name)
+            add_pen(server)
             check_and_save(recipes)
+            take_back(server, recipes["go-back-to-an-earlier-version"], project, made)
+            replace_model(server, recipes["replace-a-model-and-look-at-it-from-three-sides"], project)
             play(server, recipes, made)
             play_touch(server, recipes, made)
+            walk_in_script(server, recipes)
+            server.ask("scene_save")
+            walk_to_node(server, recipes)
+            play_scenario(recipes, made)
+            record_scenario(recipes, made)
             check_export(server, recipes)
+            check_sent_projects(recipes["open-a-project-sent-from-another-computer"])
+            check_send(recipes["send-a-project-to-builds"])
+            choose_source(server, recipes["choose-where-art-is-made"])
             accepted = order_art(server, recipes, art)
             accepted.append(accept_arrived(server, recipes["what-has-arrived"], art))
             check_logs(server)
@@ -624,6 +911,7 @@ def main(argv: list[str] | None = None) -> int:
                 user.mkdir()
                 os.environ["BAGI_PACKAGE_USER_DIR"] = str(user)
                 os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
+                os.environ["BAGI_CI"] = app_smoke.stand_in_bagi_ci(work)
                 # The program writes its engine.log where it starts, which `running` looks for in the user folder
                 check_data_only(app_smoke.Package(exe.parent, exe, player_smoke.ENGINE_DIR, "", user, bundle=False), work)
                 player_smoke.check_checkout_unchanged(checkout, "making and playing a project")

@@ -33,6 +33,8 @@ PORT_TAKEN_MARKER = "cannot listen on 127.0.0.1:"  # what the app logs when it c
 ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 LOG_PROBLEM_PATTERN = re.compile(r"^\[(?:Warning|Error|Fatal)\]")
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]  # tools/control/app_process.py
+STACKS_SCRIPT = Path(__file__).resolve().parent / "process_stacks.py"
+STACKS_TIMEOUT = 60.0  # the first read of a large .pdb is slow on a loaded machine
 
 
 class AppLaunchError(Exception):
@@ -79,6 +81,18 @@ def log_problems(log_path: Path) -> list[str]:
     return [line for line in plain if LOG_PROBLEM_PATTERN.match(line)]
 
 
+def process_stacks(pid: int) -> str:
+    """The threads of the process as process_stacks.py prints them; a walker that fails or hangs gives what it got and says so."""
+    try:
+        done = subprocess.run([sys.executable, str(STACKS_SCRIPT), str(pid)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=STACKS_TIMEOUT, check=False)
+    except subprocess.TimeoutExpired as error:
+        return f"{(error.output or b'').decode(errors='replace')}(the stacks took more than {STACKS_TIMEOUT:g} s)"
+    except OSError as error:
+        return f"(no stacks: {error})"
+    text = done.stdout.decode(errors="replace").rstrip()
+    return text if done.returncode == 0 else f"{text}\n(the stack walker exited with code {done.returncode})"
+
+
 def build_app_command(exe: Path, port: int, headless: bool = True, manual_clock: bool = True, extra: Sequence[str] = ()) -> list[str]:
     """The command line that runs `exe` with the control API on `port` (flags: src/Modules/RemoteControl/CLAUDE.md)."""
     command = [str(exe), "--control", f"--control-port={port}"]
@@ -101,6 +115,7 @@ class AppProcess:
         self._process: subprocess.Popen | None = None
         self._exit_code: int | None = None
         self._killed_after: float | None = None
+        self._stacks = ""
         self._log_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows: a killed .bat leaves its child holding the log
         self.log_path = Path(self._log_dir.name) / "app.log"
 
@@ -121,8 +136,15 @@ class AppProcess:
         """The seconds stop() waited before it killed the app; None when it did not have to, so `exit_code` is the app's own."""
         return self._killed_after
 
+    def exit_report(self, subject: str = "the app") -> str:
+        """How the app ended after a `quit`, for a failure message; a kill comes with the threads it had then, on the lines below."""
+        if self._killed_after is None:
+            return f"{subject} exited with code {self.exit_code} after quit"
+        return f"{subject} did not exit within {self._killed_after:g} s after quit and was killed\n--- threads at the kill ---\n{self._stacks}"
+
     def start(self) -> None:
         self._killed_after = None
+        self._stacks = ""
         try:
             with open(self.log_path, "wb") as log:
                 self._process = subprocess.Popen(self.command, cwd=self.cwd, env=self.env, stdout=log, stderr=subprocess.STDOUT)
@@ -151,6 +173,7 @@ class AppProcess:
 
     def stop(self, timeout: float = DEFAULT_SHUTDOWN_TIMEOUT) -> int | None:
         """Waits `timeout` seconds for the app to exit (after a `quit` call), then kills it; 0 kills at once. Gives the exit code.
+        An app that overran a `timeout` above 0 has its threads read before the kill (`exit_report`).
 
         The log stays readable afterwards; it goes away with this object.
         """
@@ -160,9 +183,12 @@ class AppProcess:
         try:
             process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
-            self._killed_after = timeout
+            stacks = process_stacks(process.pid) if timeout > 0 else ""
+            if process.poll() is None:  # it may have exited while its threads were read
+                process.kill()
+                process.wait()
+                self._killed_after = timeout
+                self._stacks = stacks
         self._process = None
         self._exit_code = process.returncode
         return self._exit_code

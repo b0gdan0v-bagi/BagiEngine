@@ -13,6 +13,8 @@
 
 namespace BECore {
 
+    class IInputObserver;
+
     namespace ConfigEvents {
         struct ConfigChangedEvent;
     }  // namespace ConfigEvents
@@ -53,6 +55,11 @@ namespace BECore {
         void DispatchKeyDown(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, bool repeat, InputSource source = InputSource::Device);
         /// Releases the key, then emits `SDLEvents::KeyUpEvent`; the text focus takes no key up
         void DispatchKeyUp(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, InputSource source = InputSource::Device);
+
+        /// Tells @p observer of the keys of the two doors above that come from the machine and of the mouse movement added, null for nobody
+        void SetObserver(IInputObserver* observer) {
+            _observer = observer;
+        }
 
         /// The held state alone, with no text focus and no raw event
         void SetKey(SDL_Scancode scancode, bool down, InputSource source = InputSource::Device);
@@ -185,6 +192,7 @@ namespace BECore {
         uint32_t _pointerReleaseCount = 0;
         Array<float, kMovementSides> _pendingMovement{};  // added since the last latch
         Array<float, kMovementSides> _movement{};         // what the mouse axes read in this game frame
+        IInputObserver* _observer = nullptr;
     };
 
 }  // namespace BECore

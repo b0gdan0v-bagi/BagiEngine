@@ -135,7 +135,7 @@ namespace BECore {
             return _recipes;
         }
 
-        /// The recipe @p recipe of @p topic, null for a pair that is none
+        /// The recipe of @p topic whose slug is @p recipe, else whose title is (ASCII case ignored); null for none
         [[nodiscard]] const McpRecipe* FindRecipe(StringView topic, StringView recipe) const;
 
         /// The prompts of the table, in its order; none when the table has no `prompts`, which is also when the server advertises none

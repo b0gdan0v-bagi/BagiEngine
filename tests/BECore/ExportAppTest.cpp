@@ -132,8 +132,8 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(ExportAppTest, TheAppHoldsThePackagesPlayerUnderTheProjectsNameAndItsContent) {
-        for (const StringView keptOut :
-             {StringView("AGENTS.md"), StringView("assets/.DS_Store"), StringView("config/imgui.ini"), StringView("assets/art/hero.artgen.json"), StringView("dist/old/file")}) {
+        for (const StringView keptOut : {StringView("AGENTS.md"), StringView("assets/.DS_Store"), StringView("config/imgui.ini"), StringView("assets/art/hero.artgen.json"),
+                                         StringView("dist/old/file"), StringView("sources/rock.blend")}) {
             Project(keptOut, "not shipped");
         }
         const Path shared = Path(_folder.PathOf("shared"));

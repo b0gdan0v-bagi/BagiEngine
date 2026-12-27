@@ -94,7 +94,7 @@ def test_a_scene_config_that_does_not_parse_is_refused(tmp_path):
 def test_an_app_holds_the_project_under_its_name_and_the_project_stays_as_it_was(tmp_path):
     built = built_player(tmp_path)
     project = make_project(tmp_path / "my project")
-    for kept_out in ("AGENTS.md", ".mcp.json", "assets/.DS_Store", "config/imgui.ini", "dist/old/file", ".bagi-backup/content-1/config/A.xml"):
+    for kept_out in ("AGENTS.md", ".mcp.json", "assets/.DS_Store", "config/imgui.ini", "dist/old/file", ".bagi-backup/content-1/config/A.xml", "sources/rock.blend"):
         write(project / kept_out)
     write(project / "macos" / "AppIcon.icns", "the project's icon")
     write(project / "permissions.json", '{"apple": {"usage": {"NSMicrophoneUsageDescription": "To sing."}}}')
@@ -190,7 +190,7 @@ def test_a_release_windows_app_holds_the_project_under_its_name(tmp_path):
     built = windows_player(tmp_path)
     project = make_project(tmp_path / "my project")
     write(project / "config" / "ApplicationConfig.xml", '<root path="config/Own.xml"/>')
-    for kept_out in ("AGENTS.md", "assets/.DS_Store", "dist/old/file"):
+    for kept_out in ("AGENTS.md", "assets/.DS_Store", "dist/old/file", "sources/make_rock.py"):
         write(project / kept_out)
     before = tree(project)
     built_before = built.executable.read_bytes()

@@ -1,12 +1,13 @@
 #pragma once
 
-// The cases of the half-float texture, of the environment light, of the sky and of the fog on a GPU backend. The tests of the GPU backends call them, so
+// The cases of the half-float texture, of the environment light, of a blend of two skies, of the sky and of the fog on a GPU backend. The tests of the GPU backends call them, so
 // they expect the same pixels of each. The texture case takes a back buffer of GpuPass::kWidth x kHeight, the others one of kSceneWidth x
 // kSceneHeight. The environment is made by BakeEnvironment from a small sky, so the bake, the texture layout and the shader are checked
 // together, against the CPU reference of EnvironmentShading.h.
 
 #include <BECore/Math/Color.h>
 #include <BECore/Renderer/Environment/EnvironmentBake.h>
+#include <BECore/Renderer/Environment/EnvironmentPair.h>
 #include <BECore/Renderer/Environment/HalfFloat.h>
 #include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -133,20 +134,29 @@ namespace BECore::Tests::GpuEnvironment {
     inline const Vec3 kSkyAbove{0.20f, 0.35f, 0.60f};
     inline const Vec3 kSkyBelow{0.30f, 0.15f, 0.05f};
     inline const Vec3 kSkyDisc{8.0f, 6.0f, 4.0f};
+
+    struct SkyColors {
+        Vec3 above;
+        Vec3 below;
+        Vec3 disc;
+    };
+    inline const SkyColors kDayColors{kSkyAbove, kSkyBelow, kSkyDisc};
+    // The second sky of a blend: each half and the disc far from the first's, so that a share of one in the other shows
+    inline const SkyColors kDuskColors{{0.50f, 0.10f, 0.25f}, {0.05f, 0.35f, 0.40f}, {2.0f, 7.0f, 8.0f}};
     // A mirror shows the disc at full strength, so its cases take a smaller share of it
     inline constexpr float kSpecularIntensity = 0.12f;
     inline constexpr float kQuarterTurn = std::numbers::pi_v<float> / 2.0f;
     inline const Color kWhite{255, 255, 255, 255};
     inline const Vec3 kFloorUp{0.0f, 1.0f, 0.0f};
 
-    inline EnvironmentSource MakeSkySource(bool withDisc) {
+    inline EnvironmentSource MakeSkySource(bool withDisc, const SkyColors& colors = kDayColors) {
         EnvironmentSource source{kSkyWidth, kSkyHeight, {}};
         for (uint32_t y = 0; y < kSkyHeight; ++y) {
             for (uint32_t x = 0; x < kSkyWidth; ++x) {
                 const float fromDiscX = static_cast<float>(x) + 0.5f - 0.75f * static_cast<float>(kSkyWidth);
                 const float fromDiscY = static_cast<float>(y) + 0.5f - 0.5f * static_cast<float>(kSkyHeight);
                 const bool inDisc = withDisc && fromDiscX * fromDiscX + fromDiscY * fromDiscY < kDiscRadius * kDiscRadius;
-                source.texels.push_back(inDisc ? kSkyDisc : (y < kSkyHeight / 2 ? kSkyAbove : kSkyBelow));
+                source.texels.push_back(inDisc ? colors.disc : (y < kSkyHeight / 2 ? colors.above : colors.below));
             }
         }
         return source;
@@ -155,8 +165,10 @@ namespace BECore::Tests::GpuEnvironment {
     /// The baked sky, as a texture of the backend and as numbers: the CPU reads the levels the way the sampler does (bilinear inside a level,
     /// clamped at its edges, linear between two levels), so a case judges the pixels without a tolerance wider than the sampler's own
     struct Sky {
-        explicit Sky(IRenderer& backend, bool withDisc = true) {
-            std::expected<EnvironmentData, String> baked = BakeEnvironment(MakeSkySource(withDisc), BakeOptions{kSkyWidth, kSkyLevels});
+        explicit Sky(IRenderer& backend, bool withDisc = true) : Sky(backend, MakeSkySource(withDisc)) {}
+
+        Sky(IRenderer& backend, const EnvironmentSource& source) {
+            std::expected<EnvironmentData, String> baked = BakeEnvironment(source, BakeOptions{kSkyWidth, kSkyLevels});
             if (!baked) {
                 ADD_FAILURE() << "the bake failed: " << baked.error().c_str();
                 return;
@@ -202,8 +214,25 @@ namespace BECore::Tests::GpuEnvironment {
             return upper * (1.0f - shareY) + lower * shareY;
         }
 
-        /// What the shader reads for a direction already turned by the yaw: the level the roughness names, the two neighbours blended
+        /// The irradiance the lit shaders are given
+        [[nodiscard]] Array<Vec3, kShCoefficients> Irradiance() const {
+            Array<Vec3, kShCoefficients> coefficients = data.irradiance;
+            if (other != nullptr) {
+                for (size_t i = 0; i < kShCoefficients; ++i) {
+                    coefficients[i] = Lerp(data.irradiance[i], other->data.irradiance[i], share);
+                }
+            }
+            return coefficients;
+        }
+
+        /// What the shader reads for a direction already turned by the yaw
         [[nodiscard]] Vec3 Prefiltered(const Vec3& direction, float roughness) const {
+            const Vec3 own = OwnPrefiltered(direction, roughness);
+            return other == nullptr ? own : Lerp(own, other->OwnPrefiltered(direction, roughness), share);
+        }
+
+        /// This sky alone: the level the roughness names, the two neighbours blended
+        [[nodiscard]] Vec3 OwnPrefiltered(const Vec3& direction, float roughness) const {
             const float top = static_cast<float>(data.levelCount - 1);
             const float lod = EnvironmentLod(roughness, top);
             const float lower = std::floor(lod);
@@ -218,6 +247,42 @@ namespace BECore::Tests::GpuEnvironment {
         }
 
         EnvironmentData data;
+        IntrusivePtr<ITexture> texture;
+        // Set on the reference of a blend: what is read mixes this sky with `other` by `share`, each from its own numbers, so that a wrong
+        // layout of the pair texture cannot hide in the reference
+        const Sky* other = nullptr;
+        float share = 0.0f;
+    };
+
+    /// The two skies of the blend cases and the one texture of both
+    struct SkyBlend {
+        explicit SkyBlend(IRenderer& backend) : first(backend), second(backend, MakeSkySource(true, kDuskColors)) {
+            const std::expected<EnvironmentPair, String> pair = MakeEnvironmentPair(first.data, second.data);
+            if (!pair) {
+                ADD_FAILURE() << "no pair: " << pair.error().c_str();
+                return;
+            }
+            texture = backend.CreateHdrTexture(pair->AsHdrImage());
+            EXPECT_TRUE(texture);
+        }
+
+        [[nodiscard]] Environment3D Describe(float weight, float intensity, float yawRadians = 0.0f) const {
+            Environment3D environment = first.Describe(intensity, yawRadians);
+            environment.specular = texture;
+            environment.blend = EnvironmentBlend3D{second.data.irradiance, weight};
+            return environment;
+        }
+
+        /// The sky whose numbers are what the picture at @p weight shows
+        [[nodiscard]] Sky Reference(float weight) const {
+            Sky mixed = first;
+            mixed.other = &second;
+            mixed.share = weight;
+            return mixed;
+        }
+
+        Sky first;
+        Sky second;
         IntrusivePtr<ITexture> texture;
     };
 
@@ -273,7 +338,7 @@ namespace BECore::Tests::GpuEnvironment {
         // The sky turns by the yaw, so the directions it is asked for turn the other way
         const float cosine = std::cos(scene.environment->yawRadians);
         const float sine = -std::sin(scene.environment->yawRadians);
-        const Vec3 irradiance = EnvironmentIrradiance(sky->data.irradiance, RotateAboutY(normal, cosine, sine));
+        const Vec3 irradiance = EnvironmentIrradiance(sky->Irradiance(), RotateAboutY(normal, cosine, sine));
         const Vec3 prefiltered = sky->Prefiltered(RotateAboutY(ReflectionVector(normal, toViewer), cosine, sine), metallicRoughness.y);
         const Vec3 total = rest + PbrEnvironmentResponse(surface, normal, toViewer, irradiance, prefiltered, occlusion) * scene.environment->intensity;
         return Fogged(scene, total, point);
@@ -889,6 +954,166 @@ namespace BECore::Tests::GpuEnvironment {
             }
             ASSERT_TRUE(GpuPbr::Differ(GpuHdr::Encoded(GpuHdr::AcesFit(SkyAt(stage.scene, sky, 16, 16) * exposure)), GpuPbr::ToColor(SkyAt(stage.scene, sky, 16, 16) * exposure)))
                 << "the case cannot tell the tonemapped sky from the plain one";
+        }
+        backend.WaitIdle();
+    }
+
+    // ---- A blend of two skies ----
+
+    // Small enough that the discs stay under the output's top, where the two would look alike
+    inline constexpr float kBlendIntensity = 0.12f;
+
+    /// Every channel of @p image is that of @p expected within the tolerance of a pixel
+    inline void ExpectSamePicture(const PixelBuffer& image, const PixelBuffer& expected) {
+        ASSERT_EQ(image.rgba.size(), expected.rgba.size());
+        size_t differing = 0;
+        for (size_t i = 0; i < image.rgba.size(); ++i) {
+            differing += std::abs(static_cast<int>(image.rgba[i]) - static_cast<int>(expected.rgba[i])) > kPixelTolerance ? 1 : 0;
+        }
+        EXPECT_EQ(differing, 0u) << "channels differ between the two pictures";
+    }
+
+    /// Three surfaces side by side, seen at a slant with the sky above them: a matte one (the irradiance), a mirror that looks at the discs
+    /// and a rough metal whose level lies between two
+    struct BlendSurfaces {
+        explicit BlendSurfaces(IRenderer& backend) : stage(backend) {
+            const Color steel{235, 235, 235, 255};
+            const Array<Material, 3> materials{MakeSurface(kWhite, 0.0f, 1.0f), MakeSurface(steel, 1.0f, 0.0f), MakeSurface(steel, 1.0f, 0.5f)};
+            Look(stage.scene, Vec3{-8.0f, 1.0f, 0.0f}, Vec3{});
+            for (size_t i = 0; i < points.size(); ++i) {
+                AddPlane(stage, points[i], {3.0f, 1.2f}, true, materials[i]);
+            }
+        }
+
+        void SetEnvironment(Environment3D environment) {
+            environment.skyIntensity = kBlendIntensity;
+            stage.scene.environment = std::move(environment);
+        }
+
+        /// What the picture of the scene shows at the three surfaces and at the pixels of the sky
+        [[nodiscard]] Vector<Color> Colors(const Sky& sky) const {
+            Vector<Color> colors;
+            for (size_t i = 0; i < points.size(); ++i) {
+                colors.push_back(Expected(stage, &sky, stage.scene.instances[i].material, points[i]));
+            }
+            for (const Vec2& pixel : skyPixels) {
+                colors.push_back(GpuPbr::ToColor(SkyAt(stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y))));
+            }
+            return colors;
+        }
+
+        void ExpectPictureOf(const PixelBuffer& image, const Sky& sky) const {
+            for (size_t i = 0; i < points.size(); ++i) {
+                ExpectOn(stage, &sky, image, stage.scene.instances[i].material, points[i]);
+            }
+            for (const Vec2& pixel : skyPixels) {
+                ExpectTheSkyAt(image, stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y));
+            }
+        }
+
+        GpuLight::Stage stage;
+        Array<Vec3, 3> points{Vec3{0.0f, 0.0f, -2.5f}, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 2.5f}};
+        // The disc is ahead, just over the horizon; the others are plain sky
+        Array<Vec2, 3> skyPixels{Vec2{128, 64}, Vec2{20, 30}, Vec2{230, 40}};
+    };
+
+    /// At weight 0 the picture is that of the first sky alone, at 1 that of the second alone, at one half the mix of the two: the diffuse
+    /// light, the mirrored and the blurred reflection and the background
+    inline void ExpectABlendToBeTheFirstSkyAtZeroTheSecondAtOneAndTheirMixBetween(IRenderer& backend) {
+        const SkyBlend skies(backend);
+        ASSERT_TRUE(skies.texture);
+        BlendSurfaces scene(backend);
+        scene.SetEnvironment(skies.Describe(0.0f, kBlendIntensity));
+
+        const Vector<Color> first = scene.Colors(skies.Reference(0.0f));
+        const Vector<Color> half = scene.Colors(skies.Reference(0.5f));
+        const Vector<Color> second = scene.Colors(skies.Reference(1.0f));
+        for (size_t i = 0; i < first.size(); ++i) {
+            ASSERT_TRUE(GpuPbr::Differ(first[i], half[i])) << "place " << i << " cannot tell the first sky from the mix";
+            ASSERT_TRUE(GpuPbr::Differ(half[i], second[i])) << "place " << i << " cannot tell the mix from the second sky";
+        }
+
+        for (const float weight : {0.0f, 0.5f, 1.0f}) {
+            SCOPED_TRACE(::testing::Message() << "weight " << weight);
+            scene.SetEnvironment(skies.Describe(weight, kBlendIntensity));
+            const PixelBuffer image = scene.stage.Capture(backend);
+            scene.ExpectPictureOf(image, skies.Reference(weight));
+            if (weight != 0.5f) {
+                scene.SetEnvironment((weight == 0.0f ? skies.first : skies.second).Describe(kBlendIntensity));
+                ExpectSamePicture(image, scene.stage.Capture(backend));
+            }
+        }
+        backend.WaitIdle();  // before the skies go
+    }
+
+    /// Straight up and straight down, where each sky ends at an edge it may share with the other in the pair texture: the background, a mirror
+    /// and the most blurred level show the sky of the weight and no colour of the other
+    inline void ExpectNoSkyOfABlendToBleedIntoTheOtherAtThePoles(IRenderer& backend) {
+        const SkyBlend skies(backend);
+        ASSERT_TRUE(skies.texture);
+        const Array<Vec2, 3> pixels{Vec2{128, 96}, Vec2{127, 95}, Vec2{150, 80}};
+        for (const float height : {2.0f, -2.0f}) {
+            // Looking down at a mirror the sky straight up is reflected; looking up at it, the one straight down
+            SCOPED_TRACE(height > 0.0f ? "from above" : "from below");
+            GpuLight::Stage stage(backend);
+            Look(stage.scene, Vec3{0.0f, height, 0.0f}, Vec3{});
+            stage.scene.camera.up = Vec3{1.0f, 0.0f, 0.0f};  // the view is vertical
+            const Vec3 normal{0.0f, height > 0.0f ? 1.0f : -1.0f, 0.0f};
+            AddPlane(stage, Vec3{}, {6.0f, 6.0f}, height > 0.0f, MakeSurface(Color{235, 235, 235, 255}, 1.0f, 0.0f));
+
+            for (const float weight : {0.0f, 0.5f, 1.0f}) {
+                SCOPED_TRACE(::testing::Message() << "weight " << weight);
+                const Sky reference = skies.Reference(weight);
+                const auto judge = [&](FunctionRef<void(const PixelBuffer&)> expect) {
+                    stage.scene.environment = skies.Describe(weight, kBlendIntensity);
+                    stage.scene.environment->skyIntensity = kBlendIntensity;
+                    const PixelBuffer image = stage.Capture(backend);
+                    expect(image);
+                    if (weight != 0.5f) {
+                        stage.scene.environment = (weight == 0.0f ? skies.first : skies.second).Describe(kBlendIntensity);
+                        stage.scene.environment->skyIntensity = kBlendIntensity;
+                        ExpectSamePicture(image, stage.Capture(backend));
+                    }
+                };
+
+                for (const float roughness : {0.0f, 1.0f}) {
+                    SCOPED_TRACE(::testing::Message() << "roughness " << roughness);
+                    Material& metal = stage.scene.instances[0].material;
+                    metal.roughness = roughness;
+                    judge([&](const PixelBuffer& image) { ExpectOn(stage, &reference, image, metal, Vec3{}, normal); });
+                }
+
+                // The background: the camera turns around, the plane is behind it
+                const Vec3 viewer = stage.scene.camera.position;
+                stage.scene.camera.target = viewer * 2.0f;
+                judge([&](const PixelBuffer& image) {
+                    for (const Vec2& pixel : pixels) {
+                        ExpectTheSkyAt(image, stage.scene, reference, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y));
+                    }
+                });
+                stage.scene.camera.target = Vec3{};
+            }
+            backend.WaitIdle();  // before the stage goes
+        }
+    }
+
+    /// One yaw turns both skies: the picture at the ends and in the middle of the blend is that of the turned skies
+    inline void ExpectTheYawToTurnBothSkiesOfABlend(IRenderer& backend) {
+        const SkyBlend skies(backend);
+        ASSERT_TRUE(skies.texture);
+        BlendSurfaces scene(backend);
+        for (const float weight : {0.0f, 0.5f, 1.0f}) {
+            SCOPED_TRACE(::testing::Message() << "weight " << weight);
+            const Sky reference = skies.Reference(weight);
+            scene.SetEnvironment(skies.Describe(weight, kBlendIntensity));
+            const Vector<Color> unturned = scene.Colors(reference);
+
+            scene.SetEnvironment(skies.Describe(weight, kBlendIntensity, kQuarterTurn));
+            const Vector<Color> turned = scene.Colors(reference);
+            // The mirror and the sky ahead showed the disc, which the turn takes away
+            ASSERT_TRUE(GpuPbr::Differ(unturned[1], turned[1]));
+            ASSERT_TRUE(GpuPbr::Differ(unturned[scene.points.size()], turned[scene.points.size()]));
+            scene.ExpectPictureOf(scene.stage.Capture(backend), reference);
         }
         backend.WaitIdle();
     }

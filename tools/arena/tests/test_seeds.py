@@ -1,6 +1,7 @@
 """The register of seeds: its three sources, who may share a range, the claim of a portion and how the list is written."""
 
 import json
+import os
 import threading
 import time
 
@@ -143,20 +144,30 @@ def test_a_broken_local_list_is_never_taken_for_an_empty_one(game):
     assert held.local.read_text(encoding="utf-8") == '{"ranges": ['
 
 
-def test_a_file_is_replaced_while_a_reader_has_it_open(tmp_path):
+def test_a_file_is_replaced_while_a_reader_has_it_open(tmp_path, monkeypatch):
     path = tmp_path / "list.json"
     arena_host.write_atomic(path, "old\n")
-    opened = threading.Event()
+    opened, close, refused = threading.Event(), threading.Event(), threading.Event()
+    pause = time.sleep
 
     def hold():
         with path.open("rb"):
             opened.set()
-            time.sleep(0.3)
+            close.wait(60)
+
+    def paused_between_tries(seconds):
+        refused.set()
+        close.set()
+        reader.join(60)
+        pause(seconds)
 
     reader = threading.Thread(target=hold)
     reader.start()
-    assert opened.wait(5)
+    assert opened.wait(60)
+    monkeypatch.setattr(arena_host.time, "sleep", paused_between_tries)
     arena_host.write_atomic(path, "new ü\n")
-    reader.join()
+    close.set()  # where an open file can be replaced the writer never paused
+    reader.join(60)
+    assert refused.is_set() == (os.name == "nt")
     assert path.read_bytes() == "new ü\n".encode("utf-8")
     assert [child.name for child in tmp_path.iterdir() if child.name.startswith("list")] == ["list.json"]

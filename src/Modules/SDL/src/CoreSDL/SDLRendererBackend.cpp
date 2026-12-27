@@ -167,8 +167,9 @@ namespace BECore {
             LOG_WARNING("SDLRendererBackend: cannot turn vsync on: {}", SDL_GetError());
         }
 #else
-        if (_uncapped && !SDL_SetRenderVSync(_renderer, 0)) {
-            LOG_WARNING("SDLRendererBackend: cannot turn vsync off: {}", SDL_GetError());
+        // A window with no display behind it has nothing to wait for, and SDL would simulate the wait with a sleep
+        if (!sdlWindow->IsHeadless() && !SDL_SetRenderVSync(_renderer, _uncapped ? 0 : 1)) {
+            LOG_WARNING("SDLRendererBackend: cannot turn vsync {}: {}", _uncapped ? "off" : "on", SDL_GetError());
         }
 #endif
 

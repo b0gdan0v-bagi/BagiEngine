@@ -2,6 +2,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -84,6 +85,9 @@ namespace BECore::Tests {
         constexpr int32_t kAutoRow = 0;
         constexpr int32_t kDefaultRow = 1;
         constexpr int32_t kFirstVariantRow = 2;
+        constexpr int32_t kQualityAsSetRow = 0;
+        constexpr int32_t kQualityLowRow = 1;
+        constexpr int32_t kQualityAndroidRow = 6;
 
         IntrusivePtr<SceneManager> LoadScenes(const char* xml) {
             XmlDeserializer deserializer;
@@ -661,6 +665,47 @@ namespace BECore::Tests {
         EXPECT_FALSE(options.enabled) << "what the view showed before is not taken for a click";
         EXPECT_TRUE(options.bounds);
         EXPECT_EQ(recorder.previews, 0) << "not a part of the stored preview";
+    }
+
+    TEST_F(ViewportToolbarModelTest, ARowOfTheQualityComboPreviewsItsLevelOrThatOfItsPlatform) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        const QualityLevel level = quality.GetLevel();
+
+        Controls().qualityRow = kQualityLowRow;
+        const ViewportToolbarView& low = Updated();
+        EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(QualityLevel::Low));
+        EXPECT_EQ(quality.GetLevel(), level);
+        EXPECT_TRUE(low.previewing);
+        EXPECT_EQ(low.qualityBadge, "Preview: Low");
+
+        Controls().qualityRow = kQualityAndroidRow;
+        EXPECT_EQ(Updated().qualityRow, kQualityAndroidRow) << "the combo stays on the platform that was picked";
+        EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(quality.GetDefaultLevel(RenderPlatform::Android)));
+
+        Controls().qualityRow = kQualityAsSetRow;
+        EXPECT_FALSE(Updated().previewing);
+        EXPECT_FALSE(quality.GetPreview().has_value());
+    }
+
+    TEST_F(ViewportToolbarModelTest, APreviewSetFromOutsideIsShownAndTheCommandEndsIt) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        quality.SetPreview(QualityLevel::Medium);
+        const ViewportToolbarView& view = Updated();
+        EXPECT_EQ(view.qualityRow, kQualityLowRow + 1);
+        EXPECT_EQ(view.qualityBadge, "Preview: Medium");
+        EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(QualityLevel::Medium)) << "showing it is not choosing it";
+
+        EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportPreviewOff.View(), {}));
+        EXPECT_FALSE(quality.GetPreview().has_value());
+        EXPECT_FALSE(_model->GetView().previewing);
+        EXPECT_EQ(Updated().qualityRow, kQualityAsSetRow);
+    }
+
+    TEST_F(ViewportToolbarModelTest, TheModelEndsThePreviewAsItGoes) {
+        Controls().qualityRow = kQualityLowRow;
+        _model->Update();
+        _model.Reset();
+        EXPECT_FALSE(CoreManager::GetRenderQuality().GetPreview().has_value());
     }
 
     TEST_F(ViewportToolbarModelTest, ASteadyUpdateAllocatesNothing) {

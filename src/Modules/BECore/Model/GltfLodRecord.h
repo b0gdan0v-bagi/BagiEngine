@@ -32,4 +32,19 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<Optional<Vector<uint8_t>>, String> CutGltfLods(Span<const uint8_t> bytes);
 
+    /// A `.glb` without any level of detail
+    struct GltfLodStrip {
+        Vector<uint8_t> bytes;
+        size_t lists = 0;   ///< nodes whose `MSFT_lod` was removed
+        size_t hidden = 0;  ///< level nodes, and nodes below them, that lost their mesh
+    };
+
+    /**
+     * @brief The `.glb` of @p bytes, which ImportGlb reads, without any level of detail, whoever made it, and without a record of levels.
+     *
+     * Nothing is renumbered or cut. A level node and all below it stay as empty nodes: the import reads every node, so a mesh left there
+     * would be drawn as a part of level 0. Their meshes and data stay in the file, unused.
+     */
+    [[nodiscard]] std::expected<GltfLodStrip, String> StripGltfLods(Span<const uint8_t> bytes);
+
 }  // namespace BECore

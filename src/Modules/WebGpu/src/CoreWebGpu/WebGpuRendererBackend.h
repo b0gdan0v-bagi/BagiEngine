@@ -99,6 +99,9 @@ namespace BECore {
             return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
         }
         /// Null before a start and after Destroy()
+        [[nodiscard]] bool MeasuresGpuTime() const override {
+            return _frameTimer.IsAvailable();
+        }
         [[nodiscard]] IGpuDevice* GetGpuDevice() override {
             return _gpuDevice.Get();
         }

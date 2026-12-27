@@ -52,9 +52,9 @@ The frames the views show come from `FrameRingBackend`: `Ring/CLAUDE.md` (epochs
 
 - `frameMs` is end to end without the loop's waits.
 - **Stages nest** (`SceneUpdate` in `Update`, `SceneDraw` in `Render`). `Wait` (the Vulkan fence and swapchain acquire) is a sibling inside `cpuMs`; SDL and web have no such stage, so their vsync wait stays in `Present`. `Submit` (`SubmitBatch()`) is nested in whichever stage flushed, so a sum of stages leaves it out.
-- `gpuMs` is the one source of GPU time: the newest frame the GPU finished, so some frames old; 0 means no value.
+- `gpuMs` is the one source of GPU time: the newest frame the GPU finished, so some frames old; 0 means no value. Whether a value can come at all is `IRenderer::MeasuresGpuTime()`: where it is false `frame_stats` answers `gpuMs: null` and says so, since a reader takes 0 for a GPU that costs nothing.
 - A held frame of a paused app is marked `paused`: it is not a game frame, so averages leave it out.
-- `FrameReport` reduces the frames after a warm-up to one line of percentiles, for a page that no view or control call can ask: `?frame-report=N` (`src/Application/FrameReportPage.h`).
+- `FrameReport` reduces the frames after a warm-up to one line of percentiles, for a run that no view or control call can ask: a page by `?frame-report=N` (`src/Application/FrameReportPage.h`), any other program by `--frame-report=N`.
 
 **Control methods** (`ProfilerControl.cpp`): `frame_stats`, `profiler_dump`, `zone_allocs`, `memory_stats`, each an MCP tool of the same name. The answers are reflected structs (`ProfilerAnswers.h`) except `frame_stats`, streamed by hand because its frames hold objects keyed by names a module chooses, which a reflected map cannot write.
 

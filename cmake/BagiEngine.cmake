@@ -408,7 +408,7 @@ endif()
 
 # The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
 # and tests/CMakeLists.txt the tests that include their headers
-set(BE_EDITOR_WIDGET_FOLDERS "AppDocuments|AppPanel|ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|McpConnect|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Todo|Viewport")
+set(BE_EDITOR_WIDGET_FOLDERS "AppDocuments|AppPanel|ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|McpConnect|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|Scenarios|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Todo|Viewport")
 
 # =============================================================================
 # Python Virtual Environment Detection
@@ -1181,7 +1181,7 @@ if(ENGINE_BUILD_TESTS)
         endforeach()
     endfunction()
 
-    # be_add_app_control_tests(<ExeTarget> [SCRIPT <file>])
+    # be_add_app_control_tests(<ExeTarget> [SCRIPT <file>] [NAME_SUFFIX <suffix>] [TIMEOUT <seconds>] [ARGS <arg>...])
     # ctest entry <ExeTarget>ControlSmoke: starts the game executable with the control API on a free port and plays a
     # short scenario over WebSocket, once on the real clock and once with --manual-clock (the default is the game-neutral
     # smoke tools/control/tests/smoke.py: the common methods, no game rules; a game with rules passes its own SCRIPT with
@@ -1194,13 +1194,18 @@ if(ENGINE_BUILD_TESTS)
     # The smoke test runs beside the unit tests of the parallel ctest run: it takes a free port by itself (a port
     # that is taken in the moment between the probe and the bind makes smoke.py retry once on a new one) and
     # touches no file the unit tests use. The RESOURCE_LOCK only keeps two smoke tests of one ctest run apart;
-    # it is not RUN_SERIAL, which would stop every other test while it runs. TIMEOUT 120 covers the usual run (a few
-    # seconds) and one retry with a wide margin; a stuck game is cut off by the script's own limits (30 s
-    # startup, 15 s shutdown) or by this one.
+    # it is not RUN_SERIAL, which would stop every other test while it runs. The default TIMEOUT covers the usual run (a
+    # few seconds) and one retry with a wide margin; a stuck game is cut off by the script's own startup and shutdown
+    # limits or by this one.
+    # A script too long for one entry is registered once per part: NAME_SUFFIX makes the entry
+    # <ExeTarget>ControlSmoke.<suffix>, ARGS go to the script after --exe, TIMEOUT (seconds) replaces the default.
     function(be_add_app_control_tests EXE_TARGET)
-        cmake_parse_arguments(ARG "" "SCRIPT" "" ${ARGN})
+        cmake_parse_arguments(ARG "" "SCRIPT;NAME_SUFFIX;TIMEOUT" "ARGS" ${ARGN})
         if(NOT ARG_SCRIPT)
             set(ARG_SCRIPT ${BAGI_ENGINE_DIR}/tools/control/tests/smoke.py)
+        endif()
+        if(NOT ARG_TIMEOUT)
+            set(ARG_TIMEOUT 120)
         endif()
         if(NOT Python3_FOUND)
             message(WARNING "be_add_app_control_tests(${EXE_TARGET}): Python3 not found, the control smoke test is not registered")
@@ -1213,10 +1218,13 @@ if(ENGINE_BUILD_TESTS)
         endif()
 
         set(TEST_NAME ${EXE_TARGET}ControlSmoke)
-        add_test(NAME ${TEST_NAME} COMMAND ${Python3_EXECUTABLE} ${ARG_SCRIPT} --exe $<TARGET_FILE:${EXE_TARGET}>)
+        if(ARG_NAME_SUFFIX)
+            string(APPEND TEST_NAME ".${ARG_NAME_SUFFIX}")
+        endif()
+        add_test(NAME ${TEST_NAME} COMMAND ${Python3_EXECUTABLE} ${ARG_SCRIPT} --exe $<TARGET_FILE:${EXE_TARGET}> ${ARG_ARGS})
         set_tests_properties(${TEST_NAME} PROPERTIES
             SKIP_RETURN_CODE 77
-            TIMEOUT 120
+            TIMEOUT ${ARG_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
             LABELS smoke

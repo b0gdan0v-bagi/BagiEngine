@@ -12,7 +12,8 @@ which Drive file it is, by id, sha256 and size. `build_and_deploy.py`, `web_targ
     upload(site, page, tar_path, sha256, token) -> dict    drive_put, then the POST; the site's answer on 200, UploadError on anything else
     upload(..., kind=APP) posts to `/api/v1/apps/<page>/drive` instead (an APK, `tools/mobile/apk_target.py`), kind=MACOS_APP a macOS app
     zip (`tools/export/app_target.py`); `tar_path` is the file whatever its kind
-    upload(..., retry_waits=(), sleep=time.sleep) a 502, 503 or 504 and a broken or refused connection repeat the POST after each wait
+    upload(..., retry_waits=(), sleep=time.sleep) a 502, 503 or 504 and a connection that cannot be made or broke repeat the POST
+    after each wait
     upload_put(...)                           the older `PUT /api/v1/builds/<page>` of the whole file, which stays until the site drops it
 
 `drive put` runs once: the file is on the Drive after it, and a repeated POST of the same id is safe. Its line is trusted for nothing
@@ -295,14 +296,20 @@ def _detail(body: bytes, token: str) -> str:
     return detail if len(detail) <= MAX_DETAIL_CHARS else detail[:MAX_DETAIL_CHARS] + "..."
 
 
+def _is_socket_timeout(error: BaseException) -> bool:
+    """True for the socket's own timeout. A connection the system gave up on is a TimeoutError too, one with an `errno`, and that one is
+    a broken connection: nothing says it stood for the whole timeout."""
+    return isinstance(error, TimeoutError) and error.errno is None
+
+
 def _answer(connection: http.client.HTTPConnection, site: str, token: str, timeout: float) -> tuple[int, bytes]:
     """The status and the (limited) body of the site's answer."""
     try:
         response = connection.getresponse()
         return response.status, response.read(MAX_ANSWER_BYTES)
-    except TimeoutError:
-        raise UploadError(f"{site} did not answer within {timeout:g} s") from None
     except (OSError, http.client.HTTPException) as error:
+        if _is_socket_timeout(error):
+            raise UploadError(f"{site} did not answer within {timeout:g} s") from None
         raise RetryableUploadError(f"no answer from {site}: {_error_text(error)}") from None
 
 
@@ -406,9 +413,9 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
     closed app never lands on an open page by a mistake of either side.
     A 502, 503 or 504 and a connection that cannot be made or broke repeat the POST on a new connection after each of `retry_waits`
     seconds (`sleep(seconds)` waits; `()` means one try only); the Drive step is not repeated. The error of the last try is raised,
-    with the number of tries. A timeout, a refused certificate, a host name that does not exist, any other status and every local
-    error end the upload at once. `which` and `runner` stand for `shutil.which` and `subprocess.run` when `bagi-ci` is looked for and
-    started."""
+    with the number of tries. A connect that times out is one that cannot be made. No progress or no answer within `timeout` on a
+    connection that stands, a refused certificate, a host name that does not exist, any other status and every local error end the
+    upload at once. `which` and `runner` stand for `shutil.which` and `subprocess.run` when `bagi-ci` is looked for and started."""
     tar_path, size = _checked_file(page, tar_path, sha256, token, access)
     drive = drive_put(page, tar_path, sha256, size, which, runner)["drive"]
     body = json.dumps({"drive": drive, "sha256": sha256, "size": size}).encode()
@@ -431,21 +438,30 @@ def upload_put(site: str, page: str, tar_path: Path, sha256: str, token: str, *,
     return _retrying(lambda: _try_upload(site, page, tar_path, size, sha256, token, connect, timeout, kind, access), retry_waits, sleep)
 
 
-def _exchange(connection: http.client.HTTPConnection, site: str, token: str, timeout: float, send) -> tuple[int, bytes, bool]:
-    """Runs `send()`, which writes the request and returns whether all of the body went, and reads the site's answer: the status, the
-    body and that flag."""
+def _connect(connection: http.client.HTTPConnection, site: str) -> None:
+    """Makes the connection, the TLS handshake included, as a step of its own: a failure here is never one of sending, a timeout
+    neither."""
     try:
-        sent_all = send()
-    except TimeoutError:
-        raise UploadError(f"sending to {site} stopped: no progress within {timeout:g} s") from None
+        connection.connect()
     except OSError as error:
+        text = f"cannot connect to {site}: {_error_text(error)}"
         # Neither a certificate that is refused nor a name that does not exist gets better by waiting
         if isinstance(error, ssl.SSLCertVerificationError) or (isinstance(error, socket.gaierror) and error.errno == socket.EAI_NONAME):
-            raise UploadError(f"cannot connect to {site}: {_error_text(error)}") from None
+            raise UploadError(text) from None
+        raise RetryableUploadError(text) from None
+
+
+def _exchange(connection: http.client.HTTPConnection, site: str, token: str, timeout: float, send) -> tuple[int, bytes, bool]:
+    """Connects, runs `send()`, which writes the request and returns whether all of the body went, and reads the site's answer: the
+    status, the body and that flag."""
+    _connect(connection, site)
+    try:
+        sent_all = send()
+    except OSError as error:
+        if _is_socket_timeout(error):
+            raise UploadError(f"sending to {site} stopped: no progress within {timeout:g} s") from None
         # The site may have answered before the body ended (401, 409 and 413 do) and closed: that answer says why, a broken pipe
         # does not. Socket readability is no sign of an answer: TLS 1.3 sends session tickets after the handshake.
-        if connection.sock is None:
-            raise RetryableUploadError(f"cannot connect to {site}: {_error_text(error)}") from None
         try:
             status, body = _answer(connection, site, token, timeout)
         except UploadError:

@@ -16,6 +16,7 @@ namespace BECore {
                                                   0, 4, 6, 0, 6, 2,   // -X
                                                   6, 7, 3, 6, 3, 2,   // +Y
                                                   0, 1, 5, 0, 5, 4};  // -Y
+        static_assert(kBoxIndices.size() == 3 * DecalPass::kBoxTriangles);
 
         // The slots of the shader `Decal3D`; with a shadow map it takes the slot the environment has without one
         constexpr uint32_t kDepthSlot = 0;

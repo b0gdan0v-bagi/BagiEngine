@@ -71,4 +71,16 @@ namespace BECore::Tests {
         ForEachEnvironmentBackend([](SdlGpuRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToGoThroughTheTonemap(backend); });
     }
 
+    TEST(SdlGpuEnvironmentPixelTest, ABlendIsTheFirstSkyAtZeroTheSecondAtOneAndTheirMixBetween) {
+        ForEachEnvironmentBackend([](SdlGpuRendererBackend& backend) { GpuEnvironment::ExpectABlendToBeTheFirstSkyAtZeroTheSecondAtOneAndTheirMixBetween(backend); });
+    }
+
+    TEST(SdlGpuEnvironmentPixelTest, NoSkyOfABlendBleedsIntoTheOtherAtThePoles) {
+        ForEachEnvironmentBackend([](SdlGpuRendererBackend& backend) { GpuEnvironment::ExpectNoSkyOfABlendToBleedIntoTheOtherAtThePoles(backend); });
+    }
+
+    TEST(SdlGpuEnvironmentPixelTest, TheYawTurnsBothSkiesOfABlend) {
+        ForEachEnvironmentBackend([](SdlGpuRendererBackend& backend) { GpuEnvironment::ExpectTheYawToTurnBothSkiesOfABlend(backend); });
+    }
+
 }  // namespace BECore::Tests

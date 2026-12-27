@@ -43,6 +43,16 @@ namespace BECore {
         return {u, v};
     }
 
+    /// Where `uv` of one sky lies in a pair texture, which holds two skies one above the other: the first (@p second false) in its upper half.
+    /// `v` is first kept half a texel of the coarser level @p lod blends inside its own sky, so that no filtering reaches the other one.
+    /// @p skyHeight is the height of level 0 of one sky, above 0.
+    [[nodiscard]] inline Vec2 EnvironmentPairUv(const Vec2& uv, bool second, float lod, float skyHeight) {
+        using namespace EnvironmentDetails;
+        const float levelHeight = std::max(skyHeight / std::exp2(std::ceil(lod)), 1.0f);
+        const float margin = kHalf / levelHeight;
+        return {uv.x, (std::clamp(uv.y, margin, 1.0f - margin) + (second ? 1.0f : 0.0f)) * kHalf};
+    }
+
     /// The unit direction of a point of the equirectangular image: the inverse of `EquirectUv`
     [[nodiscard]] inline Vec3 EquirectDirection(const Vec2& uv) {
         const float azimuth = (uv.x - EnvironmentDetails::kHalf) * EnvironmentDetails::kTwoPi;

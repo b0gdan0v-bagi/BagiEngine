@@ -34,4 +34,7 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<AssetModelLodsMade, AssetModelLodsError> MakeAssetModelLods(const FileSystem& fileSystem, StringView path, const ModelLodSettings& settings);
 
+    /// HasModelLodsMadeElsewhere() of a model of the app; false for a file that is not the app's to change or cannot be read
+    [[nodiscard]] bool HasAssetModelLodsMadeElsewhere(const FileSystem& fileSystem, StringView path);
+
 }  // namespace BECore

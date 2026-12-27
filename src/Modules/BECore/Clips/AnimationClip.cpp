@@ -27,6 +27,7 @@ namespace BECore {
             key.ease = ValidEnum(key.ease, defaults.ease);
             key.value = ClampFinite(key.value, -kMaxValue, kMaxValue, defaults.value);
             key.valueY = ClampFinite(key.valueY, -kMaxValue, kMaxValue, defaults.valueY);
+            key.valueZ = ClampFinite(key.valueZ, -kMaxValue, kMaxValue, defaults.valueZ);
         }
 
         void SanitizeTrack(ClipTrack& track) {

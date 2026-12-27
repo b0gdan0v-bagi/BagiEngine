@@ -6,20 +6,21 @@
   <elements>
     <element type="PanelRow" id="target" visible="export.offersPlatform">
       <elements>
-        <element type="PanelText" id="targetLabel" text="Target"/>
-        <element type="PanelRadio" id="desktop" bind="export.platform" value="Desktop" text="Desktop" enableWhen="export.canStart" tooltip="A folder with the program of this computer's system"/>
-        <element type="PanelRadio" id="web" bind="export.platform" value="Web" text="Web" enableWhen="export.canStart" tooltip="A web page. An editor run from a build compiles it with the Emscripten SDK, which CI/scripts/setup_emsdk.py installs" visible="export.offersWeb"/>
-        <element type="PanelRadio" id="android" bind="export.platform" value="Android" text="Android" enableWhen="export.canStart" tooltip="An APK for an Android phone. An editor run from a build compiles it with the Android SDK, NDK, a JDK and the Vulkan SDK" visible="export.offersAndroid"/>
+        <element type="PanelText" id="targetLabel" text="Targets"/>
+        <element type="PanelCheckbox" id="desktop" bind="export.desktop" text="Desktop" labelBind="export.desktopLabel" enableWhen="!export.running" tooltip="A folder with the program of this computer's system"/>
+        <element type="PanelCheckbox" id="web" bind="export.web" text="Web" enableWhen="!export.running" tooltip="A web page. An editor run from a build compiles it with the Emscripten SDK, which CI/scripts/setup_emsdk.py installs" visible="export.offersWeb"/>
+        <element type="PanelCheckbox" id="android" bind="export.android" text="Android" enableWhen="!export.running" tooltip="An APK for an Android phone. An editor run from a build compiles it with the Android SDK, NDK, a JDK and the Vulkan SDK" visible="export.offersAndroid"/>
       </elements>
     </element>
+    <element type="PanelCheckbox" id="upload" bind="export.upload" text="Upload to builds" enableWhen="!export.running" tooltip="After the export, send the packages that succeeded to your builds page with bagi-ci. The choice is kept on this computer" visible="export.offersUpload"/>
     <element type="PanelRow" id="configuration" visible="export.offersConfig">
       <elements>
         <element type="PanelText" id="configurationLabel" text="Configuration"/>
-        <element type="PanelRadio" id="debug" bind="export.config" value="Debug" text="Debug" enableWhen="export.canStart" tooltip="The app with its checks, shipping the XML content"/>
-        <element type="PanelRadio" id="release" bind="export.config" value="Release" text="Release" enableWhen="export.canStart" tooltip="The optimised app. A desktop package ships cooked content, a web page the XML"/>
+        <element type="PanelRadio" id="debug" bind="export.config" value="Debug" text="Debug" enableWhen="!export.running" tooltip="The app with its checks, shipping the XML content"/>
+        <element type="PanelRadio" id="release" bind="export.config" value="Release" text="Release" enableWhen="!export.running" tooltip="The optimised app. A desktop package ships cooked content, a web page the XML"/>
       </elements>
     </element>
-    <element type="PanelInput" id="outputDirectory" bind="export.outputDirectory" icon="folder" hint="Output folder (empty: a folder of dist/ in the project)" enableWhen="export.canStart" tooltip="The folder of the package. A relative path starts at the editor's working folder. A folder that holds other files is refused"/>
+    <element type="PanelInput" id="outputDirectory" bind="export.outputDirectory" icon="folder" hint="Output folder (empty: a folder of dist/ in the project)" enableWhen="!export.running" tooltip="The folder of the package. A relative path starts at the editor's working folder. A folder that holds other files is refused"/>
     <element type="PanelSection" id="scenesSection" title="Scenes" icon="layers" defaultOpen="true" visible="export.offersScenes">
       <elements>
         <element type="PanelText" id="scenesProblem" bind="export.scenesProblem" style="Warning" wrap="true" visible="export.scenesUnread"/>
@@ -43,13 +44,36 @@
         </element>
       </elements>
     </element>
+    <element type="PanelSection" id="deviceSection" title="Device" icon="smartphone" defaultOpen="true" visible="export.offersAndroid">
+      <elements>
+        <element type="PanelText" id="deviceNote" bind="export.deviceNote" style="Warning" wrap="true" visible="export.hasDeviceNote"/>
+        <element type="PanelButton" id="refreshDevices" icon="refresh-cw" text="Refresh" command="export.listDevices" enableWhen="export.canRefreshDevices" tooltip="Ask adb for the phones and emulators that are connected"/>
+        <element type="PanelTable" id="devices" source="export.devices" borders="true" scrollRows="4" visible="export.hasDevices">
+          <columns>
+            <item type="Text" id="deviceModel" title="Device" field="model"/>
+            <item type="Text" id="deviceSerial" title="Serial" field="serial"/>
+            <item type="Text" id="deviceState" title="State" field="state"/>
+            <item type="Button" id="runOnDevice" icon="play" command="export.runOnDevice" argument="serial" enableField="canRun" tooltip="Install the APK of the last export on this device, start it and measure its frames"/>
+          </columns>
+        </element>
+        <element type="PanelText" id="deviceSummary" bind="export.deviceSummary" wrap="true" visible="export.hasDeviceSummary"/>
+        <element type="PanelButton" id="openScreenshot" icon="image" text="Open screenshot" command="export.openScreenshot" visible="export.hasDeviceScreenshot" tooltip="Show the picture of the screen the last run took"/>
+      </elements>
+    </element>
     <element type="PanelRow" id="actions">
       <elements>
-        <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Make the package and put it into the output folder. An editor run from a build compiles it first, which takes long the first time"/>
+        <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Make the ticked packages one after another and put each into the output folder. An editor run from a build compiles it first, which takes long the first time"/>
         <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="export.cancel" enableWhen="export.canCancel" tooltip="Stop the export; an earlier package stays as it was"/>
-        <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.hasResult" tooltip="Show the package in the file manager"/>
-        <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.offersRun" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
+        <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.offersOpenFolder" tooltip="Show the package in the file manager"/>
+        <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.offersSingleRun" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
+        <element type="PanelButton" id="send" icon="upload" text="Upload to builds" command="export.upload" visible="export.offersSend" tooltip="Send every package of the last export to your builds page with bagi-ci"/>
         <element type="PanelButton" id="stop" icon="square" text="Stop" command="export.stop" visible="export.serving" enableWhen="export.canStop" tooltip="Stop serving the web page"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="held" visible="export.uploadHeld">
+      <elements>
+        <element type="PanelButton" id="uploadAnyway" icon="upload" text="Upload anyway" command="export.uploadAnyway" enableWhen="!export.running" tooltip="Send the packages as they are, without the files saved since"/>
+        <element type="PanelText" id="staleUpload" bind="export.staleUpload" style="Warning" wrap="true"/>
       </elements>
     </element>
     <element type="PanelText" id="serveUrl" bind="export.serveUrl" mono="true" visible="export.serving"/>
@@ -59,7 +83,22 @@
     <element type="PanelText" id="statusSuccess" bind="export.status" style="Success" wrap="true" visible="export.statusStyle == Success"/>
     <element type="PanelText" id="statusWarning" bind="export.status" style="Warning" visible="export.statusStyle == Warning"/>
     <element type="PanelText" id="statusError" bind="export.status" style="Error" wrap="true" visible="export.statusStyle == Error"/>
+    <element type="PanelTable" id="results" source="export.results" borders="true" visible="export.severalTargets">
+      <columns>
+        <item type="Text" id="target" title="Package" field="label"/>
+        <item type="Text" id="result" title="Result" field="status" styleField="style"/>
+        <item type="Button" id="openResult" icon="folder-open" command="export.openFolder" argument="platform" enableField="canOpen" tooltip="Show this package in the file manager"/>
+        <item type="Button" id="sendResult" icon="upload" command="export.upload" argument="platform" enableField="canUpload" tooltip="Send this package to your builds page with bagi-ci"/>
+        <item type="Button" id="runResult" icon="play" command="export.run" argument="platform" enableField="canRun" tooltip="Start this package. A web page is served on this computer and opened in the browser"/>
+      </columns>
+    </element>
     <element type="PanelText" id="resultFolder" bind="export.resultFolder" mono="true" wrap="true" visible="export.hasResult"/>
+    <element type="PanelRow" id="page" visible="export.offersPage">
+      <elements>
+        <element type="PanelButton" id="openPage" icon="globe" text="Open builds page" command="export.openPage" tooltip="Open the page that lists your builds in the browser"/>
+        <element type="PanelText" id="pageUrl" bind="export.pageUrl" mono="true"/>
+      </elements>
+    </element>
     <element type="PanelRow" id="outputBar">
       <elements>
         <element type="PanelCheckbox" id="errorsOnly" bind="export.errorsOnly" text="Errors only" tooltip="Show only the error lines of the output"/>

@@ -275,6 +275,16 @@ namespace BECore::Tests {
         EXPECT_EQ(scene.light.shadow->distance, kSceneDistance) << "a limit the renderer would refuse is no limit";
     }
 
+    TEST_F(RenderQualityTest, ASetThatAsksNotToBeThinnedKeepsItsDensityAndStillShortensItsShadow) {
+        Scene3D scene;
+        scene.instanceSets.push_back({.density = 0.8f, .shadowDistance = 500.0f, .thinByQuality = false});
+
+        ApplyRenderQuality(TightLimits(), scene);
+
+        EXPECT_EQ(scene.instanceSets[0].density, 0.8f);
+        EXPECT_EQ(scene.instanceSets[0].shadowDistance, TightLimits()._shadowDistance);
+    }
+
     TEST_F(RenderQualityTest, ADensityThatIsNotANumberIsAWholeSet) {
         Scene3D scene = AskingScene();
         scene.instanceSets[0].density = std::numeric_limits<float>::quiet_NaN();
@@ -400,6 +410,60 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(RenderQualityTest, APreviewDrawsWithoutChangingTheAppsLevel) {
+        RenderQualitySettings settings;
+        settings._low._fxaa = false;
+        RenderQuality quality;
+        quality.Initialize(std::move(settings));
+
+        quality.SetPreview(QualityLevel::Low);
+        EXPECT_EQ(quality.GetLevel(), QualityLevel::High);
+        EXPECT_EQ(quality.GetShownLevel(), QualityLevel::Low);
+        EXPECT_FALSE(quality.GetLimits()._fxaa);
+
+        quality.SetLevel(QualityLevel::Medium);
+        EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(QualityLevel::Low)) << "the app's choice does not end a preview";
+        EXPECT_FALSE(quality.GetLimits()._fxaa);
+
+        quality.SetPreview(std::nullopt);
+        EXPECT_EQ(quality.GetShownLevel(), QualityLevel::Medium);
+        EXPECT_TRUE(quality.GetLimits()._fxaa);
+    }
+
+    TEST_F(RenderQualityTest, TheControlApiPreviewsALevelOrThatOfAPlatform) {
+        RenderQualitySettings settings;
+        settings._android = QualityLevel::Low;
+        settings._ios = QualityLevel::Medium;
+        settings._low._fxaa = false;
+        RenderQuality quality;
+        quality.Initialize(std::move(settings));
+        ControlService service;
+        RegisterRenderQualityControl(service, quality);
+
+        ControlReply reply = CallControlText(service, 1, "render_quality_preview");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str();
+        EXPECT_FALSE(quality.GetPreview().has_value()) << "a call with no member reads";
+        EXPECT_FALSE(reply.Result().Find("preview").has_value());
+        EXPECT_EQ(StringOf(MemberOf(reply.Result(), "platforms"), "android"), "low");
+        EXPECT_EQ(StringOf(MemberOf(reply.Result(), "platforms"), "ios"), "medium");
+
+        reply = CallControlText(service, 2, "render_quality_preview", R"({"platform":"android"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str();
+        EXPECT_EQ(StringOf(reply.Result(), "preview"), "low");
+        EXPECT_EQ(StringOf(reply.Result(), "level"), "high");
+        EXPECT_EQ(BoolOf(MemberOf(reply.Result(), "limits"), "fxaa"), Optional<bool>(false));
+
+        for (const char* refused : {R"({"level":"ultra"})", R"({"level":2})", R"({"platform":"switch"})", R"({"level":"off","platform":"web"})", R"({"platforms":"web"})"}) {
+            EXPECT_EQ(CallControlText(service, 3, "render_quality_preview", refused).ErrorCode(), "invalid_params") << refused;
+            EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(QualityLevel::Low)) << refused;
+        }
+
+        reply = CallControlText(service, 4, "render_quality_preview", R"({"level":"off"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str();
+        EXPECT_FALSE(quality.GetPreview().has_value());
+        EXPECT_FALSE(reply.Result().Find("preview").has_value());
+    }
+
     /// A loaded scene under the running level of CoreManager
     class RenderQualitySceneTest : public ::testing::Test {
     protected:
@@ -483,6 +547,13 @@ namespace BECore::Tests {
         EXPECT_EQ(Component<Camera3DComponent>("Eye")._ambientOcclusionStrength, 0.5f);
         EXPECT_EQ(Component<ModelScatterComponent>("Field")._density, 1.0f);
         EXPECT_EQ(Component<ModelScatterComponent>("Field")._shadowDistance, 500.0f);
+
+        // The field's own choice, read at each fill
+        ModelScatterComponent& field = const_cast<ModelScatterComponent&>(Component<ModelScatterComponent>("Field"));
+        field._thinByQuality = false;
+        EXPECT_EQ(FillAt(QualityLevel::Low).instanceSets[0].density, 1.0f);
+        field._thinByQuality = true;
+        EXPECT_EQ(FillAt(QualityLevel::Low).instanceSets[0].density, limits._instanceDensity);
 
         const Scene3D& high = FillAt(QualityLevel::High);
         ASSERT_TRUE(high.light.shadow.has_value());

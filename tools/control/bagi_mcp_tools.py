@@ -83,6 +83,9 @@ GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save")
 # What writing a script needs beyond the control methods of CONTENT_TOOLS (bagi_scripts.py)
 SCRIPT_TOOLS = ("script_guide",)
 
+# The playtest scenarios of the project, control methods of the same names (`control-scenario-api.md`). Editor-only: the gateway runs nothing
+SCENARIO_TOOLS = ("scenario_list", "scenario_write", "scenario_run")
+
 # The editor's selection and the Viewport's picture (control methods of the same names): the context every served profile has
 EDITOR_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 
@@ -92,6 +95,9 @@ COMMAND_TOOLS = ("editor_commands", "editor_command", "editor_panels", "editor_p
 
 # What agents changed and nobody has kept or reverted (control methods of the same names): the list the person sees, read and settled
 CHANGE_TOOLS = ("editor_changes", "editor_change_settle")
+
+# The restore points of the open project's files, read and gone back to (control methods of the same names)
+HISTORY_TOOLS = ("project_history", "project_restore")
 
 # The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
 JOB_TOOLS = ("job_status", "job_cancel", "job_list")
@@ -103,7 +109,7 @@ ASSET_TOOLS = ("asset_list", "asset_import", "asset_make", "asset_delete", "mode
 
 # Art from the owner's GPU machine or the art service, control methods of the same names (`control-artgen-api.md`), registered by the Generate panel's
 # model. Editor-only: the gateway serves no art. Signing in has no method, so it stays the person's
-ART_TOOLS = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept", "artgen_inbox")
+ART_TOOLS = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept", "artgen_inbox", "artgen_sources")
 
 # Those of ART_TOOLS that write what an edit group covers (a node's sprite, clip or model under `useOnSelected`), so the table marks them `writes`
 ART_WRITE_TOOLS = ("artgen_accept",)
@@ -114,13 +120,17 @@ EDITOR_RUN_TOOLS = (
     "play",
     "stop",
     "step",
+    "walk_to",
     "state_dump",
     "state_load",
     "status",
     "frame_stats",
+    "frame_costs",
+    "render_quality_preview",
     "script_profile",
     "script_state",
     "screenshot",
+    "device_screenshot",
     "audio_state",
     "audio_set",
     "ui_tree",
@@ -141,9 +151,9 @@ EDITOR_RUN_TOOLS = (
     "log_since",
 )
 
-# What else ends an open edit group of a client of the editor's own server: a Play commits it, a load of a dump drops the edits of the run, a
+# What else ends an open edit group of a client of the editor's own server: a Play (a scenario run plays) commits it, a load of a dump drops the edits of the run, a
 # command may do either, and an open group is neither listed nor reverted by the changes tools
-NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "state_load", "editor_command", "editor_changes", "editor_change_settle")
+NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "state_load", "scenario_run", "editor_command", "editor_changes", "editor_change_settle", "project_restore")
 
 # What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the gateway's own disk
 # at a path the other end names, and no script tool: nothing at the other end of a network writes the editor's code
@@ -164,8 +174,10 @@ NATIVE_OMITTED_TOOLS = ("schema",)
 APP_TOOLS = (
     tuple(name for name in CONTENT_TOOLS if name not in NATIVE_OMITTED_TOOLS)
     + SCRIPT_TOOLS
+    + SCENARIO_TOOLS
     + ASSET_TOOLS
     + CHANGE_TOOLS
+    + HISTORY_TOOLS
     + EDITOR_CONTEXT_TOOLS
     + COMMAND_TOOLS
     + JOB_TOOLS

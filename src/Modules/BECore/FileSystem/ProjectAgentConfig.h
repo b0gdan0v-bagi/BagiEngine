@@ -74,6 +74,7 @@ If the tools of `bagi-editor` are missing, say so and ask the person to press Co
 - Start with `guide()` and search with `howto(query)`. The server also offers prompts for the common tasks.
 - Change the app through the tools of the server. Never edit `project.xml`, `config/*.xml`, node files or `.ui.xml` files by hand, and write no engine code.
 - Write scripts with `script_write`.
+- Keep what assets are made from (generator scripts, `.blend` files) in `sources/`: no export takes that folder.
 - Save only when the person asks.
 )md";
 

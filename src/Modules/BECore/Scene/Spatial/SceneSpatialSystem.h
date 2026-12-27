@@ -71,6 +71,12 @@ namespace BECore {
         /// and pick, which the shift has moved
         void OnOriginShift(const OriginShift& shift) override;
 
+        /// The next Draw() that reaches the renderer fills @p costs, each source named by what stands for it here (`FrameCosts`). Held until then,
+        /// and dropped when nobody else holds it
+        void RequestFrameCosts(IntrusivePtr<FrameCosts> costs) {
+            _frameCosts = std::move(costs);
+        }
+
         /// Renderer3D::SetCullingEnabled() of the renderer of these passes
         void SetCullingEnabled(bool enabled) {
             _renderer3D.SetCullingEnabled(enabled);
@@ -238,10 +244,12 @@ namespace BECore {
         void Report(const String& reason);
         /// The colour table strip at @p path, loaded when the path is not the one held (also when that load failed: no retry until it changes); empty for no path or a strip that cannot be had
         [[nodiscard]] IntrusivePtr<ITexture> FindLut(IRenderer& renderer, PoolString path);
-        /// Puts the environment @p component names into the scene of the pass, with the component's own fields: the file is loaded when its path is
-        /// not the one held (also when that load failed: no retry until it changes). No environment for no component, no path, a file that cannot be
+        /// Puts the environment @p component names into the scene of the pass, with the component's own fields: the files are loaded when a path is
+        /// not the one held (also when that load failed: no retry until one changes). No environment for no component, no path, a file that cannot be
         /// had and a renderer with no GPU device
         void FillEnvironment(IRenderer& renderer, const EnvironmentComponent* component);
+        /// Loads _environment from the held paths, _environmentPath not being empty. A second sky that cannot be had or paired leaves the first alone
+        void LoadEnvironment(IRenderer& renderer);
         /// The wind of @p component (none: still). After the instance sets, which say whether it moves anything
         void FillWind(const WindComponent* component);
         /// The moment, its time and the cut of the picture seen through @p camera (null: none)
@@ -278,21 +286,24 @@ namespace BECore {
         TerrainSets _terrainSets;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
+        IntrusivePtr<FrameCosts> _frameCosts;  // asked for and not yet drawn; a Fill() names its sources
         PostView _view = PostView::Picture;
         IntrusivePtr<ITexture> _lut;           // of _lutPath, a data texture of the renderer of _rendererId
         PoolString _lutPath;                   // what the camera named when _lut was asked for, also when it failed
-        Optional<Environment3D> _environment;  // the texture and irradiance of _environmentPath, with the fields of the component: the picture's environment
+        Optional<Environment3D> _environment;  // the texture and irradiance of the two paths below, with the fields of the component: the picture's environment
         PoolString _environmentPath;           // what the component named when _environment was asked for, also when it failed
+        PoolString _blendEnvironmentPath;      // its second sky then
         WindClock _windClock;
         const Camera3DComponent* _viewCamera = nullptr;  // of the last Fill(); compared only
         uint32_t _viewCameraCuts = 0;                    // its GetHistoryCuts() then
         uint64_t _cut = 0;
-        Optional<double> _totalTime;  // the app's total time at the last FillTemporal()
-        double _seconds = 0.0;        // TemporalFrame::seconds, summed from the growth of the app's total time
-        uint64_t _drawnFrame = 0;     // the moment of the last picture drawn
-        uint32_t _motionOwners = 0;   // handed out so far; 0 names nobody
-        Vector<String> _reported;     // the reasons logged for the renderer of _rendererId
-        uint64_t _rendererId = 0;     // 0 is never an id
+        bool _lastFillWasShot = false;  // through Scene::ShotOverride::eye
+        Optional<double> _totalTime;    // the app's total time at the last FillTemporal()
+        double _seconds = 0.0;          // TemporalFrame::seconds, summed from the growth of the app's total time
+        uint64_t _drawnFrame = 0;       // the moment of the last picture drawn
+        uint32_t _motionOwners = 0;     // handed out so far; 0 names nobody
+        Vector<String> _reported;       // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;       // 0 is never an id
         uint64_t _fillCount = 0;
         bool _rendered = false;  // _renderer3D may hold objects of the renderer
         bool _reportedNoDevice = false;

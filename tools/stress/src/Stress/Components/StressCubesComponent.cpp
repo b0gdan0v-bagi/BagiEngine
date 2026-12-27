@@ -78,7 +78,7 @@ namespace BECore::Stress {
             return nullptr;
         }
         // No instance: nothing was built yet, or the stage let go of what it had for another renderer
-        const QualityLevel level = CoreManager::GetRenderQuality().GetLevel();
+        const QualityLevel level = CoreManager::GetRenderQuality().GetShownLevel();
         if (_stage.GetScene().instances.empty() || context->GetState().Version() != _builtVersion || level != _builtLevel) {
             _builtVersion = context->GetState().Version();
             _builtLevel = level;

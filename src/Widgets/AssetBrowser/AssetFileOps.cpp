@@ -70,13 +70,26 @@ namespace BECore {
 
     }  // namespace
 
-    bool IsListedAsset(const FileSystem& fileSystem, StringView path) {
+    Optional<String> FindListedAsset(const FileSystem& fileSystem, StringView path) {
         const StringView extension = PathExtension(path);
         if (extension.empty()) {
-            return false;
+            return std::nullopt;
         }
-        const Vector<PoolString> listed = fileSystem.EnumerateFiles(MountPoints::assets, Span<const StringView>(&extension, 1));
-        return eastl::any_of(listed.begin(), listed.end(), [path](PoolString file) { return file.ToStringView() == path; });
+        Optional<String> otherSpelling;
+        for (const PoolString file : fileSystem.EnumerateFiles(MountPoints::assets, Span<const StringView>(&extension, 1))) {
+            if (file.ToStringView() == path) {
+                return String(path);
+            }
+            if (!otherSpelling && AsciiText::EqualsIgnoreCase(file.ToStringView(), path)) {
+                otherSpelling = String(file.ToStringView());
+            }
+        }
+        return otherSpelling;
+    }
+
+    bool IsListedAsset(const FileSystem& fileSystem, StringView path) {
+        const Optional<String> listed = FindListedAsset(fileSystem, path);
+        return listed && StringView(*listed) == path;
     }
 
     std::expected<void, String> CheckAssetNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name) {
@@ -85,16 +98,19 @@ namespace BECore {
             if (!GetFileInfo(directory.View())) {
                 continue;
             }
-            bool taken = false;
+            Optional<String> taken;
             const auto listed = WalkDirectory(directory.View(), WalkMode::Folder, [&](StringView entry, FileKind) {
-                taken = AsciiText::EqualsIgnoreCase(entry, name);
-                return !taken;
+                if (AsciiText::EqualsIgnoreCase(entry, name)) {
+                    taken = String(entry);
+                }
+                return !taken.has_value();
             });
             if (!listed) {
                 return std::unexpected(listed.error());
             }
             if (taken) {
-                return std::unexpected(Format("'{}' is taken: {} has it", name, directory.View()));
+                const String spelling = StringView(*taken) == name ? String("it") : Format("'{}'", *taken);
+                return std::unexpected(Format("'{}' is taken: {} has {}", name, directory.View(), spelling));
             }
         }
         return {};

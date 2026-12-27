@@ -85,6 +85,10 @@ namespace BECore::Fuzz {
             clip.tracks.push_back(TrackOf("child/Label/component/SpriteRendererComponent/flipX", ClipTrackKind::Bool, {KeyAt(0.0f, EaseType::Linear, 0.0f), flip}));
             clip.tracks.push_back(TrackOf("component/QuadRendererComponent/color", ClipTrackKind::Color, {KeyAt(0.0f, EaseType::Linear, 0.0f), tint}));
             clip.tracks.push_back(TrackOf("component/TransformComponent/position", ClipTrackKind::Vec2, {KeyAt(0.0f, EaseType::Linear, 0.0f), side}));
+            ClipKey turned = KeyAt(1.0f, EaseType::Linear, -30.0f);
+            turned.valueY = 370.0f;
+            turned.valueZ = 90.0f;
+            clip.tracks.push_back(TrackOf("component/TransformComponent/rotation", ClipTrackKind::Rotation, {KeyAt(0.0f, EaseType::Linear, 0.0f), turned}));
             return clip;
         }
 

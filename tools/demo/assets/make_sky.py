@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Writes demo_sky.hdr, the sky of the scene `DemoPhysics3D` (tools/demo/assets/textures): the same bytes on every run.
+"""Writes the two skies of tools/demo/assets/textures: demo_sky.hdr, the day of the scene `DemoPhysics3D`, and demo_dusk_sky.hdr, the evening that
+the example `docs/guide/examples/dusk` blends in over it. The same bytes on every run.
 
     python3 tools/demo/assets/make_sky.py
-    build/macos-debug/bin/BagiTextureCook tools/demo        # makes demo_sky.hdr.env beside it, which is committed
+    build/macos-debug/bin/BagiTextureCook tools/demo        # makes the .hdr.env files beside them, which are committed
 
-The file is a Radiance image (RGBE, flat rows, `-Y 128 +X 256`) in the engine's equirectangular axes (`Renderer/Environment/CLAUDE.md`, "The
+A file is a Radiance image (RGBE, flat rows, `-Y 128 +X 256`) in the engine's equirectangular axes (`Renderer/Environment/CLAUDE.md`, "The
 contract"): row 0 up, the middle column looks along -Z, `u = 0.5 + atan2(x, -z) / (2 pi)`, `v = 0.5 - asin(y) / pi`. The values are linear radiance.
 
 The sky is a gradient from a pale horizon to a deep blue zenith, a warm ground band under the horizon that darkens toward the nadir, and a warm sun
@@ -13,7 +14,10 @@ light of the node `Sun`** in config/SceneConfig.xml, so the sky's sun and the sh
 0.79346094) turns the light's axis -Z to (0.432, -0.864, -0.259), whose opposite has the azimuth and the elevation below (DemoPhysics3DTest holds the
 brightest texel of the file to the node's light).
 
-The fog of that scene is the colour HORIZON gives, written out by main() so that the scene's `fogColor` can be copied from it.
+The evening sky has the size of the day one, which a blend of two skies needs, and its sun is a wide soft glow low over the horizon with no disc:
+a blend fades two pictures, so a second hard disc would show as a second sun on the way.
+
+The fog of a scene is the colour of its sky's horizon, written out by main() so that the `fogColor` can be copied from it.
 
 Standard library only.
 """
@@ -47,6 +51,16 @@ GROUND_NADIR = (0.10, 0.09, 0.08)
 GRADIENT_POWER = 0.55
 # The elevation over which the horizon's colour turns into the ground's, in degrees: a soft line, not an edge
 HORIZON_BLEND_DEGREES = 4.0
+DAY_COLOURS = (HORIZON, ZENITH, GROUND_NEAR, GROUND_NADIR)
+
+# The evening: the horizon, the zenith, the ground near the horizon and at the nadir
+DUSK_HORIZON = (0.52, 0.22, 0.13)
+DUSK_COLOURS = (DUSK_HORIZON, (0.035, 0.045, 0.14), (0.085, 0.060, 0.050), (0.030, 0.025, 0.025))
+# The glow of the sunken sun, where the light of the example's node `Sun` comes from at the end of its clip
+DUSK_AZIMUTH_DEGREES = -40.0
+DUSK_ELEVATION_DEGREES = 8.0
+DUSK_GLOW_DEGREES = 28.0
+DUSK_GLOW_RADIANCE = (2.6, 0.9, 0.25)
 
 
 def mix(a: tuple, b: tuple, t: float) -> tuple:
@@ -63,15 +77,18 @@ def direction(azimuth: float, elevation: float) -> tuple:
     return (math.cos(elevation) * math.sin(azimuth), math.sin(elevation), -math.cos(elevation) * math.cos(azimuth))
 
 
-def sun_direction() -> tuple:
-    return direction(math.radians(SUN_AZIMUTH_DEGREES), math.radians(SUN_ELEVATION_DEGREES))
+def angle_to(ray: tuple, azimuth_degrees: float, elevation_degrees: float) -> float:
+    """The angle in radians between @p ray and the direction of an azimuth and an elevation."""
+    toward = direction(math.radians(azimuth_degrees), math.radians(elevation_degrees))
+    return math.acos(min(max(sum(a * b for a, b in zip(ray, toward)), -1.0), 1.0))
 
 
-def background(elevation: float) -> tuple:
-    """The sky and the ground without the sun, from the elevation in radians."""
+def background(elevation: float, colours: tuple) -> tuple:
+    """The sky and the ground without a sun, from the elevation in radians."""
+    horizon, zenith, ground_near, ground_nadir = colours
     degrees = math.degrees(elevation)
-    above = mix(HORIZON, ZENITH, (max(degrees, 0.0) / 90.0) ** GRADIENT_POWER)
-    below = mix(GROUND_NEAR, GROUND_NADIR, (max(-degrees, 0.0) / 90.0) ** GRADIENT_POWER)
+    above = mix(horizon, zenith, (max(degrees, 0.0) / 90.0) ** GRADIENT_POWER)
+    below = mix(ground_near, ground_nadir, (max(-degrees, 0.0) / 90.0) ** GRADIENT_POWER)
     return mix(below, above, smoothstep(0.5 + degrees / (2.0 * HORIZON_BLEND_DEGREES)))
 
 
@@ -82,16 +99,22 @@ def sun(angle: float) -> tuple:
     return tuple(channel * (disc + glow) for channel in SUN_RADIANCE)
 
 
-def radiance(x: int, y: int) -> tuple:
-    """The linear colour of the texel (x, y), row 0 up, sampled at its centre."""
+def day_sun(ray: tuple) -> tuple:
+    return sun(angle_to(ray, SUN_AZIMUTH_DEGREES, SUN_ELEVATION_DEGREES))
+
+
+def dusk_glow(ray: tuple) -> tuple:
+    angle = angle_to(ray, DUSK_AZIMUTH_DEGREES, DUSK_ELEVATION_DEGREES)
+    share = math.exp(-((angle / math.radians(DUSK_GLOW_DEGREES)) ** 2))
+    return tuple(channel * share for channel in DUSK_GLOW_RADIANCE)
+
+
+def radiance(x: int, y: int, colours: tuple, light) -> tuple:
+    """The linear colour of the texel (x, y), row 0 up, sampled at its centre: the gradients of @p colours and what @p light adds."""
     azimuth = ((x + 0.5) / WIDTH - 0.5) * 2.0 * math.pi
     elevation = (0.5 - (y + 0.5) / HEIGHT) * math.pi
     ray = direction(azimuth, elevation)
-    toward = sun_direction()
-    angle = math.acos(min(max(sum(a * b for a, b in zip(ray, toward)), -1.0), 1.0))
-    base = background(elevation)
-    lit = sun(angle)
-    return tuple(a + b for a, b in zip(base, lit))
+    return tuple(a + b for a, b in zip(background(elevation, colours), light(ray)))
 
 
 def rgbe(red: float, green: float, blue: float) -> bytes:
@@ -104,11 +127,11 @@ def rgbe(red: float, green: float, blue: float) -> bytes:
     return bytes([int(red * scale), int(green * scale), int(blue * scale), exponent + 128])
 
 
-def hdr() -> bytes:
+def hdr(colours: tuple, light) -> bytes:
     out = bytearray(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n")
     out += f"-Y {HEIGHT} +X {WIDTH}\n".encode("ascii")
     for y in range(HEIGHT):
-        row = b"".join(rgbe(*radiance(x, y)) for x in range(WIDTH))
+        row = b"".join(rgbe(*radiance(x, y, colours, light)) for x in range(WIDTH))
         # A flat row that starts like this is taken by a reader for a run-length one
         assert not (row[0] == 2 and row[1] == 2 and row[2] < 128), f"row {y} would read as run-length encoded"
         out += row
@@ -121,10 +144,11 @@ def srgb_byte(linear: float) -> int:
 
 
 def main() -> None:
-    target = HERE / "textures" / "demo_sky.hdr"
-    target.parent.mkdir(exist_ok=True)
-    target.write_bytes(hdr())
-    print("fogColor (sRGB bytes of the horizon):", [srgb_byte(channel) for channel in HORIZON])
+    textures = HERE / "textures"
+    textures.mkdir(exist_ok=True)
+    for name, colours, light in (("demo_sky", DAY_COLOURS, day_sun), ("demo_dusk_sky", DUSK_COLOURS, dusk_glow)):
+        (textures / f"{name}.hdr").write_bytes(hdr(colours, light))
+        print(f"{name}: fogColor (sRGB bytes of the horizon):", [srgb_byte(channel) for channel in colours[0]])
 
 
 if __name__ == "__main__":

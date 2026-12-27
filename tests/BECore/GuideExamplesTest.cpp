@@ -2,6 +2,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
@@ -20,6 +21,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/UIScreenTestSupport.h>
@@ -303,6 +305,19 @@ namespace BECore::Tests {
         EXPECT_NE(PrefabNode("Sky"_intern), nullptr);
         EXPECT_NE(PrefabNode("BadgeTwo"_intern), nullptr);
         EXPECT_NE(PrefabNode("BadgeThree"_intern), nullptr) << "the rest of the scene loads";
+    }
+
+    TEST_F(GuideExamplesTest, TheClipOfTheDuskExampleBindsEveryTrack) {
+        LogRecorder log;
+        ASSERT_NO_FATAL_FAILURE(LoadScene(ReadFile(EngineRoot() / "docs" / "guide" / "examples" / "dusk" / "config" / "SceneConfig.xml")));
+        Scene& scene = Require(_manager->GetSceneByName("DemoScene"_intern));
+        AnimationPlayerComponent& player = Require(Require(FindNodeBelow(scene.GetRootNode(), "Day")).GetComponent<AnimationPlayerComponent>());
+        ASSERT_TRUE(player.Seek(8.0f)) << "the clip plays from the attach of its node";
+        LogEvent::Flush();
+
+        // a track that cannot be bound is one error, and the rest of the clip plays on without it
+        const Vector<String> errors = log.Messages(LogLevel::Error, {});
+        EXPECT_TRUE(errors.empty()) << (errors.empty() ? "" : errors[0].c_str());
     }
 
 }  // namespace BECore::Tests

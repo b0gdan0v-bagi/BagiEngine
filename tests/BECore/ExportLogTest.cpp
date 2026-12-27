@@ -144,4 +144,27 @@ namespace BECore::Tests {
         EXPECT_EQ(log.GetLine(0).text, "here");
     }
 
+    TEST_F(ExportLogTest, TheNextFileKeepsTheLinesAndTheCountsAndStartsItsOwnResult) {
+        ExportLog log;
+        log.Follow(_path);
+        log.Add("== Web (1 of 2)");
+        Append("x: error: e\n== export ok: /first\n");
+        log.Finish();
+        ASSERT_EQ(log.GetResultFolder(), "/first");
+
+        const String second = _folder.PathOf("second.log");
+        ASSERT_TRUE(File::Open(second, FileMode::Write).has_value());
+        log.FollowNext(second);
+        log.Add("== export failed: refused");
+
+        EXPECT_EQ(log.GetLineCount(), 4u);
+        EXPECT_EQ(log.GetErrorCount(), 2u);
+        EXPECT_TRUE(log.GetResultFolder().empty());
+        EXPECT_EQ(log.GetFailure(), "refused");
+        EXPECT_EQ(log.GetLine(0).kind, ExportLineKind::Step);
+        log.Follow(second);
+        EXPECT_EQ(log.GetLineCount(), 0u);
+        EXPECT_EQ(log.GetErrorCount(), 0u);
+    }
+
 }  // namespace BECore::Tests

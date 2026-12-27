@@ -48,9 +48,9 @@ GONE = {"loaded": [], "failed": [], "pending": 0}
 HOLE = {"loaded": [], "failed": [0], "pending": 0}
 
 START_TIMEOUT_SECONDS = 180.0  # a Debug page compiles for a while; also the limit of one control call
-STATE_TIMEOUT_SECONDS = 30.0
+STATE_TIMEOUT_SECONDS = 60.0  # only ends a hung wait
 POLL_SECONDS = 0.05
-RELEASE_SECONDS = 1.0  # the files of a released piece leave the page in a later frame, once no load is pending
+RELEASE_FRAMES = 30  # the files of a released piece leave the page in a later frame, once no load is pending
 
 HOLE_MARK = "is a hole"
 # What a healthy page logs here: the focus stands in the piece while it is downloaded, a headless browser without a WebGPU
@@ -82,6 +82,15 @@ def wait_for(client: BagiControlClient, world: int, expected: dict, what: str) -
         time.sleep(POLL_SECONDS)
 
 
+def wait_frames(client: BagiControlClient, frames: int, what: str) -> None:
+    end = client.call("status")["frame"] + frames
+    deadline = time.monotonic() + STATE_TIMEOUT_SECONDS
+    while client.call("status")["frame"] < end:
+        if time.monotonic() > deadline:
+            raise Failed(f"{what}: the page made no {frames} frames in {STATE_TIMEOUT_SECONDS} s")
+        time.sleep(POLL_SECONDS)
+
+
 def play(client: BagiControlClient, dist: Path, served: Path) -> None:
     # A page plays, so its nodes take names the program knows already (those of the stress scenes)
     focus = client.call("scene_add_node", {"name": "Field", "components": [{"type": TRANSFORM}]})["id"]
@@ -95,7 +104,7 @@ def play(client: BagiControlClient, dist: Path, served: Path) -> None:
     def leave(what: str) -> None:
         move(FAR_AWAY)
         wait_for(client, world, GONE, what)
-        time.sleep(RELEASE_SECONDS)
+        wait_frames(client, RELEASE_FRAMES, what)
 
     streamed = served / "streamed"
     renew(streamed)

@@ -404,6 +404,27 @@ namespace BECore {
         }
     }
 
+    void InstanceBatches::ListIndices(Span<const uint8_t> visibility, Vector<uint32_t>& indices) const {
+        indices.clear();
+        // The order WriteDraws() adds the data in
+        const auto addPass = [&](uint8_t pass) {
+            for (const Run& run : _runs) {
+                for (uint32_t position = run.begin; position < run.end; ++position) {
+                    const uint32_t index = _order[position];
+                    if (visibility.empty() || (visibility[index] & pass) != 0) {
+                        indices.push_back(index);
+                    }
+                }
+            }
+        };
+        addPass(kDrawnInPicture);
+        // The shadow pass has data of its own only where it draws other instances than the lit one
+        if (indices.size() < _data.size()) {
+            addPass(kDrawnInShadowMap);
+        }
+        ASSERT(indices.size() == _data.size(), "InstanceBatches: the list indices are those of the data");
+    }
+
     bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights, bool tellsDecalReceivers) {
         BE_PROFILE_SCOPE("InstanceBatches::Build");
         ASSERT(visibility.empty() || visibility.size() == instances.size(), "InstanceBatches: the visibility is per instance");

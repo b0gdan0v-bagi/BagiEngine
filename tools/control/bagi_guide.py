@@ -82,6 +82,7 @@ TOPICS = {
     "scenes": Topic("the scenes of the app: list them, open one, make a new one, and the question about unsaved edits", NATIVE),
     "nodefiles": Topic("a node file from a node of the scene, placing one, and what is refused", NATIVE),
     "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
+    "playtest": Topic("playtest scenarios: write one, run it, read the report", NATIVE),
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
     "limits": Topic("what is the person's alone (accounts, tokens, money), what nothing here does, and what to tell them", NATIVE),
     "calls": Topic("which calls answer at once, which after a frame or two, and which start long work", NATIVE),
@@ -110,9 +111,10 @@ def read(topic: str, profile: str, recipe: str | None = None) -> str:
     text = _compose(topic, profile)
     if recipe is None:
         return without_keywords(text) + "\n"
-    found = [item for item in _recipes_of(topic, text) if item.recipe == recipe]
+    known = _recipes_of(topic, text)
+    found = [item for item in known if item.recipe == recipe] or [item for item in known if _lower(item.title) == _lower(recipe)]
     if not found:
-        slugs = ", ".join(item.recipe for item in _recipes_of(topic, text))
+        slugs = ", ".join(item.recipe for item in known)
         raise GuideError(f"the guide topic '{topic}' has no recipe '{recipe}'; its recipes are: {slugs}")
     return found[0].text + "\n"
 

@@ -19,6 +19,7 @@ the hook is AppSession.call, so the file holds what was called and how the app a
 import base64
 import collections
 import copy
+import math
 import os
 import re
 import sys
@@ -48,6 +49,10 @@ STEP_METHOD = "step"
 BATCH_METHOD = "batch"
 RUN_UNTIL_METHOD = "run_until"
 INPUT_PLAY_METHOD = "input_play"
+WALK_TO_METHOD = "walk_to"
+WALK_TO_DEFAULT_SECONDS = 30  # the app's default for the `timeout` of walk_to, which is game seconds
+WALK_TO_MAX_SECONDS = 60
+WALK_FRAMES_PER_SECOND = 60  # walk_to runs frames of 1/60
 DEFAULT_RUN_UNTIL_FRAMES = 600  # the app's default for maxFrames, which the timeout of a run_until counts when none is given
 LOG_LEVEL_WARNING = "warning"
 SET_WINDOW_METHOD = "set_window"
@@ -242,7 +247,7 @@ class AppSession:
 
     def call(self, method: str, params: dict[str, Any] | None = None, timeout: float | None = None) -> Any:
         """One control call. `timeout` (seconds) replaces the default for a call that is known to take long; a call that waits for frames
-        (`step`, `run_until`, a `batch` holding them) gets one for the frames it may wait.
+        (`step`, `run_until`, `walk_to`, a `batch` holding them) gets one for the frames it may wait.
 
         While recording, a call the app answered (or refused with a ControlError) becomes a line of the scenario; a SessionError is not recorded.
         """
@@ -557,18 +562,24 @@ class AppSession:
             raise SessionError("not recording: call record_start first")
         return self._finish_recording()
 
-    def quit(self) -> dict[str, Any]:
-        """Asks the app to quit, waits for the process (a launched one) and forgets it. A recording is written and reported as `recording`."""
+    def quit(self, shutdown_timeout: float | None = None) -> dict[str, Any]:
+        """Asks the app to quit, waits for the process (a launched one) and forgets it. A recording is written and reported as `recording`.
+
+        `shutdown_timeout` (None: DEFAULT_SHUTDOWN_TIMEOUT) is how long the process gets before it is killed; `killedAfter` then says so.
+        """
         result: dict[str, Any] = {}
         if self._client is not None:
             try:
                 result = self.call(QUIT_METHOD) or {}
             except (ControlError, SessionError):
                 pass  # it is going away either way
-        exit_code = self._stop_app(DEFAULT_SHUTDOWN_TIMEOUT)
+        launched = self._app
+        exit_code = self._stop_app(DEFAULT_SHUTDOWN_TIMEOUT if shutdown_timeout is None else shutdown_timeout)
         self._drop_client()
         if exit_code is not None:
             result["exitCode"] = exit_code
+        if launched is not None and launched.killed_after is not None:
+            result["killedAfter"] = launched.killed_after
         if self._recording is not None:
             result["recording"] = self._finish_recording()
         return result
@@ -623,6 +634,11 @@ class AppSession:
             return max(cls._count(params.get("frames"), 1), 0)
         if method == RUN_UNTIL_METHOD:
             return max(cls._count(params.get("maxFrames"), DEFAULT_RUN_UNTIL_FRAMES), 0)
+        if method == WALK_TO_METHOD:
+            seconds = params.get("timeout")
+            if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or not 0 < seconds <= WALK_TO_MAX_SECONDS:
+                seconds = WALK_TO_DEFAULT_SECONDS
+            return math.ceil(seconds * WALK_FRAMES_PER_SECOND)
         if method == INPUT_PLAY_METHOD:
             steps = params.get("steps")
             return sum(cls._step_frames(step) for step in steps if isinstance(step, dict)) if isinstance(steps, list) else 0

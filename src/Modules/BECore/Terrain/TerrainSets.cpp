@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Scene/Spatial/FrameCostSources.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Terrain/TerrainComponent.h>
 
@@ -27,7 +28,7 @@ namespace BECore {
         }
     }
 
-    void TerrainSets::Fill(IRenderer& renderer, const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances) {
+    void TerrainSets::Fill(IRenderer& renderer, const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances, FrameCosts* costs) {
         for (Tile& tile : _tiles) {
             if (tile.revision != 0 && tile.revision != tile.component->GetRevision()) {
                 Retire(tile);
@@ -55,6 +56,7 @@ namespace BECore {
             const Mat4 model = Mat4::Translation(placement);
             const Material material = component.MakeMaterial();
             const size_t levelCount = size_t{tile.grid.maxLevel} + 1;
+            const size_t first = instances.size();
             for (uint32_t row = 0; row < tile.grid.count; ++row) {
                 for (uint32_t column = 0; column < tile.grid.count; ++column) {
                     const size_t chunk = size_t{row} * tile.grid.count + column;
@@ -71,6 +73,12 @@ namespace BECore {
                         instances.push_back({slot.mesh.Get(), material, model});
                         instances.back().receiveDecals = component._receiveDecals;
                     }
+                }
+            }
+            if (costs != nullptr) {
+                const uint32_t source = costs->FindOrAddSource(&component, MakeFrameCostSource(FrameCostKind::Terrain, component));
+                for (size_t i = first; i < instances.size(); ++i) {
+                    costs->NameInstances(i, 1, source);
                 }
             }
         }

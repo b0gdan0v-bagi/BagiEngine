@@ -140,6 +140,9 @@ namespace BECore {
         /// Stores the choice of a `view.layout*` command and has the next `Update` apply it
         void ChooseLayout(EditorLayoutChoice choice);
 
+        /// Stores the preference the checkbox by the cards of agent changes writes
+        void SetKeepAgentChanges(bool keep);
+
         /// Once, at the first start of this editor over the folder of an older build's workspaces: a log line, a toast, and `panels.json` so it stays said
         void SayWorkspacesAreTabs(const Path& layoutDirectory);
         /// Sets the font scale of ImGui (the colours and sizes are ImGuiTheme.h's, not a preference) and takes the layout the preferences ask for (`_wantedLayout`).

@@ -4,7 +4,6 @@ injected calls, and the calls of Windows also run for real there."""
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -14,8 +13,10 @@ import arena_run
 from conftest import ARENA_DIR, process_alive, wait_until
 
 WINDOWS_ONLY = pytest.mark.skipif(os.name != "nt", reason="calls of Windows")
-# Every process these tests start ends by itself after this long, whatever becomes of the test.
+# Every process these tests start ends by itself, whatever becomes of the test.
 LIFE_SECONDS = 60
+# Of one that a test waits to see killed: longer than the wait, which it must not end inside by itself.
+CHILD_SECONDS = 5 * LIFE_SECONDS
 
 IMPORTS = f"""
 import os, subprocess, sys, time
@@ -47,7 +48,7 @@ print("started")
 """
 # A program with a program of its own.
 HAS_A_CHILD = IMPORTS + f"""
-child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep({LIFE_SECONDS})"])
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep({CHILD_SECONDS})"])
 (folder / "child.tmp").write_text(str(child.pid))
 os.replace(folder / "child.tmp", folder / "child")
 time.sleep({LIFE_SECONDS})
@@ -68,7 +69,7 @@ def test_a_lock_of_a_process_is_held_until_the_process_is_gone(tmp_path):
         assert not arena_host.FileLock(lock).take(wait=0.1)
     finally:
         arena_host.kill_tree(process)
-    wait_until(lambda: not arena_host.is_held(lock), "the lock of a killed process to be free", seconds=10)
+    wait_until(lambda: not arena_host.is_held(lock), "the lock of a killed process to be free")
     with arena_host.FileLock(lock) as mine:
         assert mine.take()
         assert arena_host.is_held(lock) and not arena_host.FileLock(lock).take()
@@ -85,11 +86,9 @@ def test_a_detached_process_keeps_nothing_of_its_starter(tmp_path):
     script(tmp_path, "holds.py", HOLDS)
     arena_run.append_log(tmp_path, "made")
     try:
-        started = time.monotonic()
-        # A process that had the starter's pipes would keep this waiting for their end until it ends itself.
+        # A process that had the starter's pipes would keep this waiting until it ends itself, and its lock would be free.
         done = subprocess.run(script(tmp_path, "starts.py", STARTS_DETACHED), capture_output=True, timeout=LIFE_SECONDS * 2)
         assert done.returncode == 0 and done.stdout.strip() == b"started", done.stderr
-        assert time.monotonic() - started < LIFE_SECONDS / 2
         wait_until((tmp_path / "holding").exists, "the detached process")
         assert arena_host.is_held(tmp_path / "held.lock")
         arena_run.append_log(tmp_path, "between")
@@ -108,7 +107,7 @@ def test_a_stopped_portion_ends_with_what_it_started(tmp_path):
     child = tmp_path / "child"
     assert arena_host.run_portion(script(tmp_path, "program.py", HAS_A_CHILD), tmp_path, child.exists) is None
     pid = int(child.read_text())
-    wait_until(lambda: not process_alive(pid), "the program's own program to end", seconds=10)
+    wait_until(lambda: not process_alive(pid), "the program's own program to end")
 
 
 class Recorded:

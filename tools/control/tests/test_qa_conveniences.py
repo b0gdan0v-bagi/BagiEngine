@@ -225,6 +225,8 @@ def test_the_timeout_grows_with_the_frames_a_call_may_wait():
     assert wait("batch", {"calls": steps + [{"method": "run_until", "params": {"maxFrames": 10}}]}) == seconds(160)
     played = [{"key": "Space", "hold": 100, "wait": 0, "times": 3}, {}, {"name": "Jump", "times": 5}]
     assert wait("input_play", {"steps": played}) == seconds(300 + 2 + 10)
+    assert wait("walk_to", {"node": "Hero", "timeout": 2.5}) == seconds(150)
+    assert wait("walk_to", {"node": "Hero"}) == seconds(30 * 60)
 
 
 def test_a_call_that_never_waits_has_no_timeout_of_its_own():

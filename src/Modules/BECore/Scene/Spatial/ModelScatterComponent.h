@@ -26,7 +26,8 @@ namespace BECore {
      * @brief Many copies of one or several models placed by data and not by nodes, around the node (`Scene/Spatial/CLAUDE.md`, "Scattered models")
      *
      * The models are loaded at the attach and by Rebuild(); the copies are placed by the next draw that shows the component and stay as placed
-     * until Rebuild() or a move of the node. `density`, `shadowDistance`, `drawDistance`, `flatSize` and `receiveDecals` are read at every draw.
+     * until Rebuild() or a move of the node. `density`, `thinByQuality`, `shadowDistance`, `drawDistance`, `flatSize` and `receiveDecals`
+     * are read at every draw.
      */
     class ModelScatterComponent : public IComponent {
         BE_CLASS(ModelScatterComponent, ICON = grid - 3x3, CATEGORY = render)
@@ -82,6 +83,8 @@ namespace BECore {
         BE_REFLECT_FIELD float _groupSize = 10.0f;  ///< the side of the square cells of the node's XZ that are culled as a whole
         /// The share of the copies drawn, spread evenly: what a lower value draws stays where it is at a higher one
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _density = 1.0f;
+        /// False: a quality level does not lower the share of the copies, for a field that something else is placed by, as colliders
+        BE_REFLECT_FIELD bool _thinByQuality = true;
         BE_REFLECT_FIELD float _shadowDistance = 30.0f;  ///< from the camera, past which a group casts no shadow; 0: none casts
         BE_REFLECT_FIELD float _drawDistance = 0.0f;     ///< from the camera, at which a copy has faded to nothing; 0: no limit
         /// The Camera3D::ScreenSize() of a copy below which a flat picture of its model stands for it (BakeModelImpostor()); 0: never

@@ -12,6 +12,7 @@
 
 namespace BECore {
 
+    class FrameCosts;
     class IGpuDevice;
     class IRenderer;
     class TerrainComponent;
@@ -33,8 +34,9 @@ namespace BECore {
         void Remove(const TerrainComponent& component);
 
         /// Appends an instance for each chunk of every shown tile to @p instances, at the level its distance from @p eye asks. A call that
-        /// finds its meshes made allocates nothing. @p eye is not read without a device
-        void Fill(IRenderer& renderer, const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances);
+        /// finds its meshes made allocates nothing. @p eye is not read without a device. @p costs, when not null, is given the tile each chunk
+        /// is of
+        void Fill(IRenderer& renderer, const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances, FrameCosts* costs = nullptr);
 
         /// Whether a shown tile has ground to draw
         [[nodiscard]] bool ShowsDrawable() const;

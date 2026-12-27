@@ -30,7 +30,7 @@ struct FrameBlock {
 #ifdef INSTANCED
     LocalLightData localLights[kMaxLocalLights];
     float4 cameraPosition;  // xyz: world space
-    float4 irradiance[9];   // xyz: the environment's spherical-harmonic coefficients
+    float4 irradiance[9];   // xyz: the environment's spherical-harmonic coefficients; w of [0], [1]: the pair's sky height and weight
     float4 environment;     // x: intensity, 0 for no environment; y: the top level of the specular texture; z, w: cosine and sine of the yaw
     float4 fogColor;        // rgb: linear; w: the density, 0 for no fog
     float4 fogParams;       // x: the height falloff, y: the base height, z: the start distance
@@ -73,7 +73,7 @@ struct LitPoint {
 float3 ReflectedEnvironment(Sampler2D environmentMap, float3 normal, float3 toViewer, float roughness) {
     // The sky turns by the yaw: the directions it is asked for turn the other way
     const float3 reflected = RotateAboutY(ReflectionVector(normal, toViewer), frame.environment.z, -frame.environment.w);
-    return environmentMap.SampleLevel(EquirectUv(reflected), EnvironmentLod(roughness, frame.environment.y)).rgb;
+    return SampleEnvironment(environmentMap, reflected, EnvironmentLod(roughness, frame.environment.y), frame.irradiance[0].w, frame.irradiance[1].w);
 }
 
 // The radiance that the specular part of LitColor()'s ambient light takes: what a screen-space reflection puts the picture in the place of

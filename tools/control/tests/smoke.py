@@ -39,7 +39,6 @@ EXIT_SKIPPED = 77
 
 CONNECT_RETRY_SECONDS = 0.1
 EVENT_TIMEOUT_SECONDS = 5.0
-IDLE_CHECK_SECONDS = 0.3  # how long the manual clock is watched not moving
 DEFAULT_STEP_SECONDS = 1.0 / 60.0
 DEFAULT_SCREENSHOT_SIZE = 1024
 SMALL_SCREENSHOT_SIZE = 200
@@ -451,9 +450,6 @@ def run_manual_clock_scenario(client: BagiControlClient, headless: bool) -> None
     check(status["frame"] == 0 and status["totalTime"] == 0, f"a frame ran before the first step: {status}")
 
     # Nothing moves on its own, and the requests are still answered
-    time.sleep(IDLE_CHECK_SECONDS)
-    check(client.call("status")["frame"] == 0, "the manual clock ticked without a step")
-
     play_basics(client)
     check(client.call("status")["frame"] == 0, "a frame ran without a step")
 

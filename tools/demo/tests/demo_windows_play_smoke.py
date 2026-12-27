@@ -9,7 +9,9 @@ into a temp folder and run as on a friend's PC: the package folder as the workin
 folder in the temp folder. A start without flags opens a window, logs the Play run mode and no Warning or Error, goes on until its log
 shows it, closes on WM_CLOSE (no control API: the release game has none) and exits with 0; its engine.log lies in the user folder and the
 package folder is byte for byte as unpacked. `--control` and `--mcp` end non-zero with a line in the log and listen on nothing. A second
-start with the Vulkan driver hidden draws with the SDL renderer. The executable has the engine's version and an icon.
+start with the Vulkan driver hidden draws with the SDL renderer and logs that its 3D start scene cannot be drawn. Every line is read from
+the game's stderr, not engine.log: it has each as the game delivers it, engine.log holds the last ones back in a buffer. The executable has
+the engine's version and an icon.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (not Windows, no desktop, no slangc or Vulkan loader, no zip).
 """
 
@@ -46,7 +48,6 @@ WINDOW_TIMEOUT_SECONDS = 30.0
 CLOSE_TIMEOUT_SECONDS = 30.0
 REFUSAL_TIMEOUT_SECONDS = 60.0
 POLL_SECONDS = 0.1
-SETTLE_SECONDS = 1.0  # frames drawn before the window is closed
 LOG_NAME = "engine.log"
 LOG_TAIL_LINES = 30
 WM_CLOSE = 0x0010
@@ -64,6 +65,9 @@ NO_SOUND_LINES = ("SDLAudioBackend: no playback device", "Audio: the backend did
 # says so and the fabric names the fallback
 NO_DRIVER_LINES = ("[SDLMainWindow] cannot create the window with SDL_WINDOW_VULKAN", "VulkanRendererBackend: SDL_Window was not created with SDL_WINDOW_VULKAN",
                    "ApplicationConfig: renderer 'VulkanRendererBackend' cannot start on this machine")
+# The SDL renderer has no GPU device, so nothing of the 3D start scene is drawn and the engine says so as an Error behind a real window.
+# The scene and the reason are part of the match: a model or a render that failed logs `cannot draw in 3D:` too and must fail the run
+NO_3D_LINE = "Scene 'DemoShowcase': cannot draw in 3D: the SDL 2D renderer has no depth buffer"
 # The NVIDIA OpenGL driver crashes when the loader of Vulkan lists no driver (it asks the loader itself), which a PC without any driver has
 # no OpenGL driver to do, so the run with the driver hidden has SDL draw in software
 SOFTWARE_RENDERER = {"SDL_RENDER_DRIVER": "software"}
@@ -190,13 +194,7 @@ def hide_vulkan_driver(work: Path) -> dict[str, str]:
     return {"VK_DRIVER_FILES": str(no_driver), "VK_ICD_FILENAMES": str(no_driver), **SOFTWARE_RENDERER}
 
 
-def read_log(user: Path) -> str:
-    log = user / LOG_NAME
-    return log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
-
-
-def problems_of(user: Path, allowed: tuple[str, ...]) -> list[str]:
-    log = user / LOG_NAME
+def problems_of(log: Path, allowed: tuple[str, ...]) -> list[str]:
     return [line for line in app_process.log_problems(log) if not any(known in line for known in allowed)] if log.is_file() else []
 
 
@@ -210,10 +208,12 @@ class Game:
         with open(self.output, "wb") as output:
             self.process = subprocess.Popen([str(exe), *flags], cwd=exe.parent, env=environment, stdout=output, stderr=subprocess.STDOUT)
 
+    def read_output(self) -> str:
+        return self.output.read_text(encoding="utf-8", errors="replace")
+
     def tail(self) -> str:
-        log = "\n".join(read_log(self.user).splitlines()[-LOG_TAIL_LINES:])
-        output = self.output.read_text(encoding="utf-8", errors="replace").strip()
-        return f"--- {LOG_NAME} (tail) ---\n{log}\n--- output ---\n{output[-2000:]}"
+        output = "\n".join(self.read_output().strip().splitlines()[-LOG_TAIL_LINES:])
+        return f"--- output (tail) ---\n{output}"
 
     def wait_until(self, condition: Callable[[], bool], timeout: float) -> bool:
         deadline = time.monotonic() + timeout
@@ -257,18 +257,25 @@ class Game:
             self.process.wait()
 
 
-def play_and_close(exe: Path, user: Path, work: Path, environment: dict[str, str], required: tuple[str, ...], allowed: tuple[str, ...]) -> None:
-    """A start with no flags: a window, the lines of `required` in the log, a close on WM_CLOSE, exit 0 and nothing worse than `allowed`."""
+def play_and_close(exe: Path, user: Path, work: Path, environment: dict[str, str], required: tuple[str, ...], allowed: tuple[str, ...],
+                   ready: Callable[[], bool] | None = None) -> None:
+    """A start with no flags: a window, the lines of `required`, a close on WM_CLOSE, exit 0 and nothing worse than `allowed`.
+
+    The lines are those of the game's stderr. The game delivers its log at the end of a cycle of its loop, the first of which draws a
+    frame, so a line that is there means a frame was drawn. The window is closed only once `ready` holds too, when given.
+    """
     game = Game(exe, user, work, environment, [])
     try:
-        started = game.wait_until(lambda: all(line in read_log(user) for line in required), START_TIMEOUT_SECONDS)
-        check(started, f"the game did not log {[line for line in required if line not in read_log(user)]} (exit code {game.process.poll()})\n{game.tail()}")
+        started = game.wait_until(lambda: all(line in game.read_output() for line in required), START_TIMEOUT_SECONDS)
+        check(started, f"the game did not log {[line for line in required if line not in game.read_output()]} "
+                       f"(exit code {game.process.poll()})\n{game.tail()}")
         shown = game.wait_until(lambda: bool(game.windows()), WINDOW_TIMEOUT_SECONDS)
         check(shown, f"the game has no window\n{game.tail()}")
-        time.sleep(SETTLE_SECONDS)
+        if ready is not None:
+            check(game.wait_until(ready, START_TIMEOUT_SECONDS), f"the game did not get ready to be closed\n{game.tail()}")
         code = game.close()
         check(code == 0, f"the game exited with {code}\n{game.tail()}")
-        problems = problems_of(user, (*allowed, *NO_SOUND_LINES))
+        problems = problems_of(game.output, (*allowed, *NO_SOUND_LINES))
         check(not problems, "the game logged:\n" + "\n".join(problems[:10]))
         check((user / LOG_NAME).is_file(), f"there is no {user / LOG_NAME}")
     finally:
@@ -285,7 +292,7 @@ def check_refusal(exe: Path, user: Path, work: Path, environment: dict[str, str]
         except subprocess.TimeoutExpired:
             raise SmokeFailure(f"{flag}: the game did not end in {REFUSAL_TIMEOUT_SECONDS:g} s (it serves the API?)\n{game.tail()}") from None
         check(code != 0, f"{flag}: the game exited with 0\n{game.tail()}")
-        check(expected in read_log(user), f"{flag}: {LOG_NAME} of the user folder lacks '{expected}'\n{game.tail()}")
+        check(expected in game.read_output(), f"{flag}: the output lacks '{expected}'\n{game.tail()}")
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.settimeout(1.0)
             check(probe.connect_ex(("127.0.0.1", port)) != 0, f"{flag}: something listens on port {port}")
@@ -309,8 +316,8 @@ def check_game(package: Path, work: Path) -> None:
     for flag, expected in REFUSED_FLAGS.items():
         check_refusal(exe, user, work, friend_environment(user), flag, expected)
         print(f"{flag}: refused", flush=True)
-    play_and_close(exe, user, work, friend_environment(user, hide_vulkan_driver(work)), (RUN_MODE_LINE, FALLBACK_LINE, SDL_RENDERER_LINE),
-                   NO_DRIVER_LINES)
+    play_and_close(exe, user, work, friend_environment(user, hide_vulkan_driver(work)), (RUN_MODE_LINE, FALLBACK_LINE, SDL_RENDERER_LINE, NO_3D_LINE),
+                   (*NO_DRIVER_LINES, NO_3D_LINE))
     print("without the Vulkan driver: passed", flush=True)
     check_untouched(package, before, "the runs of the game")
 

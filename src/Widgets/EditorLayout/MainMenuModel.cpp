@@ -1,5 +1,6 @@
 #include "MainMenuModel.h"
 
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <Generated/MainMenuModel.gen.hpp>
 #include <Widgets/AppDocuments/AppDocuments.h>
@@ -114,6 +115,7 @@ namespace BECore {
         const AppDocuments& documents = AppDocuments::GetInstance();
         _view.hasDocumentKinds = !documents.GetDocuments().empty();
         _view.documentOpen = documents.GetActive() != nullptr;
+        _view.projectOpen = CoreManager::IsInstanceCreated() && !CoreManager::GetFileSystem().GetProjectFolder().Empty();
 
         ReadLayoutChoice();
         ReadExportOffer();

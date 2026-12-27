@@ -7,6 +7,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/Export/Device/ExportDeviceRun.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportPanelModel.h>
 #include <gtest/gtest.h>
@@ -18,6 +19,8 @@ namespace BECore::Tests {
         Optional<int> exitCode;
         bool cancelled = false;
         bool alive = false;
+        /// What a send answers
+        String report;
     };
 
     class FakeExportProcess final : public IExportProcess {
@@ -38,6 +41,10 @@ namespace BECore::Tests {
 
         void Cancel() override {
             _run.cancelled = true;
+        }
+
+        StringView GetReport() const override {
+            return _run.report;
         }
 
     private:
@@ -79,6 +86,41 @@ namespace BECore::Tests {
             return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(run));
         }
 
+        std::expected<UniquePtr<IExportProcess>, String> StartDeviceList(StringView adb, StringView log) override {
+            if (!refusal.empty()) {
+                return std::unexpected(refusal);
+            }
+            ++listStarts;
+            listAdb.assign(adb.data(), adb.size());
+            listLogPath.assign(log.data(), log.size());
+            deviceList = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(deviceList));
+        }
+
+        std::expected<UniquePtr<IExportProcess>, String> StartDeviceRun(const ExportDeviceRunRequest& request, StringView log) override {
+            if (!refusal.empty()) {
+                return std::unexpected(refusal);
+            }
+            ++deviceStarts;
+            deviceRequest = request;
+            deviceLogPath.assign(log.data(), log.size());
+            deviceRun = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(deviceRun));
+        }
+
+        /// The list ended, its report being @p report
+        void EndList(int exitCode, StringView report) {
+            deviceList.report.assign(report.data(), report.size());
+            deviceList.exitCode = exitCode;
+        }
+
+        /// The run wrote @p text and ended with @p exitCode, its report being @p report
+        void EndDeviceRun(int exitCode, StringView report, StringView text = {}) {
+            Append(deviceLogPath, text);
+            deviceRun.report.assign(report.data(), report.size());
+            deviceRun.exitCode = exitCode;
+        }
+
         /// Writes the address at once, as the real server does
         std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) override {
             if (!refusal.empty()) {
@@ -90,6 +132,24 @@ namespace BECore::Tests {
             server = {};
             WriteServer(Format("== serve: {}\n", kServedUrl));
             return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(server));
+        }
+
+        std::expected<UniquePtr<IExportProcess>, String> StartUpload(Span<const String> arguments, StringView log) override {
+            if (!uploadRefusal.empty()) {
+                return std::unexpected(uploadRefusal);
+            }
+            ++uploadStarts;
+            uploaded.assign(arguments.begin(), arguments.end());
+            uploadLogPath.assign(log.data(), log.size());
+            upload = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(upload));
+        }
+
+        /// The send wrote @p text and ended with @p exitCode, its report being @p report
+        void EndUpload(int exitCode, StringView report, StringView text = {}) {
+            Append(uploadLogPath, text);
+            upload.report.assign(report.data(), report.size());
+            upload.exitCode = exitCode;
         }
 
         std::expected<void, String> StartDetached(Span<const String> arguments) override {
@@ -118,12 +178,25 @@ namespace BECore::Tests {
         }
 
         String refusal;
+        String uploadRefusal;
         ExportAppRequest packageRequest;
         Vector<String> started;
         Vector<String> detached;
         Vector<String> served;
         String logPath;
         String serveLogPath;
+        Vector<String> uploaded;
+        String uploadLogPath;
+        FakeExportRun upload;
+        int uploadStarts = 0;
+        FakeExportRun deviceList;
+        FakeExportRun deviceRun;
+        ExportDeviceRunRequest deviceRequest;
+        String listAdb;
+        String listLogPath;
+        String deviceLogPath;
+        int listStarts = 0;
+        int deviceStarts = 0;
         /// The folder of the last `StartPageServer`
         String servedFolder;
         FakeExportRun run;
@@ -167,6 +240,7 @@ namespace BECore::Tests {
         /// Everything but the scenes: the model then reads them from AppManager
         void ApplyWithoutGameScenes(ExportPanelModel& model) {
             model.SetLauncher(launcher);
+            model.SetUploadTool(uploadTool);
             model.SetLogPath(logPath);
             model.SetCommandLine(commandLine);
             model.SetFileSystem(files);
@@ -232,6 +306,8 @@ namespace BECore::Tests {
         TestTempFolder folder;
         Path root;
         Vector<PoolString> askedScenes;
+        /// The program that sends; none unless a case names one, and never this computer's
+        String uploadTool;
         String program;
         String script;
         String logPath;

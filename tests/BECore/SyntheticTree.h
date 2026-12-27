@@ -106,4 +106,16 @@ namespace BECore::Tests {
                                     trunk, crown));
     }
 
+    /// A trunk with levels of another maker: node 1, its level, has a child with a mesh of its own. @p extraNode adds members to node 1
+    inline Vector<uint8_t> MakeForeignLodGlb(StringView extraNode = {}) {
+        const TreeGeometry trunk = MakeTrunk(TreeShape{});
+        GlbBuilder builder;
+        const String primitive = trunk.Primitive(builder, 0);
+        return builder.Build(Format(R"("materials":[{{}}],"meshes":[{{"primitives":[{}]}}],)"
+                                    R"("nodes":[{{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1]}}}},"extras":{{"MSFT_screencoverage":[0.5,0.1]}}}},)"
+                                    R"({{"mesh":0,"children":[2]{}}},{{"mesh":0}}],)"
+                                    R"("extensionsUsed":["MSFT_lod"],"extensionsRequired":["MSFT_lod"])",
+                                    primitive, extraNode));
+    }
+
 }  // namespace BECore::Tests

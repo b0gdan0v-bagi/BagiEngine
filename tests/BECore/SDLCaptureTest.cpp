@@ -320,6 +320,12 @@ namespace BECore::Tests {
         EXPECT_GT(renderer->GetOutputHeight(), 0.0f);
     }
 
+    TEST_F(SDLCaptureTest, AHeadlessRendererDoesNotWaitForADisplay) {
+        int interval = -1;
+        ASSERT_TRUE(SDL_GetRenderVSync(renderer->GetSDLRenderer(), &interval)) << SDL_GetError();
+        EXPECT_EQ(interval, 0);
+    }
+
     TEST_F(SDLCaptureTest, CaptureReadsWhatWasDrawn) {
         Optional<CaptureResult> captured;
         DrawFrame();

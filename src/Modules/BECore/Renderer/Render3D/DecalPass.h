@@ -38,6 +38,8 @@ namespace BECore {
      */
     class DecalPass {
     public:
+        static constexpr uint32_t kBoxTriangles = 12;  ///< what one decal is drawn with
+
         /**
          * @brief Makes or keeps the box and the pipelines that @p draws take, in their form with a shadow map when @p shadowed
          * @return why the pass cannot run: a buffer or a pipeline the device refuses

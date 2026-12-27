@@ -11,7 +11,7 @@ sys.path.insert(0, str(PERF_DIR))
 import headless_frames  # noqa: E402
 
 
-def make_frame(primitives: int, gpu_ms: float) -> dict:
+def make_frame(primitives: int, gpu_ms: float | None) -> dict:
     return {
         "cpuMs": 1.0,
         "drawCalls": 1,
@@ -55,3 +55,7 @@ def test_a_gpu_backend_runs_in_a_hidden_window() -> None:
 
 def test_no_frame_with_a_gpu_time_reports_zero() -> None:
     assert headless_frames.summarize_frames([make_frame(1, 0.0)])["gpuMs"] == 0.0
+
+
+def test_a_renderer_that_cannot_time_the_gpu_gives_null_and_reports_zero() -> None:
+    assert headless_frames.summarize_frames([make_frame(1, None), make_frame(2, None)])["gpuMs"] == 0.0
