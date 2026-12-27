@@ -2,13 +2,15 @@
 """The test baseline of a commit and a preset, shared by every worktree of a repository.
 
     python3 CI/scripts/baseline_cache.py get --root <R> --preset <p> --out <file>     exit 0: a hit, written to <file>; 1: a miss
-    python3 CI/scripts/baseline_cache.py put --root <R> --preset <p> --file <names>   exit 0: stored; 1: refused, the tree is dirty
+    python3 CI/scripts/baseline_cache.py put --root <R> --preset <p> --file <names>   exit 0: stored; 1: refused (dirty, stale)
     python3 CI/scripts/baseline_cache.py path --root <R> --preset <p> [--commit <rev>]
 
 The baseline is the list of the tests that fail on a commit (one name per line, empty when all pass). It lives in
 `<git common dir>/bagi-baseline/<full commit>-<preset>.txt`: the worker folders are worktrees of one `.git`, so a baseline one loop
 took serves every other loop on the same commit and preset, and nothing else. `get` and `path` take `--commit` (default `HEAD`); `put`
 always stores for `HEAD` and refuses when a tracked file or a submodule pointer differs from it, since such a run is not the commit's.
+For the same reason it refuses when `<R>/build/<preset>` is a CMake folder whose executables are not known to be of these sources:
+no stamp of `runlog.py build`, or a stale one (tools/runlog/CLAUDE.md, "The build stamp").
 `get` writes `--out` only on a hit, so a miss never leaves an empty file that reads as "all green". `put` writes through a temporary
 file and a rename (two loops may store the same key at once) and removes the baselines older than `STALE_DAYS`.
 Exit 2 on a bad argument or a git failure. Standard library only.
@@ -25,6 +27,10 @@ import tempfile
 import time
 from pathlib import Path
 from typing import List, Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "runlog"))
+
+import freshness  # noqa: E402
 
 EXIT_OK, EXIT_MISS, EXIT_ERROR = 0, 1, 2
 EXIT_REFUSED = EXIT_MISS
@@ -60,6 +66,18 @@ def cache_file(root: Path, commit: str, preset: str) -> Path:
 def tree_is_clean(root: Path) -> bool:
     result = subprocess.run(["git", "-C", str(root), "diff", "--quiet", "HEAD"], capture_output=True)
     return result.returncode == 0
+
+
+def build_refusal(root: Path, preset: str) -> Optional[str]:
+    """Why a run in the build folder of `preset` is not a run of this commit, or None. A root that builds nowhere there passes."""
+    top = Path(git(root, ["rev-parse", "--show-toplevel"]))
+    build = top / "build" / freshness.build_folder_name(preset)
+    if not (build / "CMakeCache.txt").is_file():
+        return None
+    if not (build / freshness.STAMP_NAME).is_file():
+        return f"{build} has no build stamp"
+    reason = freshness.stale_reason(build, top)
+    return f"{build} is stale, {reason}" if reason else None
 
 
 def remove_stale(folder: Path, now: float) -> None:
@@ -112,6 +130,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             return EXIT_OK
         if not tree_is_clean(args.root):
             print("baseline_cache: the tree differs from HEAD, not stored", file=sys.stderr)
+            return EXIT_REFUSED
+        refusal = build_refusal(args.root, args.preset)
+        if refusal:
+            print(f"baseline_cache: {refusal}; not stored. Build with runlog.py build and run the tests again", file=sys.stderr)
             return EXIT_REFUSED
         store(target, args.file.read_text(encoding="utf-8"))
         remove_stale(target.parent, time.time())

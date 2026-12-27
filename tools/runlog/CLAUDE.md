@@ -21,6 +21,13 @@ The store's run record has fixed fields and drops others, so what does not fit g
 - A failed run leaves its JUnit file as `build/<preset>/runlog-failed-junit.xml` (the next run in the folder removes it), or the caller's own `--output-junit`; the `runlog:` line names it.
 - The preset prefix keeps macOS and Windows, Debug and Release apart in the reports.
 
+## The build stamp
+
+ctest runs whatever executables are in the folder, so results of other sources would be recorded as failures of HEAD. `build` leaves `build/<preset>/bagi-build.json` (recording off included): the id of the build inputs of the working tree (`freshness.py` says which files count), whether the build passed, and the targets. A folder is stale when its last build failed, the id is not that of the tree, or a target is behind. Then `test` still runs ctest and returns its code, says so, and records `stale=1` with no items, so that the flaky report never lists them; `CI/scripts/baseline_cache.py put` refuses, as it does for a CMake folder with no stamp. A folder with no stamp is recorded as usual.
+
+- Named targets add up while the inputs are equal. A target built at other inputs and not rebuilt is behind until a build that passed names it; a build of everything clears them; `--clean-first` or `--target clean` starts again.
+- Limits: a build of everything names no targets, so a named build after it vouches only for what it names. A plain `cmake --build` leaves the stamp as it was: the folder reads as stale after a change until a `runlog.py build`, and as fresh if the sources return to the stamped ones though the executables are newer.
+
 ## Never fails or waits
 
 Recording is outside the build's way: the record goes to a temp file and a detached helper runs `todo.py runs put --file` (the CLI queues it locally and sends it or keeps it for later), then deletes the file. Any exception of the recorder is printed as one line and the exit code stays the child's.
@@ -37,5 +44,6 @@ Nothing is recorded (the line says why) when:
 ## Files
 
 - `record.py`: the context, the settings check, the record and the detached send. It is also the helper (`record.py --helper <file>`).
+- `freshness.py`: the id of the build inputs and the stamp; `baseline_cache.py` imports it.
 - `parsers.py`: pure parsers of `.ninja_log` (v5 to v7), `ccache --print-log-stats`, ctest's JUnit file and a gtest shard's output.
 - Tests: `.venv/bin/python -m pytest tools/runlog/tests` (fake `cmake`, `ccache` and `ctest` on `PATH`; no build needed).

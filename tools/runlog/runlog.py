@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import freshness  # noqa: E402
 import parsers  # noqa: E402
 import record  # noqa: E402
 
@@ -39,8 +40,6 @@ CTEST_OUTPUT_OPTIONS = ("--test-output-size-passed", "--test-output-size-failed"
 JUNIT_OPTION = "--output-junit"
 # Where a failed run leaves its JUnit file, under the build folder
 KEPT_JUNIT_NAME = "runlog-failed-junit.xml"
-# The test presets of CMakePresets.json that share the build folder of the preset without the suffix
-TEST_PRESET_SUFFIXES = ("-all", "-fast", "-smoke", "-scenarios")
 RUN_CTEST = Path(__file__).resolve().parents[2] / "CI" / "scripts" / "run_ctest.py"
 STATSLOG_VARIABLE = "CCACHE_STATSLOG"
 
@@ -123,6 +122,29 @@ def build_command(options, extra):
     return command + extra
 
 
+def requested_build(options, extra):
+    """`(targets, clean)` of what `cmake --build` is asked for: no targets is everything, None is nothing but `clean`."""
+    own = split_extra(extra)[0]  # after a second `--` come the arguments of the build tool
+    targets = list(options.target or [])
+    taking = False
+    for arg in own:
+        if arg in ("--target", "-t"):
+            taking = True
+        elif arg.startswith("--target="):
+            targets.append(arg.partition("=")[2])
+            taking = False
+        elif arg.startswith("-"):
+            taking = False
+        elif taking:
+            targets.append(arg)
+    clean = options.clean_first or "--clean-first" in own or "clean" in targets
+    if targets and all(target == "clean" for target in targets):
+        return None, clean
+    if freshness.ALL_TARGETS in targets:
+        return [], clean
+    return [target for target in targets if target != "clean"], clean
+
+
 def finish(run, options, cwd, environ):
     if options.save_json:
         Path(options.save_json).write_text(json.dumps(run, indent=2), encoding="utf-8")
@@ -145,6 +167,12 @@ def do_build(options, extra, cwd, environ):
         had_steps = bool(read_ninja_log(build_dir, 0.0))
     except Exception as error:  # the recorder never changes the exit code
         print(f"runlog: not recorded ({type(error).__name__}: {error})", file=sys.stderr)
+    # Taken before the build: what changes while it runs may not be in the executables
+    inputs = None
+    try:
+        inputs = freshness.inputs_id(cwd)
+    except Exception as error:
+        print(f"runlog: build inputs not read ({type(error).__name__}: {error})", file=sys.stderr)
 
     configure_seconds = None
     configure_ok = True
@@ -185,6 +213,12 @@ def do_build(options, extra, cwd, environ):
         finally:
             if scratch:
                 shutil.rmtree(scratch, ignore_errors=True)
+
+    try:
+        targets, clean = requested_build(options, extra)
+        freshness.write_stamp(build_dir, inputs, ran_build and exit_code == 0 and not interrupted, targets, clean)
+    except Exception as error:
+        print(f"runlog: build stamp not written ({type(error).__name__}: {error})", file=sys.stderr)
 
     try:
         if context is not None:
@@ -259,12 +293,7 @@ def test_build_dir(options, cwd):
     """The build folder ctest runs in."""
     if options.test_dir:
         return cwd / options.test_dir
-    name = options.preset
-    for suffix in TEST_PRESET_SUFFIXES:
-        if name.endswith(suffix):
-            name = name[: -len(suffix)]
-            break
-    return cwd / "build" / name
+    return cwd / "build" / freshness.build_folder_name(options.preset)
 
 
 def junit_path(options, extra, junit, cwd):
@@ -309,6 +338,12 @@ def do_test(options, extra, cwd, environ):
         context = record.context(cwd, environ)
     except Exception as error:  # the recorder never changes the exit code
         print(f"runlog: not recorded ({type(error).__name__}: {error})", file=sys.stderr)
+    build_dir = test_build_dir(options, cwd)
+    stale = None
+    try:
+        stale = freshness.stale_reason(build_dir, cwd)
+    except Exception as error:
+        print(f"runlog: build stamp not read ({type(error).__name__}: {error})", file=sys.stderr)
     scratch = None
     try:
         scratch = Path(tempfile.mkdtemp(prefix="runlog-"))
@@ -331,9 +366,16 @@ def do_test(options, extra, cwd, environ):
         if scratch:
             shutil.rmtree(scratch, ignore_errors=True)
     note = f", junit: {kept}" if kept else ""
+    if stale:
+        print(
+            f"runlog: stale executables in {build_dir}: {stale}. No cases are recorded; "
+            f"build first: runlog.py build --preset {build_dir.name}",
+            file=sys.stderr,
+        )
     try:
         if context is not None:
-            record_test(options, cwd, environ, context, (started, time.monotonic() - clock), (exit_code, interrupted), entries, note)
+            timing, outcome = (started, time.monotonic() - clock), (exit_code, interrupted)
+            record_test(options, cwd, environ, context, timing, outcome, entries, note, stale=bool(stale))
             note = ""
     except Exception as error:
         print(f"runlog: not recorded ({type(error).__name__}: {error})", file=sys.stderr)
@@ -342,11 +384,14 @@ def do_test(options, extra, cwd, environ):
     return exit_code
 
 
-def record_test(options, cwd, environ, context, timing, outcome, entries, note=""):
+def record_test(options, cwd, environ, context, timing, outcome, entries, note="", stale=False):
     started, seconds = timing
     exit_code, interrupted = outcome
     name = options.preset or Path(options.test_dir).name
-    if entries is None:
+    if stale:  # results of other sources: without items they are not held against the tests of this commit
+        items = []
+        command = f"test {name} stale=1"
+    elif entries is None:
         items = []
         command = f"test {name} junit=missing"
     else:
