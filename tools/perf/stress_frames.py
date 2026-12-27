@@ -188,6 +188,7 @@ def read_line(log_path: Path) -> str | None:
 
 
 def fail(app: AppProcess, reason: str) -> StressRunError:
+    app.stop(EXIT_WAIT_SECONDS)  # nobody asked it to quit, so the longer limit of AppProcess would only be sat out
     return StressRunError(f"{reason}\n--- app log (tail) ---\n{app.log_tail()}")
 
 
