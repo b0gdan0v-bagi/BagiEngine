@@ -13,6 +13,7 @@ Basis Universal 2.50 by Binomial (Apache-2.0, `LICENSE`, `NOTICE`; the licence t
 |---------|-------|-----|
 | all | `-fno-strict-aliasing` (MSVC never assumes it), warnings off | upstream requires the first; vendored |
 | `basisu_transcoder`, `basisu_encoder` | `-fno-exceptions` (`/EHs-c-`) | the engine has none, and neither library throws |
+| `basisu_encoder` | `qoi_*=basisu_qoi_*` | a static SDL_image defines the same QOI functions, and a program may link both |
 | `basisu_transcoder` | `BASISD_SUPPORT_*`, PUBLIC | the headers change with them, so every includer has to agree |
 | `basisu_zstd` | `zstd/zstd.c` where the encoder is built, else `zstd/zstddeclib.c` | one Zstandard object in a program that links both libraries; a desktop program that only transcodes carries the compressor too unless its linker drops it |
 
