@@ -198,6 +198,38 @@ namespace BECore::Tests {
         EXPECT_EQ(host.stops, 1) << "a Stop while editing does nothing";
     }
 
+    TEST_F(PlaySessionTest, APlayThatStartsAsksForTheValuesThatAreNoEditBeforeItCapturesTheScenes) {
+        /// A holder of a value of the scene that is no edit, as a drag in progress is
+        struct Holder : SubscriptionHolder {
+            Holder(const PlaySession& s, TransformComponent& t) : session(s), transform(t) {
+                Subscribe<ScenesWillCaptureEvent, &Holder::OnWillCapture>(this);
+            }
+
+            void OnWillCapture() {
+                ++told;
+                EXPECT_EQ(session.GetState(), PlayState::Edit);
+                MoveToX(transform, kAuthoredX);
+            }
+
+            const PlaySession& session;
+            TransformComponent& transform;
+            int32_t told = 0;
+        };
+
+        Holder holder(_session, Transform());
+        _session.Play(true);
+        EXPECT_EQ(holder.told, 0) << "a session that already plays";
+        _session.BeginEditing();
+        MoveToX(Transform(), kPlayedX);
+
+        _session.Play(true);
+        _session.Play(true);
+        _session.Stop();
+
+        EXPECT_EQ(holder.told, 1);
+        EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kAuthoredX);
+    }
+
     TEST_F(PlaySessionTest, ARequestIsDoneByApplyRequestsOnlyAndTheLatestOneWins) {
         _session.BeginEditing();
         _session.RequestPlay();

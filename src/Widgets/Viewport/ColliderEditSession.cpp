@@ -1,29 +1,20 @@
 #include "ColliderEditSession.h"
 
 #include <BECore/Edit/PlayEvents.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Events/SceneEvents.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
+#include <Widgets/Viewport/ViewportDragScene.h>
 
 namespace BECore {
-
-    namespace {
-
-        Scene* FindActiveScene() {
-            SceneManager* const sceneManager = CoreManager::FindSceneManager();
-            return sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
-        }
-
-    }  // namespace
 
     ColliderEditSession::ColliderEditSession() {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &ColliderEditSession::OnSceneStructureEdited>(this);
         Subscribe<SceneEvents::SceneNodeRemovingEvent, &ColliderEditSession::OnSceneNodeRemoving>(this);
         Subscribe<ScenesWillRestoreEvent, &ColliderEditSession::OnScenesWillRestore>(this);
+        Subscribe<ScenesWillCaptureEvent, &ColliderEditSession::OnScenesWillCapture>(this);
     }
 
     // The collider is held by a pointer whose class is complete here
@@ -98,7 +89,8 @@ namespace BECore {
         if (!IsActive()) {
             return;
         }
-        const bool found = CanContinue(activeScene);
+        // A switch of the active scene ends the drag, and the scene left still gets its sizes back
+        const bool found = CanContinue(FindDragScene(activeScene, _scene));
         if (found) {
             WriteColliderDimensions(*_collider, _before);
         }
@@ -124,6 +116,10 @@ namespace BECore {
     }
 
     void ColliderEditSession::OnScenesWillRestore() {
+        Abort(FindActiveScene());
+    }
+
+    void ColliderEditSession::OnScenesWillCapture() {
         Abort(FindActiveScene());
     }
 

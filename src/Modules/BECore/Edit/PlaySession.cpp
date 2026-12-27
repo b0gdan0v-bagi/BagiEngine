@@ -54,6 +54,8 @@ namespace BECore {
         if (_state != PlayState::Edit || _stopping) {
             return;
         }
+        // Ahead of the ledger's look and of the capture, which both take what the scenes hold now
+        ScenesWillCaptureEvent::Emit();
         const SceneManager* const scenes = CoreManager::FindSceneManager();
         if (scenes != nullptr) {
             // The last look while the scenes are edited: the records then name the elements as the snapshot holds them

@@ -94,6 +94,10 @@ namespace BECore {
     /// Draws @p text in the bottom-left corner of the image, the line that says why something is not to be had there; @p row counts the lines below it, so that two never overlap
     void DrawViewportNotice(const ViewportFrame& frame, const char* text, int row);
 
+    /// ViewportDragLatch::Follow() with the pointer of this frame. False, with @p latch left as it was, while ImGui has no pointer (after a lost focus): its position is no point then, so a drag
+    /// takes it only after a true
+    [[nodiscard]] bool FollowPointer(ViewportDragLatch& latch);
+
     /**
      * @brief The pan of the editor camera by the pointer: the middle button, or the left one with Space held. The wheel zooms about the pointer.
      *
@@ -150,10 +154,10 @@ namespace BECore {
      * Begin() takes the nodes and their items (CollectMovable) and tells @c Begin; Update() writes the result of the pointer into the nodes, counted from what they stored at
      * the press, and tells @c Change in a call where something differs from the last one; Finish() ends at the release with a @c Commit when a stored value moved and with a
      * @c Cancel when none did, so a subscriber always gets an end; Abort() gives the nodes their stored start values back and tells @c Cancel. The session keeps raw node pointers and a node is never
-     * touched before it is found in the tree of the active scene, so a node deleted by anything else ends the drag (CanContinue()) instead of being written to; a replaced scene has nothing left to
-     * give back, and its
-     * @c Cancel carries no edits. A client's structural edit (SceneEvents::SceneStructureEditedEvent) that takes a node or its transform away aborts the drag at once, and so
-     * does a restore of the scenes (ScenesWillRestoreEvent), after which the session keeps no node.
+     * touched before it is found in the tree of the scene of the drag, so a node deleted by anything else ends the drag (CanContinue()) instead of being written to. A switch of the active scene
+     * ends the drag too, and the scene left gets the start values back; a scene that is no longer loaded has nothing to give back, and its @c Cancel carries no edits. A client's structural edit
+     * (SceneEvents::SceneStructureEditedEvent) that takes a node or its transform away aborts the drag at once, and so does a restore of the scenes (ScenesWillRestoreEvent), after which the session
+     * keeps no node. A removal of a node through the edit history ends the drag ahead of what the removal keeps for the undo, and a Play ahead of what it captures for its Stop.
      */
     class GizmoEditSession : public SubscriptionHolder {
     public:
@@ -173,7 +177,7 @@ namespace BECore {
         /// The release: @c Commit when a node stores something other than at the start, otherwise a @c Cancel
         void Finish(Scene& scene);
 
-        /// Gives back the start values (to the nodes that are still in the tree of @p activeScene, when it is the scene of the drag) and tells @c Cancel. Nothing for no drag
+        /// Gives back the start values (to the nodes that are still in the tree of the scene of the drag, FindDragScene()) and tells @c Cancel. Nothing for no drag
         void Abort(Scene* activeScene);
 
         [[nodiscard]] bool IsActive() const {
@@ -194,6 +198,7 @@ namespace BECore {
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
         void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event);
         void OnScenesWillRestore();
+        void OnScenesWillCapture();
 
         // One walk of the tree of @p scene: every node of the drag is in it and still has a transform
         bool ConfirmNodes(Scene& scene);
@@ -229,7 +234,7 @@ namespace BECore {
         /// One frame: continues or ends a drag, otherwise hit-tests, draws, and starts a drag on a press. @return true when the left press of this frame was taken (it is not an edit click)
         bool Update(const ViewportGizmoContext& context);
 
-        /// Ends a drag in progress as a Cancel (the nodes get their start values back when @p activeScene is still the scene of the drag and they are alive). Safe to call with no drag
+        /// Ends a drag in progress as a Cancel (GizmoEditSession::Abort()). Safe to call with no drag
         void AbortDrag(Scene* activeScene);
 
         [[nodiscard]] bool IsDragging() const {

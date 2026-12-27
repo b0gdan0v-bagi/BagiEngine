@@ -1,5 +1,6 @@
 #include "ViewportUIGizmos.h"
 
+#include <BECore/Edit/PlayEvents.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/ScenePick.h>
@@ -7,8 +8,10 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIRectEdit.h>
+#include <Events/SceneEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
+#include <Widgets/Viewport/ViewportDragScene.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -79,6 +82,29 @@ namespace BECore {
             grab.handle = UIDragHandle::None;
         }
         return grab;
+    }
+
+    UIElementEditSession::UIElementEditSession() {
+        Subscribe<SceneEvents::SceneStructureEditedEvent, &UIElementEditSession::OnSceneStructureEdited>(this);
+        Subscribe<SceneEvents::SceneNodeRemovingEvent, &UIElementEditSession::OnSceneNodeRemoving>(this);
+        Subscribe<ScenesWillCaptureEvent, &UIElementEditSession::OnScenesWillCapture>(this);
+    }
+
+    void UIElementEditSession::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {
+        // Asked now: by the next frame a new node may have the address of one the drag lost
+        if (Scene* const active = FindActiveScene(); _active && !CanContinue(active, true)) {
+            Abort(active);
+        }
+    }
+
+    void UIElementEditSession::OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event) {
+        if (_active && event.scene == _scene && HierarchyModel::ContainsNode(*event.node, _node)) {
+            Abort(FindActiveScene());
+        }
+    }
+
+    void UIElementEditSession::OnScenesWillCapture() {
+        Abort(FindActiveScene());
     }
 
     bool UIElementEditSession::Begin(Scene& scene, SceneNode& node, UICanvasComponent& canvas, UIElement& element) {
@@ -271,11 +297,11 @@ namespace BECore {
             UICanvasComponent& canvas = *_session.GetCanvas();
             const float outputPixelsPerUnit = canvas.GetLayout().GetResolved().scale;
             const float threshold = outputPixelsPerUnit > 0.0f ? kSnapThresholdScreen / (frame.scale * outputPixelsPerUnit) : 0.0f;
-            if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+            if (FollowPointer(_latch)) {
                 _session.Update({pointer, io.KeyShift, !io.KeyCtrl, threshold});
             }
             if (!io.MouseDown[kLeftButton]) {
-                if (!_latch.IsOpen()) {
+                if (ImGui::IsMousePosValid() && !_latch.IsOpen()) {
                     _stillClick = _bodyPress;
                 }
                 _bodyPress.reset();

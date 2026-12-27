@@ -7,11 +7,17 @@
 #include <BECore/UI/UIElementDrag.h>
 #include <BECore/UI/UIPreviewOverlay.h>
 #include <BECore/UI/UIRectSpec.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Viewport/ViewportEvents.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 
 namespace BECore {
+
+    namespace SceneEvents {
+        struct SceneNodeRemovingEvent;
+        struct SceneStructureEditedEvent;
+    }  // namespace SceneEvents
 
     class Scene;
     class SceneNode;
@@ -34,10 +40,13 @@ namespace BECore {
      * the last one. Finish() ends at the release with a @c Commit when the spec differs from the start and with a @c Cancel when it does not; Abort() gives the start spec back and tells @c Cancel.
      *
      * The scene is compared only and the node is never touched before it is found in the tree of the active scene (CanContinue()), so a node deleted by anything else ends the drag instead of being
-     * read. The canvas and the element are held, which is why the start spec can always be given back.
+     * read. The canvas and the element are held, which is why the start spec can always be given back. A client's structural edit that takes away what the drag edits aborts it at once, a removal
+     * of the node through the edit history ahead of what the removal keeps for the undo, and a Play ahead of what it captures for its Stop.
      */
-    class UIElementEditSession {
+    class UIElementEditSession : public SubscriptionHolder {
     public:
+        UIElementEditSession();
+
         /// Starts the drag of @p handle of @p element, pressed at @p pointer. False (nothing started) for UIDragHandle::None, an element that cannot be dragged, a disabled canvas or a node the
         /// editor locked
         bool BeginHandle(Scene& scene, SceneNode& node, UICanvasComponent& canvas, UIElement& element, UIDragHandle handle, const Vec2& pointer);
@@ -102,6 +111,9 @@ namespace BECore {
         bool Begin(Scene& scene, SceneNode& node, UICanvasComponent& canvas, UIElement& element);
         void Emit(UIRectDragPhase phase, const SceneNode* node, const UIRectSpec& before, const UIRectSpec& after) const;
         void End();
+        void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
+        void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event);
+        void OnScenesWillCapture();
 
         bool _active = false;
         bool _anchorDrag = false;
