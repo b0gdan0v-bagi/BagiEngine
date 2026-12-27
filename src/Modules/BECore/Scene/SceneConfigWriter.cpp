@@ -14,6 +14,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneDetachedRead.h>
 #include <BECore/Scene/SceneElementPatch.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 
 namespace BECore {
@@ -31,6 +32,14 @@ namespace BECore {
         constexpr StringView kNoConfigReason = "there is no SceneConfig";
         constexpr StringView kWriteFailedReason = "SceneConfig could not be written, the log says why";
         constexpr StringView kShiftedReason = "the origin of the scene was shifted, so its positions are not the places a file holds";
+        constexpr StringView kChangedConfigReason = "SceneConfig changed on disk since it was read";
+        constexpr StringView kGoneConfigReason = "SceneConfig was deleted or moved on disk: save again to write it anew";
+        constexpr StringView kChangedSceneReason = "the scene changed on disk since it was loaded";
+
+        /// The reason of a refusal of ConfigManager::CheckSave
+        StringView RefusalReason(ConfigDiskState state) {
+            return state == ConfigDiskState::Gone ? kGoneConfigReason : kChangedConfigReason;
+        }
 
         /// A note for the topmost authored node of every subtree whose parent was made at run time: the parent is not written, so neither is the node
         void NoteOrphans(const SceneNode& node, bool underGenerated, Vector<SceneWriteNote>& notes) {
@@ -182,6 +191,28 @@ namespace BECore {
         return FindInScenes(configRoot.child(kScenesElement), sceneName);
     }
 
+    void NoteSceneSources(SceneManager& scenes, pugi::xml_node configRoot) {
+        for (const IntrusivePtr<Scene>& scene : scenes.GetScenes()) {
+            scene->SetSourceElement(XmlFieldDiff::CompactText(FindSceneElement(configRoot, scene->GetName().ToStringView())));
+        }
+    }
+
+    bool SceneSourceChanged(const ConfigManager& configs, const Scene& scene) {
+        const StringView source = scene.GetSourceElement();
+        if (source.empty()) {
+            return false;
+        }
+        const XmlNode root = configs.GetConfig(ConfigNames::scene);
+        return XmlFieldDiff::CompactText(FindSceneElement(root.GetPugiNode(), scene.GetName().ToStringView())) != source;
+    }
+
+    bool SameSceneFields(const Scene& first, const Scene& second) {
+        pugi::xml_document document;
+        const pugi::xml_node firstFields = AppendSceneFields(document, first);
+        const pugi::xml_node secondFields = AppendSceneFields(document, second);
+        return XmlFieldDiff::CompactText(firstFields) == XmlFieldDiff::CompactText(secondFields);
+    }
+
     bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader, Vector<String>* notes, Vector<SceneWriteNote>* details, StringView logName) {
         if (!configRoot) {
             return false;
@@ -229,13 +260,13 @@ namespace BECore {
         return true;
     }
 
-    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene) {
+    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, SceneSaveMode mode) {
         NodeFileImages& images = CoreManager::GetNodeFileImages();
         const NodeFileLoader nodeFiles = &configs.GetFileSystem() == &images.GetFileSystem() ? images.MakeLoader() : MakeFileSystemNodeLoader(configs.GetFileSystem());
-        return SaveSceneToConfig(configs, scene, nodeFiles);
+        return SaveSceneToConfig(configs, scene, nodeFiles, mode);
     }
 
-    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, const NodeFileLoader& nodeFiles) {
+    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, const NodeFileLoader& nodeFiles, SceneSaveMode mode) {
         if (CoreManager::GetPlaySession().IsSaveBlocked()) {
             return std::unexpected(kPlayingReason);
         }
@@ -246,6 +277,19 @@ namespace BECore {
             return std::unexpected(kShiftedReason);
         }
         XmlNode root = configs.GetConfig(ConfigNames::scene);
+        // Before the writer patches the cached document, which a refused save leaves as it is
+        if (root && mode == SceneSaveMode::Compare) {
+            if (const Optional<ConfigDiskState> state = configs.CheckSave(ConfigNames::scene)) {
+                return std::unexpected(RefusalReason(*state));
+            }
+            if (SceneSourceChanged(configs, scene)) {
+                LOG_ERROR("Scene save: scene '{}' changed on disk since it was loaded, nothing is written", scene.GetName().CStr());
+                return std::unexpected(kChangedSceneReason);
+            }
+        }
+        const StringView name = scene.GetName().ToStringView();
+        pugi::xml_document kept;
+        const pugi::xml_node before = kept.append_copy(FindSceneElement(root.GetPugiNode(), name));
         Vector<String> notes;
         bool written = false;
         if (root) {
@@ -258,9 +302,19 @@ namespace BECore {
         for (const String& note : notes) {
             LOG_WARNING("Scene save: scene '{}': {}", scene.GetName().CStr(), note);
         }
-        if (!configs.SaveConfig(ConfigNames::scene)) {
+        const pugi::xml_node element = FindSceneElement(root.GetPugiNode(), name);
+        // Taken before the save: a listener of its event may read the config again
+        String source = XmlFieldDiff::CompactText(element);
+        const bool overwrite = mode == SceneSaveMode::Overwrite;
+        if (!(overwrite ? configs.SaveConfigOverDisk(ConfigNames::scene) : configs.SaveConfig(ConfigNames::scene))) {
+            // Back to what the file holds, or the next save would take the patch for a change on disk
+            if (before) {
+                element.parent().insert_copy_before(before, element);
+            }
+            element.parent().remove_child(element);
             return std::unexpected(kWriteFailedReason);
         }
+        scene.SetSourceElement(std::move(source));
         return notes;
     }
 
@@ -278,6 +332,9 @@ namespace BECore {
         const pugi::xml_node element = FindSceneElement(root.GetPugiNode(), sceneName);
         if (!element) {
             return {};
+        }
+        if (const Optional<ConfigDiskState> state = configs.CheckSave(ConfigNames::scene)) {
+            return std::unexpected(RefusalReason(*state));
         }
         // A copy and the place, to put the element back when the write fails: the document is the cached one, which the next save writes
         pugi::xml_document kept;

@@ -9,6 +9,7 @@ namespace BECore {
 
     class ConfigManager;
     class Scene;
+    class SceneManager;
     class SceneNode;
 
     /// What a note of WriteSceneToConfig says: a top-level instance written inline, an instance below a node whose link is lost, an authored node that
@@ -27,6 +28,23 @@ namespace BECore {
     /// The `<scene>` of @p configRoot, the document element of SceneConfig, whose `name` is @p sceneName (an absent attribute reads as empty), or an
     /// invalid node
     [[nodiscard]] pugi::xml_node FindSceneElement(pugi::xml_node configRoot, StringView sceneName);
+
+    /// Whether a save compares the file with what the scene was loaded from (Compare), or writes over whatever it holds (Overwrite)
+    CORE_ENUM(SceneSaveMode, uint8_t, Compare, Overwrite)
+
+    /// Gives every scene of @p scenes its `<scene>` in @p configRoot as its Scene::GetSourceElement(), for a loader of the config
+    void NoteSceneSources(SceneManager& scenes, pugi::xml_node configRoot);
+
+    /**
+     * @brief Whether the `<scene>` the SceneConfig of @p configs holds for @p scene is not the one @p scene was loaded from or last saved as
+     *
+     * True also for an element that is gone. False for a scene with no Scene::GetSourceElement(). Compares the cached document: what nobody read from
+     * the disk is ConfigManager::GetConfigDiskState().
+     */
+    [[nodiscard]] bool SceneSourceChanged(const ConfigManager& configs, const Scene& scene);
+
+    /// Whether the two scenes hold the same type and fields of their own, their nodes aside
+    [[nodiscard]] bool SameSceneFields(const Scene& first, const Scene& second);
 
     /**
      * @brief Writes @p scene into the document of SceneConfig, editing only its own `<scene>` element (matched by `name`;
@@ -78,16 +96,21 @@ namespace BECore {
      * @brief The save of a scene that the editor's Save and `scene_save` share: WriteSceneToConfig into the `SceneConfig` document of @p configs, then ConfigManager::SaveConfig, so a content
      * overlay is honoured. The node files are read through the file system of @p configs; when that is the one of CoreManager's NodeFileImages, through those, which the loaded scenes were made from.
      *
-     * Every note of the writer is logged as a warning. No node file and no `.ui.xml` is written. After a failed write the cached document holds the scene and the file does not.
+     * Every note of the writer is logged as a warning. No node file and no `.ui.xml` is written. A failed write leaves the cached document as it was.
      * While the scenes are edited it writes what was authored (AuthoredView, `Edit/DrawWriteLedger.h`): what only a draw wrote stays in the live scene and out of the file.
      * Refused while PlaySession::IsSaveBlocked(), before anything is touched.
      *
-     * @return The notes of the writer; or why nothing was saved: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, or the write failed
+     * With SceneSaveMode::Compare nothing is written over somebody else's change: refused when ConfigManager::CheckSave refuses the file, and when
+     * SceneSourceChanged(). A change of another scene is in the cached document once it is reloaded, and the save keeps it. A save that wrote makes
+     * the written element the source of @p scene.
+     *
+     * @return The notes of the writer; or why nothing was saved: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, the file or
+     * the scene changed on disk, or the write failed
      */
-    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene);
+    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, SceneSaveMode mode = SceneSaveMode::Compare);
 
     /// The same with the node files of the instances read through @p nodeFiles, such as images of the caller's
-    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, const NodeFileLoader& nodeFiles);
+    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, const NodeFileLoader& nodeFiles, SceneSaveMode mode = SceneSaveMode::Compare);
 
     /**
      * @brief Takes the `<scene>` named @p sceneName out of the `SceneConfig` document of @p configs, then ConfigManager::SaveConfig, so a content overlay is honoured
@@ -95,7 +118,8 @@ namespace BECore {
      * Only that element goes: what the file says of the other scenes and the comments around them stay, and nothing of a loaded scene is written. A scene without an element (made and
      * never saved) is no error and writes nothing. Refused while PlaySession::IsSaveBlocked(). The loaded scene is the caller's to remove.
      *
-     * @return why the element is still there: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, or the write failed (the cached document is then as it was)
+     * @return why the element is still there: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, ConfigManager::CheckSave
+     * refuses the file, or the write failed (the cached document is then as it was)
      */
     std::expected<void, StringView> RemoveSceneFromConfig(ConfigManager& configs, StringView sceneName);
 
