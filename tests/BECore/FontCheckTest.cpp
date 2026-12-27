@@ -13,8 +13,11 @@ namespace BECore::Tests {
     namespace {
 
         using Fuzz::FontSeed;
+        using Fuzz::FontSeedComponent;
         using Fuzz::FuzzBytes;
+        using Fuzz::MakeCompositeGlyph;
         using Fuzz::MakeFontSeed;
+        using Fuzz::MakeSimpleGlyph;
         using Fuzz::PutFontU16;
 
         constexpr float kSize = 32.0f;
@@ -35,8 +38,14 @@ namespace BECore::Tests {
             EXPECT_EQ(font->GetState(), ResourceState::Failed);
         }
 
+        FuzzBytes WithGlyphs(const Vector<FuzzBytes>& glyphs) {
+            FontSeed seed = MakeFontSeed();
+            seed.SetGlyphs(glyphs);
+            return seed.Build();
+        }
+
         FuzzBytes Triangle() {
-            return Fuzz::MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}});
+            return MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}});
         }
 
     }  // namespace
@@ -162,6 +171,86 @@ namespace BECore::Tests {
 
         ASSERT_EQ(font->GetState(), ResourceState::Loaded);
         EXPECT_TRUE(font->GetGlyphBox(0, kSize).Empty());
+    }
+
+    TEST_F(FontCheckTest, ACompositeOfItselfIsRefused) {
+        ExpectRefused(WithGlyphs({MakeCompositeGlyph({{0, 0, 0}})}), "contains itself");
+    }
+
+    TEST_F(FontCheckTest, TwoCompositesOfEachOtherAreRefused) {
+        ExpectRefused(WithGlyphs({MakeCompositeGlyph({{1, 0, 0}}), MakeCompositeGlyph({{0, 0, 0}})}), "contains itself");
+    }
+
+    // A few hundred bytes that would expand to 8^6 triangles
+    TEST_F(FontCheckTest, ACompositeThatMultipliesPastTheLimitIsRefused) {
+        Vector<FuzzBytes> glyphs{Triangle()};
+        for (uint16_t level = 0; level < 6; ++level) {
+            glyphs.push_back(MakeCompositeGlyph(Vector<FontSeedComponent>(8, FontSeedComponent{level, 0, 0})));
+        }
+
+        ExpectRefused(WithGlyphs(glyphs), "too large");
+    }
+
+    TEST_F(FontCheckTest, ACompositeNestedTooDeeplyIsRefusedInAnyOrderOfTheGlyphs) {
+        constexpr uint16_t kDepth = 40;
+        Vector<FuzzBytes> bottomUp{Triangle()};
+        Vector<FuzzBytes> topDown;
+        for (uint16_t i = 0; i < kDepth; ++i) {
+            bottomUp.push_back(MakeCompositeGlyph({{i, 0, 0}}));
+            topDown.push_back(MakeCompositeGlyph({{static_cast<uint16_t>(i + 1), 0, 0}}));
+        }
+        topDown.push_back(Triangle());
+
+        ExpectRefused(WithGlyphs(bottomUp), "too deeply");
+        ExpectRefused(WithGlyphs(topDown), "too deeply");
+    }
+
+    TEST_F(FontCheckTest, AComponentThatIsNoGlyphOfTheFontIsRefused) {
+        ExpectRefused(WithGlyphs({MakeCompositeGlyph({{7, 0, 0}})}), "does not have");
+    }
+
+    TEST_F(FontCheckTest, AFlagRepeatPastTheEndOfTheGlyphIsRefused) {
+        FuzzBytes glyph = Triangle();
+        // The header, one contour end and the instruction length, then two flags: the second asks for a repeat count that the glyph does not hold
+        glyph.resize(10 + 2 + 2);
+        glyph.push_back(0x01);
+        glyph.push_back(0x01 | 0x08);
+
+        ExpectRefused(WithGlyphs({glyph}), "flags");
+    }
+
+    TEST_F(FontCheckTest, ContourEndsThatGoBackAreRefused) {
+        FuzzBytes glyph = MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}, {{100, 100}, {200, 100}, {200, 200}}});
+        PutFontU16(glyph, 12, 1);
+
+        ExpectRefused(WithGlyphs({glyph}), "do not follow each other");
+    }
+
+    // Shipped system fonts end a glyph so; the parser would read past its points, so the point is put on the curve
+    TEST_F(FontCheckTest, ALastContourOfOnePointOffTheCurveIsPutOnIt) {
+        FuzzBytes font = WithGlyphs({MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}, {{100, 100, false}}})});
+        const FuzzBytes original = font;
+
+        ASSERT_TRUE(CheckFontData(Span<uint8_t>(font.data(), font.size())));
+
+        EXPECT_NE(font, original);
+        const auto loaded = Font::CreateFromMemory("seed"_intern, original);
+        ASSERT_EQ(loaded->GetState(), ResourceState::Loaded);
+        EXPECT_FALSE(loaded->RasterizeGlyph(0, kSize).coverage.empty());
+    }
+
+    TEST_F(FontCheckTest, CoordinatesCutShortAreRefused) {
+        FuzzBytes glyph = Triangle();
+        glyph.resize(glyph.size() - 2);
+
+        ExpectRefused(WithGlyphs({glyph}), "coordinates");
+    }
+
+    TEST_F(FontCheckTest, ALocationPastTheOutlinesIsRefused) {
+        FontSeed seed = MakeFontSeed();
+        PutFontU16(seed.loca, seed.loca.size() - 2, 0x7FFF);
+
+        ExpectRefused(seed.Build(), "'loca'");
     }
 
 }  // namespace BECore::Tests

@@ -269,6 +269,9 @@ namespace BECore {
                 if (!glyf || !loca) {
                     return Refuse("the 'glyf' or 'loca' table is missing or lies outside the file");
                 }
+                if (auto outlines = FontCheckDetail::CheckTrueTypeOutlines(bytes, *loca, *glyf, glyphCount, locaFormat != 0, patches); !outlines) {
+                    return outlines;
+                }
             } else if (!directory.FindInside("CFF ")) {
                 return Refuse("the font has no outlines that can be read");
             }

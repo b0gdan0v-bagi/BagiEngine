@@ -54,4 +54,11 @@ namespace BECore::FontCheckDetail {
         uint8_t value = 0;
     };
 
+    /**
+     * @brief The TrueType outlines: every `loca` entry inside `glyf`, every glyph inside its own range, composites without a cycle and of bounded cost.
+     *
+     * Both tables lie inside the file and @p glyphCount is that of `maxp`. The bytes the file has to be changed at are added to @p patches.
+     */
+    [[nodiscard]] std::expected<void, StringView> CheckTrueTypeOutlines(const FontBytes& bytes, FontTable loca, FontTable glyf, uint32_t glyphCount, bool longOffsets, Vector<FontPatch>& patches);
+
 }  // namespace BECore::FontCheckDetail
