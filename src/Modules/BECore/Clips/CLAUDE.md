@@ -118,3 +118,10 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 - **`content_validate`** reads the config without logging and runs `CheckClip` against the node: each fault is an `Error` of the field `clipName` or `clip`; neither a name nor anything to play is a `Warning`.
 - **In content** an instance overrides `clip` as any field; a save of a differing `clip` writes a patch of the changed fields, with `tracks` and `subTracks` whole, and loads back equal.
 - There is no pause (speed is above 0), and a scene that is not active keeps its clips running (the tweens look at no scene).
+
+## The clock of the animators (`ClipTrack.h`)
+
+`ModelAnimator` (`Model/CLAUDE.md`) and `SkeletonAnimator` (`Skeleton2D/CLAUDE.md`) play a layer on one `ClipFadeTrack`: the clip's time, what `Play()`, `Stop()` and a seek do, and the cross-fade. A rule of playing is changed there, once. The file is not about `AnimationClip`, and its names differ from `ClipTrack` of `AnimationClip.h`, a track of keys.
+
+- It holds no pose: it knows a clip by index, the caller gives its duration, and sampling, mixing, masks, events and root motion stay with each player.
+- **An interrupting fade** calls the player's `freeze` before any field changes: the picture to keep is computed from the running fade.

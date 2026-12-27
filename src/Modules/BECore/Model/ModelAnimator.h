@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Clips/ClipTrack.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Model/ModelData.h>
 #include <BECore/Model/ModelPose.h>
@@ -102,23 +103,6 @@ namespace BECore {
         void Evaluate(ModelPose& pose);
 
     private:
-        struct Track {
-            Optional<uint32_t> clip;
-            float time = 0.0f;
-            float speed = 1.0f;
-            bool loop = true;
-            bool isAtStart = false;  // played and not stepped yet: an event at its very time is still to come
-        };
-
-        /// What one step did to a track, in seconds of its clip
-        struct ClipStep {
-            float from = 0.0f;
-            float to = 0.0f;
-            double length = 0.0;  // played, past the ends too
-            double wraps = 0.0;   // how often a looping clip passed its end
-            bool includesFrom = false;
-        };
-
         /// What a layer puts over what is below it: where a share is 0, that shows through and goes on moving
         struct Content {
             ModelPose pose;
@@ -126,23 +110,20 @@ namespace BECore {
         };
 
         struct Layer {
-            Track current;
-            Track outgoing;     // what a fade comes from while it goes on playing; without a clip, what is below
+            ClipFadeTrack playing;
             Content frozen;     // what a fade comes from when it interrupted another one
             Vector<bool> mask;  // empty: every node
             float weight = 1.0f;
-            float fadeDuration = 0.0f;  // 0: no fade
-            float fadeElapsed = 0.0f;
-            bool isFromFrozen = false;
         };
 
-        ClipStep AdvanceTrack(Track& track, float seconds) const;
+        [[nodiscard]] float DurationOf(const ClipHead& head) const;
         void AppendPassed(uint32_t layer, uint32_t clip, const ClipStep& step, Vector<ModelPassedEvent>& passed) const;
         void HoldRoot(ModelPose& pose) const;
-        [[nodiscard]] Vec3 RootMotion(const Track& track, const ClipStep& step) const;
-        void BeginFade(Layer& layer, float fade);
+        [[nodiscard]] Vec3 RootMotion(const ClipHead& head, const ClipStep& step) const;
+        /// Keeps what the layer shows now, for the fade that interrupts the running one
+        void Freeze(Layer& layer);
         void ComputeContent(const Layer& layer);
-        void SampleContent(const Track& track, Content& content) const;
+        void SampleContent(const ClipHead& head, Content& content) const;
 
         const ModelData* _model;
         Vector<Layer> _layers;
