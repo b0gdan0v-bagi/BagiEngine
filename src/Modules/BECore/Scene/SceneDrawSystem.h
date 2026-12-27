@@ -26,7 +26,7 @@ namespace BECore {
      * renderer call and no clip push for it. The test is against the output, so what lies in the bars of a letterbox is drawn, and an output
      * without a size culls nothing. OnDraw() is never culled: the system does not know what it draws.
      *
-     * An invisible node (SceneNode::IsVisible()) or a hidden one (SceneNode::GetEditorFlags()) and everything below it keep their item and
+     * A node that is not drawn (SceneNode::IsDrawn()) or a hidden one (SceneNode::GetEditorFlags()) and everything below it keep their item and
      * their rank but have no entry; they still update.
      * A disabled component (IComponent::IsEnabled()) keeps its entry, which the loop passes over.
      *

@@ -720,6 +720,8 @@ namespace BECore {
         InvalidateDrawOrder();
         _ids.SubtreeChanged(node);
         ReleaseSubtree(node);
+        // Nothing removed is checked, and a hold that lasts would keep it alive
+        eastl::erase_if(_uncheckedNodes, [&node](const IntrusivePtr<SceneNode>& unchecked) { return unchecked.Get() == &node || unchecked->IsDescendantOf(node); });
     }
 
     void Scene::AddUpdater(SceneUpdateKind kind, IComponent& component, SceneUpdateInvoker invoke, PassKey<IComponent>) {

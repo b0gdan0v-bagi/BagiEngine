@@ -445,15 +445,17 @@ namespace BECore {
     }
 
     LuauRef ScriptComponent::SaveState(ScriptInstance& instance) {
-        if (!Has(instance, ScriptHook::save)) {
+        // A lookup may run a class's `__index`, which may remove this component or write `script`: the class is then released and `instance` has left
+        const IntrusivePtr<ScriptClass> scriptClass = _class;
+        if (!Has(instance, ScriptHook::save) || _instance.Get() != &instance) {
             return {};
         }
-        const auto restores = _class->HasMethod(ScriptHook::restore);
+        const auto restores = scriptClass->HasMethod(ScriptHook::restore);
         if (!restores) {
             Fail(&instance, instance.GetPath(), restores.error());
             return {};
         }
-        if (!*restores) {
+        if (!*restores || _instance.Get() != &instance) {
             return {};
         }
         auto state = instance.CallForValue(ScriptHook::save);

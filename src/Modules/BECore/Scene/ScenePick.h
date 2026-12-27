@@ -17,7 +17,7 @@ namespace BECore::ScenePick {
      * @brief The topmost thing under a point of the render output, canvas elements and scene nodes alike.
      *
      * Topmost is the highest Scene::GetDrawRank() among the candidates; on one node a canvas element wins over the node's own rect (the canvas draws after the
-     * quad or sprite of its node). A node is skipped with its subtree when it is invisible (SceneNode::IsVisible()) or has EditorFlags::Hidden (the draw system skips it too);
+     * quad or sprite of its node). A node is skipped with its subtree when it is not drawn (SceneNode::IsDrawn()) or has EditorFlags::Hidden (the draw system skips it too);
      * a locked node can be picked.
      *
      * A scene node is a candidate when it has a box (NodeBox) with a positive width and height and a component besides its TransformComponent and RectComponent;
