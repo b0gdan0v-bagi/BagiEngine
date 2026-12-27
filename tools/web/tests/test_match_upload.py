@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from test_serve import ServerTestCase, basic  # first: it puts tools/web on the path
+from web_fixtures import Watchdog
 
 import serve
 
@@ -790,10 +791,11 @@ class StartTest(unittest.TestCase):
             variables.update(PORT="0", **{key: value.replace("<temp>", temp) for key, value in environ.items()})
             process = subprocess.Popen([sys.executable, serve.__file__, "--root", str(dist), "--host", "127.0.0.1", "--quiet"],
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=variables, text=True)
-            watchdog = threading.Timer(30, process.kill)
-            watchdog.start()
+            watchdog = Watchdog(process)
             try:
-                return process.stdout.readline()
+                line = process.stdout.readline()
+                self.assertFalse(watchdog.fired, watchdog.note)
+                return line
             finally:
                 watchdog.cancel()
                 process.kill()

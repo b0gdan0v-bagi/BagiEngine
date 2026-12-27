@@ -3,6 +3,7 @@
 import json
 import struct
 import sys
+import threading
 from pathlib import Path
 
 # tools/web, where package.py, serve.py and build_and_deploy.py are (the tests run from a start folder of their own)
@@ -16,6 +17,29 @@ CONTENT = {
     f"{GAME}.wasm": b"\x00asm\x01\x00\x00\x00" + bytes(range(256)) * 20,
     f"{GAME}.data": b"config bytes " * 100,
 }
+
+
+HANG_SECONDS = 60  # ends only a hung test: ctest runs several at a time
+
+
+class Watchdog:
+    """Kills a server process that a test waits on for too long. `fired` and `note` tell it apart from a server that ended
+    by itself, whose output is just as empty."""
+
+    note = f"the watchdog killed the server: no answer within {HANG_SECONDS} s"
+
+    def __init__(self, process):
+        self.fired = False
+        self._process = process
+        self._timer = threading.Timer(HANG_SECONDS, self._kill)
+        self._timer.start()
+
+    def _kill(self):
+        self.fired = True
+        self._process.kill()
+
+    def cancel(self):
+        self._timer.cancel()
 
 
 class FakeBrotli:
