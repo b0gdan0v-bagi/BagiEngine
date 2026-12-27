@@ -247,6 +247,25 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetDocument().Save().has_value());
     }
 
+    TEST_F(TextureLibraryOutsideChange, ADocSaveAfterThePanelSavedPastTheDropIsNotRefused) {
+        ASSERT_TRUE(RenameFirstSprite());
+        WriteOutsideSprite();
+        ASSERT_TRUE(Reload());
+        AddSprite();
+        ASSERT_TRUE(_model->SaveLibrary());
+
+        EXPECT_TRUE(_model->GetDocument().Save().has_value());
+    }
+
+    TEST_F(TextureLibraryOutsideChange, AFailedReloadOfACleanLibraryKeepsSayingSo) {
+        WriteFile(Path(_temp.PathOf("config/TextureLibrary.xml")), "<<<<<<< ours\n");
+
+        Run(EditorCommandIds::kSpriteLibraryReloadLibrary);
+        _model->Update();
+
+        EXPECT_TRUE(_model->GetView().hasSaveError);
+    }
+
     TEST_F(TextureLibraryOutsideChange, ARefusalGoesWhenTheEditIsUndone) {
         ASSERT_TRUE(RenameFirstSprite());
         WriteOutsideSprite();

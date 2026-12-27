@@ -1,14 +1,17 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/SpriteLibraryTestModel.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
@@ -22,6 +25,7 @@
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/TextureEditor/SpriteAtlasPacker.h>
 #include <Widgets/TextureEditor/SpriteAtlasPanel.h>
+#include <Widgets/TextureEditor/SpriteAtlasPreview.h>
 #include <Widgets/TextureEditor/SpriteDetail.h>
 #include <Widgets/TextureEditor/SpriteSheetGrid.h>
 #include <Widgets/TextureEditor/SpriteSheetIslands.h>
@@ -78,6 +82,25 @@ namespace BECore::Tests {
             return nullptr;
         }
 
+        /// Loads every picture as a sheet, only while a case enables it: a loader cannot be taken back from CoreManager's resource manager
+        class SheetTextureLoader final : public IResourceLoader {
+        public:
+            static inline bool enabled = false;
+
+            [[nodiscard]] bool CanLoad(StringView extension) const override {
+                return enabled && extension == ".png";
+            }
+
+            Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override {
+                co_return LoadSync(path);
+            }
+
+            IntrusivePtr<IResource> LoadSync(PoolString) override {
+                Vector<uint8_t> pixels(size_t{kSheetWidth} * kSheetHeight * 4);
+                return New<RecordedTexture>(std::move(pixels), kSheetWidth, kSheetHeight);
+            }
+        };
+
         /// The commands the panel's buttons emitted
         class CommandRecorder : public SubscriptionHolder {
         public:
@@ -110,6 +133,11 @@ namespace BECore::Tests {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
+            static const bool registered = [] {
+                CoreManager::GetResourceManager().RegisterLoader(New<SheetTextureLoader>());
+                return true;
+            }();
+            static_cast<void>(registered);
         }
 
         void SetUp() override {
@@ -148,6 +176,10 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
+            if (SheetTextureLoader::enabled) {
+                SheetTextureLoader::enabled = false;
+                CoreManager::GetResourceManager().ClearCache();
+            }
             _index.Disarm();
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
@@ -278,6 +310,31 @@ namespace BECore::Tests {
             entry.atlas = link;
             _library.AddOrUpdate(std::move(entry));
             Settle();
+        }
+
+        /// Queen and rook in one group, rook selected with the preview of the Pack plan open; @p queen gets the point of queen's rect on the picture
+        void ShowPlanOfTwo(ImVec2& queen) {
+            SheetTextureLoader::enabled = true;
+            ASSERT_NO_FATAL_FAILURE(SetPacked("queen", false));
+            ASSERT_NO_FATAL_FAILURE(SetPacked("rook", false));
+            Select("rook");
+            ASSERT_NO_FATAL_FAILURE(Click("###atlas"));
+            ASSERT_NO_FATAL_FAILURE(Click("###atlasPreview"));
+
+            const ImGuiItemRecord* const picture = Find("##atlas_preview_picture");
+            ASSERT_NE(picture, nullptr);
+            auto sizeOf = [](PoolString) -> std::expected<ImageSize, String> { return ImageSize{kSheetWidth, kSheetHeight}; };
+            const auto plan = PreviewAtlasPlan(_library, "pieces", Model().GetAtlasSettings(), sizeOf);
+            ASSERT_TRUE(plan);
+            const float scale = (picture->maxX - picture->minX) / static_cast<float>(plan->width);
+            bool found = false;
+            for (const AtlasPreviewRect& item : plan->rects) {
+                if (item.name == "queen"_intern) {
+                    queen = ImVec2(picture->minX + (item.rect.x + item.rect.w * 0.5f) * scale, picture->minY + (item.rect.y + item.rect.h * 0.5f) * scale);
+                    found = true;
+                }
+            }
+            ASSERT_TRUE(found);
         }
 
         Path _dir;
@@ -465,6 +522,55 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click("###current"));
         EXPECT_EQ(View().preview.mode, AtlasPreviewMode::Current);
+    }
+
+    TEST_F(SpriteLibraryAssetTest, AGroupTypedForASpriteStaysWithItWhenARectOfThePreviewIsClicked) {
+        ImVec2 queen;
+        ASSERT_NO_FATAL_FAILURE(ShowPlanOfTwo(queen));
+        ASSERT_NO_FATAL_FAILURE(Click("##group"));
+        ImGui::GetIO().AddInputCharactersUTF8("x");
+        Settle();
+        const String typed = View().atlas.name;
+        ASSERT_NE(typed, "pieces");
+
+        ClickAt(queen);
+
+        EXPECT_EQ(View().name, "queen");
+        EXPECT_EQ(_library.GetSprite("rook"_intern)->atlas->name.ToStringView(), StringView(typed));
+        EXPECT_EQ(_library.GetSprite("queen"_intern)->atlas->name, "pieces"_intern);
+    }
+
+    /// The commit takes the picture away before the button is up
+    TEST_F(SpriteLibraryAssetTest, ARectIsSelectedAlsoWhenThePressClearsTheGroupThatShowedIt) {
+        ImVec2 queen;
+        ASSERT_NO_FATAL_FAILURE(ShowPlanOfTwo(queen));
+        ASSERT_NO_FATAL_FAILURE(Click("##group"));
+        Press(ImGuiKey_Home);
+        for (size_t i = 0; i < StringView("pieces").size(); ++i) {
+            Press(ImGuiKey_Delete);
+        }
+        ASSERT_EQ(View().atlas.name, "");
+
+        ClickAt(queen);
+
+        EXPECT_EQ(View().name, "queen");
+        EXPECT_FALSE(_library.GetSprite("rook"_intern)->atlas.has_value());
+    }
+
+    TEST_F(SpriteLibraryAssetTest, ANameTypedForASpriteStaysWithItWhenARectOfThePreviewIsClicked) {
+        ImVec2 queen;
+        ASSERT_NO_FATAL_FAILURE(ShowPlanOfTwo(queen));
+        ASSERT_NO_FATAL_FAILURE(Click("##name"));
+        ImGui::GetIO().AddInputCharactersUTF8("x");
+        Settle();
+        const String typed = View().name;
+        ASSERT_NE(typed, "rook");
+
+        ClickAt(queen);
+
+        EXPECT_EQ(View().name, "queen");
+        EXPECT_NE(_library.GetSprite(PoolString::Intern(StringView(typed))), nullptr);
+        EXPECT_NE(_library.GetSprite("queen"_intern), nullptr);
     }
 
     TEST_F(SpriteLibraryAssetTest, TheDropDialogOpensFromTheModelAndAcceptIsOffForARefusedName) {

@@ -36,6 +36,7 @@ namespace BECore {
         void DrawTexture();
         void DrawPreview();
         void DrawAtlasPreview();
+        void NoteAtlasClick();
         /// The drag-to-select over the image just drawn: a rect in texture pixels is noted on release
         void DrawDrag(ImDrawList& drawList, float textureWidth, float textureHeight);
 

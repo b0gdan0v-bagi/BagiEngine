@@ -322,6 +322,7 @@ namespace BECore {
         uint32_t _seenRead = 0;    // the library's read count as the model last saw it
         /// Set by a re-read that dropped unsaved edits, until a `doc_save` or a deliberate reload
         bool _droppedEdits = false;
+        bool _reloadFailed = false;    // the sentence under the Save row is of a reload, which a clean library does not answer
         PoolString _textureMount;      // empty: `assets`
         uint32_t _textureVersion = 0;  // the version of the shared list the `textures` rows were made from; 0: none yet
         /// The text of the name field as the model last saw it: a new typed name clears a refused rename
