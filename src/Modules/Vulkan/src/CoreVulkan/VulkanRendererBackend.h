@@ -118,6 +118,10 @@ namespace BECore {
         VulkanTexturePipeline& GetTexturePipeline() {
             return _texturePipeline;
         }
+        /// What destroys the released GPU objects. From a successful start to Destroy()
+        VulkanRetireQueue& GetRetireQueue() {
+            return _gpuDevice->GetResources().GetRetireQueue();
+        }
         /// Whether the device samples cooked textures as blocks of @p format
         [[nodiscard]] bool SamplesBlockFormat(TextureBlockFormat format) const {
             return _device.SamplesBlockFormat(format);

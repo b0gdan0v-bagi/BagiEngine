@@ -12,10 +12,12 @@ namespace BECore {
     /// The Vulkan handles of one GPU object; a null one is no object
     struct VulkanGpuHandles {
         VkFramebuffer framebuffer = VK_NULL_HANDLE;
+        VkRenderPass renderPass = VK_NULL_HANDLE;
         VkPipeline pipeline = VK_NULL_HANDLE;
         VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
         VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
         VkDescriptorPool descriptorPool = VK_NULL_HANDLE;  ///< where descriptorSet is freed to; not owned, and alive while the set is
+        VkSampler sampler = VK_NULL_HANDLE;
         VkImageView imageView = VK_NULL_HANDLE;
         VkImage image = VK_NULL_HANDLE;
         VkBuffer buffer = VK_NULL_HANDLE;
