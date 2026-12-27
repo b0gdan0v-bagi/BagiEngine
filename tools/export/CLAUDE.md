@@ -7,7 +7,7 @@ Turns an app into a folder that runs without the sources or the build: a desktop
 ```bash
 export.py build (--exe <path> | --project <dir> [--target <name>]) --config debug|release [--platform desktop|web|android]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
-                [--app [--play | [--release-url <url>] [--chat] [--web-player] [--android-player <file>]] [--zip-name <name>.zip] [--require-identity]]
+                [--app [--arch arm64|x86_64] [--play | [--release-url <url>] [--chat] [--web-player] [--android-player <file>]] [--zip-name <name>.zip] [--require-identity]]
                 [--android-player <file> [--host-player <exe>]]
 export.py android-player [--out <file>] [--cancel-on-stdin-close] [--dry-run]
 export.py run --dir <package>
@@ -15,13 +15,13 @@ export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-clo
 ```
 
 - `--exe` takes the executable of a build (what a running editor knows of itself): the first `CMakeCache.txt` above it names the project, its file name the target. A packaged executable has none and cannot export.
-- **Build folder** `<project>/build/export/<preset>` (`<preset>-app` with `--app`, whose definitions would stay in the cache for a plain export; `<preset>-play-app` with `--play` on Windows, since the editor's folder caches `BE_WITH_EDITOR=ON`), tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
+- **Build folder** `<project>/build/export/<preset>` (`<preset>-app` with `--app`, whose definitions would stay in the cache for a plain export; `<preset>-app-x86_64` with `--arch x86_64`; `<preset>-play-app` with `--play` on Windows, since the editor's folder caches `BE_WITH_EDITOR=ON`), tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
 - **Output** `--out`, by default `<project>/dist/<target>-<config>`, on the web `<project>/dist/<target>-web-<config>`.
-- `run` (desktop packages only) starts the executable the marker names with `--play`, the package as its working folder, detached and with no standard streams; an app (`--app`) without `--play`, since its own config says what it starts.
+- `run` (desktop packages only) starts the marker's executable with `--play` in the package's folder, detached, with no standard streams; an app (`--app`) without `--play`: its config says what it starts.
 
 ## Serving a web package
 
-`serve` listens on `127.0.0.1` (`--port`, default 0: a free one) through `make_server` of `tools/web/serve.py`, with the isolation headers `manifest.json` asks for and nothing else of that server (no password, sign-in or match store). It prints `== serve: http://127.0.0.1:<port>/` once it listens and with `--open` then opens that address in the system browser. It lives until cancelled ("Cancel") and so ends with `== export cancelled`; there is no `== export ok:`. A folder without the marker, or a desktop package, is refused.
+`serve` listens on `127.0.0.1` (`--port`, default 0: a free one) through `make_server` of `tools/web/serve.py`, with `manifest.json`'s isolation headers and nothing else of that server (no password, sign-in or match store). It prints `== serve: http://127.0.0.1:<port>/` once it listens and with `--open` then opens that address in the system browser. It lives until cancelled ("Cancel") and so ends with `== export cancelled`; there is no `== export ok:`. A folder that is no web package is refused.
 
 ## Output
 
@@ -57,11 +57,11 @@ The executable reads `content/` only because of the marker (`src/Modules/BECore/
 
 Left out of the content: dot files and folders, `imgui.ini` (the editor's window layout), `*.artgen.json` (the art pipeline's records) and `*.blendsource.json` (where a model's `.blend` is, `tools/artgen/model3d/CLAUDE.md`, "Live link"). A **release** package ships cooked config (`src/Modules/BECore/Cook/CLAUDE.md`): the packaged executable cooks its own packaged content with `--cook-verify`, so what is checked is what will be read, and each packaged `config/` is replaced by its `layer<k>/config`, `k` counting only the roots that have a `config/`, lowest first. The cook runs in the temp folder, because the executable leaves a log file where it runs. A debug package ships the XML.
 
-Only the libraries the manifest lists travel: an app that links shared libraries of its own has to add them.
+Only the manifest's libraries travel: an app adds its own shared ones.
 
 ## The macOS app
 
-`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`, no `--play`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for Apple silicon and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
+`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`, no `--play`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for one processor (`--arch`, `macos/CLAUDE.md`) and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app` (an app may rename `BagiEngine`, `macos/CLAUDE.md`):
 
 | In the output | What |
 |---------------|------|
@@ -69,14 +69,14 @@ Only the libraries the manifest lists travel: an app that links shared libraries
 | `BagiEngine.app/Contents/Resources/` | `bagi-package.txt` (its second line `editor` keeps the program's writes out of the app: `src/Modules/BECore/FileSystem/CLAUDE.md`), `content/engine` (with the JSON of `tools/artgen/presets/` and `workflows/`, which the editor orders art with: `src/Widgets/ArtGen/Gpu/CLAUDE.md`; no script), `content/app` (with the app's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt`, `AppIcon.icns` |
 | `BagiEngine.app/Contents/Resources/web-player/` | with `--web-player`, the ready web player (`web/CLAUDE.md` of this folder) |
 | `BagiEngine.app/Contents/Resources/android-player/` | with `--android-player`, the ready Android player (`android/CLAUDE.md`) |
-| `BagiEngine-<engine version>-macos-arm64.zip` | the app, zipped by `ditto` so that executable bits and the signature survive |
+| `BagiEngine-<engine version>-macos-<arch>.zip` | the app, zipped by `ditto` so that executable bits and the signature survive |
 | `bagi-package.txt` | the marker of `run` and of a replaceable folder; its first line is the executable inside the app |
 
 The order of the steps matters:
 
 1. Copy. 2. Delete every search path of the binaries that is not relative (`install_name_tool`): the build's point into the checkout, where the friend's machine has nothing and the builder's would hide a missing library; a dependency that is neither a system library nor in `Contents/MacOS` is refused. 3. Sign the binaries ("Signing" of `macos/CLAUDE.md`), libraries first: the system kills a program changed after its signature. 4. Run the app's executable `--cook=<temp> --cook-verify` and copy only the `.shaderbin` files beside their sources, because a friend's machine has no `slangc` or `spirv-cross`; the configs stay XML, which the editor's panels edit. 5. Only then write `content/platform/config/`, which the cook must not read: `macos/config/` (Metal through `SdlGpuRendererBackend`; no Vulkan instance is created, the bundle carries `libvulkan.1.dylib` only because the executable links it, and no MoltenVK), with `--release-url` `ReleaseConfig.xml` (the address and the build of this package, the number of `CFBundleVersion`: `src/Widgets/EditorLayout/CLAUDE.md`, "The check for a newer release") and with `--chat`, `EditorConfig.xml`. 6. Sign the bundle with the same identity, verify it, zip it.
 
-**`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--play`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Chat"`, so the app opens the Chat workspace of the Desktop layout (the chat windows and the Viewport); nothing is connected until a chat begins (its Begin button starts the MCP server first when it is off) (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of `BagiEngine-<engine version>-macos-arm64.zip`, so a CI job can name the file it hands on.
+**`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--play`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Chat"`, so the app opens the Chat workspace of the Desktop layout (the chat windows and the Viewport); nothing is connected until a chat begins (its Begin button starts the MCP server first when it is off) (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of the default, so a CI job can name the file it hands on.
 
 **Versions in `Info.plist`** (the editor's and an app's macOS app): `CFBundleShortVersionString` is the engine version in the editor's app and the app's own `version` of the manifest (`VERSION` of `be_add_app_executable`, default the engine's) in an app's macOS app, which people see; `CFBundleVersion` is the commit count of HEAD (`git rev-list --count`) of the app's repository (the engine's for the editor), the rule of the APK's version code (`tools/mobile/apk_target.py`). The site orders a page's apps by it, refuses one that is not a whole number above its newest and names the file after it, so a dotted version is refused (422). Outside a git checkout it is 1.
 
@@ -84,7 +84,7 @@ The order of the steps matters:
 
 ## An app's macOS app
 
-`export.py build --project . --target <T> --config debug|release --app --play` makes `<T>.app` and `<T>-macos-arm64.zip` (no version in the name, so a CI job can name the file it hands on) in `<project>/dist/<target>-app`. The `.app` is the macOS form of `--app --play` (Windows: "An app's Windows package"); no `--release-url`. It is made as the editor's app, with these differences:
+`export.py build --project . --target <T> --config debug|release --app --play` makes `<T>.app` and `<T>-macos-<arch>.zip` (no version in the name, so a CI job can name the file it hands on) in `<project>/dist/<target>-app`. The `.app` is the macOS form of `--app --play` (Windows: "An app's Windows package"); no `--release-url`. It is made as the editor's app, with these differences:
 
 - The build takes the plain preset (`macos-release` / `macos-debug`), so a release has no editor. The bundle is named after the target, its id is `dev.bagiengine.<target>` (lower case, letters and digits, a leading `bagi` cut).
 - The marker's second line is `app`: the writes go to a per-user folder under the executable's name, so two apps share no saves.
@@ -99,7 +99,7 @@ ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 
 ## A project's app
 
-`export.py build --project <project folder> --config debug|release --app --play` makes a project folder of data (`tools/player/CLAUDE.md`), a `--project` with a `project.xml` and no `--target`, into an app in `<project>/dist/<Name>-app`: `<Name>.app` and `<Name>-macos-arm64.zip` on macOS, on Windows as `windows/CLAUDE.md`, "A project's app". For macOS the engine's `BagiPlayer` is built in `<engine>/build/export/<preset>-app` and packaged as an app's macOS app, with these differences:
+`export.py build --project <project folder> --config debug|release --app --play` makes a project folder of data (`tools/player/CLAUDE.md`), a `--project` with a `project.xml` and no `--target`, into an app in `<project>/dist/<Name>-app`: `<Name>.app` and `<Name>-macos-<arch>.zip` on macOS, on Windows as `windows/CLAUDE.md`, "A project's app". For macOS the engine's `BagiPlayer` is built in `<engine>/build/export/<preset>-app` and packaged as an app's macOS app, with these differences:
 
 - **Name** (`data_project.py`; `ExportProject.cpp` of `src/Widgets/Export/` follows it, and `tests/name_cases.json` holds both): the manifest's `name` without `/ \ : * ? " < > |` and control characters, runs of ASCII white space made one space, no spaces or dots at the ends, cut to `MAX_NAME_LENGTH` code points. Refused when empty or, in any letter case, `Player`, `Editor`, `shader-cache` (the engine's own per-user folders), `BagiEngine` (the editor's bundle and zip name) or `android-signing` (`android/CLAUDE.md`). The bundle id is made as an app's from that name; a name outside ASCII adds FNV-1a 32 of its UTF-8 bytes in hex, which the id drops. A name that gives the id of the editor or the player (`Edit or`, `BagiPlayer`) is refused too.
 - **A copy ships**, staged in a temp folder: `config/`, `assets/`, `project.xml`, `macos/AppIcon.icns`, `permissions.json`. The built player opens it first (`--project=<copy> --cook-verify`): it reads the manifest strictly, refuses newer content and migrates older content in the copy, so the source is never written.
@@ -128,7 +128,7 @@ ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 
 `--exclude-scene` (once per scene) takes the names of the child elements of `<scenes>` in the `SceneConfig.xml` of the highest content root that has one, which is the file the app reads (`scenes.py`). Only those elements are cut from the **packaged** copy, before the cook; every asset still ships, because a name built in code cannot be seen. The sources are never touched.
 
-Refused, with the old package kept: an unknown name, the first scene (the app opens on it), a top file that is only a `.bin` (nothing to edit), no such file, and one that does not parse. A scene the app's code or content switches to by name is not checked.
+Refused, with the old package kept: an unknown name, the first scene (the app opens on it), a top file that is only a `.bin` (nothing to edit), no such file, and one that does not parse. A switch by name to a cut scene is not checked.
 
 `scenes.py` reads the file with patterns, not `xml.etree`: a Homebrew Python can lack a working `pyexpat`, and expat refuses a `--` inside a comment, which the engine accepts.
 

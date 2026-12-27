@@ -22,7 +22,7 @@ import package_windows
 import pe_imports
 import pe_resources
 import scenes
-from package_desktop import PackageError, Runner
+from package_desktop import FORBIDDEN_CHARACTERS, MAX_NAME_LENGTH, PackageError, Runner
 
 # The program an app is made of (tools/player/CMakeLists.txt)
 PLAYER_TARGET = "BagiPlayer"
@@ -30,11 +30,8 @@ PLAYER_TARGET = "BagiPlayer"
 PLAYER_ROOT = Path("tools") / "player"
 MANIFEST_ELEMENT = "project"
 SCENE_CONFIG = Path("config") / scenes.XML_NAME
-# The program name is the file name of the bundle, the executable, the zip and the per-user folder
-FORBIDDEN_CHARACTERS = '/\\:*?"<>|'
 # ASCII alone, so that another language reads the rule the same way
 WHITE_SPACE = " \t\n\v\f\r"
-MAX_NAME_LENGTH = 64
 # The per-user folders of the player, the editor and the shader cache, the editor's bundle and zip name, and the folder of the person's
 # Android signing key (android_signing.py)
 RESERVED_NAMES = ("player", "editor", "shader-cache", "bagiengine", "android-signing")
@@ -212,7 +209,8 @@ def shader_binaries(folders: list[Path]) -> list[Path]:
 def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bool, runner: Runner,
             otool: package_app.Otool = package_app.otool_output, checkpoint: Callable[[], None] = lambda: None,
             identity: str | None = None, archive_name: str | None = None,
-            build_number: Callable[[Path], int] = package_app.commit_count) -> Path:
+            build_number: Callable[[Path], int] = package_app.commit_count,
+            architecture: str = package_app.DEFAULT_ARCHITECTURE) -> Path:
     """Makes the macOS app of `project` out of the built player whose manifest is `manifest_file`, and returns `out_dir`, resolved.
     The other arguments are package_app.package's."""
     built = package_desktop.read_manifest(manifest_file)
@@ -229,7 +227,8 @@ def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bo
                                        release=release, checkpoint=checkpoint, identity=identity, archive_name=archive_name,
                                        build_number=lambda _root: build_number(project.folder),
                                        manifest=dataclasses.replace(built, executable=executable, app_root=staged),
-                                       bundle_id=bundle_id(project.name), sources=(project.folder, built.app_root))
+                                       bundle_id=bundle_id(project.name), sources=(project.folder, built.app_root),
+                                       architecture=architecture)
     except OSError as error:
         raise PackageError(f"cannot make the app of {project.folder}: {error}") from error
 

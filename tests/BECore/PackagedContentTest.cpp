@@ -158,6 +158,12 @@ namespace BECore::Tests {
         EXPECT_EQ(PackageApplicationName(""), "");
     }
 
+    TEST(PackagedContentTest, AnotherEditorThanThePlainOneHasAUserFolderOfItsOwn) {
+        EXPECT_EQ(EditorApplicationName("BagiPlayer"), kEditorUserApplication);
+        EXPECT_EQ(EditorApplicationName("BagiPlayer.exe"), kEditorUserApplication);
+        EXPECT_EQ(EditorApplicationName("Game.exe"), "Game Editor");
+    }
+
     TEST(PackagedContentTest, TheRootAndTheFoldersOfThePackageAreNoWorkingFolder) {
         const TestTempFolder folder("PackagedContentWorking");
         const Path package(folder.PathOf("package"));

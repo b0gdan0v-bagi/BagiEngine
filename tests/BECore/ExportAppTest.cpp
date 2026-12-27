@@ -113,6 +113,10 @@ namespace BECore::Tests {
                 return _log.find(part.data(), 0, part.size()) != String::npos;
             }
 
+            static String ZipName() {
+                return Format("My Game-macos-{}.zip", kExportProcessor);
+            }
+
             /// The output folder with every link resolved, as the plan holds it
             Path Output() const {
                 const auto canonical = CanonicalPath(_project.View());
@@ -152,7 +156,7 @@ namespace BECore::Tests {
         const Path out = Output();
         const Path app = out / "My Game.app" / "Contents";
         EXPECT_EQ(ExportTreeNames(ReadExportTree(out)), (Vector<String>{
-                                                            "My Game-macos-arm64.zip",
+                                                            ZipName(),
                                                             "My Game.app/Contents/Info.plist",
                                                             "My Game.app/Contents/MacOS/My Game",
                                                             "My Game.app/Contents/MacOS/libSDL3.0.dylib",
@@ -218,7 +222,7 @@ namespace BECore::Tests {
                                        Format("/usr/bin/codesign --force --sign - --timestamp=none {}", library.View()),
                                        Format("/usr/bin/codesign --force --sign - --timestamp=none {}", app.View()),
                                        Format("/usr/bin/codesign --verify --deep --strict {}", app.View()),
-                                       Format("/usr/bin/ditto -c -k --keepParent {} {}", app.View(), (partial / "My Game-macos-arm64.zip").View()),
+                                       Format("/usr/bin/ditto -c -k --keepParent {} {}", app.View(), (partial / ZipName()).View()),
                                    }));
     }
 
@@ -278,7 +282,7 @@ namespace BECore::Tests {
         ASSERT_EQ(Export(), 0) << _log.c_str();
 
         EXPECT_TRUE(Logged("warning: cannot sign ")) << _log.c_str();
-        EXPECT_TRUE(IsFile(Output() / "My Game-macos-arm64.zip"));
+        EXPECT_TRUE(IsFile(Output() / ZipName()));
         for (const String& command : _tools.commands) {
             EXPECT_EQ(command.find("--verify"), String::npos) << command.c_str();
         }
