@@ -4,20 +4,13 @@
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsContactSync.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <box2d/box2d.h>
 
 namespace BECore {
 
     namespace {
-
-        void Report(PhysicsColliderRecord& record, const ComponentProblems& problems) {
-            const bool found = !problems.GetAll().empty();
-            if (found && !record.reported) {
-                LogPhysicsProblems(*record.component, problems);
-            }
-            record.reported = found;
-        }
 
         /// A chain takes the surface, the filter, the owner and the sensor events of @p shape; it has no density and is no sensor
         b2ChainId MakeChain(b2BodyId body, const b2ShapeDef& shape, const ColliderGeometry& geometry) {
@@ -46,7 +39,7 @@ namespace BECore {
             if (CheckOffset(component.GetOffset(), problems)) {
                 component.BuildShape(builder);
             }
-            Report(record, problems);
+            ReportWhileFound(record, problems);
 
             b2ShapeDef definition = b2DefaultShapeDef();
             definition.density = material.density;
@@ -98,7 +91,7 @@ namespace BECore {
                 if (!record.reported) {
                     ComponentProblems problems;
                     problems.Add(ContentSeverity::Error, {}, "a scale between the body and the collider is not even and positive: no shape is made");
-                    Report(record, problems);
+                    ReportWhileFound(record, problems);
                 }
                 return;
             }

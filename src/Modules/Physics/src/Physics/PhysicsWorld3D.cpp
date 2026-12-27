@@ -13,6 +13,7 @@
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Components/RopeComponent.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/Jolt/Character/PhysicsCharacters3D.h>
 #include <Physics/Jolt/PhysicsBodySync3D.h>
@@ -313,10 +314,7 @@ namespace BECore {
 
     void PhysicsWorld3D::ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>) {
         PhysicsBodyRecord3D& record = _state->bodies.Get(component);
-        // The type of a body says what may stand below it, and a body that is refused for its type may now be made
-        if (field.empty() ? component.GetBodyType() != record.type : field == "bodyType") {
-            _state->structureStale = true;
-        }
+        MarkBodyTypeWritten(record, component.GetBodyType(), field, _state->structureStale);
         if (IsBuilt()) {
             ApplyPhysicsBodyField3D(*_state, record, field);
         }
@@ -372,8 +370,7 @@ namespace BECore {
 
     void PhysicsWorld3D::ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>) {
         PhysicsColliderRecord3D& record = _state->colliders.Get(component);
-        record.stale = true;
-        record.reported = false;
+        MarkColliderChanged(record);
         record.preview.stale = true;
     }
 
@@ -552,12 +549,7 @@ namespace BECore {
     }
 
     void PhysicsWorld3D::ApplyChange(const JointComponent& component, StringView field, PassKey<JointComponent>) {
-        PhysicsJointRecord3D& record = _state->joints.Get(component);
-        record.stale = true;
-        record.refused = PhysicsJointRefusal::None;
-        if (field.empty() || field == "bodyA" || field == "bodyB") {
-            _state->structureStale = true;
-        }
+        MarkJointChanged(_state->joints.Get(component), field, _state->structureStale);
     }
 
     void PhysicsWorld3D::SortRecordsByTree() {

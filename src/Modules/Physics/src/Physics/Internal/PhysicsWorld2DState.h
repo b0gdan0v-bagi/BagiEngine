@@ -24,6 +24,7 @@ namespace BECore {
 
     struct PhysicsBodyRecord {
         RigidBodyComponent* component = nullptr;
+        RigidBodyType type = RigidBodyType::Dynamic;  // as the structure was last read: a write of the type reads it again
         b2BodyId body = b2_nullBodyId;
         PhysicsBodyInputs seen;                   // of the node, as last taken from it or written into it
         b2Transform pose = b2Transform_identity;  // of the body in metres, as last given to it or read from it

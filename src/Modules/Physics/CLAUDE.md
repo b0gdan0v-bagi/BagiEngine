@@ -8,6 +8,8 @@ Ropes (`RopeComponent`) are of the 3D world only: `src/Physics/Jolt/Rope/CLAUDE.
 
 An origin shift of the scene moves the 3D world with it; the 2D one does not follow (`BECore/Scene/Origin/CLAUDE.md`).
 
+A rule of both worlds that names no solver (when a fault is logged again, what a write makes stale) goes into `Internal/PhysicsRecordRules.h`, not into a sync: copies of one have drifted apart.
+
 ## World (`PhysicsWorld2D`)
 
 - A physics component registers with the world **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).

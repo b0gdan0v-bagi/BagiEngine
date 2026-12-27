@@ -4,6 +4,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsContactSync.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <box2d/box2d.h>
 #include <cmath>
@@ -24,20 +25,13 @@ namespace BECore {
             return b2_dynamicBody;
         }
 
-        void Report(PhysicsBodyRecord& record, const ComponentProblems& problems) {
-            if (!record.reported && !problems.GetAll().empty()) {
-                record.reported = true;
-                LogPhysicsProblems(*record.component, problems);
-            }
-        }
-
         void CreateBody(PhysicsWorld2DState& state, PhysicsBodyRecord& record, const PhysicsBodyInputs& inputs, const b2Transform& pose) {
             const RigidBodyComponent& component = *record.component;
             record.applied = component.GetSettings();
             ComponentProblems problems;
             // `applied` stays the fields: a velocity left by a load is what the body has reached, and no write of a field
             const PhysicsBodyValues values = CheckBodyValues(component.GetStartSettings(), state.unitsPerMeter, problems);
-            Report(record, problems);
+            ReportOnce(record, problems);
 
             b2BodyDef definition = b2DefaultBodyDef();
             definition.type = ToBox2d(record.applied.bodyType);
@@ -145,12 +139,8 @@ namespace BECore {
             if (refusal != PhysicsBodyRefusal::None) {
                 DestroyPhysicsBody(state, record.body);
                 record.body = b2_nullBodyId;
-                if (refusal != record.refused) {
-                    const SceneNode& node = record.component->GetNode();
-                    LOG_ERROR("Physics: no body for the node '{}': {}", PhysicsNodePath(node), DescribeBodyRefusal(refusal, node));
-                }
             }
-            record.refused = refusal;
+            NoteBodyRefusal(record, refusal);
         }
     }
 
@@ -181,7 +171,7 @@ namespace BECore {
             if ((force.cut || impulse.cut || torque.cut) && !record.reported) {
                 ComponentProblems problems;
                 ReportPushCut(problems);
-                Report(record, problems);
+                ReportOnce(record, problems);
             }
         }
     }
@@ -260,20 +250,11 @@ namespace BECore {
     void ApplyPhysicsBodyField(PhysicsWorld2DState& state, PhysicsBodyRecord& record, StringView field) {
         record.reported = false;
         const RigidBodySettings settings = record.component->GetSettings();
-        // The type of a body says what may stand below it, and a body that is refused for its type may now be made
-        if (field.empty() ? settings.bodyType != record.applied.bodyType : field == "bodyType") {
-            state.structureStale = true;
-        }
         if (!b2Body_IsValid(record.body)) {
             return;  // made from the fields
         }
         ComponentProblems problems;
-        const auto apply = [&field, &settings, &record](StringView name, auto member, auto&& give) {
-            if (field.empty() ? !(settings.*member == record.applied.*member) : field == name) {
-                record.applied.*member = settings.*member;
-                give(settings.*member);
-            }
-        };
+        const auto apply = [&field, &settings, &record](StringView name, auto member, auto&& give) { ForWrittenField(field, settings, record.applied, name, member, give); };
         apply("bodyType", &RigidBodySettings::bodyType, [&state, &record](RigidBodyType type) {
             const bool wasStatic = b2Body_GetType(record.body) == b2_staticBody;
             b2Body_SetType(record.body, ToBox2d(type));

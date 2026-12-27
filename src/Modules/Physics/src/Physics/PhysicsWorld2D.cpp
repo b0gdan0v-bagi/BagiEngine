@@ -12,6 +12,7 @@
 #include <Physics/Internal/PhysicsContactSync.h>
 #include <Physics/Internal/PhysicsDebugRender.h>
 #include <Physics/Internal/PhysicsJointSync.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/PhysicsDebugDraw.h>
 #include <Physics/PhysicsWorld3D.h>
@@ -185,7 +186,9 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>) {
-        ApplyPhysicsBodyField(*_state, _state->bodies.Get(component), field);
+        PhysicsBodyRecord& record = _state->bodies.Get(component);
+        MarkBodyTypeWritten(record, component.GetBodyType(), field, _state->structureStale);
+        ApplyPhysicsBodyField(*_state, record, field);
     }
 
     void PhysicsWorld2D::ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
@@ -248,9 +251,7 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>) {
-        PhysicsColliderRecord& record = _state->colliders.Get(component);
-        record.stale = true;
-        record.reported = false;
+        MarkColliderChanged(_state->colliders.Get(component));
     }
 
     void PhysicsWorld2D::AddJoint(JointComponent& component, PassKey<JointComponent>) {
@@ -264,12 +265,7 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::ApplyChange(const JointComponent& component, StringView field, PassKey<JointComponent>) {
-        PhysicsJointRecord& record = _state->joints.Get(component);
-        record.stale = true;
-        record.refused = PhysicsJointRefusal::None;
-        if (field.empty() || field == "bodyA" || field == "bodyB") {
-            _state->structureStale = true;
-        }
+        MarkJointChanged(_state->joints.Get(component), field, _state->structureStale);
     }
 
     bool PhysicsWorld2D::Build(const PhysicsWorld2DComponent& settings) {
@@ -339,6 +335,7 @@ namespace BECore {
         state.structureStale = false;
         state.seenMoveCount = _scene.GetMoveCount();
         for (PhysicsBodyRecord& record : state.bodies.GetAll()) {
+            record.type = record.component->GetBodyType();
             record.underMovingBody = FindMovingBodyNodeAbove(record.component->GetNode()) != nullptr;
         }
         for (PhysicsColliderRecord& record : state.colliders.GetAll()) {
