@@ -396,6 +396,28 @@ namespace BECore::Tests {
         EXPECT_EQ(CountWith("Ball", 3).ended, 1u);
     }
 
+    TEST_F(PhysicsModelCollider3DTest, ATouchOfAColliderOfSeveralPartsBegunAndLostWithinOneWorldStepEndsOnceAtTheNext) {
+        constexpr StringView kCutWorld = R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" collisionSteps="2"/></components></node>)";
+        // The bottom of the board starts 1 cm above the floor, which both its parts meet in the first collision step and lose in the second
+        const String board = Placed("Planks", 0.26f,
+                                    Format(R"(<component type="RigidBodyComponent"><linearVelocity x="0" y="-6" z="0"/></component>{})",
+                                           ModelCollider("ConvexHullColliderComponent", ModelFile("planks.glb"), R"(restitution="1")")));
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kCutWorld, ContactFloor3D(), board)));
+
+        Tally tally = CountWith("Planks", 1);
+        EXPECT_EQ(tally.begun, 1u);
+        EXPECT_EQ(tally.ended, 0u);
+        ASSERT_GT(Position3D("Planks").y, 0.28f) << "the case needs a board that left within the step";
+
+        tally = CountWith("Planks", 1);
+        EXPECT_EQ(tally.ended, 1u);
+        EXPECT_EQ(tally.begun, 0u);
+
+        tally = CountWith("Planks", kStepsPerSecond / 2);
+        EXPECT_EQ(tally.begun, 0u);
+        EXPECT_EQ(tally.ended, 0u) << "none left over";
+    }
+
     TEST_F(PhysicsModelCollider3DTest, ABallThatRollsFromOnePartToTheNextStaysInTouchWithTheCollider) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld3D, ContactFloor3D(), Hull("Planks", 1.0f, ModelFile("planks.glb"), R"(bodyType="Static")"),
                                             SmallBall("Ball", -0.7f, 1.45f, 0.2f, R"(<linearVelocity x="2" y="0" z="0"/>)"))));

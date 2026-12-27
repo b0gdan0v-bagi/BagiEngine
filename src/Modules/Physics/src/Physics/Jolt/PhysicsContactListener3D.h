@@ -47,6 +47,7 @@ namespace BECore {
         // A side is a shape of several parts (ColliderTag3D::perCollider): the touches of the two colliders begin, hit and end as one
         bool perCollider = false;
         bool ended = false;  // scratch of PhysicsContacts3D
+        bool lost = false;   // begun and lost within one world step: the next read ends it
     };
 
     /// The touch of @p key in @p touching, a list sorted by key; its end when there is none

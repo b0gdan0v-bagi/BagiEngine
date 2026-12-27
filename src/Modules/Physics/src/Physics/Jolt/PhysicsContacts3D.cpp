@@ -76,8 +76,14 @@ namespace BECore {
             }
         }
 
-        /// Marks the pairs Jolt says it lost: a pair that is not in the world's touching list is one that ended already
+        /// Marks the pairs Jolt says it lost and those begun and lost within the step before: a pair that is not in the world's touching list is one that
+        /// ended already
         void ReadEnds(PhysicsWorld3DState& state) {
+            for (PhysicsTouch3D& touch : state.touching) {
+                if (touch.lost) {
+                    touch.ended = true;
+                }
+            }
             for (const PhysicsRawContact3D& noted : state.noted) {
                 if (noted.kind != PhysicsRawContactKind::Removed) {
                     continue;
@@ -96,8 +102,8 @@ namespace BECore {
             }
         }
 
-        /// Ends what ReadEnds() marked and no begin took back: each shape pair by itself, a pair of colliders of several parts once, when none of its
-        /// touches is left
+        /// Ends what ReadEnds() and ReadBegins() marked and no sighting took back: each shape pair by itself, a pair of colliders of several parts once,
+        /// when none of its touches is left
         void EndMarked(PhysicsWorld3DState& state) {
             bool ended = false;
             for (const PhysicsTouch3D& touch : state.touching) {
@@ -138,18 +144,31 @@ namespace BECore {
             for (size_t first = 0; first < count;) {
                 const PhysicsRawContact3D& noted = state.noted[first];
                 float approach = noted.approachSpeed;
-                for (++first; first < count && state.noted[first].key == noted.key; ++first) {
-                    approach = eastl::max(approach, state.noted[first].approachSpeed);
+                uint32_t seenLast = 0;  // the latest arrivals of the key's sightings and losses; the 0 of none is later than nothing
+                uint32_t removedLast = 0;
+                for (; first < count && state.noted[first].key == noted.key; ++first) {
+                    const PhysicsRawContact3D& record = state.noted[first];
+                    approach = eastl::max(approach, record.approachSpeed);
+                    uint32_t& latest = record.kind == PhysicsRawContactKind::Removed ? removedLast : seenLast;
+                    latest = eastl::max(latest, record.order);
                 }
+                // The sort puts Removed last, so a key whose first record is one has nothing else
                 if (noted.kind == PhysicsRawContactKind::Removed) {
                     continue;
                 }
+                const bool lostLast = removedLast > seenLast;
                 const auto found = FindPhysicsTouch3D(state.touching, noted.key);
-                // A shape of several parts that Jolt lost and found again within the step never ended
-                if (found != state.touching.end() && found->perCollider) {
+                const bool listed = found != state.touching.end();
+                if (listed && lostLast) {
+                    // Sleep comes only after the last collision step, so no sleep explains a loss that follows a sighting of this step
+                    found->ended = true;
+                } else if (listed && found->perCollider) {
+                    // A shape of several parts that Jolt lost and found again within the step never ended
                     found->ended = false;
+                    found->lost = false;
                 }
-                const bool begins = found == state.touching.end() || found->ended;
+                // A touch of an earlier step that was begun and lost is over: one that came and went again since is another one
+                const bool begins = !listed || (found->ended && (!lostLast || found->lost));
                 PhysicsTouch3D fresh;
                 if (begins) {
                     fresh.key = noted.key;
@@ -166,6 +185,7 @@ namespace BECore {
                 if (begins) {
                     fresh.point = point;
                     fresh.normal = normal;
+                    fresh.lost = lostLast;
                     // In touch already, or begun just now, by another of the shapes
                     const auto any = [](const PhysicsTouch3D&) { return true; };
                     if (!fresh.perCollider || (!HasSibling(state.touching, fresh, any) && !HasSibling(state.begun, fresh, any))) {
@@ -254,8 +274,8 @@ namespace BECore {
         state.pendingEnds.clear();
 
         state.listener.Take(state.noted, state.places);
-        // One order whatever thread said what first, so the arrays are the same with any number of workers. Records of one key and kind come from the
-        // collision steps, which Jolt runs one after another, so their arrival is their order; a stable sort would allocate
+        // One order whatever thread said what first, so the arrays are the same with any number of workers. Records of one key come from the collision
+        // steps, which Jolt runs one after another, so their arrival is their order, between the kinds too (ReadBegins); a stable sort would allocate
         for (size_t i = 0; i < state.noted.size(); ++i) {
             state.noted[i].order = static_cast<uint32_t>(i);
         }
