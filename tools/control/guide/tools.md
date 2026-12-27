@@ -454,7 +454,11 @@ Settles one group or file row of `editor_changes`: `{id, action}`, `keep` or `re
 A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels. The whole window is `screenshot`.
 
 - `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096.
-- Refused with `viewport_not_shown` when the Viewport is closed or off the screen.
+- `node`: a picture framing that node: a 3D one by the meshes and models below it from `view` (`corner` by default, `front`, `back`, `left`, `right`, `top`: world axes, front is from +Z), a 2D one by its box. No node is added for it.
+- `position` and `target` (`[x, y, z]`, both): a 3D camera of your own; the answer's `camera` says what a shot looked through.
+- `ui=false`: screen canvases are left out.
+- A shot of any of these is not shown in the Viewport and changes nothing in the scene.
+- Refused with `viewport_not_shown` when the Viewport is closed or off the screen, `invalid_params` for a node with nothing to frame or a 3D camera in a scene with nothing 3D.
 
 ## editor_commands
 <!-- keywords: editor_commands, find command, list commands, command row, query, menu -->

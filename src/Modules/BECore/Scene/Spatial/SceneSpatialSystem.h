@@ -294,12 +294,13 @@ namespace BECore {
         const Camera3DComponent* _viewCamera = nullptr;  // of the last Fill(); compared only
         uint32_t _viewCameraCuts = 0;                    // its GetHistoryCuts() then
         uint64_t _cut = 0;
-        Optional<double> _totalTime;  // the app's total time at the last FillTemporal()
-        double _seconds = 0.0;        // TemporalFrame::seconds, summed from the growth of the app's total time
-        uint64_t _drawnFrame = 0;     // the moment of the last picture drawn
-        uint32_t _motionOwners = 0;   // handed out so far; 0 names nobody
-        Vector<String> _reported;     // the reasons logged for the renderer of _rendererId
-        uint64_t _rendererId = 0;     // 0 is never an id
+        bool _lastFillWasShot = false;  // through Scene::ShotOverride::eye
+        Optional<double> _totalTime;    // the app's total time at the last FillTemporal()
+        double _seconds = 0.0;          // TemporalFrame::seconds, summed from the growth of the app's total time
+        uint64_t _drawnFrame = 0;       // the moment of the last picture drawn
+        uint32_t _motionOwners = 0;     // handed out so far; 0 names nobody
+        Vector<String> _reported;       // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;       // 0 is never an id
         uint64_t _fillCount = 0;
         bool _rendered = false;  // _renderer3D may hold objects of the renderer
         bool _reportedNoDevice = false;

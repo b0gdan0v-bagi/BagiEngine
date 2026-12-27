@@ -2,10 +2,10 @@
 
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonView.h>
-#include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Types/Types.h>
 #include <CoreSDL/SDLScreenshot.h>
+#include <Widgets/Viewport/ViewportShot.h>
 
 namespace BECore {
 
@@ -18,14 +18,6 @@ namespace BECore {
         /// A capture (the hotkey's, or another call's) waits for the Viewport's next scene pass already
         inline constexpr StringView kCaptureBusy = "capture_busy";
     }  // namespace ViewportControlErrors
-
-    /// What happened to the capture a call asked for, filled by the Viewport's slot and read when the call's frame ends; shared, because the widget may die first
-    struct ViewportCaptureOutcome : RefCounted {
-        /// The renderer's answer, once it came
-        Optional<CaptureResult> result;
-        /// Why the Viewport dropped the request without a pass
-        Optional<String> refusal;
-    };
 
     /// The `maxSize` of a call: the default when absent, else an integer within `kMinScreenshotSize` and `kMaxScreenshotSize`; `invalid_params` otherwise
     [[nodiscard]] std::expected<uint32_t, ControlError> ParseViewportMaxSize(JsonView params);

@@ -116,7 +116,11 @@ namespace BECore {
         if (!Fill(*renderer)) {
             return;
         }
-        _renderer3D.RequestFrameCosts(std::move(_frameCosts));
+        // A tool's own picture takes no costs meant for the next picture of the scene and asks for no frame
+        const bool isShot = _scene.GetShotOverride().eye.has_value();
+        if (!isShot) {
+            _renderer3D.RequestFrameCosts(std::move(_frameCosts));
+        }
         PassDesc pass;
         pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with
         pass.debugName = Names::pass;
@@ -125,7 +129,9 @@ namespace BECore {
             Report(drawn.error());
             return;
         }
-        KeepRefining();
+        if (!isShot) {
+            KeepRefining();
+        }
     }
 
     void SceneSpatialSystem::KeepRefining() {
@@ -267,7 +273,8 @@ namespace BECore {
         if (_frameCosts && _frameCosts->GetRefCount() == 1) {
             _frameCosts = {};
         }
-        FrameCosts* const costs = _frameCosts.Get();
+        const Optional<Camera3D>& eye = _scene.GetShotOverride().eye;
+        FrameCosts* const costs = eye ? nullptr : _frameCosts.Get();
         if (costs != nullptr) {
             costs->Restart();
         }
@@ -280,16 +287,30 @@ namespace BECore {
             _scene3D.post = camera->MakePostSettings();
             _scene3D.post.view = _view;
             _scene3D.post.ldr.grade.lut = FindLut(renderer, camera->_lutTexture);
-            FollowFocus(*camera, _scene3D.camera, _scene3D.post.depthOfField);
+            if (!eye) {
+                FollowFocus(*camera, _scene3D.camera, _scene3D.post.depthOfField);
+            }
             _scene3D.anisotropy = camera->_anisotropy;
             _scene3D.ambientOcclusion = camera->MakeAmbientOcclusionSettings();
             _scene3D.screenReflections = camera->MakeScreenReflectionSettings();
+        } else if (eye) {
+            const Scene3D defaults;  // the scene of the pass is reused and may hold the steps of a camera that left
+            _scene3D.post = defaults.post;
+            _scene3D.post.view = _view;
+            _scene3D.anisotropy = defaults.anisotropy;
+            _scene3D.ambientOcclusion = defaults.ambientOcclusion;
+            _scene3D.screenReflections = defaults.screenReflections;
+        }
+        if (eye) {
+            _scene3D.camera = *eye;
+            _scene3D.post.depthOfField = {};  // its focus is that of the camera of the scene
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;
         // What a shown component is drawn on; null when nothing can be. Asked for only once there is something to draw
-        const auto findDrawDevice = [this, &renderer, camera, &device, &deviceAsked]() -> IGpuDevice* {
-            if (camera == nullptr) {
+        const bool hasEye = camera != nullptr || eye.has_value();
+        const auto findDrawDevice = [this, &renderer, hasEye, &device, &deviceAsked]() -> IGpuDevice* {
+            if (!hasEye) {
                 if (!_warnedNoCamera) {
                     _warnedNoCamera = true;
                     LOG_WARNING("Scene '{}': it has 3D meshes, models or particles and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
@@ -426,7 +447,10 @@ namespace BECore {
 
     void SceneSpatialSystem::FillTemporal(const Camera3DComponent* camera) {
         const uint32_t cuts = camera != nullptr ? camera->GetHistoryCuts() : 0;
-        if (camera != _viewCamera || cuts != _viewCameraCuts) {
+        // The picture through a shot's eye is no neighbour of the ones before and after it
+        const bool isShot = _scene.GetShotOverride().eye.has_value();
+        if (camera != _viewCamera || cuts != _viewCameraCuts || isShot || _lastFillWasShot) {
+            _lastFillWasShot = isShot;
             _viewCamera = camera;
             _viewCameraCuts = cuts;
             ++_cut;

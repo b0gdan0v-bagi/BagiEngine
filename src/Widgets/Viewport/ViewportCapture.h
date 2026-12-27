@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <Widgets/Viewport/ViewportShot.h>
 
 struct SDL_DateTime;
 
@@ -37,8 +38,14 @@ namespace BECore {
         /// Tells the owner of a request why it was dropped, without a picture
         using RefuseFn = MoveOnlyFunction<void(StringView reason)>;
 
-        /// Holds @p onImage, which the renderer calls once with the target, and @p onRefused; false (nothing held) when a request waits already
-        [[nodiscard]] bool Request(CaptureCallback onImage, RefuseFn onRefused);
+        /// Holds @p onImage, which the renderer calls once with the target, and @p onRefused; false (nothing held) when a request waits already.
+        /// With a @p shot the picture is drawn by DrawViewportShot() and not by the pass of the Viewport
+        [[nodiscard]] bool Request(CaptureCallback onImage, RefuseFn onRefused, Optional<ViewportShot> shot = {});
+
+        /// The shot of the held request; empty without one
+        [[nodiscard]] const Optional<ViewportShot>& GetShot() const {
+            return _shot;
+        }
 
         [[nodiscard]] bool IsWaiting() const {
             return static_cast<bool>(_onImage);
@@ -53,6 +60,7 @@ namespace BECore {
     private:
         CaptureCallback _onImage;
         RefuseFn _onRefused;
+        Optional<ViewportShot> _shot;
     };
 
     /**

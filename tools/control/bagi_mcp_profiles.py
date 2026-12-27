@@ -210,12 +210,24 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         return call("editor_selection", {})
 
     @reports_refusals
-    def viewport_screenshot(max_size: int = 1024) -> list[str | Image]:
+    def viewport_screenshot(
+        max_size: int = 1024,
+        node: bagi_mcp.OptionalNodeRef = None,
+        view: Literal["corner", "front", "back", "left", "right", "top"] | None = None,
+        position: list[float] | None = None,
+        target: list[float] | None = None,
+        ui: bool | None = None,
+    ) -> list[str | Image]:
         """A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels, then a note when the picture lacks something (3D).
 
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
+        node: frame it, 3D by its meshes and models from `view` (world axes), 2D by its box. position and target: a 3D camera [x, y, z]. ui false: no screen canvases.
         """
-        return _picture(call("viewport_screenshot", {"maxSize": max_size}), "the Viewport")
+        params: dict[str, Any] = {"maxSize": max_size}
+        params.update({key: value for key, value in (("node", node), ("view", view), ("position", position), ("target", target)) if value is not None})
+        if ui is not None:
+            params["ui"] = ui
+        return _picture(call("viewport_screenshot", params), "the Viewport")
 
     return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot}
 

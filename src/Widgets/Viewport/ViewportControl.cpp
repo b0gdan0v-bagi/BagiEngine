@@ -20,8 +20,17 @@ namespace BECore {
                 call.Fail(maxSize.error());
                 return;
             }
+            std::expected<Optional<ViewportShot>, ControlError> shot = ReadViewportShot(call.Params());
+            if (!shot) {
+                call.Fail(shot.error());
+                return;
+            }
             const IntrusivePtr<ViewportCaptureOutcome> outcome = New<ViewportCaptureOutcome>();
-            const bool held = slot.Request([outcome](CaptureResult result) { outcome->result = std::move(result); }, [outcome](StringView reason) { outcome->refusal = String(reason); });
+            if (*shot) {
+                (*shot)->outcome = outcome;
+            }
+            const bool held =
+                slot.Request([outcome](CaptureResult result) { outcome->result = std::move(result); }, [outcome](StringView reason) { outcome->refusal = String(reason); }, std::move(*shot));
             if (!held) {
                 call.Fail(ViewportControlErrors::kCaptureBusy, "another capture waits for the Viewport's next scene pass");
                 return;
@@ -73,6 +82,11 @@ namespace BECore {
         ScreenshotAnswer answer;
         answer.height = png->height;
         answer.png_base64 = Base64Encode(Span<const uint8_t>(png->bytes.data(), png->bytes.size()));
+        if (const Optional<Camera3D>& camera = outcome.camera) {
+            answer.camera = ScreenshotCamera{};
+            answer.camera->position = {camera->position.x, camera->position.y, camera->position.z};
+            answer.camera->target = {camera->target.x, camera->target.y, camera->target.z};
+        }
         answer.width = png->width;
         return answer;
     }
@@ -80,9 +94,16 @@ namespace BECore {
     void RegisterViewportControl(ControlService& service, ViewportCaptureSlot& slot) {
         service.RegisterHandler(kMethod, [&slot](ControlCall& call) { HandleViewportScreenshot(call, slot); });
         service.DescribeMethod(
-            kMethod, {"A PNG of the Viewport's render target after its next scene pass, as base64: what the app draws, none of the editor's drawing over it (not the window: that is `screenshot`)",
-                      {{"maxSize", "integer", false, Format("The longer side in pixels, {} to {} (default {})", kMinScreenshotSize, kMaxScreenshotSize, kDefaultScreenshotSize)}},
-                      /*quiet=*/true});
+            kMethod,
+            {"A PNG of the Viewport's render target after its next scene pass, as base64: what the app draws, none of the editor's drawing over it (not the window: that is `screenshot`). With a "
+             "camera (`position` and `target`, or `node`) or `ui` false it is a picture of its own, which the Viewport does not show and which changes nothing",
+             {{"maxSize", "integer", false, Format("The longer side in pixels, {} to {} (default {})", kMinScreenshotSize, kMaxScreenshotSize, kDefaultScreenshotSize)},
+              {"node", "string", false, "A node to frame, a path or an id: a 3D one by its meshes and models, a 2D one by its box"},
+              {"position", "array", false, "Where the 3D camera stands, [x, y, z]; with `target`"},
+              {"target", "array", false, "The point it looks at, [x, y, z]; with `position`"},
+              {"ui", "boolean", false, "False leaves out the canvases that are not in the world (default true)"},
+              {"view", "string", false, "Where the camera stands for a 3D `node`: corner (default), front (+Z), back, left, right or top, in world axes"}},
+             /*quiet=*/true});
     }
 
     void UnregisterViewportControl(ControlService& service) {
