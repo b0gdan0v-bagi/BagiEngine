@@ -20,6 +20,7 @@ namespace BECore::Tests {
             Vector<ControlJobLine> lines;
             uint64_t dropped = 0;
             int cancels = 0;
+            bool endsInCancel = false;
 
             void Start() {
                 ++operation;
@@ -64,6 +65,9 @@ namespace BECore::Tests {
 
             void Cancel() override {
                 ++cancels;
+                if (endsInCancel) {
+                    End(ControlJobState::Cancelled);
+                }
             }
         };
 
@@ -292,6 +296,23 @@ namespace BECore::Tests {
         EXPECT_EQ(jobs.Cancel(*id), ControlJobState::Cancelled);
         EXPECT_EQ(fake.cancels, 1);
         EXPECT_FALSE(jobs.Cancel("fake-99").has_value());
+    }
+
+    TEST_F(ControlJobsTest, CancelAnswersTheStateOfItsOwnJobWhenItEndsItAndAnOldFinishedOneIsDropped) {
+        for (size_t i = 0; i < kMaxFinishedJobs; ++i) {
+            StartAndAdopt(fake, "fake");
+            fake.End(ControlJobState::Succeeded);
+            jobs.Poll();
+        }
+        FakeKind other;
+        const ControlJobKindHandle otherHandle = jobs.RegisterKind("other", other);
+        fake.endsInCancel = true;
+        other.endsInCancel = true;
+        const Optional<String> older = StartAndAdopt(fake, "fake");
+        const Optional<String> younger = StartAndAdopt(other, "other");
+
+        ASSERT_EQ(jobs.Cancel(*older), ControlJobState::Cancelled);
+        EXPECT_EQ(jobs.Cancel(*younger), ControlJobState::Cancelled);  // the last job of the registry: no job follows it
     }
 
     TEST_F(ControlJobsTest, LinesAreKeptAsTheLastOnesAndCountedFromTheFirstEver) {
