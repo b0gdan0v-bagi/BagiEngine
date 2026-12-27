@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, tree, write
+from export_support import TARGET, FakeGame, keep_changelog, tree, write
 
 import export
 import package_app
@@ -173,6 +173,47 @@ def test_the_plist_names_the_program_the_version_and_the_oldest_system(tmp_path)
     assert plist["NSHighResolutionCapable"] is True
     assert plist["NSDocumentsFolderUsageDescription"]
     assert plist["CFBundleIconFile"] == "AppIcon"
+
+
+@pytest.mark.parametrize(("play", "archive"), [(False, "BagiEngine-4.5.6-macos-arm64.zip"), (True, f"{TARGET}-macos-arm64.zip")])
+def test_an_app_with_a_changelog_shows_its_version_and_carries_it(tmp_path, play, archive):
+    # The build's manifest may be older than the file
+    game = make_game(tmp_path, version="0.0.9")
+    keep_changelog(game.app_root)
+
+    out = make(game, tmp_path / "out", play=play)
+
+    bundle = out / (f"{TARGET}.app" if play else "BagiEngine.app") / "Contents"
+    plist = plistlib.loads((bundle / "Info.plist").read_bytes())
+    assert plist["CFBundleShortVersionString"] == "4.5.6"
+    assert plist["BagiEngineVersion"] == VERSION
+    assert (out / archive).is_file()
+    packaged = bundle / "Resources" / "content" / "app"
+    assert {name for name in files_of(packaged) if "change" in name.lower()} == {"CHANGELOG.md", "changelog/version.txt"}
+
+
+@pytest.mark.parametrize("play", [False, True])
+def test_an_app_without_a_changelog_has_no_second_version(tmp_path, play):
+    game = make_game(tmp_path, version="2.0.0")
+    write(game.app_root / "CHANGELOG.md")
+
+    out = make(game, tmp_path / "out", play=play)
+
+    bundle = out / (f"{TARGET}.app" if play else "BagiEngine.app") / "Contents"
+    plist = plistlib.loads((bundle / "Info.plist").read_bytes())
+    assert plist["CFBundleShortVersionString"] == ("2.0.0" if play else VERSION)
+    assert "BagiEngineVersion" not in plist
+    assert not (bundle / "Resources" / "content" / "app" / "CHANGELOG.md").exists()
+
+
+def test_a_malformed_app_version_is_refused_before_anything_is_written(tmp_path):
+    game = MacGame(tmp_path)
+    keep_changelog(game.app_root, "4.5\n")
+
+    with pytest.raises(PackageError, match="app version"):
+        make(game, tmp_path / "out")
+
+    assert not (tmp_path / "out").exists()
 
 
 def test_the_build_number_is_the_commit_count_and_1_outside_git(tmp_path):

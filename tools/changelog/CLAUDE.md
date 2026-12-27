@@ -131,6 +131,8 @@ Turning it on:
 
 The driver takes the higher of the two versions; `settle --root .` does for an app what it does for the engine.
 
+The desktop packages (the editor's and the app's own macOS app, the Windows folder, a desktop package) carry `version.txt` and `CHANGELOG.md` in `content/app/`, under the names they have here; a web page and an APK carry neither. Which version a package shows: `tools/export/CLAUDE.md`.
+
 ### What a merge writes
 
 What `todo-merge` does for an entry of an app, as section `Changelog and version` of the app's rules file. It is on when that section names the area and `changelog/version.txt` exists on `<base>`. `<changelog>` is `python3 engine/tools/changelog/changelog.py`, run in the app's root with `--root .`.

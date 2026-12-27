@@ -191,6 +191,15 @@ def app_version(manifest: Manifest) -> str:
     return manifest.version or engine_version(manifest.engine_root)
 
 
+def changelog_version(manifest: Manifest) -> str | None:
+    """The version of an app that keeps a changelog, None for one that does not."""
+    try:
+        version = changelog.read_app_version(manifest.app_root)
+    except changelog.ChangelogError as error:
+        raise PackageError(f"cannot read the app version: {error}") from error
+    return changelog.version_text(version) if version else None
+
+
 def commit_count(root: Path) -> int:
     """CFBundleVersion: the number of commits of HEAD of the repository holding `root`, the rule of the APK's version code
     (tools/mobile/apk_target.py). The site orders a page's apps by it and refuses one that is not a whole number above its newest,
@@ -201,7 +210,7 @@ def commit_count(root: Path) -> int:
 
 
 def info_plist(executable: str, version: str, build: int, *, name: str, bundle_id: str, documents_usage: str | None,
-               usage: dict[str, str]) -> str:
+               usage: dict[str, str], engine: str | None = None) -> str:
     # Written by hand: plistlib needs pyexpat, which a Homebrew Python can lack (scenes.py)
     values = {
         "CFBundleDevelopmentRegion": "en",
@@ -216,6 +225,9 @@ def info_plist(executable: str, version: str, build: int, *, name: str, bundle_i
         "CFBundleVersion": str(build),
         "LSMinimumSystemVersion": MINIMUM_SYSTEM,
     }
+    if engine:
+        # Beside an app's own version, which hides which engine it was built on
+        values["BagiEngineVersion"] = engine
     if documents_usage:
         values["NSDocumentsFolderUsageDescription"] = documents_usage
     # After the line above: the app's own text wins over the engine's for the same key
@@ -248,7 +260,7 @@ def _copy_web_player(page: Path, engine_root: Path, carried: Path, checkpoint: C
     shutil.copyfile(_web_player_config(engine_root), carried / APPLICATION_CONFIG_NAME)
 
 
-def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: bool, usage: dict[str, str],
+def _assemble(manifest: Manifest, app: Path, version: str, engine: str | None, build: int, play: bool, usage: dict[str, str],
               bundle_id: str | None, web_player: Path | None, android_player: AndroidPlayer | None,
               checkpoint: Callable[[], None]) -> list[Path]:
     """Makes the bundle and returns its binaries, the libraries first and the executable last."""
@@ -258,7 +270,7 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: boo
     resources.mkdir()
     identifier = bundle_id or (play_bundle_id(app.stem) if play else editor_bundle_id(manifest.executable.name))
     plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=identifier,
-                       documents_usage=None if play else DOCUMENTS_USAGE.format(name=app.stem), usage=usage)
+                       documents_usage=None if play else DOCUMENTS_USAGE.format(name=app.stem), usage=usage, engine=engine)
     (app / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
     binaries = []
     for library in manifest.libraries:
@@ -285,6 +297,7 @@ def copy_app_content(manifest: Manifest, content: Path, checkpoint: Callable[[],
     """Copies into `content` what an app's own app takes of the two roots, the manifest of a project among it."""
     for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
         package_desktop.copy_content(root, content / name, checkpoint)
+    package_desktop.copy_changelog(manifest.app_root, content / APP_FOLDER)
     project_manifest = manifest.app_root / PROJECT_MANIFEST
     if project_manifest.is_file():
         shutil.copyfile(project_manifest, content / APP_FOLDER / PROJECT_MANIFEST)
@@ -300,6 +313,7 @@ def copy_editor_content(manifest: Manifest, content: Path, checkpoint: Callable[
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(file, target)
     package_desktop.copy_content(manifest.app_root, content / APP_FOLDER, checkpoint, (*package_desktop.MOUNT_FOLDERS, TEMPLATES_FOLDER))
+    package_desktop.copy_changelog(manifest.app_root, content / APP_FOLDER)
 
 
 def _dependencies(listing: str) -> list[str]:
@@ -412,8 +426,10 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     manifest = manifest or package_desktop.read_manifest(manifest_file)
     if web_player:
         check_web_player(web_player, manifest.engine_root)
-    # The editor's app is the engine's product; an app's own macOS app carries the app's version
-    version = app_version(manifest) if play else engine_version(manifest.engine_root)
+    # The editor's app is the engine's product and an app's own macOS app carries the app's version; an app with a changelog names both
+    changelog_of_app = changelog_version(manifest)
+    version = changelog_of_app or (app_version(manifest) if play else engine_version(manifest.engine_root))
+    engine = engine_version(manifest.engine_root) if changelog_of_app else None
     build = build_number(manifest.app_root if play else manifest.engine_root)
     # Read before anything is written, so a game without a usable file is refused at once
     play_config = play_application_config(manifest) if play else b""
@@ -433,7 +449,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         (partial / MARKER_NAME).write_text(f"{bundle}/Contents/MacOS/{manifest.executable.name}\n", encoding="utf-8")
         app = partial / bundle
         identifier = bundle_id or (own.bundle_id if own else None)
-        binaries = _assemble(manifest, app, version, build, play, usage, identifier, web_player, android_player, checkpoint)
+        binaries = _assemble(manifest, app, version, engine, build, play, usage, identifier, web_player, android_player, checkpoint)
         _relocate(binaries, runner, otool)
         # Before the cook: the system kills a program whose binary changed after it was signed
         for binary in binaries:
