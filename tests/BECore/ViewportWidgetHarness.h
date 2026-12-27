@@ -76,44 +76,6 @@ namespace BECore::Tests {
         bool moved = false;
     };
 
-    class ViewportImageTarget final : public IRenderTarget {
-    public:
-        ViewportImageTarget(uint32_t width, uint32_t height) : _width(width), _height(height) {}
-
-        uint32_t GetWidth() const override {
-            return _width;
-        }
-
-        uint32_t GetHeight() const override {
-            return _height;
-        }
-        ColorFormat GetColorFormat() const override {
-            return ColorFormat::Output;
-        }
-
-        void* GetImGuiTextureId() const override {
-            return const_cast<ViewportImageTarget*>(this);
-        }
-
-    private:
-        uint32_t _width;
-        uint32_t _height;
-    };
-
-    class ViewportRenderer final : public RecordingRenderer {
-    public:
-        IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override {
-            return New<ViewportImageTarget>(width, height);
-        }
-
-        void UnsetRenderTarget() override {
-            callsInPass = calls.size();
-            RecordingRenderer::UnsetRenderTarget();
-        }
-
-        size_t callsInPass = 0;  ///< how many draws had been made when the last pass ended
-    };
-
     inline SDL_Event FingerEvent(SDL_EventType type, SDL_FingerID id, ImVec2 at) {
         SDL_Event event{};
         event.tfinger.type = type;
@@ -140,7 +102,8 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
-            _renderer = New<ViewportRenderer>();
+            _renderer = New<RecordingRenderer>();
+            _renderer->makesRenderTargets = true;
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             XmlDeserializer scenes;
             ASSERT_TRUE(scenes.LoadFromString(ScenesXml()));
@@ -283,7 +246,7 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        IntrusivePtr<ViewportRenderer> _renderer;
+        IntrusivePtr<RecordingRenderer> _renderer;
         IntrusivePtr<SceneManager> _scenes;
         IntrusivePtr<ViewportWidget> _viewport;
         ViewportFakeToolbar _toolbar;

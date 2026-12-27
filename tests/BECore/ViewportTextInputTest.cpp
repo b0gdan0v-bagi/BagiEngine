@@ -33,37 +33,6 @@ namespace BECore::Tests {
         constexpr const char* kViewport = "Viewport";
         constexpr const char* kOtherWindow = "Other";
 
-        class ImageTarget final : public IRenderTarget {
-        public:
-            ImageTarget(uint32_t width, uint32_t height) : _width(width), _height(height) {}
-
-            uint32_t GetWidth() const override {
-                return _width;
-            }
-
-            uint32_t GetHeight() const override {
-                return _height;
-            }
-            ColorFormat GetColorFormat() const override {
-                return ColorFormat::Output;
-            }
-
-            void* GetImGuiTextureId() const override {
-                return const_cast<ImageTarget*>(this);
-            }
-
-        private:
-            uint32_t _width;
-            uint32_t _height;
-        };
-
-        class TargetRenderer final : public RecordingRenderer {
-        public:
-            IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override {
-                return New<ImageTarget>(width, height);
-            }
-        };
-
         /// The commands the hotkeys ran
         class CommandRecorder : public SubscriptionHolder {
         public:
@@ -88,7 +57,9 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
-            CoreManager::GetRendererManager().SetRenderer(New<TargetRenderer>());
+            const IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
+            renderer->makesRenderTargets = true;
+            CoreManager::GetRendererManager().SetRenderer(renderer);
             _window = New<RecordingTextWindow>();
             CoreManager::GetMainWindowManager().SetMainWindow(_window);
             _scenes = New<SceneManager>();

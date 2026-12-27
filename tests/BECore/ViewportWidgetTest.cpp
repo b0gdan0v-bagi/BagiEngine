@@ -37,35 +37,11 @@ namespace BECore::Tests {
         constexpr uint32_t kTargetWidth = 320;
         constexpr uint32_t kTargetHeight = 240;
 
-        class ImageTarget final : public IRenderTarget {
-        public:
-            ImageTarget(uint32_t width, uint32_t height) : _width(width), _height(height) {}
-
-            uint32_t GetWidth() const override {
-                return _width;
-            }
-
-            uint32_t GetHeight() const override {
-                return _height;
-            }
-            ColorFormat GetColorFormat() const override {
-                return ColorFormat::Output;
-            }
-
-            void* GetImGuiTextureId() const override {
-                return const_cast<ImageTarget*>(this);
-            }
-
-        private:
-            uint32_t _width;
-            uint32_t _height;
-        };
-
         class SwitchableRenderer final : public RecordingRenderer {
         public:
             IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override {
                 ++requests;
-                return failing ? IntrusivePtr<IRenderTarget>() : IntrusivePtr<IRenderTarget>(New<ImageTarget>(width, height));
+                return failing ? IntrusivePtr<IRenderTarget>() : RecordingRenderer::CreateRenderTarget(width, height);
             }
 
             bool failing = false;
@@ -169,6 +145,7 @@ namespace BECore::Tests {
 
         void SetUp() override {
             _renderer = New<SwitchableRenderer>();
+            _renderer->makesRenderTargets = true;
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             _scenes = New<SceneManager>();
             EngineEnvironment::UseSceneManager(_scenes);

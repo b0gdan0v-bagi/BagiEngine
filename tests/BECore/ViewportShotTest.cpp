@@ -31,28 +31,8 @@ namespace BECore::Tests {
             <node name="Empty"><components><component type="TransformComponent"/></components></node>
         </nodes></scene></scenes></SceneManager>)";
 
-        class Target final : public IRenderTarget {
-        public:
-            uint32_t GetWidth() const override {
-                return 64;
-            }
-            uint32_t GetHeight() const override {
-                return 32;
-            }
-            ColorFormat GetColorFormat() const override {
-                return ColorFormat::Output;
-            }
-            void* GetImGuiTextureId() const override {
-                return nullptr;
-            }
-        };
-
         class ShotRenderer final : public RecordingRenderer {
         public:
-            IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t, uint32_t) override {
-                return New<Target>();
-            }
-
             void RequestTargetCapture(IntrusivePtr<IRenderTarget>, CaptureCallback) override {
                 ++requests;
             }
@@ -85,6 +65,7 @@ namespace BECore::Tests {
 
         void SetUp() override {
             _renderer = New<ShotRenderer>();
+            _renderer->makesRenderTargets = true;
             _renderer->width = 800.0f;
             _renderer->height = 400.0f;
             CoreManager::GetRendererManager().SetRenderer(_renderer);

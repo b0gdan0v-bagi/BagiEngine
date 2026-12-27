@@ -16,7 +16,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
-#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
@@ -150,36 +149,6 @@ namespace BECore::Tests {
         private:
             void OnToast(const EditorToastEvent& event) {
                 count += event.level == ToastLevel::Warning ? 1 : 0;
-            }
-        };
-
-        class FakeRenderTarget final : public IRenderTarget {
-        public:
-            FakeRenderTarget(uint32_t width, uint32_t height) : _width(width), _height(height) {}
-
-            uint32_t GetWidth() const override {
-                return _width;
-            }
-            uint32_t GetHeight() const override {
-                return _height;
-            }
-            ColorFormat GetColorFormat() const override {
-                return ColorFormat::Output;
-            }
-            void* GetImGuiTextureId() const override {
-                return const_cast<FakeRenderTarget*>(this);
-            }
-
-        private:
-            uint32_t _width;
-            uint32_t _height;
-        };
-
-        /// A recording renderer with render targets, so the Viewport runs its pass and draws its overlays
-        class TargetRenderer final : public RecordingRenderer {
-        public:
-            IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override {
-                return New<FakeRenderTarget>(width, height);
             }
         };
 
@@ -1606,7 +1575,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneEditorUndoTest, TheViewportLetsGoOfTheCanvasesOfItsOverlaysAtAStop) {
-        const IntrusivePtr<TargetRenderer> renderer = New<TargetRenderer>();
+        const IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
+        renderer->makesRenderTargets = true;
         CoreManager::GetRendererManager().SetRenderer(renderer);
         {
             const IntrusivePtr<ViewportToolbarModel> toolbar = New<ViewportToolbarModel>();

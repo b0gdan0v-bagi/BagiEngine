@@ -125,7 +125,6 @@ namespace BECore::Tests {
     TEST_F(ViewportDocumentToolTest, TheToolDrawsOverTheSceneInTheViewportsPass) {
         Open();
         _renderer->ClearCalls();
-        _renderer->callsInPass = 0;
 
         Frame();
 
@@ -133,7 +132,7 @@ namespace BECore::Tests {
         ASSERT_NE(marked, _renderer->calls.end());
         const size_t at = static_cast<size_t>(marked - _renderer->calls.begin());
         EXPECT_GT(at, 0u) << "after what the scene drew";
-        EXPECT_LT(at, _renderer->callsInPass) << "before the target is let go";
+        EXPECT_NE(marked->target, nullptr) << "before the target is let go";
     }
 
     TEST_F(ViewportDocumentToolTest, InThePlayModeTheToolGetsNothingAndDrawsNothing) {
