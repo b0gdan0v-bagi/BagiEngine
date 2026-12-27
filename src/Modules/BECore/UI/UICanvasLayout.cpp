@@ -124,7 +124,7 @@ namespace BECore {
 
         void SaveTransitions(UIElement& element, Vector<UICanvasLayout::Probe::SavedTransition>& saved) {
             if (UITransitionComponent* transition = element.GetComponent<UITransitionComponent>()) {
-                saved.push_back({transition, transition->run, transition->held});
+                saved.push_back({IntrusivePtr<UITransitionComponent>(transition), transition->run, transition->held});
             }
             for (const auto& child : element.GetShownChildren()) {
                 SaveTransitions(*child, saved);
@@ -227,6 +227,7 @@ namespace BECore {
             entry.component->run = entry.run;
             entry.component->held = entry.held;
         }
+        _saved.clear();  // the vector outlives the probe and must not keep the tree alive
         if (_hadLayout) {
             _canvas.Invalidate();
             _canvas.Update(_live);

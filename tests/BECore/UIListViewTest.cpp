@@ -5,6 +5,7 @@
 #include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UITransitionComponent.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
@@ -336,6 +337,23 @@ namespace BECore::Tests {
         ASSERT_EQ(screen.Shown(), live);
         ExpectRect(screen.Item(live - 1).rect, last);
         EXPECT_EQ(screen.IndexOf(live - 1), live - 1);
+    }
+
+    TEST_F(UIListViewTest, AProbeOutlivesTheItemsItSavedTheTransitionsOf) {
+        ListScreen screen(1000);
+        screen.itemTemplate->components.push_back(New<UITransitionComponent>());
+        screen.Lay();
+
+        Vector<UICanvasLayout::Probe::SavedTransition> saved;
+        {
+            UICanvasLayout::Probe probe(screen.canvas, saved);
+            probe.Lay(kOutput);
+            screen.itemTemplate->style.rect.height = UILength::Px(100.0f);
+            probe.Lay(kOutput);
+        }
+
+        EXPECT_TRUE(saved.empty());
+        ExpectRect(screen.Item(1).rect, kViewX + kPadding, kViewY + kPadding + 110.0f, kItemWidth, 100.0f);
     }
 
 }  // namespace BECore::Tests
