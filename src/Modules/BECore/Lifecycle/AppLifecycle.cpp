@@ -70,7 +70,7 @@ namespace BECore {
                 continue;
             }
             if (_handlingBack) {
-                _backHandlers[index].id = 0;  // the call may be the one running: it is destroyed when OfferBack() ends
+                _backHandlers[index].id = 0;  // AskBack() walks by index: the entry is erased when OfferBack() ends
             } else {
                 _backHandlers.erase(_backHandlers.begin() + static_cast<ptrdiff_t>(index));
             }
@@ -114,7 +114,18 @@ namespace BECore {
     bool AppLifecycle::AskBack(size_t count, bool guards) {
         for (size_t index = count; index > 0; --index) {
             Handler& handler = _backHandlers[index - 1];
-            if (handler.id != 0 && handler.guard == guards && handler.call()) {
+            if (handler.id == 0 || handler.guard != guards) {
+                continue;
+            }
+            // The call may add a handler, which moves the entries: the running closure waits outside of them
+            const uint32_t id = handler.id;
+            BackHandler call = std::move(handler.call);
+            const bool taken = call();
+            Handler& entry = _backHandlers[index - 1];
+            if (entry.id == id) {
+                entry.call = std::move(call);
+            }
+            if (taken) {
                 return true;
             }
         }

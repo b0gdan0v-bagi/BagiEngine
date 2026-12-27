@@ -40,11 +40,11 @@ namespace BECore {
         Vector<SDL_Gamepad*> _gamepads;  // the opened ones, each closed once
         bool _ownsGamepadSubsystem = false;
         bool _wasCaptured = false;
-        bool _relativeModeFailed = false;       // said once
-        SDL_WindowID _relativeWindow = 0;       // the window put into relative mouse mode, 0: none
-        SDL_MouseID _hoveringMouse = 0;         // of the last motion of a mouse or a pen that the UI saw
-        SDL_MouseButtonFlags _keptPresses = 0;  // the buttons of a mouse or a pen whose last press the gates kept from the game
-        SDLFrameWaiter _frameWaiter;            // the main loop waits on this queue while the provider is up
+        bool _relativeModeFailed = false;            // said once
+        SDL_WindowID _relativeWindow = 0;            // the window put into relative mouse mode, 0: none
+        SDL_MouseID _hoveringMouse = 0;              // of the last motion of a mouse or a pen that the UI saw
+        SDL_MouseButtonFlags _deliveredPresses = 0;  // the buttons of a mouse or a pen whose last press was dispatched from here
+        SDLFrameWaiter _frameWaiter;                 // the main loop waits on this queue while the provider is up
     };
 
 }  // namespace BECore

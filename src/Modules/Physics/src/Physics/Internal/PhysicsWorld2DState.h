@@ -50,10 +50,12 @@ namespace BECore {
 
     struct PhysicsJointRecord {
         JointComponent* component = nullptr;
-        PhysicsJointTargets targets;                              // as the tree was when its structure was last read
-        b2JointId joint = b2_nullJointId;                         // stays behind, invalid, when Box2D destroys it with a body
-        b2Rot reference = b2Rot_identity;                         // body A as body B saw it when the joint was made
-        float measuredLength = 0.0f;                              // between the anchors when it was made, in metres
+        PhysicsJointTargets targets;       // as the tree was when its structure was last read
+        b2JointId joint = b2_nullJointId;  // stays behind, invalid, when Box2D destroys it with a body
+        b2BodyId bodyA = b2_nullBodyId;    // with bodyB: the pair the zero and the length below are of
+        b2BodyId bodyB = b2_nullBodyId;
+        b2Rot reference = b2Rot_identity;                         // body A as body B saw it when the two were first joined
+        float measuredLength = 0.0f;                              // between the anchors then, in metres
         PhysicsJointValues values;                                // of the fields as last checked
         PhysicsJointRefusal refused = PhysicsJointRefusal::None;  // why there is no joint, and that was logged
         bool stale = true;                                        // written since the fields were checked
@@ -86,7 +88,7 @@ namespace BECore {
         uint32_t threads = 0;        // PhysicsWorld2D::SetThreadCount()
         uint64_t seenMoveCount = 0;  // Scene::GetMoveCount() when the structure was last read
         bool structureStale = true;  // bodies or colliders came, left or changed their type, a joint came or was repathed: who owns what is read again
-        bool buildFailureReported = false;
+        bool buildFailed = false;
     };
 
 }  // namespace BECore

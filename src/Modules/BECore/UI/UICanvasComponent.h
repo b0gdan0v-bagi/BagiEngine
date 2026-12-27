@@ -29,6 +29,10 @@ namespace BECore {
     class Scene;
     class UIDocumentHotReload;
 
+    namespace SceneEvents {
+        struct SceneUpdateEvent;
+    }  // namespace SceneEvents
+
     /// Where a canvas shows: everywhere, or on a touch device alone (`UIEnvironment::IsTouchDevice`) and while the scenes are edited
     CORE_ENUM(CanvasShowOn, uint8_t, Always, Touch)
 
@@ -206,6 +210,14 @@ namespace BECore {
             return _windowVersion;
         }
 
+        /// Events that land on this canvas are consumed and none is delivered: it is showing with `_transitionInput` off
+        BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool IsInputLockedByTransition() const;
+
+        /// Whether the last left press given to this canvas reached @p element: pressed it or took its hold. Not so for a press that a lock, a scroll view in flight or an open list swallowed
+        BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool LastPressReached(const UIElement& element) const {
+            return _reachedByPress == &element;
+        }
+
         /// The place in the input order that this canvas has registered with (Scene::GetInputOrder(), see UIInput::Register)
         BE_CPP_ONLY("engine: the input order of the canvases") [[nodiscard]] int GetInputOrder() const {
             return _input.GetOrder();
@@ -263,6 +275,8 @@ namespace BECore {
 
     private:
         void SyncParams();
+        /// A hidden node gets no OnDraw() and a resting finger sends no event, so only the update can end what a pointer holds on it
+        void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
         void AdoptDocument();
@@ -277,8 +291,6 @@ namespace BECore {
         [[nodiscard]] UITransitionSpec MakeTransitionSpec() const;
         /// The canvas is hidden but still drawn by its hide, and `_transitionInput` keeps its input
         [[nodiscard]] bool IsLeavingWithInput() const;
-        /// Events that land on this canvas are consumed and none is delivered: it is showing with `_transitionInput` off
-        [[nodiscard]] bool IsInputLockedByTransition() const;
 
         /// The element under a point in output pixels, by the layout of the last draw
         [[nodiscard]] UIElement* HitTestOutput(float outputX, float outputY) const;
@@ -304,6 +316,8 @@ namespace BECore {
 
         /// Lets the press go with no click
         void LetPressGo();
+        /// At the draw, with the draw list of the tree as it is: lets go of the press whose element is no longer drawn
+        void DropHiddenPress();
         /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`), or InputMap released every pointer: neither a drag nor a click is for it
         void DropStalePress();
         /// Another pointer has the press of an element or a scroll view: what @p which does is consumed where it hits and does nothing
@@ -349,6 +363,7 @@ namespace BECore {
         uint32_t _pressedStamp = 0;                      // `recycleStamp` of `_pressed` at the press
         uint32_t _pressPointer = 0;                      // the pointer of `_pressed`, the only one that drives and ends the press
         uint32_t _pressReleaseCount = 0;                 // `InputMap::GetPointerReleaseCount()` at the press
+        const UIElement* _reachedByPress = nullptr;      // LastPressReached(): compared by address only, it may be gone
         UICanvasHolds _holds;                            // the pointers of held elements
         uint32_t _hoverPointer = 0;                      // the pointer that `_hovered` and `_pointerOver` follow
         IntrusivePtr<UIElement> _popup;                  // the open popup the last SyncPopups() saw

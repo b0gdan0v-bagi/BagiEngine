@@ -76,6 +76,10 @@ namespace BECore {
         bool OnMouseMotion(const SDL_MouseMotionEvent& event) override;
         bool OnMouseWheel(const SDL_MouseWheelEvent& event) override;
         void OnPointerLeave(uint32_t which) override;
+        /// A modal document keeps a Back from the screens under it
+        [[nodiscard]] bool BlocksBack() const override {
+            return _modal && TakesInput();
+        }
 
         /// Replaces the document with this markup (tests, generated screens). @return false when RmlUi refused it; the old document stays then, as after a failed Reload()
         BE_CPP_ONLY("tools and tests: a document of generated markup") bool SetMarkup(const String& markup);
@@ -128,6 +132,8 @@ namespace BECore {
         };
 
         [[nodiscard]] bool TakesInput() const;
+        /// Takes the pointer out of the context and forgets the buttons the document took, so nothing stays hovered or pressed
+        void DropPointer();
         bool CreateContext();
         void DestroyContext();
         void AttachDocument(Rml::ElementDocument* document);

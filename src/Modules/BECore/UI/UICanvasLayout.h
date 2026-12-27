@@ -55,7 +55,7 @@ namespace BECore {
         class Probe {
         public:
             struct SavedTransition {
-                UITransitionComponent* component = nullptr;  ///< into the tree of the canvas
+                IntrusivePtr<UITransitionComponent> component;  ///< held: a probed layout may make the items of a list anew and free the old ones
                 UITransitionRun run;
                 bool held = false;
             };

@@ -213,6 +213,7 @@ namespace BECore {
         if (isChanged) {
             _isPoseStale = false;
             _player->Evaluate();
+            _built.reset();
             WriteState();
         }
         // A need of one frame and no token: a skeleton of a scene that stops being active is not updated and must not keep the loop awake
@@ -235,8 +236,13 @@ namespace BECore {
             return;
         }
         const Vec2 size = box->GetSize();
-        // Build and Draw go together: the textures of the runs are valid until the set is bound again, which an update or a write of `skeleton` does
-        _builder->Build(*_pose, box->GetBoxToScene() * Affine2D::Translation({size.x * kHalf, size.y}));
+        // Skinning costs every vertex, so a figure that stands still is drawn from the vertices it has
+        const BuiltFrom from{.placement = box->GetBoxToScene() * Affine2D::Translation({size.x * kHalf, size.y}), .bindCount = _sprites->GetBindCount()};
+        if (_built != from) {
+            _builder->Build(*_pose, from.placement);
+            _built = from;
+            ++_buildCount;
+        }
         _builder->Draw(*renderer);
     }
 
@@ -265,6 +271,7 @@ namespace BECore {
         const SkeletonData& data = _resource->GetData();
         _system = &GetScene().GetOrMakeSystem<SkeletonSpriteSystem>();
         SkeletonSpriteSet& sprites = _system->Acquire(_resource);
+        _sprites = &sprites;
         _pose.emplace(data);
         _builder.emplace(data, sprites);
         ApplySkins();
@@ -362,6 +369,8 @@ namespace BECore {
 
     void SkeletonComponent::Unbind() {
         _builder.reset();
+        _built.reset();
+        _sprites = nullptr;
         _player.reset();
         _pose.reset();
         if (_system != nullptr && _resource) {
@@ -423,6 +432,7 @@ namespace BECore {
             }
         }
         _builder->SetSkins({_skinIndices.data(), _skinIndices.size()});
+        _built.reset();
     }
 
     void SkeletonComponent::WriteState() {

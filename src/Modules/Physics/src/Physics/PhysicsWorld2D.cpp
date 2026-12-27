@@ -54,6 +54,10 @@ namespace BECore {
         return B2_IS_NON_NULL(_state->world);
     }
 
+    bool PhysicsWorld2D::WillStep() const {
+        return !_state->worlds.empty() && _state->worlds.front()->IsEnabled() && !_state->buildFailed;
+    }
+
     void PhysicsWorld2D::SetThreadCount(uint32_t threads) {
         _state->threads = threads;
     }
@@ -84,6 +88,8 @@ namespace BECore {
         worlds.erase(found);
         if (ran) {
             Drop();
+            // The next component has not tried yet
+            _state->buildFailed = false;
         }
     }
 
@@ -270,16 +276,16 @@ namespace BECore {
         state.world = b2CreateWorld(&definition);
         if (!IsBuilt()) {
             state.bridge.reset();
-            if (!state.buildFailureReported) {
-                state.buildFailureReported = true;
+            if (!state.buildFailed) {
                 LOG_ERROR("Physics: no world for the scene '{}': Box2D holds as many as it can", _scene.GetName().CStr());
             }
+            state.buildFailed = true;
             return false;
         }
         LogPhysicsProblems(settings, problems);
         state.unitsPerMeter = values.unitsPerMeter;
         state.subSteps = values.subSteps;
-        state.buildFailureReported = false;
+        state.buildFailed = false;
         // The order of creation is part of the result: the same content builds the same world, however its components came to register
         SortRecordsByTree();
         return true;

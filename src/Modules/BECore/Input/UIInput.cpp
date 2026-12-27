@@ -160,6 +160,19 @@ namespace BECore {
         return consumed;
     }
 
+    void UIInput::CancelPress(uint32_t which, uint8_t button) {
+        if (_tracker.FindCapture(which, button) == nullptr) {
+            return;
+        }
+        SDL_MouseButtonEvent up{};
+        up.type = SDL_EVENT_MOUSE_BUTTON_UP;
+        up.which = which;
+        up.button = button;
+        up.x = kOffTheOutput;
+        up.y = kOffTheOutput;
+        DispatchMouseButtonUp(up);
+    }
+
     bool UIInput::DispatchMouseMotion(const SDL_MouseMotionEvent& event) {
         NotePointerInput();
         if (_observer != nullptr) {

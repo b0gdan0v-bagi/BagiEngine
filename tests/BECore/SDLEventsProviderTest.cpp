@@ -1374,6 +1374,47 @@ namespace BECore::Tests {
         EXPECT_EQ(downs.clicks.size(), 1u + kMaxFingerPointers);
     }
 
+    TEST_F(SDLEventsProviderTest, AReleaseInAPauseEndsThePressOfItsHolder) {
+        InstallWindow(1.0f);
+        CountingHandler holder;
+        const ScopedUIInputHandler registered(holder);
+        const uint32_t finger = FingerPointers{}.Begin(1).value();
+
+        PushMouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, 10.0f, 10.0f);
+        ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 1, 0.5f, 0.5f));
+        _provider.ProcessEvents();
+        CoreManager::GetPause().SetPaused(true);
+        PushMouseButton(SDL_EVENT_MOUSE_BUTTON_UP, 10.0f, 10.0f);
+        ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_UP, 1, 0.5f, 0.5f));
+        _provider.ProcessEvents();
+        CoreManager::GetPause().SetPaused(false);
+
+        EXPECT_EQ(holder.ups.size(), 2u);
+        EXPECT_FALSE(CoreManager::GetUIInput().HoldsPress(holder, 0));
+        EXPECT_FALSE(CoreManager::GetUIInput().HoldsPress(holder, finger));
+    }
+
+    // The editor viewport presses on its own while ImGui has the mouse: that press is not the provider's to end
+    TEST_F(SDLEventsProviderTest, AGatedReleaseLeavesAPressThatTheProviderDidNotDispatch) {
+        InstallWindow(1.0f);
+        CountingHandler holder;
+        const ScopedUIInputHandler registered(holder);
+        ImGui::CreateContext();
+        ImGui::GetIO().WantCaptureMouse = true;
+
+        PushMouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, 10.0f, 10.0f);
+        _provider.ProcessEvents();
+        SDL_MouseButtonEvent press{};
+        press.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        press.button = SDL_BUTTON_LEFT;
+        CoreManager::GetUIInput().DispatchMouseButtonDown(press);
+        PushMouseButton(SDL_EVENT_MOUSE_BUTTON_UP, 10.0f, 10.0f);
+        _provider.ProcessEvents();
+
+        EXPECT_TRUE(holder.ups.empty());
+        EXPECT_TRUE(CoreManager::GetUIInput().HoldsPress(holder, 0));
+    }
+
     TEST_F(SDLEventsProviderTest, BackGoesToTheLifecycleNotToTheGameAsAKey) {
         InputRecorder recorder;
         int taken = 0;

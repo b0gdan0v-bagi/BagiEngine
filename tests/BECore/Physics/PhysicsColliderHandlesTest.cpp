@@ -340,6 +340,13 @@ namespace BECore::Tests {
         });
     }
 
+    TEST_F(PhysicsColliderHandlesTest, AWorldWithAValueOutOfRangeAllocatesNothingForAnOutline) {
+        constexpr StringView kNoUnits = R"(<node name="World"><components><component type="PhysicsWorld2DComponent" unitsPerMeter="0" subSteps="0"/></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kNoUnits, ShapeNode("Box", kBox))));
+        const BoxColliderComponent& box = Component<BoxColliderComponent>("Box");
+        ExpectNoAllocations([&] { EXPECT_TRUE(OutlineCollider(box).has_value()); });
+    }
+
     TEST_F(PhysicsColliderHandlesTest, ABuiltWorldTakesTheNewSizeAtTheNextStep) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld, ShapeNode("Box", kBox))));
         Step();

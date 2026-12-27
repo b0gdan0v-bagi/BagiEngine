@@ -170,11 +170,16 @@ namespace BECore {
             base.collideConnected = record.component->CollidesConnected();
         }
 
-        void MakeJoint(PhysicsWorld2DState& state, PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, const JointPlacement& placement) {
-            // How the two are turned against each other now is the zero of the joint, and how far apart the anchors are the length of one that was given none
+        /// How the two are turned against each other now is the zero of the joint, and how far apart the anchors are the length of one that was given none
+        void Measure(PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, const JointPlacement& placement) {
+            record.bodyA = bodyA;
+            record.bodyB = bodyB;
             record.reference = b2InvMulRot(b2Body_GetRotation(bodyB), b2Body_GetRotation(bodyA));
             const float apart = b2Length(b2SubPos(b2Body_GetWorldPoint(bodyB, placement.anchorB), b2Body_GetWorldPoint(bodyA, placement.anchorA)));
             record.measuredLength = eastl::clamp(apart, B2_LINEAR_SLOP, PhysicsLimits::kMaxMetres);
+        }
+
+        void MakeJoint(PhysicsWorld2DState& state, PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, const JointPlacement& placement) {
             const JointFrames frames = MakeFrames(record, placement);
             const PhysicsJointValues& values = record.values;
             switch (values.kind) {
@@ -275,10 +280,11 @@ namespace BECore {
                 return;
             }
             record.refused = PhysicsJointRefusal::None;
-            if (b2Joint_IsValid(record.joint) && !(B2_ID_EQUALS(b2Joint_GetBodyA(record.joint), bodyA.body) && B2_ID_EQUALS(b2Joint_GetBodyB(record.joint), bodyB.body))) {
-                DestroyPhysicsJoint(record);
-            }
             const JointPlacement placement{*anchorA, *anchorB, *axis};
+            if (!B2_ID_EQUALS(record.bodyA, bodyA.body) || !B2_ID_EQUALS(record.bodyB, bodyB.body)) {
+                DestroyPhysicsJoint(record);
+                Measure(record, bodyA.body, bodyB.body, placement);
+            }
             if (!b2Joint_IsValid(record.joint)) {
                 MakeJoint(state, record, bodyA.body, bodyB.body, placement);
                 return;

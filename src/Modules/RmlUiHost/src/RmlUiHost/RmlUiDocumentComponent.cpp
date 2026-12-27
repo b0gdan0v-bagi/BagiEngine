@@ -196,9 +196,12 @@ namespace BECore {
     }
 
     void RmlUiDocumentComponent::OnEnabledChanged() {
-        if (IsEnabled()) {
-            return;
+        if (!IsEnabled()) {
+            DropPointer();
         }
+    }
+
+    void RmlUiDocumentComponent::DropPointer() {
         if (_context) {
             _context->ProcessMouseLeave();
             if (_input.HoldsButton(SDL_BUTTON_LEFT)) {
@@ -274,7 +277,7 @@ namespace BECore {
     }
 
     bool RmlUiDocumentComponent::TakesInput() const {
-        return IsEnabled() && _visible && _inputEnabled && _context != nullptr && _document != nullptr && IsSceneActive();
+        return IsEnabled() && _visible && _inputEnabled && _context != nullptr && _document != nullptr && IsSceneActive() && GetNode().IsVisibleInTree();
     }
 
     bool RmlUiDocumentComponent::MovePointer(float outputX, float outputY) {
@@ -298,6 +301,7 @@ namespace BECore {
 
     bool RmlUiDocumentComponent::OnMouseButtonDown(const SDL_MouseButtonEvent& event) {
         if (!TakesInput()) {
+            DropPointer();
             return false;
         }
         bool over = MovePointer(event.x, event.y);
@@ -314,7 +318,7 @@ namespace BECore {
 
     bool RmlUiDocumentComponent::OnMouseButtonUp(const SDL_MouseButtonEvent& event) {
         if (!TakesInput()) {
-            _input.ForgetButtons();
+            DropPointer();
             return false;
         }
         const bool over = MovePointer(event.x, event.y);
@@ -332,6 +336,7 @@ namespace BECore {
 
     bool RmlUiDocumentComponent::OnMouseMotion(const SDL_MouseMotionEvent& event) {
         if (!TakesInput()) {
+            DropPointer();
             return false;
         }
         // A button is held and this document did not take its press: a drag of the game, which passing over the UI does not interrupt or light up

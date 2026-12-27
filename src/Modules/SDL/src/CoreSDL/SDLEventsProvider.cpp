@@ -244,7 +244,7 @@ namespace BECore {
         }
         _isInitialized = false;
         _wasCaptured = false;
-        _keptPresses = 0;
+        _deliveredPresses = 0;
         _fingers = FingerPointers();
     }
 
@@ -482,9 +482,9 @@ namespace BECore {
     void SDLEventsProvider::ConvertMouseButtonDown(const SDL_MouseButtonEvent& button) {
         const bool captured = IsCaptured(button.which);
         const bool reaches = captured || (MouseReachesGame() && !IsDuplicateOfFinger(button.which));
-        if (!IsTouchPointer(button.which)) {
+        if (!IsDuplicateOfFinger(button.which)) {
             const SDL_MouseButtonFlags bit = SDL_BUTTON_MASK(button.button);
-            _keptPresses = reaches ? _keptPresses & ~bit : _keptPresses | bit;
+            _deliveredPresses = reaches ? _deliveredPresses | bit : _deliveredPresses & ~bit;
         }
         if (reaches) {
             CoreManager::GetUIInput().DispatchMouseButtonDown(captured ? PointingAtNothing(button) : InOutputPixels(button));
@@ -493,15 +493,20 @@ namespace BECore {
 
     // A duplicate of a finger releases too: the editor viewport presses with the id of the synthesized touch, and no other event releases that
     void SDLEventsProvider::ConvertMouseButtonUp(const SDL_MouseButtonEvent& button) {
+        // Not every press was dispatched here: the editor viewport presses on its own while ImGui has the mouse, and that press is its to end
+        const bool delivered = !IsDuplicateOfFinger(button.which) && (_deliveredPresses & SDL_BUTTON_MASK(button.button)) != 0;
         if (IsCaptured(button.which)) {
             // The click that captures in the editor is pressed before the capture: the game, which got no press, gets no release either
-            if ((_keptPresses & SDL_BUTTON_MASK(button.button)) == 0) {
+            if (delivered) {
                 CoreManager::GetUIInput().DispatchMouseButtonUp(PointingAtNothing(button));
                 return;
             }
         } else if (MouseReachesGame() && !IsDuplicateOfFinger(button.which)) {
             CoreManager::GetUIInput().DispatchMouseButtonUp(InOutputPixels(button));
             return;
+        }
+        if (delivered) {
+            CoreManager::GetUIInput().CancelPress(button.which, button.button);
         }
         ReleaseMouseButton(button.button, button.which);
     }
@@ -607,6 +612,8 @@ namespace BECore {
                 if (MouseReachesGame()) {
                     input.DispatchMouseButtonUp(ButtonOf(finger, *which, *place, false));
                 } else {
+                    // A finger with a place was pressed here
+                    input.CancelPress(*which, SDL_BUTTON_LEFT);
                     ReleaseMouseButton(SDL_BUTTON_LEFT, *which);
                 }
                 // SDL sends no leave for a lifted finger, and its place is reused by the next one

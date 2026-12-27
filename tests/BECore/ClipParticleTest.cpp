@@ -84,6 +84,23 @@ namespace BECore::Tests {
             _configs->Initialize();
         }
 
+        /// @p count frames in which the scene updates after the tweens, as in the app, so that the emitters step
+        void Steps(int count) {
+            for (int frame = 0; frame < count; ++frame) {
+                Frames(1);
+                CoreManager::GetTime().Advance(kFrame);
+                _manager->UpdateAll();
+            }
+        }
+
+        /// A one-shot of @p count particles that outlive the test
+        static void MakeOneShot(ParticleEmitterComponent& emitter, int32_t count) {
+            emitter._effect.looping = false;
+            emitter._effect.burstCount = count;
+            emitter._effect.lifetimeMin = 100.0f;
+            emitter._effect.lifetimeMax = 100.0f;
+        }
+
         /// Whether the emitter is emitting after each of @p count frames, as text of `1` and `.`
         String Emitting(int count, const IntrusivePtr<ParticleEmitterComponent>& emitter) {
             String seen;
@@ -334,6 +351,59 @@ namespace BECore::Tests {
         EXPECT_EQ(faults[0].clip, "Nested");
         EXPECT_EQ(faults[0].subTrack, 0U);
         EXPECT_EQ(faults[0].path, "child/Ghost");
+    }
+
+    TEST_F(ClipParticleTest, AStretchThatAStepJumpsOverFiresAOneShotBurstOnce) {
+        MakeOneShot(*_sparks, 4);
+        const auto handle = Play(ClipWith(ParticleSubTrack("child/Sparks", 0.5f, 0.01f)));
+        Steps(8);
+        EXPECT_EQ(_sparks->GetLiveCount(), 4U);
+        EXPECT_FALSE(_sparks->IsEmitting());
+    }
+
+    TEST_F(ClipParticleTest, AJumpedStretchThatEndsTheClipStillFires) {
+        MakeOneShot(*_sparks, 4);
+        AnimationClip clip;
+        clip.subTracks = {ParticleSubTrack("child/Sparks", 0.5f, 0.01f)};
+        const auto handle = Play(clip);
+        Steps(3);
+        EXPECT_TRUE(handle->IsFinished());
+        EXPECT_EQ(_sparks->GetLiveCount(), 4U);
+    }
+
+    TEST_F(ClipParticleTest, ALoopingEmitterPlaysAJumpedStretchForOneUpdate) {
+        // A lifetime that outlives the test, so that the count is what was spawned
+        _sparks->_effect.lifetimeMin = 100.0f;
+        _sparks->_effect.lifetimeMax = 100.0f;
+        const auto handle = Play(ClipWith(ParticleSubTrack("child/Sparks", 0.5f, 0.01f)));
+        Steps(8);
+        // Rate 32 for one update of 0.25 s
+        EXPECT_EQ(_sparks->GetLiveCount(), 8U);
+        EXPECT_FALSE(_sparks->IsEmitting());
+    }
+
+    TEST_F(ClipParticleTest, BothLegsOfAYoyoFireAJumpedStretch) {
+        MakeOneShot(*_sparks, 4);
+        AnimationClip clip = ClipWith(ParticleSubTrack("child/Sparks", 0.6f, 0.05f));
+        clip.repeat = 2;
+        clip.yoyo = true;
+        const auto handle = Play(clip);
+        Steps(8);
+        EXPECT_EQ(_sparks->GetLiveCount(), 4U);
+        Steps(8);
+        EXPECT_EQ(_sparks->GetLiveCount(), 8U);
+    }
+
+    TEST_F(ClipParticleTest, NeitherASeekPastAShortStretchNorAMutedLayerFiresIt) {
+        MakeOneShot(*_sparks, 4);
+        const AnimationClip clip = ClipWith(ParticleSubTrack("child/Sparks", 0.5f, 0.01f));
+        const auto handle = Play(clip);
+        ASSERT_TRUE(handle->Seek(1.0f));
+        Steps(8);
+        const auto layer = Start(clip, 0.0f);
+        ASSERT_TRUE(layer);
+        Steps(8);
+        EXPECT_EQ(_sparks->GetLiveCount(), 0U);
     }
 
     TEST_F(ClipParticleTest, PlayingAClipWithAParticleStretchAllocatesNothing) {

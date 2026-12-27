@@ -27,6 +27,10 @@ namespace BECore {
     /// another shape: Jolt may say nothing of its pairs (a sleeping one), or something that names the new shape
     void KeepPhysicsPairsOf(PhysicsWorld3DState& state, const JPH::BodyID& body);
 
+    /// Moves the pairs of the bodies KeepPhysicsPairsOf() named to `state.pendingEnds`, body after body in the order of those calls, in one pass for all
+    /// of them. Until then `state.touching` still lists them, so whatever reads it calls this first
+    void FlushPhysicsPairs3D(PhysicsWorld3DState& state);
+
     /// Wakes what is in touch with @p body, for one that is moved by setting its place or taken out: Jolt wakes nothing left behind, which would float
     void WakePhysicsPartners(PhysicsWorld3DState& state, const JPH::BodyID& body);
 

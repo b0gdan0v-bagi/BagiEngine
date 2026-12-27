@@ -252,9 +252,16 @@ namespace BECore {
         }
     }
 
+    bool RigidBodyComponent::TakesForces() const {
+        // Held until a world steps again, the forces of every pass in between would act at once and launch the body
+        if (_world == nullptr || PhysicsSimulation::GetInstance().IsPaused()) {
+            return false;
+        }
+        return FindWorldKind(TryGetScene()) == PhysicsWorldKind::TwoD ? _world->WillStep() : _world3D->WillStep();
+    }
+
     void RigidBodyComponent::AddForce(const Vec3& force) {
-        // Held over the paused passes it would launch the body on resume
-        if (!PhysicsSimulation::GetInstance().IsPaused()) {
+        if (TakesForces()) {
             Push(&RigidBodyPushes::force, force, "a force");
         }
     }
@@ -264,7 +271,7 @@ namespace BECore {
     }
 
     void RigidBodyComponent::AddTorque(const Vec3& torque) {
-        if (!PhysicsSimulation::GetInstance().IsPaused()) {
+        if (TakesForces()) {
             Push(&RigidBodyPushes::torque, torque, "a torque");
         }
     }

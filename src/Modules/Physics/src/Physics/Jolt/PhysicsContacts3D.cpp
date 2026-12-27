@@ -255,6 +255,22 @@ namespace BECore {
             state.touching.erase(state.touching.begin() + kept, state.touching.end());
         }
 
+        auto FindTakenBody(const Vector<PhysicsTakenBody3D>& taken, uint32_t id) {
+            return eastl::lower_bound(taken.begin(), taken.end(), id, [](const PhysicsTakenBody3D& listed, uint32_t wanted) { return listed.id < wanted; });
+        }
+
+        /// The call of KeepPhysicsPairsOf() that takes the pair of @p key: that for the first of its bodies to be named, UINT32_MAX for none
+        uint32_t TakingCall(const Vector<PhysicsTakenBody3D>& taken, const PhysicsPairKey3D& key) {
+            uint32_t call = UINT32_MAX;
+            for (const uint32_t body : {key.body1, key.body2}) {
+                const auto found = FindTakenBody(taken, body);
+                if (found != taken.end() && found->id == body) {
+                    call = eastl::min(call, found->order);
+                }
+            }
+            return call;
+        }
+
     }  // namespace
 
     const ColliderTag3D* FindPhysicsContactSide3D(const PhysicsWorld3DState& state, const JPH::BodyID& bodyId, const JPH::SubShapeID& sub, PhysicsContactSide& side) {
@@ -272,6 +288,7 @@ namespace BECore {
     }
 
     void ReadPhysicsContacts3D(PhysicsWorld3DState& state) {
+        FlushPhysicsPairs3D(state);
         for (Vector<PhysicsContact>& contacts : state.contacts) {
             contacts.clear();
         }
@@ -302,7 +319,27 @@ namespace BECore {
 
     void KeepPhysicsPairsOf(PhysicsWorld3DState& state, const JPH::BodyID& body) {
         const uint32_t id = body.GetIndexAndSequenceNumber();
-        KeepPairs(state, [id](const PhysicsPairKey3D& key) { return key.body1 == id || key.body2 == id; });
+        Vector<PhysicsTakenBody3D>& taken = state.takenBodies;
+        const auto place = FindTakenBody(taken, id);
+        // One named before keeps its turn: its pairs went with that call
+        if (place == taken.end() || place->id != id) {
+            taken.insert(place, PhysicsTakenBody3D{id, static_cast<uint32_t>(taken.size())});
+        }
+    }
+
+    void FlushPhysicsPairs3D(PhysicsWorld3DState& state) {
+        const Vector<PhysicsTakenBody3D>& taken = state.takenBodies;
+        if (taken.empty()) {
+            return;
+        }
+        const size_t first = state.pendingEnds.size();
+        KeepPairs(state, [&taken](const PhysicsPairKey3D& key) { return TakingCall(taken, key) != UINT32_MAX; });
+        eastl::sort(state.pendingEnds.begin() + first, state.pendingEnds.end(), [&taken](const PhysicsTouch3D& left, const PhysicsTouch3D& right) {
+            const uint32_t leftCall = TakingCall(taken, left.key);
+            const uint32_t rightCall = TakingCall(taken, right.key);
+            return leftCall != rightCall ? leftCall < rightCall : left.key < right.key;
+        });
+        state.takenBodies.clear();
     }
 
     void WakePhysicsPartners(PhysicsWorld3DState& state, const JPH::BodyID& body) {
@@ -314,6 +351,7 @@ namespace BECore {
         if (sortedBodies.empty()) {
             return;
         }
+        FlushPhysicsPairs3D(state);
         JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterface();
         const auto among = [sortedBodies](uint32_t id) { return eastl::binary_search(sortedBodies.begin(), sortedBodies.end(), id); };
         for (const PhysicsTouch3D& touch : state.touching) {
@@ -327,6 +365,8 @@ namespace BECore {
     }
 
     void KeepExcludedPhysicsPairs(PhysicsWorld3DState& state) {
+        // The ends of what was taken out before come first
+        FlushPhysicsPairs3D(state);
         KeepPairs(state, [&state](const PhysicsPairKey3D& key) { return state.jointFilter.Excludes(key.body1, key.body2); });
     }
 
@@ -336,6 +376,7 @@ namespace BECore {
         }
         state.touching.clear();
         state.pendingEnds.clear();
+        state.takenBodies.clear();
         state.noted.clear();
         state.places.clear();
         state.begun.clear();

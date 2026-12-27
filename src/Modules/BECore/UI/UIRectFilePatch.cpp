@@ -1,6 +1,7 @@
 #include "UIRectFilePatch.h"
 
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIElementStyle.h>
@@ -35,6 +36,10 @@ namespace BECore {
             uint32_t seen = 0;
             for (pugi::xml_node child : parent.children()) {
                 if (child.type() != pugi::node_element || StringView{child.name()} != name) {
+                    continue;
+                }
+                // The live index of an element leaves out what the loader skips
+                if (name == kElementName && !XmlFieldDiff::LoadsAsListElement(child)) {
                     continue;
                 }
                 if (!typeValue.empty() && StringView{child.attribute(kComponentTypeName.data()).value()} != typeValue) {

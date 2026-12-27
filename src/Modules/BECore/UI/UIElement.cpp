@@ -476,7 +476,8 @@ namespace BECore {
             DrawBox(renderer, box, color, box.gradientColor);
             return;
         }
-        const UIStateLook::Look& look = ShownLook(GetBaseLook());
+        const UIStateLook::Look target = GetBaseLook();
+        const UIStateLook::Look& look = ShownLook(target);
         DrawBox(renderer, look.box, look.fill, look.gradientEnd);
     }
 

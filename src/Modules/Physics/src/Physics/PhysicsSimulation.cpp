@@ -59,12 +59,12 @@ namespace BECore {
         }
 
         /// The report of the Jolt world of @p physics, which is built
-        void ReportWorld3D(const PhysicsWorld3D& physics, PhysicsSimulationReport& report) {
+        void ReportWorld3D(PhysicsWorld3D& physics, PhysicsSimulationReport& report) {
             const PhysicsWorld3DState& state = physics.GetState();
             report.built = true;
             report.awakeBodies = static_cast<int32_t>(state.world.GetSystem().GetNumActiveBodies(JPH::EBodyType::RigidBody));
             report.bodies = static_cast<int32_t>(state.world.GetSystem().GetNumBodies());
-            report.contacts = static_cast<int32_t>(state.touching.size());
+            report.contacts = static_cast<int32_t>(physics.CountTouchingPairs());
             report.stepMs = state.stepMs;
             report.steps = physics.GetStepCount();
         }
@@ -114,7 +114,7 @@ namespace BECore {
                 }
                 break;
             case PhysicsWorldKind::ThreeD:
-                if (const PhysicsWorld3D* const physics = scene->FindSystem<PhysicsWorld3D>(); physics->IsBuilt()) {
+                if (PhysicsWorld3D* const physics = scene->FindSystem<PhysicsWorld3D>(); physics->IsBuilt()) {
                     ReportWorld3D(*physics, report);
                 }
                 break;

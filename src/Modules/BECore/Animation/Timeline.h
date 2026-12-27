@@ -67,6 +67,14 @@ namespace BECore {
             return AddTween(at, settings, MakeTweenApply<T>(std::move(from), std::move(to), std::forward<TOnValue>(onValue)));
         }
 
+        /// A linear stretch from 0 to 1, @p length seconds from @p at, whose @p onProgress gets the progress as `Insert`'s. @p onJumped is called
+        /// after it when one call of a play, forward or backward and never a `Seek`, passed the whole stretch with no call inside (0, 1): what
+        /// lasts only while the progress is inside would otherwise be missed by a long step
+        template <TweenValueCallback<float> TOnValue>
+        Timeline& InsertStretch(float at, float length, TOnValue&& onProgress, MoveOnlyFunction<void()> onJumped) {
+            return AddTween(at, {.duration = length}, MakeTweenApply<float>(0.0f, 1.0f, std::forward<TOnValue>(onProgress)), std::move(onJumped));
+        }
+
         /// A sub-timeline (moved in) starting when the timeline so far ends. Its duration, repeats included, is the length of the clip.
         /// A parent cannot contain an endless one: it plays ONE iteration of it (the endless flag is dropped), and the clip is that long
         Timeline& Append(Timeline timeline);
@@ -190,13 +198,14 @@ namespace BECore {
             float length = 0.0f;      // after the delay (a sub-timeline: its duration)
             EaseType ease = EaseType::Linear;
             TweenApply apply;                   // a tween clip: the eased progress in, the value out
-            MoveOnlyFunction<void()> callback;  // a callback clip
+            MoveOnlyFunction<void()> callback;  // a callback clip; of a tween, what a jump over it calls
             UniquePtr<Timeline> sub;            // a sub-timeline clip
             size_t order = 0;                   // the insertion number: equal ends are entered in reverse of it in a backward iteration
             bool done = false;                  // the final call has been made in this iteration
+            bool entered = false;               // a tween: a call of this iteration had its progress inside (0, 1)
         };
 
-        Timeline& AddTween(float at, const TweenSettings& settings, TweenApply apply);
+        Timeline& AddTween(float at, const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> jumped = {});
         Timeline& AddSub(float at, Timeline&& timeline);
         Timeline& AddClip(float at, Clip&& clip);
         // `stop` is the check of the timeline `Evaluate` was called on, handed down to the sub-timelines for the call and never stored
@@ -208,6 +217,7 @@ namespace BECore {
         void Run(double local, bool finishing, const MoveOnlyFunction<bool()>& stop);
         // Moves `_iteration` on by whole periods of @p period iterations and leaves in @p local the time still to walk
         void SkipIterations(double& local, int period);
+        void SortClips();
         void VisitClips(float time, const MoveOnlyFunction<bool()>& stop);
         void VisitClip(Clip& clip, float time, const MoveOnlyFunction<bool()>& stop, bool backward);
         void RestartClips();
@@ -228,7 +238,7 @@ namespace BECore {
         static constexpr int kMaxSeekWalk = 8;  // iterations ahead a seek walks one by one
 
         MoveOnlyFunction<bool()> _shouldStop;  // asked after every clip; true ends the `Evaluate` in progress
-        Vector<Clip> _clips;                   // in order of start, equal starts in insertion order
+        Vector<Clip> _clips;                   // in order of start, equal starts in insertion order, once `_isUnsorted` is false
         Vector<size_t> _backOrder;             // indices into `_clips` in the order of a backward iteration; built at the first one
         size_t _cursor = 0;                    // positions before it (in the order in use) are done in this iteration
         size_t _inserted = 0;                  // clips added so far: the next insertion number
@@ -246,6 +256,7 @@ namespace BECore {
         bool _reversed = false;  // set by the parent on every call: this timeline is played backwards as a whole
         bool _silent = false;    // set on every call: a `Seek` is in progress, callbacks do not fire
         bool _backOrderBuilt = false;
+        bool _isUnsorted = false;  // a clip was added that starts before the one added before it
         bool _finished = false;
     };
 

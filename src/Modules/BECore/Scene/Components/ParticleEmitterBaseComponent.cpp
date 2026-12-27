@@ -65,6 +65,11 @@ namespace BECore {
         CoreManager::GetFrameDemand().Request();
     }
 
+    void ParticleEmitterBaseComponent::PlayOneStep() {
+        _simulation.PlayOneStep();
+        CoreManager::GetFrameDemand().Request();
+    }
+
     void ParticleEmitterBaseComponent::Stop() {
         _simulation.Stop();
     }
