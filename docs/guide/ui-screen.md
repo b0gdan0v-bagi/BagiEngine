@@ -350,6 +350,8 @@ A screen can draw numbers as they grow: lines or points, with axes, ticks and a 
   {"type": "UIChartComponent", "xTitle": "Rabbits", "yTitle": "Foxes", "heatmap": "visits", "valueMin": 0}]}
 ```
 
+A small chart, such as a line of power in a corner of the screen, needs only the line. `axes="false"` (`data-axes="false"` in HTML) takes away the axes, the grid, the numbers and the titles of the axes, and the line gets their room. The legend stays unless you also write `legend="false"`.
+
 In a `.ui.xml` file the same fields are attributes and items: `<component type="UIChartComponent" yMin="0"><series><item data="foxes"/></series></component>`.
 
 The chart holds no numbers. `data` is the name of a series, and whoever has the numbers adds points to that name. A script does it like this:

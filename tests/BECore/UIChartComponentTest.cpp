@@ -344,4 +344,78 @@ namespace BECore::Tests {
         });
     }
 
+    TEST_F(UIChartComponentTest, WithoutAxesOnlyTheSeriesAreDrawnAndThePlotKeepsTheReachOfTheWidestInk) {
+        AddSamples();
+        Chart().axes = false;
+        Chart().legend = false;
+        Chart().xTitle = "Days";
+        Chart().yTitle = "Animals";
+        Draw();
+
+        // The marks of the rabbits reach farther than half the line of the foxes
+        const float reach = Chart().series[1].width * UIChartComponent::kMarkWidths * 0.5f;
+        const Rect element = El("Chart").rect;
+        ExpectRect(Chart().GetMapping().plot, {element.x + reach, element.y + reach, element.w - 2.0f * reach, element.h - 2.0f * reach});
+
+        EXPECT_TRUE(Texts().empty());
+        ASSERT_EQ(_renderer->calls.size(), 1u);
+        EXPECT_EQ(_renderer->calls[0].kind, DrawKind::Geometry);
+        for (const GeometryVertex& vertex : _renderer->calls[0].vertices) {
+            EXPECT_TRUE(SameHue(vertex.color, kFoxes) || SameHue(vertex.color, kRabbits));
+        }
+        for (const Color& color : {kFoxes, kRabbits}) {
+            EXPECT_FALSE(VerticesOf(color).empty());
+        }
+    }
+
+    TEST_F(UIChartComponentTest, WithoutAxesTheMiddleOfAFixedRangeIsTheMiddleOfTheElement) {
+        Add("foxes"_intern, 0.0, 0.0);
+        Add("foxes"_intern, 10.0, 0.0);
+        Chart().series.pop_back();
+        Chart().axes = false;
+        Chart().legend = false;
+        Chart().yMin = -5.0;
+        Chart().yMax = 5.0;
+        Draw();
+
+        const Rect element = El("Chart").rect;
+        const float middle = element.y + element.h * 0.5f;
+        const float reach = (Chart().series[0].width + 1.0f) * 0.5f;  // the line and its ramp of an output pixel
+        const UIChartMath::Mapping& mapping = Chart().GetMapping();
+        EXPECT_NEAR(mapping.Y(0.0), middle, kRectTolerance);
+        EXPECT_NEAR(mapping.X(0.0), element.x + reach, kRectTolerance);
+        EXPECT_NEAR(mapping.X(10.0), element.x + element.w - reach, kRectTolerance);
+        const Vector<Vec2> line = VerticesOf(kFoxes);
+        ASSERT_FALSE(line.empty());
+        for (const Vec2& vertex : line) {
+            EXPECT_NEAR(vertex.y, middle, reach + kRectTolerance);
+            EXPECT_GE(vertex.x, element.x - kRectTolerance);
+            EXPECT_LE(vertex.x, element.x + element.w + kRectTolerance);
+        }
+    }
+
+    TEST_F(UIChartComponentTest, TurningTheAxesBackOnDrawsWhatWasDrawnBefore) {
+        AddSamples();
+        Draw();
+        const size_t rects = RectCount();
+        const size_t texts = Texts().size();
+        const Rect plot = Chart().GetMapping().plot;
+
+        Chart().axes = false;
+        Draw();
+        // The legend is its own field: it keeps its names and their room above the plot
+        const Vector<PlacedText> names = Texts();
+        ASSERT_EQ(names.size(), 2u);
+        for (const PlacedText& name : names) {
+            EXPECT_EQ(name.role, UIChartTextRole::Legend);
+            EXPECT_LE(name.area.y + name.area.h, Chart().GetMapping().plot.y + kRectTolerance);
+        }
+
+        Chart().axes = true;
+        Draw();
+        EXPECT_EQ(RectCount(), rects);
+        EXPECT_EQ(Texts().size(), texts);
+        ExpectRect(Chart().GetMapping().plot, plot);
+    }
+
 }  // namespace BECore::Tests
