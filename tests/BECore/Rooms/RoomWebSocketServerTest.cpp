@@ -11,6 +11,7 @@
 #include <BECore/Rooms/TestRandom.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/LogRecorder.h>
+#include <Common/ProfilerTestSupport.h>
 #include <Common/TraceDoc.h>
 #include <Common/Wait.h>
 #include <RoomServer/DemoCardGame.h>
@@ -1151,7 +1152,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// Records into a recorder of its own while the server runs; the server is stopped (its threads joined) before the backend goes, since a zone ends on the backend it began on
+        /// Records into a recorder of its own while the server runs
         class RoomServerZonesTest : public RoomWebSocketServerTest {
         protected:
             void SetUp() override {
@@ -1197,7 +1198,7 @@ namespace BECore::Tests {
                 return result;
             }
 
-            ChromeTraceBackend recorder;
+            ChromeTraceBackend& recorder = FreshChromeBackend();
 
         private:
             IProfilerBackend* _previous = nullptr;

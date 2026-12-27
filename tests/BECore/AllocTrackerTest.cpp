@@ -3,6 +3,7 @@
 #include <BECore/Profiler/Alloc/AllocRouting.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/Backends/ChromeTraceBackend.h>
+#include <Common/ProfilerTestSupport.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TraceDoc.h>
@@ -533,7 +534,7 @@ namespace BECore::Tests {
     }
 
     TEST(AllocTrackerTest, TheChromeTraceCarriesTheAllocationsOfAZone) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         Profiler::SetBackend(&recorder);
         {
             BE_PROFILE_SCOPE("Traced");
@@ -541,9 +542,10 @@ namespace BECore::Tests {
         }
         Profiler::SetBackend(nullptr);
         const TraceDoc trace(recorder.WriteJson());
+        const int64_t self = Profiler::CurrentThreadId();
         bool found = false;
         for (const JsonView event : trace) {
-            if (StringOf(event, "ph") == "E") {
+            if (StringOf(event, "ph") == "E" && IntOf(event, "tid") == self) {
                 const JsonView args = MemberOf(event, "args");
                 ASSERT_TRUE(args.IsObject());
                 EXPECT_EQ(IntOf(args, "allocs"), 1);
@@ -843,7 +845,7 @@ namespace BECore::Tests {
 
     TEST(AllocTrackerTest, TheChromeTraceCarriesTheAllocationNames) {
         AllocTracker::ResetZoneStats();
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         Profiler::SetBackend(&recorder);
         {
             BE_PROFILE_SCOPE("TraceNameZone");

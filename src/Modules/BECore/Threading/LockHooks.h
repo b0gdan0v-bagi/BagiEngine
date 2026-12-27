@@ -22,6 +22,11 @@ namespace BECore::LockHooks {
     /// Called when the blocking lock returned: records the wait as a zone of site.wait when it was long enough (@p beginTicks from WaitBegin)
     void WaitEnd(const LockSite& site, uint64_t beginTicks) noexcept;
 
+    using WaitObserver = void (*)();
+    /// Test seam: @p observer is called on a waiting thread inside WaitBegin, after the time stamp is taken, whether or not a backend
+    /// records; nullptr removes it. A holder that lets go only after the call has made the recorded wait cover all it held since
+    void SetWaitObserverForTests(WaitObserver observer) noexcept;
+
 }  // namespace BECore::LockHooks
 
 #endif
