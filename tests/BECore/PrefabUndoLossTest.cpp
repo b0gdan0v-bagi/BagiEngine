@@ -10,6 +10,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -159,6 +160,30 @@ namespace BECore::Tests {
                 const AuthoredView authored(*_scene);
                 EXPECT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), *_scene, &loader));
                 return XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode());
+            }
+
+            InstanceOverride ItemOf(SceneNode& node, StringView label) {
+                for (const InstanceOverride& item : _overrides.Of(node)) {
+                    if (StringView(item.label.data(), item.label.size()) == label) {
+                        return item;
+                    }
+                }
+                ADD_FAILURE() << "no item " << String(label).c_str();
+                return {};
+            }
+
+            /// An element added to the canvas of the node @p name as the inspector adds one
+            void AddElement(StringView node, StringView name) {
+                XmlDocument data;
+                ASSERT_TRUE(data.LoadFromString(Format(R"(<element type="UIElement" name="{}" width="5" height="5"/>)", name)));
+                XmlDeserializer reader;
+                ASSERT_TRUE(reader.LoadFromXmlNode(data.GetRoot()));
+                UICanvasComponent& canvas = Require(Node(node).GetComponent<UICanvasComponent>());
+                ASSERT_TRUE(History().InsertLoadedListElement(*_scene, canvas, "elements", {}, reader).has_value());
+            }
+
+            static bool Has(const String& text, StringView part) {
+                return text.find(part.data(), 0, part.size()) != String::npos;
             }
 
             Vector<String> Labels(SceneNode& node) {
@@ -365,6 +390,48 @@ namespace BECore::Tests {
 
             EXPECT_EQ(XOf(Node("One")), kBadgeX);
             EXPECT_EQ(Written(), untouched);
+        }
+
+        TEST_F(PrefabUndoLossTest, ARevertOfOneAddedElementLeavesTheOtherApplicable) {
+            AddElement("Hud", "First");
+            AddElement("Hud", "Second");
+            ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(Node("Hud"), "UICanvasComponent First element added")));
+
+            EXPECT_EQ(Apply(Node("Hud")).applied, 1u);
+
+            EXPECT_TRUE(Has(Text("Screen"), "Second"));
+            EXPECT_FALSE(Has(Text("Screen"), "First"));
+        }
+
+        TEST_F(PrefabUndoLossTest, AnUndoOfThatRevertLeavesBothElementsApplicable) {
+            AddElement("Hud", "First");
+            AddElement("Hud", "Second");
+            ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(Node("Hud"), "UICanvasComponent First element added")));
+            ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+
+            EXPECT_EQ(Apply(Node("Hud")).applied, 2u);
+        }
+
+        TEST_F(PrefabUndoLossTest, ARenamedChildIsAppliedToThePrefabAndItsOtherInstances) {
+            ASSERT_TRUE(History().RenameNode(*_scene, Require(FindNodeBelow(Node("One"), "Dot")), "Spot"_intern));
+
+            EXPECT_EQ(Apply(Node("One")).applied, 2u) << "a child added and a child removed";
+
+            EXPECT_TRUE(Has(Text("Badge"), "Spot"));
+            EXPECT_FALSE(Has(Text("Badge"), "Dot"));
+            EXPECT_NE(FindNodeBelow(Node("Two"), "Spot"), nullptr);
+            EXPECT_EQ(FindNodeBelow(Node("Two"), "Dot"), nullptr);
+        }
+
+        TEST_F(PrefabUndoLossTest, ARenameTypedInOneGestureRemovesOnlyTheNameOfTheFile) {
+            SceneNode& dot = Require(FindNodeBelow(Node("One"), "Dot"));
+            ASSERT_TRUE(History().RenameNode(*_scene, dot, "Sp"_intern, "rename"));
+            ASSERT_TRUE(History().RenameNode(*_scene, dot, "Spot"_intern, "rename"));
+
+            const uint64_t one = Node("One").GetRuntimeId();
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 1u);
+            EXPECT_EQ(History().GetJournal().CountRemovals(EditKey::OfChildRemoved(one, "Dot"_intern, 0)), 1u);
+            EXPECT_EQ(History().GetJournal().CountRemovals(EditKey::OfChildRemoved(one, "Sp"_intern, 0)), 0u);
         }
 
     }  // namespace

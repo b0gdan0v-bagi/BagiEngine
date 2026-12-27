@@ -567,7 +567,14 @@ namespace BECore {
             return false;
         }
         node.SetName(name);
-        Record("Rename to {}"_format(name.CStr()), MakeUnique<SceneNodeNameCommand>(node.GetRuntimeId(), before, name), mergeTarget);
+        // Children pair by name, so to the node file a rename is one child removed and one added. One that is new here already has no name of the file's to lose
+        Vector<EditKey> keys;
+        const uint64_t parent = node.GetParent()->GetRuntimeId();
+        if (const EditKey added = EditKey::OfChildAdded(parent, node.GetRuntimeId()); !_journal.Has(added)) {
+            keys.push_back(_journal.NextChildRemoval(parent, before));
+            keys.push_back(added);
+        }
+        Record("Rename to {}"_format(name.CStr()), MakeUnique<SceneNodeNameCommand>(node.GetRuntimeId(), before, name), mergeTarget, eastl::move(keys));
         return true;
     }
 

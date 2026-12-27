@@ -841,23 +841,15 @@ namespace BECore {
             }
         }
 
-        /// Takes the key of an applied @p item out of the journal, unless an item that is left holds it too (a component moved is a removal and an addition of one key, the elements
-        /// of a canvas share one)
+        /// Takes the keys of an applied @p item out of the journal
         void ForgetEdit(const InstanceOverride& item) {
-            const auto forget = [this](const EditKey& key) {
-                const auto holds = [&key](const InstanceOverride& other) { return other.MakeEditKey() == key; };
-                for (const InstanceOverride& other : _all) {
-                    if (holds(other) && eastl::find_if(_targets.begin(), _targets.end(), [&other](const Target& target) { return target.done && target.item.SameTarget(other); }) == _targets.end()) {
-                        return;
-                    }
-                }
+            const auto isApplied = [this](const InstanceOverride& other) {
+                return eastl::any_of(_targets.begin(), _targets.end(), [&other](const Target& target) { return target.done && target.item.SameTarget(other); });
+            };
+            for (const EditKey& key : KeysLeavingWith(item, Span<const InstanceOverride>(_all.data(), _all.size()), isApplied)) {
                 if (const Optional<EditKey> left = _journal.ForgetRecord(key)) {
                     _forgotten.push_back(*left);
                 }
-            };
-            forget(item.MakeEditKey());
-            if (item.kind == InstanceOverrideKind::WholeComponent) {
-                forget(EditKey::OfElementList(item.node, item.componentType, item.componentOrdinal));
             }
         }
 
