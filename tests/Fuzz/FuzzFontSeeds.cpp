@@ -1,0 +1,229 @@
+#include "FuzzFontSeeds.h"
+
+namespace BECore::Fuzz {
+
+    namespace {
+
+        constexpr uint16_t kUnitsPerEm = 1000;
+        constexpr int16_t kAscent = 800;
+        constexpr int16_t kDescent = -200;
+        constexpr uint16_t kAdvance = 600;
+        constexpr size_t kHeadSize = 54;
+        constexpr size_t kHheaSize = 36;
+        constexpr size_t kMaxpSize = 32;
+        constexpr uint32_t kVersion1 = 0x00010000;
+        constexpr uint32_t kHeadMagic = 0x5F0F3CF5;
+        constexpr uint16_t kMoreComponents = 0x0020;
+        constexpr uint16_t kOffsetsInWords = 0x0003;
+        constexpr uint16_t kOnCurve = 0x01;
+
+        void Append16(FuzzBytes& bytes, uint16_t value) {
+            bytes.push_back(static_cast<uint8_t>(value >> 8));
+            bytes.push_back(static_cast<uint8_t>(value & 0xFF));
+        }
+
+        void Append32(FuzzBytes& bytes, uint32_t value) {
+            Append16(bytes, static_cast<uint16_t>(value >> 16));
+            Append16(bytes, static_cast<uint16_t>(value & 0xFFFF));
+        }
+
+        void AppendSigned(FuzzBytes& bytes, int value) {
+            Append16(bytes, static_cast<uint16_t>(value));
+        }
+
+        /// The header of a glyph: the number of contours and a box that holds any glyph of the seed
+        void AppendGlyphHeader(FuzzBytes& bytes, int contourCount) {
+            AppendSigned(bytes, contourCount);
+            AppendSigned(bytes, 0);
+            AppendSigned(bytes, kDescent);
+            AppendSigned(bytes, kAdvance);
+            AppendSigned(bytes, kAscent);
+        }
+
+        struct NamedTable {
+            const char* tag;
+            const FuzzBytes* bytes;
+        };
+
+        /// The tables of the font in the order their tags sort, as a font at @p base of a file
+        FuzzBytes BuildAt(const FontSeed& seed, size_t base) {
+            const NamedTable tables[] = {
+                {"cmap", &seed.cmap}, {"glyf", &seed.glyf}, {"head", &seed.head}, {"hhea", &seed.hhea}, {"hmtx", &seed.hmtx}, {"loca", &seed.loca}, {"maxp", &seed.maxp},
+            };
+            uint16_t count = 0;
+            for (const auto& [tag, table] : tables) {
+                count += table->empty() ? 0 : 1;
+            }
+
+            FuzzBytes font;
+            Append32(font, kVersion1);
+            Append16(font, count);
+            Append16(font, 0);  // the search fields of the directory, which the parser does not read
+            Append16(font, 0);
+            Append16(font, 0);
+
+            size_t offset = base + font.size() + size_t{16} * count;
+            FuzzBytes bodies;
+            for (const auto& [tag, table] : tables) {
+                if (table->empty()) {
+                    continue;
+                }
+                font.insert(font.end(), tag, tag + 4);
+                Append32(font, 0);  // checksum
+                Append32(font, static_cast<uint32_t>(offset + bodies.size()));
+                Append32(font, static_cast<uint32_t>(table->size()));
+                bodies.insert(bodies.end(), table->begin(), table->end());
+                bodies.resize((bodies.size() + 3) & ~size_t{3}, uint8_t{0});
+            }
+            font.insert(font.end(), bodies.begin(), bodies.end());
+            return font;
+        }
+
+    }  // namespace
+
+    void PutFontU16(FuzzBytes& bytes, size_t offset, uint16_t value) {
+        bytes[offset] = static_cast<uint8_t>(value >> 8);
+        bytes[offset + 1] = static_cast<uint8_t>(value & 0xFF);
+    }
+
+    void PutFontU32(FuzzBytes& bytes, size_t offset, uint32_t value) {
+        PutFontU16(bytes, offset, static_cast<uint16_t>(value >> 16));
+        PutFontU16(bytes, offset + 2, static_cast<uint16_t>(value & 0xFFFF));
+    }
+
+    FuzzBytes MakeSimpleGlyph(const Vector<Vector<FontSeedPoint>>& contours) {
+        FuzzBytes bytes;
+        AppendGlyphHeader(bytes, static_cast<int>(contours.size()));
+        int last = -1;
+        for (const auto& contour : contours) {
+            last += static_cast<int>(contour.size());
+            AppendSigned(bytes, last);
+        }
+        Append16(bytes, 0);  // no instructions
+        // Every coordinate is a word, so a flag says only whether the point is on the curve
+        for (const auto& contour : contours) {
+            for (const FontSeedPoint& point : contour) {
+                bytes.push_back(point.onCurve ? kOnCurve : 0);
+            }
+        }
+        for (const auto axis : {&FontSeedPoint::x, &FontSeedPoint::y}) {
+            int previous = 0;
+            for (const auto& contour : contours) {
+                for (const FontSeedPoint& point : contour) {
+                    AppendSigned(bytes, point.*axis - previous);
+                    previous = point.*axis;
+                }
+            }
+        }
+        return bytes;
+    }
+
+    FuzzBytes MakeCompositeGlyph(const Vector<FontSeedComponent>& parts) {
+        FuzzBytes bytes;
+        AppendGlyphHeader(bytes, -1);
+        for (size_t i = 0; i < parts.size(); ++i) {
+            Append16(bytes, static_cast<uint16_t>(kOffsetsInWords | (i + 1 < parts.size() ? kMoreComponents : 0)));
+            Append16(bytes, parts[i].glyph);
+            AppendSigned(bytes, parts[i].dx);
+            AppendSigned(bytes, parts[i].dy);
+        }
+        return bytes;
+    }
+
+    FuzzBytes MakeSegmentCharacterMap(const Vector<FontSeedSegment>& segments) {
+        Vector<FontSeedSegment> all = segments;
+        all.push_back({0xFFFF, 0xFFFF, 0});
+        const auto count = static_cast<uint16_t>(all.size());
+        uint16_t power = 1;
+        uint16_t exponent = 0;
+        while (power * 2 <= count) {
+            power = static_cast<uint16_t>(power * 2);
+            ++exponent;
+        }
+
+        FuzzBytes bytes;
+        Append16(bytes, 0);  // version
+        Append16(bytes, 1);  // one record: Windows, Unicode BMP
+        Append16(bytes, 3);
+        Append16(bytes, 1);
+        Append32(bytes, 12);
+
+        Append16(bytes, 4);
+        Append16(bytes, static_cast<uint16_t>(16 + 8 * count));
+        Append16(bytes, 0);  // language
+        Append16(bytes, static_cast<uint16_t>(2 * count));
+        Append16(bytes, static_cast<uint16_t>(2 * power));
+        Append16(bytes, exponent);
+        Append16(bytes, static_cast<uint16_t>(2 * (count - power)));
+        for (const FontSeedSegment& segment : all) {
+            Append16(bytes, segment.last);
+        }
+        Append16(bytes, 0);  // pad
+        for (const FontSeedSegment& segment : all) {
+            Append16(bytes, segment.first);
+        }
+        // The delta that takes the first code to its glyph; the closing segment maps to the glyph 0
+        for (const FontSeedSegment& segment : all) {
+            AppendSigned(bytes, segment.glyph - segment.first);
+        }
+        for (size_t i = 0; i < all.size(); ++i) {
+            Append16(bytes, 0);  // range offset
+        }
+        return bytes;
+    }
+
+    void FontSeed::SetGlyphs(const Vector<FuzzBytes>& glyphs) {
+        glyf.clear();
+        loca.clear();
+        hmtx.clear();
+        for (const FuzzBytes& glyph : glyphs) {
+            Append16(loca, static_cast<uint16_t>(glyf.size() / 2));
+            glyf.insert(glyf.end(), glyph.begin(), glyph.end());
+            glyf.resize((glyf.size() + 1) & ~size_t{1}, uint8_t{0});  // a short offset counts words
+            Append16(hmtx, kAdvance);
+            Append16(hmtx, 0);
+        }
+        Append16(loca, static_cast<uint16_t>(glyf.size() / 2));
+        PutFontU16(maxp, 4, static_cast<uint16_t>(glyphs.size()));
+        PutFontU16(hhea, 34, static_cast<uint16_t>(glyphs.size()));
+    }
+
+    FuzzBytes FontSeed::Build() const {
+        return BuildAt(*this, 0);
+    }
+
+    FuzzBytes FontSeed::BuildCollection() const {
+        constexpr uint32_t kFontStart = 16;
+        FuzzBytes collection;
+        for (const char letter : {'t', 't', 'c', 'f'}) {
+            collection.push_back(static_cast<uint8_t>(letter));
+        }
+        Append32(collection, kVersion1);
+        Append32(collection, 1);  // fonts
+        Append32(collection, kFontStart);
+        const FuzzBytes font = BuildAt(*this, kFontStart);
+        collection.insert(collection.end(), font.begin(), font.end());
+        return collection;
+    }
+
+    FontSeed MakeFontSeed() {
+        FontSeed seed;
+        seed.head.resize(kHeadSize, uint8_t{0});
+        PutFontU32(seed.head, 0, kVersion1);
+        PutFontU32(seed.head, 12, kHeadMagic);
+        PutFontU16(seed.head, 18, kUnitsPerEm);
+        seed.hhea.resize(kHheaSize, uint8_t{0});
+        PutFontU32(seed.hhea, 0, kVersion1);
+        PutFontU16(seed.hhea, 4, static_cast<uint16_t>(kAscent));
+        PutFontU16(seed.hhea, 6, static_cast<uint16_t>(kDescent));
+        seed.maxp.resize(kMaxpSize, uint8_t{0});
+        PutFontU32(seed.maxp, 0, kVersion1);
+
+        const FuzzBytes square = MakeSimpleGlyph({{{50, 0}, {50, 700}, {550, 700}, {550, 0}}});
+        const FuzzBytes triangle = MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}});
+        seed.SetGlyphs({square, triangle, FuzzBytes(), MakeCompositeGlyph({{1, 0, 0}, {1, 100, 0}})});
+        seed.cmap = MakeSegmentCharacterMap({{' ', ' ', 2}, {'A', 'A', 1}, {'B', 'B', 3}});
+        return seed;
+    }
+
+}  // namespace BECore::Fuzz

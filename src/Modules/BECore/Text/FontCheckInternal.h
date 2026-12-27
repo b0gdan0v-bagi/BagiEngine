@@ -1,0 +1,57 @@
+#pragma once
+
+#include <BECore/Types/Types.h>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+
+namespace BECore::FontCheckDetail {
+
+    /// The answer of a check that does not accept the file; @p reason is a sentence with static storage
+    [[nodiscard]] inline std::unexpected<StringView> Refuse(const char* reason) {
+        return std::unexpected<StringView>(reason);
+    }
+
+    /// The big-endian numbers of a font file. A read must be of bytes that Fits() has accepted: the check of the file is that every read is.
+    class FontBytes {
+    public:
+        explicit FontBytes(Span<const uint8_t> data) : _data(data) {}
+
+        [[nodiscard]] size_t Size() const {
+            return _data.size();
+        }
+        [[nodiscard]] bool Fits(size_t offset, size_t length) const {
+            return offset <= _data.size() && length <= _data.size() - offset;
+        }
+
+        [[nodiscard]] uint8_t U8(size_t offset) const {
+            ASSERT(Fits(offset, sizeof(uint8_t)), "a font read past the file");
+            return _data[offset];
+        }
+        [[nodiscard]] uint16_t U16(size_t offset) const {
+            return static_cast<uint16_t>((U8(offset) << 8) | U8(offset + 1));
+        }
+        [[nodiscard]] int16_t S16(size_t offset) const {
+            return static_cast<int16_t>(U16(offset));
+        }
+        [[nodiscard]] uint32_t U32(size_t offset) const {
+            return (static_cast<uint32_t>(U16(offset)) << 16) | U16(offset + 2);
+        }
+
+    private:
+        Span<const uint8_t> _data;
+    };
+
+    /// Where a table lies in the file
+    struct FontTable {
+        size_t offset = 0;
+        size_t length = 0;
+    };
+
+    /// A byte of a sound font that the parser would go wrong by, and what it has to be
+    struct FontPatch {
+        size_t offset = 0;
+        uint8_t value = 0;
+    };
+
+}  // namespace BECore::FontCheckDetail
