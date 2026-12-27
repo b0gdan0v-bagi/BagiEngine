@@ -20,7 +20,7 @@ from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  #
 
 SCENE_FLAGS = ["--play", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
 IDLE_SECONDS = 1
-IDLE_LINE = f"no client for {IDLE_SECONDS} s, quitting"
+IDLE_LINE = f"no use for {IDLE_SECONDS} s, quitting"
 EXIT_TIMEOUT = 60.0  # generous: ctest runs several tests at a time
 
 
