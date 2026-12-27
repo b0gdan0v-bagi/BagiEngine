@@ -16,7 +16,7 @@ The steps, in order (each command is printed before it runs; its output goes to 
      (and engine/.venv of an app) is linked into it, so the configure finds the Python of the reflection generator;
   2. cmake --preset <p>, cmake --build --preset <p> (every target), ctest --preset <p>-all (<p>-<suite> with --suite), and once
      more with --rerun-failed -j1: a test that passes alone is flaky and not a failure, unless it crashed. A full run does the
-     same again with the profile preset of the OS (PROFILE_PRESETS; on macOS macos-profile, which counts the allocations) when
+     same again with the profile preset of the OS (PROFILE_PRESETS; it counts the allocations) when
      the commit declares its test preset (with the profile preset as <p>, again with the default one of the OS); the second
      preset's logs go to <work>/logs/<preset>/, and a name that fails in either preset is failed;
   3. the result of the commit goes to <work>/results.json (alltests_results.py), which the deploy scripts read; a suite's result
@@ -68,7 +68,7 @@ DEFAULT_BASE = "main"
 DEFAULT_AREA = "engine"
 DEFAULT_PRESETS = {"Darwin": "macos-debug", "Windows": "windows-clang-debug"}
 # What a full run builds and tests after its main preset: the build that counts allocations, so the checks of them run
-PROFILE_PRESETS = {"Darwin": "macos-profile"}
+PROFILE_PRESETS = {"Darwin": "macos-profile", "Windows": "windows-clang-profile-editor"}
 PRESETS_FILE = "CMakePresets.json"
 # The test preset of the full run is <preset>-all, so no suite takes the name
 FULL_RUN_PRESET = "all"
@@ -216,10 +216,16 @@ def declares_test_preset(root: Path, name: str) -> bool:
     return False
 
 
+def profile_preset(worktree: Path) -> str:
+    """The profile preset of this OS when the commit that `worktree` is at declares its test preset, else ""."""
+    profile = PROFILE_PRESETS.get(platform.system(), "")
+    return profile if profile and declares_test_preset(worktree, ctest_preset(profile)) else ""
+
+
 def run_presets(worktree: Path, preset: str, suite: str) -> list[str]:
     """The configure presets of a run of the commit that `worktree` is at, the main one first."""
-    profile = PROFILE_PRESETS.get(platform.system())
-    if suite or not profile or not declares_test_preset(worktree, ctest_preset(profile)):
+    profile = "" if suite else profile_preset(worktree)
+    if not profile:
         return [preset]
     # The gate asks for both builds, so a run that names the profile preset adds the default one
     return [preset, DEFAULT_PRESETS[platform.system()] if preset == profile else profile]
@@ -453,10 +459,10 @@ def merge(outcomes: dict[str, Outcome]) -> Merged:
 
 def last_green(repo: Path, data: dict, commit: str, suite: str = "") -> str | None:
     """The newest green commit that is an ancestor of `commit`: of the full runs, and for a suite of its own runs too. For the full
-    run a record without `presets` is no green: it may not have run the profile preset."""
+    run only a full record is a green (`results.is_full_record`)."""
     ledgers = [data, results.ledger(data, suite)] if suite else [data]
     greens = sorted(((r.get("finished", ""), sha) for held in ledgers for sha, r in held["results"].items()
-                     if r.get("status") == results.GREEN and sha != commit and (suite or "presets" in r)), reverse=True)
+                     if r.get("status") == results.GREEN and sha != commit and (suite or results.is_full_record(r))), reverse=True)
     for _, sha in greens:
         try:
             git(repo, "merge-base", "--is-ancestor", sha, commit)
@@ -895,6 +901,8 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
         else:
             ledger["results"][commit]["presets"] = [ctest_preset(preset) for preset in outcome.outcomes]
             ledger["results"][commit]["failedIn"] = {name: [ctest_preset(preset) for preset in held] for name, held in outcome.failures.items()}
+            if not profile_preset(work / "worktree"):
+                ledger["results"][commit]["profile"] = results.NO_PROFILE
         if args.dry_run:
             print(f"dry run: {results_file} is not written", flush=True)
         else:

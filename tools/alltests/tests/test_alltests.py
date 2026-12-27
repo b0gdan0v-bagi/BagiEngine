@@ -25,6 +25,8 @@ FAKES = TESTS_DIR / "fakes.py"
 STRESS_SMOKE = TESTS_DIR.parents[1] / "stress" / "tests" / "stress_smoke.py"
 TESTS = "Core.Adds,Core.Sorts,Scene/Param.Case/0,BagiStressControlSmoke"
 BOTH = ["macos-debug-all", "macos-profile-all"]
+# The tables of the script: `isolated` replaces them with ones of this machine
+REAL_DEFAULT_PRESETS, REAL_PROFILE_PRESETS = alltests.DEFAULT_PRESETS, alltests.PROFILE_PRESETS
 CASE_A, CASE_B = "BagiEngineTests:Core.A", "BagiEngineTests:Core.B"
 ENTRY_A = "alltests-BagiEngineTests-Core-A"
 
@@ -200,10 +202,27 @@ def test_the_commit_says_whether_the_full_run_has_a_profile_preset(rig, presets)
     git(rig.repo, "commit", "-q", "-a", "-m", "no profile")
     tip = git(rig.repo, "rev-parse", "HEAD")
     assert rig.run() == alltests.EXIT_GREEN
-    assert rig.results()["results"][tip]["presets"] == ["macos-debug-all"]
+    record = rig.results()["results"][tip]
+    assert (record["presets"], record["profile"]) == (["macos-debug-all"], "none")
+    assert alltests_results.check(rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME).green
     # The commit that is tested counts, not the checkout
     assert rig.run("--commit", rig.first) == alltests.EXIT_GREEN
-    assert rig.results()["results"][rig.first]["presets"] == BOTH
+    record = rig.results()["results"][rig.first]
+    assert record["presets"] == BOTH and "profile" not in record
+
+
+def test_a_full_run_on_windows_runs_the_profile_preset_too(rig, monkeypatch):
+    monkeypatch.setattr(alltests, "DEFAULT_PRESETS", REAL_DEFAULT_PRESETS)
+    monkeypatch.setattr(alltests, "PROFILE_PRESETS", REAL_PROFILE_PRESETS)
+    monkeypatch.setattr(alltests.platform, "system", lambda: "Windows")
+    declared = {"testPresets": [{"name": "windows-clang-debug-all"}, {"name": "windows-clang-profile-editor-all"}]}
+    (rig.repo / alltests.PRESETS_FILE).write_text(json.dumps(declared), encoding="utf-8")
+    git(rig.repo, "commit", "-q", "-a", "-m", "windows presets")
+    fake = f"{sys.executable} {FAKES}"
+    assert alltests.run(["--repo", str(rig.repo), "--work-dir", str(rig.work), "--cmake", f"{fake} cmake", "--ctest", f"{fake} ctest",
+                         "--todo", f"{fake} todo"]) == alltests.EXIT_GREEN
+    record = rig.results()["results"][git(rig.repo, "rev-parse", "HEAD")]
+    assert record["presets"] == ["windows-clang-debug-all", "windows-clang-profile-editor-all"] and "profile" not in record
 
 
 def test_the_run_leaves_the_background_band_before_its_first_build_step(rig, monkeypatch):
@@ -657,9 +676,18 @@ def test_a_run_with_wait_runs_again_over_a_record_that_does_not_name_its_presets
     assert rig.results()["results"][rig.first]["presets"] == BOTH
 
 
-def test_a_green_record_that_does_not_name_its_presets_does_not_start_the_range(rig, monkeypatch):
+def forget_profile_preset(rig: Rig) -> None:
+    """Every full record of the results file as a run that left the profile preset out wrote it."""
+    data = rig.results()
+    for record in data["results"].values():
+        record["presets"] = record["presets"][:1]
+    alltests_results.save(rig.work / alltests_results.RESULTS_FILE_NAME, data)
+
+
+@pytest.mark.parametrize("forget", [forget_presets, forget_profile_preset])
+def test_a_green_record_that_is_not_full_does_not_start_the_range(rig, monkeypatch, forget):
     rig.run()
-    forget_presets(rig)
+    forget(rig)
     commit(rig.repo, "second")
     monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
     rig.run()
@@ -1001,6 +1029,16 @@ class TestGate:
         refused = gate()
         assert not refused.green and "does not say which presets ran" in refused.message and "older engine" in refused.message
         assert "--commit aaaaaaaaaaaa" in refused.message
+        assert gate(suite="apk").green
+
+    def test_a_record_that_names_no_profile_preset_is_refused(self, tmp_path):
+        data = alltests_results.empty_results("Game")
+        data["results"]["a" * 40] = {"status": "green", "preset": "windows-clang-debug-all", "presets": ["windows-clang-debug-all"],
+                                     "finished": "then", "failed": []}
+        alltests_results.save(tmp_path / "r.json", data)
+        gate = functools.partial(alltests_results.check, tmp_path, tmp_path / "r.json", head=lambda _: "a" * 40, changes=lambda *_: [])
+        refused = gate()
+        assert not refused.green and "it ran windows-clang-debug-all and no profile preset" in refused.message
         assert gate(suite="apk").green
 
     def test_red_refuses_and_names_the_failures(self, tmp_path):
