@@ -181,21 +181,23 @@ namespace BECore {
     }
 
     Optional<ControlJobState> ControlJobs::Cancel(StringView id) {
-        for (UniquePtr<ControlJob>& job : _jobs) {
-            if (StringView(job->_id) != id) {
+        for (const UniquePtr<ControlJob>& slot : _jobs) {
+            if (StringView(slot->_id) != id) {
                 continue;
             }
-            if (job->IsRunning()) {
-                if (!job->_cancelAsked) {
-                    job->_cancelAsked = true;
-                    if (KindEntry* const entry = FindKindByToken(job->_kindToken)) {
+            // The job, not its slot: DropOldFinished, or a kind that starts a job from inside Cancel, moves the slots
+            ControlJob& job = *slot;
+            if (job.IsRunning()) {
+                if (!job._cancelAsked) {
+                    job._cancelAsked = true;
+                    if (KindEntry* const entry = FindKindByToken(job._kindToken)) {
                         entry->kind->Cancel();
                     }
                 }
-                PollJob(*job);
+                PollJob(job);
                 DropOldFinished();
             }
-            return job->GetState();
+            return job.GetState();
         }
         return std::nullopt;
     }
