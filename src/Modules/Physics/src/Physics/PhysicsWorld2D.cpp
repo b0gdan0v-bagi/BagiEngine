@@ -104,8 +104,17 @@ namespace BECore {
             return;
         }
         LogPhysicsProblems(component, problems);
+        const b2Vec2 gravity = b2World_GetGravity(_state->world);
         b2World_SetGravity(_state->world, values.gravity);
         b2World_SetHitEventThreshold(_state->world, values.hitSpeedThreshold);
+        if (values.gravity.x != gravity.x || values.gravity.y != gravity.y) {
+            // A sleeping body feels no gravity until something wakes it
+            for (const PhysicsBodyRecord& record : _state->bodies.GetAll()) {
+                if (b2Body_IsValid(record.body) && b2Body_GetType(record.body) == b2_dynamicBody) {
+                    b2Body_SetAwake(record.body, true);
+                }
+            }
+        }
     }
 
     bool PhysicsWorld2D::Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>) {

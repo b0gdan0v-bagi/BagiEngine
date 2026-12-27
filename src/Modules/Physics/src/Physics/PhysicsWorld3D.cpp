@@ -132,9 +132,19 @@ namespace BECore {
             return;
         }
         LogPhysicsProblems(component, problems);
+        const bool gravityChanged = !(values.gravity == state.built.gravity);
         state.built.gravity = values.gravity;
         state.built.hitSpeedThreshold = values.hitSpeedThreshold;
         state.world.SetGravity(ToJolt(values.gravity));
+        if (gravityChanged) {
+            // A sleeping body feels no gravity until something wakes it
+            JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterfaceNoLock();
+            for (const PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
+                if (!record.body.IsInvalid() && bodies.IsAdded(record.body) && bodies.GetMotionType(record.body) == JPH::EMotionType::Dynamic) {
+                    bodies.ActivateBody(record.body);
+                }
+            }
+        }
     }
 
     bool PhysicsWorld3D::Step(const PhysicsWorld3DComponent& component, float deltaTime, PassKey<PhysicsWorld3DComponent>) {
@@ -363,6 +373,7 @@ namespace BECore {
     void PhysicsWorld3D::ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>) {
         PhysicsColliderRecord3D& record = _state->colliders.Get(component);
         record.stale = true;
+        record.reported = false;
         record.preview.stale = true;
     }
 

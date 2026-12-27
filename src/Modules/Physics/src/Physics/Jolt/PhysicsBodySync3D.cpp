@@ -509,14 +509,29 @@ namespace BECore {
                 wake();
             }
         });
-        apply("linearDamping", &RigidBodySettings::linearDamping, [&](float damping) { FindJoltBody(state, record)->GetMotionProperties()->SetLinearDamping(CheckLinearDamping(damping, problems)); });
-        apply("angularDamping", &RigidBodySettings::angularDamping,
-              [&](float damping) { FindJoltBody(state, record)->GetMotionProperties()->SetAngularDamping(CheckAngularDamping(damping, problems)); });
+        // Unchecked: a static body has motion properties (it may turn dynamic), and Jolt asserts when they are asked for in the usual way
+        const auto motion = [&state, &record] { return FindJoltBody(state, record)->GetMotionPropertiesUnchecked(); };
+        apply("linearDamping", &RigidBodySettings::linearDamping, [&](float damping) {
+            if (JPH::MotionProperties* const properties = motion()) {
+                properties->SetLinearDamping(CheckLinearDamping(damping, problems));
+            }
+        });
+        apply("angularDamping", &RigidBodySettings::angularDamping, [&](float damping) {
+            if (JPH::MotionProperties* const properties = motion()) {
+                properties->SetAngularDamping(CheckAngularDamping(damping, problems));
+            }
+        });
         apply("gravityScale", &RigidBodySettings::gravityScale, [&](float scale) {
             bodies.SetGravityFactor(record.body, GravityFactorOf(record, CheckGravityScale(scale, problems)));
             wake();
         });
-        apply("fixedRotation", &RigidBodySettings::fixedRotation, [&](bool) { ApplyMass(state, record); });
+        apply("fixedRotation", &RigidBodySettings::fixedRotation, [&](bool fixed) {
+            ApplyMass(state, record);
+            // Jolt keeps the spin a body had when its rotation was locked
+            if (fixed && !isStatic()) {
+                bodies.SetAngularVelocity(record.body, JPH::Vec3::sZero());
+            }
+        });
         apply("bullet", &RigidBodySettings::bullet, [&](bool bullet) { bodies.SetMotionQuality(record.body, bullet ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete); });
         apply("sleepAllowed", &RigidBodySettings::sleepAllowed, [&](bool allowed) {
             FindJoltBody(state, record)->SetAllowSleeping(allowed);
