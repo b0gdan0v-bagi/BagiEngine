@@ -18,6 +18,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kDocumentField = "document";
+        constexpr StringView kMachinesField = "machines";
 
         [[nodiscard]] bool IsInTree(const SceneNode* node, const SceneNode& root) {
             while (node != nullptr && node != &root) {
@@ -69,6 +70,8 @@ namespace BECore {
         if (field == kDocumentField) {
             _reload = true;
             RequestFrame();
+        } else if (field == kMachinesField) {
+            ShowMachines();
         }
     }
 
@@ -100,8 +103,19 @@ namespace BECore {
             _runner->Detach();
         }
         _runner = std::move(next);
-        const Vector<LinkedMachine>& machines = _runner->Bindings().machines;
+        ShowMachines();
+        _ui.Reset(_runner->Bindings().documentName);
+        _found.fill({});
+        _checkLevels = true;
+        RequestFrame();
+    }
+
+    void BindingsComponent::ShowMachines() {
         _machines.clear();
+        if (!_runner) {
+            return;
+        }
+        const Vector<LinkedMachine>& machines = _runner->Bindings().machines;
         _machines.reserve(machines.size());
         for (size_t i = 0; i < machines.size(); ++i) {
             BindingCurrentState current;
@@ -109,10 +123,6 @@ namespace BECore {
             current.state = _runner->MachineStatus(i).state;
             _machines.push_back(current);
         }
-        _ui.Reset(_runner->Bindings().documentName);
-        _found.fill({});
-        _checkLevels = true;
-        RequestFrame();
     }
 
     void BindingsComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
@@ -123,7 +133,7 @@ namespace BECore {
             if (_document.Empty() && _runner) {
                 _runner->Detach();
                 _runner.Reset();
-                _machines.clear();
+                ShowMachines();
             }
             Load();
         }
@@ -192,7 +202,12 @@ namespace BECore {
     }
 
     void BindingsComponent::OnStateEntered(size_t machine) {
-        _machines[machine].state = _runner->MachineStatus(machine).state;
+        // The field is public, and an assignment of it in C++ passes OnPropertyWritten by, so its size is not trusted
+        if (machine < _machines.size()) {
+            _machines[machine].state = _runner->MachineStatus(machine).state;
+        } else {
+            ShowMachines();
+        }
         RequestFrame();
     }
 

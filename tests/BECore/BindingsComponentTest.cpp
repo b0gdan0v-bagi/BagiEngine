@@ -10,6 +10,8 @@
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/BindingsTestTypes.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Dump/AppDump.h>
+#include <BECore/Dump/StateDumpFile.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -516,6 +518,87 @@ namespace BECore::Tests {
 
         EXPECT_EQ(State(), "menu");
         EXPECT_EQ(Spy().Notes(), "menu over new-menu");
+    }
+
+    /// The component reads its document from the program's configs, which the case replaces by those of a folder: a state dump load makes a new component
+    class BindingsComponentDumpTest : public BindingsComponentTest {
+    protected:
+        void SetUp() override {
+            BindingsComponentTest::SetUp();
+            _folder.Write("BndDump.xml", DocumentText(Format("<machines>{}</machines>", kMenuMachine)));
+            ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, Path(_folder.PathOf(""))));
+            UniquePtr<ConfigManager> mine = MakeUnique<ConfigManager>(_fileSystem);
+            mine->Initialize();
+            _configs = mine.get();
+            _original = EngineEnvironment::UseConfigManager(std::move(mine));
+            Bindings()._document = "BndDump"_intern;
+            Bindings().OnPropertyWritten("document");
+        }
+
+        void TearDown() override {
+            _session.Reset();
+            BindingsComponentTest::TearDown();
+            if (_configs != nullptr) {
+                const UniquePtr<ConfigManager> mine = EngineEnvironment::UseConfigManager(std::move(_original));
+            }
+        }
+
+        void Rewrite(StringView body) {
+            _folder.Write("BndDump.xml", DocumentText(body));
+            ASSERT_TRUE(_configs->ReloadConfig("BndDump"_intern));
+        }
+
+        /// The dump of the scenes as the text of a file
+        String Dump() {
+            const auto text = SerializeStateDump(CaptureStateDump("TestApp", *_manager));
+            EXPECT_TRUE(text.has_value());
+            return text.value_or(String{});
+        }
+
+        std::expected<Vector<StateDumpUnsaved>, StateDumpError> TryLoad(const String& text) {
+            const auto dump = ParseStateDump({reinterpret_cast<const uint8_t*>(text.data()), text.size()}, "TestApp");
+            if (!dump) {
+                return std::unexpected(dump.error());
+            }
+            return LoadStateDump(*dump, _session);
+        }
+
+        void Load(const String& text) {
+            const auto loaded = TryLoad(text);
+            ASSERT_TRUE(loaded.has_value()) << loaded.error().detail.c_str();
+        }
+
+        TestTempFolder _folder{"bindings_dump"};
+        FileSystem _fileSystem;
+        ConfigManager* _configs = nullptr;
+        UniquePtr<ConfigManager> _original;
+        PlaySession _session;
+    };
+
+    TEST_F(BindingsComponentDumpTest, ADumpTakenWithFewerMachinesLoadsAndEveryMachineRuns) {
+        Update();
+        Press("Next");
+        ASSERT_EQ(State(), "over");
+        const String dumped = Dump();
+
+        ASSERT_NO_FATAL_FAILURE(Rewrite(Format(R"(<machines>{}<machine id="added" initial="idle"><states><state id="idle"/></states></machine></machines>)", kMenuMachine)));
+        ASSERT_NO_FATAL_FAILURE(Load(dumped));
+        // A field with fewer entries than the runner has machines would be written past at the update
+        ASSERT_EQ(Bindings().MachineStates().size(), 2u);
+        Update();
+
+        EXPECT_EQ(Bindings().MachineStates()[0].state, "menu"_intern);
+        EXPECT_EQ(Bindings().MachineStates()[1].state, "idle"_intern);
+    }
+
+    TEST_F(BindingsComponentDumpTest, AFieldAssignedShorterInCodeIsRebuiltWhenAStateIsEntered) {
+        Update();
+        Bindings()._machines.clear();
+
+        Press("Next");
+
+        ASSERT_EQ(Bindings().MachineStates().size(), 1u);
+        EXPECT_EQ(Bindings().MachineStates()[0].state, "over"_intern);
     }
 
     class BindingsFilesTest : public ::testing::Test {

@@ -41,7 +41,7 @@ namespace BECore {
         ~BindingsComponent() override;
 
         BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(config)) PoolString _document;  ///< the name of a bindings config
-        /// For the inspector and a tool to read: one per machine of what runs. The component writes it when a state changes, and no scene file holds it
+        /// For the inspector and a tool to read: one per machine of what runs. The component writes it when a state changes, replaces what another writes, and no scene file holds it
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) Vector<BindingCurrentState> _machines;
 
         bool HasOnDraw() const override {
@@ -85,6 +85,8 @@ namespace BECore {
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         /// Reads `document` and runs it; a refused one leaves what runs
         void Load();
+        /// Makes `machines` say what the runner has; empty with no runner
+        void ShowMachines();
         /// The component of @p type or of a type derived from it that the level stands for: the one on the own node, else the first of the scene
         [[nodiscard]] TypedRef FindComponentLevel(LevelIndex level, const TypeInfo& type);
         void WarnUnresolvedLevels();

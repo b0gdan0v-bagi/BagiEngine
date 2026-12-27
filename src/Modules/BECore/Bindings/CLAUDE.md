@@ -139,7 +139,7 @@ A rule reads the sound and the theme as read-only fields of `ui`: `theme` (empty
 ## Seeing the state
 
 - The control method `bindings_state` answers `{sets: [{node, document, loaded, machines: [{id, started, state?, transitions, ignored}], bindings: [{id?, calls, skips}]}]}`: one set per `BindingsComponent` of the active scene, `node` being its node's path. No scene or no component is an empty `sets`.
-- The read-only field `machines` of the component (`{machine, state}`) shows the same states to the inspector, `scene_get` and `get_property`. It is written as a state is entered, so it is current without an update, and it is no part of a scene file.
+- The read-only field `machines` of the component (`{machine, state}`) shows the same states to the inspector, `scene_get` and `get_property`. It is written as a state is entered, so it is current without an update, and it is no part of a scene file. It mirrors the runner: a write of it (a state dump holds the field, and its file may be older than the document) is replaced by what runs.
 
 ## Checking an app's files
 
