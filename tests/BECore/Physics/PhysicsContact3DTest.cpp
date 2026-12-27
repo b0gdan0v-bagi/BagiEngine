@@ -20,6 +20,10 @@ namespace BECore::Tests {
         constexpr float kPlace = 1.0e-2f;
         constexpr int kSettle3D = 5 * kStepsPerSecond;
 
+        /// A kinematic box of 4 by 1 by 4 metres with no velocity, its top at y = 0: nothing that lands on it wakes it
+        constexpr StringView kPlatform = R"(<node name="Platform"><components><component type="TransformComponent" y="-0.5"/>
+            <component type="RigidBodyComponent" bodyType="Kinematic"/><component type="BoxColliderComponent"><size x="4" y="1" z="4"/></component></components></node>)";
+
         /// A box of 1 by 1 by 1 metres at (@p x, @p y, @p z)
         String Crate(StringView name, float x, float y, float z = 0.0f) {
             return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}" z="{}"/><component type="RigidBodyComponent"/>
@@ -176,6 +180,36 @@ namespace BECore::Tests {
         EXPECT_EQ(Contacts(PhysicsContactKind::EndTouch).size(), 3u);
         Step();
         EXPECT_TRUE(Contacts(PhysicsContactKind::EndTouch).empty());
+    }
+
+    TEST_F(PhysicsContact3DTest, ABallThatLandsOnASleepingKinematicPlatformBeginsAndEndsATouchEachTime) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, kPlatform, ContactBall3D("Ball", 0.0f, 4.0f))));
+        for (int landing = 0; landing < 2; ++landing) {
+            ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch));
+            Only(PhysicsContactKind::BeginTouch, "Ball", "Platform");
+            ASSERT_TRUE(IsAsleep("Platform")) << "the case needs a platform that slept before the ball came";
+
+            Component<RigidBodyComponent>("Ball").SetLinearVelocity({0.0f, 5.0f, 0.0f});
+            ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::EndTouch));
+            Only(PhysicsContactKind::EndTouch, "Ball", "Platform");
+        }
+    }
+
+    TEST_F(PhysicsContact3DTest, ABallAtRestOnASleepingKinematicPlatformKeepsItsTouchUntilItLeaves) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, kPlatform, ContactBall3D("Ball", 0.0f, 0.5f))));
+        size_t begins = 0;
+        size_t ends = 0;
+        for (int i = 0; i < kSettle3D; ++i) {
+            Step();
+            begins += Contacts(PhysicsContactKind::BeginTouch).size();
+            ends += Contacts(PhysicsContactKind::EndTouch).size();
+        }
+        ASSERT_TRUE(IsAsleep("Ball") && IsAsleep("Platform")) << "the case needs the touch to outlive the sleep of both";
+        EXPECT_EQ(begins, 1u);
+        EXPECT_EQ(ends, 0u);
+
+        Component<RigidBodyComponent>("Ball").SetLinearVelocity({0.0f, 5.0f, 0.0f});
+        EXPECT_EQ(CountWhileStepping(PhysicsContactKind::EndTouch, kStepsPerSecond / 2), 1u);
     }
 
     TEST_F(PhysicsContact3DTest, APausedWorldKeepsItsContactsAndADroppedOneHasNoneAndReportsNoEnds) {

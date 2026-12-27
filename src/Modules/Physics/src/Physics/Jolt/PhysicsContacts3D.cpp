@@ -22,9 +22,10 @@ namespace BECore {
             return state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(JPH::BodyID(id));
         }
 
-        /// A body that fell asleep: Jolt says it lost its contacts then (`ContactListener::OnContactRemoved`), but they are still there
-        bool IsAsleep(const JPH::Body* body) {
-            return body != nullptr && !body->IsStatic() && !body->IsActive();
+        /// Jolt looks for pairs from awake bodies only, so it says it lost one that has none (`ContactListener::OnContactRemoved`), though the shapes still
+        /// touch. With one awake the loss is real: a contact wakes no kinematic body, which may sleep on while a dynamic one comes and goes
+        bool IsKeptBySleep(const JPH::Body* first, const JPH::Body* second) {
+            return first != nullptr && second != nullptr && !first->IsActive() && !second->IsActive();
         }
 
         void Add(PhysicsWorld3DState& state, PhysicsContactKind kind, const PhysicsContactSide& a, const PhysicsContactSide& b, const Vec3& point = {}, const Vec3& normal = {},
@@ -85,7 +86,7 @@ namespace BECore {
                 if (found == state.touching.end() || found->ended) {
                     continue;
                 }
-                if (IsAsleep(FindBody(state, noted.key.body1)) || IsAsleep(FindBody(state, noted.key.body2))) {
+                if (IsKeptBySleep(FindBody(state, noted.key.body1), FindBody(state, noted.key.body2))) {
                     continue;
                 }
                 found->ended = true;
