@@ -892,6 +892,19 @@ namespace BECore::Tests {
         EXPECT_EQ(View().name, "rook");
     }
 
+    TEST_F(SpriteLibraryPanelModelTest, AClickOfTheNameARenameJustTookAwayKeepsTheRenamedSpriteSelected) {
+        SelectAndUpdate("queen");
+        View().name = "monarch";
+        Run(EditorCommandIds::kSpriteLibraryRename);
+        _model->Update();
+
+        _model->NotePreviewClick("queen"_intern);
+        EndFrame();
+
+        EXPECT_TRUE(View().hasSelection);
+        EXPECT_EQ(View().name, "monarch");
+    }
+
     TEST_F(SpriteLibraryPanelModelTest, ASteadyUpdateAllocatesNothing) {
         SelectSheet("assets/rook.png", 60, 20);
         _model->Update();

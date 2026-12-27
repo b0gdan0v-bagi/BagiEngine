@@ -4,6 +4,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -54,6 +55,9 @@ namespace BECore {
     }
 
     void PreferencesPanelModel::OnOpenChanged(bool open) {
+        if (!open) {
+            SaveOnClose();
+        }
         _loaded = false;
         _hotkeys.Reset();
         _skipCapture = false;
@@ -170,6 +174,7 @@ namespace BECore {
         preferences.autostartMcp = _view.autostartMcp;
         preferences.keepAgentChanges = _view.keepAgentChanges;
         settings.SetPreferences(preferences);
+        _unsaved = true;
         host.NotifyPreferencesChanged();
 
         // The settings clamp what they take: show the value that holds
@@ -181,6 +186,7 @@ namespace BECore {
 
     void PreferencesPanelModel::Save(EditorSettings& settings) {
         if (settings.SavePreferences()) {
+            _unsaved = false;
             _view.error.clear();
             _view.message.clear();
             _view.hasError = false;
@@ -189,6 +195,28 @@ namespace BECore {
         _view.error = settings.GetLastSaveError();
         _view.message = Format("Not saved: {}", _view.error);
         _view.hasError = true;
+    }
+
+    void PreferencesPanelModel::SaveOnClose() {
+        if (!_loaded) {
+            return;
+        }
+        IEditorLayoutHost* host = FindHost();
+        if (host == nullptr) {
+            return;
+        }
+        // What was typed in the last frame has not been read yet
+        FollowSettings(host->GetSettings()->GetPreferences());
+        ApplyView(*host);
+        if (!_unsaved) {
+            return;
+        }
+        Save(*host->GetSettings());
+        if (_view.hasError) {
+            // The closing window takes its own line about it away
+            LOG_WARNING("Editor: preferences: {}", _view.message);
+            EditorToastEvent::Emit(ToastLevel::Warning, Format("Preferences: {}", _view.message));
+        }
     }
 
     bool PreferencesPanelModel::RunCommand(StringView id, StringView argument) {

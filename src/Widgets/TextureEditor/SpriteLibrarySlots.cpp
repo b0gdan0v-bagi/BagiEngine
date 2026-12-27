@@ -65,6 +65,8 @@ namespace BECore {
     }
 
     void SpriteLibrarySlots::DrawPreview() {
+        // The atlas picture's slot is hidden once the press's commit leaves the selection with no group; this one is drawn for any selection
+        NoteAtlasClick();
         const SpriteEntry* entry = _model.GetSelected();
         if (entry == nullptr || entry->texturePath.Empty()) {
             _model.NoteSheet({}, 0, 0);
@@ -132,7 +134,12 @@ namespace BECore {
         if (entry == nullptr || !entry->atlas.has_value() || entry->atlas->name.Empty()) {
             return;
         }
-        const PoolString clicked = _model.GetAtlasPreviewPanel().DrawBody(_model.GetLibrary(), entry->atlas->name, _model.GetView().preview.mode, _model.GetAtlasSettings(), _model.GetTextureCache());
+        _model.GetAtlasPreviewPanel().DrawBody(_model.GetLibrary(), entry->atlas->name, _model.GetView().preview.mode, _model.GetAtlasSettings(), _model.GetTextureCache());
+        NoteAtlasClick();
+    }
+
+    void SpriteLibrarySlots::NoteAtlasClick() {
+        const PoolString clicked = _model.GetAtlasPreviewPanel().TakeClicked();
         if (!clicked.Empty()) {
             _model.NotePreviewClick(clicked);
         }

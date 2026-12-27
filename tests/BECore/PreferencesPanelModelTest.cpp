@@ -157,6 +157,25 @@ namespace BECore::Tests {
         EXPECT_EQ(_host->preferencesNotified, 1);
     }
 
+    // Ctrl+, closes the window with no control drawn again, so none sends its commit
+    TEST_F(PreferencesPanelModelTest, AClosedPanelStoresWhatWasTypedAndNeverCommitted) {
+        View().externalEditor = "applied";
+        _model->Update();
+        _model->OnOpenChanged(false);
+        EXPECT_EQ(StoredPreferences(_directory).externalEditor, "applied");
+
+        _model->OnOpenChanged(true);
+        View().externalEditor = "not read by a frame";
+        _model->OnOpenChanged(false);
+        EXPECT_EQ(StoredPreferences(_directory).externalEditor, "not read by a frame");
+    }
+
+    TEST_F(PreferencesPanelModelTest, AClosedPanelWithNoChangeWritesNoFile) {
+        _model->OnOpenChanged(false);
+
+        EXPECT_FALSE(PreferencesFileExists());
+    }
+
     TEST_F(PreferencesPanelModelTest, TheGridCheckIsSavedAtOnce) {
         View().viewportGrid = true;
         _model->Update();

@@ -9,6 +9,9 @@ namespace BECore {
     /// What a person asked to leave the editor by, and so what runs once nothing unsaved is in the way
     CORE_ENUM(EditorLeaveAction, uint8_t, Quit, Restart, SwitchMode)
 
+    /// True while a text or number field holds what was typed into it and has not committed it, so that no document knows of it yet; false with no ImGui context
+    [[nodiscard]] bool IsTypingIntoField();
+
     /// The person's answer to EditorLeaveQuestion that lets the action run
     struct EditorLeaveAnswer {
         EditorLeaveAction action = EditorLeaveAction::Quit;

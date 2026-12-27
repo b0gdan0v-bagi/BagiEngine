@@ -137,6 +137,8 @@ namespace BECore {
         const bool saved = _save ? _save(Library()) : Library().Save();
         if (saved) {
             MarkClean();
+            // The file is written after the drop, so a `doc_save` to come has nothing to deny
+            _droppedEdits = false;
         } else {
             NoteSaveRefused();
         }
@@ -153,6 +155,7 @@ namespace BECore {
         _view.saveError.assign(why.data(), why.size());
         _view.hasSaveError = !why.empty();
         _view.changedOnDisk = changedOnDisk;
+        _reloadFailed = false;
     }
 
     void SpriteLibraryPanelModel::NoteSaveRefused() {
@@ -185,6 +188,7 @@ namespace BECore {
     void SpriteLibraryPanelModel::ReloadLibrary() {
         if (!CoreManager::GetConfigManager().ReloadConfig(ConfigNames::textureLibrary)) {
             ShowSaveError(kReloadReason, _view.changedOnDisk);
+            _reloadFailed = true;
             return;
         }
         // A library that follows the config has read it already
@@ -206,6 +210,7 @@ namespace BECore {
         }
         if (Library().SaveOverDisk()) {
             MarkClean();
+            _droppedEdits = false;
         } else {
             NoteSaveRefused();
         }
@@ -362,9 +367,13 @@ namespace BECore {
     void SpriteLibraryPanelModel::Update() {
         // Before the view's edits are applied: they were made over the entries of before
         SyncLibraryRead();
-        // An undo can leave nothing to save after a refused save, and "Save over" with it
+        // An undo can leave nothing to save after a refused save, and "Save over" with it. The sentence of a failed reload stays
         if (_view.hasSaveError && !IsDirty()) {
-            ShowSaveError({}, false);
+            if (_reloadFailed) {
+                _view.changedOnDisk = false;
+            } else {
+                ShowSaveError({}, false);
+            }
         }
         // The first listing reads the disk, so it waits for a form that shows the rows
         if (_textureVersion != 0 || GetSelected() != nullptr) {
@@ -538,7 +547,11 @@ namespace BECore {
             Select(std::exchange(_notedClick, -1));
         }
         if (!_notedPreviewClick.Empty()) {
-            SelectByName(std::exchange(_notedPreviewClick, PoolString{}));
+            // Read at the press, whose commit may have renamed the sprite since
+            const PoolString name = std::exchange(_notedPreviewClick, PoolString{});
+            if (Library().GetSprite(name) != nullptr) {
+                SelectByName(name);
+            }
         }
         if (_notedRect) {
             ApplyDraggedRect(*_notedRect);

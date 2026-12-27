@@ -6,6 +6,7 @@
 #include <BECore/Time/FrameWake.h>
 #include <Events/ApplicationEvents.h>
 #include <Widgets/EditorLayout/AppUpdate/AppSession.h>
+#include <Widgets/EditorLayout/EditorLeaveQuestion.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 #include <Widgets/Feedback/ToastEvents.h>
 
@@ -211,6 +212,11 @@ namespace BECore {
     }
 
     void AppUpdater::Restart() {
+        // A download ends at any moment, and such text is in no document that could count as unsaved
+        if (IsTypingIntoField()) {
+            Tell(ToastLevel::Warning, "finish typing, then choose 'Update and restart'");
+            return;
+        }
         const Vector<String> unsaved = _services->FindUnsavedDocuments();
         if (!unsaved.empty()) {
             String names;

@@ -106,6 +106,7 @@ namespace BECore {
             GetDocument()->Preview(GetDocument()->GetAsset());
             ImGui::ClearActiveID();
         }
+        _heldBeforeWidgets = ImGui::GetActiveID();
         ImGui::PushID("materialAsset");
         const bool save = DrawToolbar("Write the unsaved changes to the material file");
         DrawPreview();
@@ -120,7 +121,11 @@ namespace BECore {
     }
 
     void MaterialAssetInspector::OnHidden() {
-        DropGesture();
+        if (_held && IsHeldByMouse(_heldItem)) {
+            DropGesture();
+        } else {
+            WriteHeld();
+        }
         XmlDocumentAssetInspector::OnHidden();
     }
 
@@ -394,6 +399,7 @@ namespace BECore {
             _heldPath = eastl::move(path);
         }
         MaterialEdits::PutItem(*_held, values);
+        _heldItem = FindChangeOwner(_heldBeforeWidgets);
         SetEditLine({});
         GetDocument()->Preview(*_held);
     }

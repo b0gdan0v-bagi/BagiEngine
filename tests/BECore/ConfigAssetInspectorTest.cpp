@@ -537,6 +537,22 @@ namespace BECore::Tests {
         EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget());
     }
 
+    TEST_F(ConfigAssetInspectorTest, AFocusedWindowOpenedBeforeTheStoreBecomesTheTargetWhenTheStoreAppears) {
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        _model.Reset();
+        registry.FocusScene();
+        Open(kTypedFile);
+        ASSERT_FALSE(Inspector(kTypedFile).TakesConfig());
+
+        _model = New<ConfigEditorPanelModel>();
+        _model->Initialize();
+        _model->UseConfigManager(&_manager);
+        Settle();
+
+        ASSERT_TRUE(registry.IsTarget(Inspector(kTypedFile)));
+        EXPECT_FALSE(_model->RunCommand(PoolString(EditorCommandIds::kConfigSave).ToStringView(), "")) << "the window claims the chord";
+    }
+
     TEST_F(ConfigAssetInspectorTest, TheSceneFileANodeRefFileAndTheLibraryAreEditedInTheSectionAsConfig) {
         const Array<Pair<const char*, AssetKind>, 3> files = {Pair<const char*, AssetKind>{kSceneFile, AssetKind::Scene}, {kNodeRefFile, AssetKind::Node}, {kSpriteFile, AssetKind::Config}};
         for (const auto& [file, kind] : files) {

@@ -9,6 +9,7 @@
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -48,6 +49,11 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool IsTypingIntoField() {
+        const ImGuiContext* const context = ImGui::GetCurrentContext();
+        return context != nullptr && context->ActiveId != 0 && context->InputTextState.ID == context->ActiveId && context->ActiveIdHasBeenEditedBefore;
+    }
 
     void EditorLeaveQuestion::Ask(EditorLeaveAction action) {
         if (_action) {

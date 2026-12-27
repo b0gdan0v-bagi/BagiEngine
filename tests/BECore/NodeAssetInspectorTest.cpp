@@ -5,6 +5,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/DockTabsTestSupport.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -80,6 +81,7 @@ namespace BECore::Tests {
         constexpr int kSettleFrames = 4;
         constexpr int kPauseFrames = 30;  // longer than ImGui's double click time
         constexpr int kSteadyFrames = 8;
+        constexpr float kRowTolerance = 4.0f;  // how far the middles of a field and its name may be apart on one row
         constexpr const char* kBoxFile = "config/nodes/Box.xml";
         constexpr const char* kCrateFile = "config/nodes/Crate.xml";
         constexpr StringView kBoxId = "nodeFile:nodes/Box";
@@ -273,8 +275,36 @@ namespace BECore::Tests {
 
         void ClickItem(const ImGuiItemRecord* item) {
             ASSERT_NE(item, nullptr);
+            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
+        }
+
+        /// Double-clicks the number field left of the name @p name, which opens it for typing with its number selected
+        void EditNumber(StringView path, StringView name) {
+            const ImGuiItemRecord* const label = Find(path, name);
+            ASSERT_NE(label, nullptr);
+            const ImGuiItemRecord* field = nullptr;
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                const bool unnamed = item.label.empty() || item.label.find("##") == 0;
+                if (item.visible && unnamed && item.window == label->window && item.CenterX() < label->CenterX() && item.CenterY() > label->CenterY() - kRowTolerance &&
+                    item.CenterY() < label->CenterY() + kRowTolerance) {
+                    field = &item;
+                }
+            }
+            ASSERT_NE(field, nullptr);
             ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
+            io.AddMousePosEvent(field->CenterX(), field->CenterY());
+            Frame();
+            for (int click = 0; click < 2; ++click) {
+                io.AddMouseButtonEvent(0, true);
+                Frame();
+                io.AddMouseButtonEvent(0, false);
+                Frame();
+            }
+        }
+
+        void ClickAt(ImVec2 point) {
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(point.x, point.y);
             Frame();
             io.AddMouseButtonEvent(0, true);
             Frame();
@@ -738,6 +768,92 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadX(), "77.0");
     }
 
+    TEST_F(NodeAssetInspectorTest, AFocusedWindowWhoseFileIsRepairedBecomesTheUndoTarget) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        WriteFile(NodePath("Box"), Format(R"(<node ref="nodes/Crate" contentVersion="{}"/>)", kContentVersion));
+        registry.FocusScene();
+        Open(kBoxFile);
+        ASSERT_EQ(Inspector(kBoxFile).GetDocument(), nullptr);
+        ASSERT_TRUE(registry.IsSceneTarget());
+
+        WriteFile(NodePath("Box"), Format(kNode, kContentVersion));
+        Run(EditorCommandIds::kAssetBrowserRescan);
+
+        ASSERT_TRUE(registry.IsTarget(Inspector(kBoxFile)));
+        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
+        Settle();
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ReadX(), "10.0");
+    }
+
+    TEST_F(NodeAssetInspectorTest, AWindowThatLostTheFocusTakesNoTargetWhenItsFileIsRepaired) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        WriteFile(NodePath("Box"), Format(R"(<node ref="nodes/Crate" contentVersion="{}"/>)", kContentVersion));
+        registry.FocusScene();
+        Open(kBoxFile);
+        Frame([] { ImGui::SetWindowFocus(static_cast<const char*>(nullptr)); });
+        Settle();
+
+        WriteFile(NodePath("Box"), Format(kNode, kContentVersion));
+        Run(EditorCommandIds::kAssetBrowserRescan);
+
+        ASSERT_NE(Inspector(kBoxFile).GetDocument(), nullptr);
+        EXPECT_TRUE(registry.IsSceneTarget());
+    }
+
+    TEST_F(NodeAssetInspectorTest, AnOpenSectionAsConfigKeepsTheTargetFromAFileThatBecomesEditableAbove) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        // A node file that is a reference is one the node inspector refuses and the config editor edits
+        WriteFile(NodePath("Badge"), Format(kBadge, kContentVersion));
+        WriteFile(NodePath("Box"), Format(R"(<node ref="nodes/Badge" contentVersion="{}"/>)", kContentVersion));
+        _manager.Initialize();
+        _model = New<ConfigEditorPanelModel>();
+        _model->Initialize();
+        _model->UseConfigManager(&_manager);
+        const auto frame = [this] {
+            Frame([this] {
+                ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+                ImGui::SetNextWindowSize(kDisplaySize);
+                if (ImGui::Begin("files")) {
+                    _widget->DrawDetail(PoolString::Intern(kBoxFile), AssetKind::Node);
+                }
+                ImGui::End();
+            });
+        };
+        const auto settle = [&frame] {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                frame();
+            }
+        };
+        registry.FocusScene();
+        settle();
+        const ImGuiItemRecord* header = nullptr;
+        for (const ImGuiItemRecord& item : _index.Items()) {
+            if (item.visible && item.label.find("As config") != String::npos) {
+                header = &item;
+            }
+        }
+        ASSERT_NE(header, nullptr);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(header->CenterX(), header->CenterY());
+        frame();
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        io.AddMouseButtonEvent(0, false);
+        settle();
+        ASSERT_EQ(registry.GetTarget().GetDocumentName(), "Box");
+
+        WriteFile(NodePath("Box"), Format(kNode, kContentVersion));
+        EditorCommandEvent::Emit(EditorCommandIds::kAssetBrowserRescan);
+        settle();
+
+        EXPECT_NE(_documents.Open("config/nodes/Box.xml").value_or(nullptr), nullptr) << "the file above takes edits now";
+        EXPECT_EQ(registry.GetTarget().GetDocumentName(), "Box");
+    }
+
     TEST_F(NodeAssetInspectorTest, ClosingAWindowDropsNoEditAndAReopenShowsThemWithTheirSteps) {
         ASSERT_NO_FATAL_FAILURE(StartWindow());
         Open(kBoxFile);
@@ -945,6 +1061,154 @@ namespace BECore::Tests {
 
         Click(kBoxFile, "Save");
         EXPECT_NE(ReadFile(NodePath("Box")).find("hello!"), String::npos);
+    }
+
+    TEST_F(NodeAssetInspectorTest, ANumberTypedAndLeftByAnotherTabOfTheDockNodeIsOneStep) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        WriteFile(NodePath("Crate"), Format(kNode, kContentVersion));
+        const String crate = Open(kCrateFile).title;
+        const String box = Open(kBoxFile).title;
+        DockAsTabs(box.c_str(), crate.c_str(), kDisplaySize);
+        Settle();
+        ClickAt(DockTabCenter(box.c_str()));
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+
+        ASSERT_NO_FATAL_FAILURE(EditNumber(kBoxFile, "number##label_"));
+        ImGui::GetIO().AddInputCharactersUTF8("42");
+        Settle();
+        ASSERT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 0u) << "the field still has the keyboard";
+
+        ClickAt(DockTabCenter(crate.c_str()));
+
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 1u);
+        EXPECT_TRUE(Inspector(kBoxFile).HasUnsavedEdits());
+        EXPECT_EQ(ReadValue(kProbe, "number"), "42");
+    }
+
+    TEST_F(NodeAssetInspectorTest, NumbersTypedOneAfterAnotherByTabAreAStepEach) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry::GetInstance().FocusScene();
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+        const String speed = ReadValue(kProbe, "speed");
+
+        ASSERT_NO_FATAL_FAILURE(EditNumber(kBoxFile, "number##label_"));
+        ImGui::GetIO().AddInputCharactersUTF8("42");
+        Settle();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Tab, true);
+        Frame();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Tab, false);
+        Settle(kPauseFrames);
+        ImGui::GetIO().AddInputCharactersUTF8("7");
+        Settle();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+        Frame();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+        Settle(kPauseFrames);
+
+        ASSERT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 2u);
+        EXPECT_EQ(ReadValue(kProbe, "number"), "42");
+        ASSERT_NE(ReadValue(kProbe, "speed"), speed) << "the field after it took what was typed";
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ReadValue(kProbe, "speed"), speed);
+        EXPECT_EQ(ReadValue(kProbe, "number"), "42");
+    }
+
+    TEST_F(NodeAssetInspectorTest, ATypedValueOutlivesAListButtonThatIsRefused) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe, "values"}));
+        Click(kBoxFile, "title##");
+        ImGui::GetIO().AddInputCharactersUTF8("!");
+        Settle();
+
+        Click(kBoxFile, "##add");
+
+        EXPECT_FALSE(Inspector(kBoxFile).GetEditLine().empty()) << "the list takes no element";
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 1u);
+        EXPECT_NE(ReadValue(kProbe, "title").find('!'), String::npos);
+        EXPECT_EQ(Inspector(kBoxFile).GetView().GetRoot()->GetComponent<EditProbeComponent>()->values.size(), 2u);
+    }
+
+    TEST_F(NodeAssetInspectorTest, ATypedValueAndADragOfAnotherFieldAreAStepEach) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        EditorUndoRegistry::GetInstance().FocusScene();
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+        const String before = ReadValue(kProbe, "number");
+        Click(kBoxFile, "title##");
+        ImGui::GetIO().AddInputCharactersUTF8("!");
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Press(Find(kBoxFile, "number##label_"), 40.0f));
+        Release();
+
+        ASSERT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 2u);
+        ASSERT_NE(ReadValue(kProbe, "number"), before);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ReadValue(kProbe, "number"), before);
+        EXPECT_NE(ReadValue(kProbe, "title").find('!'), String::npos);
+    }
+
+    TEST_F(NodeAssetInspectorTest, AClickFromATypedFieldIntoANameFieldKeepsTheKeyboardThere) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+        Click(kBoxFile, "title##");
+        ImGui::GetIO().AddInputCharactersUTF8("!");
+        Settle();
+
+        Click(kBoxFile, "tag##");
+        ImGui::GetIO().AddInputCharactersUTF8("named");
+        Settle();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+        Frame();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+        Settle(kPauseFrames);
+
+        EXPECT_EQ(ReadValue(kProbe, "tag"), "\"named\"");
+        EXPECT_NE(ReadValue(kProbe, "title").find('!'), String::npos);
+    }
+
+    TEST_F(NodeAssetInspectorTest, ATypedValueLeftByAClickInTheTreeIsWrittenAndTheClickedNodeIsSelected) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+        Click(kBoxFile, "title##");
+        ImGui::GetIO().AddInputCharactersUTF8("!");
+        Settle();
+
+        Click(kBoxFile, "Lid");
+
+        EXPECT_NE(ReadValue(kProbe, "title").find('!'), String::npos);
+        ASSERT_NE(Inspector(kBoxFile).GetView().GetSelected(), nullptr);
+        EXPECT_EQ(Inspector(kBoxFile).GetView().GetSelected()->GetName(), "Lid"_intern);
+    }
+
+    TEST_F(NodeAssetInspectorTest, AWindowHiddenDuringAHeldDragWritesNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        const AssetInspectorWindow& window = Open(kBoxFile);
+        Enlarge(kBoxFile);
+        ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kProbe}));
+        const String before = ReadValue(kProbe, "number");
+        ASSERT_NO_FATAL_FAILURE(Press(Find(kBoxFile, "number##label_"), 40.0f));
+
+        Frame([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), true); });
+        Settle();
+        Release();
+        Frame([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), false); });
+        Settle();
+
+        EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 0u);
+        EXPECT_FALSE(Inspector(kBoxFile).HasUnsavedEdits());
+        EXPECT_EQ(ReadValue(kProbe, "number"), before);
+        EXPECT_EQ(Format("{}", Inspector(kBoxFile).GetView().GetRoot()->GetComponent<EditProbeComponent>()->number), before) << "the view shows the document again";
     }
 
     TEST_F(NodeAssetInspectorTest, ADragOverSeveralFramesIsOneStepAndNothingIsWrittenBeforeItsRelease) {
