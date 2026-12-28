@@ -141,6 +141,10 @@ namespace BECore {
 
     private:
         void PrepareElements(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<PreparedElement>& out);
+        /// Fills the fresh @p prepared of @p element, its children included
+        void PrepareElement(const IntrusivePtr<PanelElement>& element, PreparedElement& prepared);
+        /// The part of `PrepareElement` for the elements that hold others
+        void PrepareContainer(const IntrusivePtr<PanelElement>& element, PreparedElement& prepared);
         static void PrepareCategoryRows(const String& categoryName, Vector<uint32_t>& out);
 
         void DrawElements(Span<const PreparedElement> elements);

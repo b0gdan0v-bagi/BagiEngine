@@ -329,80 +329,9 @@ namespace BECore {
             }
         }
 
-    }  // namespace
-
-    bool PanelInterpreter::CanDraw(const PanelElement& element) {
-        const PreparedKind kind = KindOf(element);
-        return kind != PreparedKind::Unknown;
-    }
-
-    PanelInterpreter::PanelInterpreter() : _single(_inspector, StringView{}) {}
-
-    void PanelInterpreter::Prepare(IntrusivePtr<PanelAsset> asset) {
-        _asset = std::move(asset);
-        _elements.clear();
-        _popups.clear();
-        if (_asset) {
-            PrepareElements(_asset->elements, _elements);
-        }
-    }
-
-    void PanelInterpreter::PrepareCategoryRows(const String& categoryName, Vector<uint32_t>& out) {
-        if (categoryName.empty()) {
-            return;
-        }
-        const Optional<EditorCommandCategory> category = FindEditorCommandCategory(categoryName);
-        if (!category) {
-            return;
-        }
-        const Span<const EditorCommand> commands = GetEditorCommands();
-        for (size_t index = 0; index < commands.size(); ++index) {
-            const EditorCommand& command = commands[index];
-            if (command.inMenu && command.category == *category && IsEditorCommandAvailable(command.id.ToStringView())) {
-                out.push_back(static_cast<uint32_t>(index));
-            }
-        }
-    }
-
-    void PanelInterpreter::PrepareElements(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<PreparedElement>& out) {
-        out.reserve(elements.size());
-        for (const IntrusivePtr<PanelElement>& element : elements) {
-            if (!element) {
-                continue;
-            }
-            PreparedElement& prepared = out.emplace_back();
-            prepared.element = element.Get();
-            prepared.kind = KindOf(*element);
-            prepared.offered = IsEditorCommandAvailable(CommandOf(prepared.kind, *element));
-            prepared.visible = PrepareCondition(element->visible);
-            prepared.tooltip = PrepareBinding(element->tooltipBind, BindingForm::Field);
+        /// The preparation of a control: what it writes or clicks, and when it takes input
+        void PrepareControl(const IntrusivePtr<PanelElement>& element, PreparedElement& prepared) {
             switch (prepared.kind) {
-                case PreparedKind::Section: {
-                    const PanelSection& section = *element->Cast<PanelSection>();
-                    prepared.bind = PrepareBinding(section.openBind, BindingForm::Field);
-                    prepared.glyph = GlyphOf(section.icon);
-                    PrepareElements(element->elements, prepared.children);
-                    break;
-                }
-                case PreparedKind::Row:
-                    PrepareElements(element->elements, prepared.children);
-                    prepared.overflows = IsOverflowRow(prepared.children);
-                    break;
-                case PreparedKind::Child:
-                case PreparedKind::Tabs:
-                    PrepareElements(element->elements, prepared.children);
-                    break;
-                case PreparedKind::Tab:
-                    prepared.glyph = GlyphOf(element->Cast<PanelTab>()->icon);
-                    prepared.bind = PrepareBinding(element->Cast<PanelTab>()->selectedBind, BindingForm::Field);
-                    prepared.request = PrepareBinding(element->Cast<PanelTab>()->selectRequestBind, BindingForm::Field);
-                    PrepareElements(element->elements, prepared.children);
-                    break;
-                case PreparedKind::Menu:
-                    prepared.enableWhen = PrepareCondition(element->Cast<PanelMenu>()->enableWhen);
-                    PrepareCategoryRows(element->Cast<PanelMenu>()->category, prepared.categoryRows);
-                    PrepareElements(element->elements, prepared.children);
-                    break;
                 case PreparedKind::MenuItem: {
                     const PanelMenuItem& item = *element->Cast<PanelMenuItem>();
                     prepared.enableWhen = PrepareCondition(item.enableWhen);
@@ -412,36 +341,6 @@ namespace BECore {
                 case PreparedKind::MenuItems:
                     prepared.bind = PrepareBinding(element->Cast<PanelMenuItems>()->source, BindingForm::Field);
                     prepared.glyph = GlyphOf(element->Cast<PanelMenuItems>()->icon);
-                    break;
-                case PreparedKind::Popup:
-                    prepared.open = PrepareCondition(element->Cast<PanelPopup>()->open);
-                    _popups.push_back(&prepared);
-                    PrepareElements(element->elements, prepared.children);
-                    break;
-                case PreparedKind::Progress: {
-                    const PanelProgress& progress = *element->Cast<PanelProgress>();
-                    prepared.bind = PrepareBinding(progress.bind, BindingForm::Field);
-                    prepared.label = PrepareBinding(progress.textBind, BindingForm::Field);
-                    break;
-                }
-                case PreparedKind::Dropdown: {
-                    const PanelDropdown& dropdown = *element->Cast<PanelDropdown>();
-                    prepared.enableWhen = PrepareCondition(dropdown.enableWhen);
-                    prepared.glyph = GlyphOf(dropdown.icon);
-                    prepared.label = PrepareBinding(dropdown.textBind, BindingForm::Field);
-                    prepared.request = PrepareBinding(dropdown.openRequestBind, BindingForm::Field);
-                    PrepareElements(element->elements, prepared.children);
-                    break;
-                }
-                case PreparedKind::Text:
-                    prepared.bind = PrepareBinding(element->Cast<PanelText>()->bind, BindingForm::Field);
-                    prepared.glyph = GlyphOf(element->Cast<PanelText>()->icon);
-                    break;
-                case PreparedKind::Field:
-                    prepared.bind = PrepareBinding(element->Cast<PanelField>()->bind, BindingForm::Field);
-                    break;
-                case PreparedKind::Fields:
-                    prepared.bind = PrepareBinding(element->Cast<PanelFields>()->bind, BindingForm::Object);
                     break;
                 case PreparedKind::Input: {
                     const PanelInput& input = *element->Cast<PanelInput>();
@@ -490,6 +389,30 @@ namespace BECore {
                     prepared.label = PrepareBinding(button.textBind, BindingForm::Field);
                     break;
                 }
+                default:
+                    break;
+            }
+        }
+
+        /// The preparation of an element that only shows what its source holds
+        void PrepareData(const IntrusivePtr<PanelElement>& element, PreparedElement& prepared) {
+            switch (prepared.kind) {
+                case PreparedKind::Progress: {
+                    const PanelProgress& progress = *element->Cast<PanelProgress>();
+                    prepared.bind = PrepareBinding(progress.bind, BindingForm::Field);
+                    prepared.label = PrepareBinding(progress.textBind, BindingForm::Field);
+                    break;
+                }
+                case PreparedKind::Text:
+                    prepared.bind = PrepareBinding(element->Cast<PanelText>()->bind, BindingForm::Field);
+                    prepared.glyph = GlyphOf(element->Cast<PanelText>()->icon);
+                    break;
+                case PreparedKind::Field:
+                    prepared.bind = PrepareBinding(element->Cast<PanelField>()->bind, BindingForm::Field);
+                    break;
+                case PreparedKind::Fields:
+                    prepared.bind = PrepareBinding(element->Cast<PanelFields>()->bind, BindingForm::Object);
+                    break;
                 case PreparedKind::Table: {
                     const PanelTable& table = *element->Cast<PanelTable>();
                     prepared.bind = PrepareBinding(table.source, BindingForm::Field);
@@ -510,6 +433,137 @@ namespace BECore {
                 default:
                     break;
             }
+        }
+
+    }  // namespace
+
+    bool PanelInterpreter::CanDraw(const PanelElement& element) {
+        const PreparedKind kind = KindOf(element);
+        return kind != PreparedKind::Unknown;
+    }
+
+    PanelInterpreter::PanelInterpreter() : _single(_inspector, StringView{}) {}
+
+    void PanelInterpreter::Prepare(IntrusivePtr<PanelAsset> asset) {
+        _asset = std::move(asset);
+        _elements.clear();
+        _popups.clear();
+        if (_asset) {
+            PrepareElements(_asset->elements, _elements);
+        }
+    }
+
+    void PanelInterpreter::PrepareCategoryRows(const String& categoryName, Vector<uint32_t>& out) {
+        if (categoryName.empty()) {
+            return;
+        }
+        const Optional<EditorCommandCategory> category = FindEditorCommandCategory(categoryName);
+        if (!category) {
+            return;
+        }
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        for (size_t index = 0; index < commands.size(); ++index) {
+            const EditorCommand& command = commands[index];
+            if (command.inMenu && command.category == *category && IsEditorCommandAvailable(command.id.ToStringView())) {
+                out.push_back(static_cast<uint32_t>(index));
+            }
+        }
+    }
+
+    void PanelInterpreter::PrepareElements(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<PreparedElement>& out) {
+        out.reserve(elements.size());
+        for (const IntrusivePtr<PanelElement>& element : elements) {
+            if (!element) {
+                continue;
+            }
+            PrepareElement(element, out.emplace_back());
+        }
+    }
+
+    void PanelInterpreter::PrepareElement(const IntrusivePtr<PanelElement>& element, PreparedElement& prepared) {
+        prepared.element = element.Get();
+        prepared.kind = KindOf(*element);
+        prepared.offered = IsEditorCommandAvailable(CommandOf(prepared.kind, *element));
+        prepared.visible = PrepareCondition(element->visible);
+        prepared.tooltip = PrepareBinding(element->tooltipBind, BindingForm::Field);
+        switch (prepared.kind) {
+            case PreparedKind::Section:
+            case PreparedKind::Row:
+            case PreparedKind::Child:
+            case PreparedKind::Tabs:
+            case PreparedKind::Tab:
+            case PreparedKind::Menu:
+            case PreparedKind::Popup:
+            case PreparedKind::Dropdown:
+                PrepareContainer(element, prepared);
+                break;
+            case PreparedKind::MenuItem:
+            case PreparedKind::MenuItems:
+            case PreparedKind::Input:
+            case PreparedKind::Checkbox:
+            case PreparedKind::Combo:
+            case PreparedKind::Number:
+            case PreparedKind::Radio:
+            case PreparedKind::Button:
+                PrepareControl(element, prepared);
+                break;
+            case PreparedKind::Progress:
+            case PreparedKind::Text:
+            case PreparedKind::Field:
+            case PreparedKind::Fields:
+            case PreparedKind::Table:
+            case PreparedKind::EmptyState:
+                PrepareData(element, prepared);
+                break;
+            default:
+                break;
+        }
+    }
+
+    void PanelInterpreter::PrepareContainer(const IntrusivePtr<PanelElement>& element, PreparedElement& prepared) {
+        switch (prepared.kind) {
+            case PreparedKind::Section: {
+                const PanelSection& section = *element->Cast<PanelSection>();
+                prepared.bind = PrepareBinding(section.openBind, BindingForm::Field);
+                prepared.glyph = GlyphOf(section.icon);
+                PrepareElements(element->elements, prepared.children);
+                break;
+            }
+            case PreparedKind::Row:
+                PrepareElements(element->elements, prepared.children);
+                prepared.overflows = IsOverflowRow(prepared.children);
+                break;
+            case PreparedKind::Child:
+            case PreparedKind::Tabs:
+                PrepareElements(element->elements, prepared.children);
+                break;
+            case PreparedKind::Tab:
+                prepared.glyph = GlyphOf(element->Cast<PanelTab>()->icon);
+                prepared.bind = PrepareBinding(element->Cast<PanelTab>()->selectedBind, BindingForm::Field);
+                prepared.request = PrepareBinding(element->Cast<PanelTab>()->selectRequestBind, BindingForm::Field);
+                PrepareElements(element->elements, prepared.children);
+                break;
+            case PreparedKind::Menu:
+                prepared.enableWhen = PrepareCondition(element->Cast<PanelMenu>()->enableWhen);
+                PrepareCategoryRows(element->Cast<PanelMenu>()->category, prepared.categoryRows);
+                PrepareElements(element->elements, prepared.children);
+                break;
+            case PreparedKind::Popup:
+                prepared.open = PrepareCondition(element->Cast<PanelPopup>()->open);
+                _popups.push_back(&prepared);
+                PrepareElements(element->elements, prepared.children);
+                break;
+            case PreparedKind::Dropdown: {
+                const PanelDropdown& dropdown = *element->Cast<PanelDropdown>();
+                prepared.enableWhen = PrepareCondition(dropdown.enableWhen);
+                prepared.glyph = GlyphOf(dropdown.icon);
+                prepared.label = PrepareBinding(dropdown.textBind, BindingForm::Field);
+                prepared.request = PrepareBinding(dropdown.openRequestBind, BindingForm::Field);
+                PrepareElements(element->elements, prepared.children);
+                break;
+            }
+            default:
+                break;
         }
     }
 
