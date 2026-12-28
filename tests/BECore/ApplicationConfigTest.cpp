@@ -1,10 +1,13 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Application/CommandLineDeserializer.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -186,6 +189,88 @@ namespace BECore::Tests {
         ASSERT_TRUE(load.found);
         EXPECT_EQ(load.config._mode, RunMode::Editor);
         EXPECT_TRUE(CoreManager::GetConfigManager().HasConfig(GetWidgetsConfigName(load.config._mode)));
+    }
+
+    namespace {
+
+        /// A program's content root with @p shipped as its ApplicationConfig and, when @p projects is given or @p openProject is set, a
+        /// project over it
+        ApplicationConfigLoad LoadOverProgram(StringView shipped, StringView projects, bool openProject = false) {
+            const TestTempFolder folder("application_config_project");
+            const Path program = folder.Root() / "engine";
+            const Path project = folder.Root() / "project";
+            WriteFile(program / "config" / "ApplicationConfig.xml", shipped);
+            FileSystem files;
+            files.AddContentRoot(program);
+            if (!projects.empty()) {
+                WriteFile(project / "config" / "ApplicationConfig.xml", projects);
+            }
+            if (!projects.empty() || openProject) {
+                MakeDirectory(project);
+                EXPECT_TRUE(files.SetProjectFolder(project).has_value());
+            }
+            files.Initialize();
+            ConfigManager configs{files};
+            configs.Initialize();
+            return LoadApplicationConfig(configs, "ApplicationConfig"_intern);
+        }
+
+        bool HasWarningAt(const ApplicationConfigLoad& load, StringView path) {
+            return eastl::any_of(load.warnings.begin(), load.warnings.end(), [path](const DeserializeError& warning) { return warning.path == path; });
+        }
+
+        constexpr StringView kShippedConfig = R"(<root type="Program" renderer="ProgramRenderer" controlPort="9200"/>)";
+
+    }  // namespace
+
+    // A project may come from somebody else and must not open the control API
+    TEST_F(ApplicationConfigRealFileTest, AProjectDoesNotSetTheControlSettings) {
+        const auto load = LoadOverProgram(kShippedConfig, R"(<root type="Project" renderer="ProjectRenderer" control="true" controlPort="9100" manualClock="true" headless="true"/>)");
+
+        EXPECT_TRUE(load.found);
+        EXPECT_EQ(load.config._type, "Project");
+        EXPECT_EQ(load.config._renderer, "ProjectRenderer");
+        EXPECT_FALSE(load.config._control);
+        EXPECT_EQ(load.config._controlPort, 9200);
+        EXPECT_FALSE(load.config._manualClock);
+        EXPECT_FALSE(load.config._headless);
+        EXPECT_TRUE(load.errors.empty());
+        for (const StringView name : {ApplicationConfigFields::kControl, ApplicationConfigFields::kControlPort, ApplicationConfigFields::kManualClock, ApplicationConfigFields::kHeadless}) {
+            EXPECT_TRUE(HasWarningAt(load, name)) << name.data();
+        }
+    }
+
+    TEST_F(ApplicationConfigRealFileTest, ABadControlValueOfAProjectStopsNothing) {
+        const auto load = LoadOverProgram(kShippedConfig, R"(<root type="Project" control="yes" controlPort="abc"/>)");
+
+        EXPECT_TRUE(load.errors.empty());
+        EXPECT_FALSE(load.config._control);
+        EXPECT_EQ(load.config._controlPort, 9200);
+        EXPECT_TRUE(HasWarningAt(load, ApplicationConfigFields::kControl));
+        EXPECT_FALSE(HasWarningAt(load, ApplicationConfigFields::kHeadless)) << "the project says nothing of it";
+    }
+
+    TEST_F(ApplicationConfigRealFileTest, AFileOfAProjectThatDoesNotLoadKeepsTheProgramsControlSettings) {
+        const auto load = LoadOverProgram(kShippedConfig, "<root");
+
+        EXPECT_EQ(load.config._controlPort, 9200);
+    }
+
+    TEST_F(ApplicationConfigRealFileTest, AProjectWithoutItsOwnFileIsToldOfNothingDropped) {
+        const auto load = LoadOverProgram(R"(<root controlPort="abc"/>)", {}, true);
+
+        EXPECT_FALSE(load.errors.empty()) << "the program's own bad value";
+        EXPECT_FALSE(HasWarningAt(load, ApplicationConfigFields::kControlPort));
+    }
+
+    TEST_F(ApplicationConfigRealFileTest, WithoutAProjectTheControlSettingsAreTheFiles) {
+        const auto load = LoadOverProgram(R"(<root control="true" controlPort="9100" manualClock="true" headless="true"/>)", {});
+
+        EXPECT_TRUE(load.config._control);
+        EXPECT_EQ(load.config._controlPort, 9100);
+        EXPECT_TRUE(load.config._manualClock);
+        EXPECT_TRUE(load.config._headless);
+        EXPECT_TRUE(load.warnings.empty());
     }
 
     TEST(ApplicationConfigTest, ACommandLineReaderOverTheLoadedConfigOverridesFieldByField) {

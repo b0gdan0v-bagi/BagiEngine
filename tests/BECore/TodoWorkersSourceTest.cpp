@@ -1,4 +1,5 @@
 #include <BECore/File/Path.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -69,7 +70,9 @@ namespace BECore::Tests {
 
     TEST(TodoWorkersSourceTest, DesktopSourceWithoutScriptIsUnavailableAndRefuses) {
         TestTempFolder folder("TodoWorkersSourceTest");
-        const auto source = MakeDesktopTodoWorkersSource({Path(folder.PathOf("config"))});
+        FileSystem files;
+        files.AddContentRoot(folder.Root());
+        const auto source = MakeDesktopTodoWorkersSource(files);
         EXPECT_FALSE(source->IsAvailable());
         EXPECT_FALSE(source->Start().has_value());
         EXPECT_FALSE(source->IsRunning());
@@ -79,7 +82,9 @@ namespace BECore::Tests {
         TestTempFolder folder("TodoWorkersSourceTest");
         MakeDirectory(Path(folder.PathOf("tools/todo")));
         folder.Write("tools/todo/worker.py", "");
-        const auto source = MakeDesktopTodoWorkersSource({Path(folder.PathOf("config"))});
+        FileSystem files;
+        files.AddContentRoot(folder.Root());
+        const auto source = MakeDesktopTodoWorkersSource(files);
         EXPECT_TRUE(source->IsAvailable());
         EXPECT_FALSE(source->IsRunning());
     }

@@ -113,6 +113,8 @@ namespace BECore {
         Vector<String> arguments;
         /// `PtyOptions::verbatimArguments`
         bool verbatimArguments = false;
+        /// What the program needs beyond what every chat is given
+        Vector<Pair<String, String>> environment;
     };
 
     /**
@@ -120,7 +122,9 @@ namespace BECore {
      *
      * The Shell is the program, PowerShell without its banner. An agent's `.exe` is started itself, with the same flags as elsewhere (no login
      * shell: Windows has no login profile for `PATH`). A batch file, and OpenCode in any form, go through `<commandProcessor> /d /s /c "..."`;
-     * OpenCode's line asks `opencode --help` for `--standalone` there first. An error is a sentence: the line would be read as something else, or is
+     * OpenCode's line asks `opencode --help` for `--standalone` there first. Every agent, an `.exe` too, gets
+     * `NoDefaultCurrentDirectoryInExePath` in its `environment`: what it or its shim starts by a bare name is then not taken from the chat's folder, which
+     * may be a project from somebody else. The Shell keeps the person's own search. An error is a sentence: the line would be read as something else, or is
      * longer than `kMaxCommandProcessorLineBytes`.
      */
     [[nodiscard]] std::expected<TerminalStartLine, String> MakeWindowsLauncherArguments(TerminalLauncherKind kind, StringView program, StringView commandProcessor, TerminalAgentHint hint);

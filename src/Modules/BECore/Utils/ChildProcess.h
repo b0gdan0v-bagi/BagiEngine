@@ -26,7 +26,7 @@ namespace BECore {
     inline constexpr uint32_t kDefaultChildKillGraceMs = 3000;
 
     struct ChildProcessOptions {
-        /// The program and its arguments, as they reach it: no shell reads them. A program without a folder is looked up on `PATH` by the OS
+        /// The program and its arguments, as they reach it: no shell reads them. A program without a folder is found as `ResolveStartProgram` says
         Vector<String> arguments;
         /// The folder the program starts in; empty: the one of this process
         String workingDirectory;
@@ -131,5 +131,14 @@ namespace BECore {
 
     /// FindProgramIn over the `PATH` and the home folder of this process
     [[nodiscard]] Optional<String> FindProgram(StringView name);
+
+    /**
+     * @brief What a start has to be given to run @p name: `ChildProcess`, `RunTool`, the detached starts and the editor's own SDL starts ask it.
+     *
+     * On Windows a name with no folder and no drive becomes the absolute path of the file found in the folder of this program, System32, the Windows
+     * folder or the folders of `FindProgram`: the order of the OS without the current folder, which may be a project from somebody else. Found
+     * nowhere is an error that names the program. Elsewhere, and for a name with a folder or a drive, @p name as it is.
+     */
+    [[nodiscard]] std::expected<String, String> ResolveStartProgram(StringView name);
 
 }  // namespace BECore

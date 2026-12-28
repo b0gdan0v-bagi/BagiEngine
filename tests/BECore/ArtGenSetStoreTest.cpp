@@ -257,10 +257,16 @@ namespace BECore::Tests {
         EXPECT_EQ(AbsoluteInSet(_root, "knights", "caf\xC3\xA9\\b.png"), folder / "caf\xC3\xA9" / "b.png");
     }
 
-    TEST_F(ArtGenSetStoreTest, AbsoluteInSetTakesAnAbsolutePathAsItIs) {
-        EXPECT_EQ(AbsoluteInSet(_root, "knights", "/elsewhere/caf\xC3\xA9/x.png"), Path("/elsewhere/caf\xC3\xA9/x.png"));
-        // The service wrote it there: the manifest is not asked to prove it is inside
-        EXPECT_EQ(AbsoluteInSet(_root, "knights", "/elsewhere/../x.png"), Path("/elsewhere/../x.png"));
+    TEST_F(ArtGenSetStoreTest, AbsoluteInSetRefusesAnAbsolutePathOutsideTheApp) {
+        // A manifest of somebody else's project names it, and showing or accepting the set would read it
+        for (const StringView outside : {StringView("/elsewhere/caf\xC3\xA9/x.png"), StringView("/elsewhere/../x.png"), StringView("//host/share/a.png"), StringView("\\\\host\\share\\a.png")}) {
+            EXPECT_TRUE(AbsoluteInSet(_root, "knights", outside).Empty()) << outside.data();
+        }
+        EXPECT_TRUE(AbsoluteInSet(_root, "knights", Format("{}/../x.png", _root.View())).Empty());
+#ifdef _WIN32
+        EXPECT_TRUE(AbsoluteInSet(_root, "knights", "C:/elsewhere/x.png").Empty());
+        EXPECT_TRUE(AbsoluteInSet(_root, "knights", "C:x.png").Empty());
+#endif
     }
 
     TEST_F(ArtGenSetStoreTest, RelativeToSetKeepsWhatIsNotBelowTheFolder) {

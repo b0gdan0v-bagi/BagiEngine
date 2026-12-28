@@ -691,7 +691,7 @@ namespace BECore {
                     if (StringView(variant.kind) == kKindImage) {
                         thumb.texture = resources.Load<ITexture>(StringView(thumb.path));
                     }
-                    // A name AbsoluteInSet refuses (`..`) gives an empty path, which reads as no verdict
+                    // A name AbsoluteInSet refuses gives an empty path, which reads as no verdict
                     if (!variant.provenance.empty()) {
                         thumb.verdict = ReadArtGenVerdict(AbsoluteInSet(*root, StringView(set.name), StringView(variant.provenance)));
                     }

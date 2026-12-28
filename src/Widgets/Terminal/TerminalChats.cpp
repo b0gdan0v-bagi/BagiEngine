@@ -352,6 +352,7 @@ namespace BECore {
         options.verbatimArguments = line.verbatimArguments;
         options.workingDirectory = WorkingDirectory();
         options.killGraceMs = _killGraceMs;
+        options.environment = std::move(line.environment);
         options.environment.emplace_back(String(kMcpUrlVariable), std::move(environment.url));
         options.environment.emplace_back(String(kMcpTokenVariable), std::move(environment.token));
         for (const StringView prefix : kOuterIdeVariables) {

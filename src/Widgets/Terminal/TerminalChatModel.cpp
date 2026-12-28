@@ -164,7 +164,9 @@ namespace BECore {
         ++_pendingWaitFrames;
         if ((_sawOutput && _quietFrames >= kPastePendingQuietFrames) || _pendingWaitFrames >= kPastePendingWaitFrames) {
             // No Enter: the person reads what arrived in the program and submits it there
-            session->Paste(_pendingPaste);
+            String clean;
+            CleanPastedText(clean, _pendingPaste);
+            session->Paste(clean);
             _pendingPaste.clear();
             _screenFocus = true;
         }
@@ -411,7 +413,10 @@ namespace BECore {
             return;
         }
         // No Enter: the person reads what arrived in the program and submits it there
-        session->Paste(text);
+        // The text is data (a node's name, a file's), not the person's clipboard
+        String clean;
+        CleanPastedText(clean, text);
+        session->Paste(clean);
         _screenFocus = true;
     }
 

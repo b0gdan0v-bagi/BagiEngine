@@ -75,7 +75,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 
 ## The Workers tab
 
-`TodoWorkersModel` is a read-only table of `worker.py list --json --store --usage` (`tools/todo/CLAUDE.md`), only where `tools/todo/worker.py` lies beside the engine (a checkout, or an app's `engine/`); else the tab is not drawn. **It starts nothing but that command.**
+`TodoWorkersModel` is a read-only table of `worker.py list --json --store --usage` (`tools/todo/CLAUDE.md`), only where `tools/todo/worker.py` lies beside the engine (a checkout, or an app's `engine/`; never taken from the open project); else the tab is not drawn. **It starts nothing but that command.**
 
 - **The read** is a `ChildProcess` the main thread only polls, one at a time, with a timeout and a cap. The program is `python` on Windows, `python3` elsewhere (`$BAGI_PYTHON` wins), **never `EnginePython()`** (`pythonw` has no standard output). The child's output is never logged.
 - **Whose store:** the working directory is the checkout root, or an app's own when the script lies in its `engine/`, so the CLI reads that checkout's `.env`. Its token is the checkout's, never the editor's sign-in.

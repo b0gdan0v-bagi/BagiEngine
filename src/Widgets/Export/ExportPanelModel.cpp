@@ -516,7 +516,8 @@ namespace BECore {
     }
 
     std::expected<void, String> ExportPanelModel::LaunchScript(const Path& project, ExportPlatform platform, StringView output) {
-        const Optional<Path> script = FindEngineScript(Files().GetMountLayers(MountPoints::config), kExportScript);
+        WarnOfProjectTool(Files(), kExportScript);
+        const Optional<Path> script = FindProgramScript(Files(), kExportScript);
         if (!script) {
             return std::unexpected(Format("no {} under the content roots (a packaged build cannot export)", kExportScript));
         }

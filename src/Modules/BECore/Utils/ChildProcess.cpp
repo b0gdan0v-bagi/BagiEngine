@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/File/Path.h>
+#include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcessPipes.h>
 #include <SDL3/SDL_error.h>
@@ -105,14 +106,19 @@ namespace BECore {
         if (options.arguments.empty() || options.arguments.front().empty()) {
             return std::unexpected(String("no program to run"));
         }
-        const String& program = options.arguments.front();
+        const String program = options.arguments.front();
         if constexpr (!Thread::kAvailable) {
             return std::unexpected(Format("cannot run {}: this build has no threads", program));
+        }
+        auto file = ResolveStartProgram(program);
+        if (!file) {
+            return std::unexpected(std::move(file.error()));
         }
         const auto environment = ChildEnvironment(options.removedVariables, HasFolder(program) ? PathParent(program) : StringView());
         if (!environment) {
             return std::unexpected(environment.error());
         }
+        options.arguments.front() = std::move(*file);
         auto pipes = Detail::SpawnChild(options.arguments, options.workingDirectory, *environment);
         if (!pipes) {
             return std::unexpected(pipes.error());
@@ -260,7 +266,13 @@ namespace BECore {
         Vector<String> folders;
         while (!pathVariable.empty()) {
             const size_t end = pathVariable.find(kPathListSeparator);
-            const StringView entry = pathVariable.substr(0, end);
+            StringView entry = pathVariable.substr(0, end);
+#if defined(SDL_PLATFORM_WINDOWS)
+            // The quotes a person puts around a folder with a space are no part of its name
+            if (entry.size() >= 2 && entry.front() == '"' && entry.back() == '"') {
+                entry = entry.substr(1, entry.size() - 2);
+            }
+#endif
             if (PathIsAbsolute(entry)) {
                 folders.emplace_back(entry);
             }
@@ -313,6 +325,29 @@ namespace BECore {
             return StringView();
         };
         return FindProgramIn(name, ProgramSearchFolders(value(kPathVariable), value(kHomeVariable)));
+    }
+
+    std::expected<String, String> ResolveStartProgram(StringView name) {
+#if defined(SDL_PLATFORM_WINDOWS)
+        if (!name.empty() && name.find_first_of("/\\:") == StringView::npos) {
+            Vector<String> loader = Detail::WindowsSystemFolders();
+            // An empty one would name the current folder
+            if (const Path own = ExecutableDirectory(); !own.Empty()) {
+                loader.insert(loader.begin(), String(own.View()));
+            }
+            Optional<String> found = FindProgramIn(name, loader);
+            if (!found) {
+                found = FindProgram(name);
+            }
+            if (!found) {
+                return std::unexpected(Format("could not start {}: no such program beside this one, in Windows or on PATH", name));
+            }
+            // cmd.exe reads a `/` in its own name as the start of a switch
+            std::replace(found->begin(), found->end(), '/', '\\');
+            return std::move(*found);
+        }
+#endif
+        return String(name);
     }
 
 }  // namespace BECore

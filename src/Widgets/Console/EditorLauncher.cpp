@@ -1,6 +1,7 @@
 #include "EditorLauncher.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Utils/ChildProcess.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_process.h>
@@ -132,7 +133,13 @@ namespace BECore {
             return false;
         }
         const StringView fileView(file);
-        if (const Optional<Vector<String>> arguments = BuildEditorLaunch(launchTemplate, fileView, line)) {
+        if (Optional<Vector<String>> arguments = BuildEditorLaunch(launchTemplate, fileView, line)) {
+            auto program = ResolveStartProgram(arguments->front());
+            if (!program) {
+                error = std::move(program.error());
+                return false;
+            }
+            arguments->front() = std::move(*program);
             Vector<const char*> argv;
             argv.reserve(arguments->size() + 1);
             for (const String& argument : *arguments) {

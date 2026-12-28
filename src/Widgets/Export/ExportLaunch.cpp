@@ -213,12 +213,17 @@ namespace BECore {
                 if (arguments.empty()) {
                     return std::unexpected(String("nothing to start"));
                 }
+                const auto program = ResolveStartProgram(arguments[0]);
+                if (!program) {
+                    return std::unexpected(program.error());
+                }
                 // A file and not a pipe: nobody reads while the panel is closed, and a full pipe would stop the build
                 SDL_IOStream* output = OpenFileStream(log, FileMode::Write);
                 if (output == nullptr) {
                     return std::unexpected(Format("cannot write the log '{}': {}", log, SDL_GetError()));
                 }
                 Vector<const char*> argv = ArgumentPointers(arguments);
+                argv.front() = program->c_str();
                 const SDL_PropertiesID props = SDL_CreateProperties();
                 SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
                 SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_APP);
@@ -330,13 +335,12 @@ namespace BECore {
             arguments.emplace_back("--platform");
             arguments.emplace_back(request.platform == ExportPlatform::Web ? "web" : "android");
         }
+        // Joined: a folder as typed or a scene's name may start with a dash and would be read as an option of its own
         if (!request.outputDirectory.empty()) {
-            arguments.emplace_back("--out");
-            arguments.emplace_back(request.outputDirectory.data(), request.outputDirectory.size());
+            arguments.emplace_back(Format("--out={}", request.outputDirectory));
         }
         for (const String& scene : request.excludedScenes) {
-            arguments.emplace_back("--exclude-scene");
-            arguments.emplace_back(scene);
+            arguments.emplace_back(Format("--exclude-scene={}", scene));
         }
         arguments.emplace_back("--cancel-on-stdin-close");
         return arguments;

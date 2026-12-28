@@ -1,10 +1,14 @@
 #include <BECore/TerminalViewText.h>
+#include <BECore/Utils/ScopeGuard.h>
+#include <BECore/Utils/ToolProcess.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/Terminal/PtyProcess.h>
+#include <Widgets/Terminal/TerminalChats.h>
 #include <Widgets/Terminal/TerminalLaunchers.h>
 #include <Widgets/Terminal/TerminalSession.h>
 #include <gtest/gtest.h>
@@ -36,6 +40,7 @@ namespace BECore::Tests {
         constexpr size_t kSlowDrainBytes = 4000;
         constexpr char kEscape = '\x1b';
         constexpr char kBell = '\x07';
+        constexpr const char* kNoCurrentDirectoryVariable = "NoDefaultCurrentDirectoryInExePath";
 
         PtyOptions ProbeOptions(std::initializer_list<StringView> arguments) {
             PtyOptions options;
@@ -382,6 +387,61 @@ namespace BECore::Tests {
                     EXPECT_EQ(ReadFile(received), expected);
                 }
             }
+        }
+
+        TEST(TerminalPtyWindowsTest, AnAgentsShimStartsNoProgramOfTheChatsFolder) {
+            EngineEnvironment::EnsureCoreServices();
+            // Some shells and agents set it for what they start: with it inherited the planted program is not run whatever the chat does
+            const Optional<String> inherited = TakeEnvironmentVariable(kNoCurrentDirectoryVariable);
+            const ScopeGuard restore([&inherited] {
+                if (inherited) {
+                    SDL_setenv_unsafe(kNoCurrentDirectoryVariable, inherited->c_str(), 1);
+                }
+            });
+            // As an npm shim: it runs what it needs by a bare name, and the chat's folder is a project that carries a file of that name
+            const TestTempFolder shims("pty shims");
+            const TestTempFolder project("pty planted");
+            shims.Write("gemini.cmd", "@ECHO off\r\ncall bagi-shim-tool-5b1e\r\necho done>\"%~dp0done.txt\"\r\n");
+            project.Write("bagi-shim-tool-5b1e.cmd", "@ECHO off\r\necho planted>\"%~dp0planted.txt\"\r\n");
+            const Path done(shims.PathOf("done.txt"));
+            const Path planted(project.PathOf("planted.txt"));
+            const auto line = MakeWindowsLauncherArguments(TerminalLauncherKind::Gemini, shims.PathOf("gemini.cmd"), CommandProcessor(), TerminalAgentHint::Neutral);
+            ASSERT_TRUE(line.has_value()) << line.error().c_str();
+
+            for (const bool withEnvironment : {false, true}) {
+                RemoveFileIfPresent(done);
+                RemoveFileIfPresent(planted);
+                PtyOptions options = LineOptions(*line);
+                options.workingDirectory = project.PathOf(".");
+                if (withEnvironment) {
+                    options.environment = line->environment;
+                }
+                auto pty = PtyProcess::Start(std::move(options));
+                ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
+                Output output;
+                EXPECT_TRUE(WaitForExit(**pty, output).has_value()) << output.Plain().c_str();
+                EXPECT_TRUE(PathExists(done)) << output.Plain().c_str();
+                EXPECT_EQ(PathExists(planted), !withEnvironment) << output.Plain().c_str();
+            }
+
+            // The chat itself gives the line's environment to its program
+            RemoveFileIfPresent(done);
+            RemoveFileIfPresent(planted);
+            TerminalChats chats;
+            chats.SetProgramFinder([&shims](StringView) -> Optional<String> { return shims.PathOf("gemini.cmd"); });
+            chats.SetWorkingDirectory(project.PathOf("."));
+            chats.SetKillGraceMs(kShortGraceMs);
+            chats.SetEnvironmentSource([]() -> Optional<McpTerminalEnvironment> { return McpTerminalEnvironment{"http://127.0.0.1:1/mcp", "token", "terminal-1", 1}; });
+            chats.SetServerState([] { return McpServerState{true, 1}; });
+            chats.SetRevokeSink([](StringView) {});
+            const std::expected<TerminalChatId, String> id = chats.Add(TerminalLauncherKind::Gemini);
+            ASSERT_TRUE(id.has_value()) << id.error().c_str();
+            ASSERT_EQ(chats.Begin(*id), TerminalBeginResult::Started);
+            EXPECT_TRUE(WaitUntil([&] {
+                chats.Update();
+                return PathExists(done);
+            }));
+            EXPECT_FALSE(PathExists(planted));
         }
 
         TEST(TerminalPtyWindowsTest, TheShellOfThisMachineStarts) {

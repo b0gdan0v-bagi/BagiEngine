@@ -1,8 +1,10 @@
 #include "ReleaseCheck.h"
 
+#include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/AsciiText.h>
@@ -151,7 +153,16 @@ namespace BECore {
 
     Optional<ReleaseSettings> ReadReleaseSettings(const ConfigManager& configs) {
         const PoolString name = kReleaseConfigName;
-        const UniquePtr<IDeserializer> deserializer = configs.CreateDeserializer(name);
+        UniquePtr<IDeserializer> deserializer;
+        // By the open project and not by the file that won: a project's file that does not load would switch the check off
+        if (!configs.GetFileSystem().GetProjectFolder().Empty()) {
+            if (IsProjectConfig(configs, name)) {
+                LOG_WARNING("Editor: the project's {} is ignored: a project does not choose where a newer release is asked for", name.ToStringView());
+            }
+            deserializer = OpenProgramConfig(configs, name);
+        } else {
+            deserializer = configs.CreateDeserializer(name);
+        }
         if (!deserializer) {
             return std::nullopt;
         }

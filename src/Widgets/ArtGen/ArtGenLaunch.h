@@ -6,6 +6,8 @@
 
 namespace BECore {
 
+    class FileSystem;
+
     /// The bridge script, relative to the engine checkout
     inline constexpr StringView kArtGenBridgeScript = "tools/artgen/artgen_bridge.py";
 
@@ -14,11 +16,11 @@ namespace BECore {
     /// The folder of the engine's starter presets and workflows, relative to the engine's content root
     inline constexpr StringView kArtGenEngineFolder = "tools/artgen";
 
-    /// kArtGenEngineFolder of the first content root that has its workflows (the parent of a `config` layer is a root); empty: none
-    [[nodiscard]] Path FindArtGenEngineFolder(const Vector<Path>& configLayers);
+    /// kArtGenEngineFolder of the first root of the program that has its workflows; empty: none
+    [[nodiscard]] Path FindArtGenEngineFolder(const FileSystem& files);
 
-    /// The generation service's bridge among the content roots (`FindEngineScript`); nullopt in a packaged build and on the web
-    [[nodiscard]] Optional<Path> FindArtGenBridge(const Vector<Path>& configLayers);
+    /// The generation service's bridge among the program's roots (`FindProgramScript`); nullopt in a packaged build and on the web
+    [[nodiscard]] Optional<Path> FindArtGenBridge(const FileSystem& files);
 
     /// The bridge's log in the editor's user folder; empty for an empty folder, where a bare name would land in the working directory
     [[nodiscard]] Path ArtGenBridgeLogPath(const Path& userFolder);

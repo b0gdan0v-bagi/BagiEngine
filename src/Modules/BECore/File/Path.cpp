@@ -218,6 +218,11 @@ namespace BECore {
         return name.substr(dot);
     }
 
+    bool PathIsNetwork(StringView path) {
+        const auto isEitherSeparator = [](char ch) { return ch == '/' || ch == '\\'; };
+        return path.size() >= 2 && isEitherSeparator(path[0]) && isEitherSeparator(path[1]);
+    }
+
     bool PathIsAbsolute(StringView path) {
         const Parts parts = Split(path);
 #ifdef _WIN32

@@ -32,4 +32,7 @@ namespace BECore::Detail {
     /// Whether @p path, a file, may be run
     [[nodiscard]] bool IsRunnableFile(const String& path);
 
+    /// System32 and the Windows folder, in the order the OS looks in them. Windows only
+    [[nodiscard]] Vector<String> WindowsSystemFolders();
+
 }  // namespace BECore::Detail

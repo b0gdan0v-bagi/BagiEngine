@@ -82,6 +82,8 @@ namespace BECore {
         /// `/d`: no command of the registry's `AutoRun` runs first; `/s`: the outer quotes of what follows `/c` are taken off and the rest is kept
         constexpr StringView kCommandProcessorSwitches = " /d /s /c ";
         constexpr StringView kFindTextProgram = "findstr.exe";
+        /// Set in an environment, it takes the current folder out of the search of `cmd.exe` and `CreateProcessW`, whatever its value
+        constexpr StringView kNoCurrentDirectoryVariable = "NoDefaultCurrentDirectoryInExePath";
 
         /// The file name of a Windows path, whatever the platform that builds the line
         StringView WindowsFileName(StringView path) {
@@ -295,6 +297,7 @@ namespace BECore {
             }
             return start;
         }
+        start.environment.emplace_back(String(kNoCurrentDirectoryVariable), String("1"));
         const Vector<Pair<StringView, String>> flags = AgentFlags(kind, hint);
         const bool probed = kind == TerminalLauncherKind::OpenCode;
         if (!probed && !IsBatchFile(file)) {

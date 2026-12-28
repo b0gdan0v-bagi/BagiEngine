@@ -82,7 +82,7 @@ namespace BECore::Tests {
     TEST(ExportLaunchTest, APathWithSpacesIsOneArgumentAndAnEmptyFolderIsLeftToTheScript) {
         const Vector<String> arguments =
             BuildExportLaunch("python3", "/the engine/tools/export/export.py", {.executable = "/my game/bin/Game", .config = ExportConfig::Release, .outputDirectory = "/out folder"});
-        const Vector<String> expected{"python3", "/the engine/tools/export/export.py", "build", "--exe", "/my game/bin/Game", "--config", "release", "--out", "/out folder", "--cancel-on-stdin-close"};
+        const Vector<String> expected{"python3", "/the engine/tools/export/export.py", "build", "--exe", "/my game/bin/Game", "--config", "release", "--out=/out folder", "--cancel-on-stdin-close"};
         EXPECT_EQ(arguments, expected);
 
         const Vector<String> byDefault = BuildExportLaunch("python3", "/e/export.py", {.executable = "/g/Game"});
@@ -93,14 +93,20 @@ namespace BECore::Tests {
     TEST(ExportLaunchTest, EachSceneLeftOutIsAnArgumentOfItsOwn) {
         const Vector<String> excluded{"Main Menu", "Credits"};
         const Vector<String> arguments = BuildExportLaunch("python3", "/e/export.py", {.executable = "/g/Game", .excludedScenes = {excluded.data(), excluded.size()}});
-        const Vector<String> expected{"python3", "/e/export.py",    "build",     "--exe",           "/g/Game", "--config",
-                                      "debug",   "--exclude-scene", "Main Menu", "--exclude-scene", "Credits", "--cancel-on-stdin-close"};
+        const Vector<String> expected{"python3", "/e/export.py", "build", "--exe", "/g/Game", "--config", "debug", "--exclude-scene=Main Menu", "--exclude-scene=Credits", "--cancel-on-stdin-close"};
+        EXPECT_EQ(arguments, expected);
+    }
+
+    TEST(ExportLaunchTest, AValueThatStartsWithADashStaysTheValueOfItsFlag) {
+        const Vector<String> excluded{"-boss"};
+        const Vector<String> arguments = BuildExportLaunch("python3", "/e/export.py", {.executable = "/g/Game", .outputDirectory = "-out", .excludedScenes = {excluded.data(), excluded.size()}});
+        const Vector<String> expected{"python3", "/e/export.py", "build", "--exe", "/g/Game", "--config", "debug", "--out=-out", "--exclude-scene=-boss", "--cancel-on-stdin-close"};
         EXPECT_EQ(arguments, expected);
     }
 
     TEST(ExportLaunchTest, AProjectIsExportedAsAnAppOfItsOwnAndNotAsTheRunningProgram) {
         const Vector<String> arguments = BuildExportLaunch("python3", "/e/export.py", {.executable = "/g/Game", .project = "/my game", .config = ExportConfig::Release, .outputDirectory = "/out"});
-        const Vector<String> expected{"python3", "/e/export.py", "build", "--project", "/my game", "--app", "--play", "--config", "release", "--out", "/out", "--cancel-on-stdin-close"};
+        const Vector<String> expected{"python3", "/e/export.py", "build", "--project", "/my game", "--app", "--play", "--config", "release", "--out=/out", "--cancel-on-stdin-close"};
         EXPECT_EQ(arguments, expected);
     }
 

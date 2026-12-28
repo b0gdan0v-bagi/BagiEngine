@@ -14,6 +14,8 @@
 
 namespace BECore {
 
+    class ConfigManager;
+
     /// The names of the four attributes of ApplicationConfig that are control settings (the field names without the `_`);
     /// ResolveControlSettings tells their errors from those of `mode` and `type` by these.
     namespace ApplicationConfigFields {
@@ -83,10 +85,26 @@ namespace BECore {
      */
     ApplicationConfigLoad LoadApplicationConfig(IDeserializer& deserializer);
 
-    /// The config named @p configName of the ConfigManager of the CoreManager. A missing config gives the defaults and `found == false`.
-    /// Writes no log. (The name is a parameter so that a test can ask for a config that does not exist.)
+    /**
+     * @brief The config named @p configName of @p configs. A missing config gives the defaults and `found == false`. Writes no log.
+     *
+     * A project may come from somebody else, so while one is open, `control`, `controlPort`, `manualClock` and `headless` are those of
+     * the program's file (OpenProgramConfig; the defaults without one), even when the project's file does not load. The project's errors
+     * in these four are dropped and `warnings` names each one its file set to something else. Every other field is the winning file's.
+     */
+    ApplicationConfigLoad LoadApplicationConfig(const ConfigManager& configs, PoolString configName);
+
+    /// LoadApplicationConfig of the ConfigManager of the CoreManager. (The name is a parameter so that a test can ask for a config that
+    /// does not exist.)
     ApplicationConfigLoad LoadApplicationConfig(PoolString configName);
 
     ApplicationConfigLoad LoadApplicationConfig();
+
+    /// Whether the open project, which may come from somebody else, has a file of the config @p name, one that does not load too
+    [[nodiscard]] bool IsProjectConfig(const ConfigManager& configs, PoolString name);
+
+    /// The config @p name as the program ships it, for a setting a project must not choose: `<name>.xml`, else `<name>.bin`, of the highest
+    /// `config` layer outside the open project. Null when no such layer has it or it does not load (a warning)
+    [[nodiscard]] UniquePtr<IDeserializer> OpenProgramConfig(const ConfigManager& configs, PoolString name);
 
 }  // namespace BECore

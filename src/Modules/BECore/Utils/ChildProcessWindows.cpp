@@ -23,6 +23,7 @@ namespace BECore::Detail {
         /// Chunks of one output taken in one call, so a program that writes without a pause does not keep the reader inside
         constexpr uint32_t kMaxChunksPerRead = 64;
         constexpr UINT kKilledExitCode = 1;
+        constexpr size_t kMaxUtf8BytesPerUnit = 3;
 
         class Handle {
         public:
@@ -190,6 +191,24 @@ namespace BECore::Detail {
 
     bool IsRunnableFile(const String&) {
         return true;
+    }
+
+    Vector<String> WindowsSystemFolders() {
+        Vector<String> folders;
+        wchar_t wide[MAX_PATH];
+        char text[MAX_PATH * kMaxUtf8BytesPerUnit];
+        const auto add = [&folders, &wide, &text](UINT length) {
+            if (length == 0 || length >= MAX_PATH) {
+                return;
+            }
+            const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(length), text, static_cast<int>(sizeof(text)), nullptr, nullptr);
+            if (bytes > 0) {
+                folders.emplace_back(text, static_cast<size_t>(bytes));
+            }
+        };
+        add(GetSystemDirectoryW(wide, MAX_PATH));
+        add(GetWindowsDirectoryW(wide, MAX_PATH));
+        return folders;
     }
 
 }  // namespace BECore::Detail
