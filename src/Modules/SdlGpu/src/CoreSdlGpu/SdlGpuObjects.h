@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Renderer/Gpu/GpuOwned.h>
 #include <BECore/Types/Types.h>
 
 struct SDL_GPUBuffer;
@@ -21,47 +22,8 @@ namespace BECore {
         void Release(SDL_GPUDevice& device);
     };
 
-    /**
-     * The handles a resource owns, for as long as it lives: a member of the resource, whose destructor releases them. When the owner is
-     * destroyed first, it releases them, Get() answers null handles from then on and the destructor does nothing.
-     */
-    class SdlGpuOwnedHandles {
-    public:
-        /// @p objects is initialized
-        SdlGpuOwnedHandles(SdlGpuObjects& objects, const SdlGpuHandles& handles);
-        ~SdlGpuOwnedHandles();
-
-        // The owner keeps the address
-        SdlGpuOwnedHandles(const SdlGpuOwnedHandles&) = delete;
-        SdlGpuOwnedHandles& operator=(const SdlGpuOwnedHandles&) = delete;
-
-        [[nodiscard]] const SdlGpuHandles& Get() const {
-            return _handles;
-        }
-        /// False for a resource of another backend, and of an earlier start of the same one: its handles are no use to the device of @p objects
-        [[nodiscard]] bool IsOwnedBy(const SdlGpuObjects& objects) const {
-            return _objects == &objects;
-        }
-        /// The owner, null once it let go
-        [[nodiscard]] SdlGpuObjects* GetOwner() const {
-            return _objects;
-        }
-        /// Exchanges the handles with @p other of the same owner, both staying where they are. False, nothing changed, otherwise: a handle
-        /// is released by the device of the owner it stays with
-        [[nodiscard]] bool SwapHandles(SdlGpuOwnedHandles& other) {
-            if (!_objects || _objects != other._objects) {
-                return false;
-            }
-            std::swap(_handles, other._handles);
-            return true;
-        }
-
-    private:
-        friend class SdlGpuObjects;
-
-        SdlGpuObjects* _objects = nullptr;
-        SdlGpuHandles _handles;
-    };
+    /// What a resource owns, in a member of it. Releasing it releases the handles by the device of the owner
+    using SdlGpuOwnedHandles = GpuOwned<SdlGpuHandles, SdlGpuObjects>;
 
     /**
      * The SDL objects the resources of one backend own on its device. It keeps no object alive; it is there so that the device can be destroyed
@@ -82,13 +44,13 @@ namespace BECore {
         void Destroy();
 
     private:
-        friend class SdlGpuOwnedHandles;
+        friend SdlGpuOwnedHandles;
 
-        void Adopt(SdlGpuOwnedHandles& owner);
-        void Release(SdlGpuOwnedHandles& owner);
+        void Adopt(SdlGpuOwnedHandles& owned);
+        void Release(SdlGpuOwnedHandles& owned);
 
         SDL_GPUDevice* _device = nullptr;
-        Vector<SdlGpuOwnedHandles*> _owners;
+        GpuOwnedList<SdlGpuOwnedHandles> _owners;
     };
 
 }  // namespace BECore
