@@ -45,47 +45,14 @@ namespace BECore {
         struct SDLEventWrapper;
     }
 
-    // Renders the active scene into an offscreen texture and displays it as a dockable ImGui window ("Viewport"). The
-    // offscreen pass must come before anything draws into the back buffer (Vulkan opens its swapchain pass at the first such
-    // draw), so this widget must appear before every widget that draws there.
-    //
-    // The toolbar above the image is the panel asset ViewportToolbarPanel (a Bar, drawn here through PanelBarsRegistry), and its model owns the choices: the shape
-    // of the image, the simulated safe area, the overlays, the input mode, the forced view variant, the per-canvas switches, the shapes of other devices and the
-    // gizmo's tool, space and snap. The widget reads them every frame through IViewportToolbar (ViewportToolbarRegistry; every default when no model is registered, and then no toolbar) right
-    // after the bar is drawn, and publishes back what only it knows: the camera's zoom and whether it moved, the canvases of its pass. The safe area canvases
-    // see during the scene pass is the simulated one; a device or custom size renders the target at exactly that size and shows it scaled down to fit the panel
-    // (never above 100%), the mouse is mapped back through that zoom. A forced view variant (Scene::SetViewOverride) lives around the viewport's own pass only.
-    //
-    // While a field of the scene holds the text focus (UITextInput) and the window is focused, ImGui does not capture the keyboard, the window takes no keyboard
-    // navigation and the viewport reads no key of its own; the widget also tells UITextInput where the target lies on the window, for the input method.
-    //
-    // The image is covered by an InvisibleButton (an item with an id: a press on it is always seen and never moves the
-    // window) and its mouse is the game's input as the window's (ViewportPointer). The input mode (ViewportInputMode) says
-    // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click. A plain click at the spot of the one before is
-    // marked as a repeat, by which the editor reaches the node below. Under Move a mouse or a pen drags a node by its body (ViewportGizmos): a press on the selection, a handle or
-    // an element's body is then a click only at the release, when it never moved.
-    // A cursor capture the game asks for (CursorCapture) needs a left click on the image while the Play input mode is in effect; Escape, a pause, a lost focus, the Edit
-    // mode and an image that is not on the screen take that leave back. While the cursor is captured ImGui gets no mouse and the viewport forwards none.
-    // Selected nodes (SceneSelectionChangedEvent) are outlined over the image, the primary in the accent colour. In Edit the
-    // image has an editor camera (ViewportCamera), a drag on empty ground draws a rubber band, and the gizmo
-    // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands. The bare keys are
-    // read also while the Scene Editor has the focus, where a pick leaves it (ViewportKeyPressed). Under the Collider tool the handles of the primary node's colliders
-    // take its place (ViewportColliderGizmos), or a line in the corner says why there are none.
-    // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent. One
-    // that takes no drag is only outlined. Delete and Backspace on the focused window ask the editor to delete the selection (ViewportDeleteRequestEvent).
-    // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
-    // and before nodes are replaced (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go; a press the game
-    // holds is kept to its release unless a Stop replaces them.
-    // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the
-    // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos), a selected emitter its area, cone and reach (DrawEmitterOutlines).
-    // Under a finger (Edit input mode, the Edit target owns the pointer) one finger pans the camera, two pinch it, and a tap is the edit click, sent at the release so a pan that starts on a
-    // node selects nothing (ViewportTouchCamera; the second finger's place is from SDL's events, ViewportFingers). The edit click of a mouse is at the press, unless a gizmo holds it back.
-    // While an app document with a tool is open and the input mode is Edit, the Viewport is the document's (ViewportDocumentMode): the tool gets the pointer and draws in the pass, after the
-    // scenes; no gizmo, rubber band, edit click, selection outline or content drop; F resets the camera; one finger is the tool's and two are the camera's; the window's focus and the tool's
-    // presses make the document the undo target; a badge in the bottom-left corner closes it.
-    // In remote mode (RemoteSessionRegistry::GetRemote) the window is RemoteViewportView's: the attached program's picture, on which a click selects; no scene pass, no input to a game, no drag.
-    // viewport.capture saves the target of the next scene pass (SaveViewportCapture), which holds what the game and a document's tool draw and nothing of the editor's drawing over the image. An
-    // Update without a scene pass refuses the request with a toast: a request kept would save a picture later, when nobody expects it.
+    // The "Viewport" window: the active scene drawn into an offscreen texture and shown in a dockable ImGui window, with the editor's camera, gizmos and overlays over it.
+    // The offscreen pass must come before anything draws into the back buffer (Vulkan opens its swapchain pass at the first such draw), so this widget must be listed
+    // before every widget that draws there.
+    // The pass: a waiting shot, then into the target the item board previews, the scenes under the simulated environment and the forced view, and a document's tool
+    // over them; the capture that waits is asked for last.
+    // The toolbar's choices are IViewportToolbar's, the pointer ViewportInput.h's, the drags those of ViewportGizmos, ViewportColliderGizmos and ViewportUIGizmos,
+    // a finger's ViewportTouchCamera, an app document's mode ViewportDocumentMode, an attached program's picture RemoteViewportView.
+    // Input routing, the keyboard, the cursor capture and remote mode: Viewport/CLAUDE.md.
     class ViewportWidget : public IWidget, public IEditorPanel {
         BE_CLASS(ViewportWidget)
     public:
