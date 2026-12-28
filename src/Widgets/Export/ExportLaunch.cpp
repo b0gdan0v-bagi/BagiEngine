@@ -335,13 +335,12 @@ namespace BECore {
             arguments.emplace_back("--platform");
             arguments.emplace_back(request.platform == ExportPlatform::Web ? "web" : "android");
         }
+        // Joined: a folder as typed or a scene's name may start with a dash and would be read as an option of its own
         if (!request.outputDirectory.empty()) {
-            arguments.emplace_back("--out");
-            arguments.emplace_back(request.outputDirectory.data(), request.outputDirectory.size());
+            arguments.emplace_back(Format("--out={}", request.outputDirectory));
         }
         for (const String& scene : request.excludedScenes) {
-            arguments.emplace_back("--exclude-scene");
-            arguments.emplace_back(scene);
+            arguments.emplace_back(Format("--exclude-scene={}", scene));
         }
         arguments.emplace_back("--cancel-on-stdin-close");
         return arguments;

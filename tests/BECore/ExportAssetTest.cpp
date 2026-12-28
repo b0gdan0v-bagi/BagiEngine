@@ -133,15 +133,10 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        /// Whether @p name is among the arguments of the export that was started, after `--exclude-scene`
+        /// Whether the export that was started leaves the scene @p name out
         bool LeftOut(StringView name) const {
             const Vector<String>& arguments = _fixture.launcher.started;
-            for (size_t i = 0; i + 1 < arguments.size(); ++i) {
-                if (arguments[i] == "--exclude-scene" && StringView(arguments[i + 1]) == name) {
-                    return true;
-                }
-            }
-            return false;
+            return eastl::find(arguments.begin(), arguments.end(), Format("--exclude-scene={}", name)) != arguments.end();
         }
 
         /// The rows of the output list that are in view

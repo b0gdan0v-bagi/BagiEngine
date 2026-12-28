@@ -74,13 +74,14 @@ namespace BECore::Tests {
                 _model->Update();
             }
 
-            /// The value that follows each `--exclude-scene` of the export that was started
+            /// The scene of each `--exclude-scene=` of the export that was started
             Vector<String> Excluded() const {
                 Vector<String> names;
                 const Vector<String>& arguments = _fixture.launcher.started;
-                for (size_t i = 0; i + 1 < arguments.size(); ++i) {
-                    if (arguments[i] == "--exclude-scene") {
-                        names.push_back(arguments[i + 1]);
+                constexpr StringView kFlag = "--exclude-scene=";
+                for (const String& argument : arguments) {
+                    if (StringView(argument).starts_with(kFlag)) {
+                        names.emplace_back(argument.substr(kFlag.size()));
                     }
                 }
                 return names;
@@ -378,8 +379,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().canStart);
         EXPECT_TRUE(View().canCancel);
         EXPECT_EQ(_fixture.launcher.logPath, _fixture.logPath);
-        const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--exe", _fixture.program, "--config", "release", "--out", "/my out/folder",
-                                      "--cancel-on-stdin-close"};
+        const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--exe", _fixture.program, "--config", "release", "--out=/my out/folder", "--cancel-on-stdin-close"};
         EXPECT_EQ(_fixture.launcher.started, expected);
     }
 
@@ -817,8 +817,9 @@ namespace BECore::Tests {
 
         const auto output = [this] {
             const Vector<String>& arguments = _fixture.launcher.started;
-            const auto at = eastl::find(arguments.begin(), arguments.end(), "--out");
-            return at == arguments.end() ? String() : *(at + 1);
+            constexpr StringView kFlag = "--out=";
+            const auto at = eastl::find_if(arguments.begin(), arguments.end(), [kFlag](const String& argument) { return StringView(argument).starts_with(kFlag); });
+            return at == arguments.end() ? String() : at->substr(kFlag.size());
         };
         ASSERT_EQ(_fixture.launcher.starts, 1);
         EXPECT_EQ(output(), "/out/desktop");
