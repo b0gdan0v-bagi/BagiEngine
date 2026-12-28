@@ -202,6 +202,17 @@ def test_a_link_in_the_folder_that_leads_out_is_refused(game, tmp_path, blender,
     assert nothing_written(game)
 
 
+def test_the_record_of_an_apps_accepted_model_goes_with_it(game, blender):
+    blender()
+    write_files(inbox() / "batch", "rook.glb", "rook.glb.artgen.json")
+    assert run(game, "batch") == ci_generate.EXIT_OK
+
+    (store,) = stores()
+    assert files_of(store) == ["rook.artgen.json", "rook.glb"]
+    assert files_of(out_of(game, "-models")) == ["rook.artgen.json", "rook.glb"]
+    assert json.loads((store / "rook.artgen.json").read_text(encoding="utf-8")) == RECORD
+
+
 def test_a_provenance_that_is_a_link_out_is_refused(game, tmp_path, blender, capsys):
     blender()
     source = write_files(inbox() / "batch", "rook.glb")

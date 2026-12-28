@@ -28,6 +28,7 @@ sys.path.insert(0, str(ARTGEN_DIR / "model3d"))
 import artgen_blender  # noqa: E402
 import artgen_ci  # noqa: E402
 import artgen_ci_models  # noqa: E402
+import artgen_service  # noqa: E402
 import artgen_store  # noqa: E402
 import ci_generate  # noqa: E402
 import model_views  # noqa: E402
@@ -55,7 +56,7 @@ def select(name, environ):
         raise ci_generate.Refusal(f"{len(selection)} models are more than the {artgen_ci.MAX_PICTURES} a run may hold")
     check_listed(selection)
     for model, _ in selection:
-        for file in (model, artgen_ci_models.provenance_of(model)):
+        for file in (model, artgen_service.record_beside(model)):
             if file.is_file() and not artgen_store.inside(file, folder):
                 raise ci_generate.Refusal(f"{file} leads out of the folder '{name}'")
     return selection
