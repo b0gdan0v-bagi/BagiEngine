@@ -23,8 +23,7 @@ namespace BECore {
     class ControlService;
 
     struct McpServerSettings {
-        /// Who may post: the holder of this bearer token, of a token issued to a client (McpServer::IssueClient()) and of the token of a turn
-        /// (McpServer::BeginTurn()). Empty admits no holder of its own
+        /// Who may post: the holder of this bearer token and of a token issued to a client (McpServer::IssueClient()). Empty admits no holder of its own
         String token;
 
         /// How long a call waits for the editor before it is answered with a refusal; the call itself stays queued. The longest wait a tool asks for (`job_status`:
@@ -52,12 +51,11 @@ namespace BECore {
      *
      * Every `tools/call` it serves is one line of the journal (McpJournal), written by the connection thread that served it.
      *
-     * A turn at a time can run under a token of its own (BeginTurn(); no caller in the editor now), whose calls are another client's. A turn and an issued
-     * client keep their changes in an edit group, so what they change is a step of the edit history authored by their name: the group is opened
+     * An issued client keeps its changes in an edit group, so what it changes is a step of the edit history authored by its name: the group is opened
      * before the first tool that writes, committed before one that splits the history (`undo`, a save) and opened again when `history` shows that
-     * a Play or another scene took it away. A turn's group ends at EndTurn(). An issued client has no end of turn, and an open group makes the
-     * control gate refuse `undo`, the saves and every other client's write, so its group is also committed after kGroupIdleCommit with no call
-     * (CommitIdleGroups()), before a tool that writes of any other token, at RevokeClient(), when one issue more than kMaxIssuedClients evicts it and at Stop().
+     * a Play or another scene took it away. Nothing tells the server that a client is done, and an open group makes the control gate refuse `undo`,
+     * the saves and every other client's write, so the group is also committed after kGroupIdleCommit with no call (CommitIdleGroups()), before a
+     * tool that writes of any other token, at RevokeClient(), when one issue more than kMaxIssuedClients evicts it and at Stop().
      */
     class McpServer {
     public:
@@ -125,19 +123,10 @@ namespace BECore {
         void RestoreClients(const McpHandover& handover);
 
         /// What each client that made a `tools/call` did in this run, the oldest last call first; no token is in it. The lasting token's client
-        /// `mcp` and a turn's are listed like the rest. RevokeClient() drops the entry of its client. Any thread
+        /// `mcp` is listed like the rest. RevokeClient() drops the entry of its client. Any thread
         [[nodiscard]] Vector<McpClientStats> GetClientStats() {
             return _journal.GetClientStats();
         }
-
-        /**
-         * @brief Admits a new token, returned, until EndTurn() or the next BeginTurn(). Its calls are those of a new client named @p clientName,
-         * and what they change is one step of the edit history named @p label (a label `edit_begin` takes). Main thread
-         */
-        [[nodiscard]] String BeginTurn(StringView clientName, String label);
-
-        /// The token of the turn admits nothing from here on, and the open group of the turn is committed. Nothing without a turn. Main thread
-        void EndTurn();
 
         /// Commits the group of each issued client whose last call was @p kGroupIdleCommit or more before @p now. A frame calls it; it allocates
         /// only when a commit is due. Main thread
@@ -151,7 +140,7 @@ namespace BECore {
             bool stopped = false;  // guarded by mutex
         };
 
-        /// The edit group of one client: the turn's or an issued client's
+        /// The edit group of one issued client
         struct GroupState {
             IntrusivePtr<ControlClient> client;
             String label;
@@ -165,13 +154,6 @@ namespace BECore {
             String name;
             String token;
             McpClientLifetime lifetime = McpClientLifetime::OutlivesEditor;
-            GroupState group;
-        };
-
-        /// The turn under way
-        struct Turn {
-            String token;
-            String clientName;
             GroupState group;
         };
 
@@ -193,14 +175,11 @@ namespace BECore {
         /// gets the client's name (a ControlClient's own name belongs to the main thread)
         [[nodiscard]] IntrusivePtr<ControlClient> FindIssuedClient(StringView token, String* name = nullptr);
 
-        /// The client of the turn @p token belongs to; null for any other token. @p name as for FindIssuedClient()
-        [[nodiscard]] IntrusivePtr<ControlClient> FindTurnClient(StringView token, String* name = nullptr);
-
-        /// The group of the turn or issued client @p token belongs to; null for the lasting token and any other. Under _groupsMutex, and only until it
+        /// The group of the issued client @p token belongs to; null for the lasting token and any other. Under _groupsMutex, and only until it
         /// is released: the list of issued clients moves
         [[nodiscard]] GroupState* FindGroup(StringView token);
 
-        /// The McpCallGuard of every call: opens or commits the group of a turn or an issued client around it, commits the groups of the issued
+        /// The McpCallGuard of every call: opens or commits the group of an issued client around it, commits the groups of the issued
         /// clients that would refuse a call that writes, and posts it only while the token stands
         void PostGuarded(StringView token, const McpTool& tool, FunctionRef<void()> post);
 
@@ -226,12 +205,11 @@ namespace BECore {
         const IntrusivePtr<ControlClient> _client;
         IntrusivePtr<Gate> _gate;
         McpJournal _journal;
-        /// One lock for the issued clients and the turn: a commit of one group and the write of another client are decided together. Never held
+        /// One lock for the issued clients and their groups: a commit of one group and the write of another client are decided together. Never held
         /// across a wait for the main thread; held over a post, so whatever is queued under it is queued before a commit that follows
         Mutex _groupsMutex{BE_LOCK_SITE("MCP groups")};
         Vector<IssuedEntry> _issued;  // guarded by _groupsMutex, oldest first
         uint32_t _lastIssued = 0;     // guarded by _groupsMutex
-        Optional<Turn> _turn;         // guarded by _groupsMutex
         /// Held by one call that writes or ends a group while its groups are settled and it is posted, so no other such call comes in between
         Mutex _groupOrder{BE_LOCK_SITE("MCP group order")};
         HttpServer _http;  // the last member: its threads call into the others

@@ -41,9 +41,9 @@ namespace BECore {
         Vector<String> arguments;
         /// The arguments the schema requires: a `null` one of them is sent, any other `null` argument is left out
         Vector<String> required;
-        /// Changes content, so a turn or an issued client opens its edit group before it
+        /// Changes content, so an issued client opens its edit group before it
         bool writes = false;
-        /// Splits the history: the group of a turn or an issued client is committed before it
+        /// Splits the history: the group of an issued client is committed before it
         bool endsGroup = false;
         /// The call that likely follows; a successful object answer of a `Call` row carries it as its member `next`. Not listed
         String next;
