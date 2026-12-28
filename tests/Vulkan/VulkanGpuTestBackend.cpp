@@ -1,4 +1,5 @@
 #include <Common/GpuCases/GpuTestBackend.h>
+#include <Common/GpuSkinningCases.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <Vulkan/VulkanTestSupport.h>
 
@@ -26,6 +27,10 @@ namespace BECore::Tests::GpuBackend {
 
     bool SaysATargetCallInsideAPassOnce() {
         return true;
+    }
+
+    Path SampleModelFile() {
+        return GpuPass::SampleModelSourceFile();
     }
 
 }  // namespace BECore::Tests::GpuBackend

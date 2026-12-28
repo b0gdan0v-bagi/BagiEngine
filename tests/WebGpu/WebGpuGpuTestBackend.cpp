@@ -28,4 +28,9 @@ namespace BECore::Tests::GpuBackend {
         return true;
     }
 
+    Path SampleModelFile() {
+        // Preloaded by CMakeLists.txt
+        return Path("/model/sample_rig.glb");
+    }
+
 }  // namespace BECore::Tests::GpuBackend

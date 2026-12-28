@@ -1,4 +1,5 @@
 #include <Common/GpuCases/GpuTestBackend.h>
+#include <Common/GpuSkinningCases.h>
 #include <CoreSdlGpu/SdlGpuDevice.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
@@ -26,6 +27,10 @@ namespace BECore::Tests::GpuBackend {
 
     bool SaysATargetCallInsideAPassOnce() {
         return true;
+    }
+
+    Path SampleModelFile() {
+        return GpuPass::SampleModelSourceFile();
     }
 
 }  // namespace BECore::Tests::GpuBackend

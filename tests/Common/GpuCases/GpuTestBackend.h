@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/File/Path.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -30,6 +31,9 @@ namespace BECore::Tests::GpuBackend {
 
     /// How much frame geometry the device of @p renderer holds room for
     uint64_t FrameGeometryCapacity(IRenderer& renderer);
+
+    /// Where the executable finds tests/BECore/ModelData/sample_rig.glb
+    Path SampleModelFile();
 
     /// Whether the backend logs a target call inside a pass of the device once, not at every call
     bool SaysATargetCallInsideAPassOnce();
