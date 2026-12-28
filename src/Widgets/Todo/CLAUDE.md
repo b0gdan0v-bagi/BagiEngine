@@ -22,7 +22,7 @@ The service is a remote program and may change: every reader tolerates what it d
 
 ## The outbox
 
-What the person filed and the store has not taken is the outbox (`TodoOutbox`): an offline store, a closed editor or a refusal loses nothing. A `Refused` item is never retried by itself: the person retries, edits or discards it.
+What the person filed and the store has not taken is the outbox (`TodoOutbox`): an offline store, a closed editor or a refusal loses nothing. A `Refused` item is never retried by itself: the person retries, edits or discards it. **An item leaves only for an answer that is the entry:** any other 200 or 201 (a proxy, a maintenance page, the wrong site) is `Offline`.
 
 - **The file** `todo-outbox.json` (`widgets-module.md`) holds the person's text: private like `todo-login.json` (one others can read is refused and not written over) and **never in a log line or a sentence**. `Sending` is not written: after a crash the item is `Waiting` again and the store, which refuses a used id, decides.
 - **Nothing is dropped silently:** a file that cannot be used is moved to `todo-outbox.json.bad` (never over an earlier copy), a file with some bad rows is copied the same way, and the person gets a notice.
@@ -42,6 +42,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 `TodoSignInFlow` is the device code flow of `todo.py login`, done by the editor itself: a pure state machine that `TodoSession` drives and `TodoPanelModel` commands.
 
 - **`todo.signIn` is the one way in:** (1) the CLI login, when valid and the address field is empty or names its `url` (a typed other address wins: that store's browser flow), stored at once with no request; (2) else the flow with the field; (3) else a notice to type the address under Advanced. The field is filled only while empty.
+- **A rejected sign-in** (a 401 to any signed request, a 403 to the areas) is not the entry's fault: waiting entries stay waiting, nothing is sent by itself and the tab offers Sign in over `todo-login.json`. There the CLI login counts only with another token, and an empty field means the rejected store. A file another editor has written since is not replaced.
 - **Requests** (`login/start`, `login/poll`) use the session's one slot with an **empty token**, to the flow's checked address. The answers follow "The store's answers": a code or secret over its cap is an error, not a cut. **A 200 that is neither `pending` nor a token fails the flow**, it never polls on.
 - **The page** is a remote program's text and opening it starts a browser: `ClassifyTodoLoginPage` shows only a plain `https://` address (`http://` to this machine) with no user name, and the model opens it once, only when it is the store's own. Else the code is shown alone.
 - **Secrets:** the secret and the token live in `TodoSecret` only, and no log line, sentence, getter or `Format` shows either; a store text that holds the secret is replaced.
@@ -53,7 +54,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 
 - **Nothing is sent without a sign-in. One request in flight;** a late reply to a cancelled one is dropped by its tag.
 - **The history** of an entry (`RequestEvents`) has its own state: one that does not load is not an offline store and never changes `GetState()` or the rows.
-- **`Offline`** is a transport failure, an answer that does not parse (the old rows stay) or a 5xx; **`Refused`** a 4xx. The next `Refresh()` recovers from either.
+- **`Offline`** is a transport failure, an answer that does not parse (the old rows stay), a 5xx, a 408 or a 429; **`Refused`** any other 4xx. The next `Refresh()` recovers from either.
 - **Transports.** The token lives only inside the call of `HttpTodoTransport`'s thread. `NullTodoTransport` is for a build with no `RemoteControl`; the browser editor has no Todo tab yet (`editor-todo-web`).
 
 ## The New entry tab

@@ -14,11 +14,16 @@ namespace BECore {
         constexpr int kStatusOk = 200;
         constexpr int kStatusCreated = 201;
         constexpr int kStatusNotModified = 304;
+        constexpr int kStatusUnauthorized = 401;
+        constexpr int kStatusForbidden = 403;
+        constexpr int kStatusRequestTimeout = 408;
+        constexpr int kStatusTooManyRequests = 429;
         constexpr int kFirstClientError = 400;
         constexpr int kFirstServerError = 500;
 
+        /// A no that a later try would get again; "too slow" and "too many" are not one
         bool IsRefusal(int status) {
-            return status >= kFirstClientError && status < kFirstServerError;
+            return status >= kFirstClientError && status < kFirstServerError && status != kStatusRequestTimeout && status != kStatusTooManyRequests;
         }
 
         /// What the store said no with: its `detail`, and the status either way
@@ -47,6 +52,7 @@ namespace BECore {
         ForgetEvents();
         _transport = std::move(transport);
         _etag.clear();
+        _signInRejected = false;
         if (_login) {
             SetState(TodoState::Idle, {});
         }
@@ -61,6 +67,7 @@ namespace BECore {
         ForgetEvents();
         ClearRows();
         _login.reset();
+        _signInRejected = false;
         auto read = ReadTodoLogin(_userDirectory);
         if (!read) {
             SetState(TodoState::NoSignIn, std::move(read.error()));
@@ -138,7 +145,7 @@ namespace BECore {
     }
 
     std::expected<void, String> TodoSession::StartSignIn(StringView address) {
-        if (_login) {
+        if (_login && !_signInRejected) {
             return std::unexpected(String("You are signed in already: delete todo-login.json in the editor's folder to sign in as someone else"));
         }
         if (_step != TodoStep::None) {
@@ -151,7 +158,8 @@ namespace BECore {
         if (!saved) {
             return std::unexpected(saved.error());
         }
-        if (*saved) {
+        // The rejected one may be written over; one another editor has saved since may not
+        if (*saved && !IsRejectedToken((*saved)->token)) {
             return std::unexpected(String("A sign-in is saved in the editor's folder already"));
         }
         if (auto begun = _signIn.Begin(address); !begun) {
@@ -290,9 +298,15 @@ namespace BECore {
 
     void TodoSession::OnAreas(const TodoReply& reply) {
         if (reply.failure != TodoFailure::None || reply.status != kStatusOk) {
-            FailRefresh(reply);
+            // A token that may not even list its areas speaks for nobody
+            if (reply.failure == TodoFailure::None && reply.status == kStatusForbidden) {
+                RejectSignIn(reply);
+            } else {
+                FailRefresh(reply);
+            }
             return;
         }
+        _signInRejected = false;
         if (auto areas = ParseTodoAreas(reply.body)) {
             if (!SameAreas(_areas, areas->rows)) {
                 _areas = std::move(areas->rows);
@@ -350,9 +364,17 @@ namespace BECore {
             result.kind = TodoSubmitKind::Offline;
             result.text = reply.text;
         } else if (reply.status == kStatusOk || reply.status == kStatusCreated) {
+            // Only an entry says the store has it: a proxy, a maintenance page or another site answers 200 too
             if (const auto stored = ParseTodoEntry(reply.body)) {
                 result.id = stored->id;
+            } else {
+                result.kind = TodoSubmitKind::Offline;
+                result.text = Format("the answer of the store is not understood: {}", stored.error());
             }
+        } else if (reply.status == kStatusUnauthorized) {
+            result.kind = TodoSubmitKind::SignInRejected;
+            result.text = DescribeAnswer(reply);
+            RejectSignIn(reply);
         } else if (IsRefusal(reply.status)) {
             result.kind = TodoSubmitKind::Refused;
             result.text = DescribeAnswer(reply);
@@ -375,6 +397,9 @@ namespace BECore {
             } else {
                 _eventsText = Format("the answer of the store is not understood: {}", events.error());
             }
+        } else if (reply.status == kStatusUnauthorized) {
+            _eventsText = DescribeAnswer(reply);
+            RejectSignIn(reply);
         } else if (IsRefusal(reply.status)) {
             _eventsText = DescribeAnswer(reply);
         } else {
@@ -425,11 +450,18 @@ namespace BECore {
             SetState(TodoState::Idle, {});
         } else if (reply.failure != TodoFailure::None) {
             SetState(TodoState::Offline, reply.text);
+        } else if (reply.status == kStatusUnauthorized) {
+            RejectSignIn(reply);
         } else if (IsRefusal(reply.status)) {
             SetState(TodoState::Refused, DescribeAnswer(reply));
         } else {
             SetState(TodoState::Offline, Format("the store answered {}", reply.status));
         }
+    }
+
+    void TodoSession::RejectSignIn(const TodoReply& reply) {
+        _signInRejected = true;
+        SetState(TodoState::Refused, DescribeAnswer(reply));
     }
 
     void TodoSession::SetState(TodoState state, String text) {

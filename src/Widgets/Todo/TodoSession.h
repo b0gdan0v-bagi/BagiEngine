@@ -17,14 +17,15 @@ namespace BECore {
     /// latest, the store did not answer, the store said no
     CORE_ENUM(TodoState, uint8_t, NoSignIn, Idle, Loading, Ready, Offline, Refused)
 
-    CORE_ENUM(TodoSubmitKind, uint8_t, Done, Offline, Refused)
+    /// Done: the store answered with the entry. SignInRejected: the store takes the token no more, so the entry waits for another sign-in
+    CORE_ENUM(TodoSubmitKind, uint8_t, Done, Offline, Refused, SignInRejected)
 
     /// How the one new entry sent ended
     struct TodoSubmitResult {
         /// The entry's id: the store's when it said one, else the one sent
         String id;
         TodoSubmitKind kind = TodoSubmitKind::Done;
-        /// For Offline and Refused: a sentence for the person, the store's `detail` when it gave one. Never the token
+        /// For anything but Done: a sentence for the person, the store's `detail` when it gave one. Never the token
         String text;
     };
 
@@ -46,7 +47,10 @@ namespace BECore {
      * A reply carries the tag of its request, so one that arrives after ReloadSignIn() or SetTransport() is dropped.
      *
      * The sign-in of the editor (StartSignIn(): the device code flow of TodoSignInFlow) is driven here, through the same transport and the same
-     * one request slot; its two requests carry no token. It needs no sign-in and refuses to start over one.
+     * one request slot; its two requests carry no token. It needs no sign-in and refuses to start over one the store has not rejected.
+     *
+     * A 401 to any signed request, or a 403 to the areas request, rejects the sign-in: the state is Refused and IsSignInRejected() is set until
+     * the sign-in is read again or the areas are answered. 408 and 429 are Offline, not a refusal.
      *
      * An Update() with nothing in flight allocates nothing; the rows are replaced only by a 200 that parses, and GetVersion() moves only
      * then (a panel rebuilds its labels when it changes).
@@ -78,7 +82,7 @@ namespace BECore {
         void Poll();
 
         /// Asks for the history of one entry (`GET /api/v1/entries/<id>/events`). False when it was not asked (no sign-in, an empty id, a request in
-        /// flight): the caller asks again. It never changes GetState() or the rows
+        /// flight): the caller asks again. It never changes the rows, and GetState() only when the store rejects the sign-in
         [[nodiscard]] bool RequestEvents(StringView id);
 
         /// Sends one new entry. The error says why it was not sent (no sign-in, a request in flight); the outcome of a sent one is
@@ -88,9 +92,10 @@ namespace BECore {
         /// The outcome of the entry sent last, once; none while it is on its way. A request dropped by ReloadSignIn() or SetTransport() ends as Offline
         [[nodiscard]] Optional<TodoSubmitResult> TakeSubmitResult();
 
-        /// Starts the device code flow against the store at @p address (CheckTodoAddress). The error says why not: signed in already, a request in
-        /// flight, a flow running, no user folder, a `todo-login.json` that cannot be used (refused first: the person must not spend the browser
-        /// step on a token that cannot be saved) or a bad address; no request is made then. The page is opened by the caller (GetSignIn())
+        /// Starts the device code flow against the store at @p address (CheckTodoAddress). The error says why not: signed in already with a sign-in
+        /// that is not rejected, a request in flight, a flow running, no user folder, a `todo-login.json` that cannot be used (refused first: the
+        /// person must not spend the browser step on a token that cannot be saved) or a bad address; no request is made then. The page is opened by
+        /// the caller (GetSignIn())
         [[nodiscard]] std::expected<void, String> StartSignIn(StringView address);
 
         /// Ends a running flow and forgets its request; a reply that arrives later is dropped
@@ -116,6 +121,16 @@ namespace BECore {
 
         [[nodiscard]] TodoState GetState() const {
             return _state;
+        }
+
+        /// The store takes the token of this sign-in no more: nothing is to be sent by itself, and another sign-in may replace it
+        [[nodiscard]] bool IsSignInRejected() const {
+            return _signInRejected;
+        }
+
+        /// Whether @p token is the one the store rejected: signing in with it again would change nothing
+        [[nodiscard]] bool IsRejectedToken(const TodoSecret& token) const {
+            return _signInRejected && _login && _login->token.Reveal() == token.Reveal();
         }
 
         /// The sentence behind Offline, Refused and NoSignIn; empty otherwise
@@ -198,12 +213,14 @@ namespace BECore {
         void ForgetEvents();
         /// Ends a refresh that got no usable answer: the state and the sentence
         void FailRefresh(const TodoReply& reply);
+        void RejectSignIn(const TodoReply& reply);
         void SetState(TodoState state, String text);
         ITodoTransport& GetTransport();
 
         UniquePtr<ITodoTransport> _transport;
         Path _userDirectory;
         Optional<TodoLogin> _login;
+        bool _signInRejected = false;
         TodoState _state = TodoState::NoSignIn;
         String _statusText;
         Vector<TodoEntry> _entries;

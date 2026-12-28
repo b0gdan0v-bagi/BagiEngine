@@ -314,6 +314,96 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
     }
 
+    TEST_F(TodoPanelModelTest, A200ThatIsNoEntryKeepsEveryWaitingEntryInTheListAndTheFile) {
+        Open();
+        _store->SetPostAnswer(200, "<html>maintenance</html>");
+        File(*_model, "First kept");
+        File(*_model, "Second kept");
+        Wait(kTodoRetrySeconds * 3);
+
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 2U);
+        for (const TodoOutboxItem& item : _model->GetOutbox().Items()) {
+            EXPECT_EQ(item.state, TodoOutboxState::Waiting) << item.entry.id;
+        }
+        EXPECT_TRUE(Has(FileText(), "first-kept")) << FileText();
+        EXPECT_TRUE(Has(FileText(), "second-kept")) << FileText();
+        EXPECT_GT(Posts(), 1U) << "it is tried again after the delay";
+        EXPECT_LE(Posts(), 4U) << "and not before it";
+
+        _store->EchoPosts();
+        Wait(kTodoRetrySeconds + 2.0);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, ARateLimitedEntryWaitsForTheDelayAndIsNotRefused) {
+        Open();
+        _store->SetPostAnswer(429, "");
+        Fill("Slow down");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        ASSERT_EQ(Posts(), 1U);
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_EQ(_model->GetOutbox().Items()[0].state, TodoOutboxState::Waiting);
+
+        _store->EchoPosts();
+        Wait(kTodoRetrySeconds - 5.0);
+        EXPECT_EQ(Posts(), 1U);
+        Wait(10.0);
+        EXPECT_EQ(Posts(), 2U);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, ARejectedSignInKeepsEveryEntryWaitingAndAnotherCliLoginSendsThem) {
+        Open();
+        _store->SetPostAnswer(401, R"({"detail": "Not authenticated"})");
+        File(*_model, "Waits one");
+        File(*_model, "Waits two");
+        Wait(kTodoRetrySeconds * 3);
+
+        EXPECT_EQ(Posts(), 1U) << "nothing more is sent with a rejected token";
+        ASSERT_EQ(View().pending.size(), 2U);
+        for (const TodoPendingRow& row : View().pending) {
+            EXPECT_EQ(row.status, "Waiting") << row.id;
+        }
+        EXPECT_TRUE(View().showSignIn);
+        EXPECT_TRUE(View().canSignIn);
+        EXPECT_TRUE(Has(View().stateText, "sign-in")) << View().stateText;
+
+        _folder.Write("cli/login.json", Format(R"({{"url": "{}", "token": "a-new-token", "name": "Person"}})", kAddress));
+        _store->EchoPosts();
+        ASSERT_TRUE(Run(EditorCommandIds::kTodoSignIn));
+        Settle();
+
+        EXPECT_FALSE(View().showSignIn);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_EQ(Posts(), 3U);
+        EXPECT_EQ(_store->CountPath("/api/v1/login/"), 0U);
+    }
+
+    TEST_F(TodoPanelModelTest, ARejectedSignInWithNoOtherLoginRunsTheBrowserFlowOfItsStore) {
+        WriteCliLogin(kAddress);
+        Open();
+        _store->SetPostAnswer(401, "");
+        Fill("Waits for the code");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        ASSERT_TRUE(View().showSignIn);
+        View().loginAddress.clear();
+        Settle();
+
+        ASSERT_TRUE(Run(EditorCommandIds::kTodoSignIn));
+        Settle();
+        ASSERT_TRUE(View().signInRunning) << "the CLI holds the rejected token, so it is no way in: " << View().notice;
+        EXPECT_EQ(_store->GetSeen().back().path, kTodoLoginStartPath);
+        EXPECT_EQ(_store->GetSeen().back().address, kAddress);
+
+        _store->EchoPosts();
+        _store->PushLoginPoll(200, TodoFakeTransport::AllowedBody());
+        Wait(10.0);
+        EXPECT_FALSE(View().showSignIn) << View().signInText;
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
     TEST_F(TodoPanelModelTest, SendNowSkipsTheDelay) {
         Open();
         _store->SetOffline(true);
@@ -351,7 +441,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
         EXPECT_FALSE(Has(FileText(), "Same title"));
 
-        _store->SetPostAnswer(201, "{}");
+        _store->EchoPosts();
         Run(EditorCommandIds::kTodoSend);
         Settle();
         EXPECT_TRUE(Has(LastPost().body, "same-title-2")) << "the id the store may hold is not used again";

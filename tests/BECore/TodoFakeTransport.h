@@ -89,10 +89,17 @@ namespace BECore::Tests {
             _eventsStatus = status;
         }
 
-        /// What a `POST` is answered with
+        /// What a `POST` is answered with. Without it a `POST` is answered 201 with its own body, which is an entry: it has an id and a title
         void SetPostAnswer(int status, String body) {
             _postStatus = status;
             _postBody = std::move(body);
+            _postEchoes = false;
+        }
+
+        /// Back to the answer of a store that takes every entry
+        void EchoPosts() {
+            _postStatus = 201;
+            _postEchoes = true;
         }
 
         /// Every GET is answered with this status and body (an unauthorised answer, a failing store); 0 turns it off
@@ -197,7 +204,7 @@ namespace BECore::Tests {
             }
             if (request.method == TodoMethod::Post) {
                 reply.status = _postStatus;
-                reply.body = _postBody;
+                reply.body = _postEchoes ? request.body : _postBody;
                 return reply;
             }
             if (_getStatus != 0) {
@@ -237,7 +244,7 @@ namespace BECore::Tests {
         String _areas = "[]";
         String _tags = "[]";
         String _events = "[]";
-        String _postBody = "{}";
+        String _postBody;
         String _loginStartBody = Format(R"({{"url": "{}", "code": "{}", "secret": "{}", "expiresIn": 600, "interval": 5}})", kTodoTestPage, kTodoTestCode, kTodoTestSecret);
         Vector<Pair<int, String>> _loginPolls;
         int _loginStartStatus = 200;
@@ -248,6 +255,7 @@ namespace BECore::Tests {
         int _eventsStatus = 0;
         int _revision = 1;
         int _cancels = 0;
+        bool _postEchoes = true;
         bool _offline = false;
         bool _held = false;
         bool _answersAfterCancel = false;

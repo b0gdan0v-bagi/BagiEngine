@@ -325,7 +325,7 @@ namespace BECore::Tests {
 
     TEST_F(TodoSessionTest, ASubmittedEntryTheStoreRefusesIsRefusedWithItsDetail) {
         ASSERT_NO_FATAL_FAILURE(SignIn());
-        for (const int status : {401, 403, 422}) {
+        for (const int status : {403, 422}) {
             _store->SetPostAnswer(status, R"({"detail": [{"loc": ["body", "tags"], "msg": "unknown tag"}]})");
 
             ASSERT_TRUE(Session().SubmitNewEntry(MakeNewEntry()).has_value());
@@ -336,7 +336,87 @@ namespace BECore::Tests {
             EXPECT_EQ(result->kind, TodoSubmitKind::Refused) << status;
             EXPECT_TRUE(result->text.find("unknown tag") != String::npos) << result->text;
             EXPECT_EQ(result->id, "new-one");
+            EXPECT_FALSE(Session().IsSignInRejected()) << status;
         }
+    }
+
+    TEST_F(TodoSessionTest, AnAnswerThatIsNoEntryIsNotDone) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        for (const StringView body : {StringView("<html>maintenance</html>"), StringView("{}"), StringView("")}) {
+            _store->SetPostAnswer(200, String(body));
+
+            ASSERT_TRUE(Session().SubmitNewEntry(MakeNewEntry()).has_value());
+            Session().Update();
+
+            const auto result = Session().TakeSubmitResult();
+            ASSERT_TRUE(result.has_value());
+            EXPECT_EQ(result->kind, TodoSubmitKind::Offline) << String(body);
+            EXPECT_TRUE(result->text.find("not understood") != String::npos) << result->text;
+        }
+    }
+
+    TEST_F(TodoSessionTest, TooSlowAndTooManyAreNoRefusal) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        for (const int status : {408, 429}) {
+            _store->SetPostAnswer(status, "");
+            ASSERT_TRUE(Session().SubmitNewEntry(MakeNewEntry()).has_value());
+            Session().Update();
+            const auto result = Session().TakeSubmitResult();
+            ASSERT_TRUE(result.has_value()) << status;
+            EXPECT_EQ(result->kind, TodoSubmitKind::Offline) << status;
+
+            _store->SetGetStatus(status);
+            ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+            EXPECT_EQ(Session().GetState(), TodoState::Offline) << status;
+            _store->SetGetStatus(0);
+        }
+    }
+
+    TEST_F(TodoSessionTest, A401OfASubmitOrAHistoryRejectsTheSignInUntilTheStoreAnswersAgain) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        _store->SetPostAnswer(401, R"({"detail": "Not authenticated"})");
+
+        ASSERT_TRUE(Session().SubmitNewEntry(MakeNewEntry()).has_value());
+        Session().Update();
+
+        const auto result = Session().TakeSubmitResult();
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->kind, TodoSubmitKind::SignInRejected);
+        EXPECT_TRUE(Session().IsSignInRejected());
+        EXPECT_EQ(Session().GetState(), TodoState::Refused);
+        EXPECT_TRUE(Session().GetStatusText().find("Not authenticated") != String::npos) << Session().GetStatusText();
+
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        EXPECT_FALSE(Session().IsSignInRejected());
+
+        _store->SetEvents("", 401);
+        ASSERT_TRUE(Session().RequestEvents("a-one"));
+        Session().Update();
+        EXPECT_TRUE(Session().IsSignInRejected());
+        EXPECT_EQ(Session().GetState(), TodoState::Refused);
+    }
+
+    TEST_F(TodoSessionTest, OnlyARejectedSignInIsSignedOverAndOnlyWhileTheFileHoldsIt) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        _store->SetTagsStatus(403);
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        EXPECT_FALSE(Session().IsSignInRejected()) << "a 403 of anything but the areas is a plain refusal";
+        EXPECT_FALSE(Session().StartSignIn(kAddress).has_value());
+
+        _store->SetGetStatus(403);
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        ASSERT_TRUE(Session().IsSignInRejected());
+
+        TodoLogin other;
+        other.url = String(kAddress);
+        other.token = TodoSecret(String("another-editors-token"));
+        ASSERT_TRUE(WriteTodoLogin(User(), other).has_value());
+        EXPECT_FALSE(Session().StartSignIn(kAddress).has_value()) << "another editor's sign-in is not written over";
+
+        ASSERT_TRUE(RemoveFile((User() / kTodoLoginFile).View()).has_value());
+        _store->SetGetStatus(0);
+        EXPECT_TRUE(Session().StartSignIn(kAddress).has_value());
     }
 
     TEST_F(TodoSessionTest, ASubmittedEntryThatDidNotReachTheStoreIsOffline) {

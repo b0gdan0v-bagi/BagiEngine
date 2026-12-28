@@ -100,7 +100,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasSignInText = false;
         /// `Normal` while it runs, `Error` after a failure, `Disabled` with no text (the asset draws a line for `Normal` and one for `Error`)
         BE_REFLECT_FIELD PanelTextStyle signInStyle = PanelTextStyle::Disabled;
-        /// Signed out and nothing runs
+        /// Signed out or rejected, and nothing runs
         BE_REFLECT_FIELD bool canSignIn = false;
         BE_REFLECT_FIELD bool canSend = false;
         BE_REFLECT_FIELD bool showPending = false;
@@ -122,8 +122,8 @@ namespace BECore {
      * request on `ImGuiNewFrameEvent`, so the lock is not held until it is opened again. An editor that ends lets the lock go with its request
      * perhaps arrived: the store refuses the used id at the next send.
      *
-     * The model sends the oldest waiting entry in `Update` (so only while the panel is open) when the session is signed in and idle; after a try
-     * that found the store offline the next one waits kTodoRetrySeconds (a person's "send now" or a refresh does not).
+     * The model sends the oldest waiting entry in `Update` (so only while the panel is open) when the session is signed in, the store has not
+     * rejected that sign-in, and it is idle; after a try that found the store offline the next one waits kTodoRetrySeconds (a person's "send now" or a refresh does not).
      *
      * The view is rebuilt only when a key moved: the session's and the outbox's versions and the session's state, a form field, an event of the
      * selection, the Asset Browser, the scene or the game, the log history's version or the last viewport capture. A settled frame allocates nothing
@@ -136,7 +136,8 @@ namespace BECore {
      * New entry tab (taken when the panel is open) and adds one line naming the chat to the body, after what the person typed there. The title and the context switch are left alone.
      *
      * `todo.signIn` is the one way in: it takes the sign-in of `todo.py` (stored in the user folder, no request) when there is one and the address
-     * field is empty or names its store, else starts `TodoSession`'s flow with `loginAddress`; with neither it says what to do. The field is filled for
+     * field is empty or names its store, else starts `TodoSession`'s flow with `loginAddress`; with neither it says what to do. Over a sign-in the
+     * store rejected, the CLI's counts only with another token and an empty field means the rejected store. The field is filled for
      * the person (never over typed text) when the panel opens signed out and when the sign-in goes away. `Update` shows the flow's code and page and
      * opens the page once (only when the flow says it is the store's own), and a panel that closes cancels a flow that runs.
      */
@@ -270,6 +271,7 @@ namespace BECore {
         uint32_t _seenOutboxVersion = 0;
         TodoState _seenState = TodoState::NoSignIn;
         String _seenStatusText;
+        bool _seenRejected = false;
         /// The areas of the last answer, kept while the session is reloaded; with none read yet, the one area the form may still name
         Vector<TodoArea> _knownAreas;
         bool _dirty = true;

@@ -266,7 +266,7 @@ namespace BECore {
         TodoSession& session = TodoSession::GetInstance();
         const bool addressMoved = SetIf(_seenLoginAddress, _view.loginAddress);
         const bool listsMoved = _dirty || !_listsBuilt || session.GetVersion() != _seenSessionVersion || session.GetState() != _seenState || _outbox.GetVersion() != _seenOutboxVersion ||
-                                session.GetStatusText() != _seenStatusText || session.GetSignIn().GetVersion() != _seenSignInVersion;
+                                session.GetStatusText() != _seenStatusText || session.GetSignIn().GetVersion() != _seenSignInVersion || session.IsSignInRejected() != _seenRejected;
         if (listsMoved) {
             RebuildLists();
         } else if (addressMoved) {
@@ -309,6 +309,7 @@ namespace BECore {
         const TodoState previousState = _seenState;
         _seenState = session.GetState();
         _seenStatusText = session.GetStatusText();
+        _seenRejected = session.IsSignInRejected();
         _dirty = false;
         _listsBuilt = true;
 
@@ -358,7 +359,7 @@ namespace BECore {
         _view.showPending = !_view.pending.empty();
         _view.windowTitle = _view.pending.empty() ? String(kWindowTitle) : Format("{} ({})", kWindowTitle, _view.pending.size());
 
-        _view.showSignIn = _seenState == TodoState::NoSignIn;
+        _view.showSignIn = _seenState == TodoState::NoSignIn || _seenRejected;
         _view.canSend = _view.hasAreas && _outboxUsable;
         _view.notice = _notice;
         _view.hasNotice = !_notice.empty();
@@ -395,7 +396,7 @@ namespace BECore {
                 _view.stateStyle = PanelTextStyle::Warning;
                 break;
             case TodoState::Refused:
-                _view.stateText = Format("The store said no: {}", status);
+                _view.stateText = _seenRejected ? Format("The store does not accept the sign-in: {}", status) : Format("The store said no: {}", status);
                 _view.stateStyle = PanelTextStyle::Error;
                 break;
         }
@@ -424,7 +425,7 @@ namespace BECore {
         _view.hasSignInText = !_view.signInText.empty();
         // The asset draws a line per style, so no text is the style no line is drawn for
         _view.signInStyle = !_view.hasSignInText ? PanelTextStyle::Disabled : (running ? PanelTextStyle::Normal : PanelTextStyle::Error);
-        _view.canSignIn = !session.IsBusy() && session.GetState() == TodoState::NoSignIn;
+        _view.canSignIn = !session.IsBusy() && (session.GetState() == TodoState::NoSignIn || session.IsSignInRejected());
     }
 
     // The flow decides that the page is the store's own; the model only hands it to the browser, once, and a failure is no stop: the code is on screen
@@ -447,22 +448,25 @@ namespace BECore {
         _pageNote.clear();
         _dirty = true;
         TodoSession& session = TodoSession::GetInstance();
-        if (session.GetState() == TodoState::NoSignIn && !session.IsBusy()) {
+        const bool rejected = session.IsSignInRejected();
+        const bool typed = !TrimTodoText(_view.loginAddress).empty();
+        // A rejected sign-in still knows its store, so the browser flow goes there with no address typed
+        const String address = rejected && !typed ? String(session.GetStoreAddress()) : _view.loginAddress;
+        if ((rejected || session.GetState() == TodoState::NoSignIn) && !session.IsBusy()) {
             const std::expected<Optional<TodoLogin>, String> cli = ImportTodoCliLogin(_cliLoginPath);
-            const bool typed = !TrimTodoText(_view.loginAddress).empty();
-            if (cli && *cli) {
+            if (cli && *cli && !session.IsRejectedToken((*cli)->token)) {
                 const std::expected<String, String> checked = typed ? CheckTodoAddress(_view.loginAddress) : std::expected<String, String>(String());
                 if (checked && (!typed || *checked == (*cli)->url)) {
                     UseCliLogin(**cli);
                     return;
                 }
             }
-            if (!typed) {
+            if (!typed && !rejected) {
                 _notice = cli ? String(kNoCliLogin) : cli.error();
                 return;
             }
         }
-        if (std::expected<void, String> started = session.StartSignIn(_view.loginAddress); !started) {
+        if (std::expected<void, String> started = session.StartSignIn(address); !started) {
             _notice = std::move(started.error());
         } else {
             _notice.clear();
@@ -618,7 +622,7 @@ namespace BECore {
 
     void TodoPanelModel::SendNextWaiting() {
         const TodoSession& session = TodoSession::GetInstance();
-        if (!_open || session.IsBusy() || session.GetState() == TodoState::NoSignIn) {
+        if (!_open || session.IsBusy() || session.GetState() == TodoState::NoSignIn || session.IsSignInRejected()) {
             return;
         }
         const TodoOutboxItem* next = _outbox.NextToSend();
@@ -653,6 +657,11 @@ namespace BECore {
             case TodoSubmitKind::Offline:
                 _submitOffline = true;
                 _lastTry = Now();
+                _outbox.OnOffline(sent);
+                break;
+            case TodoSubmitKind::SignInRejected:
+                // The entry did nothing wrong: it waits for the next sign-in
+                _submitOffline = false;
                 _outbox.OnOffline(sent);
                 break;
             case TodoSubmitKind::Refused:
