@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Terrain/HeightField.h>
 #include <BECore/Utils/AsciiText.h>
@@ -56,6 +57,7 @@ namespace BECore {
             if (const auto written = WriteInto(*target, path.ToStringView(), bytes); !written) {
                 return written;
             }
+            NoteProjectFileWritten(files, *target);
             ReloadLoadedTerrains(path);
             return {};
         }
@@ -196,6 +198,7 @@ namespace BECore {
         if (const auto written = WriteInto(*target, request.path, png->bytes); !written) {
             return std::unexpected(written.error());
         }
+        NoteProjectFileWritten(files, *target);
         evict(request.path);
         return painted->shares;
     }

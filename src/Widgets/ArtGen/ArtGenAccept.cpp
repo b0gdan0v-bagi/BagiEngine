@@ -7,6 +7,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -324,6 +325,7 @@ namespace BECore {
         if (!written) {
             return fail(written.error());
         }
+        NoteProjectFileWritten(CoreManager::GetFileSystem(), written->wavFile);
         // The old sound of this path may be cached: drop it, so a play by path and every source of the scene read the new file
         const PoolString clip = PoolString::Intern(written->clipPath);
         CoreManager::GetResourceManager().Evict(written->clipPath);
@@ -718,6 +720,8 @@ namespace BECore {
         }
 
         auto& files = CoreManager::GetFileSystem();
+        // Here, so that a refusal of the library below still leaves a point of the picture that was replaced
+        NoteProjectFileWritten(files, copied->pngFile);
         auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
         const AtlasIo io{assetsDir, resolve};
         const auto save = [] { return SaveGameLibraryForAccept(); };
@@ -834,6 +838,7 @@ namespace BECore {
         if (auto marked = MarkProvenanceKept(ProvenanceFileOf(media), seed, date); !marked) {
             return fail(marked.error());
         }
+        NoteProjectFileWritten(CoreManager::GetFileSystem(), ProvenanceFileOf(media));
         return {};
     }
 

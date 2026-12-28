@@ -66,8 +66,9 @@ namespace BECore {
 
     /// What `CheckAssetImport` decided: the whole import short of writing it
     struct AssetImportPlan {
-        Path target;  ///< real, in the top layer of the mount
-        String path;  ///< virtual
+        const FileSystem* fileSystem = nullptr;  ///< the one the plan was made over
+        Path target;                             ///< real, in the top layer of the mount
+        String path;                             ///< virtual
         AssetKind kind = AssetKind::None;
         Vector<uint8_t> bytes;     ///< what the source held when it was checked, so what is written is what was judged
         Optional<uint32_t> width;  ///< of a picture, or the samples a side of a height map

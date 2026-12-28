@@ -9,7 +9,6 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneControlGroup.h>
-#include <Events/ConfigEvents.h>
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/Feedback/ControlClientLabel.h>
 #include <Widgets/Feedback/ProjectRestoreFollow.h>
@@ -102,10 +101,10 @@ namespace BECore {
         }
         _offReason.clear();
         _service = &service;
+        _files = &files;
         _folder = files.GetProjectFolder();
         _history.emplace(_folder, limits);
         Capture({}, kOpenedLabel);
-        Subscribe<ConfigEvents::ConfigChangedEvent, &ProjectHistorySession::OnConfigChanged>(this);
         service.SetActingCallWatch({[this] {
                                         ++_actingCalls;
                                         CaptureOutsideChanges();
@@ -118,7 +117,6 @@ namespace BECore {
                                         const Optional<String> path = GetParamString(params, "path");
                                         const String label = path ? "{} {}"_format(method, ShownClientText(*path)) : String(method);
                                         Capture(ControlClientLabel(&client, buffer), label);
-                                        _saveSeen = false;  // what the call saved is in its point
                                     }});
     }
 
@@ -127,19 +125,18 @@ namespace BECore {
             _service->SetActingCallWatch({});
             _service = nullptr;
         }
-        UnsubscribeAll();
         _history.reset();
         _folder = {};
         _offReason = "The editor is not running";
         _captureProblem.clear();
         _actingCalls = 0;
-        _saveSeen = false;
+        _files = nullptr;
+        _writesSeen = 0;
         ++_revision;
     }
 
     void ProjectHistorySession::Update() {
-        if (_saveSeen && _actingCalls == 0) {
-            _saveSeen = false;
+        if (_actingCalls == 0 && HasUnseenWrite()) {
             Capture({}, kSavedLabel);
         }
     }
@@ -148,6 +145,8 @@ namespace BECore {
         if (!_history) {
             return Optional<uint64_t>();
         }
+        // Before the scan, and also when it fails: a failure is not tried again every frame
+        TakeWritesAsSeen();
         auto made = _history->Capture(author, label);
         if (!made) {
             LOG_WARNING("Project history: no restore point: {}", made.error());
@@ -185,7 +184,15 @@ namespace BECore {
 
     void ProjectHistorySession::CaptureOutsideChanges() {
         // A save of this frame that Update() has not come to is still the person's
-        Capture({}, std::exchange(_saveSeen, false) ? kSavedLabel : kOutsideLabel);
+        Capture({}, HasUnseenWrite() ? kSavedLabel : kOutsideLabel);
+    }
+
+    bool ProjectHistorySession::HasUnseenWrite() const {
+        return _history && _files->GetProjectWriteCount() != _writesSeen;
+    }
+
+    void ProjectHistorySession::TakeWritesAsSeen() {
+        _writesSeen = _files->GetProjectWriteCount();
     }
 
     void ProjectHistorySession::KeepNow(StringView label) {
@@ -199,13 +206,6 @@ namespace BECore {
         Array<char, kControlClientLabelSize> buffer{};
         const ControlClient* const client = _service->GetCurrentClient();
         Capture(client != nullptr ? ControlClientLabel(client, buffer) : StringView{}, label);
-        _saveSeen = false;  // what was saved by now is in the point
-    }
-
-    void ProjectHistorySession::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
-        if (event.cause == ConfigEvents::ConfigChangeCause::Saved) {
-            _saveSeen = true;
-        }
     }
 
     Optional<ProjectHistorySession::RestoreBlock> ProjectHistorySession::FindStateBlock() const {
@@ -290,6 +290,7 @@ namespace BECore {
         }
         if (const auto current = BringContentUpToDate(_folder); !current) {
             const auto undone = UndoRestore(point, restored->before, author);
+            TakeWritesAsSeen();
             return std::unexpected(RefusedRestore(point, restored->before, undone.has_value(), current.error()));
         }
         Capture(author, "Migrated point {}"_format(point));  // nothing new unless the content was older
@@ -300,11 +301,11 @@ namespace BECore {
                     LOG_WARNING("Project history: {}", back.error());
                 }
             }
-            _saveSeen = false;
+            TakeWritesAsSeen();
             return std::unexpected(RefusedRestore(point, restored->before, undone.has_value(), taken.error()));
         }
         ReportRestored(*_service, restored->written, restored->removed);
-        _saveSeen = false;
+        TakeWritesAsSeen();
         return std::move(*restored);
     }
 

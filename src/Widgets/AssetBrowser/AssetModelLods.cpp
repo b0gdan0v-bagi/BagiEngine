@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 
@@ -47,6 +48,7 @@ namespace BECore {
         if (const auto written = WriteFileAtomically(target->file.View(), Span<const uint8_t>{made->bytes.data(), made->bytes.size()}); !written) {
             return Refuse(AssetModelLodsCode::Failed, Format("'{}' could not be written: {}", path, written.error()));
         }
+        NoteProjectFileWritten(fileSystem, target->file);
         return AssetModelLodsMade{std::move(made->levels), std::move(made->warnings)};
     }
 

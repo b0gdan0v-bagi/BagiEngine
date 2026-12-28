@@ -5,6 +5,8 @@
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/Threading/SharedMutex.h>
 #include <BECore/Types/Types.h>
+#include <atomic>
+#include <cstdint>
 
 namespace BECore {
 
@@ -72,6 +74,16 @@ namespace BECore {
         /// The folder of SetProjectFolder(), in the absolute normal form; empty when none is set
         const Path& GetProjectFolder() const {
             return _projectFolder;
+        }
+
+        /// Counts a write of a file of the project, for who has to act after one; NoteProjectFileWritten() calls it
+        void NoteProjectWrite() const {
+            _projectWrites.value.fetch_add(1, std::memory_order_relaxed);
+        }
+
+        /// Moves with every NoteProjectWrite()
+        [[nodiscard]] uint64_t GetProjectWriteCount() const {
+            return _projectWrites.value.load(std::memory_order_relaxed);
         }
 
         /**
@@ -182,12 +194,24 @@ namespace BECore {
             SharedMutex mutex{BE_LOCK_SITE("FileSystem mounts")};
         };
 
+        struct WriteCount {
+            WriteCount() = default;
+            WriteCount(const WriteCount& other) noexcept : value(other.value.load()) {}
+            WriteCount& operator=(const WriteCount& other) noexcept {
+                value.store(other.value.load());
+                return *this;
+            }
+
+            std::atomic<uint64_t> value{0};
+        };
+
         Vector<Path> _roots;                          // lowest priority first
         Path _rootPath;                               // _roots.back()
         Path _projectFolder;                          // one of _roots; empty: no project
         Path _overlay;                                // empty: writes go to the project, else where the file was found
         UnorderedPoolMap<Vector<Path>> _mountPoints;  // layers, lowest priority first
         mutable MountLock _mountLock;                 // of _mountPoints
+        mutable WriteCount _projectWrites;
 
         Path FindRootDirectory() const;
         /// Whether the absolute @p path lies under a root, the overlay or a mount layer, lexically

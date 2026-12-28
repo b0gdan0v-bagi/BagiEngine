@@ -16,7 +16,10 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Format/Format.h>
+#include <BECore/Renderer/Material/MaterialDocument.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
@@ -34,7 +37,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/ConfigEvents.h>
+#include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetBrowser/AssetReload.h>
 #include <Widgets/Feedback/ProjectHistoryControl.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
@@ -333,7 +336,7 @@ namespace BECore::Tests {
             ControlReply reply;
             Start("write_twice", WriteParams(kScript, "return { first = 1 }"), reply);
             WriteFile(_project / "notes.txt", "saved by the person");
-            ConfigEvents::ConfigChangedEvent::Emit("notes"_intern, ConfigEvents::ConfigChangeCause::Saved);
+            NoteProjectFileWritten(_fileSystem, _project / "notes.txt");
             _session.Update();
 
             const Vector<ProjectPoint> points = Points();
@@ -344,6 +347,66 @@ namespace BECore::Tests {
             _service.EndFrame();
             ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
             EXPECT_STREQ(Points().front().author.c_str(), "agent");
+        }
+
+        TEST_F(ProjectHistoryControlTest, ASaveOfADocumentMakesAPointAtTheNextUpdate) {
+            constexpr StringView kMaterial = "assets/water.material.xml";
+            WriteFile(_project / kMaterial, "<Material/>");
+            static_cast<void>(Capture());
+            ShaderLibrary shaders;
+            MaterialDocument document(_fileSystem, shaders, PoolString::Intern(kMaterial));
+            ContentAddress blend;
+            blend.path = "blend";
+            ASSERT_TRUE(document.Set(blend, PropertyValue(String("Add"))).has_value());
+            const size_t before = Points().size();
+
+            ASSERT_TRUE(document.Save().has_value());
+            _session.Update();
+
+            const Vector<ProjectPoint> points = Points();
+            ASSERT_EQ(points.size(), before + 1);
+            EXPECT_STREQ(points[0].label.c_str(), "Saved");
+            EXPECT_NE(eastl::find(points[0].changed.begin(), points[0].changed.end(), String(kMaterial)), points[0].changed.end());
+        }
+
+        TEST_F(ProjectHistoryControlTest, SeveralWritesBeforeAnUpdateAreOnePoint) {
+            const size_t before = Points().size();
+            WriteFile(_project / "one.txt", "1");
+            NoteProjectFileWritten(_fileSystem, _project / "one.txt");
+            WriteFile(_project / "two.txt", "2");
+            NoteProjectFileWritten(_fileSystem, _project / "two.txt");
+            _session.Update();
+            _session.Update();
+
+            const Vector<ProjectPoint> points = Points();
+            ASSERT_EQ(points.size(), before + 1);
+            ExpectTexts(points[0].added, {"one.txt", "two.txt"});
+        }
+
+        TEST_F(ProjectHistoryControlTest, AWriteOutsideTheProjectMakesNoPoint) {
+            const size_t before = Points().size();
+            WriteFile(_project / "unsaved.txt", "no writer noted it");
+            NoteProjectFileWritten(_fileSystem, _folder / "elsewhere.txt");
+            _session.Update();
+
+            EXPECT_EQ(Points().size(), before);
+        }
+
+        TEST_F(ProjectHistoryControlTest, AnImportedAssetMakesAPoint) {
+            const Path source = _folder / "ping.wav";
+            WriteFile(source, WavOfFrames(8));
+            AssetImportRequest request;
+            request.source = String(source.View());
+            const auto save = [] { return true; };
+            const auto evict = [](StringView) {};
+            const auto reload = [](PoolString) {};
+
+            const auto imported = ImportAsset(_fileSystem, request, AssetImportServices{nullptr, save, evict, reload});
+            ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+            _session.Update();
+
+            EXPECT_STREQ(Points().front().label.c_str(), "Saved");
+            EXPECT_NE(eastl::find(Points().front().added.begin(), Points().front().added.end(), imported->path), Points().front().added.end());
         }
 
         TEST_F(ProjectHistoryControlTest, WhatChangesWhileAParkedCallWaitsIsNotItsClients) {

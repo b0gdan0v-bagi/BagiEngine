@@ -230,6 +230,7 @@ namespace BECore {
         if (project.Empty() || !AbsoluteNormalPath(written).IsUnder(project)) {
             return;
         }
+        fileSystem.NoteProjectWrite();
         if (const auto stamped = StampProjectManifest(project); !stamped) {
             LOG_WARNING("The versions of the project '{}' are not recorded: {}", project.View(), stamped.error());
         }

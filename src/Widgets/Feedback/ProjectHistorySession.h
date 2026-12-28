@@ -4,7 +4,6 @@
 #include <BECore/FileSystem/ProjectHistory.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
-#include <Events/SubscriptionHolder.h>
 #include <cstdint>
 #include <expected>
 
@@ -12,10 +11,6 @@ namespace BECore {
 
     class ControlService;
     class FileSystem;
-
-    namespace ConfigEvents {
-        struct ConfigChangedEvent;
-    }
 
     namespace ProjectHistoryErrors {
         inline constexpr StringView kNoHistory = "no_history";
@@ -29,16 +24,18 @@ namespace BECore {
     /**
      * @brief The restore points of the open project in the running editor: when they are made, and the way back
      *
-     * A point is made at Connect(), around every call of a control client that acts (with the client as its author) and after a person's save.
+     * A point is made at Connect(), around every call of a control client that acts (with the client as its author) and after a person's save,
+     * which is any write of the project that no such call made (FileSystem::GetProjectWriteCount()).
      */
-    class ProjectHistorySession : public Singleton<ProjectHistorySession>, public SubscriptionHolder {
+    class ProjectHistorySession : public Singleton<ProjectHistorySession> {
     public:
         ProjectHistorySession() = default;
 
         /**
          * @brief Keeps the history of the project folder of @p files, with a first point now, and watches the acting calls of @p service
          *
-         * With no project folder, or with a content overlay, the history is off and GetOffReason() says why. @p service has to live until Reset().
+         * With no project folder, or with a content overlay, the history is off and GetOffReason() says why. @p service and @p files have to
+         * live until Reset().
          */
         void Connect(ControlService& service, const FileSystem& files, ProjectHistoryLimits limits = {});
 
@@ -114,20 +111,23 @@ namespace BECore {
         void SetCaptureProblem(String problem);
         /// Takes what no call of a client has made a point of
         void CaptureOutsideChanges();
+        /// A write of the project that no point has taken yet
+        [[nodiscard]] bool HasUnseenWrite() const;
+        void TakeWritesAsSeen();
         /// Nothing while neither the editor's state nor the scene forbids a restore
         [[nodiscard]] Optional<RestoreBlock> FindStateBlock() const;
-        void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         /// Puts the files back to point @p before, from where the refused restore of @p point started
         std::expected<ProjectRestore, String> UndoRestore(uint64_t point, uint64_t before, StringView author);
 
         ControlService* _service = nullptr;
+        const FileSystem* _files = nullptr;
         Optional<ProjectHistory> _history;
         Path _folder;
         String _offReason{"The editor is not running"};
         String _captureProblem;
         uint64_t _revision = 1;
         uint32_t _actingCalls = 0;
-        bool _saveSeen = false;
+        uint64_t _writesSeen = 0;
     };
 
 }  // namespace BECore
