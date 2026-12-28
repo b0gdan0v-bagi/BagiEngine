@@ -1,5 +1,6 @@
 #include "MotionPass.h"
 
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
@@ -13,11 +14,6 @@ namespace BECore {
         /// Of the textures of the MotionReactive shaders
         constexpr uint32_t kReactiveImageSlot = 0;
         constexpr uint32_t kReactiveDepthSlot = 1;
-
-        template <typename T>
-        Span<const std::byte> BytesOf(Span<const T> values) {
-            return {reinterpret_cast<const std::byte*>(values.data()), values.size() * sizeof(T)};
-        }
 
         /// Fills @p pipeline from @p desc, culling @p cull, when it is empty. A refusal is left in @p error
         void Make(IGpuDevice& device, PipelineDesc desc, CullMode cull, IntrusivePtr<IGpuPipeline>& pipeline, std::expected<void, String>& error) {
@@ -128,10 +124,10 @@ namespace BECore {
             Make(device, MakeReactiveBillboardPipelineDesc(), CullMode::None, _billboardPipeline, prepared);
         }
         if (!moved.Instances().empty()) {
-            _instances = device.AddFrameInstances(BytesOf(moved.Instances()), sizeof(MotionInstanceData));
+            _instances = device.AddFrameInstances(AsByteSpan(moved.Instances()), sizeof(MotionInstanceData));
         }
         if (!moved.Joints().empty()) {
-            _joints = device.AddFrameStorage(BytesOf(moved.Joints()), kJointStorageStride);
+            _joints = device.AddFrameStorage(AsByteSpan(moved.Joints()), kJointStorageStride);
         }
         return prepared;
     }
@@ -147,8 +143,7 @@ namespace BECore {
         device.BeginPass(pass);
         device.SetPipeline(*_cameraPipeline);
         device.SetDepthTexture(0, *depth.texture);
-        const Vec2 texelSize{1.0f / static_cast<float>(depth.texture->GetWidth()), 1.0f / static_cast<float>(depth.texture->GetHeight())};
-        const SceneDepthConstants camera{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, texelSize, {}};
+        const SceneDepthConstants camera = MakeSceneDepthConstants(depth, depth.texture->GetWidth(), depth.texture->GetHeight());
         SetFrameConstants(device, CameraMotionConstants{PreviousFromView(current, previous), camera, Vec4{jitter.x, jitter.y, 0.0f, 0.0f}});
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
 

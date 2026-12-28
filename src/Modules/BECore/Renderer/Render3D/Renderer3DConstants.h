@@ -9,6 +9,7 @@
 #include <BECore/Renderer/Render3D/EnvironmentShading.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Renderer/Render3D/LodFade.h>
+#include <BECore/Renderer/Render3D/SceneDepth.h>
 #include <BECore/Types/Types.h>
 #include <algorithm>
 #include <cmath>
@@ -70,6 +71,11 @@ namespace BECore {
         Vec2 texelSize;            ///< one texel of the depth texture in UV
         Array<float, 2> padding{};
     };
+
+    /// The constants of @p depth, whose texture is @p width x @p height texels
+    [[nodiscard]] inline SceneDepthConstants MakeSceneDepthConstants(const SceneDepth& depth, uint32_t width, uint32_t height) {
+        return {depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, Vec2{1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)}, {}};
+    }
 
     /// ConstantsSlot::Frame of the pipeline `CameraMotion`
     struct CameraMotionConstants {

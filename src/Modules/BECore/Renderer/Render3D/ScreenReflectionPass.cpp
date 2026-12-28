@@ -1,9 +1,11 @@
 #include "ScreenReflectionPass.h"
 
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/EnvironmentBinding.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
+#include <BECore/Renderer/Render3D/MeshMapBinding.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <cmath>
 
@@ -20,11 +22,6 @@ namespace BECore {
         constexpr uint32_t kSourceSlot = 5;
         constexpr uint32_t kEnvironmentSlot = 6;
         constexpr uint32_t kAmbientOcclusionSlot = 7;
-
-        template <typename T>
-        Span<const std::byte> BytesOf(const T& value) {
-            return {reinterpret_cast<const std::byte*>(&value), sizeof(T)};
-        }
 
     }  // namespace
 
@@ -98,13 +95,6 @@ namespace BECore {
         constants.maxDistance = input.settings.maxDistance;
         constants.thickness = input.settings.thickness;
 
-        const auto bindMap = [&](uint32_t slot, ITexture* texture, const TextureWrapping& wrap) {
-            if (texture == nullptr) {
-                device.SetTexture(slot, *input.white);
-                return;
-            }
-            device.SetTexture(slot, *texture, TextureSampling{.wrap = wrap, .anisotropy = input.anisotropy});
-        };
         const IGpuPipeline* bound = nullptr;
         for (const InstanceBatch& draw : _draws) {
             IGpuPipeline& pipeline = *_pipelines[draw.cull == CullMode::None ? 1 : 0];
@@ -112,22 +102,18 @@ namespace BECore {
                 bound = &pipeline;
                 device.SetPipeline(pipeline);
                 // A change of pipeline drops the constants
-                device.SetConstants(ConstantsSlot::Frame, BytesOf(*input.frame));
+                device.SetConstants(ConstantsSlot::Frame, ByteSpanOf(*input.frame));
                 device.SetDepthTexture(kDepthSlot, *input.depth);
                 device.SetTargetTexture(kSourceSlot, _source.GetAtlas());
                 BindEnvironment(device, kEnvironmentSlot, *input.environment);
-                if (input.occlusion != nullptr) {
-                    device.SetTargetTexture(kAmbientOcclusionSlot, *input.occlusion);
-                } else {
-                    device.SetTexture(kAmbientOcclusionSlot, *input.white);
-                }
+                BindTargetOrWhite(device, kAmbientOcclusionSlot, input.occlusion, *input.white);
             }
             constants.maps = Vec4{draw.normalMap != nullptr ? 1.0f : 0.0f, draw.metallicRoughnessMap != nullptr ? 1.0f : 0.0f, 0.0f, 0.0f};
-            device.SetConstants(ConstantsSlot::Draw, BytesOf(constants));
-            bindMap(kBaseColorSlot, draw.texture, draw.wraps.baseColor);
-            bindMap(kNormalSlot, draw.normalMap, draw.wraps.normal);
-            bindMap(kMetallicRoughnessSlot, draw.metallicRoughnessMap, draw.wraps.metallicRoughness);
-            bindMap(kOcclusionSlot, draw.occlusionMap, draw.wraps.occlusion);
+            device.SetConstants(ConstantsSlot::Draw, ByteSpanOf(constants));
+            BindMeshMap(device, kBaseColorSlot, draw.texture, draw.wraps.baseColor, *input.white, input.anisotropy);
+            BindMeshMap(device, kNormalSlot, draw.normalMap, draw.wraps.normal, *input.white, input.anisotropy);
+            BindMeshMap(device, kMetallicRoughnessSlot, draw.metallicRoughnessMap, draw.wraps.metallicRoughness, *input.white, input.anisotropy);
+            BindMeshMap(device, kOcclusionSlot, draw.occlusionMap, draw.wraps.occlusion, *input.white, input.anisotropy);
             device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
             device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
             device.SetFrameInstances(instances, draw.firstInstance);

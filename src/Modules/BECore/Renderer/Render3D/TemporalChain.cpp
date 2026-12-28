@@ -85,7 +85,7 @@ namespace BECore {
         const Vec2 texelSize{1.0f / static_cast<float>(_width), 1.0f / static_cast<float>(_height)};
         TemporalResolveConstants constants;
         constants.previousFromView = input.previousFromView;
-        constants.camera = SceneDepthConstants{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, texelSize, {}};
+        constants.camera = MakeSceneDepthConstants(depth, _width, _height);
         constants.previousPlanes = Vec4{input.previousNearPlane, input.previousFarPlane, 0.0f, 0.0f};
         constants.jitter = Vec4{_jitter.x, _jitter.y, _previousJitter.x, _previousJitter.y};
         // The first moments after a drop count alike, until the newest has the weight it keeps

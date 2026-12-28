@@ -1,5 +1,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Math/Frustum.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -7,6 +8,7 @@
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/EnvironmentBinding.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
+#include <BECore/Renderer/Render3D/MeshMapBinding.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
 #include <BECore/Renderer/Render3D/ShadowCascades.h>
@@ -50,16 +52,6 @@ namespace BECore {
 
         size_t FormatIndex(ColorFormat format) {
             return static_cast<size_t>(format);
-        }
-
-        template <typename T>
-        Span<const std::byte> BytesOf(const T& value) {
-            return {reinterpret_cast<const std::byte*>(&value), sizeof(T)};
-        }
-
-        template <typename T>
-        Span<const std::byte> BytesOfAll(Span<const T> values) {
-            return {reinterpret_cast<const std::byte*>(values.data()), values.size() * sizeof(T)};
         }
 
         /// The way the camera looks and the right and up of its picture, unit, as Mat4::LookAt takes them
@@ -324,7 +316,7 @@ namespace BECore {
         /// The Draw block of a fading set, whose pipeline is bound already
         void SetFadeConstants(IGpuDevice& device, const Vec3& cameraPosition, const LodFadeBorders& borders) {
             const LodFadeConstants constants = MakeLodFadeConstants(cameraPosition, borders);
-            device.SetConstants(ConstantsSlot::Draw, BytesOf(constants));
+            device.SetConstants(ConstantsSlot::Draw, ByteSpanOf(constants));
         }
 
         /// The sky pass: the full-screen triangle over the open pass, behind everything the pass draws next
@@ -963,11 +955,11 @@ namespace BECore {
             }
         }
         if (!_billboardCorners) {
-            const Span<const std::byte> bytes = BytesOf(kBillboardCorners);
+            const Span<const std::byte> bytes = ByteSpanOf(kBillboardCorners);
             _billboardCorners = device.CreateBuffer({BufferUsage::Vertex, static_cast<uint32_t>(bytes.size()), ShaderIds::particle3D}, bytes);
         }
         if (!_billboardIndices) {
-            const Span<const std::byte> bytes = BytesOf(kBillboardIndices);
+            const Span<const std::byte> bytes = ByteSpanOf(kBillboardIndices);
             _billboardIndices = device.CreateBuffer({BufferUsage::Index, static_cast<uint32_t>(bytes.size()), ShaderIds::particle3D}, bytes);
         }
         if (!_billboardCorners || !_billboardIndices) {
@@ -1107,7 +1099,7 @@ namespace BECore {
     void Renderer3D::DrawDepth(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
                                const ShadowPassWindConstants& frame, Span<const InstanceBatch> draws, Span<const InstanceSetDraw> setDraws, FrameCosts* costs) {
         // A pipeline without the wind reads the matrix at the front alone
-        PassPipeline pipeline(device, BytesOf(frame));
+        PassPipeline pipeline(device, ByteSpanOf(frame));
         const auto bind = [this, &device, &pipeline](const InstanceBatch& draw) {
             pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]);
             // The depth shader of the fading casters samples whatever the caster is: a solid one has white, and no cutoff to fall below
@@ -1220,17 +1212,13 @@ namespace BECore {
     }
 
     void Renderer3D::BindOcclusion(IGpuDevice& device, uint32_t slot, bool occluded) {
-        if (occluded) {
-            device.SetTargetTexture(slot, _ambientOcclusion.Result());
-        } else {
-            device.SetTexture(slot, *_white);
-        }
+        BindTargetOrWhite(device, slot, occluded ? &_ambientOcclusion.Result() : nullptr, *_white);
     }
 
     void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, ITexture& environmentTexture, bool occluded) {
         const MaterialResource& material = *draw.material;
         if (const Span<const uint8_t> block = material.GetConstants(); !block.empty()) {
-            device.SetConstants(ConstantsSlot::Draw, BytesOfAll(block));
+            device.SetConstants(ConstantsSlot::Draw, AsByteSpan(block));
         }
         for (uint32_t slot = 0; slot < binding.textureCount; ++slot) {
             const PoolString name = binding.textureNames[slot];
@@ -1274,11 +1262,7 @@ namespace BECore {
     }
 
     void Renderer3D::BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap) {
-        if (texture == nullptr) {
-            device.SetTexture(slot, *_white);
-            return;
-        }
-        device.SetTexture(slot, *texture, TextureSampling{.wrap = wrap, .anisotropy = _anisotropy});
+        BindMeshMap(device, slot, texture, wrap, *_white, _anisotropy);
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
@@ -1446,16 +1430,16 @@ namespace BECore {
         {
             BE_PROFILE_SCOPE("Renderer3D::Upload");
             if (const Span<const InstanceData> data = _batches.Instances(); !data.empty()) {
-                instances = gpu.AddFrameInstances(BytesOfAll(data), sizeof(InstanceData));
+                instances = gpu.AddFrameInstances(AsByteSpan(data), sizeof(InstanceData));
             }
             if (const Span<const Mat4> poses = _batches.Joints(); !poses.empty()) {
-                joints = gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
+                joints = gpu.AddFrameStorage(AsByteSpan(poses), kJointStorageStride);
             }
             if (const Span<const BillboardInstance> data = _billboards.Instances(); !data.empty()) {
-                billboards = gpu.AddFrameInstances(BytesOfAll(data), sizeof(BillboardInstance));
+                billboards = gpu.AddFrameInstances(AsByteSpan(data), sizeof(BillboardInstance));
             }
             if (decalled) {
-                decalInstances = gpu.AddFrameInstances(BytesOfAll(_decals.Instances()), sizeof(DecalInstanceData));
+                decalInstances = gpu.AddFrameInstances(AsByteSpan(_decals.Instances()), sizeof(DecalInstanceData));
                 decalled = !decalInstances.Empty();
             }
         }
@@ -1525,7 +1509,7 @@ namespace BECore {
         }
         const uint32_t firstMapSlot = shadow ? kShadowedFirstMapSlot : kFirstMapSlot;
         const Span<const InstanceBatch> draws = _batches.LitDraws();
-        PassPipeline pipeline(gpu, BytesOf(frame));
+        PassPipeline pipeline(gpu, ByteSpanOf(frame));
         bool shadowSlotTaken = false;  // a material's shader may put a texture of its own where the surface shaders read the shadow map
         // @p inDepth: the batch is one of those the depth pass of the ambient occlusion draws, so the occlusion of its pixels is its own
         const auto bindBatch = [&](const InstanceBatch& draw, const LitBinding& binding, bool inDepth) {
@@ -1572,7 +1556,7 @@ namespace BECore {
                 const uint32_t last = std::min(drawEnd, end);
                 pipeline.Use(*_billboardPipelines[FormatIndex(format)][static_cast<size_t>(draw.blend)]);
                 const BillboardDrawConstants constants{Vec4{camera.right, 0.0f}, Vec4{camera.up, 0.0f}, Vec4{draw.lit ? 1.0f : 0.0f, pictureLights, 0.0f, 0.0f}, BillboardFogShares(draw.blend)};
-                gpu.SetConstants(ConstantsSlot::Draw, BytesOf(constants));
+                gpu.SetConstants(ConstantsSlot::Draw, ByteSpanOf(constants));
                 gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
                 gpu.SetVertexBuffer(*_billboardCorners);
                 gpu.SetIndexBuffer(*_billboardIndices, IndexType::Uint16);
@@ -1650,8 +1634,8 @@ namespace BECore {
             input.environment = &environmentTexture;
             input.white = _white.Get();
             input.frame = &frame;
-            input.constants.camera = {scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height,
-                                      Vec2{1.0f / static_cast<float>(size->width), 1.0f / static_cast<float>(size->height)}};
+            const SceneDepth decalDepth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
+            input.constants.camera = MakeSceneDepthConstants(decalDepth, size->width, size->height);
             input.constants.right = Vec4(camera.right, jitter.x);
             input.constants.up = Vec4(camera.up, jitter.y);
             input.constants.forward = Vec4(camera.forward, 0.0f);

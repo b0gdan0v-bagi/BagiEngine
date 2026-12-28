@@ -203,8 +203,7 @@ namespace BECore {
             SetFrameConstants(device, MotionViewConstants{kMotionViewScale, {}});
         } else {
             device.SetDepthTexture(0, *depth->texture);
-            const Vec2 texelSize{1.0f / static_cast<float>(depth->texture->GetWidth()), 1.0f / static_cast<float>(depth->texture->GetHeight())};
-            SetFrameConstants(device, SceneDepthConstants{depth->nearPlane, depth->farPlane, depth->tanHalfFovY, depth->aspect, texelSize, {}});
+            SetFrameConstants(device, MakeSceneDepthConstants(*depth, depth->texture->GetWidth(), depth->texture->GetHeight()));
         }
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();

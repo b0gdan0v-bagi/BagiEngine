@@ -85,7 +85,7 @@ namespace BECore {
         const uint32_t halfWidth = _prefiltered->GetWidth();
         const uint32_t halfHeight = _prefiltered->GetHeight();
         DepthOfFieldConstants constants;
-        constants.camera = SceneDepthConstants{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, Vec2{1.0f / static_cast<float>(_width), 1.0f / static_cast<float>(_height)}, {}};
+        constants.camera = MakeSceneDepthConstants(depth, _width, _height);
         constants.farBlur = lens.farBlur;
         constants.focusDistance = lens.focusDistance;
         constants.maxBlur = std::max(lens.maxBlur, kMinMaxBlur);

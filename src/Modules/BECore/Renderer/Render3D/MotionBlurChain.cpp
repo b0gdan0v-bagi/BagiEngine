@@ -85,7 +85,7 @@ namespace BECore {
         ASSERT(_blurred, "Record() follows a successful Prepare()");
         const MotionBlurShutter shutter = MakeMotionBlurShutter(_settings, _width, _height, interval);
         MotionBlurConstants constants;
-        constants.camera = SceneDepthConstants{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, Vec2{1.0f / static_cast<float>(_width), 1.0f / static_cast<float>(_height)}, {}};
+        constants.camera = MakeSceneDepthConstants(depth, _width, _height);
         constants.motionToPixels = shutter.motionToPixels;
         constants.maxHalfLength = shutter.maxHalfLength;
         constants.tileSize = static_cast<float>(shutter.tileSize);

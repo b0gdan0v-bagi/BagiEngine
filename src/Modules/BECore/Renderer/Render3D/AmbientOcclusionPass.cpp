@@ -100,7 +100,7 @@ namespace BECore {
         const uint32_t rawWidth = _raw->GetWidth();
         const uint32_t rawHeight = _raw->GetHeight();
         AmbientOcclusionConstants constants;
-        constants.camera = {depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, {1.0f / static_cast<float>(_depth->GetWidth()), 1.0f / static_cast<float>(_depth->GetHeight())}, {}};
+        constants.camera = MakeSceneDepthConstants(depth, _depth->GetWidth(), _depth->GetHeight());
         constants.radius = _radius;
         constants.strength = _strength;
         constants.taps = static_cast<float>(_taps);

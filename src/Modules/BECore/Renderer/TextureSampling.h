@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 
 namespace BECore {
 
@@ -48,6 +49,15 @@ namespace BECore {
 
     /// The wrap modes of an axis
     inline constexpr size_t kTextureWrapCount = EnumUtils<TextureWrap>::Count();
+
+    /// The modes of @p wraps as one number, for an order that brings equal lists together
+    [[nodiscard]] inline uint32_t PackedWraps(std::initializer_list<TextureWrapping> wraps) {
+        uint32_t packed = 0;
+        for (const TextureWrapping& wrapping : wraps) {
+            packed = static_cast<uint32_t>((packed * kTextureWrapCount + static_cast<size_t>(wrapping.u)) * kTextureWrapCount + static_cast<size_t>(wrapping.v));
+        }
+        return packed;
+    }
 
     /// How many different samplings there are with a level of 1 to kMaxTextureAnisotropy: the size of a backend's cache of samplers
     inline constexpr size_t kTextureSamplingCount = kTextureWrapCount * kTextureWrapCount * kMaxTextureAnisotropy;
