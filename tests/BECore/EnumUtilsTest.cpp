@@ -141,6 +141,13 @@ namespace BECore::Tests {
         EXPECT_EQ(poolStrings[3], ColorUtils::ToPoolString(TestColor::Yellow));
     }
 
+    TEST(EnumUtilsTest, CastIgnoreCaseTakesANameInAnyCaseAndNothingElse) {
+        static_assert(ColorUtils::CastIgnoreCase("bLUE") == TestColor::Blue);
+        EXPECT_EQ(ColorUtils::CastIgnoreCase("yellow"), TestColor::Yellow);
+        EXPECT_FALSE(ColorUtils::CastIgnoreCase("Purple").has_value());
+        EXPECT_FALSE(ColorUtils::CastIgnoreCase("").has_value());
+    }
+
     TEST(EnumUtilsTest, FmtFormatting) {
         EXPECT_EQ(Format("Color: {}", TestColor::Red), "Color: Red");
         EXPECT_EQ(Format("Color: {}", TestColor::Green), "Color: Green");

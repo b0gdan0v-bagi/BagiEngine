@@ -49,7 +49,7 @@ namespace BECore {
         Vector<SpriteEntry> before;
         Vector<SpriteEntry> resized;
         Vector<PoolString> groups;
-        String partly;
+        Vector<PoolString> partly;
         for (const SpriteEntry& entry : library.GetAll()) {
             const bool packed = IsPackedSprite(entry);
             const PoolString source = packed ? entry.atlas->source->texturePath : entry.texturePath;
@@ -67,7 +67,7 @@ namespace BECore {
                 continue;
             }
             if (rect != oldWhole) {
-                partly.append(Format("{}'{}'", partly.empty() ? "" : ", ", entry.name.ToStringView()));
+                partly.push_back(entry.name);
                 continue;
             }
             before.push_back(entry);
@@ -76,8 +76,9 @@ namespace BECore {
             resized.push_back(eastl::move(updated));
         }
         if (!partly.empty()) {
+            const String names = StringUtils::Join(partly, ", ", [](PoolString name) { return Format("'{}'", name.ToStringView()); });
             result.warnings.push_back(
-                Format("The sprites {} show a part of the old picture and keep their rects: check them against the new one of {}x{}", partly, picture.size.width, picture.size.height));
+                Format("The sprites {} show a part of the old picture and keep their rects: check them against the new one of {}x{}", names, picture.size.width, picture.size.height));
         }
 
         if (!resized.empty()) {

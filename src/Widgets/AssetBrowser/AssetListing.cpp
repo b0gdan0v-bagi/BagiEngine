@@ -1,5 +1,6 @@
 #include "AssetListing.h"
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/File/Path.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Utils/AsciiText.h>
@@ -14,17 +15,8 @@ namespace BECore {
         using AssetKinds = EnumUtils<AssetKind>;
 
         String KindNames() {
-            String names;
-            for (const StringView name : AssetKinds::Names()) {
-                if (name == AssetKinds::ToString(AssetKind::None)) {
-                    continue;
-                }
-                if (!names.empty()) {
-                    names.append(", ");
-                }
-                names.append(name.data(), name.size());
-            }
-            return names;
+            // None is the first name and no kind a client can ask for
+            return StringUtils::Join(Span<const StringView>(AssetKinds::Names()).subspan(1), ", ");
         }
 
         /// The kind the query names, none when it names none; the sentence of what is allowed for a name that is no kind
@@ -32,12 +24,10 @@ namespace BECore {
             if (text.empty()) {
                 return Optional<AssetKind>{};
             }
-            for (const AssetKind kind : AssetKinds::Values()) {
-                if (kind != AssetKind::None && AsciiText::EqualsIgnoreCase(AssetKinds::ToString(kind), text)) {
-                    return Optional<AssetKind>{kind};
-                }
+            if (const Optional<AssetKind> kind = AssetKinds::CastIgnoreCase(text); kind && *kind != AssetKind::None) {
+                return kind;
             }
-            return std::unexpected(Format("unknown kind '{}': one of {}", text, KindNames()));
+            return std::unexpected(Format("unknown kind '{}': one of {}", ShownClientText(text), KindNames()));
         }
 
         std::expected<uint32_t, String> ReadLimit(const Optional<int64_t>& limit) {
