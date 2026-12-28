@@ -78,8 +78,9 @@ namespace BECore {
 
         const uint32_t numberedSlots = declared.NumberedTextureSlots();
         if (!VulkanTextureSlotsFit(numberedSlots, context.maxBoundDescriptorSets)) {
-            return std::unexpected(PipelineRefusal("Vulkan", desc, Format("it reads {} numbered textures and each is a bound descriptor set after set 0, but the device binds {} sets at most", numberedSlots,
-                                                        context.maxBoundDescriptorSets)));
+            return std::unexpected(PipelineRefusal(
+                "Vulkan", desc,
+                Format("it reads {} numbered textures and each is a bound descriptor set after set 0, but the device binds {} sets at most", numberedSlots, context.maxBoundDescriptorSets)));
         }
 
         // Only the attributes the shader reads: a location it does not read may be beyond what the device has
