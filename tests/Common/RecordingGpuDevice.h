@@ -4,6 +4,7 @@
 #include <BECore/Math/Rect.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Renderer/Gpu/GpuPassRecorder.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/IRenderTarget.h>
@@ -166,10 +167,13 @@ namespace BECore::Tests {
      * @brief An IGpuDevice that draws nothing and records what it was asked to do. Needs no GPU, so the renderer above it is tested anywhere.
      *
      * Keeps the commands in order, a RecordedDraw per draw (the state at the call), the content of the buffers, and counters of what it made. A
-     * frame lasts until NewFrame(), which a test of the instance blocks calls. It applies the shared rules of GpuValidation.h and the order rules of a pass; a call that breaks one is not recorded and
-     * its reason is appended to `errors`, so a test asserts on it.
+     * frame lasts until NewFrame(), which a test of the instance blocks calls. It applies the rules of the backends (GpuPassRecorder and
+     * GpuValidation.h); a call that breaks one is not recorded and its reason is appended to `errors`, every time, so a test asserts on it.
+     *
+     * It reads no shader, so it asks for no texture of a slot the shader reads. A pass over the back buffer without a depth attachment has no
+     * size it knows: only a viewport or a scissor without a pixel at any size drops its draws.
      */
-    class RecordingGpuDevice : public IGpuDevice {
+    class RecordingGpuDevice : public IGpuDevice, private IGpuFaultSink {
     public:
         /// The buffers and depth textures made here that still exist
         [[nodiscard]] const LiveCounts& GetLive() const {
@@ -218,12 +222,11 @@ namespace BECore::Tests {
         }
 
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override {
-            if (GpuValidation valid = ValidateFrameInstances(bytes.size(), stride); !valid) {
-                Fail(valid.error());
+            if (!_recorder.AcceptsInstanceData(bytes.size(), stride)) {
                 return {};
             }
-            const GpuFrameInstances handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_instanceBlocks.size()), _frame};
-            _instanceBlocks.push_back({handle, {bytes.begin(), bytes.end()}});
+            const GpuFrameInstances handle = _recorder.AddInstanceBlock(static_cast<uint32_t>(bytes.size() / stride), stride);
+            _instanceBlocks.push_back({bytes.begin(), bytes.end()});
             GpuCommand command;
             command.kind = GpuCommandKind::AddFrameInstances;
             command.instances = handle;
@@ -232,12 +235,11 @@ namespace BECore::Tests {
         }
 
         GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override {
-            if (GpuValidation valid = ValidateFrameStorage(bytes.size(), stride); !valid) {
-                Fail(valid.error());
+            if (!_recorder.AcceptsStorageData(bytes.size(), stride)) {
                 return {};
             }
-            const GpuFrameStorage handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_storageBlocks.size()), _frame};
-            _storageBlocks.push_back({handle, {bytes.begin(), bytes.end()}});
+            const GpuFrameStorage handle = _recorder.AddStorageBlock(static_cast<uint32_t>(bytes.size() / stride), stride);
+            _storageBlocks.push_back({bytes.begin(), bytes.end()});
             GpuCommand command;
             command.kind = GpuCommandKind::AddFrameStorage;
             command.storage = handle;
@@ -247,23 +249,34 @@ namespace BECore::Tests {
 
         /// What a backend does in BeginFrame(): the blocks of the frame before name nothing any more
         void NewFrame() {
+            _recorder.BeginFrame();
+            _state = {};
             _storageBlocks.clear();
             _instanceBlocks.clear();
-            ++_frame;
         }
 
         void BeginPass(const PassDesc& desc) override {
-            if (_passOpen) {
-                Fail("BeginPass inside a pass");
+            if (!_recorder.MayBeginPass() || !_recorder.AcceptsPass(desc)) {
                 return;
             }
-            if (GpuValidation valid = ValidatePassDesc(desc); !valid) {
-                Fail(valid.error());
-                return;
+            GpuPassAttachments attachments{.width = kUnknownSide, .height = kUnknownSide, .hasColor = desc.colorAttachment, .target = desc.target};
+            if (desc.target != nullptr) {
+                attachments.width = desc.target->GetWidth();
+                attachments.height = desc.target->GetHeight();
+                attachments.colorFormat = desc.target->GetColorFormat();
             }
-            _passOpen = true;
+            if (desc.depth) {
+                const IGpuDepthTexture& depth = *desc.depth->texture;
+                attachments.depth = &depth;
+                if (desc.target != nullptr && !_recorder.AcceptsDepthSize(depth, attachments.width, attachments.height)) {
+                    return;
+                }
+                // Next to a color attachment it has the target's size, else it is the target
+                attachments.width = depth.GetWidth();
+                attachments.height = depth.GetHeight();
+            }
+            _recorder.OpenPass(attachments);
             _state = {};
-            _passDesc = desc;
             if (desc.target != nullptr) {
                 _writtenTargets.push_back(desc.target);
             }
@@ -279,27 +292,20 @@ namespace BECore::Tests {
         }
 
         void EndPass() override {
-            if (!RequirePass("EndPass")) {
+            if (!_recorder.EndPass()) {
                 return;
             }
-            _passOpen = false;
             GpuCommand command;
             command.kind = GpuCommandKind::EndPass;
             commands.push_back(std::move(command));
         }
 
         void SetPipeline(IGpuPipeline& pipeline) override {
-            if (!RequirePass("SetPipeline")) {
-                return;
-            }
-            const ColorFormat passFormat = _passDesc.target != nullptr ? _passDesc.target->GetColorFormat() : ColorFormat::Output;
-            if (GpuValidation fits = ValidatePipelineInPass(pipeline.GetDesc(), _passDesc.colorAttachment, _passDesc.depth.has_value(), passFormat); !fits) {
-                Fail(fits.error());
+            if (!_recorder.RequirePass("SetPipeline") || !_recorder.BindPipeline(pipeline.GetDesc(), 0)) {
                 return;
             }
             _state.pipeline = &pipeline;
-            _state.constants = {};  // the layouts of two pipelines may differ
-            _state.constantsSet = {};
+            _state.constants = {};
             GpuCommand command;
             command.kind = GpuCommandKind::SetPipeline;
             command.pipeline = &pipeline;
@@ -307,11 +313,7 @@ namespace BECore::Tests {
         }
 
         void SetVertexBuffer(IGpuBuffer& buffer) override {
-            if (!RequirePass("SetVertexBuffer")) {
-                return;
-            }
-            if (buffer.GetDesc().usage != BufferUsage::Vertex) {
-                Fail("SetVertexBuffer got a buffer that is not a vertex buffer");
+            if (!_recorder.RequirePass("SetVertexBuffer") || !_recorder.BindVertexBuffer(buffer.GetDesc())) {
                 return;
             }
             _state.vertexBuffer = &buffer;
@@ -323,11 +325,7 @@ namespace BECore::Tests {
         }
 
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override {
-            if (!RequirePass("SetIndexBuffer")) {
-                return;
-            }
-            if (buffer.GetDesc().usage != BufferUsage::Index) {
-                Fail("SetIndexBuffer got a buffer that is not an index buffer");
+            if (!_recorder.RequirePass("SetIndexBuffer") || !_recorder.BindIndexBuffer(buffer.GetDesc(), type)) {
                 return;
             }
             _state.indexBuffer = &buffer;
@@ -341,13 +339,10 @@ namespace BECore::Tests {
         }
 
         void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override {
-            if (!RequirePass("SetFrameGeometry")) {
+            if (!_recorder.RequirePass("SetFrameGeometry") || !_recorder.AcceptsFrameGeometry(vertices.size(), indices.size())) {
                 return;
             }
-            if (GpuValidation valid = ValidateFrameGeometry(vertices.size(), indices.size()); !valid) {
-                Fail(valid.error());
-                return;
-            }
+            _recorder.BindFrameGeometry(static_cast<uint32_t>(indices.size()));
             _state.vertexBuffer = nullptr;
             _state.indexBuffer = nullptr;
             _state.indexType = IndexType::Uint32;
@@ -361,22 +356,10 @@ namespace BECore::Tests {
         }
 
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override {
-            if (!RequirePass("SetFrameInstances")) {
+            if (!_recorder.RequirePass("SetFrameInstances") || !_recorder.BindFrameInstances(instances, firstInstance)) {
                 return;
             }
-            if (!instances.Empty()) {
-                if (instances.index >= _instanceBlocks.size() || _instanceBlocks[instances.index].handle != instances) {
-                    Fail("SetFrameInstances got a block this frame did not add");
-                    return;
-                }
-                if (GpuValidation inside = ValidateFirstInstance(firstInstance, instances.count); !inside) {
-                    Fail(inside.error());
-                    return;
-                }
-            }
-            _state.instances = instances;
             _state.instanceBuffer = {};
-            _state.firstInstance = firstInstance;
             GpuCommand command;
             command.kind = GpuCommandKind::SetFrameInstances;
             command.instances = instances;
@@ -385,37 +368,29 @@ namespace BECore::Tests {
         }
 
         void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override {
-            if (!RequirePass("SetInstanceBuffer")) {
+            if (!_recorder.RequirePass("SetInstanceBuffer")) {
                 return;
             }
             if (dynamic_cast<const RecordedGpuBuffer*>(&buffer) == nullptr) {
                 Fail("SetInstanceBuffer got no vertex buffer of this device");
                 return;
             }
-            if (GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
-                Fail(valid.error());
+            if (!_recorder.BindInstanceBuffer(buffer.GetDesc(), stride, firstInstance)) {
                 return;
             }
-            _state.instances = {buffer.GetDesc().size / stride, stride};
             _state.instanceBuffer = IntrusivePtr<IGpuBuffer>(&buffer);
-            _state.firstInstance = firstInstance;
             GpuCommand command;
             command.kind = GpuCommandKind::SetInstanceBuffer;
             command.buffer = &buffer;
-            command.instances = _state.instances;
+            command.instances = _recorder.GetInstances();
             command.firstInstance = firstInstance;
             commands.push_back(std::move(command));
         }
 
         void SetFrameStorage(const GpuFrameStorage& storage) override {
-            if (!RequirePass("SetFrameStorage")) {
+            if (!_recorder.RequirePass("SetFrameStorage") || !_recorder.BindFrameStorage(storage)) {
                 return;
             }
-            if (!storage.Empty() && (storage.index >= _storageBlocks.size() || _storageBlocks[storage.index].handle != storage)) {
-                Fail("SetFrameStorage got a block this frame did not add");
-                return;
-            }
-            _state.storage = storage;
             GpuCommand command;
             command.kind = GpuCommandKind::SetFrameStorage;
             command.storage = storage;
@@ -424,13 +399,10 @@ namespace BECore::Tests {
 
         using IGpuDevice::SetTexture;
         void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) override {
-            if (!RequirePass("SetTexture")) {
+            if (!_recorder.RequirePass("SetTexture") || !_recorder.AcceptsSlot(slot)) {
                 return;
             }
-            if (slot >= kMaxTextureSlots) {
-                Fail(Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
-                return;
-            }
+            _recorder.BindTexture(slot);
             _state.textures[slot] = &texture;
             _state.samplings[slot] = sampling;
             _state.depthTextures[slot] = nullptr;
@@ -444,20 +416,11 @@ namespace BECore::Tests {
         }
 
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override {
-            if (!RequirePass("SetDepthTexture")) {
-                return;
-            }
-            if (slot >= kMaxTextureSlots) {
-                Fail(Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
-                return;
-            }
-            if (_passDesc.depth && _passDesc.depth->texture == &texture) {
-                Fail("SetDepthTexture got the depth attachment of the open pass");
+            if (!_recorder.RequirePass("SetDepthTexture") || !_recorder.AcceptsSlot(slot)) {
                 return;
             }
             const auto* recorded = dynamic_cast<const RecordedGpuDepthTexture*>(&texture);
-            if (recorded == nullptr || !recorded->IsWritten()) {
-                Fail("SetDepthTexture got a depth texture no earlier pass has written");
+            if (!_recorder.BindDepthTexture(slot, texture, recorded != nullptr && recorded->IsWritten())) {
                 return;
             }
             _state.depthTextures[slot] = &texture;
@@ -472,12 +435,11 @@ namespace BECore::Tests {
         }
 
         void SetTargetTexture(uint32_t slot, IRenderTarget& target) override {
-            if (!RequirePass("SetTargetTexture")) {
+            if (!_recorder.RequirePass("SetTargetTexture")) {
                 return;
             }
             const bool written = std::find(_writtenTargets.begin(), _writtenTargets.end(), &target) != _writtenTargets.end();
-            if (GpuValidation valid = ValidateTargetTexture(slot, _passDesc.target == &target, written); !valid) {
-                Fail(valid.error());
+            if (!_recorder.BindTargetTexture(slot, target, written)) {
                 return;
             }
             _state.targetTextures[slot] = &target;
@@ -492,19 +454,11 @@ namespace BECore::Tests {
         }
 
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override {
-            if (!RequirePass("SetConstants")) {
+            if (!_recorder.RequirePass("SetConstants") || !_recorder.AcceptsConstants(slot, bytes.size())) {
                 return;
             }
-            if (_state.pipeline == nullptr) {
-                Fail("SetConstants without a pipeline");
-                return;
-            }
-            if (GpuValidation valid = ValidateConstants(_state.pipeline->GetDesc(), slot, bytes.size()); !valid) {
-                Fail(valid.error());
-                return;
-            }
+            _recorder.SetConstantsBound(slot, true);
             _state.constants[static_cast<size_t>(slot)].assign(bytes.begin(), bytes.end());
-            _state.constantsSet[static_cast<size_t>(slot)] = true;
             GpuCommand command;
             command.kind = GpuCommandKind::SetConstants;
             command.constantsSlot = slot;
@@ -513,9 +467,11 @@ namespace BECore::Tests {
         }
 
         void SetViewport(const Rect& rect) override {
-            if (!RequirePass("SetViewport")) {
+            if (!_recorder.RequirePass("SetViewport")) {
                 return;
             }
+            // The answer is for an API: the double records what it was asked for
+            static_cast<void>(_recorder.SetViewport(rect));
             _state.viewport = rect;
             GpuCommand command;
             command.kind = GpuCommandKind::SetViewport;
@@ -524,9 +480,10 @@ namespace BECore::Tests {
         }
 
         void SetScissor(const Rect& rect) override {
-            if (!RequirePass("SetScissor")) {
+            if (!_recorder.RequirePass("SetScissor")) {
                 return;
             }
+            static_cast<void>(_recorder.SetScissor(rect));
             _state.scissor = rect;
             GpuCommand command;
             command.kind = GpuCommandKind::SetScissor;
@@ -535,53 +492,25 @@ namespace BECore::Tests {
         }
 
         void DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) override {
-            if (!RequirePass("DrawIndexed")) {
-                return;
-            }
-            if (_state.pipeline == nullptr) {
-                Fail("DrawIndexed without a pipeline");
-                return;
-            }
-            if ((_state.vertexBuffer == nullptr && _state.frameVertices.empty()) || (_state.indexBuffer == nullptr && _state.frameIndices.empty())) {
-                Fail("DrawIndexed without a vertex buffer and an index buffer");
+            if (_recorder.CheckDraw(indexCount, firstIndex, instanceCount) != GpuDrawAnswer::Draw) {
                 return;
             }
             const PipelineDesc& desc = _state.pipeline->GetDesc();
-            for (size_t slot = 0; slot < kConstantsSlotCount; ++slot) {
-                if (desc.ConstantsSize(static_cast<ConstantsSlot>(slot)) != 0 && !_state.constantsSet[slot]) {
-                    Fail(Format("DrawIndexed before the constants of slot {} were set", slot));
-                    return;
-                }
-            }
-            const auto indexCapacity = static_cast<uint32_t>(_state.indexBuffer != nullptr ? _state.indexBuffer->GetDesc().size / IndexTypeSize(_state.indexType) : _state.frameIndices.size());
-            if (GpuValidation inside = ValidateIndexRange(indexCount, firstIndex, indexCapacity); !inside) {
-                Fail(inside.error());
-                return;
-            }
-            if (GpuValidation fits = ValidateInstancedDraw(desc, _state.instances, _state.firstInstance, instanceCount); !fits) {
-                Fail(fits.error());
-                return;
-            }
-            if (GpuValidation fits = ValidateStorageDraw(desc, _state.storage); !fits) {
-                Fail(fits.error());
-                return;
-            }
-            if (instanceCount == 0) {
-                return;
-            }
+            const GpuFrameInstances& instances = _recorder.GetInstances();
+            const uint32_t firstInstance = _recorder.GetFirstInstance();
             RecordedDraw draw;
             draw.instanceCount = instanceCount;
-            draw.instances = _state.instances;
+            draw.instances = instances;
             draw.instanceBuffer = _state.instanceBuffer.Get();
-            draw.firstInstance = _state.firstInstance;
+            draw.firstInstance = firstInstance;
             if (desc.IsInstanced()) {
-                const Vector<std::byte>& block = _state.instanceBuffer ? static_cast<const RecordedGpuBuffer*>(_state.instanceBuffer.Get())->GetBytes() : _instanceBlocks[_state.instances.index].bytes;
-                const auto first = block.begin() + size_t{_state.firstInstance} * _state.instances.stride;
-                draw.instanceBytes.assign(first, first + size_t{instanceCount} * _state.instances.stride);
+                const Vector<std::byte>& block = _state.instanceBuffer ? static_cast<const RecordedGpuBuffer*>(_state.instanceBuffer.Get())->GetBytes() : _instanceBlocks[instances.index];
+                const auto first = block.begin() + size_t{firstInstance} * instances.stride;
+                draw.instanceBytes.assign(first, first + size_t{instanceCount} * instances.stride);
             }
-            draw.storage = _state.storage;
+            draw.storage = _recorder.GetStorage();
             if (desc.storageStride != 0) {
-                draw.storageBytes = _storageBlocks[_state.storage.index].bytes;
+                draw.storageBytes = _storageBlocks[draw.storage.index];
             }
             draw.pipeline = _state.pipeline;
             draw.vertexBuffer = _state.vertexBuffer;
@@ -626,7 +555,7 @@ namespace BECore::Tests {
         }
 
         [[nodiscard]] bool IsPassOpen() const {
-            return _passOpen;
+            return _recorder.IsRecording();
         }
 
         Vector<GpuCommand> commands;
@@ -644,9 +573,12 @@ namespace BECore::Tests {
         uint32_t maxAnisotropy = kMaxTextureAnisotropy;
 
     private:
+        /// The side of a pass whose size the double does not know: large enough to hold what a test draws
+        static constexpr uint32_t kUnknownSide = 1u << 30;
+
         IntrusivePtr<LiveCounts> _live = New<LiveCounts>();
 
-        /// What is bound in the open pass
+        /// What is bound in the open pass, as far as a RecordedDraw shows it
         struct BoundState {
             const IGpuPipeline* pipeline = nullptr;
             const IGpuBuffer* vertexBuffer = nullptr;
@@ -655,47 +587,28 @@ namespace BECore::Tests {
             Vector<std::byte> frameVertices;  // empty unless SetFrameGeometry() bound them
             Vector<uint32_t> frameIndices;    // the same
             Array<Vector<std::byte>, kConstantsSlotCount> constants;
-            Array<bool, kConstantsSlotCount> constantsSet{};
             Array<const ITexture*, kMaxTextureSlots> textures{};
             Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
             Array<const IRenderTarget*, kMaxTextureSlots> targetTextures{};
             Array<TextureSampling, kMaxTextureSlots> samplings{};
             Rect viewport;
             Rect scissor;
-            GpuFrameInstances instances;
             IntrusivePtr<IGpuBuffer> instanceBuffer;  // held: a caller may release it before the draw
-            uint32_t firstInstance = 0;
-            GpuFrameStorage storage;
         };
 
-        struct StorageBlock {
-            GpuFrameStorage handle;
-            Vector<std::byte> bytes;
-        };
-
-        struct InstanceBlock {
-            GpuFrameInstances handle;
-            Vector<std::byte> bytes;
-        };
+        void Report(GpuFault /*fault*/, StringView reason) override {
+            Fail(String(reason));
+        }
 
         void Fail(String reason) {
             errors.push_back(std::move(reason));
         }
 
-        bool RequirePass(const char* call) {
-            if (!_passOpen) {
-                Fail(Format("{} outside a pass", call));
-            }
-            return _passOpen;
-        }
-
-        bool _passOpen = false;
-        PassDesc _passDesc;
+        GpuPassRecorder _recorder{*this};
         Vector<const IRenderTarget*> _writtenTargets;  ///< the targets of the passes opened so far, as a backend marks a target written
         BoundState _state;
-        Vector<InstanceBlock> _instanceBlocks;
-        Vector<StorageBlock> _storageBlocks;
-        uint64_t _frame = 0;
+        Vector<Vector<std::byte>> _instanceBlocks;  ///< their bytes, by the index of the handle
+        Vector<Vector<std::byte>> _storageBlocks;   ///< the same
     };
 
     /// Takes the calls of a frame and records none, so that what the renderer above allocates is all there is to count

@@ -6,7 +6,6 @@
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanRenderTarget.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
-#include <CoreVulkan/VulkanScissor.h>
 
 namespace BECore {
 

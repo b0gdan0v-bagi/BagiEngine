@@ -1,6 +1,8 @@
 #include <BECore/Renderer/Gpu/GpuPassRecorder.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/Require.h>
 
 namespace BECore::Tests {
 
@@ -135,6 +137,33 @@ namespace BECore::Tests {
         EXPECT_FALSE(recorder.MayBeginPass());
         EXPECT_FALSE(recorder.RequirePass("SetPipeline"));
         EXPECT_EQ(sink.faults.size(), 1u);
+    }
+
+    TEST(GpuPassRecorderTest, TheRecordingDeviceRecordsNoDrawUnderAScissorOutsideItsTarget) {
+        RecordingGpuDevice device;
+        PipelineDesc desc;
+        desc.shader = ShaderIds::lit3D;
+        desc.vertexLayout.stride = kInstanceStride;
+        desc.vertexLayout.AddAttribute(0, VertexFormat::Float4, 0);
+        desc.depthTest = false;
+        desc.depthWrite = false;
+        desc.depthFormat = DepthFormat::None;
+        const IntrusivePtr<IGpuPipeline> pipeline = Require(device.CreatePipeline(desc));
+        const IntrusivePtr<RecordedRenderTarget> target = New<RecordedRenderTarget>(kSide, kSide, ColorFormat::Output);
+        const Vector<std::byte> vertices(size_t{kIndexCount} * kInstanceStride);
+        const Vector<uint32_t> indices{0, 1, 2};
+
+        device.BeginPass({.target = target.Get()});
+        device.SetPipeline(*pipeline);
+        device.SetFrameGeometry(vertices, indices);
+        device.SetScissor(Rect{kSide, 0.0f, 8.0f, 8.0f});
+        device.DrawIndexed(kIndexCount, 0, 0);
+        EXPECT_TRUE(device.draws.empty());
+        device.SetScissor(kWhole);
+        device.DrawIndexed(kIndexCount, 0, 0);
+
+        EXPECT_EQ(device.draws.size(), 1u);
+        EXPECT_TRUE(device.errors.empty()) << device.errors.front().c_str();
     }
 
     TEST(GpuPassRecorderTest, TheLogSaysAKindOfFaultOnce) {

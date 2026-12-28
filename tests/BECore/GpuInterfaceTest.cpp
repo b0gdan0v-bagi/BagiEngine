@@ -485,8 +485,7 @@ namespace BECore::Tests {
     }
 
     // The pass and draw state rules below (a call outside a pass, a draw without a pipeline, the constants a new pipeline drops, a buffer of the wrong
-    // usage, a texture slot past the limit) are checked by RecordingGpuDevice only: the Vulkan device shares the descriptor checks of GpuValidation.h
-    // and not these, so the cases are tests of the fake's contract until the state checks move into the engine
+    // usage, a texture slot past the limit) are those of GpuPassRecorder, which RecordingGpuDevice applies as the devices of the backends do
 
     TEST(GpuInterfacePassTest, APassWithDepthIsRecordedWithItsDescription) {
         Fixture f;
