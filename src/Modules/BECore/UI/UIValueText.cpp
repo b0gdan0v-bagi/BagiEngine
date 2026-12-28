@@ -22,6 +22,8 @@ namespace BECore::UIText {
         constexpr int kHexBase = 16;
         constexpr unsigned char kOpaqueAlpha = 255;
         constexpr char kTokenSign = '@';
+        constexpr char kStatePartSeparator = ';';
+        constexpr char kStateVariableSeparator = ':';
 
         /// The `#RRGGBBAA` literal of the composite attributes, whose own parts are comma separated
         String FormatHexColor(const Color& color) {
@@ -42,40 +44,39 @@ namespace BECore::UIText {
         }
 
         Optional<unsigned char> ParseByte(StringView text) {
-            text = AsciiText::TrimBlanks(text);
-            unsigned int value = 0;
-            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (error != std::errc{} || end != text.data() + text.size() || value > kOpaqueAlpha) {
-                return std::nullopt;
-            }
-            return static_cast<unsigned char>(value);
-        }
-
-        Optional<unsigned char> ParseHexByte(StringView text) {
-            unsigned int value = 0;
-            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, kHexBase);
-            if (error != std::errc{} || end != text.data() + text.size()) {
-                return std::nullopt;
-            }
-            return static_cast<unsigned char>(value);
-        }
-
-        /// A number of type T that fills the whole text, surrounding blanks aside
-        template <typename T>
-        Optional<T> ParseNumber(StringView text) {
-            text = AsciiText::TrimBlanks(text);
-            T value = 0;
-            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (text.empty() || error != std::errc{} || end != text.data() + text.size()) {
-                return std::nullopt;
-            }
-            return value;
+            return StringUtils::ParseNumber<unsigned char>(AsciiText::TrimBlanks(text));
         }
 
     }  // namespace
 
+    Optional<unsigned char> ParseHexByte(StringView digits) {
+        unsigned char value = 0;
+        const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value, kHexBase);
+        if (error != std::errc{} || end != digits.data() + digits.size()) {
+            return std::nullopt;
+        }
+        return value;
+    }
+
+    void ForEachStateVariable(StringView list, FunctionRef<bool(const StateVariablePart&)> visit) {
+        for (const StringView rawPart : StringUtils::Split(list, kStatePartSeparator)) {
+            const StringView part = AsciiText::TrimBlanks(rawPart);
+            if (part.empty()) {
+                continue;
+            }
+            const size_t colon = part.find(kStateVariableSeparator);
+            StateVariablePart entry{part, AsciiText::TrimBlanks(part.substr(0, colon)), std::nullopt};
+            if (colon != StringView::npos) {
+                entry.variable = AsciiText::TrimBlanks(part.substr(colon + 1));
+            }
+            if (!visit(entry)) {
+                return;
+            }
+        }
+    }
+
     Optional<float> ParseFloat(StringView text) {
-        return ParseNumber<float>(text);
+        return StringUtils::ParseNumber<float>(AsciiText::TrimBlanks(text));
     }
 
     Optional<float> ParseFiniteFloat(StringView text) {
@@ -87,7 +88,7 @@ namespace BECore::UIText {
     }
 
     Optional<double> ParseFiniteDouble(StringView text) {
-        const auto value = ParseNumber<double>(text);
+        const auto value = StringUtils::ParseNumber<double>(AsciiText::TrimBlanks(text));
         if (!value || !std::isfinite(*value)) {
             return std::nullopt;
         }

@@ -16,10 +16,6 @@ namespace BECore {
         constexpr StringView kImportantSuffix = "important";
         constexpr StringView kHtmlSource = "html";
 
-        bool IsIdentChar(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
-        }
-
         /// Line numbers of positions in one text
         class LineIndex {
         public:
@@ -149,9 +145,9 @@ namespace BECore {
                 pending = UICssCombinator::None;
                 if (c == '*') {
                     ++pos;
-                } else if (IsIdentChar(c)) {
+                } else if (AsciiText::IsNameCharacter(c)) {
                     const size_t start = pos;
-                    while (pos < text.size() && IsIdentChar(text[pos])) {
+                    while (pos < text.size() && AsciiText::IsNameCharacter(text[pos])) {
                         ++pos;
                     }
                     compound.tag = AsciiText::ToLowerString(text.substr(start, pos - start));
@@ -174,7 +170,7 @@ namespace BECore {
                         return std::nullopt;
                     }
                     const size_t start = pos;
-                    while (pos < text.size() && IsIdentChar(text[pos])) {
+                    while (pos < text.size() && AsciiText::IsNameCharacter(text[pos])) {
                         ++pos;
                     }
                     const StringView name = text.substr(start, pos - start);
@@ -390,7 +386,7 @@ namespace BECore {
 
             size_t ReadAtRule(size_t pos, size_t end, int media) {
                 size_t nameEnd = pos + 1;
-                while (nameEnd < end && IsIdentChar(_text[nameEnd])) {
+                while (nameEnd < end && AsciiText::IsNameCharacter(_text[nameEnd])) {
                     ++nameEnd;
                 }
                 const String name = AsciiText::ToLowerString(_text.substr(pos + 1, nameEnd - pos - 1));
