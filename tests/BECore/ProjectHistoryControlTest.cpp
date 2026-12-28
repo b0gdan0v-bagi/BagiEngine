@@ -16,7 +16,10 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Format/Format.h>
+#include <BECore/Renderer/Material/MaterialDocument.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
@@ -29,14 +32,16 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LockedFile.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/ConfigEvents.h>
+#include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetBrowser/AssetReload.h>
 #include <Widgets/Feedback/ProjectHistoryControl.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -56,6 +61,22 @@ namespace BECore::Tests {
             EXPECT_TRUE(wav.has_value());
             return wav ? String(reinterpret_cast<const char*>(wav->data()), wav->size()) : String();
         }
+
+        class WarningToasts : public SubscriptionHolder {
+        public:
+            WarningToasts() {
+                Subscribe<EditorToastEvent, &WarningToasts::OnToast>(this);
+            }
+
+            Vector<String> texts;
+
+        private:
+            void OnToast(const EditorToastEvent& event) {
+                if (event.level == ToastLevel::Warning) {
+                    texts.push_back(event.text);
+                }
+            }
+        };
 
         class ProjectHistoryControlTest : public ::testing::Test {
         protected:
@@ -315,7 +336,7 @@ namespace BECore::Tests {
             ControlReply reply;
             Start("write_twice", WriteParams(kScript, "return { first = 1 }"), reply);
             WriteFile(_project / "notes.txt", "saved by the person");
-            ConfigEvents::ConfigChangedEvent::Emit("notes"_intern, ConfigEvents::ConfigChangeCause::Saved);
+            NoteProjectFileWritten(_fileSystem, _project / "notes.txt");
             _session.Update();
 
             const Vector<ProjectPoint> points = Points();
@@ -326,6 +347,81 @@ namespace BECore::Tests {
             _service.EndFrame();
             ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
             EXPECT_STREQ(Points().front().author.c_str(), "agent");
+        }
+
+        TEST_F(ProjectHistoryControlTest, ASaveOfADocumentMakesAPointAtTheNextUpdate) {
+            constexpr StringView kMaterial = "assets/water.material.xml";
+            WriteFile(_project / kMaterial, "<Material/>");
+            static_cast<void>(Capture());
+            ShaderLibrary shaders;
+            MaterialDocument document(_fileSystem, shaders, PoolString::Intern(kMaterial));
+            ContentAddress blend;
+            blend.path = "blend";
+            ASSERT_TRUE(document.Set(blend, PropertyValue(String("Add"))).has_value());
+            const size_t before = Points().size();
+
+            ASSERT_TRUE(document.Save().has_value());
+            _session.Update();
+
+            const Vector<ProjectPoint> points = Points();
+            ASSERT_EQ(points.size(), before + 1);
+            EXPECT_STREQ(points[0].label.c_str(), "Saved");
+            EXPECT_NE(eastl::find(points[0].changed.begin(), points[0].changed.end(), String(kMaterial)), points[0].changed.end());
+        }
+
+        TEST_F(ProjectHistoryControlTest, SeveralWritesBeforeAnUpdateAreOnePoint) {
+            const size_t before = Points().size();
+            WriteFile(_project / "one.txt", "1");
+            NoteProjectFileWritten(_fileSystem, _project / "one.txt");
+            WriteFile(_project / "two.txt", "2");
+            NoteProjectFileWritten(_fileSystem, _project / "two.txt");
+            _session.Update();
+            _session.Update();
+
+            const Vector<ProjectPoint> points = Points();
+            ASSERT_EQ(points.size(), before + 1);
+            ExpectTexts(points[0].added, {"one.txt", "two.txt"});
+        }
+
+        TEST_F(ProjectHistoryControlTest, AWriteOutsideTheProjectMakesNoPoint) {
+            const size_t before = Points().size();
+            WriteFile(_project / "unsaved.txt", "no writer noted it");
+            NoteProjectFileWritten(_fileSystem, _folder / "elsewhere.txt");
+            _session.Update();
+
+            EXPECT_EQ(Points().size(), before);
+        }
+
+        TEST_F(ProjectHistoryControlTest, AnImportedAssetMakesAPoint) {
+            const Path source = _folder / "ping.wav";
+            WriteFile(source, WavOfFrames(8));
+            AssetImportRequest request;
+            request.source = String(source.View());
+            const auto save = [] { return true; };
+            const auto evict = [](StringView) {};
+            const auto reload = [](PoolString) {};
+
+            const auto imported = ImportAsset(_fileSystem, request, AssetImportServices{nullptr, save, evict, reload});
+            ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+            _session.Update();
+
+            EXPECT_STREQ(Points().front().label.c_str(), "Saved");
+            EXPECT_NE(eastl::find(Points().front().added.begin(), Points().front().added.end(), imported->path), Points().front().added.end());
+        }
+
+        TEST_F(ProjectHistoryControlTest, AKeptFileIsInTheNewestPointOrTheErrorSaysWhy) {
+            WriteFile(_project / "assets/drawn.txt", "by the person's own tools");
+            const auto kept = _session.KeepFile("Before deleting assets/drawn.txt", _project / "assets/drawn.txt");
+            ASSERT_TRUE(kept.has_value()) << kept.error().c_str();
+            EXPECT_STREQ(Points().front().label.c_str(), "Before deleting assets/drawn.txt");
+            ExpectTexts(Points().front().added, {"assets/drawn.txt"});
+
+            WriteFile(_project / "assets/drawn.txt", "drawn again");
+            const LockedFile lock(_project / "assets/drawn.txt");
+            if (!lock.IsLocked()) {
+                GTEST_SKIP() << kCannotLockMessage;
+            }
+            EXPECT_FALSE(_session.KeepFile("Before deleting it", _project / "assets/drawn.txt").has_value());
         }
 
         TEST_F(ProjectHistoryControlTest, WhatChangesWhileAParkedCallWaitsIsNotItsClients) {
@@ -556,6 +652,49 @@ namespace BECore::Tests {
             EXPECT_STREQ(Text(kSceneFile).c_str(), good.c_str());
             EXPECT_STREQ(Text(kScript).c_str(), "return { kept = 1 }");
             EXPECT_TRUE(HasNode("Main", "Board"));
+        }
+
+        TEST_F(ProjectHistoryControlTest, AnEntryThatCannotBeReadIsToldOnceAndWhileItLasts) {
+            const WarningToasts toasts;
+            {
+                // Changed, so that the capture has to read it: a file the newest point already holds is not opened
+                WriteFile(_project / kScript, "return { locked = 1 }");
+                const LockedFile lock(_project / kScript);
+                if (!lock.IsLocked()) {
+                    GTEST_SKIP() << kCannotLockMessage;
+                }
+                AgentWrites("first.txt", "1");
+                AgentWrites("second.txt", "2");
+
+                const ControlReply list = Call("project_history");
+                ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
+                EXPECT_STREQ(StringOf(list.Result(), "problem").c_str(), "Not in restore points, cannot be read: assets/scripts/a.luau");
+                EXPECT_STREQ(RawOf(list.Result(), "leftOut").c_str(), R"(["assets/scripts/a.luau"])");
+                const ControlReply one = Call("project_history", Format(R"({{"point":{}}})", Newest()));
+                EXPECT_STREQ(RawOf(one.Result(), "leftOut").c_str(), R"(["assets/scripts/a.luau"])");
+                ASSERT_EQ(toasts.texts.size(), 1u);
+                EXPECT_STREQ(toasts.texts.front().c_str(), StringOf(list.Result(), "problem").c_str());
+            }
+            AgentWrites("third.txt", "3");
+
+            const ControlReply list = Call("project_history");
+            ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
+            EXPECT_STREQ(StringOf(list.Result(), "problem").c_str(), "");
+            EXPECT_STREQ(RawOf(list.Result(), "leftOut").c_str(), "");
+            EXPECT_EQ(toasts.texts.size(), 1u);
+        }
+
+        TEST_F(ProjectHistoryControlTest, APointThatCannotBeMadeIsTold) {
+            const WarningToasts toasts;
+            const Path objects = _project / ".bagi-backup" / "history" / "objects";
+            RemoveDirectory(objects);
+            WriteFile(objects, "no folder");
+            AgentWrites("notes.txt", "1");
+
+            const ControlReply list = Call("project_history");
+            ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
+            EXPECT_TRUE(StringView(StringOf(list.Result(), "problem")).starts_with("No restore point: ")) << StringOf(list.Result(), "problem").c_str();
+            EXPECT_EQ(toasts.texts.size(), 1u);
         }
 
         TEST_F(ProjectHistoryControlTest, HistoryListsPointsAndTheFilesOfOne) {

@@ -1,17 +1,21 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/ProjectHistory.h>
 #include <BECore/FileSystem/SentProject.h>
+#include <Common/LockedFile.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
+#include <type_traits>
 
 namespace BECore::Tests {
 
     namespace {
 
         using Paths = Vector<String>;
+
+        static_assert(std::is_copy_constructible_v<ProjectHistory> && std::is_copy_assignable_v<ProjectHistory>);
 
         class ProjectHistoryTest : public ::testing::Test {
         protected:
@@ -92,6 +96,23 @@ namespace BECore::Tests {
             EXPECT_EQ(points[0].added, Paths());
             EXPECT_EQ(Objects().size(), 2u) << "one per file a send takes";
             EXPECT_EQ(ReadFile(_store / ".gitignore"), "*\n");
+        }
+
+        TEST_F(ProjectHistoryTest, ACopyOfAUsedHistoryCapturesAndListsItsPoints) {
+            ProjectHistory history(_project);
+            Capture(history);
+
+            ProjectHistory copy(history);
+            Write("assets/a.txt", "two!");
+            EXPECT_EQ(Capture(copy), Optional<uint64_t>(2));
+            EXPECT_EQ(Numbers(copy), (Vector<uint64_t>{2, 1}));
+
+            ProjectHistory assigned(_root.Root() / "other");
+            assigned = copy;
+            Write("assets/a.txt", "three");
+            EXPECT_EQ(Capture(assigned), Optional<uint64_t>(3));
+            EXPECT_EQ(Numbers(assigned), (Vector<uint64_t>{3, 2, 1}));
+            EXPECT_EQ(Numbers(history), (Vector<uint64_t>{3, 2, 1}));
         }
 
         TEST_F(ProjectHistoryTest, APointSaysWhatItAddedChangedAndRemoved) {
@@ -425,6 +446,268 @@ namespace BECore::Tests {
             Write("assets/a.txt", "one");
             Capture(history);
             EXPECT_EQ(ReadFile(copy), "one");
+        }
+
+        TEST_F(ProjectHistoryTest, APointPastTheLimitReadsOnlyTheRecordsItHasNotSeen) {
+            ProjectHistory history(_project, {.maxPoints = 5});
+            String text;
+            for (uint32_t state = 0; state < 9; ++state) {
+                Write("assets/a.txt", text += 'x');
+                const uint64_t before = history.RecordsRead();
+                ASSERT_TRUE(Capture(history).has_value());
+                const uint64_t captured = history.RecordsRead();
+                const size_t points = Points(history).size();
+                if (state < 5) {
+                    continue;
+                }
+                EXPECT_LE(captured - before, 2u) << "the newest point and the one just made";
+                EXPECT_EQ(history.RecordsRead(), captured) << "the list needs no record read again";
+                EXPECT_EQ(points, 5u);
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, AStoreThatWasFullAtTheStartIsReadOnce) {
+            String text;
+            {
+                ProjectHistory history(_project, {.maxPoints = 5});
+                for (uint32_t state = 0; state < 5; ++state) {
+                    Write("assets/a.txt", text += 'x');
+                    Capture(history);
+                }
+            }
+            ProjectHistory reopened(_project, {.maxPoints = 5});
+            ASSERT_EQ(Capture(reopened), std::nullopt);
+            for (uint32_t state = 0; state < 2; ++state) {
+                Write("assets/a.txt", text += 'x');
+                const uint64_t before = reopened.RecordsRead();
+                ASSERT_TRUE(Capture(reopened).has_value());
+                EXPECT_LE(reopened.RecordsRead() - before, 2u);
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, WhatAnotherEditorAddedIsKeptByAPrune) {
+            ProjectHistory mine(_project, {.maxPoints = 4});
+            Capture(mine);
+            ProjectHistory other(_project);
+            for (const StringView text : {"22", "333", "4444"}) {
+                Write("assets/a.txt", text);
+                Capture(other);
+            }
+            Write("assets/a.txt", "55555");
+            Capture(mine);
+
+            ASSERT_EQ(Numbers(mine), (Vector<uint64_t>{5, 4, 3, 2}));
+            for (const uint64_t number : Numbers(mine)) {
+                EXPECT_TRUE(mine.Point(number).has_value()) << number;
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, ARecordChangedSinceItWasReadStopsTheRemovalOfContents) {
+            ProjectHistory history(_project, {.maxPoints = 3});
+            Capture(history);
+            Write("assets/a.txt", "22");
+            Capture(history);
+            Write("assets/a.txt", "333");
+            Capture(history);
+            // Another editor's record in its place, in a format this one cannot read, naming a content of its own
+            WriteFile(_store / "objects" / String(64, 'a'), "named by a newer record");
+            WriteFile(RecordOf(3), "{");
+            const Paths before = Objects();
+
+            Write("assets/a.txt", "4444");
+            Capture(history);
+
+            ASSERT_FALSE(PathExists(RecordOf(1))) << "the count was not passed";
+            const Paths after = Objects();
+            for (const String& name : before) {
+                EXPECT_NE(std::find(after.begin(), after.end(), name), after.end()) << name.c_str();
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, PastTheBytesAKeptRecordThatDoesNotReadKeepsEveryContent) {
+            ProjectHistory history(_project, {.maxStoreBytes = 500});
+            Capture(history);
+            Write("assets/a.txt", String(1000, 'y'));
+            Capture(history);
+            WriteFile(RecordOf(2), "{");
+            Write("assets/a.txt", "333");
+            Capture(history);
+            const Paths before = Objects();
+            ASSERT_EQ(before.size(), 4u) << "what only the damaged record names is there";
+
+            Write("assets/a.txt", "4444");
+            const uint64_t read = history.RecordsRead();
+            Capture(history);
+
+            EXPECT_LE(history.RecordsRead() - read, 2u) << "the damaged record is not read again";
+            const Paths after = Objects();
+            for (const String& name : before) {
+                EXPECT_NE(std::find(after.begin(), after.end(), name), after.end()) << name.c_str();
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, AFileThatCannotBeReadIsLeftOutOfThePointAndNamed) {
+            Write("assets/b.txt", "b");
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "held by another program");
+            Write("assets/b.txt", "b2!");
+            const LockedFile lock(_project / "assets/a.txt");
+            if (!lock.IsLocked()) {
+                GTEST_SKIP() << kCannotLockMessage;
+            }
+
+            ASSERT_EQ(Capture(history), Optional<uint64_t>(2));
+            const auto point = history.Point(2);
+            ASSERT_TRUE(point.has_value()) << point.error().c_str();
+            EXPECT_EQ(point->leftOut, Paths{"assets/a.txt"});
+            EXPECT_EQ(point->changed, Paths{"assets/b.txt"});
+            EXPECT_EQ(point->removed, Paths());
+            EXPECT_EQ(Capture(history), std::nullopt);
+            EXPECT_EQ(history.LeftOut(), Paths{"assets/a.txt"});
+        }
+
+        TEST_F(ProjectHistoryTest, AStoreThatCannotBeWrittenFailsThePointAndLeavesNothingOut) {
+            ProjectHistory history(_project);
+            Capture(history);
+            // Where a new content is copied to
+            MakeDirectory(_store / "objects" / "incoming.tmp");
+            Write("assets/a.txt", "two!");
+
+            EXPECT_FALSE(history.Capture({}, "test").has_value());
+            EXPECT_EQ(history.LeftOut(), Paths());
+            EXPECT_EQ(Numbers(history), Vector<uint64_t>{1});
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreNeitherRemovesNorRewritesWhatAPointLeftOut) {
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "held by another program");
+            {
+                const LockedFile lock(_project / "assets/a.txt");
+                if (!lock.IsLocked()) {
+                    GTEST_SKIP() << kCannotLockMessage;
+                }
+                ASSERT_EQ(Capture(history), Optional<uint64_t>(2));
+                // The point that holds it and the one that does not
+                for (const uint64_t number : {uint64_t{1}, uint64_t{2}}) {
+                    const ProjectRestore restored = Restore(history, number);
+                    EXPECT_EQ(restored.left, Paths{"assets/a.txt"}) << number;
+                    EXPECT_EQ(restored.written, Paths()) << number;
+                    EXPECT_EQ(restored.removed, Paths()) << number;
+                }
+            }
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "held by another program");
+
+            const ProjectRestore restored = Restore(history, 2);
+            EXPECT_EQ(restored.left, Paths{"assets/a.txt"});
+            EXPECT_EQ(restored.removed, Paths());
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "held by another program");
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreLeavesWhatCannotBeReadNow) {
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "changed since");
+            Write("assets/made.txt", "made since");
+            Capture(history);
+            {
+                const LockedFile changed(_project / "assets/a.txt");
+                const LockedFile made(_project / "assets/made.txt");
+                if (!changed.IsLocked()) {
+                    GTEST_SKIP() << kCannotLockMessage;
+                }
+                const ProjectRestore restored = Restore(history, 1);
+                EXPECT_EQ(restored.left, (Paths{"assets/a.txt", "assets/made.txt"}));
+                EXPECT_EQ(restored.written, Paths());
+                EXPECT_EQ(restored.removed, Paths());
+                EXPECT_EQ(Restore(history, 1, {"assets/made.txt"}).left, Paths{"assets/made.txt"});
+            }
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "changed since");
+            EXPECT_EQ(ReadFile(_project / "assets/made.txt"), "made since");
+        }
+
+        TEST_F(ProjectHistoryTest, ALinkThatLeadsNowhereDoesNotStopThePoint) {
+            Write("assets/gone.txt", "a file then");
+            ProjectHistory history(_project);
+            Capture(history);
+            Remove("assets/gone.txt");
+            CreateSymlink(_project / "assets/gone.txt", _root.Root() / "nowhere");
+
+            ASSERT_TRUE(Capture(history).has_value());
+            EXPECT_EQ(history.LeftOut(), Paths{"assets/gone.txt"});
+            EXPECT_FALSE(HashProjectFiles(_project).has_value()) << "a send takes every file or none";
+            EXPECT_EQ(Restore(history, 1).left, Paths{"assets/gone.txt"});
+            EXPECT_TRUE(IsSymbolicLink((_project / "assets/gone.txt").View()));
+        }
+
+        TEST_F(ProjectHistoryTest, WhatIsBelowAFolderThatCannotBeListedIsNotRemoved) {
+            const Path outside = _root.Root() / "outside";
+            WriteFile(outside / "shared.txt", "shared");
+            CreateSymlink(_project / "assets/linked", outside);
+            ProjectHistory history(_project);
+            Capture(history);
+            RemoveDirectory(outside);
+
+            ASSERT_TRUE(Capture(history).has_value());
+            const auto point = history.Point(2);
+            ASSERT_TRUE(point.has_value()) << point.error().c_str();
+            EXPECT_EQ(point->leftOut, Paths{"assets/linked"});
+            EXPECT_EQ(point->removed, Paths());
+
+            const ProjectRestore restored = Restore(history, 1);
+            EXPECT_EQ(restored.left, (Paths{"assets/linked", "assets/linked/shared.txt"}));
+            EXPECT_EQ(restored.written, Paths());
+            EXPECT_TRUE(IsSymbolicLink((_project / "assets/linked").View()));
+        }
+
+        TEST_F(ProjectHistoryTest, AFileThatReadsAgainHasNoMaker) {
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "held by another program");
+            {
+                const LockedFile lock(_project / "assets/a.txt");
+                if (!lock.IsLocked()) {
+                    GTEST_SKIP() << kCannotLockMessage;
+                }
+                Capture(history);
+            }
+            ASSERT_TRUE(Capture(history, "Claude").has_value());
+            EXPECT_EQ(history.LastAuthorOf("assets/a.txt"), std::nullopt) << "it must not be replaced without asking";
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreIsRefusedWhereTheTempFileOfAWriteCannotBeRead) {
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "changed since");
+            Write("assets/a.txt.tmp", "another program's");
+            const LockedFile lock(_project / "assets/a.txt.tmp");
+            if (!lock.IsLocked()) {
+                GTEST_SKIP() << kCannotLockMessage;
+            }
+
+            const auto restored = history.Restore(1, Paths{"assets/a.txt"}, {}, "restore");
+            ASSERT_FALSE(restored.has_value());
+            EXPECT_NE(restored.error().find("Nothing was restored"), String::npos) << restored.error().c_str();
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "changed since");
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreRemovesNoFolderWithOneItCannotList) {
+            Write("assets/x", "a file");
+            ProjectHistory history(_project);
+            Capture(history);
+            Remove("assets/x");
+            Write("assets/x/held/y.txt", "below a folder");
+            LockedFile lock(_project / "assets/x/held");
+            if (!lock.IsLocked()) {
+                GTEST_SKIP() << kCannotLockMessage;
+            }
+
+            const auto restored = history.Restore(1, {}, {}, "restore");
+            ASSERT_FALSE(restored.has_value());
+            EXPECT_NE(restored.error().find("Nothing was restored"), String::npos) << restored.error().c_str();
+            lock.Unlock();
+            EXPECT_EQ(ReadFile(_project / "assets/x/held/y.txt"), "below a folder");
         }
 
     }  // namespace

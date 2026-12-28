@@ -7,6 +7,10 @@
 
 namespace BECore {
 
+    namespace ProjectHistoryDetail {
+        class ProjectHistoryIndex;
+    }
+
     /// In kProjectBackupFolder of a project folder
     inline constexpr StringView kProjectHistoryFolder = "history";
 
@@ -33,6 +37,8 @@ namespace BECore {
         Vector<String> removed;
         /// The files of the point that are too large to be copied
         Vector<String> notKept;
+        /// What could not be read, so that the point does not hold it: files, and folders, which stand for all below them
+        Vector<String> leftOut;
     };
 
     /// The copy a point holds of a file as it is now
@@ -46,7 +52,10 @@ namespace BECore {
         /// Rewritten or made again
         Vector<String> written;
         Vector<String> removed;
-        /// Differ from the point and were not touched: the point has no copy of them, or what is there now is too large to be copied first
+        /**
+         * Not touched: what differs from the point, where the point has no copy or what is there now is too large to be copied first; and what
+         * the point left out or cannot be read now, whether or not it differs
+         */
         Vector<String> left;
         /// The point that holds the files as they were before this restore
         uint64_t before = 0;
@@ -56,20 +65,33 @@ namespace BECore {
      * @brief The restore points of a project folder: copies of the files a send of it takes (ProjectFileList.h)
      *
      * The store is `<folder>/.bagi-backup/history/`, which is never sent. A point names the files by path and content digest; a content is
-     * kept once. Reads and writes files: its calls take as long as the changed files are large.
+     * kept once. Reads and writes files: its calls take as long as the changed files are large. What the records name is also kept in memory,
+     * so that a record is parsed once while its file does not move.
      */
     class ProjectHistory {
     public:
         explicit ProjectHistory(Path folder, ProjectHistoryLimits limits = {});
+        ~ProjectHistory();
+        /// A copy takes nothing of what was kept in memory, so it parses the records again
+        ProjectHistory(const ProjectHistory& other);
+        ProjectHistory& operator=(const ProjectHistory& other);
+        ProjectHistory(ProjectHistory&&) noexcept;
+        ProjectHistory& operator=(ProjectHistory&&) noexcept;
 
         /**
          * @brief Makes a point when the files differ from the newest one
          *
-         * A file with the size and write time the newest point has is not read.
+         * A file with the size and write time the newest point has is not read. An entry that cannot be read is left out of the point, which
+         * names it (LeftOut()); a failure to write the store fails the point.
          *
          * @return the number of the new point, nothing when there was nothing new
          */
         [[nodiscard]] std::expected<Optional<uint64_t>, String> Capture(StringView author, StringView label);
+
+        /// What the last capture of this instance, one of Restore() included, left out, also when it made no point; empty when it failed
+        [[nodiscard]] const Vector<String>& LeftOut() const {
+            return _leftOut;
+        }
 
         /// The points, newest first; one whose record does not read is left out with a warning
         [[nodiscard]] std::expected<Vector<ProjectPoint>, String> Points() const;
@@ -105,9 +127,14 @@ namespace BECore {
         /// The newest point, when it holds a sound copy of the file @p path as it is now (the copy is read): the way back from a write over it
         [[nodiscard]] Optional<ProjectFileCopy> FindCopy(StringView path) const;
 
+        /// How often this instance has parsed a record file
+        [[nodiscard]] uint64_t RecordsRead() const;
+
     private:
         Path _folder;
         ProjectHistoryLimits _limits;
+        Vector<String> _leftOut;
+        UniquePtr<ProjectHistoryDetail::ProjectHistoryIndex> _index;
     };
 
 }  // namespace BECore

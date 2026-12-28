@@ -89,7 +89,8 @@ namespace BECore {
     std::expected<void, String> StampProjectManifest(const Path& folder);
 
     /**
-     * @brief What a writer of content calls after it wrote @p written: inside the open project, its manifest is stamped
+     * @brief What a writer of content calls after it wrote @p written: inside the open project, the write is counted
+     * (FileSystem::GetProjectWriteCount()) and the manifest is stamped
      *
      * Without a project, and for a file outside its folder (a content overlay), nothing happens. A failed stamp is a logged warning: the
      * content is saved already.

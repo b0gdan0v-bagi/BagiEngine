@@ -61,6 +61,8 @@ namespace BECore {
         /// Why the last confirm did nothing
         BE_REFLECT_FIELD bool hasProblem = false;
         BE_REFLECT_FIELD String problem;
+        /// The person was told that no restore point holds the file: the next confirm goes on without one
+        bool withoutPoint = false;
     };
 
     /// A row of the Kind combo of the New popup
@@ -157,6 +159,8 @@ namespace BECore {
         /// Drops the texture of a virtual path from whatever caches it
         using Eviction = MoveOnlyFunction<void(StringView)>;
         using SaveLibrary = MoveOnlyFunction<bool()>;
+        /// Keeps the file @p file in a restore point before the panel deletes or renames it; the error says why no point holds it
+        using KeepPoint = MoveOnlyFunction<std::expected<void, String>(StringView label, const Path& file)>;
 
         /// The most files of the section of those a client changed
         static constexpr size_t kShownChanged = 16;
@@ -179,6 +183,8 @@ namespace BECore {
         void SetWatcher(FileWatcher& watcher);
         /// Evicts through @p eviction instead of CoreManager's resource cache
         void SetEviction(Eviction eviction);
+        /// Keeps a file through @p keepPoint instead of the project history of the editor
+        void SetKeepPoint(KeepPoint keepPoint);
         /// Asks @p documents for unsaved changes instead of CoreManager's; it must outlive the model
         void SetDocuments(const EditorDocuments& documents);
         /// Lists and makes content files through @p documents instead of CoreManager's; it must outlive the model
@@ -387,6 +393,7 @@ namespace BECore {
         Eviction _eviction;
         TextureLibrary* _library = nullptr;
         SaveLibrary _saveLibrary;
+        KeepPoint _keepPoint;  ///< empty: the session of the project history
         ContentDocuments* _contentDocuments = nullptr;
         /// The content kinds of the rows after the separator, in their order
         Vector<NewContentKind> _contentKinds;
