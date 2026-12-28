@@ -192,6 +192,14 @@ namespace BECore::Tests {
         ExpectStillWorks(screen);
     }
 
+    TEST(TerminalHostileOutputTest, AStatusRequestWithBytesPastAsciiIsRefused) {
+        TerminalScreen screen(kRows, kCols, 0);
+        String sent;
+        screen.SetOutputHandler([&sent](StringView bytes) { sent.append(bytes.data(), bytes.size()); });
+        screen.Write("\x1bP$q\xC3\xA9\x1b\\");
+        EXPECT_EQ(StringView{sent}, StringView{"\x1bP0$r\x1b\\"});
+    }
+
     TEST(TerminalHostileOutputTest, ANumberTooLargeForTheParserDoesNotWrap) {
         TerminalScreen screen(kRows, kCols, 0);
         screen.Write("\x1b[4294967297C");  // 1 when the number wraps at 32 bits

@@ -11,6 +11,7 @@
 #   state.c: a scroll region that no longer fits after a resize is dropped
 #   vterm_internal.h: a double-width row of a 1-column screen is 1 wide
 #   state.c: a C1 control written in UTF-8 takes no column
+#   state.c: the selector of a status request (DECRQSS) is read unsigned
 
 add_library(libvterm STATIC
     src/encoding.c

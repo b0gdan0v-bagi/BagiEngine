@@ -33,6 +33,16 @@ if(ENGINE_WITH_REMOTE_CONTROL)
     target_link_libraries(BagiFuzzTargets PUBLIC RemoteControlModule RoomsModule RoomStoreModule RoomServerModule)
 endif()
 
+# TerminalOutput drives TerminalScreen over libvterm, which only an editor build has (RuntimeModule). The libFuzzer presets build without the
+# editor, so there the screen and the library are compiled for the targets themselves.
+if(BE_EDITOR_ENABLED)
+    target_link_libraries(BagiFuzzTargets PUBLIC RuntimeModule)
+else()
+    add_subdirectory(${BAGI_ENGINE_DIR}/external/libvterm "${CMAKE_CURRENT_BINARY_DIR}/libvterm")
+    target_sources(BagiFuzzTargets PRIVATE ${BAGI_ENGINE_DIR}/src/Widgets/Terminal/TerminalScreen.cpp)
+    target_link_libraries(BagiFuzzTargets PUBLIC libvterm)
+endif()
+
 # The libFuzzer executables BagiFuzz<Name>, one per target of FuzzTargetList() (name and function as in FuzzTargets.cpp)
 if(ENGINE_FUZZ_LIBFUZZER)
     be_add_fuzz_executable(BinaryDeserializer FuzzBinaryDeserializer)
@@ -68,4 +78,5 @@ if(ENGINE_FUZZ_LIBFUZZER)
     be_add_fuzz_executable(GltfLayout FuzzGltfLayout)
     be_add_fuzz_executable(StateDump FuzzStateDump)
     be_add_fuzz_executable(ScenarioFile FuzzScenarioFile)
+    be_add_fuzz_executable(TerminalOutput FuzzTerminalOutput)
 endif()
