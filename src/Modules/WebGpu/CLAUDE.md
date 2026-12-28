@@ -77,4 +77,4 @@ In a window the backend serves `RenderEvents::ImGui*Event` as the WebGL one does
 
 ## Tests
 
-`BagiWebGpuTests` (`.claude/rules/tests-module.md`, "GPU tests"): a browser runs it, no ctest preset does. A shader a case would write at run time is given to the library as WGSL text (the page has no shader tool), and a shared case that needs the tool itself is left out with the reason at the head of its file. A file of the source tree is preloaded by `tests/WebGpu/CMakeLists.txt`.
+`BagiWebGpuTests` (`.claude/rules/tests-module.md`, "GPU tests"): a browser runs it, no ctest preset does. The page has no shader tool: a case takes its shader as WGSL text from `CookedShader()` (`tests/WebGpu/WebGpuCookedShaders.cpp`), and a shared case that needs the tool itself is skipped by `CompilesShaders()`. A file of the source tree is preloaded by `tests/WebGpu/CMakeLists.txt`.
