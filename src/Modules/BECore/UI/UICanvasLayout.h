@@ -25,10 +25,11 @@ namespace BECore {
      *
      * Update() works in this order: resolve the scale and bounds (UICanvasScaler); choose the variants of the bounds (UIVariants::Apply); hide the pages that are not shown (UIPages) and
      * arrange the windows (UIWindowLayer); run the transitions (`ui-transitions.md`); lay the tree out in the content bounds (UITreeLayout), then give the dim of a window layer the canvas
-     * bounds. It does nothing when neither the context, the params, the `regions` nor the tree changed.
+     * bounds. It does nothing while the context, the params and the `regions` are as before, the tree was not invalidated and nothing below asks for the variants again.
      *
-     * The variants are chosen again only when the bounds changed, after Invalidate(), or when another page, another set of windows or another set of named states (`state:`) is to be shown:
-     * that is what gives a page that comes back its authored `active`. A change of `regions` lays the tree out without choosing them again.
+     * The variants are chosen again only when the bounds changed, after Invalidate(), when another page, another set of windows or another set of named states (`state:`) is to be shown (that is
+     * what gives a page that comes back its authored `active`), or when a list (`UIListView`) has another item count or source (another data version only binds the shown items in place).
+     * A change of `regions` lays the tree out without choosing them again.
      */
     class UICanvasLayout {
     public:
