@@ -41,6 +41,8 @@ namespace BECore {
         String label;                 ///< of the last step that touched it
         bool hasValues = false;       ///< `before` and `after` are known; not of a document's write of more than one value
         bool cut = false;             ///< one of them lacks a part
+        /// A list above the field grew or shrank since: its path may name another element now, so no later write joins the row
+        bool listMoved = false;
     };
 
     /// What one line of a card stands for
