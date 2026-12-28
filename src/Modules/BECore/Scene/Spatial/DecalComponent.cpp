@@ -73,7 +73,7 @@ namespace BECore {
             return;
         }
         // A file that is missing or does not read is the finding of the reference and of the loader
-        const Path path = files->ResolvePath(_material.materialPath.ToStringView());
+        const Path path = files->ResolveContentPath(_material.materialPath.ToStringView());
         const Optional<String> text = path.Empty() ? Optional<String>() : XmlDocument::ReadFileBytes(path);
         if (!text) {
             return;

@@ -17,7 +17,7 @@ namespace BECore {
     }  // namespace
 
     std::expected<MaterialAsset, Vector<String>> ReadMaterialFile(const FileSystem& fileSystem, StringView virtualPath) {
-        const auto realPath = fileSystem.ResolvePath(virtualPath);
+        const auto realPath = fileSystem.ResolveContentPath(virtualPath);
         if (realPath.Empty()) {
             return std::unexpected(Vector<String>{String("cannot open the file")});
         }

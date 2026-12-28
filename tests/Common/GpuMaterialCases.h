@@ -6,6 +6,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Common/GpuGameShaderCases.h>
+#include <Common/ScopedContentMount.h>
 
 namespace BECore::Tests::GpuMaterial {
 
@@ -75,6 +76,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
         IGpuDevice* device = backend.GetGpuDevice();
         ASSERT_NE(device, nullptr);
         const TestTempFolder folder("GpuMaterial");
+        const ScopedContentMount mount(folder.Root());
         const String path = folder.Write("flat.material.xml", String(kMaterial));
         ResourceManager& resources = CoreManager::GetResourceManager();
         {

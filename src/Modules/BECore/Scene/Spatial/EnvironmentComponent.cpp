@@ -25,7 +25,7 @@ namespace BECore {
         /// loader never reads the source). Nothing, with a problem of @p field, when there is no such file
         Optional<Vector<uint8_t>> ReadCooked(const FileSystem& files, PoolString source, StringView field, ComponentProblems& problems) {
             const String cookedPath = CookedEnvironmentPath(source.ToStringView());
-            const Path realPath = files.ResolvePath(cookedPath);
+            const Path realPath = files.ResolveContentPath(cookedPath);
             if (realPath.Empty()) {
                 problems.Add(ContentSeverity::Error, field, "not cooked: run BagiTextureCook on the content roots ('{}' is missing)"_format(cookedPath));
                 return {};

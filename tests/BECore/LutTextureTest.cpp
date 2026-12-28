@@ -1,6 +1,7 @@
 #include <BECore/Renderer/Render3D/LutTexture.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <gtest/gtest.h>
 
@@ -40,6 +41,7 @@ namespace BECore::Tests {
 
             RecordingRenderer _renderer;
             TestTempFolder _folder{"LutTexture"};
+            ScopedContentMount _content{_folder.Root()};
         };
 
     }  // namespace
