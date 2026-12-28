@@ -279,7 +279,7 @@ namespace BECore {
                 continue;
             }
             for (const ArtGenSetJob& row : other.jobs) {
-                if (!row.accepted || row.accepted->as != job.accepted->as) {
+                if (!row.accepted || !IsSameArtGenName(row.accepted->as, job.accepted->as)) {
                     continue;
                 }
                 // Equal dates are the legacy case: an accept now takes a date strictly after the others' (NewAcceptDate), but a manifest written
@@ -300,7 +300,7 @@ namespace BECore {
                 continue;
             }
             for (const ArtGenSetJob& row : other.jobs) {
-                if (row.accepted && StringView(row.accepted->as) == name && StringView(row.accepted->date) > latest && ParseArtGenTimestamp(row.accepted->date)) {
+                if (row.accepted && IsSameArtGenName(row.accepted->as, name) && StringView(row.accepted->date) > latest && ParseArtGenTimestamp(row.accepted->date)) {
                     latest = row.accepted->date;
                 }
             }

@@ -6,7 +6,7 @@ A **set** is one preset applied to a list of subjects: one **job** per subject, 
 
 ## Names and subjects
 
-A set and a job name pass `IsValidSpriteName`: the set name is a folder, the job name a folder, the file stem and the sprite, clip or model name of Accept all, so job names are unique in a set. Names and timestamps are UTC, so sorting the text sorts the time.
+A set and a job name pass `IsValidSpriteName`: the set name is a folder, the job name a folder, the file stem and the sprite, clip or model name of Accept all, so job names are unique in a set, without letter case (`IsSameArtGenName`; a manifest that holds such a pair is not read). Names and timestamps are UTC, so sorting the text sorts the time.
 
 ## Job states
 
@@ -74,7 +74,7 @@ Then the rows go in order. An image set runs inside the session's accept batch (
 
 **Live rows and switching.** `PickVariant` (`artgen_pick`) on a live row **switches**: it checks the variant and its files, writes it under `accepted.as`, and only then sets `pick` and `accepted.date`, so a failed write leaves the manifest as it was (after a library failure with the PNG already in, the message says the app's file was replaced). On a row that is not accepted a pick is bookkeeping only. A switch does not check that the set is idle.
 
-**Replaced rows.** The app has one file per name, so two sets can hold a live row under the same name: the set whose row of that name and kind has the later `accepted.date` owns the file (`FindNewerOwner`; `NewAcceptDate` makes a new date strictly later, a tie in an older manifest goes to the set later in the list). The other row, live or kept, is **replaced by** that set: a switch or a Keep of it is refused naming the set, because either would overwrite the newer candidate or record a seed the app does not hold. Keep all skips such rows.
+**Replaced rows.** The app has one file per name, so two sets can hold a live row under the same name, in any letter case: the set whose row of that name and kind has the later `accepted.date` owns the file (`FindNewerOwner`; `NewAcceptDate` makes a new date strictly later, a tie in an older manifest goes to the set later in the list). The other row, live or kept, is **replaced by** that set: a switch or a Keep of it is refused naming the set, because either would overwrite the newer candidate or record a seed the app does not hold. Keep all skips such rows.
 
 ## Keep
 

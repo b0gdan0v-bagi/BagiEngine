@@ -1892,6 +1892,28 @@ namespace BECore::Tests {
         EXPECT_LT(first.jobs[1].accepted->date, String("2999")) << "a name no other set holds keeps the stamp of now";
     }
 
+    TEST_F(ArtGenSetSessionTest, ARowOfANameInOtherLettersReplacesTheOlderSetsRow) {
+        ASSERT_TRUE(Enqueue("first", "king").has_value());
+        ASSERT_TRUE(Enqueue("second", "King").has_value());
+        ASSERT_NO_FATAL_FAILURE(RunAndPickAll("first"));
+        ASSERT_NO_FATAL_FAILURE(RunAndPickAll("second"));
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("first"));
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("second"));
+        ASSERT_EQ(AcceptAllCall("first").ErrorCode(), "");
+        ArtGenSet disk = OnDisk("first");
+        disk.jobs[0].accepted->date = "2999-01-01T00:00:00Z";
+        ASSERT_TRUE(WriteManifest(_root, disk).has_value());
+        ReloadFromDisk();
+
+        ASSERT_EQ(AcceptAllCall("second").ErrorCode(), "");
+
+        const ArtGenSet& first = *session.FindSet("first");
+        const ArtGenSet& second = *session.FindSet("second");
+        EXPECT_EQ(second.jobs[0].accepted->date, "2999-01-01T00:00:01Z");
+        EXPECT_EQ(session.FindNewerOwner(first, first.jobs[0]), &second);
+        EXPECT_EQ(session.PickVariant("first", "king", kSetSeed), ArtGenSetEdit::WriteFailed);
+    }
+
     TEST_F(ArtGenSetSessionTest, ASwitchOfTheOwnerTakesADateAfterTheOtherSetsDateAndKeepsTheName) {
         ASSERT_NO_FATAL_FAILURE(AcceptTwoSetsOfOneName());
         for (const char* name : {"first", "second"}) {

@@ -425,6 +425,9 @@ namespace BECore::Tests {
         const JsonDoc minimal{kMinimalManifest};
         const String twice = JsonWith(kMinimalManifest, "/jobs/-", ItemAt(MemberOf(minimal.Root(), "jobs"), 0).Raw());
         EXPECT_TRUE(Contains(ErrorOf(ReadText(twice)), "used twice"));
+
+        const String cased = JsonWith(twice, "/jobs/1/name", R"("A")");
+        EXPECT_TRUE(Contains(ErrorOf(ReadText(cased)), "used twice"));
     }
 
     TEST(ArtGenSetTest, APickOfAVariantReads) {
@@ -507,6 +510,25 @@ namespace BECore::Tests {
         ASSERT_FALSE(twice.has_value());
         EXPECT_TRUE(Contains(twice.error(), "row 4")) << twice.error();
         EXPECT_TRUE(Contains(twice.error(), "row 3")) << twice.error();
+    }
+
+    TEST(ArtGenSetTest, NamesThatDifferInLetterCaseOnlyAreOneName) {
+        const auto listed = CheckArtGenSubjects({{"K", "white king"}, {"k", "black king"}});
+        ASSERT_FALSE(listed.has_value());
+        EXPECT_TRUE(Contains(listed.error(), "'k' is already used by subject 1 ('K')")) << listed.error();
+
+        const auto parsed = ParseArtGenSubjects("K: white king\nk: black king");
+        ASSERT_FALSE(parsed.has_value());
+        EXPECT_TRUE(Contains(parsed.error(), "'k' is already used by line 1 ('K')")) << parsed.error();
+
+        Vector<ArtGenSubjectRow> rows(2);
+        TypeSubject(rows[0], "white king");
+        TypeName(rows[0], "K");
+        TypeSubject(rows[1], "black king");
+        TypeName(rows[1], "k");
+        const auto typed = ArtGenSubjectsFromRows(rows);
+        ASSERT_FALSE(typed.has_value());
+        EXPECT_TRUE(Contains(typed.error(), "'k' is already used by row 1 ('K')")) << typed.error();
     }
 
     TEST(ArtGenSetTest, SubjectsFromRowsRefuseABadNameAndNoSubjects) {

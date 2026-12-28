@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonViewOps.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <cstdio>
@@ -291,6 +292,10 @@ namespace BECore {
         return name;
     }
 
+    bool IsSameArtGenName(StringView left, StringView right) {
+        return AsciiText::EqualsIgnoreCase(left, right);
+    }
+
     std::expected<void, String> CheckArtGenSubjects(const Vector<ArtGenSubject>& subjects) {
         if (subjects.empty()) {
             return std::unexpected(String("no subjects"));
@@ -307,8 +312,8 @@ namespace BECore {
                 return std::unexpected(Format("subject {} ('{}') is empty", index + 1, subject.name));
             }
             for (size_t other = 0; other < index; ++other) {
-                if (subjects[other].name == subject.name) {
-                    return std::unexpected(Format("subject {}: the name '{}' is already used by subject {}", index + 1, subject.name, other + 1));
+                if (IsSameArtGenName(subjects[other].name, subject.name)) {
+                    return std::unexpected(Format("subject {}: the name '{}' is already used by subject {} ('{}')", index + 1, subject.name, other + 1, subjects[other].name));
                 }
             }
         }
@@ -350,8 +355,8 @@ namespace BECore {
                 return std::unexpected(Format("line {}: more than {} subjects", lineNumber, kMaxSetJobs));
             }
             for (size_t index = 0; index < subjects.size(); ++index) {
-                if (subjects[index].name == subject.name) {
-                    return std::unexpected(Format("line {}: the name '{}' is already used by line {}", lineNumber, subject.name, lineOf[index]));
+                if (IsSameArtGenName(subjects[index].name, subject.name)) {
+                    return std::unexpected(Format("line {}: the name '{}' is already used by line {} ('{}')", lineNumber, subject.name, lineOf[index], subjects[index].name));
                 }
             }
             subjects.push_back(std::move(subject));
@@ -399,8 +404,8 @@ namespace BECore {
                 return std::unexpected(Format("row {}: '{}' is not a valid name (1 to {} of A-Z a-z 0-9 _ -)", index + 1, subject.name, kMaxSpriteNameLength));
             }
             for (size_t other = 0; other < subjects.size(); ++other) {
-                if (subjects[other].name == subject.name) {
-                    return std::unexpected(Format("row {}: the name '{}' is already used by row {}", index + 1, subject.name, rowOf[other] + 1));
+                if (IsSameArtGenName(subjects[other].name, subject.name)) {
+                    return std::unexpected(Format("row {}: the name '{}' is already used by row {} ('{}')", index + 1, subject.name, rowOf[other] + 1, subjects[other].name));
                 }
             }
             if (subjects.size() >= static_cast<size_t>(kMaxSetJobs)) {
@@ -662,8 +667,10 @@ namespace BECore {
             if (!job) {
                 return std::unexpected(job.error());
             }
-            if (FindJob(set, job->name) != nullptr) {
-                return std::unexpected(Format("jobs[{}]: the name '{}' is used twice", index, job->name));
+            for (size_t other = 0; other < set.jobs.size(); ++other) {
+                if (IsSameArtGenName(set.jobs[other].name, job->name)) {
+                    return std::unexpected(Format("jobs[{}]: the name '{}' is used twice (jobs[{}] is '{}')", index, job->name, other, set.jobs[other].name));
+                }
             }
             set.jobs.push_back(std::move(*job));
             ++index;

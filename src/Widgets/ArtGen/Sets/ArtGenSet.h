@@ -139,6 +139,8 @@ namespace BECore {
     /// Why Queue is off, or null when it is on: no preset, no row with a subject (a queued set clears the rows), a set name that is not a name
     [[nodiscard]] const char* ArtGenQueueBlocker(bool presetLoaded, const Vector<ArtGenSubjectRow>& rows, bool setNameValid);
 
+    /// Whether two job or accept names are one: a name is a folder and a file, and on Windows and macOS letter case does not tell files apart
+    [[nodiscard]] bool IsSameArtGenName(StringView left, StringView right);
     /// The checks of a list of subjects that did not come from text (a control call): 1..kMaxSetJobs, valid unique names, a subject each
     [[nodiscard]] std::expected<void, String> CheckArtGenSubjects(const Vector<ArtGenSubject>& subjects);
 
