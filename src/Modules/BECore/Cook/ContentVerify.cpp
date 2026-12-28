@@ -207,6 +207,13 @@ namespace BECore {
 
         private:
             void VerifyCopy(const Path& relative, Vector<String>& messages) const {
+                if (PathExtension(relative.View()) == kXmlExtension) {
+                    XmlDocument document;
+                    if (!document.LoadFromFile(_sourceLayer / relative)) {
+                        messages.push_back("the source file does not parse");
+                        return;
+                    }
+                }
                 CompareCopy(_sourceLayer / relative, _cookedLayer / relative, messages);
             }
 

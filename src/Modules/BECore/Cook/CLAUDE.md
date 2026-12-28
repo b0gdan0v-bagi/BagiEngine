@@ -22,7 +22,7 @@ What any other file of `config/` becomes is decided by its root element, then by
 
 1. Root `SceneManager`: node references expanded as `LoadSceneManager` expands them (the node loader sees every layer; an expansion warning, a patch without a target, fails the file), then stamped `SceneManager`. A node file, root `node`: stamped `SceneNode` (a node of a subclass fails: the binary root carries no type); it keeps its relative path (`nodes/X.bin`) because `<node ref="nodes/X"/>` finds it there. The references it nests are expanded the same way, from all layers, with the file itself in the chain, so a cycle or a stale nested patch fails the file; the `.bin` holds the instances, each with its `sourceRef`, and no reference.
 2. A stem with a cooker in `ContentCookRegistry`: read under `DiagnosticsMode::Error`, written with the stamp of its root type.
-3. Anything else is **copied** byte for byte and listed `Copied`.
+3. Anything else is **copied** byte for byte and listed `Copied`; a `.xml` only when it parses.
 
 **The failure rule: any finding fails the file** (an unknown key, a malformed number under strict values, a content version that is not `kContentVersion`, an expansion error, a parse error), and no `.bin` is left for it. This is where `--strict-config` findings are caught for a release. Under that flag the cook also reads of strict layout (`ConfigManager::IsStrictLayout`), so a layout fault fails the file too; the scene reads of `CookSceneElement` are not of strict layout.
 
