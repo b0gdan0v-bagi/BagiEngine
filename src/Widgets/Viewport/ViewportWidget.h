@@ -35,6 +35,7 @@ namespace BECore {
 
     class ControlService;
     class IDeserializer;
+    class IRenderer;
     class Scene;
     class SceneNode;
 
@@ -113,6 +114,46 @@ namespace BECore {
         bool _open = true;  // the window's close button and its `view.*` command; a closed panel is skipped like a hidden dock tab
         /// The "Viewport" window: toolbar, image, overlays and input
         void DrawViewportWindow();
+
+        /// What the rest of a frame takes from its scene pass
+        struct ScenePass {
+            Scene* activeScene = nullptr;  ///< The scene the pass drew, which the frame goes on with
+            Rect safeArea;                 ///< The simulated one, in target pixels
+        };
+
+        /// The image of this frame as the layout placed it, before the editor camera, and what its hit area answered
+        struct ImageItem {
+            ImVec2 min;
+            ImVec2 shown;
+            ImVec2 size;  ///< The target's, in its pixels
+            float zoom = 1.0f;
+            bool hovered = false;
+            bool active = false;
+        };
+
+        /// Who has the pointer and the keys in this frame
+        struct InputRoute {
+            bool oneOffModifier = false;  ///< Alt flips the click target for one click
+            bool editing = false;
+            bool editorTarget = false;
+            bool touchPointer = false;  ///< The pointer is a finger the camera follows
+            bool panTookPress = false;
+            bool deleteAsked = false;
+            ViewportTouchResult touch;
+        };
+
+        /// The scene pass into the render target under the simulated environment, with a shot that waits before it and the capture that waits asked for after it.
+        /// @p w and @p h are the target's size, as @p size is
+        [[nodiscard]] ScenePass RenderScenePass(IRenderer* renderer, IViewportToolbar& toolbar, const PreviewSettings& preview, uint32_t w, uint32_t h, const ImVec2& size, bool editingScenes);
+
+        /// Steps the camera and reads the viewport's keys, for whoever the pointer goes to; answers a waiting frame-selected request or drops it
+        [[nodiscard]] InputRoute RouteInput(Scene* activeScene, IViewportToolbar& toolbar, const ImageItem& image, ViewportInputMode inputMode, bool editingScenes, bool documentMode);
+
+        /// The target's picture through @p frame and every overlay and outline over it
+        void DrawImageOverlays(Scene* activeScene, const ViewportFrame& frame, const ImVec2& size, const PreviewSettings& preview, const Rect& safeArea, IViewportToolbar& toolbar, bool imageHovered);
+
+        /// The document's tool, or the gizmos and the rubber band. True when a gizmo took this frame's press
+        [[nodiscard]] bool StepGizmos(Scene* activeScene, IViewportToolbar& toolbar, const ViewportFrame& frame, const ImageItem& image, const InputRoute& route, bool documentMode);
 
         /// Ends whatever of the pointer and the keys is going on over the local scene: the editor's part (DropEditorInput), held presses are released and the
         /// game's leave to capture the cursor is taken back

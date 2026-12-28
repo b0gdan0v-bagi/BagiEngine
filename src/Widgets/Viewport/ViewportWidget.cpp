@@ -158,6 +158,28 @@ namespace BECore {
             }
         }
 
+        // The canvases lay out by the simulated environment while one of these lives, and by the window's own again after it
+        class SimulatedEnvironment {
+        public:
+            SimulatedEnvironment(const Rect& safeArea, Optional<bool> touchDevice) : _uiEnvironment(CoreManager::GetUIEnvironment()) {
+                _uiEnvironment.SetSafeAreaOverride(safeArea);
+                _uiEnvironment.SetTouchDeviceOverride(touchDevice);
+                // The target has one pixel per ImGui unit at zoom 1, so its pixel density is 1 even when the window runs in the
+                // high-density mode, where canvases would otherwise lay out twice as big
+                _uiEnvironment.SetPixelDensityOverride(1.0f);
+            }
+            ~SimulatedEnvironment() {
+                _uiEnvironment.SetSafeAreaOverride(std::nullopt);
+                _uiEnvironment.SetPixelDensityOverride(std::nullopt);
+                _uiEnvironment.SetTouchDeviceOverride(std::nullopt);
+            }
+            SimulatedEnvironment(const SimulatedEnvironment&) = delete;
+            SimulatedEnvironment& operator=(const SimulatedEnvironment&) = delete;
+
+        private:
+            UIEnvironment& _uiEnvironment;
+        };
+
     }  // namespace
 
     ViewportWidget::~ViewportWidget() {
@@ -423,48 +445,7 @@ namespace BECore {
         }
 
         if (_renderTarget) {
-            // The target is not the window, so its safe area is the simulated one (the whole target for "No safe area"), never the window's
-            UIEnvironment& uiEnvironment = CoreManager::GetUIEnvironment();
-            const PreviewDevice* device = DeviceOf(preview.shape);
-            const Rect safeArea = UIPreview::SimulatedSafeArea(preview.safeArea, device, size.x, size.y);
-            DrawViewportShot(*renderer, _capture, toolbar, {w, h, _clearColor, safeArea, device ? Optional<bool>(device->touch) : Optional<bool>(), editingScenes});
-            renderer->Clear(_clearColor);
-            renderer->SetRenderTarget(_renderTarget.Get());
-            uiEnvironment.SetSafeAreaOverride(safeArea);
-            uiEnvironment.SetTouchDeviceOverride(device ? Optional<bool>(device->touch) : Optional<bool>());
-            // The target has one pixel per ImGui unit at zoom 1, so its pixel density is 1 even when the window runs in the
-            // high-density mode, where canvases would otherwise lay out twice as big
-            uiEnvironment.SetPixelDensityOverride(1.0f);
-            // The forced view lives for this pass only: Update(), Play mode and the other scenes pick by their own output
-            Scene* activeScene = CoreManager::GetSceneManager().GetActiveScene();
-            // Once more when the editing ended, which takes the previews away
-            if (activeScene && (editingScenes || _boardPreviews)) {
-                SyncBoardPreviews(*activeScene, editingScenes);
-            }
-            _boardPreviews = editingScenes;
-            if (activeScene) {
-                activeScene->SetViewOverride(toolbar.GetForcedView(activeScene));
-                // A gizmo drag of the camera node, or of a parent of it, would move the view under the pointer
-                activeScene->SetCamera2DIgnored(editingScenes);
-            }
-            // A world paints the physics debug draw (the toolbar's Overlays) inside the pass, not over the image, so the pass a capture takes goes without it
-            bool& physicsDebugDraw = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
-            const bool physicsDebugDrawWanted = physicsDebugDraw;
-            physicsDebugDraw = physicsDebugDrawWanted && !_capture.IsWaiting();
-            CoreManager::GetSceneManager().DrawAll();
-            physicsDebugDraw = physicsDebugDrawWanted;
-            if (activeScene) {
-                activeScene->SetViewOverride(std::nullopt);
-                activeScene->SetCamera2DIgnored(false);
-            }
-            uiEnvironment.SetSafeAreaOverride(std::nullopt);
-            uiEnvironment.SetPixelDensityOverride(std::nullopt);
-            uiEnvironment.SetTouchDeviceOverride(std::nullopt);
-            _documentMode.Draw(*renderer, activeScene);
-            renderer->UnsetRenderTarget();
-            if (CaptureCallback onImage = _capture.Take()) {
-                renderer->RequestTargetCapture(_renderTarget, std::move(onImage));
-            }
+            const auto [activeScene, safeArea] = RenderScenePass(renderer, toolbar, preview, w, h, size, editingScenes);
 
             // The image is drawn by the draw list at the camera's rect, so the item the layout sees is the hit area over the un-zoomed rect, centered when the shape leaves
             // room on one side. It is an item with an id of its own: the press is always seen (an Image has no id, its hover is fragile) and never starts a window move
@@ -488,109 +469,26 @@ namespace BECore {
                 _liveSelection.clear();
             }
 
-            // Where the pointer goes: the camera, the gizmo and the rubber band belong to the Edit input mode, and work while the Edit target owns the pointer (Alt flips it for one click,
-            // but not while the scenes are edited: there is no game to hand the click to)
-            const ImGuiIO& io = ImGui::GetIO();
-            const bool oneOffModifier = io.KeyAlt && !editingScenes;
-            const bool editing = inputMode == ViewportInputMode::Edit;
-            const bool editorTarget = ResolveTarget(inputMode, oneOffModifier) == ViewportInputTarget::Editor;
-            bool panTookPress = false;
-            const bool touchPointer = editing && editorTarget && io.MouseSource == ImGuiMouseSource_TouchScreen;
-            ViewportTouchResult touch;
-            if (editing) {
-                const Rect panel{imageMin.x, imageMin.y, shown.x, shown.y};
-                if (touchPointer) {
-                    _cameraInput.Cancel();
-                    touch = StepTouchCamera(panel, zoom, imageActive);
-                } else {
-                    _touchCamera.Reset();
-                    // The tool is offered the wheel before the camera zooms by it, over the image as the camera shows it now
-                    const ViewportFrame wheelFrame = MakeViewportFrame(_camera, imageMin, shown, size, zoom);
-                    const bool wheelTaken = _documentMode.OfferWheel(
-                        {.frame = &wheelFrame, .targetSize = {size.x, size.y}, .scene = activeScene, .hovered = imageHovered, .allowPress = editorTarget && !_cameraInput.IsPanning()});
-                    panTookPress = _cameraInput.Update(_camera, panel, zoom, imageHovered, editorTarget, wheelTaken);
-                }
-                // A letter typed into a field of the game is no key of the viewport
-                const bool typing = TextInput().HasFocus();
-                if (!documentMode && !typing && !_colliderGizmos.IsDragging()) {  // the tool does not change under a drag
-                    _gizmos.ReadKeys(toolbar);
-                }
-                if ((!typing && ViewportKeyPressed(ImGuiKey_F)) || _frameRequested) {
-                    FrameSelection(activeScene, shown, zoom);
-                }
-                // The focus and not the hover, and no popup of the window: a destructive key goes only where it was aimed
-                deleteSelection = !documentMode && !typing && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy) && DeleteKeyPressed();
-            } else {
-                _cameraInput.Cancel();
-                _touchCamera.Reset();
-            }
-            _frameRequested = false;
+            const ImageItem image{imageMin, shown, size, zoom, imageHovered, imageActive};
+            const InputRoute route = RouteInput(activeScene, toolbar, image, inputMode, editingScenes, documentMode);
+            deleteSelection = route.deleteAsked;
 
-            const ViewportFrame frame = MakeViewportFrame(editing ? _camera : ViewportCamera{}, imageMin, shown, size, zoom);
+            const ViewportFrame frame = MakeViewportFrame(route.editing ? _camera : ViewportCamera{}, imageMin, shown, size, zoom);
             // A field lays out in the target's pixels; the input method needs its place on the window, and ImGui's screen is the desktop's with platform windows on
             const ImVec2 windowMin = ImGui::GetMainViewport()->Pos;
             TextInput().SetOutputPlacement(TextOutputPlacement{{frame.origin.x - windowMin.x, frame.origin.y - windowMin.y}, frame.scale});
             toolbar.PublishCamera(frame.scale * kPercent, !_camera.IsIdentity());
-            ImDrawList* const drawList = ImGui::GetWindowDrawList();
-            drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
-            drawList->AddImage(reinterpret_cast<ImTextureID>(_renderTarget->GetImGuiTextureId()), frame.origin, frame.end);
-            drawList->PopClipRect();
-
-            DrawGrid(frame);
-            DrawOverlays(activeScene, frame, size, preview.overlays, toolbar, imageHovered);
-            if (preview.overlays.safeArea && preview.safeArea != SafeAreaSimulation::None) {
-                DrawSafeAreaOutline(frame, safeArea);
-            }
-            DrawSelectionOutlines(activeScene, frame);
-            if (activeScene) {
-                _zoneGizmos.Draw(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
-                DrawEmitterOutlines(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
-            }
-            DrawTouchOutlines(activeScene, frame);
+            DrawImageOverlays(activeScene, frame, size, preview, safeArea, toolbar, imageHovered);
 
             if (droppedAsset) {
                 const Vec2 at = frame.ToTarget(ImGui::GetIO().MousePos);
                 ViewportAssetDropEvent::Emit(droppedAsset->kind, PoolString::Intern(StringView(droppedAsset->path)), at.x, at.y);
             }
 
-            bool gizmoTookPress = false;
-            const bool pointerFree = editing && editorTarget && !_cameraInput.IsPanning() && !touch.panning;
-            if (documentMode) {
-                AbortEditDrags(activeScene);
-                _documentMode.Step({.frame = &frame,
-                                    .targetSize = {size.x, size.y},
-                                    .scene = activeScene,
-                                    .hovered = imageHovered,
-                                    .active = imageActive,
-                                    .allowPress = pointerFree,
-                                    .fingerCount = _fingers.Count()});
-            } else {
-                // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
-                // drag of theirs and of a pointer over one of them
-                const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
-                // A finger pans and taps: it drags no node by its body and owes no click (directPointer)
-                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered, !touchPointer});
-                const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-                const Vec2 pointerTarget = frame.ToTarget(io.MousePos);
-                const ViewportGizmoContext gizmoContext{.scene = activeScene,
-                                                        .selection = {_liveSelection.data(), _liveSelection.size()},
-                                                        .frame = &frame,
-                                                        .editMode = editing,
-                                                        .enabled = nodeGizmoFree,
-                                                        .hovered = imageHovered,
-                                                        .settings = toolbar.GetGizmoSettings(),
-                                                        .noticeRow = _uiGizmos.ShowsReason() ? 1 : 0,
-                                                        .directPointer = !touchPointer,
-                                                        .repeat = RepeatsLastClick(pointerTarget, frame.scale)};
-                const bool nodeTookPress = _gizmos.Update(gizmoContext);
-                const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
-                gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
-                // A finger's drag is the pan, so it draws no rubber band
-                _boxSelect.Update(frame, activeScene, pointerFree && !touchPointer, imageHovered, gizmoTookPress);
-            }
+            const bool gizmoTookPress = StepGizmos(activeScene, toolbar, frame, image, route, documentMode);
 
             // Hand the mouse to the scene with target-pixel coordinates, so it can map them to scene units (Scene::ScreenToSceneX/Y) with the fit of its last draw
-            ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress || documentMode, touchPointer, touch.tap);
+            ForwardMouse(frame, inputMode, route.oneOffModifier, imageHovered, route.panTookPress || gizmoTookPress || documentMode, route.touchPointer, route.touch.tap);
             // A press a gizmo had taken and that never moved is a click after all
             const Optional<Vec2> uiStillClick = _uiGizmos.GetStillClick();
             if (const Optional<Vec2> still = uiStillClick ? uiStillClick : _gizmos.GetStillClick()) {
@@ -599,7 +497,7 @@ namespace BECore {
             DrawGameMarks(frame.imageMin, frame.imageMax, inputMode);
             // While the scenes are edited every click is the editor's, so there is nothing to tell
             if (!editingScenes) {
-                DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
+                DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, route.oneOffModifier));
             }
             _documentMode.EndBadge();
         } else {
@@ -619,6 +517,156 @@ namespace BECore {
         if (deleteSelection) {
             ViewportDeleteRequestEvent::Emit();
         }
+    }
+
+    ViewportWidget::ScenePass ViewportWidget::RenderScenePass(IRenderer* renderer, IViewportToolbar& toolbar, const PreviewSettings& preview, uint32_t w, uint32_t h, const ImVec2& size,
+                                                              bool editingScenes) {
+        // The target is not the window, so its safe area is the simulated one (the whole target for "No safe area"), never the window's
+        const PreviewDevice* device = DeviceOf(preview.shape);
+        const Rect safeArea = UIPreview::SimulatedSafeArea(preview.safeArea, device, size.x, size.y);
+        DrawViewportShot(*renderer, _capture, toolbar, {w, h, _clearColor, safeArea, device ? Optional<bool>(device->touch) : Optional<bool>(), editingScenes});
+        renderer->Clear(_clearColor);
+        renderer->SetRenderTarget(_renderTarget.Get());
+        Scene* activeScene = nullptr;
+        {
+            const SimulatedEnvironment environment(safeArea, device ? Optional<bool>(device->touch) : Optional<bool>());
+            // The forced view lives for this pass only: Update(), Play mode and the other scenes pick by their own output
+            activeScene = CoreManager::GetSceneManager().GetActiveScene();
+            // Once more when the editing ended, which takes the previews away
+            if (activeScene && (editingScenes || _boardPreviews)) {
+                SyncBoardPreviews(*activeScene, editingScenes);
+            }
+            _boardPreviews = editingScenes;
+            if (activeScene) {
+                activeScene->SetViewOverride(toolbar.GetForcedView(activeScene));
+                // A gizmo drag of the camera node, or of a parent of it, would move the view under the pointer
+                activeScene->SetCamera2DIgnored(editingScenes);
+            }
+            // A world paints the physics debug draw (the toolbar's Overlays) inside the pass, not over the image, so the pass a capture takes goes without it
+            bool& physicsDebugDraw = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
+            const bool physicsDebugDrawWanted = physicsDebugDraw;
+            physicsDebugDraw = physicsDebugDrawWanted && !_capture.IsWaiting();
+            CoreManager::GetSceneManager().DrawAll();
+            physicsDebugDraw = physicsDebugDrawWanted;
+            if (activeScene) {
+                activeScene->SetViewOverride(std::nullopt);
+                activeScene->SetCamera2DIgnored(false);
+            }
+        }
+        _documentMode.Draw(*renderer, activeScene);
+        renderer->UnsetRenderTarget();
+        if (CaptureCallback onImage = _capture.Take()) {
+            renderer->RequestTargetCapture(_renderTarget, std::move(onImage));
+        }
+        return {activeScene, safeArea};
+    }
+
+    ViewportWidget::InputRoute ViewportWidget::RouteInput(Scene* activeScene, IViewportToolbar& toolbar, const ImageItem& image, ViewportInputMode inputMode, bool editingScenes, bool documentMode) {
+        bool deleteSelection = false;
+        // Where the pointer goes: the camera, the gizmo and the rubber band belong to the Edit input mode, and work while the Edit target owns the pointer (Alt flips it for one click,
+        // but not while the scenes are edited: there is no game to hand the click to)
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool oneOffModifier = io.KeyAlt && !editingScenes;
+        const bool editing = inputMode == ViewportInputMode::Edit;
+        const bool editorTarget = ResolveTarget(inputMode, oneOffModifier) == ViewportInputTarget::Editor;
+        bool panTookPress = false;
+        const bool touchPointer = editing && editorTarget && io.MouseSource == ImGuiMouseSource_TouchScreen;
+        ViewportTouchResult touch;
+        if (editing) {
+            const Rect panel{image.min.x, image.min.y, image.shown.x, image.shown.y};
+            if (touchPointer) {
+                _cameraInput.Cancel();
+                touch = StepTouchCamera(panel, image.zoom, image.active);
+            } else {
+                _touchCamera.Reset();
+                // The tool is offered the wheel before the camera zooms by it, over the image as the camera shows it now
+                const ViewportFrame wheelFrame = MakeViewportFrame(_camera, image.min, image.shown, image.size, image.zoom);
+                const bool wheelTaken = _documentMode.OfferWheel(
+                    {.frame = &wheelFrame, .targetSize = {image.size.x, image.size.y}, .scene = activeScene, .hovered = image.hovered, .allowPress = editorTarget && !_cameraInput.IsPanning()});
+                panTookPress = _cameraInput.Update(_camera, panel, image.zoom, image.hovered, editorTarget, wheelTaken);
+            }
+            // A letter typed into a field of the game is no key of the viewport
+            const bool typing = TextInput().HasFocus();
+            if (!documentMode && !typing && !_colliderGizmos.IsDragging()) {  // the tool does not change under a drag
+                _gizmos.ReadKeys(toolbar);
+            }
+            if ((!typing && ViewportKeyPressed(ImGuiKey_F)) || _frameRequested) {
+                FrameSelection(activeScene, image.shown, image.zoom);
+            }
+            // The focus and not the hover, and no popup of the window: a destructive key goes only where it was aimed
+            deleteSelection = !documentMode && !typing && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy) && DeleteKeyPressed();
+        } else {
+            _cameraInput.Cancel();
+            _touchCamera.Reset();
+        }
+        _frameRequested = false;
+        return {.oneOffModifier = oneOffModifier,
+                .editing = editing,
+                .editorTarget = editorTarget,
+                .touchPointer = touchPointer,
+                .panTookPress = panTookPress,
+                .deleteAsked = deleteSelection,
+                .touch = touch};
+    }
+
+    void ViewportWidget::DrawImageOverlays(Scene* activeScene, const ViewportFrame& frame, const ImVec2& size, const PreviewSettings& preview, const Rect& safeArea, IViewportToolbar& toolbar,
+                                           bool imageHovered) {
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
+        drawList->AddImage(reinterpret_cast<ImTextureID>(_renderTarget->GetImGuiTextureId()), frame.origin, frame.end);
+        drawList->PopClipRect();
+
+        DrawGrid(frame);
+        DrawOverlays(activeScene, frame, size, preview.overlays, toolbar, imageHovered);
+        if (preview.overlays.safeArea && preview.safeArea != SafeAreaSimulation::None) {
+            DrawSafeAreaOutline(frame, safeArea);
+        }
+        DrawSelectionOutlines(activeScene, frame);
+        if (activeScene) {
+            _zoneGizmos.Draw(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
+            DrawEmitterOutlines(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
+        }
+        DrawTouchOutlines(activeScene, frame);
+    }
+
+    bool ViewportWidget::StepGizmos(Scene* activeScene, IViewportToolbar& toolbar, const ViewportFrame& frame, const ImageItem& image, const InputRoute& route, bool documentMode) {
+        bool gizmoTookPress = false;
+        const bool pointerFree = route.editing && route.editorTarget && !_cameraInput.IsPanning() && !route.touch.panning;
+        if (documentMode) {
+            AbortEditDrags(activeScene);
+            _documentMode.Step({.frame = &frame,
+                                .targetSize = {image.size.x, image.size.y},
+                                .scene = activeScene,
+                                .hovered = image.hovered,
+                                .active = image.active,
+                                .allowPress = pointerFree,
+                                .fingerCount = _fingers.Count()});
+        } else {
+            // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
+            // drag of theirs and of a pointer over one of them
+            const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
+            // A finger pans and taps: it drags no node by its body and owes no click (directPointer)
+            const bool uiTookPress =
+                _uiGizmos.Update({activeScene, primary, &frame, route.editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), image.hovered, !route.touchPointer});
+            const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
+            const Vec2 pointerTarget = frame.ToTarget(ImGui::GetIO().MousePos);
+            const ViewportGizmoContext gizmoContext{.scene = activeScene,
+                                                    .selection = {_liveSelection.data(), _liveSelection.size()},
+                                                    .frame = &frame,
+                                                    .editMode = route.editing,
+                                                    .enabled = nodeGizmoFree,
+                                                    .hovered = image.hovered,
+                                                    .settings = toolbar.GetGizmoSettings(),
+                                                    .noticeRow = _uiGizmos.ShowsReason() ? 1 : 0,
+                                                    .directPointer = !route.touchPointer,
+                                                    .repeat = RepeatsLastClick(pointerTarget, frame.scale)};
+            const bool nodeTookPress = _gizmos.Update(gizmoContext);
+            const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
+            gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
+            // A finger's drag is the pan, so it draws no rubber band
+            _boxSelect.Update(frame, activeScene, pointerFree && !route.touchPointer, image.hovered, gizmoTookPress);
+        }
+        return gizmoTookPress;
     }
 
     void ViewportWidget::Draw() {}
