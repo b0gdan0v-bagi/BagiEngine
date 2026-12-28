@@ -1441,6 +1441,17 @@ namespace BECore::Tests {
         EXPECT_EQ(_client->Join(kUrl, kRoom, "Cy").error().code, RoomClientErrors::kWrongState);
     }
 
+    // A seat asked for after Leave() is refused after the `left`, when the next join may already be on its way
+    TEST_F(RoomClientTest, ALateRefusalOfACommandOfTheRoomLeftDoesNotEndTheWaitForAJoinAnswer) {
+        FakeLink& link = EnterAsHost();
+        ASSERT_TRUE(_client->Leave().has_value());
+        ASSERT_TRUE(_client->ChooseSeat(1).has_value());
+        Receive(link, MakeLeftMessage("left"));
+        ASSERT_TRUE(_client->Join(kUrl, "FGHJK", "Ann").has_value());
+        Receive(link, MakeErrorMessage(RoomErrors::kNotInRoom, "You are not in a room", RoomMessageTypes::kChooseSeat));
+        EXPECT_EQ(_client->Join(kUrl, "FGHJK", "Ann").error().code, RoomClientErrors::kWrongState);
+    }
+
     TEST_F(RoomClientTest, ARoomsMessageInARoomIsDropped) {
         FakeLink& link = EnterAsHost();
         _events.clear();
