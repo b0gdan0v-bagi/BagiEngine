@@ -33,6 +33,7 @@ namespace BECore {
     class ArtInboxServer;
     class TodoSecret;
     struct ArtGenSessionGpu;
+    class ArtGenOrderPictureCache;
     struct ArtGenSoundTarget;
 
     CORE_ENUM(ArtGenRunState, uint8_t, Idle, Queued, Running, Done, Failed, Cancelled)
@@ -314,6 +315,8 @@ namespace BECore {
         void SuspendGpu();
         /// The client of "My GPU machine" (link, machine, order); null before EnableGpu()
         [[nodiscard]] const ArtGenGpuClient* GetGpuClient() const;
+        /// What the session's orders remember of their pictures; null before EnableGpu()
+        [[nodiscard]] const ArtGenOrderPictureCache* GetGpuPictureCache() const;
         /// The address signed in to; empty while signed out
         [[nodiscard]] StringView GetGpuAddress() const;
 

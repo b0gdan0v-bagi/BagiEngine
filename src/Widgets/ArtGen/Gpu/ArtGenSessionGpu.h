@@ -4,6 +4,7 @@
 #include <BECore/Types/Types.h>
 #include <Widgets/ArtGen/ArtGenAnswers.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuClient.h>
+#include <Widgets/ArtGen/Gpu/ArtGenOrderPictures.h>
 #include <cstdint>
 
 /// What ArtGenSession holds of "My GPU machine", private to the session's sources (Gpu/CLAUDE.md, "In the session")
@@ -21,6 +22,8 @@ namespace BECore {
         Path userDirectory;
         /// Holds the engine's `presets/` and `workflows/`
         Path engineFolder;
+        /// Shared by the orders of the session, the jobs of a set above all
+        ArtGenOrderPictureCache pictures;
         /// The provider `gpu` as the panel and `artgen_state` list it
         ArtGenProvider row;
         /// The address signed in to; empty while signed out

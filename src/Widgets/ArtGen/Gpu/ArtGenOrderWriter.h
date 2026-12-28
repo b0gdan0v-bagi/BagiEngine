@@ -10,6 +10,8 @@
 /// The order text of a project (`tools/artgen/ci/order/CLAUDE.md`), what `artgen_order_write.py` writes, written by the editor
 namespace BECore {
 
+    class ArtGenOrderPictureCache;
+
     /// The line that makes a text an order; its number is the format's version
     inline constexpr StringView kArtGenOrderMarker = "artgen-order: 1";
     /// `MAX_ORDER_BYTES` of the Python writer: the CI hands on a little more of an entry, its title among it
@@ -40,6 +42,8 @@ namespace BECore {
         Optional<int64_t> seed;
         /// The run's own reference, which replaces that of every preset of the order
         Optional<ArtGenReference> reference;
+        /// What earlier orders learnt of the pictures; null: nothing is remembered
+        ArtGenOrderPictureCache* pictureCache = nullptr;
     };
 
     /// The name an order gives the project of @p appRoot when the request names none; the server is told the same one
