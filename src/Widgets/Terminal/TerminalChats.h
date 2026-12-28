@@ -100,7 +100,8 @@ namespace BECore {
 
         /// Asks @p source for the MCP address and a token of a new client at each start; the default is `IssueMcpTerminalEnvironment`
         void SetEnvironmentSource(EnvironmentSource source);
-        /// Called with the name of a client whose token ends; the default is `RevokeMcpTerminalClient`
+        /// Called with the name of a client whose token ends; the default is `RevokeMcpTerminalClient`, which revokes only on the server that
+        /// issued the client
         void SetRevokeSink(RevokeSink sink);
         /// Looks a program up for the launchers list and the start; the default is `FindTerminalProgram`
         void SetProgramFinder(ProgramFinder finder);

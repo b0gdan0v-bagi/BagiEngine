@@ -36,7 +36,10 @@ namespace BECore {
         return state;
     }
 
-    bool RevokeMcpTerminalClient(StringView name) {
+    bool RevokeMcpTerminalClient(StringView name, uint32_t generation) {
+        if (generation != McpConnectHost::GetInstance().GetGeneration()) {
+            return false;
+        }
 #if BE_WITH_REMOTE_CONTROL
         McpServer* const server = McpConnectHost::GetInstance().GetServer();
         // The prefix and the dash: `terminal-3`, not `terminals-3` or the panel's `agent-3`
@@ -48,6 +51,10 @@ namespace BECore {
         static_cast<void>(name);
 #endif
         return false;
+    }
+
+    bool RevokeMcpTerminalClient(StringView name) {
+        return RevokeMcpTerminalClient(name, McpConnectHost::GetInstance().GetGeneration());
     }
 
 }  // namespace BECore

@@ -378,7 +378,7 @@ namespace BECore {
         if (_revokeSink) {
             _revokeSink(chat.view.clientName);
         } else {
-            RevokeMcpTerminalClient(chat.view.clientName);
+            RevokeMcpTerminalClient(chat.view.clientName, chat.view.serverGeneration);
         }
     }
 
