@@ -1,6 +1,7 @@
 #include "SceneEditHistory.h"
 
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -33,6 +34,11 @@ namespace BECore {
         /// In the tree and not the root: what can be removed, moved or renamed
         bool IsBelowRoot(Scene& scene, const SceneNode& node) {
             return node.IsDescendantOf(scene.GetRootNode());
+        }
+
+        /// No file holds a component of the root, so while the scenes are edited it takes none; a Stop takes back what a Play gives it
+        bool TakesComponent(Scene& scene, const SceneNode& node) {
+            return CoreManager::GetPlaySession().IsEditing() ? IsBelowRoot(scene, node) : IsInScene(scene, node);
         }
 
         bool HoldsPart(const UIElement& element, StringView typeName) {
@@ -381,7 +387,7 @@ namespace BECore {
 
     bool SceneEditHistory::AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component) {
         Bind(scene);
-        if (!IsInScene(scene, node) || !component || component->TryGetNode() != nullptr) {
+        if (!TakesComponent(scene, node) || !component || component->TryGetNode() != nullptr) {
             return false;
         }
         const StringView type = component->GetTypeMeta().typeName;
@@ -404,7 +410,7 @@ namespace BECore {
     bool SceneEditHistory::InsertComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component, size_t index) {
         Bind(scene);
         const IComponent* const inserted = component.Get();
-        if (!IsInScene(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
+        if (!TakesComponent(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
             return false;
         }
         const StringView type = inserted->GetTypeMeta().typeName;
@@ -615,11 +621,8 @@ namespace BECore {
         if (capture._scene != _scene || !IsInScene(scene, from) || !IsInScene(scene, target) || target.HasEditorFlag(EditorFlags::Locked)) {
             return {};
         }
-        // The root is in no file as a node, so its own flag says nothing
-        for (const SceneNode* node = &target; node->GetParent() != nullptr; node = node->GetParent()) {
-            if (node->IsGenerated()) {
-                return {};
-            }
+        if (target.IsGeneratedInTree()) {
+            return {};
         }
         Vector<GivenNodeId> given;
         const Optional<PoolString> text = MakeReferenceText(from, target, &given);

@@ -61,10 +61,12 @@ namespace BECore::Tests {
                 _scene = New<Scene>();
                 _scene->Initialize();
                 _parent = _scene->CreateNode("Parent"_intern, nullptr);
+                _parent->SetGenerated(false);  // authored, as a gizmo moves no node made at run time
                 const auto above = AddNodeBox(*_parent, {100.0f, 50.0f, 200.0f, 100.0f});
                 above->SetRotationDegrees(setup.degrees);
                 above->SetScale2D(setup.scale);
                 _child = _scene->CreateNode("Child"_intern, _parent.Get());
+                _child->SetGenerated(false);
                 AddNodeBox(*_child, {20.0f, 10.0f, 40.0f, 20.0f})->SetRotationDegrees(setup.childDegrees);
                 Require(_child->FindRect()).SetPivot({0.25f, 0.5f});
             }
@@ -205,6 +207,8 @@ namespace BECore::Tests {
         Build(kParents[2]);
         const auto group = _scene->CreateNode("Group"_intern, _child.Get());
         const auto deep = _scene->CreateNode("Deep"_intern, group.Get());
+        group->SetGenerated(false);
+        deep->SetGenerated(false);
         AddNodeBox(*deep, {1.0f, 2.0f, 3.0f, 4.0f});
         const Vector<SceneNode*> live{deep.Get(), _child.Get(), _parent.Get()};
         const NodeGeometry child = GeometryOf(*_child);

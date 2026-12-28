@@ -1,5 +1,7 @@
 // The Collider tool of the viewport over a real ImGui frame: which presses it takes, how a drag ends and the key that chooses it.
 
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <Common/AllocCheck.h>
 #include <Events/SubscriptionHolder.h>
@@ -40,6 +42,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _gizmos.AbortDrag(&Main());
+                CoreManager::GetPlaySession().Reset();
                 ImGui::DestroyContext();
                 PhysicsSceneTest::TearDown();
             }
@@ -157,6 +160,16 @@ namespace BECore::Tests {
         Node("Box").SetEditorFlags(EditorFlags::Locked);
         EXPECT_FALSE(Press(kOnRight));
         EXPECT_TRUE(_phases.empty());
+    }
+
+    TEST_F(ViewportColliderGizmosTest, OnANodeMadeAtRunTimeNoPressIsTakenAndTheToolSaysWhy) {
+        Node("Box").SetGenerated(true);
+        CoreManager::GetPlaySession().BeginEditing();
+
+        EXPECT_FALSE(Press(kOnRight));
+
+        EXPECT_TRUE(_phases.empty());
+        EXPECT_NE(String(_gizmos.GetNotice()).find("run time"), String::npos);
     }
 
     TEST_F(ViewportColliderGizmosTest, CtrlAtThePressFlipsThePositionSnapForTheWholeDrag) {

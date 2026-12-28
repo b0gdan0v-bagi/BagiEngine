@@ -5,13 +5,20 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/UI/UICanvasComponent.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
+#include <Physics/Components/BoxColliderComponent.h>
+#include <Physics/Components/RopeComponent.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
@@ -70,6 +77,37 @@ namespace BECore::Tests {
         private:
             void OnChanged(const SceneSelectionChangedEvent& event) {
                 primary = event.nodes.empty() ? nullptr : event.nodes.back();
+            }
+        };
+
+        class AddComponentRequests : public SubscriptionHolder {
+        public:
+            AddComponentRequests() {
+                Subscribe<SceneAddComponentRequestEvent, &AddComponentRequests::OnRequest>(this);
+            }
+
+            int count = 0;
+
+        private:
+            void OnRequest(const SceneAddComponentRequestEvent& /*event*/) {
+                ++count;
+            }
+        };
+
+        /// The texts of the Warning toasts
+        class WarningToasts : public SubscriptionHolder {
+        public:
+            WarningToasts() {
+                Subscribe<EditorToastEvent, &WarningToasts::OnToast>(this);
+            }
+
+            Vector<String> texts;
+
+        private:
+            void OnToast(const EditorToastEvent& event) {
+                if (event.level == ToastLevel::Warning) {
+                    texts.push_back(event.text);
+                }
             }
         };
 
@@ -215,6 +253,30 @@ namespace BECore::Tests {
                 Button(ImGuiMouseButton_Left, true);
                 Button(ImGuiMouseButton_Left, false);
                 Frames(2);
+            }
+
+            /// The last item of the frame whose label holds @p text
+            [[nodiscard]] const ImGuiItemRecord* Item(StringView text) const {
+                const ImGuiItemRecord* found = nullptr;
+                for (const ImGuiItemRecord& item : _index.Items()) {
+                    if (StringView(item.label).find(text) != StringView::npos) {
+                        found = &item;
+                    }
+                }
+                return found;
+            }
+
+            /// Opens the context menu of the row of @p name and presses its item @p text
+            void ClickMenuItem(StringView name, StringView text) {
+                ClickAt(NamePoint(Row(name)), ImGuiMouseButton_Right);
+                const ImGuiItemRecord* const item = Item(text);
+                ASSERT_NE(item, nullptr);
+                ClickAt({item->CenterX(), item->CenterY()});
+            }
+
+            void SelectRoot() {
+                SelectSceneNodeRequestEvent::Emit(&ActiveScene(), &ActiveScene().GetRootNode());
+                Frames(3);
             }
 
             void ClickAddNode() {
@@ -377,6 +439,178 @@ namespace BECore::Tests {
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Token"), nullptr);
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Board"), nullptr);
         EXPECT_EQ(History().GetSteps().GetStepCount(), 2u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, TheSceneRootIsOfferedNoComponent) {
+        const AddComponentRequests requests;
+        const WarningToasts toasts;
+        SelectRoot();
+        EXPECT_TRUE(_editor->GetInspected().structureReadOnly);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kSceneEditorAddComponent);
+        Frames(1);
+        EXPECT_EQ(requests.count, 0);
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts.front().find("not saved"), String::npos);
+
+        const String root = ActiveScene().GetRootNode().GetName().CStr();
+        ClickMenuItem(StringView(root.data(), root.size()), " Add Component");
+        EXPECT_EQ(Item("TransformComponent"), nullptr) << "the submenu does not open";
+        EXPECT_FALSE(History().IsDirty());
+    }
+
+    TEST_F(SceneEditorHierarchyTest, TheMenuOfANodeListsTheComponentsToAdd) {
+        ClickMenuItem("Board", " Add Component");
+        EXPECT_NE(Item("TransformComponent"), nullptr);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, ACardOfAComponentCodeAddedToTheRootTakesNoEdit) {
+        SceneNode& root = ActiveScene().GetRootNode();
+        const IntrusivePtr<QuadRendererComponent> quad = New<QuadRendererComponent>();
+        root.AddComponent(quad);
+        SelectRoot();
+        const ImGuiItemRecord* const enabled = Item("##card_enabled");
+        ASSERT_NE(enabled, nullptr);
+
+        ClickAt({enabled->CenterX(), enabled->CenterY()});
+
+        EXPECT_TRUE(quad->IsEnabled());
+        EXPECT_FALSE(History().IsDirty());
+    }
+
+    TEST_F(SceneEditorHierarchyTest, TheInspectorTakesNoEditOfANodeMadeAtRunTime) {
+        const IntrusivePtr<SceneNode> made = Node("Board").AddChild("Made"_intern);
+        const IntrusivePtr<QuadRendererComponent> quad = New<QuadRendererComponent>();
+        made->AddComponent(quad);
+        const AddComponentRequests requests;
+        Select("Made");
+
+        const SceneInspectedNode inspected = _editor->GetInspected();
+        EXPECT_TRUE(inspected.generated);
+        EXPECT_TRUE(inspected.nameReadOnly);
+        EXPECT_TRUE(inspected.layerReadOnly);
+        EXPECT_TRUE(inspected.structureReadOnly);
+
+        _editor->RenameInspected("Renamed");
+        _editor->SetInspectedLayer(7);
+        EditorCommandEvent::Emit(EditorCommandIds::kSceneEditorAddComponent);
+        const ImGuiItemRecord* const enabled = Item("##card_enabled");
+        ASSERT_NE(enabled, nullptr);
+        ClickAt({enabled->CenterX(), enabled->CenterY()});
+        ViewportDeleteRequestEvent::Emit();
+        Frames(2);
+
+        EXPECT_EQ(made->GetName(), "Made"_intern);
+        EXPECT_NE(made->GetLayer(), 7);
+        EXPECT_EQ(requests.count, 0);
+        EXPECT_TRUE(quad->IsEnabled());
+        EXPECT_NE(FindNodeBelow(ActiveScene().GetRootNode(), "Made"), nullptr);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(History().IsDirty());
+    }
+
+    TEST_F(SceneEditorHierarchyTest, TheMenuTheKeysAndTheButtonOfTheHierarchyLeaveANodeMadeAtRunTime) {
+        const IntrusivePtr<SceneNode> made = Node("Board").AddChild("Made"_intern);
+        const AddNodeRequests requests;
+        Select("Made");
+
+        for (const StringView item : {StringView(" Add Child"), StringView(" Duplicate"), StringView(" Delete"), StringView(" Rename")}) {
+            ClickMenuItem("Made", item);
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+            Frames(1);
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+            Frames(2);
+        }
+        ClickAddNode();
+        ClickAt(NamePoint(Row("Made")));
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_F2, true);
+        Frames(1);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_F2, false);
+        Frames(2);
+
+        EXPECT_EQ(Item("##rename"), nullptr);
+        EXPECT_EQ(requests.count, 0);
+        EXPECT_EQ(Node("Board").GetChildren().size(), 1u);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, ADragFromAnotherPanelOfANodeMadeAtRunTimeIsNoStep) {
+        const IntrusivePtr<SceneNode> made = Node("Board").AddChild("Made"_intern);
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        made->AddComponent(transform);
+        const IntrusivePtr<BoxColliderComponent> collider = New<BoxColliderComponent>();
+        made->AddComponent(collider);
+        const IntrusivePtr<RopeComponent> rope = New<RopeComponent>();
+        made->AddComponent(rope);
+        const IntrusivePtr<UICanvasComponent> canvas = New<UICanvasComponent>();
+        made->AddComponent(canvas);
+        // One instance of a node file, so a noted element would be a file the Save writes
+        made->SetSourceRef("nodes/Made"_intern);
+        const IntrusivePtr<UIElement> element = canvas->GetRoot().AddChild("Panel"_intern);
+        Select("Made");
+        Scene& scene = ActiveScene();
+
+        NodeTransformEdit edit;
+        edit.node = made.Get();
+        const Span<const NodeTransformEdit> edits{&edit, 1};
+        NodeTransformEditEvent::Emit(NodeTransformEditPhase::Begin, &scene, edits);
+        transform->SetRotationDegrees(30.0f);
+        NodeTransformEditEvent::Emit(NodeTransformEditPhase::Commit, &scene, edits);
+
+        ColliderEditEvent::Emit(ColliderEditPhase::Begin, &scene, made.Get(), collider.Get(), ColliderDimensions{}, ColliderDimensions{});
+        collider->SetEnabled(false);
+        ColliderEditEvent::Emit(ColliderEditPhase::Commit, &scene, made.Get(), collider.Get(), ColliderDimensions{}, ColliderDimensions{});
+
+        RopeEditEvent::Emit(RopeEditPhase::Begin, &scene, made.Get(), rope.Get(), RopeEnd::Start, Vec3{}, Vec3{});
+        rope->SetEnabled(false);
+        RopeEditEvent::Emit(RopeEditPhase::Commit, &scene, made.Get(), rope.Get(), RopeEnd::Start, Vec3{}, Vec3{});
+
+        const UIRectSpec before = element->style.rect;
+        UIRectDragEvent::Emit(UIRectDragPhase::Begin, &scene, made.Get(), element.Get(), before, before, true);
+        element->style.rect.x = UILength::Px(40.0f);
+        UIRectDragEvent::Emit(UIRectDragPhase::Commit, &scene, made.Get(), element.Get(), before, element->style.rect, true);
+        Frames(2);
+
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(History().IsDirty());
+        Vector<EditorDocumentState> documents;
+        _editor->AppendDocuments(documents);
+        EXPECT_TRUE(eastl::none_of(documents.begin(), documents.end(), [](const EditorDocumentState& document) { return document.kind == EditorDocumentKind::NodeFile; }));
+    }
+
+    TEST_F(SceneEditorHierarchyTest, InAPlayANodeMadeAtRunTimeIsEditedAndTheStopTakesItBack) {
+        CoreManager::GetPlaySession().Play(true);
+        Frames(2);
+        const IntrusivePtr<SceneNode> made = Node("Board").AddChild("Made"_intern);
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        made->AddComponent(transform);
+        Select("Made");
+
+        const SceneInspectedNode inspected = _editor->GetInspected();
+        EXPECT_FALSE(inspected.generated);
+        EXPECT_FALSE(inspected.nameReadOnly);
+        EXPECT_FALSE(inspected.layerReadOnly);
+        EXPECT_FALSE(inspected.structureReadOnly);
+
+        NodeTransformEdit edit;
+        edit.node = made.Get();
+        const Span<const NodeTransformEdit> edits{&edit, 1};
+        NodeTransformEditEvent::Emit(NodeTransformEditPhase::Begin, &ActiveScene(), edits);
+        transform->SetRotationDegrees(30.0f);
+        NodeTransformEditEvent::Emit(NodeTransformEditPhase::Commit, &ActiveScene(), edits);
+        _editor->SetInspectedLayer(7);
+        EXPECT_EQ(made->GetLayer(), 7);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 2u);
+
+        SelectRoot();
+        EXPECT_FALSE(_editor->GetInspected().structureReadOnly);
+        EXPECT_TRUE(_editor->GetInspected().nameReadOnly);
+
+        CoreManager::GetPlaySession().Stop();
+        Frames(2);
+        EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Made"), nullptr);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(History().IsDirty());
     }
 
     TEST_F(SceneEditorHierarchyTest, ARequestThatShowsNoEditorSelectsAndAnnouncesWithTheWindowClosed) {

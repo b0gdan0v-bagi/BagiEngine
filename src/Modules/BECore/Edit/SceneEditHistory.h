@@ -79,10 +79,11 @@ namespace BECore {
         /// Scene::MoveNode, with its arguments
         bool MoveNode(Scene& scene, SceneNode& node, SceneNode* newParent, size_t index = Scene::kAppend);
 
-        /// SceneNode::AddComponent: a component of the same type is replaced, and comes back with the undo, unless the type allows several
+        /// SceneNode::AddComponent: a component of the same type is replaced, and comes back with the undo, unless the type allows several. While the scenes
+        /// are edited the scene root takes none, as no file would hold it
         bool AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component);
         /// SceneNode::InsertComponent: a component that is initialized already, at @p index among those of @p node; it replaces none, so a second of a type that
-        /// allows one is refused
+        /// allows one is refused, and so is the scene root where AddComponent refuses it
         bool InsertComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component, size_t index);
         /// Of the first component of the type
         bool RemoveComponent(Scene& scene, SceneNode& node, StringView typeName);

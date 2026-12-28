@@ -36,6 +36,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 - **A group** (`BeginGroup` / `EndGroup`, `RollbackGroup`; `SceneEditHistory.h`) makes one step of every edit inside. A step addresses what it changed as it was at that edit, so fields are committed ahead of an edit of the same group that moves their component or element.
 - A Play ends an open group as `EndGroup`; a `Bind` to another scene and `DropSteps` drop it and mark the scene changed outside.
 - The author source is also asked for every edit that joins an agent's group: the person's cannot be refused there, and the step is then `mixed`.
+- **While the scenes are edited the scene root takes no component** (`AddComponent`, `InsertComponent` answer false): no file would hold it.
 - **A control client's writes** are one step each, never merged; a generated node, or one below it, is written with no step and no mark.
 - **A reference** (`Scene/CLAUDE.md`, "Object references") is made inside a field edit: `MakeReference` gives the node ids its text needs and `CommitEdit` puts them into the field's step, so one undo takes back both.
 - **Components of a class that allows several** (`IComponent::AllowsSeveral()`) are added beside the others, and each is removed (`RemoveComponent` by the component) and moved (`MoveComponent`) alone.

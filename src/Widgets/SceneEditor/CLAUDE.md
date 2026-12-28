@@ -16,7 +16,7 @@ The rest of the Scene Editor (selection, hierarchy, dialogs, Save, the viewport)
 
 What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src/Modules/BECore/Edit/CLAUDE.md`), recorded through `SceneEditorEdits`.
 
-- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, as no file holds them.
+- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, and while the scenes are edited no component, as no file holds them (`HierarchyModel::ComponentRefusal` says why, and every door that adds a component asks it).
 - **A gesture is one step.** Changes with one merge target join the open step until the widget's `Update` finds the gesture over (`Edit/CLAUDE.md`, "Gestures").
 - **A custom inspector gets undo for free** for what it writes into reflected fields, the "UI elements" rect included. Other state is neither a step nor a mark of an unsaved scene; an element a card adds or removes only marks the scene unsaved.
 - **A drag in the viewport** is one step too: the widget captures ahead of the first write (`Widgets/Viewport/ViewportEvents.h`).
@@ -62,6 +62,10 @@ A typed name is applied when committed (Enter, or the field is left), never per 
 
 - **What is typed belongs to the node it was typed for** and is dropped by another selection. The cards keep their ids from node to node, so a draft is tied to the value's address, and the inspector bar is drawn under the node's ImGui id.
 - **A commit ends its undo step** (`GetTextCommitCount`), since another item is already held after Tab or a press on a field above.
+
+## Nodes a save does not write
+
+While the scenes are edited the editor takes no edit of a generated node or of what is below one (`SceneNode::IsGeneratedInTree`): a save writes neither, so the edit would be lost. In a Play the Stop discards every edit, so such a node is edited as any other. The one check of the editor's doors is `HierarchyModel::EditRefusal` (generated, then locked), with the reason the person is shown; `ComponentRefusal` adds the root (`UnsavedComponentRefusal`: the same without the lock), and `IsRefusedAsGenerated` is the generated half alone, for a door that treats a lock its own way. A drag another panel made of a refused node is no step. The history does not refuse generated nodes: app code edits what it made.
 
 ## Play and Stop
 

@@ -16,6 +16,7 @@
 #include <Generated/ParticleEditorModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ParticleEditor/ParticlePresetsFile.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 
 namespace BECore {
@@ -149,7 +150,7 @@ namespace BECore {
         const bool has = node != nullptr;
         _view.hasEmitter = has;
         _view.noEmitter = !has;
-        _view.locked = has && node->HasEditorFlag(EditorFlags::Locked);
+        _view.locked = has && (node->HasEditorFlag(EditorFlags::Locked) || HierarchyModel::IsRefusedAsGenerated(*node));
         _view.canEdit = has && !_view.locked;
         const PoolString name = has ? node->GetName() : PoolString();
         if (name != _shownName) {
@@ -221,7 +222,7 @@ namespace BECore {
             SetStatus("Select a node with a ParticleEmitterComponent first");
             return;
         }
-        if (_emitter->GetNode().HasEditorFlag(EditorFlags::Locked)) {
+        if (_emitter->GetNode().HasEditorFlag(EditorFlags::Locked) || HierarchyModel::IsRefusedAsGenerated(_emitter->GetNode())) {
             SetStatus("The node is locked in the editor: unlock it to apply a preset");
             return;
         }

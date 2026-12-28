@@ -645,6 +645,21 @@ namespace BECore::Tests {
         Node("Fx").SetEditorFlags(EditorFlags::None);
     }
 
+    TEST_F(ParticleEditorModelTest, ANodeMadeAtRunTimeIsNotEditedAndTakesNoPreset) {
+        Select("Fx");
+        Frame();
+        const String before = EffectText(Emitter("Fx")._effect);
+        Node("Fx").SetGenerated(true);
+        _model->Update();
+        EXPECT_TRUE(_model->GetView().locked);
+        EXPECT_FALSE(_model->GetView().canEdit);
+
+        RunWith(EditorCommandIds::kParticlesApplyPreset, "Alpha");
+
+        EXPECT_EQ(EffectText(Emitter("Fx")._effect), before);
+        EXPECT_EQ(Steps(), 0u);
+    }
+
     TEST_F(ParticleEditorModelTest, ASavedPresetIsListedAndASecondSaveOfTheNameReplacesIt) {
         Select("Fx");
         ParticleEmitterComponent& emitter = Emitter("Fx");
