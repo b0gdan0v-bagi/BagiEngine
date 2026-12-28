@@ -496,7 +496,7 @@ namespace BECore {
         return Format("{}-{:04}{:02}{:02}-{:02}{:02}{:02}{}", prefix, civil.year, civil.month, civil.day, civil.hour, civil.minute, civil.second, attemptSuffix);
     }
 
-    void WriteArtGenSet(JsonWriter& writer, const ArtGenSet& set, Optional<StringView> state) {
+    void WriteArtGenSet(JsonWriter& writer, const ArtGenSet& set, Optional<StringView> state, Optional<StringView> unsaved) {
         writer.BeginObject();
         writer.Key("atlas");
         if (set.atlas.empty()) {
@@ -586,6 +586,9 @@ namespace BECore {
         }
         if (set.target == ArtGenTarget::Gpu) {
             writer.Member("target", kArtGenGpuProvider);
+        }
+        if (unsaved) {
+            writer.Member("unsaved", *unsaved);
         }
         writer.EndObject();
     }

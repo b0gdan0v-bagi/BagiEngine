@@ -231,8 +231,13 @@ namespace BECore {
 
     void ArtGenPanelModel::OnNewFrame(const RenderEvents::NewFrameEvent& /*event*/) {
         ArtGenSession& session = GetSession();
-        session.TickGpu(std::chrono::steady_clock::now());
+        const auto now = std::chrono::steady_clock::now();
+        session.TickGpu(now);
         if (const auto next = session.GetNextGpuRequestTime()) {
+            CoreManager::GetFrameDemand().WakeAt(*next);
+        }
+        session.RetryUnsavedSets(now);
+        if (const auto next = session.GetNextManifestRetry()) {
             CoreManager::GetFrameDemand().WakeAt(*next);
         }
     }

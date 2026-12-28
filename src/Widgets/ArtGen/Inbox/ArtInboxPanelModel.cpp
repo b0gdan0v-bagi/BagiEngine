@@ -320,8 +320,17 @@ namespace BECore {
         if (_selected.empty()) {
             return;
         }
-        const auto done = GetSession().SetInboxChoice(StringView(_selected), seed, choice);
-        SetMessage(done ? String() : done.error().message, !done);
+        ArtGenSession& session = GetSession();
+        const auto done = session.SetInboxChoice(StringView(_selected), seed, choice);
+        String message = done ? String() : done.error().message;
+        bool failed = !done;
+        if (const ArtInboxOrder* order = session.GetInbox().Find(StringView(_selected)); done && order != nullptr) {
+            if (const ArtGenSet* set = session.FindSet(StringView(order->set)); set != nullptr && !set->unsaved.empty()) {
+                message = Format("manifest.json is not written: {}; trying again", set->unsaved);
+                failed = true;
+            }
+        }
+        SetMessage(std::move(message), failed);
         _stale = true;
     }
 

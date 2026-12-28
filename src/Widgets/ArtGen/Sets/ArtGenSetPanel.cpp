@@ -558,6 +558,11 @@ namespace BECore {
             ImGui::TextColored(GetImGuiPalette().warning, "%s", wait);
             ImGui::PopTextWrapPos();
         }
+        if (!set.unsaved.empty()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(GetImGuiPalette().error, "manifest.json is not written: %s; trying again", set.unsaved.c_str());
+            ImGui::PopTextWrapPos();
+        }
 
         const ArtGenSpend* spend = session.SpendOf(session.ProviderOfSet(set));
         ImGui::BeginDisabled(!active);
