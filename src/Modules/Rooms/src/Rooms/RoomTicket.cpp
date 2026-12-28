@@ -25,13 +25,9 @@ namespace BECore {
 
         static_assert(RoomLimits::kAccountIdLength == RoomLimits::kTokenLength, "IsWellFormedToken judges the ids of a ticket too");
 
-        [[nodiscard]] Span<const uint8_t> BytesOf(StringView text) {
-            return Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
-        }
-
         /// The last part of a ticket for the text before its last separator
         [[nodiscard]] String SignatureOf(StringView secret, StringView signedText) {
-            const Sha256Digest mac = HmacSha256(BytesOf(secret), BytesOf(signedText));
+            const Sha256Digest mac = HmacSha256(StringUtils::AsBytes(secret), StringUtils::AsBytes(signedText));
             return Base64UrlEncode(Span<const uint8_t>(mac.data(), mac.size()));
         }
 
@@ -81,7 +77,7 @@ namespace BECore {
 
         String ticket(kTicketPrefix);
         ticket.push_back(kPartSeparator);
-        ticket += Base64UrlEncode(BytesOf(payload));
+        ticket += Base64UrlEncode(StringUtils::AsBytes(payload));
         const String signature = SignatureOf(secret, ticket);
         ticket.push_back(kPartSeparator);
         ticket += signature;
@@ -106,7 +102,7 @@ namespace BECore {
 
         // The texts are compared, not the decoded bytes, so only the one canonical spelling of a signature passes
         const String expected = SignatureOf(_secret, ticket.substr(0, last));
-        if (!ConstantTimeEquals(BytesOf(expected), BytesOf(ticket.substr(last + 1)))) {
+        if (!ConstantTimeEquals(StringUtils::AsBytes(expected), StringUtils::AsBytes(ticket.substr(last + 1)))) {
             return BadTicket();
         }
 

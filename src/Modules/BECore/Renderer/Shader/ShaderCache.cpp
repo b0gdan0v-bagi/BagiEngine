@@ -40,7 +40,8 @@ namespace BECore {
             }
 
             void AddText(StringView text) {
-                AddBytes(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+                const Span<const uint8_t> bytes = StringUtils::AsBytes(text);
+                AddBytes(bytes.data(), bytes.size());
             }
 
             [[nodiscard]] String Hex() const {

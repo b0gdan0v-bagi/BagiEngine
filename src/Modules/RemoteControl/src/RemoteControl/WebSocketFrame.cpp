@@ -106,14 +106,15 @@ namespace BECore {
     }
 
     Vector<uint8_t> EncodeTextFrame(StringView text, Optional<WebSocketMask> mask) {
-        return EncodeFrame(WebSocketOpcode::kText, Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size()), mask);
+        return EncodeFrame(WebSocketOpcode::kText, StringUtils::AsBytes(text), mask);
     }
 
     Vector<uint8_t> EncodeClosePayload(uint16_t code, StringView reason) {
         Vector<uint8_t> payload(kCloseCodeSize);
         WriteBigEndian(payload.data(), code, kCloseCodeSize);
         const size_t reasonSize = std::min(reason.size(), kMaxControlPayload - kCloseCodeSize);
-        payload.insert(payload.end(), reinterpret_cast<const uint8_t*>(reason.data()), reinterpret_cast<const uint8_t*>(reason.data()) + reasonSize);
+        const Span<const uint8_t> kept = StringUtils::AsBytes(reason.substr(0, reasonSize));
+        payload.insert(payload.end(), kept.begin(), kept.end());
         return payload;
     }
 

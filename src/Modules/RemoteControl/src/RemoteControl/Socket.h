@@ -3,6 +3,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/StringUtils.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -20,7 +21,7 @@ namespace BECore {
 
     /// The bytes of @p text, for SendAll()
     [[nodiscard]] inline Span<const uint8_t> AsBytes(StringView text) {
-        return Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+        return StringUtils::AsBytes(text);
     }
 
     /// What is left until @p deadline, rounded up, so it is zero only once the deadline has passed. A wait with a socket's

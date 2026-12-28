@@ -409,7 +409,7 @@ namespace BECore {
         const String state = ScrubTelemetryText(draft.state, home);
         JsonTape tape;
         if (state.size() <= _limits.attachmentBytes && tape.Parse(state)) {
-            AttachFile(kTelemetryStateName, {reinterpret_cast<const uint8_t*>(state.data()), state.size()}, feedback.attachments);
+            AttachFile(kTelemetryStateName, StringUtils::AsBytes(state), feedback.attachments);
         }
         AppendAlone(
             TelemetryFeedback::GetStaticTypeName(), [&feedback](JsonWriter& writer) { feedback.WriteJson(writer); },

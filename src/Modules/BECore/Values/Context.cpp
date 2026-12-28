@@ -1,5 +1,6 @@
 #include "Context.h"
 
+#include <BECore/Random/SplitMix64.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/PropertyPath.h>
@@ -11,21 +12,6 @@ namespace BECore {
 
         /// A list in a message is cut here, so a type with a hundred fields does not bury the line
         constexpr size_t kMaxListedNames = 24;
-
-        /// The start of every key: a mask with no level has this key, whatever the counters do
-        constexpr uint64_t kFoldSeed = 0x9e3779b97f4a7c15ULL;
-
-        /// The finalizer of splitmix64: a bijection of 64 bits in which every input bit moves about half of the output bits
-        constexpr uint64_t MixBits(uint64_t value) {
-            constexpr uint64_t kFirstMultiplier = 0xbf58476d1ce4e5b9ULL;
-            constexpr uint64_t kSecondMultiplier = 0x94d049bb133111ebULL;
-            constexpr unsigned kFirstShift = 30;
-            constexpr unsigned kSecondShift = 27;
-            constexpr unsigned kLastShift = 31;
-            value = (value ^ (value >> kFirstShift)) * kFirstMultiplier;
-            value = (value ^ (value >> kSecondShift)) * kSecondMultiplier;
-            return value ^ (value >> kLastShift);
-        }
 
         std::unexpected<LinkError> Refuse(LinkErrorCode code, String message) {
             return std::unexpected(LinkError{code, std::move(message)});
@@ -233,17 +219,18 @@ namespace BECore {
     }
 
     uint64_t Context::VersionKey(LevelMask levels) const {
-        uint64_t key = kFoldSeed;
+        // A mask with no level has this key, whatever the counters do
+        uint64_t key = kSplitMix64Step;
         for (LevelIndex level = 0; level < kMaxContextLevels; ++level) {
             if ((levels & LevelBit(level)) == 0) {
                 continue;
             }
             // Each part goes through the mix on its own, so two parts of one level cannot cancel each other and the levels keep their place
-            key = MixBits(key ^ level);
-            key = MixBits(key ^ Version(level));
-            key = MixBits(key ^ _sets[level]);
-            key = MixBits(key ^ reinterpret_cast<uintptr_t>(_objects[level]));
-            key = MixBits(key ^ reinterpret_cast<uintptr_t>(_versions[level]));
+            key = SplitMix64Finalize(key ^ level);
+            key = SplitMix64Finalize(key ^ Version(level));
+            key = SplitMix64Finalize(key ^ _sets[level]);
+            key = SplitMix64Finalize(key ^ reinterpret_cast<uintptr_t>(_objects[level]));
+            key = SplitMix64Finalize(key ^ reinterpret_cast<uintptr_t>(_versions[level]));
         }
         return key;
     }
