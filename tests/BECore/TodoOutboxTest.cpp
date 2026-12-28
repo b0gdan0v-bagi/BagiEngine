@@ -268,6 +268,32 @@ namespace BECore::Tests {
         EXPECT_TRUE(Has(text, "\"version\": 1"));
     }
 
+    TEST_F(TodoOutboxTest, AChangeIsMadeOnWhatTheFileHoldsNow) {
+        ASSERT_TRUE(ChangeTodoOutbox(User(), [](TodoOutbox& outbox) { return outbox.Add(MakeEntry("first")); }).has_value());
+        const auto changed = ChangeTodoOutbox(User(), [](TodoOutbox& outbox) { return outbox.Add(MakeEntry("second")); });
+        ASSERT_TRUE(changed.has_value()) << changed.error().c_str();
+        EXPECT_EQ(changed->outbox.Items().size(), 2U);
+        EXPECT_EQ(Load().outbox.Items().size(), 2U);
+    }
+
+    TEST_F(TodoOutboxTest, AChangeThatDoesNothingOrFailsWritesNothing) {
+        const auto nothing = [](TodoOutbox&) -> std::expected<void, String> { return {}; };
+        ASSERT_TRUE(ChangeTodoOutbox(User(), nothing).has_value());
+        EXPECT_FALSE(PathExists(OutboxFile()));
+
+        // A layout of its own: a write would lay it out the editor's way
+        constexpr StringView kText = R"({"version": 1, "entries": [{"id": "a", "area": "engine", "title": "T", "body": "", "inbox": true}]})";
+        PutFile(kText);
+        ASSERT_TRUE(ChangeTodoOutbox(User(), nothing).has_value());
+        const auto failed = ChangeTodoOutbox(User(), [](TodoOutbox& outbox) -> std::expected<void, String> {
+            outbox.Discard("a");
+            return std::unexpected(String("no"));
+        });
+        ASSERT_FALSE(failed.has_value());
+        EXPECT_EQ(failed.error(), "no");
+        EXPECT_EQ(ReadFile(OutboxFile()), kText);
+    }
+
     TEST_F(TodoOutboxTest, NoFolderAndNoFileAreAnEmptyOutbox) {
         const auto noFolder = ReadTodoOutbox(Path());
         ASSERT_TRUE(noFolder.has_value());
@@ -354,6 +380,14 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(OutboxFile()), text) << "the file stays until the editor writes the outbox";
         EXPECT_EQ(ReadFile(BadFile()), text);
         EXPECT_TRUE(IsPrivateFile(BadFile().View()));
+    }
+
+    TEST_F(TodoOutboxTest, AFileReadAgainAndAgainIsCopiedOnce) {
+        PutFile(R"({"version": 1, "entries": [{"nothing": "here"}]})");
+        EXPECT_FALSE(Load().notice.empty());
+        EXPECT_FALSE(Load().notice.empty());
+        EXPECT_TRUE(PathExists(BadFile()));
+        EXPECT_FALSE(PathExists(BadFile(".bad.2")));
     }
 
     TEST_F(TodoOutboxTest, MoreRowsThanTheLimitAreKeptInTheCopy) {

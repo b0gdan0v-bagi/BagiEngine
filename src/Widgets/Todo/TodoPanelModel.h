@@ -6,6 +6,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/Todo/TodoContextSource.h>
 #include <Widgets/Todo/TodoOutbox.h>
@@ -21,9 +22,15 @@ namespace BECore {
     struct SceneSelectionChangedEvent;
     struct AssetSelectedEvent;
     struct TodoNewEntryRequestEvent;
+    namespace RenderEvents {
+        struct ImGuiNewFrameEvent;
+    }
 
     /// The seconds between two tries to send while the store does not answer
     inline constexpr double kTodoRetrySeconds = 30.0;
+
+    /// The seconds before the next try to send after another editor was sending, so a frame does not open the files every time
+    inline constexpr double kTodoSendLockRetrySeconds = 2.0;
 
     /// A row of the list of entries the store has not taken yet
     struct TodoPendingRow {
@@ -105,9 +112,18 @@ namespace BECore {
      * @brief The model of the Todo panel asset: the new-entry form over `TodoSession` and `TodoOutbox`, with no ImGui
      *
      * Every entry the person files goes to the outbox first (written to `todo-outbox.json` before a request is made) and leaves it when the store
-     * has taken it, so a closed editor, an offline store or a refusal loses nothing. The model sends the oldest waiting entry in `Update` (so only
-     * while the panel is open) when the session is signed in and idle; after a try that found the store offline the next one waits
-     * kTodoRetrySeconds (a person's "send now" or a refresh does not).
+     * has taken it, so a closed editor, an offline store or a refusal loses nothing. Running editors share that file: every change is made by the
+     * entry's id on the file as it is then (`ChangeTodoOutbox`), and the list is replaced by the result, so no editor drops or brings back what
+     * another did. The file is read at Initialize, when the panel opens, with each change and before a send, never per frame.
+     *
+     * One editor sends at a time. kTodoSendLockFile is taken with one try before a request and held until the answer is in the outbox file; under
+     * it the file is read again and only an entry still waiting there is posted. An editor that finds it taken tries again after
+     * kTodoSendLockRetrySeconds (a person's "send now" or a refresh does not wait). A closed panel sends nothing, but takes the answer of its own
+     * request on `ImGuiNewFrameEvent`, so the lock is not held until it is opened again. An editor that ends lets the lock go with its request
+     * perhaps arrived: the store refuses the used id at the next send.
+     *
+     * The model sends the oldest waiting entry in `Update` (so only while the panel is open) when the session is signed in and idle; after a try
+     * that found the store offline the next one waits kTodoRetrySeconds (a person's "send now" or a refresh does not).
      *
      * The view is rebuilt only when a key moved: the session's and the outbox's versions and the session's state, a form field, an event of the
      * selection, the Asset Browser, the scene or the game, the log history's version or the last viewport capture. A settled frame allocates nothing
@@ -169,6 +185,7 @@ namespace BECore {
         void OnSelectionChanged(const SceneSelectionChangedEvent& event);
         void OnAssetSelected(const AssetSelectedEvent& event);
         void OnNewEntryRequest(const TodoNewEntryRequestEvent& event);
+        void OnImGuiNewFrame(const RenderEvents::ImGuiNewFrameEvent& event);
 
         [[nodiscard]] double Now() const;
 
@@ -189,9 +206,17 @@ namespace BECore {
         void RebuildSignIn();
         void ClearForm();
 
-        [[nodiscard]] std::expected<void, String> Persist();
-        /// Persist() for a change that cannot be taken back: a failure is the notice, a success clears it
-        void PersistOrNotice();
+        /// Takes `todo-outbox.json` as it is now; a failure is the notice, leaves the list as it was, stops new entries until a read works and is false
+        bool ReadOutbox();
+        /// Makes @p outbox, as the file holds it, the model's list
+        void TakeOutbox(TodoOutbox outbox);
+        /// Makes @p change on the file as it is now and takes the result. On an error nothing was written and the list is as it was
+        [[nodiscard]] std::expected<void, String> ChangeOutbox(TodoOutboxChange change);
+        /// ChangeOutbox() for a change that cannot be taken back: a failure is the notice and the change is made on the list alone. @p removedId
+        /// is the entry the change takes out, empty for none
+        void ChangeOutboxOrKeep(FunctionRef<void(TodoOutbox&)> change, StringView removedId);
+        /// Takes out of @p outbox what an earlier change could not take out of the file
+        void DropUnwrittenRemovals(TodoOutbox& outbox) const;
         [[nodiscard]] bool IsTaken(StringView id) const;
         [[nodiscard]] bool FormIsEmpty() const;
 
@@ -227,11 +252,17 @@ namespace BECore {
 
         // The sending
         String _sendingId;
+        /// Held while this editor's request is on its way (kTodoSendLockFile)
+        Optional<EditorFileLock> _sendLock;
+        /// When the last try to send found another editor sending or no readable file
+        Optional<double> _sendBlockedAt;
         bool _submitOffline = false;
         bool _hasTried = false;
         double _lastTry = 0.0;
         /// Ids the person took back for editing: the store may hold them, so the next entry of that title gets another
         Vector<String> _retiredIds;
+        /// Entries that left the list and not the file, since writing failed: the next change removes them, so they never come back
+        Vector<String> _unwrittenRemovals;
         String _notice;
 
         // What the view was made from

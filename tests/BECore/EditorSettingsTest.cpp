@@ -6,6 +6,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 
 namespace BECore::Tests {
@@ -1017,6 +1018,174 @@ namespace BECore::Tests {
         ASSERT_EQ(setenv(kEditorDirectoryEnvironmentVariable, value.c_str(), 1), 0);
 #endif
         EXPECT_EQ(EditorUserDirectory(), Path(_directory));
+    }
+
+    // ---- Two editors that run at once over one folder
+
+    namespace {
+
+        /// What an editor does when the person changes one thing: a copy of its preferences, the change, a save
+        template <typename TChange>
+        [[nodiscard]] bool ChangeAndSave(EditorSettings& settings, TChange&& change) {
+            EditorPreferences preferences = settings.GetPreferences();
+            change(preferences);
+            settings.SetPreferences(preferences);
+            return settings.SavePreferences();
+        }
+
+    }  // namespace
+
+    TEST_F(EditorSettingsTest, TwoEditorsKeepEachOthersPreferences) {
+        EditorSettings first(_directory);
+        EditorSettings second(_directory);
+        first.Load();
+        second.Load();
+
+        ASSERT_TRUE(ChangeAndSave(first, [](EditorPreferences& preferences) { preferences.fontScale = 1.25f; }));
+        ASSERT_TRUE(ChangeAndSave(second, [](EditorPreferences& preferences) { preferences.viewportGrid = true; }));
+
+        EditorSettings reader(_directory);
+        reader.Load();
+        EXPECT_FLOAT_EQ(reader.GetPreferences().fontScale, 1.25f);
+        EXPECT_TRUE(reader.GetPreferences().viewportGrid);
+    }
+
+    TEST_F(EditorSettingsTest, AConsentOneEditorTookBackStaysOffWhileTheOtherSaves) {
+        WriteFile("preferences.json", R"({"version":1,"keepAgentChanges":true})");
+        EditorSettings first(_directory);
+        EditorSettings second(_directory);
+        first.Load();
+        second.Load();
+
+        ASSERT_TRUE(ChangeAndSave(first, [](EditorPreferences& preferences) { preferences.keepAgentChanges = false; }));
+        for (const int32_t step : {8, 16, 24}) {
+            ASSERT_TRUE(ChangeAndSave(second, [step](EditorPreferences& preferences) { preferences.viewportGridStep = step; }));
+            EXPECT_EQ(Under(ReadJsonFile("preferences.json"), {"keepAgentChanges"}).AsBool(), false) << "after the save of step " << step;
+        }
+        EXPECT_EQ(Under(ReadJsonFile("preferences.json"), {"viewportGridStep"}).AsInt64(), 24);
+    }
+
+    TEST_F(EditorSettingsTest, TwoEditorsKeepEachOthersMembersOfThePreviewAndItemsOfTheLists) {
+        WriteFile("preferences.json", R"({"version":1,"consoleHistory":["old"],"recentFiles":["assets/old.png"]})");
+        EditorSettings first(_directory);
+        EditorSettings second(_directory);
+        first.Load();
+        second.Load();
+
+        ASSERT_TRUE(ChangeAndSave(first, [](EditorPreferences& preferences) {
+            preferences.viewportPreview.shape.rotated = true;
+            AddConsoleHistory(preferences, "first");
+            preferences.recentFiles.insert(preferences.recentFiles.begin(), "assets/first.png");
+        }));
+        ASSERT_TRUE(ChangeAndSave(second, [](EditorPreferences& preferences) {
+            preferences.viewportPreview.overlays.viewBounds = true;
+            AddConsoleHistory(preferences, "second");
+            preferences.recentFiles.insert(preferences.recentFiles.begin(), "assets/second.png");
+        }));
+        ASSERT_TRUE(ChangeAndSave(first, [](EditorPreferences& preferences) { AddConsoleHistory(preferences, "old"); }));
+
+        EditorSettings reader(_directory);
+        reader.Load();
+        const EditorPreferences& kept = reader.GetPreferences();
+        EXPECT_TRUE(kept.viewportPreview.shape.rotated);
+        EXPECT_TRUE(kept.viewportPreview.overlays.viewBounds);
+        // The command the first editor ran again is the newest, and nothing is there twice
+        EXPECT_EQ(kept.consoleHistory, (Vector<String>{"first", "second", "old"}));
+        EXPECT_EQ(kept.recentFiles, (Vector<String>{"assets/second.png", "assets/first.png", "assets/old.png"}));
+    }
+
+    TEST_F(EditorSettingsTest, TheMergedListsStayWithinTheirLimits) {
+        EditorSettings first(_directory);
+        EditorSettings second(_directory);
+        first.Load();
+        second.Load();
+
+        ASSERT_TRUE(ChangeAndSave(first, [](EditorPreferences& preferences) {
+            for (size_t i = 0; i < kStoredRecentFiles; ++i) {
+                preferences.recentFiles.push_back("assets/first{}.png"_format(i));
+            }
+            for (size_t i = 0; i < kMaxConsoleHistory; ++i) {
+                AddConsoleHistory(preferences, Format("first{}", i));
+            }
+        }));
+        ASSERT_TRUE(ChangeAndSave(second, [](EditorPreferences& preferences) {
+            preferences.recentFiles.push_back("assets/second.png");
+            AddConsoleHistory(preferences, "second");
+        }));
+
+        const JsonFile file = ReadJsonFile("preferences.json");
+        ASSERT_EQ(Under(file, {"recentFiles"}).Size(), kStoredRecentFiles);
+        ASSERT_EQ(Under(file, {"consoleHistory"}).Size(), kMaxConsoleHistory);
+        EXPECT_EQ(ItemAt(Under(file, {"recentFiles"}), 0).Text(), Optional<StringView>("assets/second.png"));
+        EXPECT_EQ(ItemAt(Under(file, {"consoleHistory"}), kMaxConsoleHistory - 1).Text(), Optional<StringView>("second"));
+    }
+
+    TEST_F(EditorSettingsTest, TwoEditorsKeepEachOthersHotkeysAndAResetErasesOnlyItsOwn) {
+        EditorSettings first(_directory);
+        EditorSettings second(_directory);
+        first.Load();
+        second.Load();
+
+        ASSERT_EQ(first.GetHotkeys().Assign(kSceneSave, kCtrlK).status, AssignStatus::Assigned);
+        ASSERT_TRUE(first.SaveHotkeys());
+        ASSERT_TRUE(second.GetHotkeys().Unbind(kViewPreferences));
+        ASSERT_TRUE(second.SaveHotkeys());
+        {
+            const JsonFile file = ReadJsonFile("hotkeys.json");
+            EXPECT_EQ(TextUnder(file, {"bindings", "scene.save"}), "Ctrl+K");
+            EXPECT_TRUE(Under(file, {"bindings", "view.preferences"}).IsString());
+        }
+
+        first.GetHotkeys().ResetOne(kSceneSave);
+        ASSERT_TRUE(first.SaveHotkeys());
+        const JsonFile file = ReadJsonFile("hotkeys.json");
+        ASSERT_TRUE(Under(file, {"bindings"}).IsObject());
+        EXPECT_EQ(Under(file, {"bindings"}).Size(), 1u);
+        EXPECT_TRUE(Under(file, {"bindings", "view.preferences"}).IsString());
+    }
+
+    TEST_F(EditorSettingsTest, AnUnreadableTextAnotherWroteSinceTheLoadIsKeptAside) {
+        WriteFile("preferences.json", R"({"version":1,"fontScale":1.5})");
+        EditorSettings settings(_directory);
+        settings.Load();
+
+        WriteFile("preferences.json", "{ half a fi");
+        ASSERT_TRUE(ChangeAndSave(settings, [](EditorPreferences& preferences) { preferences.viewportGrid = true; }));
+
+        EXPECT_EQ(ReadFile("preferences.json.bad"), "{ half a fi");
+        EditorSettings reader(_directory);
+        reader.Load();
+        EXPECT_FLOAT_EQ(reader.GetPreferences().fontScale, 1.5f);
+        EXPECT_TRUE(reader.GetPreferences().viewportGrid);
+    }
+
+    TEST_F(EditorSettingsTest, AFileAnotherEditorRepairedIsMergedAndNotMovedOverTheEarlierCopy) {
+        WriteFile("preferences.json", "{ not json");
+        WriteFile("preferences.json.bad", "the person's earlier text");
+        EditorSettings settings(_directory);
+        settings.Load();
+
+        WriteFile("preferences.json", R"({"version":1,"fontScale":1.5})");
+        ASSERT_TRUE(ChangeAndSave(settings, [](EditorPreferences& preferences) { preferences.viewportGrid = true; }));
+
+        EXPECT_EQ(ReadFile("preferences.json.bad"), "the person's earlier text");
+        EditorSettings reader(_directory);
+        reader.Load();
+        EXPECT_FLOAT_EQ(reader.GetPreferences().fontScale, 1.5f);
+        EXPECT_TRUE(reader.GetPreferences().viewportGrid);
+    }
+
+    TEST_F(EditorSettingsTest, ASaveWhileAnotherEditorHoldsTheLockFailsAndLeavesTheFile) {
+        const String text = R"({"version":1,"fontScale":1.5})";
+        WriteFile("preferences.json", text);
+        EditorSettings settings(_directory);
+        settings.Load();
+        const auto held = EditorFileLock::Acquire(_directory / "preferences.json.lock");
+        ASSERT_TRUE(held.has_value()) << held.error().c_str();
+
+        EXPECT_FALSE(ChangeAndSave(settings, [](EditorPreferences& preferences) { preferences.viewportGrid = true; }));
+        EXPECT_FALSE(settings.GetLastSaveError().empty());
+        EXPECT_EQ(ReadFile("preferences.json"), text);
     }
 
 }  // namespace BECore::Tests

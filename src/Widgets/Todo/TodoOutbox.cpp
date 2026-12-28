@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/Todo/TodoStoreJson.h>
 #include <Widgets/Todo/TodoText.h>
 
@@ -25,10 +26,29 @@ namespace BECore {
             return WriteTodoNewEntry(entry).size() + kRowOverheadBytes;
         }
 
-        /// A name next to @p file for the copy of an unusable file that no earlier copy has: `.bad`, `.bad.2`, ...
+        /// The name of the @p number th copy next to @p file, from 1: `.bad`, `.bad.2`, ...
+        Path BadPath(const Path& file, int number) {
+            return Path(number == 1 ? Format("{}{}", file.View(), kBadSuffix) : Format("{}{}.{}", file.View(), kBadSuffix, number));
+        }
+
+        /// The copy next to @p file that holds @p text already: the file is read again and again while it is not written over
+        Optional<Path> FindCopy(const Path& file, const String& text) {
+            for (int number = 1; number <= kMaxBadCopies; ++number) {
+                const Path candidate = BadPath(file, number);
+                if (!GetFileInfo(candidate.View())) {
+                    break;
+                }
+                if (const auto held = ReadTextFile(candidate.View(), kMaxTodoOutboxFileBytes); held && *held == text) {
+                    return candidate;
+                }
+            }
+            return std::nullopt;
+        }
+
+        /// A name next to @p file for the copy of an unusable file that no earlier copy has
         std::expected<Path, String> FreeBadPath(const Path& file) {
             for (int number = 1; number <= kMaxBadCopies; ++number) {
-                const Path candidate(number == 1 ? Format("{}{}", file.View(), kBadSuffix) : Format("{}{}.{}", file.View(), kBadSuffix, number));
+                const Path candidate = BadPath(file, number);
                 if (!GetFileInfo(candidate.View())) {
                     return candidate;
                 }
@@ -48,6 +68,89 @@ namespace BECore {
             LOG_WARNING("Todo outbox: {} {}; kept as '{}'", kTodoOutboxFile, why, target->View());
             TodoOutboxLoad load;
             load.notice = Format("{} {}; it was kept as {} and the outbox starts empty", kTodoOutboxFile, why, PathFilename(target->View()));
+            return load;
+        }
+
+        std::expected<EditorFileLock, String> LockOutbox(const Path& userDirectory) {
+            auto lock = EditorFileLock::Acquire(userDirectory / kTodoOutboxLockFile);
+            if (!lock) {
+                return std::unexpected(Format("The waiting entries cannot be locked: {}", lock.error()));
+            }
+            return lock;
+        }
+
+        /// ReadTodoOutbox for a caller that holds the lock
+        std::expected<TodoOutboxLoad, String> ReadLockedOutbox(const Path& userDirectory) {
+            const Path file = userDirectory / kTodoOutboxFile;
+            const Optional<FileInfo> info = GetFileInfo(file.View());
+            if (!info) {
+                return TodoOutboxLoad{};
+            }
+            if (!IsPrivateFile(file.View())) {
+                return std::unexpected(
+                    Format("{} can be read by other users: make it readable by you alone (chmod 600); until then the waiting entries are neither shown nor replaced", kTodoOutboxFile));
+            }
+            if (info->size > kMaxTodoOutboxFileBytes) {
+                return MoveAside(file, "is too big to be an outbox");
+            }
+            const auto text = ReadTextFile(file.View(), kMaxTodoOutboxFileBytes);
+            if (!text) {
+                return std::unexpected(Format("{} cannot be read, so the waiting entries are neither shown nor replaced", kTodoOutboxFile));
+            }
+
+            JsonTape tape;
+            if (!tape.Parse(WithoutTodoBom(*text))) {
+                return MoveAside(file, "is no JSON");
+            }
+            const JsonView root(tape, 0);
+            if (!root.IsObject()) {
+                return MoveAside(file, "holds no JSON object");
+            }
+            if (const Optional<int64_t> version = GetParamInt(root, "version"); version && *version > kTodoOutboxVersion) {
+                return MoveAside(file, "was written by a newer editor");
+            }
+            const Optional<JsonView> entries = FindParam(root, "entries");
+            if (entries && !entries->IsArray()) {
+                return MoveAside(file, "holds no list of entries");
+            }
+
+            TodoOutboxLoad load;
+            load.outbox.Extra().Assign(root, {"entries", "version"});
+            uint32_t kept = 0;
+            uint32_t left = 0;
+            if (entries) {
+                for (const JsonView row : entries->Items()) {
+                    auto entry = ParseTodoNewEntry(row.Raw());
+                    String refusal;
+                    if (entry) {
+                        String refusalText;
+                        if (const Optional<JsonView> found = FindParam(row, "refusal"); found && found->IsString() && found->ReadText(refusalText)) {
+                            refusal = String(CutTodoText(refusalText, kMaxTodoRefusalBytes));
+                        }
+                    }
+                    if (entry && load.outbox.Restore(std::move(*entry), std::move(refusal))) {
+                        ++kept;
+                    } else {
+                        ++left;
+                    }
+                }
+            }
+            if (left > 0) {
+                // The rows that were fine are shown, so the file is copied and not moved: the editor may close before it writes the outbox again
+                Optional<Path> copy = FindCopy(file, *text);
+                if (!copy) {
+                    auto free = FreeBadPath(file);
+                    if (!free) {
+                        return std::unexpected(std::move(free.error()));
+                    }
+                    if (const auto written = WritePrivateFile(free->View(), *text); !written) {
+                        return std::unexpected(Format("{} holds {} entries that cannot be read and no copy of it could be kept, so it is left as it is: {}", kTodoOutboxFile, left, written.error()));
+                    }
+                    LOG_WARNING("Todo outbox: {} of the entries of {} were not read ({} kept); a copy is '{}'", left, kTodoOutboxFile, kept, free->View());
+                    copy = std::move(*free);
+                }
+                load.notice = Format("{} of the waiting entries could not be read; the file was copied to {}", left, PathFilename(copy->View()));
+            }
             return load;
         }
 
@@ -186,75 +289,14 @@ namespace BECore {
     }
 
     std::expected<TodoOutboxLoad, String> ReadTodoOutbox(const Path& userDirectory) {
-        if (userDirectory.Empty()) {
+        if (userDirectory.Empty() || !GetFileInfo((userDirectory / kTodoOutboxFile).View())) {
             return TodoOutboxLoad{};
         }
-        const Path file = userDirectory / kTodoOutboxFile;
-        const Optional<FileInfo> info = GetFileInfo(file.View());
-        if (!info) {
-            return TodoOutboxLoad{};
+        const auto lock = LockOutbox(userDirectory);
+        if (!lock) {
+            return std::unexpected(lock.error());
         }
-        if (!IsPrivateFile(file.View())) {
-            return std::unexpected(Format("{} can be read by other users: make it readable by you alone (chmod 600); until then the waiting entries are neither shown nor replaced", kTodoOutboxFile));
-        }
-        if (info->size > kMaxTodoOutboxFileBytes) {
-            return MoveAside(file, "is too big to be an outbox");
-        }
-        const auto text = ReadTextFile(file.View(), kMaxTodoOutboxFileBytes);
-        if (!text) {
-            return std::unexpected(Format("{} cannot be read, so the waiting entries are neither shown nor replaced", kTodoOutboxFile));
-        }
-
-        JsonTape tape;
-        if (!tape.Parse(WithoutTodoBom(*text))) {
-            return MoveAside(file, "is no JSON");
-        }
-        const JsonView root(tape, 0);
-        if (!root.IsObject()) {
-            return MoveAside(file, "holds no JSON object");
-        }
-        if (const Optional<int64_t> version = GetParamInt(root, "version"); version && *version > kTodoOutboxVersion) {
-            return MoveAside(file, "was written by a newer editor");
-        }
-        const Optional<JsonView> entries = FindParam(root, "entries");
-        if (entries && !entries->IsArray()) {
-            return MoveAside(file, "holds no list of entries");
-        }
-
-        TodoOutboxLoad load;
-        load.outbox.Extra().Assign(root, {"entries", "version"});
-        uint32_t kept = 0;
-        uint32_t left = 0;
-        if (entries) {
-            for (const JsonView row : entries->Items()) {
-                auto entry = ParseTodoNewEntry(row.Raw());
-                String refusal;
-                if (entry) {
-                    String refusalText;
-                    if (const Optional<JsonView> found = FindParam(row, "refusal"); found && found->IsString() && found->ReadText(refusalText)) {
-                        refusal = String(CutTodoText(refusalText, kMaxTodoRefusalBytes));
-                    }
-                }
-                if (entry && load.outbox.Restore(std::move(*entry), std::move(refusal))) {
-                    ++kept;
-                } else {
-                    ++left;
-                }
-            }
-        }
-        if (left > 0) {
-            // The rows that were fine are shown, so the file is copied and not moved: the editor may close before it writes the outbox again
-            auto copy = FreeBadPath(file);
-            if (!copy) {
-                return std::unexpected(std::move(copy.error()));
-            }
-            if (const auto written = WritePrivateFile(copy->View(), *text); !written) {
-                return std::unexpected(Format("{} holds {} entries that cannot be read and no copy of it could be kept, so it is left as it is: {}", kTodoOutboxFile, left, written.error()));
-            }
-            LOG_WARNING("Todo outbox: {} of the entries of {} were not read ({} kept); a copy is '{}'", left, kTodoOutboxFile, kept, copy->View());
-            load.notice = Format("{} of the waiting entries could not be read; the file was copied to {}", left, PathFilename(copy->View()));
-        }
-        return load;
+        return ReadLockedOutbox(userDirectory);
     }
 
     std::expected<void, String> WriteTodoOutbox(const Path& userDirectory, const TodoOutbox& outbox) {
@@ -279,6 +321,30 @@ namespace BECore {
         }
         const Path file = userDirectory / kTodoOutboxFile;
         return WritePrivateFile(file.View(), text);
+    }
+
+    std::expected<TodoOutboxLoad, String> ChangeTodoOutbox(const Path& userDirectory, TodoOutboxChange change) {
+        if (userDirectory.Empty()) {
+            return std::unexpected(String("there is no folder to keep the waiting entries in"));
+        }
+        const auto lock = LockOutbox(userDirectory);
+        if (!lock) {
+            return std::unexpected(lock.error());
+        }
+        std::expected<TodoOutboxLoad, String> load = ReadLockedOutbox(userDirectory);
+        if (!load) {
+            return load;
+        }
+        const uint32_t version = load->outbox.GetVersion();
+        if (std::expected<void, String> changed = change(load->outbox); !changed) {
+            return std::unexpected(std::move(changed.error()));
+        }
+        if (load->outbox.GetVersion() != version) {
+            if (std::expected<void, String> written = WriteTodoOutbox(userDirectory, load->outbox); !written) {
+                return std::unexpected(std::move(written.error()));
+            }
+        }
+        return load;
     }
 
 }  // namespace BECore
