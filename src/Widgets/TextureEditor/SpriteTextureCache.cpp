@@ -41,11 +41,17 @@ namespace BECore {
 
     void SpriteTextureCache::Load(PoolString path, Slot& slot) {
         Release(path, slot.handle);
+        slot.loadStamp = ++_loads;
         slot.handle = CoreManager::GetResourceManager().Load<ITexture>(path.ToStringView());
         if (!slot.handle || slot.handle->GetState() != ResourceState::Loaded) {
             slot.handle.Reset();
             slot.failed = true;
         }
+    }
+
+    uint64_t SpriteTextureCache::GetLoadStamp(PoolString path) const {
+        const auto found = _slots.find(path);
+        return found != _slots.end() ? found->second.loadStamp : 0;
     }
 
     void SpriteTextureCache::ForgetFailed() {

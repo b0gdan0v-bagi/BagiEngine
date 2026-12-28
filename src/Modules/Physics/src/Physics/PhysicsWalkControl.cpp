@@ -222,10 +222,6 @@ namespace BECore {
             });
         }
 
-        std::unexpected<ControlError> BadParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         /// A member that may be left out, a number of 0 or more
         std::expected<float, ControlError> ReadAmount(JsonView params, PoolString key) {
             if (!FindParam(params, key.ToStringView())) {
@@ -233,7 +229,7 @@ namespace BECore {
             }
             const Optional<double> value = GetParamNumber(params, key.ToStringView());
             if (!value || *value < 0.0) {
-                return BadParams(Format("'{}' has to be a number of 0 or more", key.ToStringView()));
+                return RefuseInvalidParams(Format("'{}' has to be a number of 0 or more", key.ToStringView()));
             }
             return static_cast<float>(*value);
         }
@@ -243,7 +239,7 @@ namespace BECore {
             const Optional<double> y = GetParamNumber(point, "y");
             const Optional<double> z = GetParamNumber(point, "z");
             if (!x || !y || !z) {
-                return BadParams("'to' has to be a point {x, y, z} of numbers");
+                return RefuseInvalidParams("'to' has to be a point {x, y, z} of numbers");
             }
             return Vec3{static_cast<float>(*x), static_cast<float>(*y), static_cast<float>(*z)};
         }
@@ -262,7 +258,7 @@ namespace BECore {
 
             const Optional<JsonView> to = FindParam(params, WalkToNames::to.View());
             if (FindParam(params, WalkToNames::target).has_value() == to.has_value()) {
-                return BadParams("give either 'target', a node, or 'to', a point");
+                return RefuseInvalidParams("give either 'target', a node, or 'to', a point");
             }
             if (to) {
                 const auto point = ReadPoint(*to);
@@ -292,7 +288,7 @@ namespace BECore {
             if (FindParam(params, WalkToNames::timeout.View())) {
                 const Optional<double> timeout = GetParamNumber(params, WalkToNames::timeout.View());
                 if (!timeout || *timeout <= 0.0 || *timeout > kMaxTimeoutSeconds) {
-                    return BadParams(Format("'timeout' has to be seconds of game time, above 0 and at most {:.0f}", kMaxTimeoutSeconds));
+                    return RefuseInvalidParams(Format("'timeout' has to be seconds of game time, above 0 and at most {:.0f}", kMaxTimeoutSeconds));
                 }
                 request.timeout = *timeout;
             }
@@ -332,7 +328,7 @@ namespace BECore {
                 }
                 const Optional<Vec3> place = FindPlace(*target->node);
                 if (!place) {
-                    return BadParams(Format("'target': node '{}' has no place a walk could lead to", ShownClientText(target->path)));
+                    return RefuseInvalidParams(Format("'target': node '{}' has no place a walk could lead to", ShownClientText(target->path)));
                 }
                 state->targetNode = target->id;
                 state->target = *place;

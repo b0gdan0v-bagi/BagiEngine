@@ -542,12 +542,8 @@ namespace BECore {
 
         /// The first of @p names with the count of the rest
         [[nodiscard]] String ListSome(const Vector<String>& names) {
-            String list;
             const size_t shown = eastl::min(names.size(), kMaxListedUsers);
-            for (size_t i = 0; i < shown; ++i) {
-                list.append(i == 0 ? "" : ", ");
-                list.append(names[i]);
-            }
+            String list = StringUtils::Join(Span<const String>(names.data(), shown), ", ");
             if (names.size() > shown) {
                 list.append(Format(" and {} more", names.size() - shown));
             }
@@ -556,21 +552,16 @@ namespace BECore {
 
         /// Why the content does not let go of the asset @p path: saved files and scripts that name it, or that could not be read
         [[nodiscard]] Optional<ControlError> CheckUnused(const FileSystem& files, StringView path) {
-            const AssetReferences content = FindAssetReferences(files, path);
-            const AssetReferences scripts = FindScriptReferences(files, path);
+            const AssetReferences references = FindAssetUsers(files, path);
             Vector<String> users;
-            Vector<String> unchecked = content.unchecked;
-            for (const AssetReferences* references : {&content, &scripts}) {
-                for (const AssetUse& use : references->uses) {
-                    users.push_back(Format("{} line {}", use.file, use.line));
-                }
+            for (const AssetUse& use : references.uses) {
+                users.push_back(Format("{} line {}", use.file, use.line));
             }
-            unchecked.insert(unchecked.end(), scripts.unchecked.begin(), scripts.unchecked.end());
             if (!users.empty()) {
                 return MakeControlError(AssetFilesControlErrors::kAssetInUse, Format("'{}' is used by {}: take the use out and save, or leave the file", path, ListSome(users)));
             }
-            if (!unchecked.empty()) {
-                return MakeControlError(AssetFilesControlErrors::kCheckIncomplete, Format("'{}' may be in use: {} could not be read", path, ListSome(unchecked)));
+            if (!references.unchecked.empty()) {
+                return MakeControlError(AssetFilesControlErrors::kCheckIncomplete, Format("'{}' may be in use: {} could not be read", path, ListSome(references.unchecked)));
             }
             return std::nullopt;
         }

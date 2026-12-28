@@ -233,7 +233,8 @@ namespace BECore {
     }
 
     bool IsMovable(const SceneNode& node) {
-        return !node.HasEditorFlag(EditorFlags::Locked) && node.GetComponent<TransformComponent>() && (node.FindRect() != nullptr || !HasSpatialComponent(node));
+        return !HierarchyModel::IsRefusedAsGenerated(node) && !node.HasEditorFlag(EditorFlags::Locked) && node.GetComponent<TransformComponent>() &&
+               (node.FindRect() != nullptr || !HasSpatialComponent(node));
     }
 
     void CollectMovable(Span<SceneNode* const> live, Vector<SceneNode*>& nodes, Vector<Gizmo::Item>& items) {

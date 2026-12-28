@@ -1,13 +1,10 @@
-# The compiler launcher of a Clang build with ccache on Windows (cmake/BagiCompilerCache.cmake): no `sh` there, and no batch file
-# (its quoting breaks an argument with a space or a `;`). Started as `python -S -E`, standard library only.
+# The compiler launcher of a Clang build with ccache on Windows (cmake/BagiCompilerCache.cmake). Started as `python -S -E`, standard library only.
 #
 #   BagiCcacheLauncher.py <ccache> <base_dir or "-"> <compiler> <arguments...>
 #
-# The same rule as cmake/BagiCcacheLauncher.sh (its header says why): a compile that is not a PCH goes through ccache with the
-# settings the PCH needs; the compile of a PCH (-emit-pch) bypasses ccache and writes <pch>.sum with a constant, which ccache
-# (pch_external_checksum) hashes instead of the PCH. Keep the two files in step: the sloppiness, the environment variables, the way
-# the -o of the PCH is found (the last "-o <file>" or "-o<file>"; emcc joins them) and the exit code (the child's). ccache does not
-# hash the file of -fsanitize-ignorelist=, so both launchers name it in CCACHE_EXTRAFILES: else an edit of it gives back the old object.
+# What it does with a PCH and why: cmake/BagiCompilerCache.cmake. The same rule is in cmake/BagiCcacheLauncher.sh: keep the sloppiness, the
+# environment variables, the way the -o of the PCH is found (the last "-o <file>" or "-o<file>"; emcc joins them) and the exit code (the
+# child's) in step.
 import os
 import subprocess
 import sys

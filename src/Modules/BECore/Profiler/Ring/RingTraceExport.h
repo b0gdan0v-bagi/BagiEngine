@@ -2,7 +2,6 @@
 
 #include <BECore/Profiler/Ring/RingSnapshot.h>
 #include <BECore/Types/Types.h>
-#include <expected>
 
 namespace BECore {
 
@@ -19,8 +18,5 @@ namespace BECore {
      * An empty snapshot is a valid empty trace. Allocation counts are in the `E` events only with ENGINE_PROFILER_ALLOC.
      */
     [[nodiscard]] String WriteRingTraceJson(const RingSnapshot& snapshot, double seconds);
-
-    /// Writes WriteRingTraceJson to @p path; the error names the file and the reason, as WriteFrozenTraceFile does
-    [[nodiscard]] std::expected<void, String> WriteRingTraceFile(StringView path, const RingSnapshot& snapshot, double seconds);
 
 }  // namespace BECore

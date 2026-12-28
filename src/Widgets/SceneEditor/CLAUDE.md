@@ -16,7 +16,7 @@ The rest of the Scene Editor (selection, hierarchy, dialogs, Save, the viewport)
 
 What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src/Modules/BECore/Edit/CLAUDE.md`), recorded through `SceneEditorEdits`.
 
-- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, as no file holds them.
+- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, and while the scenes are edited no component, as no file holds them (`HierarchyModel::ComponentRefusal` says why, and every door that adds a component asks it).
 - **A gesture is one step.** Changes with one merge target join the open step until the widget's `Update` finds the gesture over (`Edit/CLAUDE.md`, "Gestures").
 - **A custom inspector gets undo for free** for what it writes into reflected fields, the "UI elements" rect included. Other state is neither a step nor a mark of an unsaved scene; an element a card adds or removes only marks the scene unsaved.
 - **A drag in the viewport** is one step too: the widget captures ahead of the first write (`Widgets/Viewport/ViewportEvents.h`).
@@ -63,6 +63,10 @@ A typed name is applied when committed (Enter, or the field is left), never per 
 - **What is typed belongs to the node it was typed for** and is dropped by another selection. The cards keep their ids from node to node, so a draft is tied to the value's address, and the inspector bar is drawn under the node's ImGui id.
 - **A commit ends its undo step** (`GetTextCommitCount`), since another item is already held after Tab or a press on a field above.
 
+## Nodes a save does not write
+
+While the scenes are edited the editor takes no edit of a generated node or of what is below one (`SceneNode::IsGeneratedInTree`): a save writes neither, so the edit would be lost. In a Play the Stop discards every edit, so such a node is edited as any other. The one check of the editor's doors is `HierarchyModel::EditRefusal` (generated, then locked), with the reason the person is shown; `ComponentRefusal` adds the root (`UnsavedComponentRefusal`: the same without the lock), and `IsRefusedAsGenerated` is the generated half alone, for a door that treats a lock its own way. A drag another panel made of a refused node is no step. The history does not refuse generated nodes: app code edits what it made.
+
 ## Play and Stop
 
 A Stop of the play session makes every node of the loaded scenes anew while the `Scene` objects stay (`Edit/CLAUDE.md`, "Play session"), so no panel notices by comparing scenes. A replacement of nodes with no Stop (`Edit/CLAUDE.md`, "A changed node file"; also during a Play) comes with the same two events.
@@ -87,7 +91,7 @@ A node at or below an instance of a node file has the section "Prefab overrides"
 - **A reset arrow of a prefab field reverts its item** as the row would, not through the card's capture: a draw may show the prefab's value over another authored one, which only the revert takes back.
 - **Applied after the cards**, since a revert may remove what is being drawn; after one that changes the tree the widget drops what it keeps of it and selects again by runtime id.
 - **Apply to prefab** (a row's `##apply_override<i>`, the card's `##card_apply_prefab`, `##apply_all_overrides`) takes only the items the edit journal names, so what a component writes in code each frame never leaks into a prefab by one click. A row the Apply would refuse says why. It is no scene step: the files change and `NodeFileSync` makes the instances follow.
-- **Undo last apply** (`##undo_apply_override`) is therefore a button and no Ctrl+Z. It keeps its records for the editor session and drops those of another scene; a refused undo (the node file changed since) toasts why and drops the record.
+- **Undo last apply** (`##undo_apply_override`) is therefore a button and no Ctrl+Z. It keeps its records for the editor session and drops those of another scene; a refused undo (the node file changed since) toasts why and drops the record, but one refused for an instance that a `Ctrl+Z` can bring back keeps it.
 - **Only while the scenes are edited:** during a Play there is no section, and the marks are the defaults'. A locked node's section is disabled; the remote inspector has none.
 
 ## Field tooltips

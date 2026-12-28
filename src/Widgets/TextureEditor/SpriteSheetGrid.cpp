@@ -1,6 +1,8 @@
 #include "SpriteSheetGrid.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
 
@@ -106,18 +108,6 @@ namespace BECore {
         return names;
     }
 
-    std::expected<GridSlicePlan, SheetGridError> PlanGridSlice(const TextureLibrary& library, PoolString texturePath, int sheetWidth, int sheetHeight, const SheetGridSpec& spec,
-                                                               const SheetGridNaming& naming, SheetConflictPolicy policy) {
-        if (texturePath.Empty()) {
-            return std::unexpected(SheetGridError::NoSheet);
-        }
-        auto cells = ComputeGridCells(sheetWidth, sheetHeight, spec);
-        if (!cells) {
-            return std::unexpected(cells.error());
-        }
-        return PlanRectSlice(library, texturePath, *cells, naming, policy);
-    }
-
     std::expected<GridSlicePlan, SheetGridError> PlanRectSlice(const TextureLibrary& library, PoolString texturePath, const Vector<Rect>& cells, const SheetGridNaming& naming,
                                                                SheetConflictPolicy policy) {
         if (texturePath.Empty()) {
@@ -150,7 +140,8 @@ namespace BECore {
             if (!IsValidSpriteName(name)) {
                 return std::unexpected(SheetGridError::BadName);
             }
-            if (!seen.insert(name).second) {
+            // Lowered: two names that differ only in case would give one file
+            if (!seen.insert(AsciiText::ToLowerString(name)).second) {
                 return std::unexpected(SheetGridError::DuplicateName);
             }
             names.push_back(eastl::move(name));
@@ -159,15 +150,24 @@ namespace BECore {
         GridSlicePlan plan;
         for (uint32_t k = 0; k < count; ++k) {
             const PoolString name = PoolString::Intern(StringView(names[k]));
-            const bool exists = library.GetSprite(name) != nullptr;
-            if (exists && policy == SheetConflictPolicy::Skip) {
+            if (const SpriteEntry* const other = library.FindOtherCase(name.ToStringView())) {
+                plan.otherCase.push_back(other->name);
+                continue;
+            }
+            const SpriteEntry* existing = library.GetSprite(name);
+            if (existing != nullptr && policy == SheetConflictPolicy::Skip) {
                 ++plan.skipped;
                 continue;
             }
-            if (exists) {
-                plan.replaced.push_back(name);
+            if (existing != nullptr && IsPackedSprite(*existing)) {
+                ++plan.keptPacked;
+                continue;
             }
             SpriteEntry entry;
+            if (existing != nullptr) {
+                plan.replaced.push_back(name);
+                KeepSpriteChoices(*existing, entry);
+            }
             entry.name = name;
             entry.texturePath = texturePath;
             entry.srcRect = cells[k];

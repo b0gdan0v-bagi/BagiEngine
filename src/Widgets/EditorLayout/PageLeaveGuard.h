@@ -18,6 +18,20 @@ namespace BECore {
     /// Whether leaving the page has to be confirmed. It collects the documents, which allocates: for the moment the browser asks, never per frame
     [[nodiscard]] bool ShouldAskBeforeLeaving();
 
+    /// False for a window no person sees and for an app in the background: a question there is never answered, so a quit passes and a signal ends such a run
+    [[nodiscard]] bool CanAnswerQuitQuestion();
+
+    /**
+     * @brief Sets the leave guard of the Play run mode, which has no widget that could ask, in place of any other
+     *
+     * It holds a quit over unsaved work and requests the Editor mode, whose layout widget takes it with TakeHeldQuit() and asks. It belongs to no
+     * widget, because the editor's widgets are gone while it is needed.
+     */
+    void SetPlayModeLeaveGuard();
+
+    /// True once after SetPlayModeLeaveGuard()'s guard held a quit
+    [[nodiscard]] bool TakeHeldQuit();
+
     /**
      * @brief Makes the browser ask before the page is left (close, Back, reload) while ShouldAskBeforeLeaving().
      *

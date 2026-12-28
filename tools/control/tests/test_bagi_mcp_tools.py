@@ -14,7 +14,6 @@ from bagi_mcp_tools import (
     ART_TOOLS,
     ART_WRITE_TOOLS,
     CONTENT_TOOLS,
-    DENIED_BUILT_INS,
     GROUP_ENDING_TOOLS,
     GUIDE_TOOLS,
     EDITOR_CONTEXT_TOOLS,
@@ -150,27 +149,6 @@ def test_no_tool_that_runs_or_drives_a_game_is_allowed():
 
 def test_the_viewport_has_a_picture_of_its_own_and_the_window_screenshot_stays_out():
     assert "viewport_screenshot" in EDITOR_CONTEXT_TOOLS and "screenshot" not in CONTENT_TOOLS + EDITOR_CONTEXT_TOOLS
-
-
-def test_the_built_in_tools_of_claude_code_are_denied():
-    assert set(DENIED_BUILT_INS) == {
-        "Bash",
-        "Read",
-        "Write",
-        "Edit",
-        "MultiEdit",
-        "Glob",
-        "Grep",
-        "WebFetch",
-        "WebSearch",
-        "Task",
-        "NotebookEdit",
-        "TodoWrite",
-        "BashOutput",
-        "KillShell",
-        "SlashCommand",
-        "ExitPlanMode",
-    }
 
 
 def test_the_inbox_tools_send_only_what_was_given():

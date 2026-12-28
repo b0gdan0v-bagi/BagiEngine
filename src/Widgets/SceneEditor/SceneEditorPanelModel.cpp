@@ -64,9 +64,14 @@ namespace BECore {
         _view.changedOnDisk = inspected.changedOnDisk;
         _view.hasSelection = inspected.hasSelection;
         _view.locked = inspected.locked;
+        _view.generated = inspected.generated;
         _view.nameReadOnly = inspected.locked || inspected.nameReadOnly;
         _view.layerReadOnly = inspected.locked || inspected.layerReadOnly;
         _view.structureReadOnly = inspected.locked || inspected.structureReadOnly;
+        const StringView addTooltip = inspected.structureRefusal.empty() ? StringView(kAddComponentTooltip) : inspected.structureRefusal;
+        if (StringView(_view.addComponentTooltip.data(), _view.addComponentTooltip.size()) != addTooltip) {
+            _view.addComponentTooltip.assign(addTooltip.data(), addTooltip.size());
+        }
         _view.multiSelection = inspected.selectionCount > 1;
         _view.isInstance = !inspected.sourceRef.Empty();
 

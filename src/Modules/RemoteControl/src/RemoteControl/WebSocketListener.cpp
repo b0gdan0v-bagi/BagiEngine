@@ -85,20 +85,6 @@ namespace BECore {
         }
     }
 
-    void WebSocketListener::ForEachOpenConnection(FunctionRef<void(WebSocketConnection&)> visit) {
-        // A local copy, not a member: the function may run on two threads and from inside a visit
-        SmallVector<ConnectionPtr, kVisitInline> targets;
-        {
-            LockGuard lock(_connectionsMutex);
-            targets.assign(_connections.begin(), _connections.end());
-        }
-        for (const auto& connection : targets) {
-            if (connection->IsOpen()) {
-                visit(*connection);
-            }
-        }
-    }
-
     void WebSocketListener::BroadcastText(StringView text) {
         const IntrusivePtr<WebSocketSharedFrame> frame = WebSocketSharedFrame::MakeText(text);
         LockGuard lock(_connectionsMutex);

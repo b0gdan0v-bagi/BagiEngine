@@ -16,6 +16,7 @@
 #include "SceneDepth.slangh"
 #include "Motion.slangh"
 #include "MotionBlur.slangh"
+#include "FullScreen.slangh"
 
 // MotionBlurConstants of Renderer3DConstants.h: the bytes arrive as they are
 struct FrameConstants {
@@ -25,24 +26,6 @@ struct FrameConstants {
 };
 
 BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
-
-struct VertexInput {
-    [[vk::location(0)]] float2 position : POSITION;  // clip space
-};
-
-struct VertexOutput {
-    float4 position : SV_Position;
-    [[vk::location(0)]] float2 uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-VertexOutput vsMain(VertexInput input) {
-    VertexOutput output;
-    output.position = float4(input.position, 0.0, 1.0);
-    // Row 0 of a target is the top of the picture, where clip y is +1, on every backend
-    output.uv = float2(input.position.x, -input.position.y) * 0.5 + 0.5;
-    return output;
-}
 
 // The one of two half streaks that is longer; the first of two alike
 float2 Longer(float2 first, float2 second) {

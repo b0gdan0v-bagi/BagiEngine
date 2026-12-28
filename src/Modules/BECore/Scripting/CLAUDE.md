@@ -1,6 +1,6 @@
 # Scripting: reflected objects for a script language
 
-`IScriptHost` is what a script binding is written against; `ScriptHost` is its one implementation, over `TypeRegistry`, the `ControlRoots` of the control API and the by-name layer of `Reflection/`. It knows no language: a binding turns its values into `ScriptValue` and back and holds no reflection code. Everything a script gives (name, path, value, handle) is data: a `ScriptError` (the names of `PropertyErrorCode`, `CallStatus` and `EventByNameStatus`, then the host's own), never an assert, nothing interned. Main thread, synchronous.
+`ScriptHost` is what a script binding is written against, over `TypeRegistry`, the `ControlRoots` of the control API and the by-name layer of `Reflection/`. It knows no language: a binding turns its values into `ScriptValue` and back and holds no reflection code. Everything a script gives (name, path, value, handle) is data: a `ScriptError` (the names of `PropertyErrorCode`, `CallStatus` and `EventByNameStatus`, then the host's own), never an assert, nothing interned. Main thread, synchronous.
 
 ## Values
 

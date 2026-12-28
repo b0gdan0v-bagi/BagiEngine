@@ -1,7 +1,5 @@
 #include "SpriteLibrarySlots.h"
 
-#include <BECore/GameManager/CoreManager.h>
-#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/ImGuiTheme.h>
@@ -65,26 +63,28 @@ namespace BECore {
     }
 
     void SpriteLibrarySlots::DrawPreview() {
+        // The atlas picture's slot is hidden once the press's commit leaves the selection with no group; this one is drawn for any selection
+        NoteAtlasClick();
         const SpriteEntry* entry = _model.GetSelected();
         if (entry == nullptr || entry->texturePath.Empty()) {
             _model.NoteSheet({}, 0, 0);
             return;
         }
-        // A file rewritten on disk is evicted from the cache (the Generate panel's Accept and switch do): the handle held here is the old picture
-        ResourceManager& resources = CoreManager::GetResourceManager();
-        const bool evicted = IsEvictedHandle(resources.GetCache(), _previewLoadedPath, _previewTexture.Get());
-        if (entry->texturePath != _previewLoadedPath || evicted) {
-            _previewTexture = resources.Load<ITexture>(entry->texturePath.ToStringView());
-            _previewLoadedPath = entry->texturePath;
+        const ITexture* const texture = _model.GetTextureCache().Get(entry->texturePath);
+        // A drag is in the pixels of one picture: another path, or the same file loaded again, ends it
+        const uint64_t stamp = _model.GetTextureCache().GetLoadStamp(entry->texturePath);
+        if (entry->texturePath != _previewPath || stamp != _previewStamp) {
+            _previewPath = entry->texturePath;
+            _previewStamp = stamp;
             _drag.Cancel();
         }
-        if (!_previewTexture || _previewTexture->GetState() != ResourceState::Loaded) {
+        if (texture == nullptr) {
             _model.NoteSheet({}, 0, 0);
             return;
         }
 
-        const float textureWidth = _previewTexture->GetWidth();
-        const float textureHeight = _previewTexture->GetHeight();
+        const float textureWidth = texture->GetWidth();
+        const float textureHeight = texture->GetHeight();
         const float room = eastl::max(1.0f, eastl::min(kPreviewMaxSize, ImGui::GetContentRegionAvail().x));
         const FitSize fit = FitInside(textureWidth, textureHeight, room, kPreviewMaxSize, false);
         if (fit.w <= 0.0f || fit.h <= 0.0f) {
@@ -105,7 +105,7 @@ namespace BECore {
         const ImVec2 imageMax(_imageOrigin.x + displayWidth, _imageOrigin.y + displayHeight);
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        const ImTextureID textureId = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(_previewTexture->GetNativeHandle()));
+        const ImTextureID textureId = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
         drawList->AddImage(textureId, _imageOrigin, imageMax, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f));
         if (!packed && _model.GetView().slice.open) {
             _model.GetSlicePanel().DrawOverlay(drawList, entry->texturePath, _imageOrigin, _imageScaleX, _imageScaleY);
@@ -132,7 +132,12 @@ namespace BECore {
         if (entry == nullptr || !entry->atlas.has_value() || entry->atlas->name.Empty()) {
             return;
         }
-        const PoolString clicked = _model.GetAtlasPreviewPanel().DrawBody(_model.GetLibrary(), entry->atlas->name, _model.GetView().preview.mode, _model.GetAtlasSettings(), _model.GetTextureCache());
+        _model.GetAtlasPreviewPanel().DrawBody(_model.GetLibrary(), entry->atlas->name, _model.GetView().preview.mode, _model.GetAtlasSettings(), _model.GetTextureCache());
+        NoteAtlasClick();
+    }
+
+    void SpriteLibrarySlots::NoteAtlasClick() {
+        const PoolString clicked = _model.GetAtlasPreviewPanel().TakeClicked();
         if (!clicked.Empty()) {
             _model.NotePreviewClick(clicked);
         }

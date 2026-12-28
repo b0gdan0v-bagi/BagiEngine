@@ -96,7 +96,7 @@ namespace BECore {
     /// In the order they lie over each other, the topmost first
     CORE_ENUM(BoardHitTier, uint8_t, Item, Slot, Area)
 
-    /// One answer there is under a ray, and what places it among the others (IBoardHitTest)
+    /// One answer there is under a ray, and what places it among the others (ItemBoardComponent::HitTest)
     struct BoardHitCandidate {
         BoardHit hit;
         BoardHitTier tier = BoardHitTier::Item;

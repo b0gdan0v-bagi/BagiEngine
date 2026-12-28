@@ -49,6 +49,10 @@ namespace BECore {
     /// Whether the two scenes hold the same type and fields of their own, their nodes aside
     [[nodiscard]] bool SameSceneFields(const Scene& first, const Scene& second);
 
+    /// How many authored nodes below @p root a save leaves out because a node above them was made at run time: the topmost of each such subtree. What a generated
+    /// instance of a node file holds is not counted, as its maker makes it again
+    [[nodiscard]] size_t CountAuthoredNodesLeftOut(const SceneNode& root);
+
     /**
      * @brief Writes @p scene into the document of SceneConfig, editing only its own `<scene>` element (matched by `name`;
      * an absent attribute reads as empty).

@@ -29,6 +29,9 @@ namespace BECore {
     public:
         /// Brings what the command names in @p scene to @p side; false, with nothing changed, when it is not there to be brought
         [[nodiscard]] virtual bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) = 0;
+
+        /// Appends to @p into the node files that data held for bringing something back was read from: that data is stale once one of them changes
+        virtual void AppendHeldSources(Vector<PoolString>& /*into*/) const {}
     };
 
     /// A node that one side of the command has and the other has not: an addition or a removal
@@ -41,6 +44,10 @@ namespace BECore {
 
         /// The node, under the name it had when the command was made
         void Describe(EditDescription& into) const override;
+
+        void AppendHeldSources(Vector<PoolString>& into) const override {
+            _snapshot.AppendSourceRefs(into);
+        }
 
     private:
         uint64_t _node;
@@ -59,6 +66,10 @@ namespace BECore {
         [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
 
         void Describe(EditDescription& into) const override;
+
+        void AppendHeldSources(Vector<PoolString>& into) const override {
+            _snapshot.AppendSourceRefs(into);
+        }
 
     private:
         ComponentAddress _address;
@@ -186,6 +197,10 @@ namespace BECore {
         /// The canvas and the element's place in its list
         void Describe(EditDescription& into) const override;
 
+        void AppendHeldSources(Vector<PoolString>& into) const override {
+            into.insert(into.end(), _sources.begin(), _sources.end());
+        }
+
     private:
         ComponentAddress _address;
         PropertyPath _path;
@@ -193,6 +208,7 @@ namespace BECore {
         bool _presentAfter;
         /// Taken at each removal
         Vector<uint8_t> _saved;
+        Vector<PoolString> _sources;  // the node files `_saved` may come from
     };
 
     /// Whether @p path names a list of the element tree of a canvas, whose changes no field change of ComponentEditState covers

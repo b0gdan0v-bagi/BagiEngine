@@ -59,10 +59,6 @@ namespace BECore {
             return NotEditable("without a 'component' the lists of a node file are the node's `components` and `children`: the path of another list needs the 'component' it is in");
         }
 
-        std::unexpected<ControlError> Refuse(PropertyErrorCode code, String message) {
-            return std::unexpected(MakePropertyControlError({code, std::move(message)}));
-        }
-
         /// A refusal of a read of the client's value is `invalid_params`, as it is for the other documents
         ControlError AsInvalidParams(ControlError error) {
             if (error.code == SceneControlErrors::kBadSnapshot) {
@@ -74,7 +70,7 @@ namespace BECore {
         std::expected<PropertyPath, ControlError> ParsePath(StringView text) {
             std::expected<PropertyPath, PathError> path = ParsePropertyPath(text);
             if (!path) {
-                return Refuse(path.error().code, path.error().message);
+                return RefuseProperty(path.error().code, path.error().message);
             }
             return std::move(*path);
         }
@@ -96,17 +92,18 @@ namespace BECore {
                 return std::unexpected(parsed.error());
             }
             if (parsed->segments.size() != 1 || parsed->segments.front().kind != PathSegmentKind::Field) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}': an object or a list is put at a field of the component: put that field whole, or write the leaves below it", path));
+                return RefuseProperty(PropertyErrorCode::type_mismatch,
+                                      Format("'{}': an object or a list is put at a field of the component: put that field whole, or write the leaves below it", path));
             }
             const StringView name(parsed->segments.front().text);
             if (name == kTypeKey || name == IComponent::kEnabledFieldName) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes a single value", name));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}' takes a single value", name));
             }
             const TypedRef live = TypedRef::Of(component);
             const Vector<FieldRef> fields = TypeRegistry::GetInstance().AllFields(*live.type);
             const auto field = eastl::find_if(fields.begin(), fields.end(), [&](const FieldRef& ref) { return ref.field->name == name && ref.field->save != nullptr && ref.field->load != nullptr; });
             if (field == fields.end()) {
-                return Refuse(PropertyErrorCode::not_found, Format("'{}': {} has no field '{}'", path, component.GetTypeMeta().typeName, name));
+                return RefuseProperty(PropertyErrorCode::not_found, Format("'{}': {} has no field '{}'", path, component.GetTypeMeta().typeName, name));
             }
             const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
             JsonTape tape;
@@ -171,11 +168,11 @@ namespace BECore {
             String type;
             const Optional<JsonView> member = entry.IsObject() ? entry.Find(kTypeKey) : Optional<JsonView>{};
             if (!member || !member->ReadText(type) || type.empty()) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("{}: a component is an object with the class in its 'type'", path));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("{}: a component is an object with the class in its 'type'", path));
             }
             const ClassMeta* const meta = AbstractFactory<IComponent>::GetInstance().FindMeta(type);
             if (meta == nullptr) {
-                return Refuse(PropertyErrorCode::unknown_type, Format("{}: there is no component type '{}'", path, ShownClientText(type)));
+                return RefuseProperty(PropertyErrorCode::unknown_type, Format("{}: there is no component type '{}'", path, ShownClientText(type)));
             }
             auto made = LoadNewComponent(*meta, entry, path, PoolNameMode::Intern);
             if (!made) {
@@ -185,35 +182,31 @@ namespace BECore {
             return made;
         }
 
-        std::unexpected<ControlError> InvalidValue(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         /// A new plain child from @p entry: `name` (required), `layer`, `type` (a class of the node factory) and `components`; nothing nests, a further call adds the grandchild
         std::expected<IntrusivePtr<SceneNode>, ControlError> MakeNewChild(JsonView entry) {
             if (!entry.IsObject()) {
-                return InvalidValue("'value' is the new node: an object with its 'name'");
+                return RefuseInvalidParams("'value' is the new node: an object with its 'name'");
             }
             if (entry.Find(kChildrenElementName)) {
-                return InvalidValue("'value' holds no 'children': add them with a further call at the new node");
+                return RefuseInvalidParams("'value' holds no 'children': add them with a further call at the new node");
             }
             String name;
             if (const Optional<JsonView> member = entry.Find(kNameKey); !member || !member->ReadText(name)) {
-                return InvalidValue("'value' needs the 'name' of the new node, a string");
+                return RefuseInvalidParams("'value' needs the 'name' of the new node, a string");
             }
             if (const auto fits = CheckClientNodeName(name); !fits) {
-                return InvalidValue(Format("'value': a name {}", StringView(fits.error())));
+                return RefuseInvalidParams(Format("'value': a name {}", StringView(fits.error())));
             }
             if (const Optional<JsonView> source = entry.Find(kNodeSourceAttribute); source && !source->TextEquals("")) {
-                return InvalidValue("'value': a new node takes no source");
+                return RefuseInvalidParams("'value': a new node takes no source");
             }
             String type(SceneNode::GetStaticTypeName().data(), SceneNode::GetStaticTypeName().size());
             if (const Optional<JsonView> member = entry.Find(kTypeKey); member && !member->ReadText(type)) {
-                return InvalidValue("'value': the 'type' is a string");
+                return RefuseInvalidParams("'value': the 'type' is a string");
             }
             const ClassMeta* const meta = AbstractFactory<SceneNode>::GetInstance().FindMeta(type);
             if (meta == nullptr) {
-                return Refuse(PropertyErrorCode::unknown_type, Format("'value': there is no node type '{}'", ShownClientText(type)));
+                return RefuseProperty(PropertyErrorCode::unknown_type, Format("'value': there is no node type '{}'", ShownClientText(type)));
             }
             auto node = LoadNewNode(*meta, entry, "value", PoolNameMode::Intern);
             if (!node) {
@@ -227,13 +220,13 @@ namespace BECore {
             if (const Optional<JsonView> member = entry.Find(kLayerKey)) {
                 const Optional<int64_t> layer = member->AsInt64();
                 if (!layer || *layer < std::numeric_limits<int32_t>::min() || *layer > std::numeric_limits<int32_t>::max()) {
-                    return InvalidValue("'value': a layer is an integer of 32 bits");
+                    return RefuseInvalidParams("'value': a layer is an integer of 32 bits");
                 }
                 (*node)->SetLayer(static_cast<int32_t>(*layer));
             }
             if (const Optional<JsonView> components = entry.Find(kComponentsElementName)) {
                 if (!components->IsArray()) {
-                    return InvalidValue("'value': the 'components' are an array");
+                    return RefuseInvalidParams("'value': the 'components' are an array");
                 }
                 size_t index = 0;
                 for (const JsonView item : components->Items()) {
@@ -242,7 +235,7 @@ namespace BECore {
                         return std::unexpected(component.error());
                     }
                     if (!(*node)->AppendLoadedComponent(std::move(*component))) {
-                        return Refuse(PropertyErrorCode::component_exists, Format("'value': the node holds a component of one class once (components[{}])", index - 1));
+                        return RefuseProperty(PropertyErrorCode::component_exists, Format("'value': the node holds a component of one class once (components[{}])", index - 1));
                     }
                 }
             }
@@ -269,7 +262,7 @@ namespace BECore {
             }
             JsonTape tape;
             if (!tape.Parse(StringView(*given))) {
-                return InvalidValue("'value' is no JSON");
+                return RefuseInvalidParams("'value' is no JSON");
             }
             const auto component = MakeNewComponent(JsonView(tape, 0), address.path);
             if (!component) {
@@ -301,7 +294,7 @@ namespace BECore {
 
         std::expected<ListEditResult, ControlError> InsertChildEntry(NodeFileDocument& document, const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) {
             if (!element) {
-                return InvalidValue("a new child is given as 'value': an object with its 'name'");
+                return RefuseInvalidParams("a new child is given as 'value': an object with its 'name'");
             }
             const std::expected<String, ControlError> given = ElementOfType(*element, type);
             if (!given) {
@@ -309,7 +302,7 @@ namespace BECore {
             }
             JsonTape tape;
             if (!tape.Parse(StringView(*given))) {
-                return InvalidValue("'value' is no JSON");
+                return RefuseInvalidParams("'value' is no JSON");
             }
             const auto child = MakeNewChild(JsonView(tape, 0));
             if (!child) {
@@ -582,7 +575,7 @@ namespace BECore {
             }
             const UIElement* const owner = FindCanvasListOwner(*canvas, *parsed);
             if (owner != nullptr && HoldsPart(*owner, added)) {
-                return Refuse(PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", address.path));
+                return RefuseProperty(PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", address.path));
             }
         }
         std::expected<ListEditResult, PropertyError> inserted;

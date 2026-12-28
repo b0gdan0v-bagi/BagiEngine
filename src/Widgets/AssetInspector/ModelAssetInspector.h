@@ -37,8 +37,6 @@ namespace BECore {
         /// Writes @p levels levels of the default numbers into the file, one removing them; @p replace takes levels made elsewhere too
         void MakeLevels(uint32_t levels, bool replace = false);
         void ReadOwnership();
-        void DrawClips(const ModelData& data);
-        void DrawPlayback(const ModelData& data);
         void DrawPicture();
 
         ModelPreview _preview;

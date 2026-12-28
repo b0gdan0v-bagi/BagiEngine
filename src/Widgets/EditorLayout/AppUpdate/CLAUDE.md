@@ -55,7 +55,7 @@ The code with its verifier, and later the session cookie, are each enough to act
 - A copy is inspected only once there is an offer, so a developer's build runs no tool for it. A copy that never updates (no bundle, no certificate, a build without the loopback listener, a release that is not the site's) stays `Unavailable`; one that cannot be replaced where it lies still offers, and says why when the person takes the step.
 - **Threads.** Whatever runs a tool or waits for the network runs on the updater's own thread, one step at a time, and leaves a continuation for the main thread. The services are the seam: no test reaches the network or a browser.
 - **Cancel** is a flag the listener and curl watch. `ditto`, `codesign` and `shasum` are not stopped: their step ends first, and its result is thrown away. Quitting waits for the same.
-- **The restart is refused** while an editor document is unsaved (a quit of the desktop asks nothing) and while another process runs this program, whose files would change under it. The checked build stays in the staging folder, so the next try downloads nothing; a quit removes it.
+- **The restart is refused** while a field holds typed text (no document has it yet, and a download ends at any moment), while an editor document is unsaved (a quit of the desktop asks nothing) and while another process runs this program, whose files would change under it. The checked build stays in the staging folder, so the next try downloads nothing; a quit removes it.
 
 ## The swap at the end
 

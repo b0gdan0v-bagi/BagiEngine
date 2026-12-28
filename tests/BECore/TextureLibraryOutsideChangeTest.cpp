@@ -116,6 +116,24 @@ namespace BECore::Tests {
             ASSERT_TRUE(_model->IsDirty());
         }
 
+        /// What the Accept of the Generate panel does to the library: a sprite and a save the panel did not ask for
+        void SaveByAnotherWriter() {
+            _library.AddOrUpdate(EntryOf("rook"));
+            ASSERT_TRUE(_library.Save());
+        }
+
+        /// A rect dragged on the preview of the selected sprite, the first
+        void DragRect(const Rect& rect) {
+            _model->Select(0);
+            _model->NoteDraggedRect(rect);
+            _model->EndUpdate();
+        }
+
+        [[nodiscard]] float QueenWidth() const {
+            const SpriteEntry* queen = _library.GetSprite("queen"_intern);
+            return queen != nullptr ? queen->srcRect.w : -1.0f;
+        }
+
         TestTempFolder _temp{"texture_library_outside"};
         UniquePtr<ScopedShippedConfig> _config;
         TextureLibrary _library;
@@ -138,7 +156,10 @@ namespace BECore::Tests {
         const String outside = FileText();
         _library.AddOrUpdate(EntryOf("rook"));
 
+        const uint32_t saves = _library.GetSaveCount();
+
         EXPECT_FALSE(_library.Save());
+        EXPECT_EQ(_library.GetSaveCount(), saves);
         EXPECT_EQ(FileText(), outside);
         // The cached document was not patched by the refused save
         EXPECT_EQ(CoreManager::GetConfigManager().GetConfig(ConfigNames::textureLibrary).GetPugiNode().child("sprites").find_child_by_attribute("sprite", "name", "rook"), pugi::xml_node());
@@ -247,6 +268,25 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetDocument().Save().has_value());
     }
 
+    TEST_F(TextureLibraryOutsideChange, ADocSaveAfterThePanelSavedPastTheDropIsNotRefused) {
+        ASSERT_TRUE(RenameFirstSprite());
+        WriteOutsideSprite();
+        ASSERT_TRUE(Reload());
+        AddSprite();
+        ASSERT_TRUE(_model->SaveLibrary());
+
+        EXPECT_TRUE(_model->GetDocument().Save().has_value());
+    }
+
+    TEST_F(TextureLibraryOutsideChange, AFailedReloadOfACleanLibraryKeepsSayingSo) {
+        WriteFile(Path(_temp.PathOf("config/TextureLibrary.xml")), "<<<<<<< ours\n");
+
+        Run(EditorCommandIds::kSpriteLibraryReloadLibrary);
+        _model->Update();
+
+        EXPECT_TRUE(_model->GetView().hasSaveError);
+    }
+
     TEST_F(TextureLibraryOutsideChange, ARefusalGoesWhenTheEditIsUndone) {
         ASSERT_TRUE(RenameFirstSprite());
         WriteOutsideSprite();
@@ -258,6 +298,22 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(_model->IsDirty());
         EXPECT_FALSE(_model->GetView().hasSaveError);
+        EXPECT_FALSE(_model->GetView().changedOnDisk);
+    }
+
+    // "Save over" does nothing with nothing to save, so it is not offered
+    TEST_F(TextureLibraryOutsideChange, AnUndoAfterAFailedReloadTakesSaveOverAndKeepsTheSentence) {
+        ASSERT_TRUE(RenameFirstSprite());
+        WriteFile(Path(_temp.PathOf("config/TextureLibrary.xml")), "<<<<<<< ours\n");
+        EXPECT_FALSE(_model->SaveLibrary());
+        Run(EditorCommandIds::kSpriteLibraryReloadLibrary);
+        ASSERT_TRUE(_model->GetView().changedOnDisk);
+
+        ASSERT_TRUE(_model->GetDocument().JumpTo(0).has_value());
+        _model->Update();
+
+        EXPECT_FALSE(_model->IsDirty());
+        EXPECT_TRUE(_model->GetView().hasSaveError);
         EXPECT_FALSE(_model->GetView().changedOnDisk);
     }
 
@@ -283,6 +339,44 @@ namespace BECore::Tests {
 
         const Vector<String>& lost = CoreManager::GetEditorDocuments().GetLost();
         EXPECT_NE(eastl::find(lost.begin(), lost.end(), String("library:sprites")), lost.end());
+    }
+
+    TEST_F(TextureLibraryOutsideChange, ASaveByAnotherWriterMarksTheSavedPoint) {
+        DragRect({1.0f, 2.0f, 30.0f, 40.0f});
+        ASSERT_TRUE(_model->IsDirty());
+
+        SaveByAnotherWriter();
+        _model->Update();
+        EXPECT_FALSE(_model->IsDirty());
+
+        ASSERT_TRUE(_model->GetDocument().JumpTo(0).has_value());
+        _model->Update();
+        EXPECT_TRUE(_model->IsDirty());
+
+        ASSERT_TRUE(_model->SaveLibrary());
+        // The file, read back, has the rect of before the drag
+        ASSERT_TRUE(Reload());
+        ASSERT_TRUE(Has("rook"));
+        EXPECT_EQ(QueenWidth(), 0.0f);
+    }
+
+    TEST_F(TextureLibraryOutsideChange, AnUndoRightAfterAnotherWritersSaveIsUnsaved) {
+        DragRect({1.0f, 2.0f, 30.0f, 40.0f});
+        SaveByAnotherWriter();
+
+        EXPECT_EQ(_model->JumpTo(0), EditResult::Applied);
+        _model->Update();
+
+        EXPECT_TRUE(_model->IsDirty());
+    }
+
+    TEST_F(TextureLibraryOutsideChange, ADragRightAfterAnotherWritersSaveStaysUnsaved) {
+        SaveByAnotherWriter();
+
+        DragRect({1.0f, 2.0f, 30.0f, 40.0f});
+        _model->Update();
+
+        EXPECT_TRUE(_model->IsDirty());
     }
 
     TEST(TextureLibraryOfCoreManager, ReadsAgainOnAReloadOfItsConfig) {

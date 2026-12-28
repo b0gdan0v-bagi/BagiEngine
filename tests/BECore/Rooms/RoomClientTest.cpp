@@ -1,6 +1,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Rooms/FakeRoomTransport.h>
 #include <BECore/Rooms/ManualClock.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <Common/Printers.h>
 #include <RoomClient/RoomClient.h>
 #include <Rooms/RoomErrors.h>
@@ -29,7 +30,7 @@ namespace BECore::Tests {
             lobby.seats.push_back(LobbySeat{1, SeatKind::Human, "Bob", true});
             lobby.seats.push_back(LobbySeat{2, SeatKind::Empty, {}, false});
             lobby.seats.push_back(LobbySeat{3, SeatKind::Empty, {}, false});
-            return MakeLobbyMessage(lobby);
+            return LobbyText(lobby);
         }
 
         /// The lobby of the four seats with humans on @p humans and nobody else
@@ -44,17 +45,17 @@ namespace BECore::Tests {
             for (const int seat : humans) {
                 lobby.seats[static_cast<size_t>(seat)] = LobbySeat{seat, SeatKind::Human, "Ann", true};
             }
-            return MakeLobbyMessage(lobby);
+            return LobbyText(lobby);
         }
 
         String SeatTaken() {
-            return MakeErrorMessage(RoomErrors::kSeatTaken, "taken", RoomMessageTypes::kChooseSeat);
+            return ErrorText(RoomErrors::kSeatTaken, "taken", RoomMessageTypes::kChooseSeat);
         }
 
         constexpr StringView kOneAction = R"({"card":4,"type":"play"})";
 
         String View(uint64_t version, int seat = 0, bool finished = false) {
-            return MakeViewMessage(kRoom, seat, version, finished, R"({"hand":[1,2,3]})", R"([{"card":4,"type":"play"}])");
+            return ViewText(kRoom, seat, version, finished, R"({"hand":[1,2,3]})", R"([{"card":4,"type":"play"}])");
         }
 
         /// A RoomClient over fake transports, with a manual clock and the events it has reported so far
@@ -99,7 +100,7 @@ namespace BECore::Tests {
                 FakeLink& link = _transports.Last();
                 link.PushOpened();
                 Pump();
-                link.PushText(MakeJoinedMessage(kRoom, 1, kToken, 0, true));
+                link.PushText(JoinedText(kRoom, 1, kToken, 0, true));
                 link.PushText(Lobby());
                 Pump();
                 return link;
@@ -298,7 +299,7 @@ namespace BECore::Tests {
         FakeLink& link = EnterAsHost();
         ASSERT_TRUE(_client->ChooseSeat(2).has_value());
         EXPECT_EQ(_client->GetSeat(), 2);
-        Receive(link, MakeErrorMessage(RoomErrors::kSeatTaken, "taken", RoomMessageTypes::kChooseSeat));
+        Receive(link, ErrorText(RoomErrors::kSeatTaken, "taken", RoomMessageTypes::kChooseSeat));
         EXPECT_EQ(_client->GetSeat(), 0);
         EXPECT_EQ(_client->GetLastError().code, RoomErrors::kSeatTaken);
 
@@ -377,7 +378,7 @@ namespace BECore::Tests {
     TEST_F(RoomClientTest, ARateLimitThatNamesNoMessageShowsTheGivenSeatAndALaterGrantStillMoves) {
         FakeLink& link = EnterAsHost();
         ASSERT_TRUE(_client->ChooseSeat(2).has_value());
-        Receive(link, MakeErrorMessage(RoomErrors::kRateLimited, "slow down", {}));
+        Receive(link, ErrorText(RoomErrors::kRateLimited, "slow down", {}));
         EXPECT_EQ(_client->GetSeat(), 0);
         Receive(link, LobbyOf(2, {1, 2}));
         EXPECT_EQ(_client->GetSeat(), 2);
@@ -395,7 +396,7 @@ namespace BECore::Tests {
         FakeLink& link = EnterAsHost();
         ASSERT_TRUE(_client->Leave().has_value());
         EXPECT_FALSE(_client->GetSession().IsValid());
-        Receive(link, MakeLeftMessage("left"));
+        Receive(link, LeftText("left"));
         EXPECT_EQ(_client->GetState(), RoomClientState::Connected);
         EXPECT_TRUE(_client->GetRoom().empty());
         EXPECT_EQ(_client->GetSeat(), -1);
@@ -408,7 +409,7 @@ namespace BECore::Tests {
     TEST_F(RoomClientTest, ALeftFromTheServerClearsTheRoomAndTheConnectionCanJoinAgain) {
         FakeLink& link = EnterAsHost();
         Receive(link, View(3));
-        Receive(link, MakeLeftMessage("room_finished"));
+        Receive(link, LeftText("room_finished"));
         EXPECT_EQ(_client->GetState(), RoomClientState::Connected);
         EXPECT_FALSE(_client->HasView());
         EXPECT_EQ(_client->GetViewVersion(), 0u);
@@ -459,7 +460,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_client->SendAction(kOneAction).has_value());
         _events.clear();
 
-        link.PushText(MakeErrorMessage(RoomErrors::kStaleAction, "the game moved on", RoomMessageTypes::kAction));
+        link.PushText(ErrorText(RoomErrors::kStaleAction, "the game moved on", RoomMessageTypes::kAction));
         link.PushText(View(9));
         Pump();
 
@@ -482,7 +483,7 @@ namespace BECore::Tests {
     TEST_F(RoomClientTest, AnErrorCarriesItsRefAndIsRemembered) {
         FakeLink& link = EnterAsHost();
         _events.clear();
-        Receive(link, MakeErrorMessage(RoomErrors::kNotHost, "only the host starts", RoomMessageTypes::kStart));
+        Receive(link, ErrorText(RoomErrors::kNotHost, "only the host starts", RoomMessageTypes::kStart));
         ASSERT_EQ(_events.size(), 1u);
         EXPECT_EQ(_events[0].kind, Kind::Error);
         EXPECT_EQ(_events[0].code, RoomErrors::kNotHost);
@@ -496,7 +497,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_client->Host(kUrl, "nope", "Ann").has_value());
         FakeLink& link = _transports.Last();
         link.PushOpened();
-        link.PushText(MakeErrorMessage(RoomErrors::kUnknownGame, "no such game", RoomMessageTypes::kCreateRoom));
+        link.PushText(ErrorText(RoomErrors::kUnknownGame, "no such game", RoomMessageTypes::kCreateRoom));
         Pump();
         EXPECT_EQ(_client->GetState(), RoomClientState::Connected);
         EXPECT_EQ(_events.back().code, RoomErrors::kUnknownGame);
@@ -524,7 +525,7 @@ namespace BECore::Tests {
 
         const size_t errors = _events.size();
         Receive(link, R"({"v":1,"type":"emote","who":3})");
-        Receive(link, MakePongMessage());
+        Receive(link, PongText());
         EXPECT_EQ(_events.size(), errors);
 
         EXPECT_EQ(_client->GetState(), RoomClientState::InRoom);
@@ -539,10 +540,10 @@ namespace BECore::Tests {
         other.game = "cards";
         other.hostSeat = 3;
         const size_t lobbySeats = _client->GetLobby().seats.size();
-        Receive(link, MakeLobbyMessage(other));
+        Receive(link, LobbyText(other));
         EXPECT_EQ(_client->GetLobby().room, kRoom);
         EXPECT_EQ(_client->GetLobby().seats.size(), lobbySeats);
-        Receive(link, MakeViewMessage("FGHJK", 1, 4, false, "{}", "[]"));
+        Receive(link, ViewText("FGHJK", 1, 4, false, "{}", "[]"));
         EXPECT_FALSE(_client->HasView());
     }
 
@@ -620,7 +621,7 @@ namespace BECore::Tests {
         FakeLink& link = EnterAsHost();
         _events.clear();
         link.PushText(View(3));
-        link.PushText(MakeLeftMessage("room_finished"));
+        link.PushText(LeftText("room_finished"));
         link.PushClosed(1000, "bye");
         Pump();
         const Vector<RoomClientEventKind> expected = {Kind::ViewChanged, Kind::Left, Kind::Closed};
@@ -697,7 +698,7 @@ namespace BECore::Tests {
             auto client = MakeUnique<RoomClient>(std::move(settings));
             ASSERT_TRUE(client->Host(kUrl, "cards", "Ann").has_value());
             transports.Last().PushOpened();
-            transports.Last().PushText(MakeJoinedMessage(kRoom, 1, kToken, 0, true));
+            transports.Last().PushText(JoinedText(kRoom, 1, kToken, 0, true));
             client->Poll(RoomTime{});
             EXPECT_EQ(client->GetState(), RoomClientState::InRoom);
             client.reset();
@@ -737,7 +738,7 @@ namespace BECore::Tests {
         FakeLink& link = EnterAsHost();
         _events.clear();
         for (size_t i = 0; i < kMaxQueuedRoomClientEvents + 10; ++i) {
-            link.PushText(MakeErrorMessage(Format("e{}", i), "x"));
+            link.PushText(ErrorText(Format("e{}", i), "x"));
         }
         Pump();
         ASSERT_EQ(_events.size(), kMaxQueuedRoomClientEvents);
@@ -762,7 +763,7 @@ namespace BECore::Tests {
         FakeLink& link = EnterAsHost();
         // EnterAsHost drained already; the events are in _events
         const size_t taken = _events.size();
-        link.PushText(MakePongMessage());
+        link.PushText(PongText());
         link.PushText(View(1));
         Pump();
         EXPECT_EQ(_events.size(), taken + 1);
@@ -819,7 +820,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_client->GetState(), RoomClientState::InRoom);
 
         // The answer is life: the next ping is ten seconds after it
-        Receive(link, MakePongMessage());
+        Receive(link, PongText());
         Advance(milliseconds(9999));
         EXPECT_EQ(link.sent.size(), sent + 1);
         Advance(milliseconds(1));
@@ -831,7 +832,7 @@ namespace BECore::Tests {
         const size_t sent = link.sent.size();
         for (int i = 0; i < 40; ++i) {
             Advance(seconds(5));
-            Receive(link, i % 2 == 0 ? String(MakePongMessage()) : View(static_cast<uint64_t>(i) + 1));
+            Receive(link, i % 2 == 0 ? String(PongText()) : View(static_cast<uint64_t>(i) + 1));
         }
         EXPECT_EQ(link.sent.size(), sent);
         EXPECT_EQ(_client->GetState(), RoomClientState::InRoom);
@@ -894,7 +895,7 @@ namespace BECore::Tests {
     TEST_F(RoomClientTest, TheTurnDeadlineCountsFromThePollThatTookTheViewAndLastsUntilAViewWithoutOne) {
         FakeLink& link = EnterAsHost();
         EXPECT_FALSE(_client->GetTurnDeadline().has_value());
-        const String timed = MakeViewMessage(kRoom, 0, 1, false, "{}", "[{}]", milliseconds(1500));
+        const String timed = ViewText(kRoom, 0, 1, false, "{}", "[{}]", milliseconds(1500));
         _clock.Advance(seconds(5));
         Receive(link, timed);
         const Optional<RoomTime> deadline(_clock.Now() + milliseconds(1500));
@@ -954,7 +955,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_client->GetState(), RoomClientState::Reconnecting);
         EXPECT_TRUE(_events.empty());
 
-        second.PushText(MakeJoinedMessage(kRoom, 1, kToken, 0, true));
+        second.PushText(JoinedText(kRoom, 1, kToken, 0, true));
         second.PushText(Lobby(0, RoomPhase::Playing));
         second.PushText(View(9, 0));
         Pump();
@@ -1058,7 +1059,7 @@ namespace BECore::Tests {
             Advance(milliseconds(500));
             FakeLink& attempt = _transports.Last();
             attempt.PushOpened();
-            attempt.PushText(MakeErrorMessage(code, "no", RoomMessageTypes::kJoinRoom));
+            attempt.PushText(ErrorText(code, "no", RoomMessageTypes::kJoinRoom));
             _events.clear();
             Pump();
             EXPECT_EQ(_client->GetState(), RoomClientState::Disconnected) << code.data();
@@ -1080,7 +1081,7 @@ namespace BECore::Tests {
         Advance(milliseconds(500));
         FakeLink& attempt = _transports.Last();
         attempt.PushOpened();
-        attempt.PushText(MakeErrorMessage(RoomErrors::kRateLimited, "slow down", RoomMessageTypes::kJoinRoom));
+        attempt.PushText(ErrorText(RoomErrors::kRateLimited, "slow down", RoomMessageTypes::kJoinRoom));
         _events.clear();
         Pump();
         EXPECT_EQ(_client->GetState(), RoomClientState::Disconnected);
@@ -1093,7 +1094,7 @@ namespace BECore::Tests {
     TEST_F(RoomClientTest, TakenOverByAnotherDeviceEndsItAndDoesNotFightForTheSeat) {
         FakeLink& link = EnterAsHost();
         _events.clear();
-        link.PushText(MakeLeftMessage("replaced"));
+        link.PushText(LeftText("replaced"));
         link.PushClosed(1000, "replaced");
         Pump();
         EXPECT_EQ(_client->GetState(), RoomClientState::Disconnected);
@@ -1255,7 +1256,7 @@ namespace BECore::Tests {
         EXPECT_EQ(join->token, kToken);
         EXPECT_TRUE(join->name.empty());
 
-        link.PushText(MakeJoinedMessage(kRoom, 2, kToken, 1, false));
+        link.PushText(JoinedText(kRoom, 2, kToken, 1, false));
         link.PushText(Lobby(0, RoomPhase::Playing));
         link.PushText(View(3, 1));
         Pump();
@@ -1274,7 +1275,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_client->Resume(session).has_value());
         FakeLink& link = _transports.Last();
         link.PushOpened();
-        link.PushText(MakeErrorMessage(RoomErrors::kBadToken, "no such member", RoomMessageTypes::kJoinRoom));
+        link.PushText(ErrorText(RoomErrors::kBadToken, "no such member", RoomMessageTypes::kJoinRoom));
         Pump();
         EXPECT_EQ(_client->GetState(), RoomClientState::Disconnected);
         ASSERT_EQ(_events.size(), 1u);
@@ -1298,7 +1299,7 @@ namespace BECore::Tests {
 
         FakeLink& second = _transports.Last();
         second.PushOpened();
-        second.PushText(MakeJoinedMessage(kRoom, 1, kToken, 0, true));
+        second.PushText(JoinedText(kRoom, 1, kToken, 0, true));
         Pump();
         EXPECT_EQ(_client->GetState(), RoomClientState::InRoom);
         EXPECT_EQ(Kinds().back(), Kind::Resumed);
@@ -1336,7 +1337,7 @@ namespace BECore::Tests {
             second.turnLimit = seconds(45);
             list.rooms.push_back(second);
             list.more = more;
-            return MakeRoomListMessage(list);
+            return RoomListText(list);
         }
 
     }  // namespace
@@ -1388,7 +1389,7 @@ namespace BECore::Tests {
         EXPECT_EQ(link.sent.size(), 2u);
         RoomListMessage empty;
         empty.game = "cards";
-        Receive(link, MakeRoomListMessage(empty));
+        Receive(link, RoomListText(empty));
         EXPECT_TRUE(_client->GetRoomList().rooms.empty());
         EXPECT_FALSE(_client->GetRoomList().more);
         EXPECT_EQ(_events.back().kind, Kind::RoomList);
@@ -1406,7 +1407,7 @@ namespace BECore::Tests {
         _events.clear();
 
         ASSERT_TRUE(_client->ListRooms(kUrl, "cards").has_value());
-        Receive(link, MakeErrorMessage(RoomErrors::kRateLimited, "slow down", RoomMessageTypes::kListRooms));
+        Receive(link, ErrorText(RoomErrors::kRateLimited, "slow down", RoomMessageTypes::kListRooms));
         ASSERT_EQ(_events.size(), 1u);
         EXPECT_EQ(_events[0].kind, Kind::Error);
         EXPECT_EQ(_events[0].code, RoomErrors::kRateLimited);
@@ -1424,7 +1425,7 @@ namespace BECore::Tests {
         ASSERT_NE(join, nullptr);
         EXPECT_EQ(join->code, kRoom);
         EXPECT_EQ(join->name, "Cy");
-        link.PushText(MakeJoinedMessage(kRoom, 2, kToken, 1, false));
+        link.PushText(JoinedText(kRoom, 2, kToken, 1, false));
         Pump();
         EXPECT_EQ(_client->GetState(), RoomClientState::InRoom);
         EXPECT_TRUE(_client->GetRoomList().rooms.empty());
@@ -1437,7 +1438,7 @@ namespace BECore::Tests {
         Pump();
         // A join is under way: the list is refused by the state, and a stray list error does not end the wait
         EXPECT_EQ(_client->ListRooms(kUrl, "cards").error().code, RoomClientErrors::kWrongState);
-        Receive(link, MakeErrorMessage(RoomErrors::kRateLimited, "slow down", RoomMessageTypes::kListRooms));
+        Receive(link, ErrorText(RoomErrors::kRateLimited, "slow down", RoomMessageTypes::kListRooms));
         EXPECT_EQ(_client->Join(kUrl, kRoom, "Cy").error().code, RoomClientErrors::kWrongState);
     }
 
@@ -1446,9 +1447,9 @@ namespace BECore::Tests {
         FakeLink& link = EnterAsHost();
         ASSERT_TRUE(_client->Leave().has_value());
         ASSERT_TRUE(_client->ChooseSeat(1).has_value());
-        Receive(link, MakeLeftMessage("left"));
+        Receive(link, LeftText("left"));
         ASSERT_TRUE(_client->Join(kUrl, "FGHJK", "Ann").has_value());
-        Receive(link, MakeErrorMessage(RoomErrors::kNotInRoom, "You are not in a room", RoomMessageTypes::kChooseSeat));
+        Receive(link, ErrorText(RoomErrors::kNotInRoom, "You are not in a room", RoomMessageTypes::kChooseSeat));
         EXPECT_EQ(_client->Join(kUrl, "FGHJK", "Ann").error().code, RoomClientErrors::kWrongState);
     }
 

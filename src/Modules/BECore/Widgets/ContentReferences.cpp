@@ -6,7 +6,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/ReferencePathVisitor.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Text/TextSettings.h>
@@ -59,44 +59,13 @@ namespace BECore {
             return !path.empty() && ContentFileExists(files, path) ? StringView{} : kDoesNotExist;
         }
 
-        /// Reads the reference fields of an object and keeps the property path of the place it is at; changes nothing
-        class ReferenceVisitor final : public IPropertyVisitor {
+        /// Reads the reference fields of an object and reports those that name nothing
+        class ReferenceVisitor final : public ReferencePathVisitor<String> {
         public:
             ReferenceVisitor(const ContentReferenceSources& sources, BrokenReferenceFn report) : _sources(sources), _report(report) {}
 
-            bool Visit(StringView /*name*/, bool& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int8_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint8_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int16_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint16_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int32_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint32_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int64_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint64_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, float& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, double& /*value*/) override {
-                return false;
-            }
+            using ReferencePathVisitor::Visit;
+
             bool Visit(StringView name, PoolString& value) override {
                 if (value.Empty() || _fields.empty()) {
                     return false;
@@ -128,17 +97,6 @@ namespace BECore {
                 return false;
             }
 
-            bool BeginCompound(StringView name) override {
-                _places.push_back(_place.size());
-                Append(_place, name);
-                return true;
-            }
-
-            void EndCompound() override {
-                _place.resize(_places.back());
-                _places.pop_back();
-            }
-
             void BeginField(const FieldAttributes& attributes) override {
                 _fields.push_back(&attributes);
             }
@@ -147,20 +105,7 @@ namespace BECore {
                 _fields.pop_back();
             }
 
-            // A hidden field is saved like any other, so its reference counts
-            bool ShowsHidden() const override {
-                return true;
-            }
-
         private:
-            /// A list element is labelled `[i]` and takes no dot
-            static void Append(String& path, StringView name) {
-                if (!path.empty() && !name.starts_with('[')) {
-                    path.push_back('.');
-                }
-                path.append(name.data(), name.size());
-            }
-
             void Report(StringView name, StringView message) {
                 String path = _place;
                 Append(path, name);
@@ -213,8 +158,6 @@ namespace BECore {
             const ContentReferenceSources& _sources;
             BrokenReferenceFn _report;
             SmallVector<const FieldAttributes*, 8> _fields;  // of the open fields, the innermost last
-            SmallVector<size_t, 8> _places;                  // the length of _place before each open compound
-            String _place;
         };
 
     }  // namespace

@@ -1,3 +1,4 @@
+#include <BECore/Rooms/RoomMessageText.h>
 #include <BECore/Rooms/RoomTestTickets.h>
 #include <BECore/Rooms/TestClient.h>
 #include <Common/Printers.h>
@@ -79,15 +80,15 @@ namespace BECore::Tests {
     }
 
     TEST(RoomProtocolRecordTest, ARecordCarriesOnlyWhatItHas) {
-        EXPECT_EQ(MakeRecordMessage("cards", SeatedRecord{}), R"({"game":"cards","type":"record","v":1})");
-        EXPECT_EQ(MakeRecordMessage("cards", SeatedRecord{R"({"matches":3})", 1500}), R"({"data":{"matches":3},"game":"cards","number":1500,"type":"record","v":1})");
-        EXPECT_EQ(MakeRecordMessage("cards", SeatedRecord{R"({})", std::nullopt}), R"({"data":{},"game":"cards","type":"record","v":1})");
-        EXPECT_EQ(MakeRecordMessage("cards", SeatedRecord{String(), 0}), R"({"game":"cards","number":0,"type":"record","v":1})");
-        EXPECT_EQ(MakeAccountDeletedMessage(), R"({"type":"account_deleted","v":1})");
-        const auto deleted = ParseServerMessage(MakeAccountDeletedMessage());
+        EXPECT_EQ(RecordText("cards", SeatedRecord{}), R"({"game":"cards","type":"record","v":1})");
+        EXPECT_EQ(RecordText("cards", SeatedRecord{R"({"matches":3})", 1500}), R"({"data":{"matches":3},"game":"cards","number":1500,"type":"record","v":1})");
+        EXPECT_EQ(RecordText("cards", SeatedRecord{R"({})", std::nullopt}), R"({"data":{},"game":"cards","type":"record","v":1})");
+        EXPECT_EQ(RecordText("cards", SeatedRecord{String(), 0}), R"({"game":"cards","number":0,"type":"record","v":1})");
+        EXPECT_EQ(AccountDeletedText(), R"({"type":"account_deleted","v":1})");
+        const auto deleted = ParseServerMessage(AccountDeletedText());
         ASSERT_TRUE(deleted.has_value());
         EXPECT_TRUE(std::holds_alternative<AccountDeletedMessage>(*deleted));
-        EXPECT_EQ(GetServerMessageType(*deleted), "account_deleted");
+        EXPECT_EQ(ServerTypeOf(*deleted), "account_deleted");
     }
 
     TEST(RoomProtocolRecordTest, TheClientReadsARecordAndKeepsItsDataAsCompactText) {
@@ -105,11 +106,11 @@ namespace BECore::Tests {
 
     TEST(RoomProtocolRecordTest, ANumberKeepsTheWholeRangeOfASignedInteger) {
         for (const int64_t number : {std::numeric_limits<int64_t>::min(), std::numeric_limits<int64_t>::max()}) {
-            const auto record = ReadRecordText(MakeRecordMessage("cards", SeatedRecord{String(), number}));
+            const auto record = ReadRecordText(RecordText("cards", SeatedRecord{String(), number}));
             ASSERT_TRUE(record.has_value());
             EXPECT_EQ(record->record.number, Optional<int64_t>(number));
 
-            const auto lobby = ParseServerMessage(MakeLobbyMessage(MakeAccountLobby(number)));
+            const auto lobby = ParseServerMessage(LobbyText(MakeAccountLobby(number)));
             ASSERT_TRUE(lobby.has_value());
             ASSERT_NE(std::get_if<LobbyMessage>(&*lobby), nullptr);
             EXPECT_EQ(std::get<LobbyMessage>(*lobby).seats[0].number, Optional<int64_t>(number));
@@ -132,12 +133,12 @@ namespace BECore::Tests {
 
     TEST(RoomProtocolRecordTest, ALobbyNamesTheNumberOfAHumanOnlyWhenItIsKnown) {
         EXPECT_EQ(
-            MakeLobbyMessage(MakeAccountLobby(std::nullopt)),
+            LobbyText(MakeAccountLobby(std::nullopt)),
             R"({"game":"cards","host":0,"phase":"lobby","room":"ABCDE","seats":[{"account":true,"connected":true,"kind":"human","name":"Ann","seat":0},{"kind":"empty","seat":1}],"type":"lobby","v":1})");
         LobbySnapshot lobby = MakeAccountLobby(1500);
         lobby.seats[1].number = 7;  // not a human: neither written nor read
         EXPECT_EQ(
-            MakeLobbyMessage(lobby),
+            LobbyText(lobby),
             R"({"game":"cards","host":0,"phase":"lobby","room":"ABCDE","seats":[{"account":true,"connected":true,"kind":"human","name":"Ann","number":1500,"seat":0},{"kind":"empty","seat":1}],"type":"lobby","v":1})");
         const auto parsed = ParseServerMessage(R"({"v":1,"type":"lobby","room":"ABCDE","game":"g","phase":"lobby","host":0,"seats":[{"seat":0,"kind":"computer","number":"x"}]})");
         ASSERT_TRUE(parsed.has_value());

@@ -42,6 +42,12 @@ namespace BECore::Tests {
             return ids;
         }
 
+        Vector<TimelineLane> LanesIn(const RingSnapshot& snapshot, double beginTicks, double endTicks) {
+            Vector<TimelineLane> lanes;
+            LayoutLanesInto(snapshot, beginTicks, endTicks, lanes);
+            return lanes;
+        }
+
     }  // namespace
 
     TEST(TimelineViewTest, ZoomKeepsTheAnchorTickAtTheSameX) {
@@ -112,7 +118,7 @@ namespace BECore::Tests {
         AddThread(snapshot, 3, Profiler::kNoSortIndex).zones = {Zone(kOuterSite, 0, 10, 0)};
         AddThread(snapshot, 9, 100).zones = {Zone(kOuterSite, 0, 10, 0)};
         AddThread(snapshot, 4, 0).zones = {Zone(kOuterSite, 0, 10, 0)};
-        const auto lanes = LayoutLanes(snapshot, 0.0, 100.0);
+        const auto lanes = LanesIn(snapshot, 0.0, 100.0);
         EXPECT_EQ(ThreadIds(snapshot, lanes), (Vector<uint32_t>{4, 9, 3, 7}));
     }
 
@@ -121,7 +127,7 @@ namespace BECore::Tests {
         AddThread(snapshot, 7, Profiler::kNoSortIndex).zones = {Zone(kOuterSite, 0, 10, 0)};
         AddThread(snapshot, 9, 100).zones = {Zone(kOuterSite, 0, 10, 0), Zone(kInnerSite, 2, 4, 1)};
         AddThread(snapshot, 4, 0).zones = {Zone(kOuterSite, 500, 600, 0)};
-        const Vector<TimelineLane> expected = LayoutLanes(snapshot, 0.0, 100.0);
+        const Vector<TimelineLane> expected = LanesIn(snapshot, 0.0, 100.0);
 
         Vector<TimelineLane> lanes = {{99, 99}};  // what was there is replaced
         LayoutLanesInto(snapshot, 0.0, 100.0, lanes);
@@ -139,19 +145,19 @@ namespace BECore::Tests {
         AddThread(snapshot, 2, 1).zones = {Zone(kOuterSite, 500, 600, 0)};
         AddThread(snapshot, 3, 2);  // no zones at all
 
-        auto lanes = LayoutLanes(snapshot, 0.0, 100.0);
+        auto lanes = LanesIn(snapshot, 0.0, 100.0);
         ASSERT_EQ(lanes.size(), 1u);
         EXPECT_EQ(lanes[0].threadIndex, 0u);
         EXPECT_EQ(lanes[0].rows, 3u);
 
-        lanes = LayoutLanes(snapshot, 0.0, 100.0 + 1000.0);
+        lanes = LanesIn(snapshot, 0.0, 100.0 + 1000.0);
         EXPECT_EQ(lanes.size(), 2u);
 
-        lanes = LayoutLanes(snapshot, 16.0, 18.0);  // the parent and the first child reach into it; the depth-2 zone ended at 15
+        lanes = LanesIn(snapshot, 16.0, 18.0);  // the parent and the first child reach into it; the depth-2 zone ended at 15
         ASSERT_EQ(lanes.size(), 1u);
         EXPECT_EQ(lanes[0].rows, 2u);
 
-        EXPECT_TRUE(LayoutLanes(snapshot, 200.0, 300.0).empty());
+        EXPECT_TRUE(LanesIn(snapshot, 200.0, 300.0).empty());
     }
 
     TEST(TimelineViewTest, HitTestFindsTheChildAtItsRowAndTheParentAtRowZero) {
@@ -159,7 +165,7 @@ namespace BECore::Tests {
         AddThread(snapshot, 1, 0).zones = {Zone(kOuterSite, 1000, 5000, 0), Zone(kInnerSite, 2000, 3000, 1)};
         AddThread(snapshot, 2, 1).zones = {Zone(kOuterSite, 0, 10000, 0)};
         const TimelineView view = MakeView();  // 10 ticks a pixel
-        const auto lanes = LayoutLanes(snapshot, view.BeginTicks(), view.EndTicks());
+        const auto lanes = LanesIn(snapshot, view.BeginTicks(), view.EndTicks());
         ASSERT_EQ(lanes.size(), 2u);
         constexpr float kGap = 4.0f;
 
@@ -182,7 +188,7 @@ namespace BECore::Tests {
         AddThread(snapshot, 1, 0).zones = {Zone(kOuterSite, 1000, 5000, 0), Zone(kInnerSite, 2000, 3000, 1)};
         AddThread(snapshot, 2, 1).zones = {Zone(kOuterSite, 0, 100, 0)};
         const TimelineView view = MakeView();
-        const auto lanes = LayoutLanes(snapshot, view.BeginTicks(), view.EndTicks());
+        const auto lanes = LanesIn(snapshot, view.BeginTicks(), view.EndTicks());
         constexpr float kGap = 4.0f;
 
         EXPECT_FALSE(HitTest(lanes, snapshot, view, 800.0f, 5.0f, kRowHeight, kWidth, kGap));                                       // right of the parent

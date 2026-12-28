@@ -242,6 +242,9 @@ namespace BECore {
         bool IsGenerated() const;
         void SetGenerated(bool generated);
 
+        /// True when this node or one above it, the root aside, is generated: a save writes neither it nor what is done to it
+        bool IsGeneratedInTree() const;
+
         /**
          * @brief True for a node a script spawned or cloned, and for what was below it then: it counts against the spawned nodes its scene may hold
          *

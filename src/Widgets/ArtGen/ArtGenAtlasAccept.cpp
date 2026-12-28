@@ -31,13 +31,16 @@ namespace BECore {
             return std::unexpected(Format("'{}' is packed in atlas '{}'; Unpack it under TextureLibrary.xml in Files first, then accept it into '{}'", sprite.ToStringView(),
                                           existing->atlas->name.ToStringView(), group));
         }
+        if (auto spelled = CheckAtlasCase(library, group, sprite); !spelled) {
+            return std::unexpected(spelled.error());
+        }
         SpriteEntry entry;
         entry.name = sprite;
         entry.texturePath = texturePath;
         entry.srcRect = Rect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
         if (existing != nullptr) {
-            entry.mipmaps = existing->mipmaps;
-            entry.compress = existing->compress;
+            // The link it may carry is replaced by the new group's below
+            KeepSpriteChoices(*existing, entry);
         }
         SpriteAtlasLink link;
         link.name = PoolString::Intern(group);

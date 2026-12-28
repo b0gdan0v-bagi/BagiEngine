@@ -16,10 +16,10 @@ The editor's view of `config/UIStrings.xml` (the format and what the app makes o
 
 ## References
 
-`StringReferences.h` answers which content files name a key and rewrites them for a rename. It searches `config` (`.xml`) and `assets` (`.xml`, `.html`) as the file system sees them, never the table itself, and **no C++ source**: a key named in code is the person's to find.
+`StringReferences.h` answers which content files name a key and rewrites them for a rename. It searches `config` (`.xml`) and `assets` (`.xml`, `.html`, `.luau`) as the file system sees them, never the table itself, and **no C++ source**: a key named in code, or built by a script, is the person's to find.
 
 - Rewritten: `{#key}` (the grammar is `UIStrings::FindReference`) in a node file or a screen (`.ui.xml`, `.ui.html`) of the top content root or the content overlay.
-- Listed only: a scene file (a write of the program loads no scene again, so the live scene keeps the old text: the Scene Editor's Save is then refused, and Save over writes the old text back), a file of a lower root (an app does not edit the engine's), any other file, and an attribute whose whole value is the key (a tutorial's `text="key"`: nothing says that attribute is a key).
+- Listed only: a scene file (a write of the program loads no scene again, so the live scene keeps the old text: the Scene Editor's Save is then refused, and Save over writes the old text back), a file of a lower root (an app does not edit the engine's), a script, any other file, and an attribute whose whole value is the key (a tutorial's `text="key"`: nothing says that attribute is a key).
 - A rewrite changes the references and no other byte. A loaded config is written with `ConfigManager::SaveConfigText`, so `NodeFileSync` takes a node file into its instances.
 
 ## The panel

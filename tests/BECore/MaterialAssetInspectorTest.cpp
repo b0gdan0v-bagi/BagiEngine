@@ -3,6 +3,7 @@
 
 #include <BECore/AssetViewTargets.h>
 #include <BECore/AssetViewTestSupport.h>
+#include <BECore/DockTabsTestSupport.h>
 #include <BECore/Model/ModelResource.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Material/MaterialDocument.h>
@@ -154,8 +155,12 @@ namespace BECore::Tests {
         }
 
         void ClickItem(const ImGuiItemRecord& item) {
+            ClickAt(ImVec2(item.CenterX(), item.CenterY()));
+        }
+
+        void ClickAt(ImVec2 point) {
             ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item.CenterX(), item.CenterY());
+            io.AddMousePosEvent(point.x, point.y);
             Frame();
             io.AddMouseButtonEvent(0, true);
             Frame();
@@ -170,8 +175,9 @@ namespace BECore::Tests {
 
         /// The id of the child the values scroll in
         ImGuiID ValuesId() {
+            const StringView title = Require(_widget->GetHost().Find(kWaterPath)).title;
             for (const ImGuiWindow* const window : ImGui::GetCurrentContext()->Windows) {
-                if (StringView(window->Name).find("/##values") != StringView::npos) {
+                if (StringView(window->Name).starts_with(title) && StringView(window->Name).find("/##values") != StringView::npos) {
                     return window->ID;
                 }
             }
@@ -473,6 +479,7 @@ namespace BECore::Tests {
         Write(kPlain);
         ChangeFiles();
         EXPECT_NE(Inspector().GetDocument(), nullptr) << String(Inspector().GetRefusal()).c_str();
+        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsTarget(Inspector())) << "the focused window takes the target without a new focus";
     }
 
     TEST_F(MaterialAssetInspectorTest, ADragShowsInTheResourceAtOnceAndIsOneStep) {
@@ -633,6 +640,42 @@ namespace BECore::Tests {
         ASSERT_EQ(Asset().parameters.size(), 1u);
         EXPECT_EQ(Asset().parameters.front().name, "tint"_intern);
         EXPECT_EQ(Asset().parameters.front().x, 0.25f);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ANumberTypedAndLeftByAnotherTabOfTheDockNodeIsOneStep) {
+        constexpr const char* kOtherPath = "assets/materials/other.material.xml";
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        Write(kPlain);
+        WriteFile(_dir / kOtherPath, kPlain);
+        const String other = Open(kOtherPath).title;
+        const String water = Open(kWaterPath).title;
+        DockAsTabs(water.c_str(), other.c_str(), ImVec2(kViewWidth, kViewHeight));
+        Settle();
+        ClickAt(DockTabCenter(water.c_str()));
+
+        const ImGuiItemRecord* const red = _index.FindById(ImHashStr("##X", 0, ImHashStr("##value", 0, RowId("tint_value"))));
+        ASSERT_NE(red, nullptr);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(red->CenterX(), red->CenterY());
+        Frame();
+        for (int click = 0; click < 2; ++click) {
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMouseButtonEvent(0, false);
+            Frame();
+        }
+        io.AddInputCharactersUTF8("0.25");
+        Settle();
+        ASSERT_EQ(Inspector().GetHistory().GetStepCount(), 0u) << "the field still has the keyboard";
+
+        ClickAt(DockTabCenter(other.c_str()));
+
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 1u);
+        EXPECT_TRUE(Inspector().HasUnsavedEdits());
+        MaterialDocument* document = nullptr;
+        ASSERT_NO_FATAL_FAILURE(OpenDocument(document));
+        ASSERT_FALSE(document->GetAsset().parameters.empty());
+        EXPECT_EQ(document->GetAsset().parameters.front().x, 0.25f);
     }
 
     TEST_F(MaterialAssetInspectorTest, AResetTakesTheItemOutByOneStep) {

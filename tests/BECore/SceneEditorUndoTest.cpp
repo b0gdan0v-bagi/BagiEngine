@@ -569,6 +569,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(_editor->GetInspected().hasSelection);
     }
 
+    TEST_F(SceneEditorUndoTest, ARenamedNodeRemovedOutsideThePanelIsNotReadByADeleteOfAnotherRow) {
+        Select(Node("Cell"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
+        PressKey(ImGuiKey_F2);
+        ASSERT_TRUE(ImGui::GetIO().WantTextInput) << "no rename field";
+        ASSERT_TRUE(History().RemoveNode(ActiveScene(), Node("Cell")));
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(RightClick(FindRow("Board")));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("Delete")));
+        Settle();
+
+        EXPECT_FALSE(Exists("Board"));
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+    }
+
     TEST_F(SceneEditorUndoTest, ARectTakenBackAfterASaveWaitsForItsNodeFileAgain) {
         UICanvasComponent& canvas = Require(Node("Hud").GetComponent<UICanvasComponent>());
         UIElement& panel = Require(canvas.GetRoot().FindByName("Panel"_intern));

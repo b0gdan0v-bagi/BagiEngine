@@ -1,5 +1,6 @@
 #include "LuauCall.h"
 
+#include <BECore/Reflection/MethodCall.h>
 #include <lua.h>
 #include <lualib.h>
 
@@ -20,6 +21,21 @@ namespace BECore::LuauCall {
         size_t size = 0;
         const char* text = lua_tolstring(state, index, &size);
         return StringView(text, size);
+    }
+
+    String ShownKey(lua_State* state, int index) {
+        if (const Optional<StringView> key = ToText(state, index)) {
+            return ShownName(*key);
+        }
+        return Format("<a {}>", lua_typename(state, lua_type(state, index)));
+    }
+
+    bool ReadOptionalText(lua_State* state, int index, Optional<StringView>& text) {
+        if (lua_isnoneornil(state, index)) {
+            return true;
+        }
+        text = ToText(state, index);
+        return text.has_value();
     }
 
 }  // namespace BECore::LuauCall

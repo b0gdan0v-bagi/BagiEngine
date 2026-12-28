@@ -134,6 +134,7 @@ namespace BECore {
     /**
      * @brief Where the file of @p names lands, writing nothing: refused when the content has a file of the name, the library has the sprite, or the write would leave the assets folder
      *
+     * A folder the content has in another case is taken as the disk spells it, so `AssetImportPlan::path` may differ from the names in case.
      * With @p replace the app's own file of the very path is the target instead (`AssetImportPlan::replaced`), and one the app may not change is
      * `AssetProtected`. A name that differs in case alone stays `AssetExists`; in the extension alone, the file keeps its spelling. The plan holds no bytes yet.
      */

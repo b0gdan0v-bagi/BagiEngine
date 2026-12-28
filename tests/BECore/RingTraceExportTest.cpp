@@ -1,8 +1,6 @@
 #include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Profiler/Ring/RingTraceExport.h>
 #include <Common/Printers.h>
-#include <Common/TempPath.h>
-#include <Common/TestFiles.h>
 #include <Common/TraceDoc.h>
 #include <gtest/gtest.h>
 
@@ -142,19 +140,6 @@ namespace BECore::Tests {
         const TraceDoc trace = ParseTrace(WriteRingTraceJson(RingSnapshot{}, 10.0));
         EXPECT_EQ(trace.size(), 0u);
         EXPECT_EQ(IntOf(MemberOf(trace.Root(), "otherData"), "ringFrames"), 0);
-    }
-
-    TEST(RingTraceExportTest, TheFileHoldsTheSameTextAndAnUnwritablePathIsAnError) {
-        const RingSnapshot snapshot = TenFrames();
-        const Path path = TestTempPath("ring_trace").ReplaceExtension(".json");
-        const auto written = WriteRingTraceFile(path.View(), snapshot, 0.05);
-        ASSERT_TRUE(written.has_value());
-        EXPECT_EQ(ReadFile(path), WriteRingTraceJson(snapshot, 0.05));
-        RemoveFileIfPresent(path);
-
-        const auto refused = WriteRingTraceFile((path / "no" / "such" / "dir.json").View(), snapshot, 0.05);
-        ASSERT_FALSE(refused.has_value());
-        EXPECT_NE(refused.error().find("cannot write"), String::npos);
     }
 
 }  // namespace BECore::Tests

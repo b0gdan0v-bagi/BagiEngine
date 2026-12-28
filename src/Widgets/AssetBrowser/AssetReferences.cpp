@@ -528,6 +528,16 @@ namespace BECore {
             }
         }
 
+        /// The script files of `assets` but @p skipped
+        void ReadScriptSources(const FileSystem& fileSystem, StringView skipped, Vector<String>& unchecked, SourceVisitor onSource) {
+            for (const PoolString file : fileSystem.EnumerateFiles(MountPoints::assets, Span<const StringView>(&kScriptSource.extension, 1))) {
+                const StringView name = file.ToStringView();
+                if (name != skipped) {
+                    ReadSource(fileSystem.ResolvePath(name), name, kScriptSource, unchecked, onSource);
+                }
+            }
+        }
+
         /// A source file as a use of an asset is looked for in it
         struct SearchedSource {
             String name;
@@ -854,13 +864,17 @@ namespace BECore {
                 references.uses.push_back({String(name), line});
             }
         };
-        for (const PoolString file : fileSystem.EnumerateFiles(MountPoints::assets, Span<const StringView>(&kScriptSource.extension, 1))) {
-            const StringView name = file.ToStringView();
-            if (name != assetPath) {
-                ReadSource(fileSystem.ResolvePath(name), name, kScriptSource, references.unchecked, search);
-            }
-        }
+        ReadScriptSources(fileSystem, assetPath, references.unchecked, search);
         return references;
+    }
+
+    AssetReferences FindAssetUsers(const FileSystem& fileSystem, StringView assetPath) {
+        AssetReferences users = FindAssetReferences(fileSystem, assetPath);
+        const AssetReferences scripts = FindScriptReferences(fileSystem, assetPath);
+        users.uses.insert(users.uses.end(), scripts.uses.begin(), scripts.uses.end());
+        users.unchecked.insert(users.unchecked.end(), scripts.unchecked.begin(), scripts.unchecked.end());
+        SortUnique(users.unchecked);
+        return users;
     }
 
     ContentAssetCheck CheckContentAssets(const FileSystem& fileSystem) {
@@ -890,6 +904,8 @@ namespace BECore {
         ReadArtGenSources(fileSystem, check.unchecked, [&sources](StringView name, const SourceExtension& source, String text) {
             sources.push_back(MakeSearchedSource(name, source, ReadableText(std::move(text), source.syntax)));
         });
+
+        ReadScriptSources(fileSystem, {}, check.unchecked, [&sources](StringView name, const SourceExtension& source, String text) { sources.push_back(MakeSearchedSource(name, source, text)); });
 
         // Only a file that may be deleted can be reported as unused
         eastl::sort(nodeFiles.begin(), nodeFiles.end());

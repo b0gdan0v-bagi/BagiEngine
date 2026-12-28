@@ -18,7 +18,8 @@
 
 namespace BECore {
 
-    /// ConstantsSlot::Frame of the lit pipeline: what the whole 3D pass shares. The bytes go to the device as they are; the Slang shader declares the same fields in the same order.
+    /// ConstantsSlot::Frame of the single-draw lit pipeline (a caller's own draw; Lambert alone) and the head of the Frame block of every lit pipeline.
+    /// The bytes go to the device as they are; the Slang shader declares the same fields in the same order.
     struct FrameConstants {
         Mat4 viewProjection;  ///< projection * view of the camera
         Vec4 lightDirection;  ///< unit, world space, pointing TO the light (the opposite of the way it travels); w = 0
@@ -26,7 +27,7 @@ namespace BECore {
         Vec4 ambientColor;    ///< linear rgb times the intensity; w = 1
     };
 
-    /// ConstantsSlot::Draw of the lit pipeline: what one instance owns
+    /// ConstantsSlot::Draw of the single-draw pipelines: what one instance owns. For a caller's own draw; Renderer3D::Render() never fills it
     struct DrawConstants {
         Mat4 model;  ///< model to world
         Vec4 tint;   ///< linear rgb and the alpha as 0 to 1

@@ -84,12 +84,6 @@ namespace BECore {
         return range;
     }
 
-    Vector<TimelineLane> LayoutLanes(const RingSnapshot& snapshot, double beginTicks, double endTicks) {
-        Vector<TimelineLane> lanes;
-        LayoutLanesInto(snapshot, beginTicks, endTicks, lanes);
-        return lanes;
-    }
-
     void LayoutLanesInto(const RingSnapshot& snapshot, double beginTicks, double endTicks, Vector<TimelineLane>& lanes) {
         lanes.clear();
         for (size_t i = 0; i < snapshot.threads.size(); ++i) {

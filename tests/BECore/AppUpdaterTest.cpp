@@ -11,6 +11,8 @@
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
+#include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore::Tests {
 
@@ -41,6 +43,45 @@ namespace BECore::Tests {
             void OnToast(const EditorToastEvent& event) {
                 toasts.push_back(event.text);
             }
+        };
+
+        /// A text field in an ImGui context of its own, typed into and not left
+        class TypedField {
+        public:
+            TypedField() {
+                ImGui::CreateContext();
+                ImGuiIO& io = ImGui::GetIO();
+                io.DisplaySize = ImVec2(640.0f, 480.0f);
+                io.IniFilename = nullptr;
+                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+                Frame(true);
+                Frame(false);
+                io.AddInputCharactersUTF8("new");
+                Frame(false);
+            }
+
+            ~TypedField() {
+                ImGui::DestroyContext();
+            }
+
+            void Leave() {
+                ImGui::ClearActiveID();
+                Frame(false);
+            }
+
+        private:
+            void Frame(bool focus) {
+                ImGui::NewFrame();
+                ImGui::Begin("Field");
+                if (focus) {
+                    ImGui::SetKeyboardFocusHere();
+                }
+                ImGui::InputText("##name", _text, sizeof(_text));
+                ImGui::End();
+                ImGui::Render();
+            }
+
+            char _text[16] = "";
         };
 
         ReleaseOffer Offer(StringView url = kUpdatePage, uint64_t build = kOfferedBuild) {
@@ -220,6 +261,24 @@ namespace BECore::Tests {
         EXPECT_EQ(_probe.quits, 0u);
 
         _world.runsTwice = false;
+        Updater().Advance();
+        EXPECT_EQ(Updater().GetState(), AppUpdateState::Restarting);
+        EXPECT_EQ(_probe.quits, 1u);
+        EXPECT_EQ(_world.downloads.load(), 1);
+    }
+
+    // The download ends while the person goes on working, and what a field holds is in no document that could count as unsaved
+    TEST_F(AppUpdaterTest, TextStillBeingTypedHoldsTheRestartAndTheBuildIsKept) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        TypedField field;
+
+        Updater().Advance();
+        ASSERT_TRUE(WaitFor(AppUpdateState::Ready));
+        EXPECT_EQ(_probe.quits, 0u);
+        ASSERT_FALSE(_probe.toasts.empty());
+        EXPECT_NE(StringView(_probe.toasts.back()).find("Update and restart"), StringView::npos);
+
+        field.Leave();
         Updater().Advance();
         EXPECT_EQ(Updater().GetState(), AppUpdateState::Restarting);
         EXPECT_EQ(_probe.quits, 1u);

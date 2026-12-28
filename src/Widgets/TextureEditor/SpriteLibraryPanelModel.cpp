@@ -44,6 +44,7 @@ namespace BECore {
     void SpriteLibraryPanelModel::Initialize() {
         Subscribe<EditorCommandEvent, &SpriteLibraryPanelModel::OnCommand>(this);
         _seenRead = Library().GetReadCount();
+        _seenSave = Library().GetSaveCount();
         // A failed write is logged by the library and leaves the row dirty
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveForSaveAll(id); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
@@ -60,6 +61,7 @@ namespace BECore {
         _save = library != nullptr ? std::move(save) : LibrarySave{};
         _key.built = false;
         _seenRead = library != nullptr ? library->GetReadCount() : 0;
+        _seenSave = library != nullptr ? library->GetSaveCount() : 0;
     }
 
     void SpriteLibraryPanelModel::UseConfigManager(const ConfigManager* manager) {
@@ -137,6 +139,8 @@ namespace BECore {
         const bool saved = _save ? _save(Library()) : Library().Save();
         if (saved) {
             MarkClean();
+            // The file is written after the drop, so a `doc_save` to come has nothing to deny
+            _droppedEdits = false;
         } else {
             NoteSaveRefused();
         }
@@ -144,6 +148,7 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::MarkClean() {
+        _seenSave = Library().GetSaveCount();
         _panelDirty = false;
         GetDocument().MarkSaved();
         ShowSaveError({}, false);
@@ -153,6 +158,7 @@ namespace BECore {
         _view.saveError.assign(why.data(), why.size());
         _view.hasSaveError = !why.empty();
         _view.changedOnDisk = changedOnDisk;
+        _reloadFailed = false;
     }
 
     void SpriteLibraryPanelModel::NoteSaveRefused() {
@@ -165,6 +171,10 @@ namespace BECore {
     bool SpriteLibraryPanelModel::SyncLibraryRead() {
         const uint32_t read = Library().GetReadCount();
         if (read == _seenRead) {
+            // The whole library went to the file, the edits of the panel with it
+            if (Library().GetSaveCount() != _seenSave) {
+                MarkClean();
+            }
             return false;
         }
         _seenRead = read;
@@ -185,6 +195,7 @@ namespace BECore {
     void SpriteLibraryPanelModel::ReloadLibrary() {
         if (!CoreManager::GetConfigManager().ReloadConfig(ConfigNames::textureLibrary)) {
             ShowSaveError(kReloadReason, _view.changedOnDisk);
+            _reloadFailed = true;
             return;
         }
         // A library that follows the config has read it already
@@ -206,12 +217,15 @@ namespace BECore {
         }
         if (Library().SaveOverDisk()) {
             MarkClean();
+            _droppedEdits = false;
         } else {
             NoteSaveRefused();
         }
     }
 
     void SpriteLibraryPanelModel::MarkDirty() {
+        // A save by another writer is older than this change, and a later look would count the change as saved
+        SyncLibraryRead();
         _panelDirty = true;
         // The steps know nothing of this change
         GetDocument().ForgetSteps();
@@ -362,9 +376,13 @@ namespace BECore {
     void SpriteLibraryPanelModel::Update() {
         // Before the view's edits are applied: they were made over the entries of before
         SyncLibraryRead();
-        // An undo can leave nothing to save after a refused save, and "Save over" with it
+        // An undo can leave nothing to save after a refused save, and "Save over" with it. The sentence of a failed reload stays
         if (_view.hasSaveError && !IsDirty()) {
-            ShowSaveError({}, false);
+            if (_reloadFailed) {
+                _view.changedOnDisk = false;
+            } else {
+                ShowSaveError({}, false);
+            }
         }
         // The first listing reads the disk, so it waits for a form that shows the rows
         if (_textureVersion != 0 || GetSelected() != nullptr) {
@@ -397,7 +415,7 @@ namespace BECore {
         if (entry != nullptr) {
             _atlasPanel.Sync(_view.atlas, Library(), *entry);
         }
-        const PoolString group = entry != nullptr && entry->atlas.has_value() ? entry->atlas->name : PoolString{};
+        const PoolString group = entry != nullptr ? entry->GetAtlasGroup() : PoolString();
         SpriteAtlasPreviewView& preview = _view.preview;
         preview.hasGroup = !group.Empty();
         preview.anyPacked = preview.hasGroup && AtlasSummary(Library(), group.ToStringView()).packed > 0;
@@ -538,7 +556,11 @@ namespace BECore {
             Select(std::exchange(_notedClick, -1));
         }
         if (!_notedPreviewClick.Empty()) {
-            SelectByName(std::exchange(_notedPreviewClick, PoolString{}));
+            // Read at the press, whose commit may have renamed the sprite since
+            const PoolString name = std::exchange(_notedPreviewClick, PoolString{});
+            if (Library().GetSprite(name) != nullptr) {
+                SelectByName(name);
+            }
         }
         if (_notedRect) {
             ApplyDraggedRect(*_notedRect);
@@ -552,6 +574,7 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::ApplyDraggedRect(const Rect& rect) {
+        SyncLibraryRead();
         const SpriteEntry* entry = GetSelected();
         if (entry == nullptr || IsPackedSprite(*entry)) {
             return;
@@ -568,6 +591,7 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::ApplyTexture(PoolString texturePath) {
+        SyncLibraryRead();
         const SpriteEntry* entry = GetSelected();
         if (entry == nullptr || IsPackedSprite(*entry) || entry->texturePath == texturePath) {
             return;
@@ -607,7 +631,8 @@ namespace BECore {
         _view.dropFailed = !result.ok;
         _view.dropMessage = std::move(result.message);
         _view.hasDropMessage = !_view.dropMessage.empty();
-        // The accept saved the library file itself, so the unsaved flag stays as it is
+        // The accept saved the library file itself
+        SyncLibraryRead();
         if (result.ok) {
             _libraryPanel.ResetFilter();
             SelectByName(PoolString::Intern(sprite));
@@ -626,7 +651,13 @@ namespace BECore {
         _view.dropRefused = _dropPlan.mode == ArtGenDropMode::Refused;
         _view.dropReason = _view.dropRefused ? _dropPlan.reason : String{};
         _view.dropTaken = !_view.dropRefused && StringView(_dropPlan.sprite) != StringView(_view.dropName);
-        _view.dropTakenText = _view.dropTaken ? Format("Taken: it will be added as '{}'", _dropPlan.sprite) : String{};
+        _view.dropTakenText.clear();
+        if (!_view.dropTaken) {
+            return;
+        }
+        const SpriteEntry* const other = Library().FindOtherCase(_view.dropName);
+        _view.dropTakenText = other != nullptr ? Format("'{}' differs only in case: it will be added as '{}'", other->name.ToStringView(), _dropPlan.sprite)
+                                               : Format("Taken: it will be added as '{}'", _dropPlan.sprite);
     }
 
     void SpriteLibraryPanelModel::CloseDropDialog() {
@@ -642,6 +673,13 @@ namespace BECore {
         const PoolString oldName = entry->name;
         const PoolString newName = PoolString::Intern(StringView(_view.name));
         if (newName == oldName) {
+            return;
+        }
+        if (const SpriteEntry* const other = Library().FindOtherCase(newName.ToStringView(), oldName)) {
+            const PoolString held = other->name;
+            Select(_selectedIndex);
+            _view.renameRefused = true;
+            _view.renameRefusedText = OtherCaseError(newName.ToStringView(), held.ToStringView());
             return;
         }
         if (Library().Rename(oldName, newName)) {
@@ -755,7 +793,7 @@ namespace BECore {
         }
         if (is(EditorCommandIds::kSpriteLibraryPack) || is(EditorCommandIds::kSpriteLibraryUnpack)) {
             const SpriteEntry* entry = GetSelected();
-            const PoolString group = entry != nullptr && entry->atlas.has_value() ? entry->atlas->name : PoolString{};
+            const PoolString group = entry != nullptr ? entry->GetAtlasGroup() : PoolString();
             if (group.Empty()) {
                 return true;
             }

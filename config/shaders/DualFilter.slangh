@@ -1,0 +1,11 @@
+// The downsample of Bjorge's dual filter (Bloom.slang has the source): the centre and the four diagonals a texel of the sampled texture away.
+
+#pragma once
+
+// An expression: the downsampled value at `uv`. `tap(uv)` reads one sample, `texel` is the size of a texel of the sampled texture in UV
+#define BAGI_DUAL_FILTER_DOWNSAMPLE(tap, uv, texel) \
+    ((tap(uv) * 4.0 \
+      + tap(uv + float2(-texel.x, -texel.y)) \
+      + tap(uv + float2(texel.x, -texel.y)) \
+      + tap(uv + float2(-texel.x, texel.y)) \
+      + tap(uv + float2(texel.x, texel.y))) / 8.0)

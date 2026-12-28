@@ -1,6 +1,8 @@
 #include "HierarchyModel.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/ClassMeta.h>
@@ -15,6 +17,9 @@ namespace BECore::HierarchyModel {
 
         constexpr float kDropBeforeLimit = 0.25f;
         constexpr float kDropAfterLimit = 0.75f;
+        constexpr StringView kLockedRefusal = "The node is locked in the editor";
+        constexpr StringView kGeneratedRefusal = "Made at run time, or below such a node: a Save does not write it";
+        constexpr StringView kRootComponentRefusal = "A scene file holds the root's children alone: a component of the root is not saved";
 
         bool IsSpace(char c) {
             return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
@@ -88,6 +93,31 @@ namespace BECore::HierarchyModel {
         }
 
     }  // namespace
+
+    bool IsRefusedAsGenerated(const SceneNode& node) {
+        return CoreManager::GetPlaySession().IsEditing() && node.IsGeneratedInTree();
+    }
+
+    StringView EditRefusal(const SceneNode& node) {
+        // Ahead of the lock: unlocking such a node would not let it be edited
+        if (IsRefusedAsGenerated(node)) {
+            return kGeneratedRefusal;
+        }
+        return node.HasEditorFlag(EditorFlags::Locked) ? kLockedRefusal : StringView{};
+    }
+
+    StringView UnsavedComponentRefusal(const SceneNode& node) {
+        if (IsRefusedAsGenerated(node)) {
+            return kGeneratedRefusal;
+        }
+        const bool unsavedRoot = node.GetParent() == nullptr && CoreManager::GetPlaySession().IsEditing();
+        return unsavedRoot ? kRootComponentRefusal : StringView{};
+    }
+
+    StringView ComponentRefusal(const SceneNode& node) {
+        const StringView refusal = EditRefusal(node);
+        return refusal.empty() ? UnsavedComponentRefusal(node) : refusal;
+    }
 
     SceneNode* FindNode(SceneNode& root, const SceneNode* wanted) {
         if (&root == wanted) {
@@ -210,14 +240,14 @@ namespace BECore::HierarchyModel {
     }
 
     bool CanDrop(const SceneNode& dragged, const SceneNode& target, DropPlace place) {
-        if (dragged.GetParent() == nullptr || dragged.HasEditorFlag(EditorFlags::Locked)) {
+        if (dragged.GetParent() == nullptr || !EditRefusal(dragged).empty()) {
             return false;
         }
         if (&target == &dragged || target.IsDescendantOf(dragged)) {
             return false;
         }
         const SceneNode* const newParent = place == DropPlace::Into ? &target : target.GetParent();
-        if (newParent == nullptr || newParent->HasEditorFlag(EditorFlags::Locked)) {
+        if (newParent == nullptr || !EditRefusal(*newParent).empty()) {
             return false;
         }
 
@@ -238,13 +268,14 @@ namespace BECore::HierarchyModel {
         if (node == nullptr || (node != &scene.GetRootNode() && !node->IsDescendantOf(scene.GetRootNode()))) {
             return result;
         }
-        if (node->GetParent() == nullptr && operation.kind != OperationKind::AddComponent) {
+        // The root takes a component and nothing else
+        if (node->GetParent() == nullptr && (operation.kind != OperationKind::AddComponent || !ComponentRefusal(*node).empty())) {
             return result;
         }
-        // A copy of a locked node is allowed: the copy is unlocked
-        const bool locked = node->HasEditorFlag(EditorFlags::Locked) && operation.kind != OperationKind::Duplicate;
-        const bool parentLocked = operation.kind == OperationKind::Move && operation.parent != nullptr && operation.parent->HasEditorFlag(EditorFlags::Locked);
-        if (locked || parentLocked) {
+        // A copy of a locked node is allowed: the copy is unlocked. It is authored, so one of a node made at run time would be saved
+        const bool refused = operation.kind == OperationKind::Duplicate ? IsRefusedAsGenerated(*node) : !EditRefusal(*node).empty();
+        const bool parentRefused = operation.kind == OperationKind::Move && operation.parent != nullptr && !EditRefusal(*operation.parent).empty();
+        if (refused || parentRefused) {
             return result;
         }
         switch (operation.kind) {

@@ -11,6 +11,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/AssetInspector/ClipTransport.h>
 #include <cstdint>
 
 namespace BECore {
@@ -61,7 +62,7 @@ namespace BECore {
 
         void SetPlaying(bool playing);
         [[nodiscard]] bool IsPlaying() const {
-            return _isPlaying;
+            return _transport.isPlaying;
         }
 
         /// Pauses and shows the clip at @p seconds, kept inside it, so its end is its last pose and not the start of the loop
@@ -114,17 +115,15 @@ namespace BECore {
         IntrusivePtr<IRenderTarget> _target;
         Renderer3D _renderer3D;
         Scene3D _scene;
-        String _refusal;       // why the renderer refused the model; empty: it did not
-        StringView _problem;   // a literal or `_refusal`
-        PoolString _clipName;  // of the clip the person last had, found again after a reload
+        String _refusal;      // why the renderer refused the model; empty: it did not
+        StringView _problem;  // a literal or `_refusal`
+        ClipTransport _transport;
         Vec3 _center;          // of the box the camera frames
         float _radius = 1.0f;  // of the sphere around that box
         float _yaw = 0.0f;
         float _pitch = 0.0f;
         uint64_t _rendererId = 0;  // of the renderer the GPU objects, the refusal and the target are of
         bool _isRead = false;
-        bool _isPlaying = true;
-        bool _isRestChosen = false;
         bool _isRenderDataAsked = false;
         bool _isTargetAsked = false;
         bool _hasGivenLights = false;

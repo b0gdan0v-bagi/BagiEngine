@@ -84,39 +84,16 @@ namespace BECore {
      * @brief The model of the sprite library's asset (`SpriteLibraryPanel.xml`, a `Bar` drawn under a file of Files): the selection, the entry form, the
      * state of the Slice sheet, Atlas and Atlas preview sections (held by their panels), Save and the `editor_state` row of the library, with no ImGui
      *
-     * Works on `CoreManager::GetTextureLibrary()` unless a test gives its own library (`UseLibrary`). `Update` reads the view: a changed `texture` or rect
-     * is written into the selected entry and marks the library unsaved, only while the entry is not packed (a packed entry's fields go back to what the
-     * library holds). The view is made again only when a key moved (the selection, the entry's name, path, rect and packed flag, the unsaved flag), so a
+     * Works on `CoreManager::GetTextureLibrary()` unless a test gives its own library (`UseLibrary`). The view is made again only when a key moved, so a
      * steady `Update` allocates nothing.
      *
-     * The library is also the document `library:sprites` of the `doc_*` methods (`SpriteLibraryDocument`), which edits it for a client and holds its history:
-     * the client's writes and the drags of a rect on the preview. A library read from its file again wins: the unsaved edits and the steps are dropped. The library is unsaved while that history is
-     * away from its saved point or the panel changed it past the history since the last save; such a change (any edit of the panel but the drag) drops the steps. A save from either side marks the
-     * saved point. The model is an undo target (`EditorUndoRegistry`) over that history: it takes the focus when the focus arrives at the window that draws the sprites (`ISpriteDetail`) and at a
-     * drag, gives it back when they are hidden, and runs `edit.undo` and `edit.redo` only while it has it.
+     * **A slot notes, the model applies**, in `EndUpdate`: applying inside the walk would change the lists the interpreter is reading.
      *
-     * `texture.save` is taken by a subscription of the model's own, not by `RunCommand`: an asset routes commands only while it is open, and an app's
-     * own asset over this model may be a window. Commands (`EditorCommandIds`; a `Bar` is always open):
-     * `spriteLibrary.rename` (the name field's `commitCommand`), `spriteLibrary.select` (argument: a sprite's name; its picture is shown in Files),
-     * `spriteLibrary.rescan`,
-     * `spriteLibrary.reloadLibrary` and `spriteLibrary.saveOverDisk` (the ways out of a refused save),
-     * `spriteLibrary.add`, `spriteLibrary.delete`,
-     * `spriteLibrary.dropAccept` and `spriteLibrary.dropCancel` (the "Add sprite" dialog), `spriteLibrary.sliceFindIslands` and
-     * `spriteLibrary.sliceAdd` (the "Slice sheet" section, whose fields `SpriteSheetSlicePanel::Sync` takes while the section can slice),
-     * `spriteLibrary.atlasName` (the group field's `commitCommand`), `spriteLibrary.pack` and `spriteLibrary.unpack` (the "Atlas" section, whose fields
-     * `SpriteAtlasPanel::Sync` takes); a change of the library by them forgets the failed textures and marks it unsaved. The "Atlas preview" picture is
-     * the slot `spriteAtlasPreview`, and the model keeps its mode.
+     * It is the editor's `ISpriteDetail` (it has no window of its own) and an undo target over the history of the document `library:sprites`. It takes
+     * `texture.save` by a subscription of its own, not by `RunCommand`: an asset routes commands only while it is open, and an app's own asset over this
+     * model may be a window. The textures of the texture rows are listed once a sprite is first selected, not at the editor's start.
      *
-     * `Initialize` registers the slots `spriteList` (the list drawer `SpriteLibraryPanel`), `spriteTexture` (the shared picker of a texture file),
-     * `spritePreview` (the texture, the slice overlay while the
-     * section is open, the rect and the drag-to-select) and `spriteAtlasPreview` (the picture of `SpriteAtlasPreviewPanel`) through `SpriteLibrarySlots`.
-     * **A slot notes, the model applies:** a clicked row, a drop, a picked texture, a finished drag and a clicked rect of the atlas preview are kept and applied by
-     * `EndUpdate`, after the walk, because applying them inside it would change the lists the interpreter is reading. A drop on a row replaces that
-     * sprite at once; a drop on the free area opens the dialog. The accept goes through `ArtGenVariantDropEvent` (the Generate panel owns the accept),
-     * and its answer is the view's drop message.
-     *
-     * The asset has no window of its own: the model is the editor's `ISpriteDetail`, through which the inspector of a picture or of the library's file
-     * draws it. The textures of the texture rows are listed once a sprite is first selected, not at the editor's start.
+     * The rules: `src/Widgets/TextureEditor/CLAUDE.md`.
      */
     class SpriteLibraryPanelModel : public IPanelModel, public IUndoTarget, public ISpriteDetail, public SubscriptionHolder {
         BE_CLASS(SpriteLibraryPanelModel)
@@ -129,8 +106,11 @@ namespace BECore {
         /// Subscribes to `texture.save`, registers the `editor_state` and `doc_*` sources and the sprite detail; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
+        /// Writes a changed texture or rect of the view into the selected entry; the fields of a packed entry go back to what the library holds
         void Update() override;
         void EndUpdate() override;
+        /// The `spriteLibrary.*` commands. Those of the Slice sheet and Atlas sections act on the fields their panels' `Sync` takes; a change of the library by
+        /// them forgets the failed textures and marks it unsaved
         bool RunCommand(StringView id, StringView argument) override;
         void OnOpenChanged(bool open) override;
 
@@ -262,8 +242,9 @@ namespace BECore {
         /// The row of `editor_state` and of the document
         [[nodiscard]] EditorDocumentState DocumentRow() const;
         void OnCommand(const EditorCommandEvent& event);
-        /// Takes in a library that was read again since the last look: unsaved edits and steps are gone. Every command and document operation looks
-        /// first, or the next look would drop what it wrote into the new entries
+        /// Takes in a library that was read again since the last look: unsaved edits and steps are gone. A save by another writer marks the saved point
+        /// instead. Every command, document operation and edit looks first, or the next look would drop what it wrote into the new entries, or count it
+        /// as saved
         /// @return true when unsaved edits were dropped
         bool SyncLibraryRead();
         /// Whether a re-read dropped edits that no `doc_save` has told its client of yet, whoever looked first; asking forgets it
@@ -320,8 +301,10 @@ namespace BECore {
         PoolString _picture;       // empty: the whole library
         bool _panelDirty = false;  // the panel changed the library past the history since the last save
         uint32_t _seenRead = 0;    // the library's read count as the model last saw it
-        /// Set by a re-read that dropped unsaved edits, until a `doc_save` or a deliberate reload
+        uint32_t _seenSave = 0;    // the library's save count at the last saved point
+        /// Set by a re-read that dropped unsaved edits, until a `doc_save`, a deliberate reload or a save that wrote the file
         bool _droppedEdits = false;
+        bool _reloadFailed = false;    // the sentence under the Save row is of a reload, which a clean library does not answer
         PoolString _textureMount;      // empty: `assets`
         uint32_t _textureVersion = 0;  // the version of the shared list the `textures` rows were made from; 0: none yet
         /// The text of the name field as the model last saw it: a new typed name clears a refused rename

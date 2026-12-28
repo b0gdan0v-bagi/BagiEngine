@@ -15,6 +15,8 @@ namespace BECore::XmlFieldDiff {
         constexpr const char* kClassAttribute = "type";
         constexpr Array<const char*, 2> kElementTypeAttributes{kClassAttribute, "index"};
 
+        constinit thread_local size_t t_compactTexts = 0;
+
         void AddName(Vector<String>& names, const char* name) {
             if (eastl::find(names.begin(), names.end(), name) == names.end()) {
                 names.push_back(name);
@@ -202,7 +204,12 @@ namespace BECore::XmlFieldDiff {
 
     }  // namespace
 
+    size_t CompactTextCount() {
+        return t_compactTexts;
+    }
+
     String CompactText(pugi::xml_node node) {
+        ++t_compactTexts;
         StringXmlWriter writer;
         node.print(writer, "", pugi::format_raw);
         return writer.text;

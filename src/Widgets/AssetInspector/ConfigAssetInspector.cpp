@@ -239,6 +239,7 @@ namespace BECore {
     void ConfigAssetInspector::Draw() {
         ConfigDocumentStore* const store = FindStore();
         if (store == nullptr) {
+            _drewRefusal = true;
             GiveBackUndoTarget();
             if (!(_detail && RefusesLibrary() && DrawSpriteDetail({}))) {
                 DrawAssetWarning(_refusal);
@@ -247,6 +248,11 @@ namespace BECore {
         }
         // Every frame: a store that is new since the window opened has to hear of it
         ConfigDocumentSession& session = store->Show(_config, this);
+        // The focus may have arrived while there was no config to claim for. A `Section` is claimed for by whoever draws it, so it takes the target
+        // from no inspector above it
+        if (eastl::exchange(_drewRefusal, false) && _role == ConfigAssetRole::Main && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+            OnFocusGained();
+        }
         if (EditorUndoRegistry::GetInstance().IsTarget(*this)) {
             store->ClaimSave(*this);
         }

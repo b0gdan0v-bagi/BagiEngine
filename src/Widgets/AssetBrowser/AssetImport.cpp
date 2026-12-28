@@ -16,6 +16,7 @@
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetReplaceSprites.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
 
@@ -242,6 +243,55 @@ namespace BECore {
             return false;
         }
 
+        /// The entry of @p directory that is the folder @p part, spelled as the highest layer that has the folder spells it (the part itself where that
+        /// layer has it in that case)
+        Optional<String> FindFolderSpelling(Span<const Path> layers, StringView directory, StringView part) {
+            Optional<String> spelling;
+            // Lowest layer first, so a later one decides the spelling; a layer without the folder has no say
+            for (const Path& layer : layers) {
+                const Path folder = directory.empty() ? layer : layer / directory;
+                Optional<String> own;
+                static_cast<void>(WalkDirectory(folder.View(), WalkMode::Folder, [&](StringView entry, FileKind kind) {
+                    if (kind == FileKind::Directory && AsciiText::EqualsIgnoreCase(entry, part)) {
+                        own = String(entry);
+                        return entry != part;
+                    }
+                    return true;
+                }));
+                if (own) {
+                    spelling = std::move(own);
+                }
+            }
+            return spelling;
+        }
+
+        /// @p folder, `assets` or below it, with every part the content has spelled as the disk does: a path that differs in case alone is
+        /// one folder on macOS and Windows and two elsewhere
+        String FolderAsOnDisk(const FileSystem& fileSystem, StringView folder) {
+            if (folder.size() <= kAssetsMount.size()) {
+                return String(folder);
+            }
+            const Vector<Path> layers = fileSystem.GetMountLayers(MountPoints::assets.ToPoolString());
+            String below;
+            StringView rest = folder.substr(kAssetsMount.size() + 1);
+            while (!rest.empty()) {
+                const size_t slash = rest.find('/');
+                const Optional<String> found = FindFolderSpelling({layers.data(), layers.size()}, below, rest.substr(0, slash));
+                if (!found) {
+                    break;
+                }
+                below += below.empty() ? "" : "/";
+                below += *found;
+                rest = slash == StringView::npos ? StringView() : rest.substr(slash + 1);
+            }
+            // The parts no layer has, and those after them, keep the caller's spelling
+            if (!below.empty() && !rest.empty()) {
+                below += "/";
+            }
+            below.append(rest.data(), rest.size());
+            return Format("{}/{}", kAssetsMount, below);
+        }
+
     }  // namespace
 
     StringView DefaultImportFolder(AssetKind kind) {
@@ -319,6 +369,7 @@ namespace BECore {
     }
 
     std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library, bool replace) {
+        names.folder = FolderAsOnDisk(fileSystem, names.folder);
         String path = Format("{}/{}", names.folder, names.fileName);
         const Optional<String> listed = replace ? FindListedAsset(fileSystem, path) : Optional<String>();
         if (listed && *listed != path) {
@@ -337,8 +388,13 @@ namespace BECore {
                 return Refuse(AssetImportCode::AssetExists, Format("{}; a new file does not replace one", free.error()));
             }
         }
-        if (names.sprite && library->GetSprite(PoolString::Intern(*names.sprite)) != nullptr) {
-            return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", ShownClientText(*names.sprite)));
+        if (names.sprite) {
+            if (library->GetSprite(PoolString::Intern(*names.sprite)) != nullptr) {
+                return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", ShownClientText(*names.sprite)));
+            }
+            if (const SpriteEntry* const other = library->FindOtherCase(*names.sprite)) {
+                return Refuse(AssetImportCode::SpriteExists, OtherCaseError(*names.sprite, other->name.ToStringView()));
+            }
         }
 
         AssetImportPlan plan;

@@ -32,6 +32,9 @@ namespace BECore::XmlFieldDiff {
     /// The text of @p node and its subtree without indentation and line breaks
     String CompactText(pugi::xml_node node);
 
+    /// The CompactText() calls of this thread so far. It is there to pin the cost of a patch, which no clock may in ctest
+    size_t CompactTextCount();
+
     /// The field @p name of the element @p fields; an empty Field when it has none
     Field ReadField(pugi::xml_node fields, const char* name);
 

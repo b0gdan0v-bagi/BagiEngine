@@ -482,6 +482,35 @@ namespace BECore::Tests {
         EXPECT_TRUE(Import(Request(picture, "assets/a/b/c/d/e/f/g/h")).has_value());
     }
 
+    TEST_F(AssetImportTest, AFolderInAnotherCaseIsTakenInTheDisksSpelling) {
+        MakeDirectory(InGame("assets/textures"));
+        MakeDirectory(_dir / "game" / "engine" / "assets" / "Shared" / "Icons");
+        const String picture = PictureSource("hero.png");
+
+        const auto own = Import(Request(picture, "assets/Textures/New", "", "Hero"));
+        const auto lower = Import(Request(picture, "assets/shared/icons"));
+
+        ASSERT_TRUE(own.has_value()) << own.error().message.c_str();
+        ASSERT_TRUE(lower.has_value()) << lower.error().message.c_str();
+        EXPECT_EQ(own->path, "assets/textures/New/hero.png");
+        EXPECT_EQ(Require(_library.GetSprite("Hero"_intern)).texturePath.ToStringView(), "assets/textures/New/hero.png");
+        EXPECT_TRUE(IsFile(InGame("assets/textures/New/hero.png")));
+        EXPECT_EQ(lower->path, "assets/Shared/Icons/hero.png");
+        EXPECT_TRUE(IsFile(InGame("assets/Shared/Icons/hero.png")));
+    }
+
+    TEST_F(AssetImportTest, AFolderTwoLayersSpellDifferentlyIsTakenAsTheHigherOneSpellsIt) {
+        MakeDirectory(InGame("assets/textures"));
+        MakeDirectory(_dir / "game" / "engine" / "assets" / "Textures");
+
+        const auto imported = Import(Request(PictureSource("hero.png"), "assets/Textures", "", "Hero"));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/textures/hero.png");
+        EXPECT_EQ(Require(_library.GetSprite("Hero"_intern)).texturePath.ToStringView(), "assets/textures/hero.png");
+        EXPECT_TRUE(IsFile(InGame("assets/textures/hero.png")));
+    }
+
     TEST_F(AssetImportTest, ANameThatIsNoFileNameIsRefused) {
         const String picture = PictureSource("hero.png");
         const String spaced = PictureSource("my photo.png");
@@ -516,6 +545,16 @@ namespace BECore::Tests {
         _library.AddOrUpdate(taken);
 
         ExpectRefused(Request(picture, "", "", "Hero"), AssetImportCode::SpriteExists, "Hero");
+    }
+
+    TEST_F(AssetImportTest, ASpriteNameTheLibraryHasInOtherLettersIsRefused) {
+        const String picture = PictureSource("hero.png");
+        SpriteEntry taken;
+        taken.name = "Hero"_intern;
+        taken.texturePath = "assets/old.png"_intern;
+        _library.AddOrUpdate(taken);
+
+        ExpectRefused(Request(picture, "", "", "hero"), AssetImportCode::SpriteExists, "from 'Hero'");
     }
 
     TEST_F(AssetImportTest, ASpriteEntryThatCannotBeMadeIsRefused) {

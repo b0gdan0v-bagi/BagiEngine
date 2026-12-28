@@ -4,6 +4,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/RopeComponent.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 #include <cmath>
 #include <numbers>
 
@@ -17,6 +18,7 @@ namespace BECore {
         constexpr float kQuarterTurn = std::numbers::pi_v<float> * 0.5f;
         constexpr const char* kNothingSelectedNotice = "Select a node to edit its colliders";
         constexpr const char* kLockedNotice = "The node is locked: its colliders are not edited";
+        constexpr const char* kGeneratedNotice = "Made at run time: a Save does not write it";
         constexpr const char* kNoHandlesNotice = "The node has no collider or rope with handles";
 
         /// The outlines, then every handle over them; @p highlighted is the handle under the pointer or being dragged, of the collider @p of
@@ -187,6 +189,8 @@ namespace BECore {
         const char* notice = nullptr;
         if (node == nullptr) {
             notice = kNothingSelectedNotice;
+        } else if (HierarchyModel::IsRefusedAsGenerated(*node)) {
+            notice = kGeneratedNotice;
         } else if (node->HasEditorFlag(EditorFlags::Locked)) {
             notice = kLockedNotice;
         } else {

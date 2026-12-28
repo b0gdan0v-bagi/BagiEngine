@@ -296,6 +296,37 @@ namespace BECore::Tests {
         EXPECT_TRUE(SameLibrary(before, library));
     }
 
+    TEST(SpriteAtlas, AGroupThatDiffersOnlyInCaseFromAnotherIsRefused) {
+        TextureLibrary library;
+        SpriteEntry first;
+        first.name = "first"_intern;
+        ASSERT_TRUE(library.Insert(first, 0));
+        SpriteEntry second;
+        second.name = "second"_intern;
+        ASSERT_TRUE(library.Insert(second, 1));
+        ASSERT_TRUE(SetSpriteAtlas(library, "first"_intern, "UI").has_value());
+
+        const auto refused = SetSpriteAtlas(library, "second"_intern, "ui");
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'UI'"), String::npos) << refused.error().c_str();
+        EXPECT_FALSE(library.GetSprite("second"_intern)->atlas.has_value());
+
+        // The lone member of a group changes the case of its name
+        ASSERT_TRUE(SetSpriteAtlas(library, "first"_intern, "Ui").has_value());
+
+        // A library that holds both spellings takes members of either
+        SpriteEntry pair = *library.GetSprite("second"_intern);
+        pair.atlas = SpriteAtlasLink{};
+        pair.atlas->name = "ui"_intern;
+        library.AddOrUpdate(pair);
+        SpriteEntry third;
+        third.name = "third"_intern;
+        library.AddOrUpdate(third);
+        const auto joined = SetSpriteAtlas(library, "third"_intern, "Ui");
+        ASSERT_TRUE(joined.has_value()) << joined.error().c_str();
+        EXPECT_TRUE(*joined);
+    }
+
     TEST(SpriteAtlas, MembersAreSortedByNameAndLeaveOtherGroupsOut) {
         TextureLibrary library;
         FillLibrary(library);

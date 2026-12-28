@@ -1,0 +1,8 @@
+// The constants more than one shader header needs. A header that gives one of them a name of its own, for the shaders of an app too, defines it
+// from here.
+
+#pragma once
+
+static const float kBagiPi = 3.14159265358979;
+static const float kBagiTwoPi = 6.28318530717959;
+static const float3 kBagiLumaWeights = float3(0.2126, 0.7152, 0.0722);  // Rec. 709, for linear light

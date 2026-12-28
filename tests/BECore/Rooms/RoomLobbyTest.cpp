@@ -1,3 +1,4 @@
+#include <BECore/Rooms/RoomMessageText.h>
 #include <BECore/Rooms/TestRandom.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
@@ -243,7 +244,7 @@ namespace BECore::Tests {
         EXPECT_EQ(lobby.seats[2].name, "Ann");
         EXPECT_EQ(lobby.seats[3].kind, SeatKind::Empty);
         // It is a valid lobby message
-        const String text = MakeLobbyMessage(lobby);
+        const String text = LobbyText(lobby);
         EXPECT_TRUE(JsonDoc(text).IsParsed());
     }
 

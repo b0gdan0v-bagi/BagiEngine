@@ -100,6 +100,7 @@ namespace BECore {
         mutable size_t _configCount = 0;
         mutable uint32_t _epoch = 0;  // of the store `_config` was found in; 0: to be found
         bool _written = false;
+        bool _drewRefusal = false;  // the last Draw() had no config to edit
     };
 
 }  // namespace BECore

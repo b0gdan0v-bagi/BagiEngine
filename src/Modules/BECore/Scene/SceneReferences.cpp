@@ -1,7 +1,7 @@
 #include "SceneReferences.h"
 
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/ReferencePathVisitor.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -155,66 +155,14 @@ namespace BECore {
         constexpr size_t kPlaceCapacity = 128;  // a longer property path goes to the heap
 
         /// Visits the fields of a node and of its components for the references among them, and leaves all else alone
-        class NodeReferenceVisitor : public IPropertyVisitor {
+        class NodeReferenceVisitor : public ReferencePathVisitor<FixedString<kPlaceCapacity>> {
         public:
-            bool Visit(StringView /*name*/, bool& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int8_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint8_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int16_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint16_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int32_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint32_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int64_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint64_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, float& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, double& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, PoolString& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, String& /*value*/) override {
-                return false;
-            }
-
             bool BeginCompound(StringView name) override {
                 // The walk of a tree visits the components and the children itself
                 if (_component.empty() && _places.empty() && (name == kComponentsField || name == kChildrenField)) {
                     return false;
                 }
-                _places.push_back(_place.size());
-                Append(_place, name);
-                return true;
-            }
-
-            void EndCompound() override {
-                _place.resize(_places.back());
-                _places.pop_back();
-            }
-
-            // A hidden field is saved and read like any other
-            bool ShowsHidden() const override {
-                return true;
+                return ReferencePathVisitor::BeginCompound(name);
             }
 
         protected:
@@ -233,19 +181,8 @@ namespace BECore {
                 }
             }
 
-            /// A list element is labelled `[i]` and takes no dot
-            template <typename Text>
-            static void Append(Text& path, StringView name) {
-                if (!path.empty() && !name.starts_with('[')) {
-                    path.push_back('.');
-                }
-                path.append(name.data(), name.size());
-            }
-
             StringView _component;  // empty while the fields of the node are visited
             const IComponent* _owner = nullptr;
-            SmallVector<size_t, 8> _places;  // the length of _place before each open compound
-            FixedString<kPlaceCapacity> _place;
         };
 
         /// Walks a subtree and notes the references that name nothing; changes nothing but the assets a hard reference takes in

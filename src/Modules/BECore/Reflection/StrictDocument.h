@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Config/TypedConfig.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Config/XmlNode.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -42,9 +43,7 @@ namespace BECore {
         object.Deserialize(deserializer);
         deserializer.FinishLoad();
 
-        const auto add = [&findings](const DeserializeError& error) {
-            findings.push_back(AtLine(error.path.empty() ? error.errorMessage : Format("{}: {}", error.path, error.errorMessage), error.line));
-        };
+        const auto add = [&findings](const DeserializeError& error) { findings.push_back(AtLine(DescribeReadError(error), error.line)); };
         for (const DeserializeError& error : deserializer.GetErrors()) {
             add(error);
         }

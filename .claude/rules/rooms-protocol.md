@@ -44,7 +44,7 @@ Both tables are part of the protocol; the fields, types and reader checks are in
 | `list_rooms` | `game` | for a connection in no room: the public rooms of that game |
 | `get_record`, `delete_account` | `game`, `ticket?`; `ticket` | the records: `.claude/rules/rooms-records.md` |
 
-**Server to client** (`Append*Message` writes, `Make*Message` returns):
+**Server to client** (`Append*Message` writes):
 
 | `type` | Members | When |
 |--------|---------|------|
@@ -81,7 +81,7 @@ Both tables are part of the protocol; the fields, types and reader checks are in
 
 ## How the messages are written
 
-Every message goes through the wire structs of `RoomWire.h`, whose header comment says what a writer borrows and for how long (`Append*Message` keep their signatures and bytes; the readers stay hand-checked on purpose). The `view` and `actions` of a seated game are its typed answers (`Room::GetSeatView` / `GetSeatActions`; `PerformAction` returns a `SeatedOutcome` the hub drops), and the overload of `AppendViewMessage` / `MakeViewMessage` that takes them writes each through `JsonPayload::Streamed`, with the same bytes as the text overload (that one is for fixtures that build a view by hand).
+Every message goes through the wire structs of `RoomWire.h`, whose header comment says what a writer borrows and for how long (`Append*Message` keep their signatures and bytes; the readers stay hand-checked on purpose). The `view` and `actions` of a seated game are its typed answers (`Room::GetSeatView` / `GetSeatActions`; `PerformAction` returns a `SeatedOutcome` the hub drops), and the overload of `AppendViewMessage` that takes them writes each through `JsonPayload::Streamed`; a fixture that holds a view as text writes `RoomWireView` itself (`tests/BECore/Rooms/RoomMessageText.h`).
 
 ## The host's turn limit
 

@@ -15,15 +15,11 @@ namespace BECore {
 
         constexpr StringView kSetWindowMethod = "set_window";
 
-        ControlError InvalidParams(String message) {
-            return MakeControlError(ControlErrors::kInvalidParams, std::move(message));
-        }
-
         /// A required integer; one that is out of the range of int is passed on as the nearest int, so the limits check that follows names the field
         std::expected<int, ControlError> ReadSize(JsonView params, StringView key) {
             const auto value = GetParamInt(params, key);
             if (!value) {
-                return std::unexpected(InvalidParams(Format("'{}' is required and has to be an integer of window units", key)));
+                return RefuseInvalidParams(Format("'{}' is required and has to be an integer of window units", key));
             }
             constexpr int64_t kLowest = std::numeric_limits<int>::lowest();
             constexpr int64_t kHighest = std::numeric_limits<int>::max();
@@ -37,7 +33,7 @@ namespace BECore {
             }
             const auto value = GetParamNumber(object, key);
             if (!value) {
-                return std::unexpected(InvalidParams(Format("'{}{}' has to be a number", where, key)));
+                return RefuseInvalidParams(Format("'{}{}' has to be a number", where, key));
             }
             return static_cast<float>(*value);
         }
@@ -49,7 +45,7 @@ namespace BECore {
                 return current;
             }
             if (!member->IsObject()) {
-                return std::unexpected(InvalidParams("'safeArea' has to be an object {top, right, bottom, left} of window units"));
+                return RefuseInvalidParams("'safeArea' has to be an object {top, right, bottom, left} of window units");
             }
             WindowInsets insets;
             struct Edge {
@@ -58,7 +54,7 @@ namespace BECore {
             };
             for (const Edge& edge : {Edge{"top", &insets.top}, Edge{"right", &insets.right}, Edge{"bottom", &insets.bottom}, Edge{"left", &insets.left}}) {
                 if (!FindParam(*member, edge.name)) {
-                    return std::unexpected(InvalidParams(Format("'safeArea' needs all of top, right, bottom and left; '{}' is missing", edge.name)));
+                    return RefuseInvalidParams(Format("'safeArea' needs all of top, right, bottom and left; '{}' is missing", edge.name));
                 }
                 const auto value = ReadOptionalNumber(*member, edge.name, 0.0f, "safeArea.");
                 if (!value) {
@@ -110,11 +106,11 @@ namespace BECore {
 
         std::expected<void, ControlError> CheckRequest(const WindowRequest& request) {
             if (const auto valid = ValidateWindowSimulation(request.simulation); !valid) {
-                return std::unexpected(InvalidParams(valid.error()));
+                return RefuseInvalidParams(valid.error());
             }
             // Written so that a NaN fails too
             if (!(request.userScale >= UISettings::kMinUserScale && request.userScale <= UISettings::kMaxUserScale)) {
-                return std::unexpected(InvalidParams(Format("userScale must be a number from {} to {}, got {}", UISettings::kMinUserScale, UISettings::kMaxUserScale, request.userScale)));
+                return RefuseInvalidParams(Format("userScale must be a number from {} to {}, got {}", UISettings::kMinUserScale, UISettings::kMaxUserScale, request.userScale));
             }
             return {};
         }

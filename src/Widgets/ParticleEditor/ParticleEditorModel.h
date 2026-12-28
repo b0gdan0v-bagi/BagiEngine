@@ -50,26 +50,15 @@ namespace BECore {
     /**
      * @brief The model of the Particle Editor asset: follows the primary selected node's emitter and records what the panel writes into its effect
      *
-     * The asset has two sources. `GetObject()` is the `ParticleEditorView`; the live `_effect` of the emitter is registered as `kEffectSource` in the global
-     * `PanelDataSources`, so the panel's rows are `PanelField`s over the component's own field and no copy has to be kept in step with the inspector, an undo
-     * or a control client. The provider answers at every read and gives an empty `TypedRef` while there is no emitter.
+     * **The target is held by id.** The selection event's pointers live for the event only, so `Update` finds the node again at every frame.
      *
-     * **The target is held by id.** The selection event's pointers live for the event only, so the model keeps the runtime ids of the scene's root and of the
-     * node, and `Update` finds the node again in the active scene at every frame (a node or a scene that an undo, a Play, a Stop or a control client replaced is
-     * a different object under the same id, or none). The emitter it holds (`GetEmitter`) is what that lookup found last.
+     * **A panel edit is one step**, begun in `Update` and committed in `EndUpdate` after the panel's draw of the same frame, so what the inspector writes
+     * later in the frame stays out of it. The model never seals a step.
      *
-     * **A panel edit is one step.** `Update` begins an edit of the emitter on a capture of the model's own and `EndUpdate`, which the widget calls after
-     * the panel's draw of the same frame, commits it with a merge target made of the node and `effect`, so a drag over several frames is one step until the scene
-     * editor seals the gesture. Committing in `EndUpdate` and not at the next `Update` keeps what the inspector writes later in the frame out of this step: it
-     * has a capture of its own. The model never seals a step.
+     * **The preview drives the real component**, and a preview the model started is reset when it lets go of the emitter, so a Play never inherits its
+     * particles or a consumed one-shot.
      *
-     * **The preview drives the real component.** While the scenes are edited no scene update runs, so `Update` advances the held emitter by the frame time
-     * (`Advance`) and the Viewport's own scene draw shows it. The emitter is put back to the state it was attached in (`ResetPreview`) whenever the model
-     * lets go of it, so a Play never inherits the preview's particles or a consumed one-shot.
-     *
-     * **Presets** (`ParticlePresets`, read again whenever the panel opens): `particles.applyPreset` replaces the whole effect as one step of the history made with
-     * the model's own capture and restarts the preview; `particles.savePreset` writes the current effect under `presetName` into the app's file. Both refuse
-     * with no emitter or on a locked node, and say why in `presetStatus`. The rows are made again only when the library's version moved.
+     * Sources, preview and presets: `src/Widgets/ParticleEditor/CLAUDE.md`.
      */
     class ParticleEditorModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(ParticleEditorModel)

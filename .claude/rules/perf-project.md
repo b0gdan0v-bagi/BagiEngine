@@ -905,7 +905,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "script-bridge",
-      "about": "A property read, a write and a method call on one object through a Luau script, through IScriptHost by id and through get_property / set_property / call_method of the control API (ScriptBenchTest): the first two ways have to stay allocation-free for scalars (the lines carry the counts in the profile build only)",
+      "about": "A property read, a write and a method call on one object through a Luau script, through ScriptHost by id and through get_property / set_property / call_method of the control API (ScriptBenchTest): the first two ways have to stay allocation-free for scalars (the lines carry the counts in the profile build only)",
       "fast": false,
       "command": ["{bin}/BagiEngineTests", "--gtest_also_run_disabled_tests", "--gtest_filter=ScriptBenchTest.DISABLED_*"],
       "metrics": {

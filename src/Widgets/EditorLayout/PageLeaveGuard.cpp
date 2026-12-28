@@ -2,10 +2,13 @@
 
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
+#include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/WidgetManager.h>
 
 #ifdef __EMSCRIPTEN__
-#include <BECore/Lifecycle/AppLifecycle.h>
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 #endif
@@ -17,6 +20,22 @@ namespace BECore {
         bool& LeaveAllowed() {
             static bool allowed = false;
             return allowed;
+        }
+
+        bool& QuitHeld() {
+            static bool held = false;
+            return held;
+        }
+
+        bool OnPlayModeLeaveRequest(LeaveKind kind) {
+            WidgetManager& widgets = CoreManager::GetWidgetManager();
+            if (kind != LeaveKind::Quit || widgets.GetMode() != RunMode::Play || !CanAnswerQuitQuestion() || !ShouldAskBeforeLeaving()) {
+                return false;
+            }
+            QuitHeld() = true;
+            widgets.RequestMode(RunMode::Editor);
+            CoreManager::GetFrameDemand().Request();
+            return true;
         }
 
 #ifdef __EMSCRIPTEN__
@@ -64,6 +83,19 @@ namespace BECore {
 
     bool ShouldAskBeforeLeaving() {
         return !LeaveAllowed() && HasUnsavedEdits(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty());
+    }
+
+    bool CanAnswerQuitQuestion() {
+        const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+        return (!window || !window->IsUnattended()) && !CoreManager::GetLifecycle().IsInBackground();
+    }
+
+    void SetPlayModeLeaveGuard() {
+        CoreManager::GetLifecycle().SetLeaveGuard(&OnPlayModeLeaveRequest);
+    }
+
+    bool TakeHeldQuit() {
+        return std::exchange(QuitHeld(), false);
     }
 
     void InstallPageLeaveGuard() {

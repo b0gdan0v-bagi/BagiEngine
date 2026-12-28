@@ -25,10 +25,6 @@ namespace BECore {
             bool reset = false;
         };
 
-        std::unexpected<ControlError> InvalidParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         /// An integer member from @p min to @p max, or @p fallback when absent
         std::expected<int64_t, ControlError> ReadCount(JsonView params, StringView key, int64_t fallback, int64_t min, int64_t max) {
             if (!FindParam(params, key)) {
@@ -36,7 +32,7 @@ namespace BECore {
             }
             const auto value = GetParamInt(params, key);
             if (!value || *value < min || *value > max) {
-                return InvalidParams(Format("'{}' has to be an integer from {} to {}", key, min, max));
+                return RefuseInvalidParams(Format("'{}' has to be an integer from {} to {}", key, min, max));
             }
             return *value;
         }
@@ -48,7 +44,7 @@ namespace BECore {
             }
             const Optional<bool> value = GetParamBool(params, key);
             if (!value) {
-                return InvalidParams(Format("'{}' has to be a boolean", key));
+                return RefuseInvalidParams(Format("'{}' has to be a boolean", key));
             }
             return value;
         }
@@ -68,7 +64,7 @@ namespace BECore {
             if (FindParam(params, "query")) {
                 Optional<String> query = GetParamString(params, "query");
                 if (!query) {
-                    return InvalidParams("'query' has to be a string");
+                    return RefuseInvalidParams("'query' has to be a string");
                 }
                 request.query = std::move(*query);
             }
@@ -80,7 +76,7 @@ namespace BECore {
                     }
                 }
                 if (!request.source) {
-                    return InvalidParams("'source' has to be \"static\", \"runtime\" or \"adopted\"");
+                    return RefuseInvalidParams("'source' has to be \"static\", \"runtime\" or \"adopted\"");
                 }
             }
             const auto record = ReadFlag(params, "record");

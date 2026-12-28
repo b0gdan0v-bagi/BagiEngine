@@ -18,6 +18,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -72,7 +73,7 @@ namespace BECore {
      *
      * Not to be called while the scene draws.
      */
-    class ItemBoardComponent : public IComponent, public IBoardHitTest {
+    class ItemBoardComponent : public IComponent {
         BE_CLASS(ItemBoardComponent, ICON = layout - dashboard, CATEGORY = logic)
     public:
         ItemBoardComponent() = default;
@@ -164,7 +165,17 @@ namespace BECore {
         /// Fills @p zones with the zones of the board as they are now (CollectBoardZones()); none for a board that is in no scene
         BE_CPP_ONLY("a call carries no BoardZone") void CollectZones(Vector<BoardZone>& zones) const;
 
-        [[nodiscard]] Optional<BoardHit> HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) override;
+        /**
+         * @brief The topmost answer under @p ray that @p accept takes, empty without one: the items first, then the slots, then the areas of the zones
+         *
+         * Among the items the one drawn on top comes first; among slots and among areas the one of the later zone in tree order, and in one zone the
+         * slot drawn on top. An answer that is refused lets the next one through, so what takes no gesture shields nothing. @p accept only looks:
+         * it changes neither the board nor its tree and tests no ray.
+         *
+         * @p sizeAs: the key of the item whose size a slot takes in a zone that says no slot size and holds no item, as when that item is dragged
+         * there; zero: such a zone has its area only
+         */
+        BE_CPP_ONLY("a call carries no FunctionRef") [[nodiscard]] Optional<BoardHit> HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept);
 
         /// The size of the box of the root of an item that stands in the zone @p zone, one of a preview included; zero without one
         BE_CPP_ONLY("engine: the drop slots of a board") [[nodiscard]] Vec2 FindItemSize(PoolString zone) const;

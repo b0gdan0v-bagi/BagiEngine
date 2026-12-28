@@ -12,23 +12,19 @@ namespace BECore {
         constexpr size_t kBitsPerByte = 8;
         constexpr uint64_t kByteMask = 0xFF;
 
-        PoolString GroupNameOf(const SpriteEntry& entry) {
-            return entry.atlas.has_value() ? entry.atlas->name : PoolString();
-        }
-
     }  // namespace
 
     SpriteAtlasState AtlasStateOf(const SpriteEntry& entry) {
         if (IsPackedSprite(entry)) {
             return SpriteAtlasState::Packed;
         }
-        return GroupNameOf(entry).Empty() ? SpriteAtlasState::Single : SpriteAtlasState::Grouped;
+        return entry.GetAtlasGroup().Empty() ? SpriteAtlasState::Single : SpriteAtlasState::Grouped;
     }
 
     Vector<AtlasGroupInfo> ListAtlasGroups(const TextureLibrary& library) {
         Vector<AtlasGroupInfo> groups;
         for (const SpriteEntry& entry : library.GetAll()) {
-            const PoolString name = GroupNameOf(entry);
+            const PoolString name = entry.GetAtlasGroup();
             if (name.Empty()) {
                 continue;
             }
@@ -53,9 +49,9 @@ namespace BECore {
             case AtlasFilterKind::All:
                 return true;
             case AtlasFilterKind::NoAtlas:
-                return GroupNameOf(entry).Empty();
+                return entry.GetAtlasGroup().Empty();
             case AtlasFilterKind::Group:
-                return GroupNameOf(entry) == filter.group;
+                return entry.GetAtlasGroup() == filter.group;
         }
         return false;
     }
@@ -127,7 +123,7 @@ namespace BECore {
         for (const SpriteEntry& entry : library.GetAll()) {
             hasher.AddString(entry.name.ToStringView());
             hasher.AddString(entry.texturePath.ToStringView());
-            hasher.AddString(GroupNameOf(entry).ToStringView());
+            hasher.AddString(entry.GetAtlasGroup().ToStringView());
             hasher.AddNumber(IsPackedSprite(entry) ? 1 : 0);
             if (entry.atlas && entry.atlas->source) {
                 hasher.AddString(entry.atlas->source->texturePath.ToStringView());

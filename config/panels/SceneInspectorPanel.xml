@@ -8,6 +8,7 @@
     <element type="PanelEmptyState" id="noSelection" icon="mouse-pointer-click" text="Select a node to inspect" visible="!scene.hasSelection"/>
     <element type="PanelText" id="multiSelection" bind="scene.multiText" style="Disabled" visible="scene.multiSelection"/>
     <element type="PanelText" id="locked" icon="lock" text="Locked in the editor" style="Disabled" visible="scene.locked"/>
+    <element type="PanelText" id="generated" text="Made at run time: a Save does not write it" style="Disabled" visible="scene.generated"/>
     <element type="PanelRow" id="nameRow" visible="scene.hasSelection">
       <elements>
         <element type="PanelText" id="nameLabel" text="Name:"/>
@@ -25,6 +26,6 @@
     <element type="PanelText" id="componentsTitle" text="Components" visible="scene.hasSelection"/>
     <element type="PanelSlot" id="components" name="sceneComponents" visible="scene.hasSelection"/>
     <element type="PanelSeparator" id="addLine" visible="scene.hasSelection"/>
-    <element type="PanelButton" id="addComponent" icon="circle-plus" text="Add Component" width="-1" command="sceneEditor.addComponent" enableWhen="!scene.structureReadOnly" visible="scene.hasSelection" tooltip="Add a component to the selected node"/>
+    <element type="PanelButton" id="addComponent" icon="circle-plus" text="Add Component" width="-1" command="sceneEditor.addComponent" enableWhen="!scene.structureReadOnly" visible="scene.hasSelection" tooltipBind="scene.addComponentTooltip"/>
   </elements>
 </PanelAsset>

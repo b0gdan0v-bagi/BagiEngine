@@ -428,59 +428,6 @@ namespace BECore::Tests {
         EXPECT_TRUE(StringView(response).starts_with("HTTP/1.1 400 Bad Request\r\n")) << response;
     }
 
-    TEST_F(WebSocketListenerTest, ForEachOpenConnectionVisitsOnlyConnectionsWithADoneHandshake) {
-        const uint16_t port = Start();
-        auto first = Connect(port);
-        auto second = Connect(port);
-        auto unfinished = WebSocketTestClient::Open(port);
-        ASSERT_TRUE(first && second && unfinished);
-        unfinished->Send(String("GET / HTT"));
-        ASSERT_TRUE(WaitForEvents("open:", 2));
-
-        int visited = 0;
-        listener->ForEachOpenConnection([&visited](WebSocketConnection& connection) {
-            ++visited;
-            connection.QueueText("broadcast");
-        });
-        EXPECT_EQ(visited, 2);
-        for (WebSocketTestClient* client : {&*first, &*second}) {
-            const auto frame = client->WaitForFrame();
-            ASSERT_TRUE(frame.has_value());
-            EXPECT_EQ(frame->payload, "broadcast");
-        }
-
-        // A connection that ended is not visited
-        first->Send(AsBytes(EncodeCloseFrame(WebSocketCloseCode::kNormal, {}, kClientMask)));
-        ASSERT_TRUE(first->WaitForEndOfStream());
-        visited = 0;
-        listener->ForEachOpenConnection([&visited](WebSocketConnection&) { ++visited; });
-        EXPECT_EQ(visited, 1);
-    }
-
-    TEST_F(WebSocketListenerTest, ForEachOpenConnectionReachesMoreConnectionsThanItCopiesInline) {
-        const uint16_t port = Start();
-        constexpr size_t kClients = WebSocketListener::kVisitInline + 4;
-        Vector<WebSocketTestClient> clients;
-        for (size_t index = 0; index < kClients; ++index) {
-            auto client = Connect(port);
-            ASSERT_TRUE(client.has_value());
-            clients.push_back(std::move(*client));
-        }
-        ASSERT_TRUE(WaitForEvents("open:", kClients));
-
-        size_t visited = 0;
-        listener->ForEachOpenConnection([&visited](WebSocketConnection& connection) {
-            ++visited;
-            connection.QueueText("all");
-        });
-        EXPECT_EQ(visited, kClients);
-        for (WebSocketTestClient& client : clients) {
-            const auto frame = client.WaitForFrame();
-            ASSERT_TRUE(frame.has_value());
-            EXPECT_EQ(frame->payload, "all");
-        }
-    }
-
     TEST_F(WebSocketListenerTest, AClientThatDoesNotTakeItsCloseFrameIsCutAfterTheCloseTimeout) {
         WebSocketListenerSettings settings;
         settings.closeTimeout = 200ms;

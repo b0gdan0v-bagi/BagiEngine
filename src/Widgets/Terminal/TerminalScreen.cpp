@@ -265,15 +265,17 @@ namespace BECore {
                 case VTERM_PROP_MOUSE:
                     self->mouseMode = ToMouseMode(value->number);
                     break;
-                case VTERM_PROP_TITLE:
+                case VTERM_PROP_TITLE: {
                     if (value->string.initial) {
                         self->titleBuilding.clear();
                     }
-                    self->titleBuilding.append(value->string.str, value->string.len);
+                    const size_t room = kTerminalTitleBytes - self->titleBuilding.size();
+                    self->titleBuilding.append(value->string.str, value->string.len < room ? value->string.len : room);
                     if (value->string.final) {
-                        self->title = self->titleBuilding;
+                        self->title.assign(self->titleBuilding.data(), CompletePrefixLength(StringView{self->titleBuilding}));
                     }
                     break;
+                }
                 default:
                     break;
             }
@@ -402,7 +404,10 @@ namespace BECore {
         }
         const StringView input = joined ? StringView{impl.carry} : bytes;
         const size_t complete = CompletePrefixLength(input);
-        vterm_input_write(impl.vterm, input.data(), complete);
+        // libvterm derives the length of an open string from what it was handed, so it is never handed nothing
+        if (complete > 0) {
+            vterm_input_write(impl.vterm, input.data(), complete);
+        }
         vterm_screen_flush_damage(impl.screen);
         if (joined) {
             impl.carry.erase(0, complete);

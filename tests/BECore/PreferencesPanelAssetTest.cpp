@@ -297,6 +297,19 @@ namespace BECore::Tests {
         EXPECT_EQ(StoredPreferences().layout, EditorLayoutChoice::Phone);
     }
 
+    TEST_F(PreferencesPanelAssetTest, TextTypedIntoAFieldIsStoredWhenTheCommandClosesTheWindow) {
+        OpenWindow();
+        ASSERT_NO_FATAL_FAILURE(Click(Find("##externalEditor")));
+        ImGui::GetIO().AddInputCharactersUTF8("code {file}");
+        Frame();
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewPreferences);
+        Settle();
+
+        ASSERT_FALSE(_widget->IsOpen());
+        EXPECT_EQ(StoredPreferences().externalEditor, "code {file}");
+    }
+
     TEST_F(PreferencesPanelAssetTest, TheTabsSwitchBetweenTheGeneralFieldsAndTheHotkeyTable) {
         OpenWindow();
         ASSERT_NE(Find("##fontScale"), nullptr);

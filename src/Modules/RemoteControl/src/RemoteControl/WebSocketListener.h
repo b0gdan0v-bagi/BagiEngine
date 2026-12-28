@@ -6,7 +6,6 @@
 #include <BECore/Threading/Thread.h>
 #include <BECore/Types/Fifo.h>
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <RemoteControl/WebSocketConnection.h>
 #include <RemoteControl/WebSocketFrame.h>
@@ -94,9 +93,6 @@ namespace BECore {
      */
     class WebSocketListener {
     public:
-        /// Connections that ForEachOpenConnection() copies without a heap block; the control API has a handful of clients
-        static constexpr size_t kVisitInline = 8;
-
         WebSocketListener(WebSocketListenerSettings settings, WebSocketHandler handler);
         ~WebSocketListener();
 
@@ -120,10 +116,6 @@ namespace BECore {
         [[nodiscard]] uint16_t GetPort() const {
             return _port;
         }
-
-        /// Calls @p visit for every connection whose handshake is done and that is still open. The list is a copy of the pointers (on the stack for the usual count), taken under the listener's lock;
-        /// @p visit runs outside it and may queue frames, but it must not call Stop()
-        void ForEachOpenConnection(FunctionRef<void(WebSocketConnection&)> visit);
 
         /// Sends @p text as one message to every connection whose handshake is done: it is encoded once and the same bytes are queued on
         /// each connection (WebSocketSharedFrame). The list is walked under the listener's lock, without a copy; that is safe because

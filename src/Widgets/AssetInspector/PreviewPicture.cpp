@@ -1,25 +1,31 @@
 #include "PreviewPicture.h"
 
 #include <BECore/Renderer/IRenderTarget.h>
-#include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <imgui.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr float kHalf = 0.5f;
         constexpr float kRadiansPerPixel = 0.01f;
 
     }  // namespace
 
-    Vec2 DrawPreviewPicture(const IRenderTarget& target, float maxHeight) {
-        const float width = ImGui::GetContentRegionAvail().x;
-        const FitSize fit = FitInside(static_cast<float>(target.GetWidth()), static_cast<float>(target.GetHeight()), width, maxHeight, false);
+    FitSize PlaceCentredPicture(float width, float height, float maxHeight, bool allowUpscale) {
+        const float freeWidth = ImGui::GetContentRegionAvail().x;
+        const FitSize fit = FitInside(width, height, freeWidth, maxHeight, allowUpscale);
         if (fit.w <= 0.0f || fit.h <= 0.0f) {
             return {};
         }
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - fit.w) * kHalf);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (freeWidth - fit.w) * 0.5f);
+        return fit;
+    }
+
+    Vec2 DrawPreviewPicture(const IRenderTarget& target, float maxHeight) {
+        const FitSize fit = PlaceCentredPicture(static_cast<float>(target.GetWidth()), static_cast<float>(target.GetHeight()), maxHeight, false);
+        if (fit.w <= 0.0f) {
+            return {};
+        }
         const ImVec2 corner = ImGui::GetCursorScreenPos();
         // An item with an id, so a drag on the picture turns the view and never moves the window
         ImGui::InvisibleButton("##view", ImVec2(fit.w, fit.h));

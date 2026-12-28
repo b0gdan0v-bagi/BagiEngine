@@ -1,6 +1,8 @@
-// The sRGB transfer curve of IEC 61966-2-1 (the exact piecewise one, not the 2.2 power), for the shaders that work on display values
-// (Fxaa.slang, ColorGrade.slang). The 8-bit targets decode on sampling and encode on write, so a shader sees and writes linear light and
-// converts here only for what has to happen on the perceptual scale: luma for edge detection and the lookup of a colour grading table.
+// The sRGB transfer curve of IEC 61966-2-1 (the exact piecewise one, not the 2.2 power). The 8-bit targets decode on sampling and encode on
+// write, so a shader sees and writes linear light and converts here only for what arrives as a display value (a vertex colour) or has to happen
+// on the perceptual scale (luma for edge detection, the lookup of a colour grading table).
+
+#pragma once
 
 float SrgbEncodeChannel(float linearValue) {
     const float value = max(linearValue, 0.0);

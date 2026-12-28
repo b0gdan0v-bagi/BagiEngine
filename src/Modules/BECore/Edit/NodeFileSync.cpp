@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Time/FrameDemand.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 
 namespace BECore {
 
@@ -65,6 +66,15 @@ namespace BECore {
             String unheard;
             static_cast<void>(ExpandNodeReference(bare.document_element(), noting, false, expanded, unheard));
             return reads;
+        }
+
+        /// Whether the scene history holds data that was read from a changed file, to bring back what is not in a scene
+        bool HistoryHoldsStaleData(NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes) {
+            Vector<PoolString> held;
+            CoreManager::GetSceneEditHistory().CollectHeldSources(held);
+            eastl::sort(held.begin(), held.end(), [](PoolString left, PoolString right) { return left.ToStringView() < right.ToStringView(); });
+            held.erase(eastl::unique(held.begin(), held.end()), held.end());
+            return eastl::any_of(held.begin(), held.end(), [&](PoolString ref) { return LoadReadsChange(ref, before, changes) || LoadReadsChange(ref, after, changes); });
         }
 
         /// Whether a changed file is part of @p instance, as it is, as its node file loaded or as it loads now
@@ -199,7 +209,10 @@ namespace BECore {
                 one.parent->RemoveChild(one.old.Get());
                 one.scene->PrepareForSave();  // the scene lets go of the authored nodes too
             }
-            CoreManager::GetDrawWriteLedger().Forget(replaced);
+            // A Play's nodes are thrown away at its Stop: the records are of the captured scenes, which come back under the same ids
+            if (CoreManager::GetPlaySession().IsEditing()) {
+                CoreManager::GetDrawWriteLedger().Forget(replaced);
+            }
             for (Replacement& one : replacements) {
                 // Released only now: the destructors of its components must find the tree whole
                 one.old.Reset();
@@ -304,7 +317,14 @@ namespace BECore {
             }
         }
         if (replacements.empty()) {
+            // Asked ahead of Take(): the loads need both sides
+            const bool stale = HistoryHoldsStaleData(before, after, changes);
             _images.Take(eastl::move(changes));
+            if (stale) {
+                // Brought back, the old values would be written as overrides of the new file
+                CoreManager::GetSceneEditHistory().DropSteps();
+                LOG_INFO("Node files: the undo history is dropped: it holds removed content of a changed file");
+            }
             return 0;
         }
 

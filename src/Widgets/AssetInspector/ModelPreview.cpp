@@ -5,6 +5,7 @@
 #include <BECore/Model/ModelPickBounds.h>
 #include <BECore/Model/ModelPose.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/WaitForRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <EASTL/algorithm.h>
 #include <cmath>
@@ -122,8 +123,8 @@ namespace BECore {
             _radius = kFallbackRadius;
         }
 
-        if (!_isRestChosen && !_model->Data().clips.empty()) {
-            SelectClip(FindClip(_model->Data(), _clipName).value_or(0));
+        if (!_transport.isRestChosen && !_model->Data().clips.empty()) {
+            SelectClip(FindClip(_model->Data(), _transport.clipName).value_or(0));
         }
         return _model.get();
     }
@@ -135,49 +136,32 @@ namespace BECore {
 
     void ModelPreview::SelectClip(Optional<uint32_t> clip) {
         Model* const model = Read();
-        if (model == nullptr || (clip && *clip >= model->Data().clips.size())) {
+        if (model == nullptr || !_transport.Select(model->animator, model->Data().clips, clip)) {
             return;
-        }
-        _isRestChosen = !clip;
-        if (clip) {
-            _clipName = model->Data().clips[*clip].name;
-            model->animator.Play(0, {.clip = *clip, .restart = true});
-        } else {
-            model->animator.Stop(0);
         }
         model->Pose();
     }
 
     Optional<uint32_t> ModelPreview::GetClip() const {
-        return _model ? _model->animator.GetClip(0) : Optional<uint32_t>();
+        return ClipTransport::GetClip(_model ? &_model->animator : nullptr);
     }
 
     void ModelPreview::SetPlaying(bool playing) {
-        _isPlaying = playing;
-        if (const Optional<uint32_t> clip = GetClip(); playing && clip) {
-            // Back to a loop after a seek: of the clip that plays already only the loop and the speed are taken
-            _model->animator.Play(0, {.clip = *clip});
-        }
+        _transport.SetPlaying(_model ? &_model->animator : nullptr, playing);
     }
 
     void ModelPreview::Seek(float seconds) {
-        const Optional<uint32_t> clip = GetClip();
-        if (!clip) {
-            return;
+        if (_transport.Seek(_model ? &_model->animator : nullptr, seconds)) {
+            _model->Pose();
         }
-        _isPlaying = false;
-        // A looping time wraps its end to its start, so a seek is made on a one-shot
-        _model->animator.Play(0, {.clip = *clip, .loop = false});
-        _model->animator.SetTime(0, seconds);
-        _model->Pose();
     }
 
     float ModelPreview::GetTime() const {
-        return _model ? _model->animator.GetTime(0) : 0.0f;
+        return ClipTransport::GetTime(_model ? &_model->animator : nullptr);
     }
 
     void ModelPreview::Advance(float seconds) {
-        if (!_isPlaying || !GetClip()) {
+        if (!_transport.isPlaying || !GetClip()) {
             return;
         }
         _model->animator.Advance(seconds);
@@ -294,10 +278,7 @@ namespace BECore {
         _scene.instances.clear();  // they hold the textures of their materials
         if (_renderData) {
             // A frame in flight may still draw from it
-            const IntrusivePtr<IRenderer>& current = CoreManager::GetRenderer();
-            if (current && current->GetId() == _rendererId) {
-                current->WaitIdle();
-            }
+            WaitForRenderer(_rendererId);
         }
         _renderData.Reset();
         _renderer3D.Reset();

@@ -131,7 +131,7 @@ namespace BECore {
         void AddKey();
         void RenameSelected();
         void MakeSelectedPlural();
-        /// DeleteSelected() at once for a key no content file names, else the view asks
+        /// DeleteSelected() at once for a key no content file or script names, else the view asks
         void RequestDelete();
         void DeleteSelected();
         void Select(StringView key);
