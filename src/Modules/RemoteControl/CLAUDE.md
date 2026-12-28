@@ -71,6 +71,7 @@ One text message is one request, one response is one text message, JSON (`Contro
 - Responses of one connection keep request order; events go to every open connection between them as one shared frame (`BroadcastText`).
 - **Deviation from RFC 6455 5.6:** text is not checked for UTF-8; invalid JSON gets `parse_error` and the connection stays open.
 - The handshake's request target is ignored: any path opens the same endpoint.
+- The head of a handshake, on both sides, obeys the line rules of the HTTP readers (`HttpText.h`); its one leniency, a bare LF, is in `WebSocketHandshake.h`.
 
 ## Threads
 

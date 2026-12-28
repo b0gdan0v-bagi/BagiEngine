@@ -102,7 +102,9 @@ namespace BECore {
      *
      * @p requestText is the request head, up to the empty line. Besides RFC 6455 (GET, HTTP/1.1, `Upgrade: websocket`,
      * `Connection: Upgrade`, version 13, a 16-byte base64 key) the request is refused when it could come from a web page
-     * that @p policy does not admit. With the default policy (a development tool on localhost):
+     * that @p policy does not admit. The lines of the head obey HttpText.h, as those of every HTTP reader here do, and nothing
+     * follows the empty line. The one leniency: a bare LF ends a line as CR LF does, which RFC 9112 (2.2) allows a recipient.
+     * With the default policy (a development tool on localhost):
      *
      * - `Host` has to name the loopback (`127.0.0.1`, `localhost`, `[::1]`, with or without a port): a name that
      *   resolves to 127.0.0.1 from elsewhere (DNS rebinding) is refused;

@@ -2,6 +2,7 @@
 
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
+#include <RemoteControl/HttpText.h>
 #include <RemoteControl/Sha1.h>
 
 namespace BECore {
@@ -147,25 +148,26 @@ namespace BECore {
         /// Reads the header lines after the request line into @p headers (names in lower case); a repeated header is joined only for the list headers
         Optional<HandshakeError> ReadHeaders(StringView lines, Headers& headers) {
             while (!lines.empty()) {
-                const size_t end = lines.find('\n');
-                StringView line = lines.substr(0, end);
-                lines = (end == StringView::npos) ? StringView() : lines.substr(end + 1);
-                if (line.ends_with('\r')) {
-                    line.remove_suffix(1);
+                const auto line = ReadHttpHeaderLine(lines, HttpLineEnd::CrLfOrLf);
+                if (!line) {
+                    switch (line.error()) {
+                        case HttpLineFault::Folded:
+                            return Refuse(400, "folded header lines are not accepted");
+                        case HttpLineFault::ControlCharacter:
+                            return Refuse(400, "a header has a control character");
+                        default:  // NoName
+                            return Refuse(400, "a header line has no name or no colon");
+                    }
                 }
-                if (line.empty()) {
-                    break;  // the end of the head
+                if (line->IsEnd()) {
+                    // A reader that does not end a line at a bare LF sees one head where this one would drop the rest
+                    if (!lines.empty()) {
+                        return Refuse(400, "the request head goes on after its empty line");
+                    }
+                    break;
                 }
-                if (line.front() == ' ' || line.front() == '\t') {
-                    return Refuse(400, "folded header lines are not accepted");
-                }
-
-                const size_t colon = line.find(':');
-                if (colon == StringView::npos || colon == 0) {
-                    return Refuse(400, "a header line has no name or no colon");
-                }
-                const String name = AsciiText::ToLowerString(line.substr(0, colon));
-                const StringView value = AsciiText::TrimBlanks(line.substr(colon + 1));
+                const String name = AsciiText::ToLowerString(line->name);
+                const StringView value = line->value;
 
                 auto found = headers.find(name);
                 if (found == headers.end()) {
@@ -351,12 +353,8 @@ namespace BECore {
             return std::unexpected(Refuse(431, "the request head is too long"));
         }
 
-        const size_t requestLineEnd = requestText.find('\n');
-        StringView requestLine = requestText.substr(0, requestLineEnd);
-        if (requestLine.ends_with('\r')) {
-            requestLine.remove_suffix(1);
-        }
-        const StringView headerLines = (requestLineEnd == StringView::npos) ? StringView() : requestText.substr(requestLineEnd + 1);
+        StringView headerLines = requestText;
+        const StringView requestLine = TakeHttpLine(headerLines, HttpLineEnd::CrLfOrLf);
 
         // "GET <target> HTTP/1.1": the target is not used, any path opens the same endpoint
         if (!requestLine.starts_with(kRequestLinePrefix) || !requestLine.ends_with(kRequestLineSuffix) || requestLine.size() <= kRequestLinePrefix.size() + kRequestLineSuffix.size()) {
@@ -410,12 +408,10 @@ namespace BECore {
         if (trustedProxyHops == 0 || requestText.size() > kMaxHandshakeBytes) {
             return {};
         }
-        const size_t requestLineEnd = requestText.find('\n');
-        if (requestLineEnd == StringView::npos) {
-            return {};
-        }
+        StringView headerLines = requestText;
+        (void)TakeHttpLine(headerLines, HttpLineEnd::CrLfOrLf);
         Headers headers;
-        if (ReadHeaders(requestText.substr(requestLineEnd + 1), headers)) {
+        if (ReadHeaders(headerLines, headers)) {
             return {};
         }
         const String* list = FindHeader(headers, HeaderNames::kForwardedFor);
@@ -445,11 +441,8 @@ namespace BECore {
             return false;
         }
 
-        const size_t requestLineEnd = requestText.find('\n');
-        StringView requestLine = requestText.substr(0, requestLineEnd);
-        if (requestLine.ends_with('\r')) {
-            requestLine.remove_suffix(1);
-        }
+        StringView headerLines = requestText;
+        StringView requestLine = TakeHttpLine(headerLines, HttpLineEnd::CrLfOrLf);
         if (!requestLine.starts_with(kRequestLinePrefix)) {
             return false;
         }
@@ -466,7 +459,6 @@ namespace BECore {
             return false;
         }
 
-        const StringView headerLines = (requestLineEnd == StringView::npos) ? StringView() : requestText.substr(requestLineEnd + 1);
         Headers headers;
         if (ReadHeaders(headerLines, headers)) {
             return false;  // a malformed head gets the usual 400
