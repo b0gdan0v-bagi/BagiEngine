@@ -75,6 +75,7 @@ namespace BECore::Tests {
         /// What the fake acceptor was called with (a function pointer cannot capture, so the test reads it here)
         struct AcceptCall {
             int64_t seed = -1;
+            String path;
             String sprite;
             bool withNode = false;
             ArtGenImageSettings settings;
@@ -124,6 +125,7 @@ namespace BECore::Tests {
 
         std::expected<ArtGenAcceptAnswer, ControlError> FakeAcceptor(const ArtGenVariant& variant, StringView sprite, const ArtGenImagePlan& plan, SceneNode* node) {
             gAccepted.seed = variant.seed;
+            gAccepted.path = variant.path;
             gAccepted.settings = plan.settings;
             gAccepted.hasFrame = plan.frame.has_value();
             gAccepted.atlas = plan.atlas;
@@ -561,6 +563,35 @@ namespace BECore::Tests {
         RunWithImages({20});
         ASSERT_EQ(session.GetRun().variants.size(), 1u);
         EXPECT_EQ(session.FindVariant(1), nullptr);
+    }
+
+    TEST_F(ArtGenSessionTest, ANewVariantOfAKeptSeedTakesItsPlace) {
+        RunWithImages({1, 2, 3});
+        const uint32_t id = Require(session.Request("wood", "queen", 1, Optional<int64_t>(2), true));
+        Call("artgen_poll", kReadyPoll);
+        Call("artgen_image", Report(id, R"("path":"D:/out/second_2.png","seed":2)"));
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+
+        const ArtGenRun& run = session.GetRun();
+        ASSERT_EQ(run.variants.size(), 3u);
+        EXPECT_EQ(run.keptVariants, 2);
+        EXPECT_EQ(run.image, 1);
+        EXPECT_EQ(run.variants[0].seed, 1);
+        EXPECT_EQ(run.variants[1].seed, 3);
+        EXPECT_EQ(run.variants[2].seed, 2);
+        session.SetAcceptor(&FakeAcceptor);
+        ASSERT_TRUE(Call("artgen_accept", R"({"seed":2,"sprite":"white_queen"})").IsOk());
+        EXPECT_EQ(gAccepted.path, "D:/out/second_2.png");
+    }
+
+    TEST_F(ArtGenSessionTest, ASecondFileOfOneSeedInOneRunIsNotTaken) {
+        const uint32_t id = Require(session.Request("wood", "queen", 2, Optional<int64_t>(7)));
+        Call("artgen_poll", kReadyPoll);
+        Call("artgen_image", Report(id, R"("path":"D:/out/first_7.png","seed":7)"));
+        Call("artgen_image", Report(id, R"("path":"D:/out/second_7.png","seed":7)"));
+        ASSERT_EQ(session.GetRun().variants.size(), 1u);
+        EXPECT_EQ(session.GetRun().variants[0].path, "D:/out/first_7.png");
+        EXPECT_EQ(session.GetRun().image, 1);
     }
 
     TEST_F(ArtGenSessionTest, ASetupActionIsHandedOverOnceAndItsReportsFillIt) {

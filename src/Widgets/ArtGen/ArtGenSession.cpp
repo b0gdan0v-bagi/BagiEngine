@@ -875,6 +875,21 @@ namespace BECore {
         return reply;
     }
 
+    bool ArtGenSession::AddRunVariant(ArtGenVariant variant) {
+        const auto same = std::find_if(_run.variants.begin(), _run.variants.end(), [&](const ArtGenVariant& known) { return known.seed == variant.seed; });
+        if (same != _run.variants.end()) {
+            if (same - _run.variants.begin() >= _run.keptVariants) {
+                return false;
+            }
+            _run.variants.erase(same);
+            --_run.keptVariants;
+        }
+        _run.variants.push_back(std::move(variant));
+        _run.image = static_cast<int32_t>(_run.variants.size()) - _run.keptVariants;
+        RecordSetImage(_run.variants.back());
+        return true;
+    }
+
     std::expected<ArtGenStaleAnswer, ControlError> ArtGenSession::HandleImage(JsonView params) {
         ArtGenRun* run = RunOf(params);
         ArtGenStaleAnswer reply;
@@ -891,10 +906,8 @@ namespace BECore {
             return std::unexpected(InvalidParams("'path' (string) and 'seed' (integer) are required"));
         }
         variant.seed = *seed;
-        run->variants.push_back(std::move(variant));
-        run->image = static_cast<int32_t>(run->variants.size());
+        AddRunVariant(std::move(variant));
         run->step = 0;
-        RecordSetImage(run->variants.back());
         ++_version;
         return reply;
     }

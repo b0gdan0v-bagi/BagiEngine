@@ -187,6 +187,28 @@ namespace BECore::Tests {
         EXPECT_EQ(gAcceptedPath, _session->GetRun().variants[1].path);
     }
 
+    TEST_F(ArtGenGpuSessionTest, AnOrdersFileWithTheSeedOfAKeptVariantTakesItsPlace) {
+        ASSERT_TRUE(Call("artgen_generate", R"({"preset":"sprite","subject":"a gem","count":2})").IsOk());
+        Pump();
+        Serve("o1", "done", {{"gem_5.png", "first picture", 5}, {"gem_6.png", "second picture", 6}});
+        Pump();
+        ASSERT_EQ(_session->GetRun().variants.size(), 2u);
+
+        _server->Answer(ArtGenGpuMethod::Post, kArtGenGpuOrdersPath, 200, R"({"id": "o2"})");
+        Serve("o2", "done", {{"gem_5_again.png", "third picture", 5}});
+        ASSERT_TRUE(_session->Request("sprite", "a gem", 1, Optional<int64_t>(5), true).has_value());
+        Pump();
+        Pump();
+
+        const ArtGenRun& run = _session->GetRun();
+        ASSERT_EQ(RunState(), ArtGenRunState::Done);
+        ASSERT_EQ(run.variants.size(), 2u);
+        EXPECT_EQ(run.keptVariants, 1);
+        EXPECT_EQ(run.variants[0].seed, 6);
+        EXPECT_EQ(run.variants[1].seed, 5);
+        EXPECT_NE(run.variants[1].path.find("gem_5_again"), String::npos) << run.variants[1].path.c_str();
+    }
+
     TEST_F(ArtGenGpuSessionTest, CancelAsksTheServerAndTheRunEndsByItsWord) {
         ASSERT_TRUE(Call("artgen_generate", R"({"preset":"sprite","subject":"a gem"})").IsOk());
         Pump();

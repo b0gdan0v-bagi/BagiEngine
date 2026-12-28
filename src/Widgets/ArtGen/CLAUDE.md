@@ -17,6 +17,7 @@ The answers are the reflected structs of `ArtGenAnswers.h`, written by the gener
 The service **pulls**: a request made before the service connects is not lost, and the polls are how the editor knows the service is alive (`kServiceTimeoutSeconds` silent: gone). No push events (`Publish` is lost when nobody listens). Every method answers at once; a run is never a deferred call.
 
 - **The target** of a run is the service or "My GPU machine" (provider `gpu`), beside the preset's `provider`: only a `comfyui` preset has the choice, and a preset file never holds `gpu`. A run of the machine never reaches the service (`Gpu/CLAUDE.md`, "In the session").
+- **One variant a seed** in the run, whichever path brought it (the service, "My GPU machine", a restored order), because the seed is what a pick, a drop and `artgen_accept` name: a new one replaces the one kept from an earlier run, a second one within a run is not taken.
 - **One run at a time.** A request is `Queued` until a poll hands it over (`Running`), then `Done`, `Failed` or `Cancelled` by `artgen_done`. A report whose `id` is not the running one is answered `{"stale": true}` and changes nothing.
 - **Cancel.** A queued run is cancelled at once; a running one when the service, after it saw `cancel` in a poll, answers `artgen_done` `cancelled`.
 - **Setup actions** (`ArtGenSetup`) travel the same way and never beside a run (`RequestSetup` and `Request` refuse each other's time). Install is offered only under the plan: the service downloads without asking.

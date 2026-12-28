@@ -538,6 +538,9 @@ namespace BECore {
         [[nodiscard]] std::expected<ArtInboxFound, ControlError> FindInboxVariant(StringView order, int64_t seed);
         /// The run a report of the service is about, or null when it is about an older one (a late message after a new request)
         ArtGenRun* RunOf(JsonView params);
+        /// The only way a variant enters the run, which holds one a seed (CLAUDE.md, "The contract"): it replaces one kept from an earlier run;
+        /// false when this run already has one of the seed, and the first stands
+        bool AddRunVariant(ArtGenVariant variant);
         std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
                                               Optional<double> maxCost, Optional<ArtGenTarget> target);
         /// @p asked, else the chosen target for a comfyui preset and the service for any other; why @p asked cannot be
