@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Memory/StatsRegistry.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
@@ -32,7 +33,7 @@ namespace BECore {
      * concurrent pool is written from many threads and its counters are a relaxed `fetch_add`. A default-constructed handle is "none": every call is a
      * no-op, which is also what a pool gets when the table is full.
      */
-    class PoolStatsSlot {
+    class PoolStatsSlot : public StatsSlotHandle<PoolStatsSlot> {
     public:
         constexpr PoolStatsSlot() = default;
 
@@ -41,10 +42,6 @@ namespace BECore {
 
         /// Gives the slot back to the table; the handle becomes "none". Safe to call twice
         void Release();
-
-        [[nodiscard]] constexpr bool IsValid() const {
-            return _index != kNone;
-        }
 
         /// A block was handed out: one more live, one more allocation; raises the peak
         void OnAllocate();
@@ -56,11 +53,8 @@ namespace BECore {
         void OnPage(uint64_t pageBytes);
 
     private:
-        static constexpr uint32_t kNone = UINT32_MAX;
+        constexpr PoolStatsSlot(uint32_t index, bool concurrent) : StatsSlotHandle(index), _concurrent(concurrent) {}
 
-        constexpr PoolStatsSlot(uint32_t index, bool concurrent) : _index(index), _concurrent(concurrent) {}
-
-        uint32_t _index = kNone;
         bool _concurrent = false;
     };
 

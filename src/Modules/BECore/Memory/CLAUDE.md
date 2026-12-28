@@ -2,12 +2,12 @@
 
 Arenas (a bump pointer over a few big blocks, freed all at once) serve per-frame and per-task scratch data; pools of fixed-size blocks ("Pools") serve small objects that live and die one by one. **Neither replaces the global allocator:** `operator new` stays as it is, and an arena or a pool only serves the code that asks for it.
 
-## The registry (`ArenaStats.h`)
+## The registry (`StatsRegistry.h`)
 
-Every arena publishes its counters into a static `constinit` table, so an arena on any thread claims a slot without `CoreManager`, a lock or an allocation. A full table is not an error: that arena runs uncounted.
+`StatsRegistry` is the table both `ArenaStats` and `PoolStats` keep their counters in; a slot's handle is move-only, so a slot has one owner. Every arena publishes its counters into a static `constinit` table, so an arena on any thread claims a slot without `CoreManager`, a lock or an allocation. A full table is not an error: that arena runs uncounted.
 
 - **A table, not a list of arenas:** a reader must never hold a pointer to an arena, because a thread's scratch arena ends with its thread. It copies numbers out of slots and drops a slot that was released or reused during the copy.
-- **One protocol for both tables** (`SlotSeqlock.h`, `PoolStats` uses it too): a reader takes the slot's epoch before its state, and a claim bumps the epoch with release and fences before it stores the fields, so a copy never mixes two owners.
+- **The protocol** (`SlotSeqlock.h`): a reader takes the slot's epoch before its state, and a claim bumps the epoch with release and fences before it stores the fields, so a copy never mixes two owners.
 - **Single writer:** only the arena that claimed a slot writes it, so publishing on the bump path is a relaxed load and store, no read-modify-write.
 - `GetArenaStats()` allocates: never on a frame path. `GetArenaTotals()` does not.
 - The arena name is a string literal; the registry keeps the pointer.
@@ -56,7 +56,7 @@ For small objects made and freed one at a time: a freed block is the next one ha
 - **Opt-in** (`Pooled.h`): `BE_POOLED(T)` in the **public** section of the class body declares class-scope `operator new` / `delete`, so `New<T>`, `new T` and the `delete this` of the RefCounted bases reach the pool with no change at a call site; the macro's argument is the pool's name in the counters. **Choose `BE_POOLED` by default** (any thread may free). `BE_POOLED_SINGLE_THREAD(T)` (`SingleThreadBlockPool.h`) has no lock and fits only objects whose whole life is on one thread; Debug asserts it, Release trusts the contract.
 - **Derived classes:** only `size == sizeof(T)` goes to the pool; a larger derived class stays on the heap unless it opts in itself.
 - **Type pools are immortal** (`Immortal<T>`, `Immortal.h`): a static destructor may free a pooled object after the pool's own destruction and would write into freed pages. The pages stay reachable, so leak checkers stay quiet.
-- **Counters:** `PoolStats.h` is a registry of the same shape as the arenas'. **A `ConcurrentBlockPool` publishes late** (at refills and spills, every `kPublishEvery` list hits, on drain and at thread end): the registry lags per thread, so a test that reads it drains first; `GetLiveCount()` is exact only while no other thread allocates or frees. The counts are sharded per thread because one atomic shared by every thread made the pool far slower than `new` (`ConcurrentBlockPoolCostTest`, `.claude/rules/perf-project.md`).
+- **Counters:** `PoolStats.h` is the pools' table ("The registry"). **A `ConcurrentBlockPool` publishes late** (at refills and spills, every `kPublishEvery` list hits, on drain and at thread end): the registry lags per thread, so a test that reads it drains first; `GetLiveCount()` is exact only while no other thread allocates or frees. The counts are sharded per thread because one atomic shared by every thread made the pool far slower than `new` (`ConcurrentBlockPoolCostTest`, `.claude/rules/perf-project.md`).
 - **Pooled blocks are invisible to the allocation counters and to `zone_allocs`** (a block never reaches `operator new`): the pool counters are where pooled objects are read.
 - **Choosing the next type:** opt in a small refcounted type (block at most about 1 KB) that a steady scene creates about once per frame, or that one scene build or suite run creates about 10000 times. A rarer one stays on the heap, because a pool keeps its pages until exit. Single-thread only for a main-thread contract that a full Debug run confirms; a type made or freed on a task-pool or loader thread gets `BE_POOLED`. Read the creations from the `allocations` of `frame_stats` `pools` after a scratch opt-in, the other sources from `zone_allocs`. Task handles and frames come from size classes instead (`TaskSystem/CLAUDE.md`, "Memory of tasks").
 
