@@ -54,8 +54,4 @@ namespace BECore {
                         .markName = "Frame", .countKey = "ringFrames", .extraDropped = snapshot.dropped, .extraMembers = kProfilerStatsBuild ? ",\"build\":\"stats\"" : ",\"build\":\"profile\""});
     }
 
-    std::expected<void, String> WriteRingTraceFile(StringView path, const RingSnapshot& snapshot, double seconds) {
-        return WriteTextFile(path, WriteRingTraceJson(snapshot, seconds));
-    }
-
 }  // namespace BECore

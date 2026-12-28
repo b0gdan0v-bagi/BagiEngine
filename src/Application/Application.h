@@ -75,10 +75,6 @@ namespace BECore {
         void Finish();
 
         /// The exit code of the process (0 unless something set it): `--replay=` leaves 1 when the replay did not play to its end
-        void SetExitCode(int code) {
-            _exitCode = code;
-        }
-
         [[nodiscard]] int GetExitCode() const {
             return _exitCode;
         }
@@ -91,6 +87,10 @@ namespace BECore {
             /// A control call asked: it has its answer first. A person's click waits for nothing
             bool afterCall = false;
         };
+
+        void SetExitCode(int code) {
+            _exitCode = code;
+        }
 
         /// The start itself. A step that fails returns false and cleans nothing up: Initialize() does
         bool Start();

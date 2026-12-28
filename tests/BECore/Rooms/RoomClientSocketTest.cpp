@@ -402,7 +402,7 @@ namespace BECore::Tests {
         const auto hosted = player.client->Host("wss://127.0.0.1:9", "cards", "P0");
         ASSERT_FALSE(hosted.has_value());
         EXPECT_EQ(hosted.error().code, RoomClientErrors::kConnectFailed);
-        EXPECT_EQ(hosted.error().message.rfind(String(kWebSocketTlsUnsupported.data(), kWebSocketTlsUnsupported.size()), 0), 0u) << hosted.error().message.c_str();
+        EXPECT_EQ(hosted.error().message.rfind(String(kTlsUnsupported.data(), kTlsUnsupported.size()), 0), 0u) << hosted.error().message.c_str();
         EXPECT_NE(hosted.error().message.find("browser"), String::npos);
         EXPECT_EQ(player.client->GetState(), RoomClientState::Disconnected);
         EXPECT_EQ(player.tap.connections, 1u);

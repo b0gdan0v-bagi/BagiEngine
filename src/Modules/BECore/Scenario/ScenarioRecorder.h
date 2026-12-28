@@ -112,7 +112,6 @@ namespace BECore {
         void CollectCandidates(float outputX, float outputY);
 
         void OnFrameEnd();
-        void OnPlayFailed(const ControlError& error);
         void Post(StringView method, StringView params, void (ScenarioRecorder::*onReply)(StringView));
         void OnPlayReply(StringView text);
         void OnAppsReply(StringView text);

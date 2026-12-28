@@ -20,9 +20,6 @@
 
 namespace BECore {
 
-    /// Alias of kTlsUnsupported (Tls/TlsStream.h): the error text of a `wss://` address on a platform without a TLS backend starts with it
-    inline constexpr StringView kWebSocketTlsUnsupported = kTlsUnsupported;
-
     /// The limits, timeouts and names of one client
     struct WebSocketClientSettings {
         /// How long the TCP connect may take (the name lookup before it is not bounded)

@@ -24,6 +24,12 @@ namespace BECore::Tests {
 
     namespace {
 
+        Vector<String> OverlayLines(const FrameStats& stats, const AllocTotals& totals, bool allocTracking) {
+            Vector<String> lines;
+            FormatOverlayLinesTo(stats, totals, allocTracking, [&lines](StringView line) { lines.push_back(String(line.data(), line.size())); });
+            return lines;
+        }
+
         bool AnyLineContains(const Vector<String>& lines, StringView part) {
             return eastl::any_of(lines.begin(), lines.end(), [part](const String& line) { return Contains(line, part); });
         }
@@ -121,7 +127,7 @@ namespace BECore::Tests {
     TEST(FrameStatsTextTest, TheLinesNameTheFrameTheDrawsAndTheCounters) {
         AllocTotals totals;
         totals.liveBytes = 3 * 1024 * 1024;
-        const Vector<String> lines = FormatOverlayLines(SampleFrame(), totals, true);
+        const Vector<String> lines = OverlayLines(SampleFrame(), totals, true);
         EXPECT_TRUE(AnyLineContains(lines, "Frame 42"));
         EXPECT_TRUE(AnyLineContains(lines, "50 fps"));
         EXPECT_TRUE(AnyLineContains(lines, "Wait 8.50 ms"));
@@ -134,71 +140,55 @@ namespace BECore::Tests {
 
     TEST(FrameStatsTextTest, WhatCullingLeftOutHasALineOnlyWhenThereIsSome) {
         FrameStats frame = SampleFrame();
-        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Culled"));
+        EXPECT_FALSE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Culled"));
         frame.draws.culledShadowInstances = 4;
-        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Culled 0  Culled from the shadow map 4"));
+        EXPECT_TRUE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Culled 0  Culled from the shadow map 4"));
         frame.draws.culledInstances = 9;
         frame.draws.culledShadowInstances = 0;
-        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Culled 9  Culled from the shadow map 0"));
+        EXPECT_TRUE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Culled 9  Culled from the shadow map 0"));
     }
 
     TEST(FrameStatsTextTest, TheGroupedInstancesHaveALineOnlyWhenThereAreSome) {
         FrameStats frame = SampleFrame();
-        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Grouped"));
+        EXPECT_FALSE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Grouped"));
         frame.draws.groupedInstances = 7;
-        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Grouped instances 7"));
+        EXPECT_TRUE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Grouped instances 7"));
     }
 
     TEST(FrameStatsTextTest, TheLocalLightsHaveALineOnlyWhenThereAreSome) {
         FrameStats frame = SampleFrame();
-        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights"));
+        EXPECT_FALSE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Local lights"));
         frame.draws.droppedLights = 2;
-        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights 0  Dropped 2  Instances over the light limit 0"));
+        EXPECT_TRUE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Local lights 0  Dropped 2  Instances over the light limit 0"));
         frame.draws.droppedLights = 0;
         frame.draws.lightLimitedInstances = 3;
-        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights 0  Dropped 0  Instances over the light limit 3"));
+        EXPECT_TRUE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Local lights 0  Dropped 0  Instances over the light limit 3"));
         frame.draws.localLights = 5;
         frame.draws.lightLimitedInstances = 0;
-        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights 5  Dropped 0  Instances over the light limit 0"));
+        EXPECT_TRUE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "Local lights 5  Dropped 0  Instances over the light limit 0"));
     }
 
     TEST(FrameStatsTextTest, OnlyAHeldFrameSaysPaused) {
         FrameStats frame = SampleFrame();
-        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "paused"));
+        EXPECT_FALSE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "paused"));
         frame.paused = true;
-        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "paused"));
+        EXPECT_TRUE(AnyLineContains(OverlayLines(frame, AllocTotals{}, true), "paused"));
     }
 
     TEST(FrameStatsTextTest, WithoutTrackingTheLineSaysSo) {
-        const Vector<String> lines = FormatOverlayLines(SampleFrame(), AllocTotals{}, false);
+        const Vector<String> lines = OverlayLines(SampleFrame(), AllocTotals{}, false);
         EXPECT_TRUE(AnyLineContains(lines, "ENGINE_PROFILER_ALLOC=OFF"));
         EXPECT_FALSE(AnyLineContains(lines, "Live"));
     }
 
     TEST(FrameStatsTextTest, TheDriversAllocationsHaveALineOnlyWhenThereAreSome) {
         FrameStats stats = SampleFrame();
-        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(stats, AllocTotals{}, true), "Driver"));
+        EXPECT_FALSE(AnyLineContains(OverlayLines(stats, AllocTotals{}, true), "Driver"));
         stats.driverAllocCount = 12;
         stats.driverAllocBytes = 3072;
-        const Vector<String> lines = FormatOverlayLines(stats, AllocTotals{}, true);
+        const Vector<String> lines = OverlayLines(stats, AllocTotals{}, true);
         EXPECT_TRUE(AnyLineContains(lines, "Driver allocations 12 (3.0 KB)"));
         EXPECT_TRUE(AnyLineContains(lines, "Allocations 7 (2.0 KB)"));
-    }
-
-    TEST(FrameStatsTextTest, TheLinesToAVisitorAreTheLinesOfTheVector) {
-        AllocTotals totals;
-        totals.liveBytes = 3 * 1024 * 1024;
-        totals.peakLiveBytes = 5 * 1024 * 1024;
-        FrameStats paused = SampleFrame();
-        paused.paused = true;
-        for (const FrameStats& stats : {SampleFrame(), paused}) {
-            for (const bool tracking : {true, false}) {
-                const Vector<String> expected = FormatOverlayLines(stats, totals, tracking);
-                Vector<String> got;
-                FormatOverlayLinesTo(stats, totals, tracking, [&got](StringView line) { got.push_back(String(line.data(), line.size())); });
-                EXPECT_EQ(got, expected);
-            }
-        }
     }
 
     TEST(FrameStatsTextTest, ALineLongerThanTheCapacityIsCut) {
