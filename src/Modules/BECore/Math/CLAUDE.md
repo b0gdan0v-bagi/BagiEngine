@@ -10,7 +10,7 @@ Small value types, header-only except `Color`: `Vec2`, `IVec2`, `Vec3`, `Vec4`, 
 
 `Aabb` is an axis-aligned box (`TransformBounds()`: the box around it moved; `TransformCenterExtents()`: the same as center and half size, the form a plane test takes, also of a box already in that form, `CenterExtentsOf()`). `Frustum` is what a `projection * view` keeps, perspective or orthographic; its box and sphere tests are for culling, so they err toward keeping; `Contains()` (all of what another matrix keeps, or all of an `Aabb`, is inside) errs toward no. Code that culls very many boxes keeps them in `AabbBlock`s and calls `IntersectsEach()`: portable code that the compiler vectorizes while the lane loop has no branch.
 
-`Rect` has two edge rules: `Contains()` takes the left and top edges and leaves the right and bottom ones out, so touching tiles share no point; `ContainsClosed()` takes all four. `Intersection()` of rects that do not meet is empty, with no negative size. `AlignUp` (`NumberUtils.h`) takes a power of two alone.
+`Rect` has two edge rules: `Contains()` takes the left and top edges and leaves the right and bottom ones out, so touching tiles share no point; `ContainsClosed()` takes all four. `Intersection()` of rects that do not meet is empty, with no negative size. `AlignUp` (`NumberUtils.h`) takes a power of two alone. A number from a file or a client that may be NaN or infinite goes through `ClampFinite`, `FiniteOr` or `IsFiniteAndNotNegative` of the same header.
 
 `MakeSinCos` (`SinCos.h`) is the sine and the cosine inline, for code that turns very many things a frame; elsewhere `std::sin` and `std::cos` do.
 

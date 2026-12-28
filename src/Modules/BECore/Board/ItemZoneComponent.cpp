@@ -1,5 +1,6 @@
 #include "ItemZoneComponent.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <EASTL/algorithm.h>
 #include <Generated/ItemZoneComponent.gen.hpp>
 #include <cmath>
@@ -53,7 +54,7 @@ namespace BECore {
     }
 
     float ItemZoneComponent::FiniteOrZero(float value) {
-        return std::isfinite(value) ? value : 0.0f;
+        return FiniteOr(value, 0.0f);
     }
 
     Vec2 ItemZoneComponent::ResolveSlotSize(Vec2 itemSize) const {

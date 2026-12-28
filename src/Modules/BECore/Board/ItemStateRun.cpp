@@ -3,6 +3,7 @@
 #include <BECore/Animation/Lerp.h>
 #include <BECore/Board/ItemFaceComponent.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/StrictText.h>
 #include <BECore/Reflection/TypedRef.h>
@@ -10,7 +11,6 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/algorithm.h>
-#include <cmath>
 
 namespace BECore {
 
@@ -51,10 +51,6 @@ namespace BECore {
 
         bool IsSameColor(const Color& a, const Color& b) {
             return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
-        }
-
-        float FiniteOr(float value, float fallback) {
-            return std::isfinite(value) ? value : fallback;
         }
 
         /// @p text as a value of the kind @p like holds; empty when it is none

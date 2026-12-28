@@ -1,6 +1,7 @@
 #include "MeshRendererComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Renderer/Material/SurfacePicture.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -8,17 +9,8 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Generated/MeshRendererComponent.gen.hpp>
-#include <cmath>
 
 namespace BECore {
-
-    namespace {
-
-        float FiniteOrZero(float value) {
-            return std::isfinite(value) ? value : 0.0f;
-        }
-
-    }  // namespace
 
     void MeshRendererComponent::OnAttached() {
         ReloadTextures();
@@ -36,11 +28,11 @@ namespace BECore {
     }
 
     SpatialMeshKey MeshRendererComponent::GetMeshKey() const {
-        SpatialMeshKey key{_shape, {FiniteOrZero(_size.x), FiniteOrZero(_size.y), FiniteOrZero(_size.z)}};
+        SpatialMeshKey key{_shape, {FiniteOr(_size.x, 0.0f), FiniteOr(_size.y, 0.0f), FiniteOr(_size.z, 0.0f)}};
         if (_shape == MeshShape::Plane) {
             key.size.y = 0.0f;
         } else if (_shape == MeshShape::RoundedBox) {
-            key.radius = FiniteOrZero(_radius);
+            key.radius = FiniteOr(_radius, 0.0f);
             key.segments = _segments;
         } else if (_shape == MeshShape::Sphere) {
             key.segments = _segments;

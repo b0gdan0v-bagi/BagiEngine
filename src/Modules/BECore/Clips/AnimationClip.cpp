@@ -1,20 +1,15 @@
 #include "AnimationClip.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Generated/AnimationClip.gen.hpp>
-#include <cmath>
 
 namespace BECore {
 
     namespace {
-
-        /// @p value in @p low..@p high, or @p fallback when it is not a finite number
-        float ClampFinite(float value, float low, float high, float fallback) {
-            return std::isfinite(value) ? std::clamp(value, low, high) : fallback;
-        }
 
         template <typename TEnum>
         TEnum ValidEnum(TEnum value, TEnum fallback) {
