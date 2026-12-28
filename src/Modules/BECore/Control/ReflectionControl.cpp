@@ -436,10 +436,14 @@ namespace BECore {
 
     }  // namespace
 
+    ControlError MakeUnknownRootError(StringView name) {
+        return MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(name)));
+    }
+
     std::expected<RootTarget, ControlError> ResolveRoot(const ControlService& service, StringView name) {
         const ControlRoot* root = service.Roots().Find(name);
         if (root == nullptr) {
-            return std::unexpected(MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(name))));
+            return std::unexpected(MakeUnknownRootError(name));
         }
         const TypedRef object = root->resolve ? root->resolve() : TypedRef{};
         if (!object) {
