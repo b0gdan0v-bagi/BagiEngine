@@ -135,6 +135,7 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 2. Subscribe in `OnAttached()` ("Component lifecycle"). `SubscribeInScene` in `Initialize()` joins the list when added at runtime but takes the channel path when read from a file.
 3. A component that loads an asset as it attaches names it in `CollectAssets()`, so that a streamed piece loads it first (`Streaming/CLAUDE.md`, "Assets").
 4. A public method is `BE_FUNCTION` (open to scripts) or `BE_CPP_ONLY("reason")` (ctest `BagiComponentApi`).
+5. What is made from a field and not read on use: `WantsInspectorWrites()` with `OnPropertyWritten()`. Run-time state outside the fields: `SaveRunState()`. Else a row in `CI/scripts/check_component_rules.py` says why not (ctest `BagiComponentRules`).
 
 ## Gotchas
 

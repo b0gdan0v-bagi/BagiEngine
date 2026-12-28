@@ -175,6 +175,9 @@ if(Python3_FOUND)
     # a public method of a component with no marker is one a script lacks by oversight; in the everyday run, so it is seen by whoever adds the method
     add_test(NAME BagiComponentApi
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_component_api.py --root ${BAGI_ENGINE_DIR})
+    # a component nobody said anything about for the inspector's writes and the state dump goes stale or loses state in silence
+    add_test(NAME BagiComponentRules
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_component_rules.py --root ${BAGI_ENGINE_DIR})
     # the MCP input of the remote gateway is untrusted: mutated requests into its app (tools/agentremote/CLAUDE.md, "Fuzzing"); 77 without `mcp`
     add_test(NAME BagiAgentRemoteFuzz
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentremote/tests/agentremote_fuzz.py)

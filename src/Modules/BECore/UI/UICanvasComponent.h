@@ -117,6 +117,9 @@ namespace BECore {
         void CollectAssets(Vector<PoolString>& assets) const override;
         void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
         void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
         void OnDraw() override;
 
         bool OnMouseButtonDown(const SDL_MouseButtonEvent& event) override;

@@ -71,7 +71,7 @@ namespace BECore {
     }
 
     void BindingsComponent::OnPropertyWritten(StringView field) {
-        if (field == kDocumentField) {
+        if (field.empty() || field == kDocumentField) {
             _reload = true;
             RequestFrame();
         } else if (field == kMachinesField) {
