@@ -54,7 +54,7 @@ namespace BECore {
             return row;
         }
 
-        /// Marks a row that saves or takes back
+        /// Marks a row that saves, takes back, or may drop the group by taking a content file in or removing one
         Row SavesOrTakesBack(Row row) {
             row.sceneGroup = SceneGroupRule::Never;
             return row;
@@ -239,8 +239,8 @@ namespace BECore {
                 {kArtSourcesRefresh, "Art Sources: Refresh", std::nullopt, false},
                 {kArtSourcesUse, "Art Sources: Use As The Default", std::nullopt, false},
                 {kFileChangesRescan, "File Changes: Rescan", std::nullopt, true},
-                {kFileChangesApplyAll, "File Changes: Apply All", std::nullopt, true},
-                {kFileChangesApply, "File Changes: Apply One", std::nullopt, true},
+                SavesOrTakesBack({kFileChangesApplyAll, "File Changes: Apply All", std::nullopt, true}),
+                SavesOrTakesBack({kFileChangesApply, "File Changes: Apply One", std::nullopt, true}),
                 InMenu({kViewTodo, "Todo", std::nullopt, true}),
                 {kTodoSend, "Todo: Send Entry", std::nullopt, false},
                 {kTodoSendNow, "Todo: Send Waiting Entry Now", std::nullopt, false},
@@ -259,7 +259,7 @@ namespace BECore {
                 {kAssetBrowserDelete, "Files: Delete Asset", std::nullopt, false},
                 {kAssetBrowserRename, "Files: Rename Asset", std::nullopt, false},
                 {kAssetBrowserMake, "Files: New File", std::nullopt, false},
-                {kAssetBrowserConfirm, "Files: Confirm Dialog", std::nullopt, false},
+                SavesOrTakesBack({kAssetBrowserConfirm, "Files: Confirm Dialog", std::nullopt, false}),
                 {kAssetBrowserCancel, "Files: Cancel Dialog", std::nullopt, false},
                 {kAssetBrowserReveal, "Files: Reveal A File Or Folder", std::nullopt, false},
                 {kAssetBrowserFilter, "Files: Show One Kind Of File", std::nullopt, false},
@@ -309,7 +309,7 @@ namespace BECore {
                 {kFieldHelpRevert, "Field Help: Revert", std::nullopt, false},
                 InMenu({kViewStringTable, "String Table", std::nullopt, true}),
                 {kStringTableSelect, "String Table: Select Key", std::nullopt, false},
-                {kStringTableSave, "String Table: Save", std::nullopt, false},
+                SavesOrTakesBack({kStringTableSave, "String Table: Save", std::nullopt, false}),
                 {kStringTableRevert, "String Table: Revert", std::nullopt, false},
                 {kStringTableAddKey, "String Table: Add Key", std::nullopt, false},
                 {kStringTableRenameKey, "String Table: Rename Key", std::nullopt, false},
@@ -331,8 +331,8 @@ namespace BECore {
                 {kAppPanelCall, "App Panel: Call", std::nullopt, true},
                 {kAppPanelCopyState, "App Panel: Copy State", std::nullopt, true},
                 {kConfigEditorSelect, "Files: Select Config", std::nullopt, false},
-                {kConfigEditorReload, "Config: Reload", std::nullopt, false},
-                {kConfigEditorReloadDiscard, "Config: Discard And Reload", std::nullopt, false},
+                SavesOrTakesBack({kConfigEditorReload, "Config: Reload", std::nullopt, false}),
+                SavesOrTakesBack({kConfigEditorReloadDiscard, "Config: Discard And Reload", std::nullopt, false}),
                 {kConfigEditorReloadCancel, "Config: Cancel Reload", std::nullopt, false},
                 SavesOrTakesBack({kConfigEditorSaveOverDisk, "Config: Save Over Disk", std::nullopt, false}),
                 {kConfigEditorSaveRefusedCancel, "Config: Cancel Save Over", std::nullopt, false},

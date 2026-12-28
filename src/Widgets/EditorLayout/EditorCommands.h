@@ -47,8 +47,9 @@ namespace BECore {
         bool inMenu = false;
         /// A second, fixed chord of the row: DispatchEditorHotkeys runs it while the hotkey map gives that chord to no command
         Optional<KeyChord> extraChord = std::nullopt;
-        /// What an open edit group of the scene refuses of `editor_command` for this row. A row that saves, takes back, writes the scene or changes which
-        /// scene is open sets it, or a client could do so under another's group; a person's button, menu and hotkey are no control call
+        /// What an open edit group of the scene refuses of `editor_command` for this row. A row that saves, takes back, writes the scene, changes which
+        /// scene is open, or takes in or removes a content file the scene reads sets it, or a client could do so under another's group; a person's button,
+        /// menu and hotkey are no control call
         SceneGroupRule sceneGroup = SceneGroupRule::Nothing;
     };
 

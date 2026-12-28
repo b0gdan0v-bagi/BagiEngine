@@ -121,6 +121,12 @@ namespace BECore::Tests {
             "sceneDialogs.newNodeFile",
             "config.save",
             "configEditor.saveOverDisk",
+            "configEditor.reload",
+            "configEditor.reloadDiscard",
+            "assetBrowser.confirm",
+            "fileChanges.apply",
+            "fileChanges.applyAll",
+            "stringTable.save",
         };
 
         constexpr StringView kRefusedToOthers[] = {
@@ -136,7 +142,7 @@ namespace BECore::Tests {
             "scene.deleteConfirm",
         };
 
-        /// The rows beside those above that neither save nor write the scene, under the prefixes where a row may
+        /// The quiet rows of the prefixes where a row may be refused
         constexpr StringView kQuietRows[] = {
             "file.quit",
             "file.restart",
@@ -173,18 +179,36 @@ namespace BECore::Tests {
             "artInbox.rejectOrder",
             "artInbox.listen",
             "configEditor.select",
-            "configEditor.reload",
-            "configEditor.reloadDiscard",
             "configEditor.reloadCancel",
             "configEditor.saveRefusedCancel",
+            "assetBrowser.rescan",
+            "assetBrowser.delete",
+            "assetBrowser.rename",
+            "assetBrowser.make",
+            "assetBrowser.cancel",
+            "assetBrowser.reveal",
+            "assetBrowser.filter",
+            "assetBrowser.collapseAll",
+            "assetBrowser.toggleGrid",
+            "assetBrowser.closeFile",
+            "fileChanges.rescan",
+            "stringTable.select",
+            "stringTable.revert",
+            "stringTable.addKey",
+            "stringTable.renameKey",
+            "stringTable.deleteKey",
+            "stringTable.deleteConfirm",
+            "stringTable.deleteCancel",
+            "stringTable.makePlural",
         };
 
-        /// The prefixes whose rows neither save nor write the scene: a new one is named here or its rows one by one.
-        /// `terminal.revertTab` does take scene steps back: `editor_command` is denied it, and the revert itself refuses under a group
+        /// The prefixes whose rows write no node file, screen or scene file and take none in from disk (a save of another config is quiet): a new one is
+        /// named here or its rows one by one. `terminal.revertTab` does take scene steps back: `editor_command` is denied it, and the revert itself refuses
+        /// under a group
         constexpr StringView kQuietPrefixes[] = {
-            "activity.", "appPanel.",   "artSources.",    "assetBrowser.", "console.",  "document.", "editLayer.",   "export.",      "fieldHelp.", "fileChanges.", "help.",
-            "layouts.",  "mcpConnect.", "mode.",          "phone.",        "physics.",  "play.",     "poolStrings.", "preferences.", "profiler.",  "project.",     "remote.",
-            "scenario.", "shaders.",    "spriteLibrary.", "stringTable.",  "terminal.", "texture.",  "themeEditor.", "todo.",        "view.",      "viewport.",    "workspace.",
+            "activity.",   "appPanel.", "artSources.",    "console.",  "document.", "editLayer.",   "export.",      "fieldHelp.", "help.",     "layouts.",
+            "mcpConnect.", "mode.",     "phone.",         "physics.",  "play.",     "poolStrings.", "preferences.", "profiler.",  "project.",  "remote.",
+            "scenario.",   "shaders.",  "spriteLibrary.", "terminal.", "texture.",  "themeEditor.", "todo.",        "view.",      "viewport.", "workspace.",
         };
 
         template <size_t N>

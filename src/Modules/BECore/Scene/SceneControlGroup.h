@@ -10,7 +10,7 @@ namespace BECore {
     class SceneEditHistory;
 
     /// What an open group refuses of a call: nothing (`Nothing`), a call of anyone but the owner (`Others`: it writes the scene or changes which scene is
-    /// open), or everybody's (`Never`: it saves, or takes back what the group's commands address)
+    /// open), or everybody's (`Never`: it saves, takes back what the group's commands address, or may drop the group)
     CORE_ENUM(SceneGroupRule, uint8_t, Nothing, Others, Never)
 
     namespace SceneControlErrors {
