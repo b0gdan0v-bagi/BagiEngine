@@ -34,22 +34,24 @@ namespace BECore {
 
     }  // namespace
 
-    void CommandHistory::Push(EditStep step) {
+    Optional<EditStep> CommandHistory::Push(EditStep step) {
         // Ahead of everything else: an edit that changed nothing must neither drop the redo tail nor end a gesture
         if (HasNoChange(step)) {
-            return;
+            return step;
         }
         // The saved step stays as it was saved: an edit merged into it would leave no position that is the saved document
         const bool joins = _isTopOpen && !step.mergeTarget.empty() && !IsAtSavedPoint() && !_steps.back().kept && _steps.back().mergeTarget == step.mergeTarget && _steps.back().author == step.author;
+        Optional<EditStep> dropped;
         if (joins) {
-            Merge(eastl::move(step));
+            dropped = Merge(eastl::move(step));
         } else {
             Append(eastl::move(step));
         }
         ++_version;
+        return dropped;
     }
 
-    void CommandHistory::Merge(EditStep newer) {
+    Optional<EditStep> CommandHistory::Merge(EditStep newer) {
         EditStep& top = _steps.back();
         top.label = eastl::move(newer.label);
         for (UniquePtr<IEditCommand>& command : newer.commands) {
@@ -58,11 +60,14 @@ namespace BECore {
                 top.commands.push_back(eastl::move(command));
             }
         }
-        if (HasNoChange(top)) {
-            _steps.pop_back();
-            --_position;
-            _isTopOpen = false;
+        if (!HasNoChange(top)) {
+            return {};
         }
+        EditStep dropped = eastl::move(top);
+        _steps.pop_back();
+        --_position;
+        _isTopOpen = false;
+        return dropped;
     }
 
     void CommandHistory::Append(EditStep step) {

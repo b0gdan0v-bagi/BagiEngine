@@ -251,7 +251,7 @@ namespace BECore {
     void SceneEditHistory::PushStep(EditStep step) {
         if (!_group) {
             step.author = AskAuthor();
-            _steps.Push(eastl::move(step));
+            TakeBackKeys(_steps.Push(eastl::move(step)));
             return;
         }
         if (_group->commands.empty() && !step.commands.empty()) {
@@ -261,6 +261,18 @@ namespace BECore {
         _group->mixed = _group->mixed || (IsAgentAuthor(_group->author) && !IsAgentAuthor(AskAuthor()));
         for (UniquePtr<IEditCommand>& command : step.commands) {
             _group->commands.push_back(eastl::move(command));
+        }
+    }
+
+    void SceneEditHistory::TakeBackKeys(const Optional<EditStep>& step) {
+        if (!step) {
+            return;
+        }
+        // Last first, as an undo applies them: a new numbering holds only in its place among the others
+        for (size_t i = step->commands.size(); i > 0; --i) {
+            if (const auto* const keys = dynamic_cast<const EditJournalCommand*>(step->commands[i - 1].get())) {
+                keys->Apply(_journal, EditSide::Before);
+            }
         }
     }
 
@@ -294,7 +306,7 @@ namespace BECore {
         EditStep step{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)};
         step.mixed = group.mixed;
         step.savedWhileOpen = group.savedWhileOpen;
-        _steps.Push(eastl::move(step));
+        TakeBackKeys(_steps.Push(eastl::move(step)));
         ++_versionOffset;
         if (group.savedWhileOpen) {
             MarkChangedOutside();  // the file holds a state that no position of the steps reaches
@@ -320,7 +332,7 @@ namespace BECore {
         }
         // Undone as a step of a history of its own, so the apply function, the drop-and-warn rule and the order are those of an undo
         CommandHistory held;
-        held.Push(EditStep{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)});
+        TakeBackKeys(held.Push(EditStep{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)}));
         const EditResult result = ApplySteps(scene, [&](CommandHistory::ApplyCommand apply) { return held.Undo(apply); });
         ++_versionOffset;
         if (group.savedWhileOpen) {
