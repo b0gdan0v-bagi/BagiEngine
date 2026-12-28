@@ -106,8 +106,21 @@ namespace BECore::Tests {
         };
 
         constexpr StringView kRefusedToAll[] = {
-            "scene.save", "file.saveAll", "sceneEditor.saveOverDisk", "sceneEditor.reloadFromDisk", "scene.openSave",          "scene.openDiscard",        "edit.undo",
-            "edit.redo",  "history.jump", "history.restoreConfirm",   "history.restoreFile",        "sceneEditor.newNodeFile", "sceneDialogs.newNodeFile",
+            "scene.save",
+            "file.saveAll",
+            "sceneEditor.saveOverDisk",
+            "sceneEditor.reloadFromDisk",
+            "scene.openSave",
+            "scene.openDiscard",
+            "edit.undo",
+            "edit.redo",
+            "history.jump",
+            "history.restoreConfirm",
+            "history.restoreFile",
+            "sceneEditor.newNodeFile",
+            "sceneDialogs.newNodeFile",
+            "config.save",
+            "configEditor.saveOverDisk",
         };
 
         constexpr StringView kRefusedToOthers[] = {
@@ -159,13 +172,19 @@ namespace BECore::Tests {
             "artInbox.unmark",
             "artInbox.rejectOrder",
             "artInbox.listen",
+            "configEditor.select",
+            "configEditor.reload",
+            "configEditor.reloadDiscard",
+            "configEditor.reloadCancel",
+            "configEditor.saveRefusedCancel",
         };
 
-        /// The prefixes whose rows neither save nor write the scene: a new one is named here or its rows one by one
+        /// The prefixes whose rows neither save nor write the scene: a new one is named here or its rows one by one.
+        /// `terminal.revertTab` does take scene steps back: `editor_command` is denied it, and the revert itself refuses under a group
         constexpr StringView kQuietPrefixes[] = {
-            "activity.", "appPanel.", "artSources.",    "assetBrowser.", "config.",   "configEditor.", "console.",     "document.",    "editLayer.",   "export.",   "fieldHelp.", "fileChanges.",
-            "help.",     "layouts.",  "mcpConnect.",    "mode.",         "phone.",    "physics.",      "play.",        "poolStrings.", "preferences.", "profiler.", "project.",   "remote.",
-            "scenario.", "shaders.",  "spriteLibrary.", "stringTable.",  "terminal.", "texture.",      "themeEditor.", "todo.",        "view.",        "viewport.", "workspace.",
+            "activity.", "appPanel.",   "artSources.",    "assetBrowser.", "console.",  "document.", "editLayer.",   "export.",      "fieldHelp.", "fileChanges.", "help.",
+            "layouts.",  "mcpConnect.", "mode.",          "phone.",        "physics.",  "play.",     "poolStrings.", "preferences.", "profiler.",  "project.",     "remote.",
+            "scenario.", "shaders.",    "spriteLibrary.", "stringTable.",  "terminal.", "texture.",  "themeEditor.", "todo.",        "view.",      "viewport.",    "workspace.",
         };
 
         template <size_t N>
@@ -180,6 +199,7 @@ namespace BECore::Tests {
         constexpr StringView kSave = R"({"id":"scene.save"})";
         constexpr StringView kSaveAll = R"({"id":"file.saveAll"})";
         constexpr StringView kAddNodeFile = R"({"id":"sceneEditor.addNodeFile","argument":"nodes/Hud"})";
+        constexpr StringView kSaveConfig = R"({"id":"config.save"})";
         constexpr StringView kQuietRow = R"({"id":"view.console"})";
 
     }  // namespace
@@ -191,6 +211,8 @@ namespace BECore::Tests {
         ExpectRefused(_beta, kSaveAll);
         ExpectRefused(_beta, kAddNodeFile);
         ExpectRefused(_alpha, kSave);
+        ExpectRefused(_beta, kSaveConfig);
+        ExpectRefused(_alpha, kSaveConfig);
         ExpectRun(_alpha, kAddNodeFile);
         ExpectRun(_beta, kQuietRow);
 
@@ -200,6 +222,7 @@ namespace BECore::Tests {
         ExpectRun(_beta, kSaveAll);
         ExpectRun(_beta, kAddNodeFile);
         ExpectRun(_alpha, kSave);
+        ExpectRun(_beta, kSaveConfig);
     }
 
     TEST(EditGroupCommandRulesTableTest, EveryRowThatSavesOrWritesTheSceneSaysSoInTheTable) {
