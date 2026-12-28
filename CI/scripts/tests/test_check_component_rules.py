@@ -29,13 +29,16 @@ HEARS = "    void OnPropertyWritten(StringView field) override;\n"
 WANTS = "    bool WantsInspectorWrites() const override {\n        return true;\n    }\n"
 
 
-def findings(root: Path, text: str, hears: dict | None = None, unsaved: dict | None = None) -> list[str]:
-    """`[rule] Class` of each finding on the header *text* with these tables."""
+def findings(root: Path, text: str, hears: dict | None = None, unsaved: dict | None = None, methods: dict | None = None, actions: str = "") -> list[str]:
+    """`[rule] Class` of each finding on the header *text* with these tables and *actions* as the test of the script actions."""
     folder = root / "src/Modules/BECore"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "IComponent.h").write_text(BASE, encoding="utf-8")
     (folder / "Thing.h").write_text(text, encoding="utf-8")
-    found = check.check(root, hears or {}, unsaved or {})
+    test = root / check.ACTIONS_TEST
+    test.parent.mkdir(parents=True, exist_ok=True)
+    test.write_text(actions, encoding="utf-8")
+    found = check.check(root, hears or {}, unsaved or {}, methods or {})
     return [line[line.index("["):].split(" ")[0] + " " + line[line.index("]") + 2:].split(" ")[0] for line in found]
 
 
@@ -64,3 +67,23 @@ def test_an_abstract_component_needs_no_row_and_its_concrete_child_does(tmp_path
 def test_a_row_for_no_class_or_for_one_that_does_not_need_it_is_reported(tmp_path):
     result = findings(tmp_path, component("Thing", SAVES), hears={"Gone": "x"}, unsaved={"Thing": "x"})
     assert result == ["[row] HEARS_NO_INSPECTOR:", "[row] NO_RUN_STATE:"]
+
+
+MAKES = SAVES + "    BE_FUNCTION void Make(int32_t count);\n"
+
+
+def test_a_method_a_script_calls_is_reported_until_it_has_a_row(tmp_path):
+    assert findings(tmp_path, component("Thing", MAKES)) == ["[method] Thing::Make"]
+    assert findings(tmp_path, component("Thing", MAKES), methods={"Thing::Make": check.NO_EDIT}) == []
+
+
+def test_a_method_that_edits_the_tree_is_reported_until_a_script_action_calls_it(tmp_path):
+    rows = {"Thing::Make": check.EDITS}
+    # A call of C++ is no call of a script
+    assert findings(tmp_path, component("Thing", MAKES), methods=rows, actions="Thing::Make(1); thing:MakeAll()") == ["[action] Thing::Make"]
+    assert findings(tmp_path, component("Thing", MAKES), methods=rows, actions=".code = \"v:find('A', 'Thing'):Make(1)\"") == []
+
+
+def test_a_row_for_no_method_or_one_that_says_neither_is_reported(tmp_path):
+    assert findings(tmp_path, component("Thing", SAVES), methods={"Thing::Gone": check.NO_EDIT}) == ["[row] METHODS:"]
+    assert findings(tmp_path, component("Thing", MAKES), methods={"Thing::Make": "perhaps"}) == ["[row] METHODS:"]
