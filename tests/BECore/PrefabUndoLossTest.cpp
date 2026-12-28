@@ -246,6 +246,21 @@ namespace BECore::Tests {
             EXPECT_EQ(Labels(Node("One")), (Vector<String>{"name", "TransformComponent.x", "TransformComponent.y", "child Star added"}));
         }
 
+        TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyKeepsAnInstanceWhoseChildWasSwappedForAnEqualOne) {
+            Move(Node("One"), kAppliedX);
+            PrefabApplyResult applied = Apply(Node("One"));
+            SceneNode& moved = Require(FindNodeBelow(Node("One"), "Dot"));
+            const uint64_t movedId = moved.GetRuntimeId();
+            ASSERT_TRUE(History().MoveNode(*_scene, moved, nullptr));
+            ASSERT_TRUE(History().AddNode(*_scene, "Dot"_intern, &Node("One")));
+
+            const PrefabUndoResult undone = Undo(applied);
+
+            EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
+            EXPECT_TRUE(Mentions(undone.notes, "'One' was changed after the apply"));
+            EXPECT_NE(Require(FindNodeBelow(Node("One"), "Dot")).GetRuntimeId(), movedId) << "two nodes of one id";
+        }
+
         TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyLeavesAMovedInstanceWhereItIsThoughItsOldParentIsGone) {
             Move(Node("Two"), kAppliedX);
             PrefabApplyResult applied = Apply(Node("Two"));
@@ -432,6 +447,20 @@ namespace BECore::Tests {
             EXPECT_EQ(History().GetSteps().GetStepCount(), 1u);
             EXPECT_EQ(History().GetJournal().CountRemovals(EditKey::OfChildRemoved(one, "Dot"_intern, 0)), 1u);
             EXPECT_EQ(History().GetJournal().CountRemovals(EditKey::OfChildRemoved(one, "Sp"_intern, 0)), 0u);
+        }
+
+        TEST_F(PrefabUndoLossTest, ARenamedCanvasElementIsAppliedToThePrefab) {
+            UICanvasComponent& canvas = Require(Node("Hud").GetComponent<UICanvasComponent>());
+            SceneEditCapture capture;
+            IComponent* const components[] = {&canvas};
+            History().BeginEdit(*_scene, capture, components);
+            At(canvas.GetRoot().children, 1)->name = "Bench"_intern;
+            ASSERT_TRUE(History().CommitEdit(*_scene, capture, "Rename"));
+
+            EXPECT_EQ(Apply(Node("Hud")).applied, 2u) << "an element added and an element removed";
+
+            EXPECT_TRUE(Has(Text("Screen"), "Bench"));
+            EXPECT_FALSE(Has(Text("Screen"), "Seat"));
         }
 
     }  // namespace

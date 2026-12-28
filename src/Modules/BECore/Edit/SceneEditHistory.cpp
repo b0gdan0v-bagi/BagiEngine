@@ -22,6 +22,9 @@ namespace BECore {
         /// The serialized name of the node's own field that `SceneNodeLayerCommand` writes
         constexpr StringView kLayerField = "layer";
 
+        /// The serialized name of the field of a canvas element that the elements of the node file pair by
+        constexpr StringView kElementNameField = "name";
+
         /// The root counts too
         bool IsInScene(Scene& scene, const SceneNode& node) {
             return &node == &scene.GetRootNode() || node.IsDescendantOf(scene.GetRootNode());
@@ -144,6 +147,10 @@ namespace BECore {
                     }
                     if (element == nullptr) {
                         continue;
+                    }
+                    // To the node file a renamed element left its list and another came
+                    if (field.part.empty() && StringView(field.field->name) == kElementNameField) {
+                        keys.push_back(EditKey::OfElementList(node.GetRuntimeId(), type, ordinal));
                     }
                 }
                 keys.push_back(eastl::move(key));

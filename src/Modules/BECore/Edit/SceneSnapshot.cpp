@@ -132,6 +132,11 @@ namespace BECore {
         }
     }
 
+    bool NodeSnapshot::HoldsSameContent(const NodeSnapshot& other) const {
+        const auto sameId = [](const Kept& left, const Kept& right) { return left.id == right.id; };
+        return _xml == other._xml && _nodes.size() == other._nodes.size() && eastl::equal(_nodes.begin(), _nodes.end(), other._nodes.begin(), sameId);
+    }
+
     NodeSnapshot NodeSnapshot::Reparented(uint64_t parent) const {
         NodeSnapshot copy = *this;
         copy._place.parent = parent;

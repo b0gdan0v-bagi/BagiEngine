@@ -69,10 +69,8 @@ namespace BECore {
         /// A copy whose nodes come back with the editor flags that @p other holds for the same runtime ids
         [[nodiscard]] NodeSnapshot WithEditorFlagsOf(const NodeSnapshot& other) const;
 
-        /// Whether the nodes of both are written the same; where they stand, their runtime ids and editor flags are not compared
-        [[nodiscard]] bool HoldsSameContent(const NodeSnapshot& other) const {
-            return _xml == other._xml;
-        }
+        /// Whether the nodes of both are written the same and have the same runtime ids: a node swapped for an equal one differs. Places and editor flags are not compared
+        [[nodiscard]] bool HoldsSameContent(const NodeSnapshot& other) const;
 
         /**
          * @brief Gives @p fresh, a node that was never in a scene and is to take the place of @p old, what no file holds of that one: the runtime ids and

@@ -62,12 +62,13 @@ namespace BECore {
             const NodePlace place = BECore::PlaceOf(*live);
             parent->RemoveChild(live);
             scene.PrepareForSave();
-            CoreManager::GetDrawWriteLedger().Forget(Span<const uint64_t>(ids.data(), ids.size()));
             if (snapshot.At(place).Restore(scene) == nullptr) {
                 static_cast<void>(scene.InsertNode(old, parent, place.index));
                 notes.push_back(Format("the instance '{}' could not be made again", old->GetName().ToStringView()));
                 return false;
             }
+            // Only now: the old node, put back after a failure, still holds the drawn values its records keep out of a save
+            CoreManager::GetDrawWriteLedger().Forget(Span<const uint64_t>(ids.data(), ids.size()));
             return true;
         }
 
