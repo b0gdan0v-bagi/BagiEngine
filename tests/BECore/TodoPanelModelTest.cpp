@@ -255,7 +255,55 @@ namespace BECore::Tests {
             IntrusivePtr<TodoPanelModel> _model;
         };
 
+        struct SubmitAnswer {
+            const char* name;
+            /// 0: the store takes the entry and answers 201 with it
+            int status;
+            StringView body;
+            /// What the entry is afterwards; none when it left the outbox
+            Optional<TodoOutboxState> state;
+        };
+
+        void PrintTo(const SubmitAnswer& answer, std::ostream* out) {
+            *out << answer.name;
+        }
+
+        /// A text leaves the outbox file only for an answer that names the stored entry
+        class TodoSubmitTest : public TodoPanelModelTest, public ::testing::WithParamInterface<SubmitAnswer> {};
+
     }  // namespace
+
+    TEST_P(TodoSubmitTest, TheTextLeavesTheFileOnlyForTheStoredEntry) {
+        const SubmitAnswer& answer = GetParam();
+        Open();
+        if (answer.status != 0) {
+            _store->SetPostAnswer(answer.status, String(answer.body));
+        }
+        File(*_model, "First waiting");
+        File(*_model, "Second waiting");
+        Wait(kTodoRetrySeconds * 3);
+
+        const auto file = ReadTodoOutbox(User());
+        ASSERT_TRUE(file.has_value()) << file.error();
+        const Vector<TodoOutboxItem>& kept = file->outbox.Items();
+        ASSERT_EQ(kept.size(), answer.state ? 2U : 0U) << FileText();
+        if (!answer.state) {
+            return;
+        }
+        EXPECT_EQ(kept[0].entry.title, "First waiting");
+        EXPECT_EQ(kept[1].entry.title, "Second waiting");
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 2U);
+        for (const TodoOutboxItem& item : _model->GetOutbox().Items()) {
+            EXPECT_EQ(item.state, *answer.state) << item.entry.id;
+            EXPECT_EQ(item.entry.body, "What is wrong") << item.entry.id;
+        }
+    }
+
+    INSTANTIATE_TEST_SUITE_P(Answers, TodoSubmitTest,
+                             ::testing::Values(SubmitAnswer{"Stored", 0, "", std::nullopt}, SubmitAnswer{"CreatedWithAnEmptyObject", 201, "{}", TodoOutboxState::Waiting},
+                                               SubmitAnswer{"CreatedWithNothing", 201, "", TodoOutboxState::Waiting}, SubmitAnswer{"Conflict", 409, kRefusal, TodoOutboxState::Refused},
+                                               SubmitAnswer{"ServerError", 500, "", TodoOutboxState::Waiting}, SubmitAnswer{"Unavailable", 503, "", TodoOutboxState::Waiting}),
+                             [](const ::testing::TestParamInfo<SubmitAnswer>& param) { return std::string(param.param.name); });  //-NoStd: GoogleTest names a case with std::string
 
     TEST_F(TodoPanelModelTest, AnEntryGoesFromTheOutboxToTheStoreAndIsGone) {
         Open();
@@ -930,7 +978,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().selectNewEntryTab);
     }
 
-    TEST_F(TodoPanelModelTest, AnotherModelFindsTheQueuedEntriesInTheFile) {
+    TEST_F(TodoPanelModelTest, ARestartedEditorFindsTheQueuedEntriesInTheFile) {
         Open();
         _store->SetOffline(true);
         Fill("Kept for later");
