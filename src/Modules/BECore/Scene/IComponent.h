@@ -57,6 +57,7 @@ namespace BECore {
          * the nodes forget the scene and the systems of the scene (SceneSystem) die. Not by Scene::MoveNode. Outside the live tree
          * (SceneNode::TryGetScene() null: a node never wired, or in a subtree RemoveChild() took out) nothing calls it, so a component that registers
          * itself somewhere in OnAttached() asks that first. The handler does not edit the tree: it adds, removes and moves no node and no component.
+         * While a subtree is told, its scene refuses an insert or a move (Scene::InsertNode() and the calls like it).
          */
         BE_CPP_ONLY("engine: the removal of a component, a node or a scene") virtual void OnDetached() {}
 
@@ -322,6 +323,7 @@ namespace BECore {
 
         /// Hidden from the generic editor and the by-name write, which would pass SetEnabled() by
         BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) bool _enabled = true;
+        bool _toldDetached = false;  // OnDetached() ran since the last OnAttached()
     };
 
 }  // namespace BECore

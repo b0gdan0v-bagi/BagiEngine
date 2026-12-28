@@ -15,7 +15,8 @@ namespace BECore {
      *
      * A `type` attribute picks the SceneNode subclass of that name through its factory; an unknown one is a deserializer error and a plain node.
      * The node is not wired to any scene: no `OnAttached` (Scene::InstantiateNode does that). A deserializer error
-     * (an unknown component type, a malformed value) is one LOG_ERROR that names @p what, and what could be read is kept.
+     * (a malformed value, an unknown type of @p nodeEl itself) is logged with @p what, and what could be read is kept. So is each unknown component or child
+     * node type, as one LOG_ERROR however many elements have it (LogUnknownTypes).
      *
      * @param nodeEl The `<node>` element, usually the copy ExpandNodeReference made
      * @param what Names the node in the log messages (`Scene 'Main': nodes/Hud`)
@@ -24,6 +25,9 @@ namespace BECore {
 
     /// The same from any deserializer positioned at the root scope of a node (a cooked node file): the one place that builds a SceneNode from a reader
     IntrusivePtr<SceneNode> DeserializeNode(IDeserializer& deserializer, StringView what);
+
+    /// One LOG_ERROR that names @p what for each type @p deserializer read as its plain base class (IDeserializer::GetUnknownTypes())
+    void LogUnknownTypes(StringView what, const IDeserializer& deserializer);
 
     /**
      * @brief The node of a cooked node file that @p reader holds, once it passed the content stamp of a node

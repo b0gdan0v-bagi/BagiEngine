@@ -14,9 +14,9 @@ namespace BECore {
 
         constexpr const char* kTypeAttribute = "type";
 
-        /// What the reader of a node says nothing about: the lists of its components and children are `no_factory` fields, so an unknown component
-        /// loads as a plain IComponent and an unknown child as a plain node without a word, and a save writes those in their place. @p prefix is the
-        /// property path of @p nodeEl below the node of the file
+        /// What the reader of a node reports no error for: the lists of its components and children are `no_factory` fields, so an unknown component
+        /// loads as a plain IComponent and an unknown child as a plain node, and a save writes those in their place. @p prefix is the property path
+        /// of @p nodeEl below the node of the file
         void FindUnknownTypes(pugi::xml_node nodeEl, const String& prefix, Vector<DeserializeError>& errors) {
             const auto report = [&errors](String path, StringView type, StringView outcome) {
                 errors.push_back({eastl::move(path), Format("Unknown factory type: '{}', so a load {} and a save loses the type", type, outcome)});

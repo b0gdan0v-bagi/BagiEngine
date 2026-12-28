@@ -8,6 +8,16 @@
 
 namespace BECore {
 
+    namespace {
+
+        /// The place of @p child, or the end. Searched from the tail: removing the last child, the common case, finds it at once
+        SceneNode::ChildList::iterator FindChildPlace(SceneNode::ChildList& children, const SceneNode& child) {
+            const auto at = eastl::find_if(children.rbegin(), children.rend(), [&child](const IntrusivePtr<SceneNode>& node) { return node.Get() == &child; });
+            return at == children.rend() ? children.end() : children.begin() + (children.rend() - at - 1);
+        }
+
+    }  // namespace
+
     uint64_t SceneNode::NextRuntimeId() {
         static std::atomic<uint64_t> lastId{0};
         return lastId.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -104,25 +114,34 @@ namespace BECore {
             return;
         }
 
-        // Searched from the tail: removing the last child, the common case, finds it at once
-        const auto reverseIt = eastl::find_if(_children.rbegin(), _children.rend(), [child](const IntrusivePtr<SceneNode>& node) { return node.Get() == child; });
-
-        if (reverseIt != _children.rend()) {
-            const auto it = _children.begin() + (_children.rend() - reverseIt - 1);
-            // While the subtree still stands where it was; one that was out of the live tree already has been told
-            if ((*it)->TryGetScene() != nullptr) {
-                (*it)->NotifyDetachedSubtree();
-            }
-            // The draw list must not outlive the removed subtree, and its components leave the update lists
-            if (Scene* const scene = IndexingScene()) {
-                scene->NodeRemoved(**it, {});
-            }
-            (*it)->_parent = nullptr;
-            (*it)->_takenOut = (*it)->_scene != nullptr;
-            (*it)->InvalidateWorlds();
-            _children.erase(it);
-            MarkChildrenChanged();
+        auto it = FindChildPlace(_children, *child);
+        if (it == _children.end()) {
+            return;
         }
+        // While the subtree still stands where it was; one that was out of the live tree already has been told
+        Scene* const telling = (*it)->TryGetScene();
+        // A hook may take out this node or the child: both stay until the call ends
+        const IntrusivePtr<SceneNode> self(telling != nullptr ? this : nullptr);
+        const IntrusivePtr<SceneNode> leaving = *it;
+        if (telling != nullptr) {
+            telling->BeginSubtreeRemoval({});
+            leaving->NotifyDetachedSubtree();
+            telling->EndSubtreeRemoval({});
+            // Looked up again: a hook may have changed the list, or taken the child out itself
+            it = FindChildPlace(_children, *leaving);
+            if (it == _children.end()) {
+                return;
+            }
+        }
+        // The draw list must not outlive the removed subtree, and its components leave the update lists
+        if (Scene* const scene = IndexingScene()) {
+            scene->NodeRemoved(*leaving, {});
+        }
+        leaving->_parent = nullptr;
+        leaving->_takenOut = leaving->_scene != nullptr;
+        leaving->InvalidateWorlds();
+        _children.erase(it);
+        MarkChildrenChanged();
     }
 
     void SceneNode::LinkParents() {
@@ -157,7 +176,7 @@ namespace BECore {
             _scene->ComponentsChanged(*component, {});
         }
         component->Initialize();
-        component->OnAttached();
+        NotifyAttached(*component);
         if (component->AllowsSeveral()) {
             OrderUpdaters();
         }
@@ -176,7 +195,7 @@ namespace BECore {
         if (_scene) {
             _scene->ComponentsChanged(inserted, {});
         }
-        inserted.OnAttached();
+        NotifyAttached(inserted);
         if (inserted.AllowsSeveral()) {
             OrderUpdaters();
         }
@@ -211,15 +230,22 @@ namespace BECore {
     }
 
     void SceneNode::RemoveComponent(IComponent& component) {
-        const auto it = FindPlace(component);
-        if (it == _components.end()) {
+        if (FindPlace(component) == _components.end()) {
             return;
         }
+        const bool live = TryGetScene() != nullptr;
+        // A hook may take out this node
+        const IntrusivePtr<SceneNode> self(live ? this : nullptr);
         // The component may die with the list's reference, and its destructor must find the node as it is after the removal
-        const IntrusivePtr<IComponent> removed = *it;
+        const IntrusivePtr<IComponent> removed(&component);
         // First, while the node and the update lists are as they were
-        if (TryGetScene() != nullptr) {
+        if (live) {
             NotifyDetached(*removed);
+        }
+        // Looked up after the hook, which may have changed the list, or taken the component out itself
+        const auto it = FindPlace(*removed);
+        if (it == _components.end()) {
+            return;
         }
         if (_scene) {
             _scene->RemoveUpdaters(*removed, {});
@@ -331,7 +357,7 @@ namespace BECore {
 
         for (auto& comp : _components) {
             comp->_node = this;
-            comp->OnAttached();
+            NotifyAttached(*comp);
         }
         OrderUpdaters();
 
@@ -381,18 +407,31 @@ namespace BECore {
         }
     }
 
+    void SceneNode::NotifyAttached(IComponent& component) {
+        component._toldDetached = false;
+        component.OnAttached();
+    }
+
     void SceneNode::NotifyDetached(IComponent& component) const {
-        if (component._node == this) {
+        if (component._node == this && !component._toldDetached) {
+            // Set first: the hook may remove its own component or node, which asks again
+            component._toldDetached = true;
             component.OnDetached();
         }
     }
 
     void SceneNode::NotifyDetachedSubtree() {
-        for (const auto& component : _components) {
+        // A hook may add and remove here and further down, so the walks go by index and hold what they tell. When that one has left its place,
+        // the walk starts over: nobody is told twice
+        for (size_t i = 0; i < _components.size();) {
+            const IntrusivePtr<IComponent> component = _components[i];
             NotifyDetached(*component);
+            i = i < _components.size() && _components[i] == component ? i + 1 : 0;
         }
-        for (const auto& child : _children) {
+        for (size_t i = 0; i < _children.size();) {
+            const IntrusivePtr<SceneNode> child = _children[i];
             child->NotifyDetachedSubtree();
+            i = i < _children.size() && _children[i] == child ? i + 1 : 0;
         }
     }
 

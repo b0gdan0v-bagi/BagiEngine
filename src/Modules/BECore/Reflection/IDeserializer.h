@@ -22,6 +22,12 @@ namespace BECore {
         int32_t line = 0;  // Line number for XML (0 for binary)
     };
 
+    /// A `type` no factory of its base knows, of a list whose unknown element loads as the base class itself
+    struct UnknownFactoryType {
+        String baseName;
+        String typeName;  // As QuotableValue() gives it: it is a text of the input
+    };
+
     /**
      * @brief What a load does with a finding: content that loaded but looks wrong
      *
@@ -325,6 +331,22 @@ namespace BECore {
         }
 
         // =================================================================
+        // Unknown types of factory objects
+        // =================================================================
+
+        /**
+         * @brief Note that an element of the type @p typeName loaded as a plain @p baseName; each pair is kept once
+         *
+         * Neither an error nor a warning: HasErrors() does not change, and the caller of the load decides what to say.
+         */
+        void NoteUnknownType(StringView baseName, StringView typeName);
+
+        /// What NoteUnknownType() kept since the last document was loaded, at most ReaderLimits::kMaxRecordedErrors
+        const Vector<UnknownFactoryType>& GetUnknownTypes() const {
+            return _unknownTypes;
+        }
+
+        // =================================================================
         // Purpose filter (asset parts)
         // =================================================================
 
@@ -470,10 +492,11 @@ namespace BECore {
         virtual void AddError(StringView path, StringView message, int32_t line) = 0;
 
         /**
-         * @brief Forget the open objects and arrays, for a reader that is about to load another document
+         * @brief Forget the open objects and arrays and the unknown types, for a reader that is about to load another document
          */
         void ClearPathSegments() {
             _pathStack.clear();
+            _unknownTypes.clear();
         }
 
         /**
@@ -522,6 +545,7 @@ namespace BECore {
         Vector<PathSegment> _pathStack;
         String _attributeViewText;
         Vector<DeserializeError> _warnings;
+        Vector<UnknownFactoryType> _unknownTypes;
         DiagnosticsMode _diagnostics = DiagnosticsMode::Off;
         bool _attributeChecks = true;
         PoolNameMode _poolNameMode = PoolNameMode::Intern;

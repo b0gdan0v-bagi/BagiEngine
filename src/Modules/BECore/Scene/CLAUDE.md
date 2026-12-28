@@ -53,7 +53,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 **Detached** (before step 2, after removal or replacement, once the node died): `TryGetNode()` / `TryGetScene()` are null and `SubscribeInScene` joins no update list. What can run then asks the `Try` pair. A node `RemoveChild()` took out still names its scene: do not outlive it.
 
-**Leaving** the live tree (removal, replacement, a removed subtree, scene death; not a move) calls `OnDetached()` while node and scene still answer. Nothing calls it outside that tree.
+**Leaving** the live tree (removal, replacement, a removed subtree, scene death; not a move) calls `OnDetached()` while node and scene still answer. Nothing calls it outside that tree. While a subtree is told, the scene refuses `InsertNode`, `InstantiateNode`, `CopyNode`, `DuplicateNode` and `MoveNode` with a `LOG_ERROR`: a `stop` that asks a component for new nodes gets none.
 
 **Deferred removal** (`Scene::RemoveNodeLater`): for code that cannot know what walks the tree or a list above it (a script). The subtree is marked (`IsPendingRemoval()`) and hidden at once, and leaves in `Scene::Update()` at its start and after each pass, so a body removed in a fixed step is gone before the simulation; a nested `Update()` removes nothing. Until then its components still run unless they ask the mark. A scene that is not updated (paused, inactive) keeps them.
 
