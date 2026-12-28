@@ -2,7 +2,7 @@
 
 ## CoreManager
 
-Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A new global service goes here, not into another `Singleton`. Services are only forward-declared: a file that uses what a getter returns includes that service's header itself (`Time/Time.h` for `GetTime()`). Member order is construction order. An app reads its command line flags from `GetCommandLine()`, never from `Application`, so a test can set them.
+Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A new global service goes here, not into another `Singleton`. Services are only forward-declared: a file that uses what a getter returns includes that service's header itself (`Time/Time.h` for `GetTime()`). Member order is construction order. An app reads its command line flags from `GetCommandLine()`, never from `Application`, so a test can set them. The arguments and the program path there are UTF-8; on Windows `src/main.cpp` makes them so from the wide command line.
 
 **Lifecycle** (called from `Application`, each takes `PassKey<Application>`):
 
