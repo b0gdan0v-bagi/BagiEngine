@@ -12,6 +12,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/InputEvents.h>
@@ -231,6 +232,7 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
             _fileManager.Reset();
             CoreManager::GetUIEnvironment().SetSettings(_savedSettings);
             CoreManager::GetTime().Reset();
+            _mount.reset();
             if (!_directory.Empty()) {
                 RemoveDirectory(_directory);
             }
@@ -262,10 +264,11 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
             return static_cast<size_t>(std::count_if(renderer.calls.begin(), renderer.calls.end(), [](const DrawCall& call) { return call.kind == DrawKind::Geometry; }));
         }
 
-        /// An empty directory of the running test and process (TestTempDirectory), removed in TearDown
+        /// An empty directory of the running test and process (TestTempDirectory), mounted as content, removed in TearDown
         Path MakeTestDirectory() {
             _directory = TestTempDirectory("BagiRmlUiHostTest");
             MakeEmptyDirectory(_directory);
+            _mount.emplace(_directory);
             return _directory;
         }
 
@@ -312,6 +315,7 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         IntrusivePtr<SceneManager> _fileManager;
         UISettings _savedSettings;
         Path _directory;
+        Optional<ScopedContentMount> _mount;
         static inline int _edits = 0;
     };
 
