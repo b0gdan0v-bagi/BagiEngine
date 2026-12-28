@@ -18,6 +18,8 @@ namespace BECore {
         bool nameReadOnly = false;
         bool layerReadOnly = false;
         bool structureReadOnly = false;
+        /// Why the node takes no component, as the person is told; empty when it takes one or nobody says why
+        StringView structureRefusal;
         /// A text of this process or of the host: it lasts as long as the copy does (a node of an attached program is not interned)
         StringView name;
         int32_t layer = 0;

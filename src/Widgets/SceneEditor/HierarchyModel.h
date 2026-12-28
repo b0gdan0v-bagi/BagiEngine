@@ -46,8 +46,14 @@ namespace BECore::HierarchyModel {
         SceneNode* reveal = nullptr;   ///< the node whose children the panel opens so the result is seen
     };
 
+    /// Why the editor takes no edit of @p node, as the person is told; empty when it takes them
+    [[nodiscard]] StringView EditRefusal(const SceneNode& node);
+
+    /// Why the editor adds no component to @p node and edits none it has; empty when it does. What EditRefusal() says, and the scene root
+    [[nodiscard]] StringView ComponentRefusal(const SceneNode& node);
+
     /**
-     * @brief Applies @p operation to @p scene; a request that cannot be done (anything but AddComponent of the root, a node of another scene, a refused move) changes nothing
+     * @brief Applies @p operation to @p scene; a request that cannot be done (anything of the root, a node of another scene, a refused move) changes nothing
      *
      * With a @p history the change is one step of it; without one nothing takes it back and nothing marks the scene unsaved.
      * A locked node (EditorFlags::Locked) takes no change and nothing is moved into a locked parent; Duplicate of a locked node is done.

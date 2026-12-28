@@ -283,6 +283,12 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().addComponentOpen);
     }
 
+    TEST_F(SceneDialogsModelTest, TheSceneRootGetsNoAddComponentDialog) {
+        RequestAddComponent(&_scene->GetRootNode());
+
+        EXPECT_FALSE(View().addComponentOpen);
+    }
+
     TEST_F(SceneDialogsModelTest, ARequestForANodeOfAnotherSceneOrNoNodeOpensNothing) {
         SceneAddNodeRequestEvent::Emit(_manager->GetSceneByName("Other"_intern), nullptr);
         EXPECT_FALSE(View().addNodeOpen);

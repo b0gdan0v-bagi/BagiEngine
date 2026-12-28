@@ -556,6 +556,8 @@ namespace BECore::Tests {
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::None, &Node("A"), nullptr, 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, nullptr, nullptr, 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Rename, &Root(), nullptr, 0, "Renamed"_intern}).changed);
+        EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::AddComponent, &Root(), nullptr, 0, {}, New<ClickableComponent>()}).changed);
+        EXPECT_TRUE(Root().GetComponents().empty());
         EXPECT_EQ(Root().GetChildren().size(), 3u);
         EXPECT_NE(FindNodeBelow(Root(), "Leaf"), nullptr);
     }

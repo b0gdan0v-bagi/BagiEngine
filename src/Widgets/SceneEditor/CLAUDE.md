@@ -16,7 +16,7 @@ The rest of the Scene Editor (selection, hierarchy, dialogs, Save, the viewport)
 
 What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src/Modules/BECore/Edit/CLAUDE.md`), recorded through `SceneEditorEdits`.
 
-- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, as no file holds them.
+- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name, layer or component, as no file holds them (`HierarchyModel::ComponentRefusal` says why, and every door that adds a component asks it).
 - **A gesture is one step.** Changes with one merge target join the open step until the widget's `Update` finds the gesture over (`Edit/CLAUDE.md`, "Gestures").
 - **A custom inspector gets undo for free** for what it writes into reflected fields, the "UI elements" rect included. Other state is neither a step nor a mark of an unsaved scene; an element a card adds or removes only marks the scene unsaved.
 - **A drag in the viewport** is one step too: the widget captures ahead of the first write (`Widgets/Viewport/ViewportEvents.h`).

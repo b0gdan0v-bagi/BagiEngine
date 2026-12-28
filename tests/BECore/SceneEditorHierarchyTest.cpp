@@ -5,6 +5,7 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -12,6 +13,8 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
@@ -70,6 +73,37 @@ namespace BECore::Tests {
         private:
             void OnChanged(const SceneSelectionChangedEvent& event) {
                 primary = event.nodes.empty() ? nullptr : event.nodes.back();
+            }
+        };
+
+        class AddComponentRequests : public SubscriptionHolder {
+        public:
+            AddComponentRequests() {
+                Subscribe<SceneAddComponentRequestEvent, &AddComponentRequests::OnRequest>(this);
+            }
+
+            int count = 0;
+
+        private:
+            void OnRequest(const SceneAddComponentRequestEvent& /*event*/) {
+                ++count;
+            }
+        };
+
+        /// The texts of the Warning toasts
+        class WarningToasts : public SubscriptionHolder {
+        public:
+            WarningToasts() {
+                Subscribe<EditorToastEvent, &WarningToasts::OnToast>(this);
+            }
+
+            Vector<String> texts;
+
+        private:
+            void OnToast(const EditorToastEvent& event) {
+                if (event.level == ToastLevel::Warning) {
+                    texts.push_back(event.text);
+                }
             }
         };
 
@@ -215,6 +249,30 @@ namespace BECore::Tests {
                 Button(ImGuiMouseButton_Left, true);
                 Button(ImGuiMouseButton_Left, false);
                 Frames(2);
+            }
+
+            /// The last item of the frame whose label holds @p text
+            [[nodiscard]] const ImGuiItemRecord* Item(StringView text) const {
+                const ImGuiItemRecord* found = nullptr;
+                for (const ImGuiItemRecord& item : _index.Items()) {
+                    if (StringView(item.label).find(text) != StringView::npos) {
+                        found = &item;
+                    }
+                }
+                return found;
+            }
+
+            /// Opens the context menu of the row of @p name and presses its item @p text
+            void ClickMenuItem(StringView name, StringView text) {
+                ClickAt(NamePoint(Row(name)), ImGuiMouseButton_Right);
+                const ImGuiItemRecord* const item = Item(text);
+                ASSERT_NE(item, nullptr);
+                ClickAt({item->CenterX(), item->CenterY()});
+            }
+
+            void SelectRoot() {
+                SelectSceneNodeRequestEvent::Emit(&ActiveScene(), &ActiveScene().GetRootNode());
+                Frames(3);
             }
 
             void ClickAddNode() {
@@ -377,6 +435,43 @@ namespace BECore::Tests {
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Token"), nullptr);
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Board"), nullptr);
         EXPECT_EQ(History().GetSteps().GetStepCount(), 2u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, TheSceneRootIsOfferedNoComponent) {
+        const AddComponentRequests requests;
+        const WarningToasts toasts;
+        SelectRoot();
+        EXPECT_TRUE(_editor->GetInspected().structureReadOnly);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kSceneEditorAddComponent);
+        Frames(1);
+        EXPECT_EQ(requests.count, 0);
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts.front().find("not saved"), String::npos);
+
+        const String root = ActiveScene().GetRootNode().GetName().CStr();
+        ClickMenuItem(StringView(root.data(), root.size()), " Add Component");
+        EXPECT_EQ(Item("TransformComponent"), nullptr) << "the submenu does not open";
+        EXPECT_FALSE(History().IsDirty());
+    }
+
+    TEST_F(SceneEditorHierarchyTest, TheMenuOfANodeListsTheComponentsToAdd) {
+        ClickMenuItem("Board", " Add Component");
+        EXPECT_NE(Item("TransformComponent"), nullptr);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, ACardOfAComponentCodeAddedToTheRootTakesNoEdit) {
+        SceneNode& root = ActiveScene().GetRootNode();
+        const IntrusivePtr<QuadRendererComponent> quad = New<QuadRendererComponent>();
+        root.AddComponent(quad);
+        SelectRoot();
+        const ImGuiItemRecord* const enabled = Item("##card_enabled");
+        ASSERT_NE(enabled, nullptr);
+
+        ClickAt({enabled->CenterX(), enabled->CenterY()});
+
+        EXPECT_TRUE(quad->IsEnabled());
+        EXPECT_FALSE(History().IsDirty());
     }
 
     TEST_F(SceneEditorHierarchyTest, ARequestThatShowsNoEditorSelectsAndAnnouncesWithTheWindowClosed) {

@@ -381,7 +381,7 @@ namespace BECore {
 
     bool SceneEditHistory::AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component) {
         Bind(scene);
-        if (!IsInScene(scene, node) || !component || component->TryGetNode() != nullptr) {
+        if (!IsBelowRoot(scene, node) || !component || component->TryGetNode() != nullptr) {
             return false;
         }
         const StringView type = component->GetTypeMeta().typeName;
@@ -404,7 +404,7 @@ namespace BECore {
     bool SceneEditHistory::InsertComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component, size_t index) {
         Bind(scene);
         const IComponent* const inserted = component.Get();
-        if (!IsInScene(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
+        if (!IsBelowRoot(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
             return false;
         }
         const StringView type = inserted->GetTypeMeta().typeName;

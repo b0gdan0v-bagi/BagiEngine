@@ -321,6 +321,8 @@ namespace BECore {
             inspected.hasSelection = true;
             inspected.selectionCount = _selection.Count();
             inspected.locked = node->HasEditorFlag(EditorFlags::Locked);
+            inspected.structureRefusal = HierarchyModel::ComponentRefusal(*node);
+            inspected.structureReadOnly = !inspected.structureRefusal.empty();
             // A scene file holds the root's children alone, and the history takes neither of these two edits of it
             inspected.nameReadOnly = node == &_lastScene->GetRootNode();
             inspected.layerReadOnly = inspected.nameReadOnly;
@@ -409,8 +411,14 @@ namespace BECore {
         }
         if (event.commandId == EditorCommandIds::kSceneEditorAddComponent) {
             SceneNode* const node = FindInspected();
-            if (node != nullptr && !node->HasEditorFlag(EditorFlags::Locked)) {
-                SceneAddComponentRequestEvent::Emit(_lastScene, node);
+            if (node != nullptr) {
+                if (const StringView why = HierarchyModel::ComponentRefusal(*node); why.empty()) {
+                    SceneAddComponentRequestEvent::Emit(_lastScene, node);
+                } else {
+                    // A toast for a person and the same sentence in the log for an agent, which reads it with `log_since`
+                    LOG_WARNING("SceneEditor: {} refused: {}", EditorCommandIds::kSceneEditorAddComponent.View(), why);
+                    EditorToastEvent::Emit(ToastLevel::Warning, String(why.data(), why.size()));
+                }
             }
         }
         if (event.commandId == EditorCommandIds::kSceneEditorNewNodeFile) {
@@ -1431,8 +1439,8 @@ namespace BECore {
         if (selected == nullptr || _lastScene == nullptr) {
             return;
         }
-        // A locked node is read-only: the whole list is disabled
-        ImGui::BeginDisabled(selected->HasEditorFlag(EditorFlags::Locked));
+        // An edit of these cards would be refused or lost: the whole list is disabled
+        ImGui::BeginDisabled(!HierarchyModel::ComponentRefusal(*selected).empty());
 
         TouchHighlights& highlights = TouchHighlights::GetInstance();
         const uint64_t nodeId = selected->GetRuntimeId();

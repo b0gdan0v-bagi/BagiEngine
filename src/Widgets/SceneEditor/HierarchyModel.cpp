@@ -15,6 +15,8 @@ namespace BECore::HierarchyModel {
 
         constexpr float kDropBeforeLimit = 0.25f;
         constexpr float kDropAfterLimit = 0.75f;
+        constexpr StringView kLockedRefusal = "The node is locked in the editor";
+        constexpr StringView kRootComponentRefusal = "A scene file holds the root's children alone: a component of the root is not saved";
 
         bool IsSpace(char c) {
             return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
@@ -88,6 +90,15 @@ namespace BECore::HierarchyModel {
         }
 
     }  // namespace
+
+    StringView EditRefusal(const SceneNode& node) {
+        return node.HasEditorFlag(EditorFlags::Locked) ? kLockedRefusal : StringView{};
+    }
+
+    StringView ComponentRefusal(const SceneNode& node) {
+        const StringView refusal = EditRefusal(node);
+        return refusal.empty() && node.GetParent() == nullptr ? kRootComponentRefusal : refusal;
+    }
 
     SceneNode* FindNode(SceneNode& root, const SceneNode* wanted) {
         if (&root == wanted) {
@@ -238,7 +249,7 @@ namespace BECore::HierarchyModel {
         if (node == nullptr || (node != &scene.GetRootNode() && !node->IsDescendantOf(scene.GetRootNode()))) {
             return result;
         }
-        if (node->GetParent() == nullptr && operation.kind != OperationKind::AddComponent) {
+        if (node->GetParent() == nullptr) {
             return result;
         }
         // A copy of a locked node is allowed: the copy is unlocked

@@ -254,6 +254,17 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
     }
 
+    TEST_F(SceneEditHistoryTest, TheSceneRootTakesNoComponent) {
+        SceneNode& root = _scene->GetRootNode();
+
+        EXPECT_FALSE(_history.AddComponent(*_scene, root, New<TransformComponent>()));
+        EXPECT_FALSE(_history.InsertComponent(*_scene, root, New<QuadRendererComponent>(), 0));
+
+        EXPECT_TRUE(root.GetComponents().empty());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
     TEST_F(SceneEditHistoryTest, TheRenamesAndLayersOfOneGestureMerge) {
         const uint64_t id = Node("A").GetRuntimeId();
         const auto node = [&]() -> SceneNode& { return Require(FindNodeByRuntimeId(_scene->GetRootNode(), id)); };

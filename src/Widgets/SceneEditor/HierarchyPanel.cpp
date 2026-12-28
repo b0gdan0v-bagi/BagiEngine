@@ -137,8 +137,9 @@ namespace BECore {
             }
         }
 
-        void DrawAddComponentMenu(HierarchyState& state, SceneNode& node) {
-            if (!ImGui::BeginMenu(ICON_LC_PUZZLE " Add Component")) {
+        void DrawAddComponentMenu(HierarchyState& state, SceneNode& node, bool enabled) {
+            // Told to BeginMenu itself: a BeginDisabled() around it does not keep a hover from opening the submenu
+            if (!ImGui::BeginMenu(ICON_LC_PUZZLE " Add Component", enabled)) {
                 return;
             }
             const auto& factory = AbstractFactory<IComponent>::GetInstance();
@@ -152,6 +153,13 @@ namespace BECore {
                 }
             }
             ImGui::EndMenu();
+        }
+
+        /// The reason as the tooltip of the item just drawn, which is disabled when there is one
+        void RefusalTooltip(StringView refusal) {
+            if (!refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("%.*s", static_cast<int>(refusal.size()), refusal.data());
+            }
         }
 
         // Asks the widget for the dialog; the reason a node cannot become a node file is the tooltip of the disabled item. It is made while the menu is open only
@@ -177,9 +185,9 @@ namespace BECore {
                 state.addNodeRequested = true;
                 state.addNodeParent = &node;
             }
-            ImGui::BeginDisabled(locked);
-            DrawAddComponentMenu(state, node);
-            ImGui::EndDisabled();
+            const StringView componentRefusal = HierarchyModel::ComponentRefusal(node);
+            DrawAddComponentMenu(state, node, componentRefusal.empty());
+            RefusalTooltip(componentRefusal);
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_LC_PENCIL " Rename", "F2", false, !isRoot && !locked)) {
                 HierarchyPanel::BeginRename(state, node);

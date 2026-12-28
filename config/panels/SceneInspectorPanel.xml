@@ -25,6 +25,6 @@
     <element type="PanelText" id="componentsTitle" text="Components" visible="scene.hasSelection"/>
     <element type="PanelSlot" id="components" name="sceneComponents" visible="scene.hasSelection"/>
     <element type="PanelSeparator" id="addLine" visible="scene.hasSelection"/>
-    <element type="PanelButton" id="addComponent" icon="circle-plus" text="Add Component" width="-1" command="sceneEditor.addComponent" enableWhen="!scene.structureReadOnly" visible="scene.hasSelection" tooltip="Add a component to the selected node"/>
+    <element type="PanelButton" id="addComponent" icon="circle-plus" text="Add Component" width="-1" command="sceneEditor.addComponent" enableWhen="!scene.structureReadOnly" visible="scene.hasSelection" tooltipBind="scene.addComponentTooltip"/>
   </elements>
 </PanelAsset>

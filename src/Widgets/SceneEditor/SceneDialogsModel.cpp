@@ -74,7 +74,7 @@ namespace BECore {
         if (active == nullptr || active != event.scene || event.node == nullptr || !HierarchyModel::ContainsNode(active->GetRootNode(), event.node)) {
             return;
         }
-        if (event.node->HasEditorFlag(EditorFlags::Locked)) {
+        if (!HierarchyModel::ComponentRefusal(*event.node).empty()) {
             return;
         }
         _scene = active;
@@ -180,7 +180,7 @@ namespace BECore {
             Close();
             return;
         }
-        if (_node->HasEditorFlag(EditorFlags::Locked)) {
+        if (!HierarchyModel::ComponentRefusal(*_node).empty()) {
             Close();
             return;
         }

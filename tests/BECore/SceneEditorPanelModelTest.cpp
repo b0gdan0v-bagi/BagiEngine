@@ -136,6 +136,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(view.structureReadOnly);
     }
 
+    TEST_F(SceneEditorPanelModelTest, TheAddComponentTooltipSaysWhyTheHostRefusesAndOtherwiseWhatItDoes) {
+        _host.inspected.hasSelection = true;
+        _host.inspected.structureRefusal = "No component here";
+        _model->Update();
+        EXPECT_EQ(_model->GetView().addComponentTooltip, "No component here");
+
+        _host.inspected.structureRefusal = {};
+        _model->Update();
+        EXPECT_EQ(_model->GetView().addComponentTooltip, kAddComponentTooltip);
+    }
+
     TEST_F(SceneEditorPanelModelTest, ARefusedEditIsToldWithItsCodeAndMessageUntilTheHostDropsIt) {
         _host.SelectOne(kFirstNode);
         ASSERT_FALSE(Updated().hasRefusal);

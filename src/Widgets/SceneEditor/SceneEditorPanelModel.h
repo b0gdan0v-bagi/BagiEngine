@@ -12,6 +12,9 @@ namespace BECore {
 
     class ISceneEditorHost;
 
+    /// The tooltip of the inspector's Add Component while it is not refused
+    inline constexpr const char* kAddComponentTooltip = "Add a component to the selected node";
+
     /**
      * @brief What the Scene Editor's toolbar and inspector bars bind to (`scene.<field>`)
      *
@@ -36,6 +39,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool nameReadOnly = false;
         BE_REFLECT_FIELD bool layerReadOnly = false;
         BE_REFLECT_FIELD bool structureReadOnly = false;
+        /// What Add Component does, or why it is refused
+        BE_REFLECT_FIELD String addComponentTooltip = kAddComponentTooltip;
         /// An attached program refused the last edit
         BE_REFLECT_FIELD bool hasRefusal = false;
         BE_REFLECT_FIELD String refusalText;
