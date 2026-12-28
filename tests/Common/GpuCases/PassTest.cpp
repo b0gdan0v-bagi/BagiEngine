@@ -67,6 +67,10 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(BE_GPU_SUITE(PassTest), ABoundBufferOutlivesItsOwner) {
+        GpuBackend::ForEach(kWidth, kHeight, [](IRenderer& backend) { ExpectABoundBufferToOutliveItsOwner(backend); });
+    }
+
     TEST(BE_GPU_SUITE(PassTest), ATargetCallInsideAPassIsSaidOnce) {
         if (!GpuBackend::SaysATargetCallInsideAPassOnce()) {
             GTEST_SKIP() << "a defect of the backend: it logs the call every time";

@@ -1,8 +1,10 @@
 #include <BECore/Renderer/MipChain.h>
 #include <Common/GpuPageCases/GpuPageTestBackend.h>
+#include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGl/WebGlDevice.h>
 #include <CoreWebGl/WebGlTexture.h>
 #include <CoreWebGl/WebGlTextureLoader.h>
+#include <SDL3/SDL_video.h>
 #include <WebGl/WebGlTestSupport.h>
 #include <emscripten/html5.h>
 
@@ -14,6 +16,19 @@ namespace BECore::Tests::GpuBackend {
 
     void ForEachRestartable(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer, FunctionRef<bool()> start)> body) {
         WithWebGlBackend(width, height, [width, height, &body](WebGlRendererBackend& backend) { body(backend, [&backend, width, height] { return backend.InitializeOffscreen(width, height); }); });
+    }
+
+    void WithWindowBackend(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer)> body) {
+        EngineEnvironment::EnsureCoreServices();
+        SDLMainWindow window;
+        ASSERT_TRUE(window.Initialize("config/SDLWindowConfig.xml"));
+        const IntrusivePtr<WebGlRendererBackend> backend = New<WebGlRendererBackend>();
+        ASSERT_TRUE(backend->Initialize(window));
+        ASSERT_TRUE(SDL_SetWindowSize(window.GetSDLWindow(), static_cast<int>(width), static_cast<int>(height)));
+        body(*backend);
+        ExpectNoGlError();
+        backend->Destroy();
+        window.Destroy();
     }
 
     IntrusivePtr<IResourceLoader> MakeTextureLoader() {
