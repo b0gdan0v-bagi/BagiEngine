@@ -79,7 +79,7 @@ namespace BECore {
         void HandleAxis(ControlCall& call, InputMap& map, const ControlNamedInput& input) {
             const JsonView params = call.Params();
             const auto value = GetParamNumber(params, "value");
-            if (FindParam(params, "state") || !value || !(std::fabs(*value) <= 1.0)) {
+            if (FindGivenParam(params, "state") || !value || !(std::fabs(*value) <= 1.0)) {
                 call.Fail(ControlErrors::kInvalidParams, Format("'{}' is an axis: it takes 'value', a number from -1 to 1 (0 releases), and no 'state'", input.name.ToStringView()));
                 return;
             }
@@ -93,12 +93,12 @@ namespace BECore {
 
         void HandleAction(ControlCall& call, InputMap& map, const ControlNamedInput& input) {
             const JsonView params = call.Params();
-            if (FindParam(params, "value")) {
+            if (FindGivenParam(params, "value")) {
                 call.Fail(ControlErrors::kInvalidParams, Format("'{}' is an action: it takes 'state' and no 'value'", input.name.ToStringView()));
                 return;
             }
             String state(kStatePress);
-            if (FindParam(params, "state")) {
+            if (FindGivenParam(params, "state")) {
                 const auto given = GetParamString(params, "state");
                 if (!given || (*given != kStatePress && *given != kStateDown && *given != kStateUp)) {
                     call.Fail(ControlErrors::kInvalidParams, "'state' has to be \"press\", \"down\" or \"up\"");
@@ -140,7 +140,7 @@ namespace BECore {
 
         /// The member @p key of `mouse_move` in window units, 0 when it is left out
         std::expected<float, ControlError> ReadMovement(JsonView params, StringView key) {
-            if (!FindParam(params, key)) {
+            if (!FindGivenParam(params, key)) {
                 return 0.0f;
             }
             const auto value = GetParamNumber(params, key);
@@ -152,9 +152,9 @@ namespace BECore {
 
         void HandleMouseMove(ControlCall& call, InputMap& map) {
             const JsonView params = call.Params();
-            const Optional<bool> capture = GetParamBool(params, "capture");
-            if (!capture && FindParam(params, "capture")) {
-                call.Fail(ControlErrors::kInvalidParams, "'capture' has to be true or false");
+            const auto capture = ReadOptionalParam<bool>(params, "capture");
+            if (!capture) {
+                call.Fail(capture.error());
                 return;
             }
             const auto dx = ReadMovement(params, "dx");
@@ -163,17 +163,17 @@ namespace BECore {
                 call.Fail(!dx ? dx.error() : dy.error());
                 return;
             }
-            if (!capture && !FindParam(params, "dx") && !FindParam(params, "dy")) {
+            if (!*capture && !FindGivenParam(params, "dx") && !FindGivenParam(params, "dy")) {
                 call.Fail(ControlErrors::kInvalidParams, "give 'dx' or 'dy' to move the mouse, or 'capture'");
                 return;
             }
-            if ((*dx != 0.0f || *dy != 0.0f || capture.value_or(false)) && FailPressWhileEditing(call)) {
+            if ((*dx != 0.0f || *dy != 0.0f || capture->value_or(false)) && FailPressWhileEditing(call)) {
                 return;
             }
 
             NoteControlInput();
-            if (capture) {
-                CoreManager::GetCursorCapture().Request(*capture);
+            if (*capture) {
+                CoreManager::GetCursorCapture().Request(**capture);
             }
             map.AddMouseMovement(*dx, *dy);
             ReplyState(call, map, [&map](PoolString row) { return map.IsMouseAxis(row); });

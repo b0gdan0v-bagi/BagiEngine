@@ -48,7 +48,7 @@ namespace BECore {
 
         /// A wheel amount: absent is 0, present has to be finite and not beyond the click range
         Optional<float> ReadWheelAmount(JsonView params, StringView key) {
-            if (!FindParam(params, key)) {
+            if (!FindGivenParam(params, key)) {
                 return 0.0f;
             }
             return ReadCoordinate(params, key);
@@ -68,18 +68,14 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "'dx' and 'dy' have to be finite numbers");
                 return;
             }
-            if (!FindParam(params, "dx") && !FindParam(params, "dy")) {
+            if (!FindGivenParam(params, "dx") && !FindGivenParam(params, "dy")) {
                 call.Fail(ControlErrors::kInvalidParams, "'dx' or 'dy' is needed: a wheel of nothing is a mistake");
                 return;
             }
-            bool flipped = false;
-            if (FindParam(params, "flipped")) {
-                const auto value = GetParamBool(params, "flipped");
-                if (!value) {
-                    call.Fail(ControlErrors::kInvalidParams, "'flipped' has to be true or false");
-                    return;
-                }
-                flipped = *value;
+            const auto flipped = ReadOptionalParam<bool>(params, "flipped");
+            if (!flipped) {
+                call.Fail(flipped.error());
+                return;
             }
             const auto which = RequireParamPointer(params);
             if (!which) {
@@ -88,7 +84,7 @@ namespace BECore {
             }
 
             InputWheelAnswer answer;
-            answer.consumed = WheelOutputPoint(CoreManager::GetUIInput(), *x, *y, *dx, *dy, flipped, *which);
+            answer.consumed = WheelOutputPoint(CoreManager::GetUIInput(), *x, *y, *dx, *dy, flipped->value_or(false), *which);
             answer.x = static_cast<double>(*x);
             answer.y = static_cast<double>(*y);
             call.ReplyObject(answer);
@@ -105,7 +101,7 @@ namespace BECore {
         Optional<PressRequest> ReadPressRequest(ControlCall& call) {
             const JsonView params = call.Params();
             PressRequest request;
-            if (FindParam(params, "space")) {
+            if (FindGivenParam(params, "space")) {
                 const auto space = GetParamString(params, "space");
                 if (!space || (*space != kSpaceOutput && *space != kSpaceScene)) {
                     call.Fail(ControlErrors::kInvalidParams, "'space' has to be \"output\" or \"scene\"");
@@ -250,7 +246,7 @@ namespace BECore {
     }
 
     std::expected<uint8_t, ControlError> RequireParamButton(JsonView params) {
-        if (!FindParam(params, "button")) {
+        if (!FindGivenParam(params, "button")) {
             return static_cast<uint8_t>(SDL_BUTTON_LEFT);
         }
         if (const auto text = GetParamString(params, "button")) {
@@ -268,7 +264,7 @@ namespace BECore {
     }
 
     std::expected<uint32_t, ControlError> RequireParamPointer(JsonView params) {
-        if (!FindParam(params, "which")) {
+        if (!FindGivenParam(params, "which")) {
             return kControlPointerId;
         }
         const auto value = GetParamInt(params, "which");
