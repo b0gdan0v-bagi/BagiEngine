@@ -182,8 +182,10 @@ namespace BECore {
         // Main thread only, like every GPU call. GetPath() is TexturePaths::memory. Not BE_FUNCTION: an engine call, not a control API one.
         [[nodiscard]] virtual IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image);
 
-        // Offscreen target shown via ImGui::Image: SetRenderTarget() before drawing the content, UnsetRenderTarget() after.
-        // Only while no other render pass is active (before the first draw into the back buffer).
+        // Offscreen target shown via ImGui::Image: SetRenderTarget() before drawing the content, UnsetRenderTarget() after. A target is bound at any
+        // point of a frame, over another bound one or after draws into the back buffer, which keeps them. Logged and binding nothing: a null target
+        // (the SDL renderer takes it for UnsetRenderTarget()), one that is no live target of this renderer, one of another colour format than Output,
+        // and a call inside a pass of the GPU device. Without an open frame a GPU backend binds nothing.
         BE_FUNCTION virtual IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) = 0;
         // A target of @p format that a 3D pass draws into and a later pass samples (IGpuDevice::SetTargetTexture()); CreateRenderTarget() is
         // ColorFormat::Output. Null for a renderer without a GPU device, for a format its device lacks (IGpuDevice::SupportsColorFormat()) and for
@@ -210,14 +212,16 @@ namespace BECore {
 
         // Asks for the image of the back buffer: the image is taken just before the frame being drawn is presented, and @p callback gets it once,
         // on the calling thread, from Present() or the RenderPresentEvent, not from here. A backend that reads its output back asynchronously
-        // calls it frames later (GetMaxCaptureDelayFrames()). A new request replaces one not yet taken, whose callback gets an error. The
-        // default, for a backend that cannot read its output back, calls @p callback at once with an error. In a skipped frame: SetPictureSkipped().
+        // calls it frames later (GetMaxCaptureDelayFrames()). A new request replaces one not yet taken, whose callback gets an error; an empty
+        // @p callback is never called and only drops the pending request. Once a lost device leaves a GPU backend drawing nothing, the pending
+        // request is answered with an error and a new one at once. The default, for a backend that cannot read its output back, calls @p callback
+        // at once with an error. In a skipped frame: SetPictureSkipped().
         virtual void RequestCapture(CaptureCallback callback);
 
         // RequestCapture() for @p target instead of the back buffer: @p callback gets the target as the frame being drawn leaves it, once, on the
         // calling thread, when RequestCapture() would, at the target's own size, alpha as the target holds it. The two share the one pending request: a newer
-        // one of either kind answers the older one with an error. A null target, a target of another backend or one whose renderer is gone is
-        // answered with an error at once and replaces nothing. A GPU backend answers with an error for a target nothing has drawn into. The
+        // one of either kind answers the older one with an error. A null target, a target of another backend, one whose renderer is gone or one of
+        // another colour format than Output is answered with an error at once and replaces nothing. A GPU backend answers with an error for a target nothing has drawn into. The
         // backend keeps @p target alive until the request is answered or dropped. The default, for a backend that cannot read a target back,
         // calls @p callback at once with an error.
         // Not BE_FUNCTION, like RequestCapture() (a callback).

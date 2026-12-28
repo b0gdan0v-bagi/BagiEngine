@@ -2,6 +2,7 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/Gpu/GpuOutputState.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -96,7 +97,9 @@ namespace BECore {
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
         IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override;
         /// The colour of BeginFrame() for the back buffer, the colour the bound target was bound with (Clear()) between SetRenderTarget() and UnsetRenderTarget()
-        [[nodiscard]] Color GetOutputClearColor() const override;
+        [[nodiscard]] Color GetOutputClearColor() const override {
+            return _output.GetOutputColor();
+        }
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
 
@@ -247,12 +250,23 @@ namespace BECore {
         // pass of this frame wrote it
         void OpenSwapchainPass();
         void EndSwapchainPass();
+        // Ends the open pass, of the back buffer or of the bound render target, if there is one
+        void EndDrawPass();
         // Begins @p renderPass, one of the bound render target's family, on that target
         void BeginTargetPass(VkRenderPass renderPass, const VkClearColorValue& clearColor);
         void EndTargetPass();
         [[nodiscard]] bool IsGpuPassOpen() const {
             return _gpuDevice && _gpuDevice->IsRecordingPass();
         }
+        [[nodiscard]] VulkanRenderTarget* GetBoundTarget() const {
+            return static_cast<VulkanRenderTarget*>(_output.GetTarget());
+        }
+        // A target of an earlier start has no image any more
+        [[nodiscard]] bool IsLiveTarget(const VulkanRenderTarget* target) const {
+            return target != nullptr && target->GetDevice() == _device.GetDevice() && target->GetImageView() != VK_NULL_HANDLE;
+        }
+        // Tells _output of a lost device, which answers the pending capture: call it where a callback may run
+        void NoteDeviceLoss();
         // An engine colour (sRGB) in the colour space of the attachment
         VkClearColorValue ToClearValue(const Color& color) const;
 
@@ -303,8 +317,8 @@ namespace BECore {
         VkResult _lastSwapchainFailure = VK_SUCCESS;
         // Started by InitializeOffscreen(): no window, surface, swapchain or semaphores
         bool _offscreen = false;
-        // The capture request not yet served; its target is a VulkanRenderTarget of this device
-        PendingCapture _capture;
+        // Its targets are VulkanRenderTargets of this device
+        GpuOutputState _output{"VulkanRendererBackend"};
         // Set when the submitted frame that Present() is about to finish answers the request: with how to read its copy, or why it has none
         Optional<std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView>> _captureOutcome;
 
@@ -330,39 +344,21 @@ namespace BECore {
         bool _inSwapchainPass = false;
         // The layout the passes of this frame left the back buffer in; undefined while none has written it
         VkImageLayout _backBufferLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        // A 2D draw came inside a pass of the GPU device and was said so
-        bool _loggedDrawInGpuPass = false;
-        // The same for SetRenderTarget() and UnsetRenderTarget() inside such a pass
-        bool _loggedSetTargetInGpuPass = false;
-        bool _loggedUnsetTargetInGpuPass = false;
         // The device is lost, or the sync objects of a slot could not be made again: AcquireFrame() skips every frame
         // (sleeping, so the loop does not spin) and only Destroy() is left to do
         bool _deviceLost = false;
         // The VkResult that was logged last in the going failure streak, VK_SUCCESS when there is none
         VkResult _lastLoggedFailure = VK_SUCCESS;
-        // The render target between SetRenderTarget() and UnsetRenderTarget()
-        IntrusivePtr<VulkanRenderTarget> _boundTarget;
-        // true when inside the 2D pass of _boundTarget; a pass of the GPU device suspends it
+        // true when inside the 2D pass of the bound render target; a pass of the GPU device suspends it
         bool _inOffscreenPass = false;
         bool _recordedTargetPass = false;  // the buffer being recorded has a pass on a render target
         // The open pass of the GPU device draws into the back buffer
         bool _gpuPassOnBackBuffer = false;
         // A new one begins when a frame is abandoned: what it wrote into an image is not there
         uint32_t _writeEpoch = 1;
-        // Present() found an offscreen pass open and said so: the caller's mistake repeats every frame, the log line must not
-        bool _loggedOpenPassAtPresent = false;
-
         // Current render extent — offscreen target size or swapchain extent depending on active pass
         VkExtent2D _currentExtent = {};
 
-        // The colour of Clear() for the offscreen pass that opens next, in the colour space of the attachment (_linearColors)
-        VulkanFramePolicy::ClearColorSlot _clearColor;
-        // The colour BeginFrame() named for the swapchain pass; opaque black until the first BeginFrame()
-        VkClearColorValue _frameClearColor{{0.0f, 0.0f, 0.0f, 1.0f}};
-        // The same two colours as the engine gave them, for GetOutputClearColor(): of BeginFrame(), of Clear() and of the bound target's pass
-        Color _frameClear{0, 0, 0, 255};
-        Color _pendingClear{0, 0, 0, 255};
-        Color _boundClear{0, 0, 0, 255};
         bool _linearColors = false;  // the back buffer is sRGB: every colour of the engine (an sRGB value) is made linear before it is written
     };
 
