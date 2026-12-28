@@ -80,5 +80,5 @@ for (const RoomClientEvent& event : _events) {
 ## Limits and what is left
 
 - **Linux desktop `wss://`** has no backend: `IsTlsSupported()` is false there and `Open` refuses `wss://` (a Linux client reaches a hosted server through a proxy that speaks `ws://`, or in the browser build). A backend over the system's OpenSSL or GnuTLS is a later entry (`RemoteControl/Tls/CLAUDE.md`, "Adding a backend").
-- **Not run:** Windows (`Socket::Connect` with `getaddrinfo`, the client threads, and the Schannel TLS backend, which has not even been compiled) and Linux are written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the first run there of the protocol and of `RoomPageTicket`.
+- **Not run:** Linux is written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the first run there of the protocol and of `RoomPageTicket`.
 - IPv6 (the `Socket` is IPv4), a proxy setting, spectators and chat are not in scope.

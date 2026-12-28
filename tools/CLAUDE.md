@@ -1,6 +1,6 @@
 # tools
 
-Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest (`.venv/bin/python -m pytest tools/<t>/tests`), except the unittest suites of `newapp` and `web`, which ctest runs. No test or smoke of a tool passes or fails by how long something took: `.claude/rules/tests-module.md`, "Rules".
+Most tools have their own `CLAUDE.md`; Python tools have pytest suites outside ctest (`.venv/bin/python -m pytest tools/<t>/tests`), except the unittest suites that `tests/CMakeLists.txt` registers, which ctest runs. No test or smoke of a tool passes or fails by how long something took: `.claude/rules/tests-module.md`, "Rules".
 
 | Folder | What |
 |--------|------|

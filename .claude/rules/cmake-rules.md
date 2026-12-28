@@ -29,6 +29,7 @@ These are included directly via `add_subdirectory()`:
 | Luau | `src/Modules/Luau/` | Luau 0.750, the script language's VM and compiler, no JIT (MIT): static targets `Luau.VM`, `Luau.Compiler` and the libraries they need, built only for a target that links them (`EXCLUDE_FROM_ALL`). The engine's `CMakeLists.txt` stands in for upstream's: the VM builds without exceptions (Lua errors are `longjmp`), the parser and compiler with them. Version, files taken, pinned flags and update: its `README.md` |
 | Basis Universal | `src/Modules/basisu/` | Basis Universal 2.50, GPU texture supercompression (Apache-2.0), with its Zstandard (BSD): static targets `basisu_transcoder` (every platform), `basisu_encoder` (desktop only) and `basisu_zstd`, built only for a target that links them (`EXCLUDE_FROM_ALL`). The engine's `CMakeLists.txt` stands in for upstream's. Version, files taken, pinned flags and update: its `README.md` |
 | fmt | `src/Modules/fmt/` | Formatting library |
+| dr_libs | `src/Modules/dr_libs/` | `dr_flac.h`, the FLAC decoder (INTERFACE target `dr_libs`; the implementation is compiled only in `BECore/Audio/AudioDecode.cpp`). Version: its `README.md` |
 | stb | `src/Modules/stb/` | `stb_truetype.h` for glyph metrics and rasterization (INTERFACE target `stb`; the implementation is compiled only in `BECore/Text/Font.cpp`; trusted font files only) |
 | RmlUi | `src/Modules/RmlUi/` | RmlUi 6.3 core (MIT), the third candidate for authoring UI screens. STATIC target `rmlui_core` (alias `RmlUi::Core`), added only when `ENGINE_UI_RMLUI=ON` and after the `ENGINE_NO_EXCEPTIONS` block (like GoogleTest). Its CMake file replaces the upstream ones; `RMLUI_FONT_ENGINE` is `none` by default (the host installs `RmlUiFontEngine` over the engine's `Font`, so no FreeType is needed) or `freetype` (RmlUi's own engine, needs FreeType installed; the host does not use it). The module `RmlUiHost` (`src/Modules/RmlUiHost/`) is its host |
 | Tracy client | `src/Modules/tracy/` | Tracy Profiler v0.15.0 client (BSD-3), only with `ENGINE_PROFILER_TRACY=ON`: `public/TracyClient.cpp` is a source of `BECoreModule` (no target of its own) compiled with the Tracy definitions and without the PCH, like the one file that includes it, `Profiler/Backends/TracyProfilerBackend.cpp` (filtered out of the glob otherwise). Version and viewer: its `README.md` |
@@ -44,7 +45,7 @@ These are included directly via `add_subdirectory()`:
 
 The Emscripten SDK of the `web-*` presets is not in the tree: `python CI/scripts/setup_emsdk.py` installs it once per machine into a folder named after its version (`~/.cache/bagi-emsdk/<version>`, Windows `%LOCALAPPDATA%\bagi-emsdk\<version>`; `--check`, `--where`). `EMSDK_VERSION` in the script is the only pin: `cmake/toolchains/emscripten.cmake` reads it from there. A folder `external/emsdk` left from the old submodule is unused (ignored by git and by the notices check) and can be deleted.
 
-`external/Vulkan-Loader/` is not a submodule: it is tracked in the repository and holds the prebuilt Windows loader (`vulkan-1.lib`); `VULKAN_SDK`, when set and containing `Lib/vulkan-1.lib`, is used for linking instead.
+`external/Vulkan-Loader/` is not a submodule: it is tracked in the repository and holds the prebuilt Windows loader (`vulkan-1.lib`); `VULKAN_SDK`, when set and containing `Lib/vulkan-1.lib`, is used for linking instead. `external/libvterm/` is also tracked source and no submodule: libvterm, the screen model of the editor's chat windows, built only with the editor.
 
 ## Entry Points
 
@@ -61,36 +62,9 @@ The Emscripten SDK of the `web-*` presets is not in the tree: `python CI/scripts
 
 ### Dependency Loading Order in `cmake/BagiEngine.cmake`
 
-```cmake
-# 1. Vendored EA Libraries
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/EABase)
-
-# 2. SDL3 (git submodule), then SDL_image, then Vulkan-Headers
-# 3. Other vendored libraries: pugixml, imgui, fmt, stb, dr_libs, box2d, Jolt, Luau, basisu
-# 4. GoogleTest (if ENGINE_BUILD_TESTS) -- after the ENGINE_NO_EXCEPTIONS block, see below
-# 5. Reflection functions (add_reflection_target, be_add_app_reflection)
-# 6. Engine modules (BECore first!)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/BECore)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Events)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/TaskSystem)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Physics)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RemoteControl)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SDL)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Vulkan)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SdlGpu)   # if(ENGINE_WITH_SDL_GPU)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/WebGl)    # if(ENGINE_WITH_WEBGL)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/WebGpu)   # if(ENGINE_WITH_WEBGPU)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Apps)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Rooms)
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RoomClient)   # unconditional: the web build has it
-if(ENGINE_WITH_REMOTE_CONTROL)
-    add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RoomStore)
-    add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RoomServer)
-endif()
-add_subdirectory(${BAGI_ENGINE_DIR}/src)          # RuntimeModule: src/Application + src/Widgets
-add_subdirectory(${BAGI_ENGINE_DIR}/tools/migrate) # BagiMigrate, not on the web or a phone
-# 7. Test support (BagiEngineTestSupport), if ENGINE_BUILD_TESTS
-```
+The order is the `add_subdirectory` calls of that file; two places in it are deliberate:
+- `BECore` is the first of the engine modules: the others reuse its PCH.
+- GoogleTest comes after the `ENGINE_NO_EXCEPTIONS` block, so it is compiled with the flags of the test sources.
 
 The vendored `src/Modules/imgui/CMakeLists.txt` uses `${CMAKE_SOURCE_DIR}/external/SDL/include`; `BagiEngine.cmake` adds the right path with `target_include_directories(imgui ...)` instead of editing vendored code. The renderer backend of the SDL GPU module (`backends/imgui_impl_sdlgpu3.cpp`) joins that library the same way, by `target_sources(imgui ...)` with `ENGINE_WITH_SDL_GPU`.
 
@@ -158,16 +132,23 @@ Each engine module has its own `CMakeLists.txt`:
 | `ENGINE_COVERAGE` | `OFF` | Clang source-based coverage on every target, vendored code included (the report filters it out): each instrumented executable that exits writes a profile into `<binary dir>/profraw`. A configure error with another compiler and on the web. Preset `macos-coverage`; report `CI/scripts/coverage_report.py`. `cmake/BagiFuzz.cmake` |
 | `BE_WITH_EDITOR` | `AUTO` | `AUTO` / `ON` / `OFF`; sets `BE_EDITOR_ENABLED` and the definition `BE_WITH_EDITOR=1\|0` on every target; when off, the editor panels and their tests stay out of `RuntimeModule` and the test executables (`src/CMakeLists.txt`, `tests/CMakeLists.txt`). `AUTO` is ON except in a single-config Release; Debug ignores `OFF` with a WARNING. Presets `macos-release-editor` / `windows-msvc-release-editor`. On Emscripten and Android only `ON` gives the editor (presets `web-editor`, `android-editor`); `AUTO` and `OFF` give none, also in Debug (one status line when `AUTO` would have). Libraries of the other setting stay in the preset's `lib/` when `-DBE_WITH_EDITOR` is switched inside one preset: delete every `lib/*.a` then. `cmake/CLAUDE.md`, "The editor option" |
 
-## Module Dependencies Order
+## Module Link Notes
 
-BECoreModule must be first (provides PCH):
-1. `BECore` — first!
-2. `Events`
-3. `TaskSystem`
-4. `Physics` (`be_add_module`, links `TaskSystemModule`, and `box2d` `PRIVATE`; `be_link_engine` links it `WHOLE_ARCHIVE`: nothing names the object that installs the Box2D hooks before `main`, nor the registration of the physics components)
-5. `RemoteControl` (`be_add_module`; links `ws2_32` on Windows; has no static initializers, so it is linked plainly: `RuntimeModule` links it for the executables and `BagiEngineTests` takes it through `LINK RemoteControlModule`)
-6. `SDL`
-7. `Vulkan`, `SdlGpu` (`be_add_module`, only with `ENGINE_WITH_SDL_GPU`; links `SDLModule`; whole into app executables and `BagiSdlGpuTests`, which its `BE_CLASS` registrations need), `WebGl` (`be_add_module`, only with `ENGINE_WITH_WEBGL`; as `SdlGpu`), `WebGpu` (`be_add_module`, only with `ENGINE_WITH_WEBGPU`; as `SdlGpu`; `--use-port=emdawnwebgpu` is `PUBLIC` on its compile and link), `Apps`, `Rooms` (`be_add_module`, links `AppsModule`; pure code, no static initializers, so it is linked plainly: `BagiEngineTests` takes it through `LINK RoomsModule`), `RoomClient` (links `RoomsModule`, and `RemoteControlModule` with `ENGINE_WITH_REMOTE_CONTROL`, and on Emscripten the library `websocket.js` that the browser transport calls; built in every configuration, the web build included; linked plainly; `BagiEngineTests` takes it through `LINK RoomClientModule`; with `ENGINE_WITH_REMOTE_CONTROL` its `CMakeLists.txt` also builds the executable `BagiRoomClientProbe`, which the ctest entry `BagiRoomServerSmoke` runs), `RoomStore` (only with `ENGINE_WITH_REMOTE_CONTROL`; links `AppsModule` and `RoomsModule`, linked plainly; SQLite is the system's through `find_package(SQLite3 QUIET GLOBAL)`: the definition `BE_ROOMSTORE_SQLITE=1|0` and the cache entry `BE_ROOMSTORE_SQLITE_TARGET` that `tests/CMakeLists.txt` links; libpq with `ENGINE_WITH_POSTGRES`; its `CMakeLists.txt` builds the executable `BagiRoomStoreCheck`), `RoomServer` (only with `ENGINE_WITH_REMOTE_CONTROL`; links `RoomsModule`, `RoomStoreModule` and `RemoteControlModule`, also linked plainly; its `CMakeLists.txt` builds the executable `BagiRoomServer` and registers the ctest entry `BagiRoomServerSmoke`), `RmlUiHost` (only with `ENGINE_UI_RMLUI`), `Runtime` (`src/`); an app is built in its own repository, on top of the engine submodule
+What each module links, and how it is linked (in no order):
+- `Physics` (`be_add_module`, links `TaskSystemModule`, and `box2d` `PRIVATE`; `be_link_engine` links it `WHOLE_ARCHIVE`: nothing names the object that installs the Box2D hooks before `main`, nor the registration of the physics components)
+- `RemoteControl` (`be_add_module`; links `ws2_32` on Windows; has no static initializers, so it is linked plainly: `RuntimeModule` links it for the executables and `BagiEngineTests` takes it through `LINK RemoteControlModule`)
+- `SdlGpu` (`be_add_module`, only with `ENGINE_WITH_SDL_GPU`; links `SDLModule`; whole into app executables and `BagiSdlGpuTests`, which its `BE_CLASS` registrations need)
+- `WebGl` (`be_add_module`, only with `ENGINE_WITH_WEBGL`; as `SdlGpu`)
+- `WebGpu` (`be_add_module`, only with `ENGINE_WITH_WEBGPU`; as `SdlGpu`; `--use-port=emdawnwebgpu` is `PUBLIC` on its compile and link)
+- `LuauHost` (`be_add_module`, links `BECoreModule`, `EventsModule` and the Luau targets; the only code that includes a header of the vendored Luau; `be_link_engine` links it `WHOLE_ARCHIVE`, so `ScriptComponent` registers in every executable)
+- `Rooms` (`be_add_module`, links `AppsModule`; pure code, no static initializers, so it is linked plainly: `BagiEngineTests` takes it through `LINK RoomsModule`)
+- `RoomClient` (links `RoomsModule`, and `RemoteControlModule` with `ENGINE_WITH_REMOTE_CONTROL`, and on Emscripten the library `websocket.js` that the browser transport calls; built in every configuration, the web build included; linked plainly; `BagiEngineTests` takes it through `LINK RoomClientModule`; with `ENGINE_WITH_REMOTE_CONTROL` its `CMakeLists.txt` also builds the executable `BagiRoomClientProbe`, which the ctest entry `BagiRoomServerSmoke` runs)
+- `RoomStore` (only with `ENGINE_WITH_REMOTE_CONTROL`; links `AppsModule` and `RoomsModule`, linked plainly; SQLite is the system's through `find_package(SQLite3 QUIET GLOBAL)`: the definition `BE_ROOMSTORE_SQLITE=1|0` and the cache entry `BE_ROOMSTORE_SQLITE_TARGET` that `tests/CMakeLists.txt` links; libpq with `ENGINE_WITH_POSTGRES`; its `CMakeLists.txt` builds the executable `BagiRoomStoreCheck`)
+- `RoomServer` (only with `ENGINE_WITH_REMOTE_CONTROL`; links `RoomsModule`, `RoomStoreModule` and `RemoteControlModule`, also linked plainly; its `CMakeLists.txt` builds the executable `BagiRoomServer` and registers the ctest entry `BagiRoomServerSmoke`)
+- `RmlUiHost` (only with `ENGINE_UI_RMLUI`)
+- `TextureCook` (`be_add_module`, links `SDLModule` and `basisu_encoder`; added only on a desktop, with `tools/textures`; `EXCLUDE_FROM_ALL`, no game executable links it)
+
+An app is built in its own repository, on top of the engine submodule.
 
 ## Tests (GoogleTest)
 
