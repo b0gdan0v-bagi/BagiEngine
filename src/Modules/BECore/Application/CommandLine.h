@@ -23,8 +23,8 @@ namespace BECore {
     public:
         void Set(Span<const String> arguments);
 
-        /// The path the program was started by (`argv[0]`) as it was given, so it may be relative to the working folder or a bare name; it is not
-        /// one of GetArguments(). Empty when nobody set it
+        /// The path the program was started by (`argv[0]`); it is not one of GetArguments(). `Application` makes it absolute when the file is
+        /// there, so what stays as given is a name found on the search path (or a test's own text). Empty when nobody set it
         void SetProgramPath(StringView path) {
             _programPath.assign(path.data(), path.size());
         }

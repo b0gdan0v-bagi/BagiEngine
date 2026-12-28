@@ -302,8 +302,12 @@ endif()
 
 # Non-ASCII paths on the command line of a real program: only Windows hands a program its arguments in another encoding. The control port's lock.
 if(WIN32 AND Python3_FOUND AND BE_EDITOR_ENABLED AND ENGINE_WITH_REMOTE_CONTROL AND EXISTS ${BAGI_ENGINE_DIR}/tools/stress/CMakeLists.txt)
+    set(NON_ASCII_MIGRATE "")
+    if(TARGET BagiMigrate)
+        set(NON_ASCII_MIGRATE --migrate $<TARGET_FILE:BagiMigrate>)
+    endif()
     add_test(NAME BagiStressNonAsciiPathSmoke
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Smoke/non_ascii_path_smoke.py --exe $<TARGET_FILE:BagiStress>)
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Smoke/non_ascii_path_smoke.py --exe $<TARGET_FILE:BagiStress> ${NON_ASCII_MIGRATE})
     set_tests_properties(BagiStressNonAsciiPathSmoke PROPERTIES
         SKIP_RETURN_CODE 77
         TIMEOUT 240

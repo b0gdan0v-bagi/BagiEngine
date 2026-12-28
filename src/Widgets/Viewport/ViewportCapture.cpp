@@ -3,12 +3,12 @@
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/Utils/Environment.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_time.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <cstdlib>
 
 namespace BECore {
 
@@ -99,9 +99,9 @@ namespace BECore {
     }
 
     Path ViewportCaptureDirectory() {
-        const char* const overridden = std::getenv(kEditorDirectoryEnvironmentVariable);
+        const bool overridden = ReadEnvironmentVariable(kEditorDirectoryEnvironmentVariable).has_value();
         const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
-        if ((overridden == nullptr || overridden[0] == '\0') && window && !window->IsUnattended()) {
+        if (!overridden && window && !window->IsUnattended()) {
             if (const Path pictures = PicturesDirectory(); !pictures.Empty()) {
                 return pictures / kPicturesFolderName;
             }

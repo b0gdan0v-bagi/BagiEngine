@@ -165,7 +165,11 @@ namespace BECore {
         }
         CoreManager::GetCommandLine().Set(_arguments);
         if (argc > 0 && argv != nullptr && argv[0] != nullptr) {
-            CoreManager::GetCommandLine().SetProgramPath(argv[0]);
+            // Absolute now: a packaged program may move its working folder afterwards
+            CoreManager::GetCommandLine().SetProgramPath(AbsoluteProgramPath(argv[0]));
+        }
+        if (auto folder = CurrentDirectory()) {
+            _startFolder = std::move(*folder);
         }
         // Here, before anything can start a process that would inherit the secrets
         if (const Optional<String> handover = TakeEnvironmentVariable(kMcpHandoverVariable.data())) {
@@ -807,6 +811,7 @@ namespace BECore {
             return std::unexpected(program.error());
         }
         EditorRelaunch relaunch;
+        relaunch.startFolder = _startFolder;
         if (!projectFolder.empty()) {
             relaunch.projectFolder = String(projectFolder.data(), projectFolder.size());
         }

@@ -1,7 +1,11 @@
 // What the program that replaces an editor is started with, and the text its MCP tokens reach it in.
 
 #include <BECore/Application/EditorRelaunch.h>
+#include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -40,6 +44,53 @@ namespace BECore::Tests {
         const Vector<String> current{"--editor", "--project=/old", "--content-overlay=/o", "--project-name=kept"};
 
         EXPECT_EQ(Relaunched(current, {.projectFolder = String("/new folder")}), (Vector<String>{"--project-name=kept", "--editor", "--project=/new folder"}));
+    }
+
+    TEST(EditorRelaunchTest, ARelativePathFlagIsResolvedAgainstTheStartFolder) {
+        const auto current = CurrentDirectory();
+        ASSERT_TRUE(current.has_value());
+        const Path start = Path(current->c_str()) / "start";
+        const Path project = start / "MyApp";
+        const Path overlay = start / "edits";
+
+        const Vector<String> next = Relaunched({"--project=MyApp", "--content-overlay=./edits", "--own-flag=relative"}, {.startFolder = String(start.View())});
+
+        EXPECT_EQ(next, (Vector<String>{Format("--project={}", project.View()), Format("--content-overlay={}", overlay.View()), "--own-flag=relative", "--editor"}));
+    }
+
+    TEST(EditorRelaunchTest, AnAbsolutePathFlagStaysAsItIs) {
+        const auto current = CurrentDirectory();
+        ASSERT_TRUE(current.has_value());
+        const Vector<String> flags{Format("--project={}/p", *current), Format("--content-overlay={}/o", *current)};
+
+        const Vector<String> next = Relaunched(flags, {.startFolder = String("elsewhere")});
+
+        EXPECT_EQ(next, (Vector<String>{flags[0], flags[1], "--editor"}));
+    }
+
+    TEST(EditorRelaunchTest, TheProgramPathIsMadeAbsoluteWhenTheFileIsThere) {
+        const Path folder = TestTempDirectory("EditorRelaunch");
+        MakeEmptyDirectory(folder);
+        WriteFile(folder / "BagiProgram.exe", "program");
+        const auto before = CurrentDirectory();
+        ASSERT_TRUE(before.has_value());
+        ASSERT_TRUE(ChangeCurrentDirectory(folder.View()).has_value());
+        const auto here = CurrentDirectory();
+        const String named = AbsoluteProgramPath("BagiProgram.exe");
+        const String bare = AbsoluteProgramPath("BagiProgram");
+        const String missing = AbsoluteProgramPath("NotThere");
+        ASSERT_TRUE(ChangeCurrentDirectory(*before).has_value());
+
+        ASSERT_TRUE(here.has_value());
+        const Path file = Path(here->c_str()) / "BagiProgram.exe";
+        EXPECT_EQ(Path(named.c_str()), file);
+#if defined(_WIN32)
+        EXPECT_EQ(Path(bare.c_str()), file);
+#else
+        EXPECT_EQ(bare, "BagiProgram");
+#endif
+        EXPECT_EQ(missing, "NotThere");
+        RemoveDirectory(folder);
     }
 
     TEST(EditorRelaunchTest, TheHandoverComesBackAsItWasWritten) {

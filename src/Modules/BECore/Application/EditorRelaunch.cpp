@@ -6,6 +6,8 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 
@@ -24,6 +26,28 @@ namespace BECore {
         /// The flag @p name in either form, bare or `name=value`
         bool IsFlag(StringView argument, StringView name) {
             return argument.starts_with(name) && (argument.size() == name.size() || argument[name.size()] == '=');
+        }
+
+        /// `flag=value` with a relative value of a path flag put under @p folder; any other argument as it is
+        String ResolvePathArgument(const String& argument, StringView folder) {
+            const StringView view(argument);
+            for (const StringView flag : {StringView(kProjectFlag), StringView(kContentOverlayFlag)}) {
+                if (folder.empty() || !IsFlag(view, flag) || view.size() <= flag.size() + 1) {
+                    continue;
+                }
+                const StringView value = view.substr(flag.size() + 1);
+                if (PathIsAbsolute(value)) {
+                    break;
+                }
+                const Path resolved = (Path(folder) / value).LexicallyNormal();
+                return Format("{}={}", flag, resolved.View());
+            }
+            return argument;
+        }
+
+        bool IsFile(StringView path) {
+            const auto info = GetFileInfo(path);
+            return info && info->kind == FileKind::File;
         }
 
         Optional<String> ReadText(JsonView object, StringView key) {
@@ -78,6 +102,22 @@ namespace BECore {
         return handover;
     }
 
+    String AbsoluteProgramPath(StringView programPath) {
+        if (auto path = AbsolutePath(programPath); path && !programPath.empty()) {
+            if (IsFile(*path)) {
+                return std::move(*path);
+            }
+#if defined(_WIN32)
+            // A Windows shell starts a program by its name without the suffix and hands that name over
+            path->append(".exe");
+            if (IsFile(*path)) {
+                return std::move(*path);
+            }
+#endif
+        }
+        return String(programPath.data(), programPath.size());
+    }
+
     Vector<String> MakeRelaunchArguments(Span<const String> current, const EditorRelaunch& relaunch) {
         Vector<String> arguments;
         for (const String& argument : current) {
@@ -87,7 +127,7 @@ namespace BECore {
             const bool ofTheOldProject = relaunch.projectFolder && (IsFlag(view, kProjectFlag) || IsFlag(view, kContentOverlayFlag));
             const bool ofTheMode = view == RunModeArguments::kEditor || view == RunModeArguments::kPlay;
             if (!ofTheOldRun && !ofTheServers && !ofTheOldProject && !ofTheMode) {
-                arguments.push_back(argument);
+                arguments.push_back(ResolvePathArgument(argument, relaunch.startFolder));
             }
         }
         // The editor asks, so the editor comes back: the config's mode, or the Play one an editor was switched from, would not bring it

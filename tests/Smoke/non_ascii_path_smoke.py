@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Smoke test of non-ASCII paths on the command line of a real program: a headless BagiStress.
 
-    python tests/Smoke/non_ascii_path_smoke.py --exe build/windows-clang-debug/bin/BagiStress.exe
+    python tests/Smoke/non_ascii_path_smoke.py --exe build/windows-clang-debug/bin/BagiStress.exe [--migrate build/windows-clang-debug/bin/BagiMigrate.exe]
 
 The arguments of the program, its own path included, must reach the engine as UTF-8: a project folder, a content overlay and a model file with
-letters outside ASCII are opened, and an editor started from such a folder restarts itself. The letters are of two alphabets, so that no single
+letters outside ASCII are opened, an editor started from such a folder restarts itself, and BagiMigrate (with --migrate) migrates such a
+project. The letters are of two alphabets, so that no single
 ANSI code page holds them all. Exit code: 0 passed, 1 failed, 77 skipped (no executable).
 """
 
@@ -132,7 +133,16 @@ def check_model(exe: Path, folder: Path) -> None:
     check(done.returncode == 0, f"--check-model exited with code {done.returncode}: {done.stdout.decode('utf-8', errors='replace')}")
 
 
-def run(exe: Path, temp: Path) -> bool:
+def check_migration(migrate: Path, folder: Path) -> None:
+    project = make_project(folder / "migrated")
+    backup = folder / "backup"
+    for arguments in ([str(project), "--backup", str(backup)], ["--root", str(project), "--check"]):
+        done = subprocess.run([str(migrate), *arguments], cwd=migrate.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=EXIT_TIMEOUT, check=False)
+        check(done.returncode == 0, f"BagiMigrate {arguments} exited with code {done.returncode}: {done.stdout.decode('utf-8', errors='replace')}")
+    check(backup.is_dir(), f"no backup was written into {backup}")
+
+
+def run(exe: Path, migrate: Path | None, temp: Path) -> bool:
     editor_folder = temp / "editor"  # read through the environment, so ASCII
     editor_folder.mkdir()
     os.environ["BAGI_EDITOR_DIR"] = str(editor_folder)  # nothing of the person's is read or written
@@ -151,6 +161,8 @@ def run(exe: Path, temp: Path) -> bool:
         ("content overlay", lambda: check_editor_opens(exe, "--content-overlay", overlay)),
         ("model check", lambda: check_model(exe, temp / f"{NON_ASCII}-model")),
     ]
+    if migrate is not None:
+        cases.append(("content migration", lambda: check_migration(migrate, temp / f"{NON_ASCII}-migration")))
     passed = True
     for name, case in cases:
         try:
@@ -165,6 +177,7 @@ def run(exe: Path, temp: Path) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--exe", type=Path, required=True, help="the built BagiStress")
+    parser.add_argument("--migrate", type=Path, help="the built BagiMigrate")
     arguments = parser.parse_args()
     # A console or a pipe of an ANSI code page cannot print the names
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -173,7 +186,8 @@ def main() -> int:
         print(f"non-ASCII path: SKIPPED, there is no executable at {exe}")
         return EXIT_SKIPPED
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        passed = run(exe, Path(folder).resolve())
+        migrate = arguments.migrate.resolve() if arguments.migrate else None
+        passed = run(exe, migrate, Path(folder).resolve())
     return EXIT_PASSED if passed else EXIT_FAILED
 
 
