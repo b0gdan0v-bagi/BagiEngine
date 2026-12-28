@@ -458,6 +458,43 @@ namespace BECore::Tests {
         EXPECT_EQ(H().Sink().Count(), 0u);
     }
 
+    // A native backend may post a moved folder alone (FSEvents and Windows do, the todo entry `file-watch`), so these two hold polling only
+
+    TEST_F(FileWatchBackendPollingTest, EveryFileOfAFolderMovedIntoARecursiveDirectoryIsPosted) {
+        const TestTempFolder outside("fwb_outside");
+        const Path source = outside.Root().LexicallyNormal() / "incoming";
+        H().Write(source / "a.xml", "one");
+        H().Write(source / "sub" / "b.xml", "two");
+        H().Write(source / "данные_é.xml", "three");
+        H().Backend().AddDirectory(H().Dir(), true);
+        H().Backend().Tick(0.0);
+
+        const Path moved = H().Dir() / "incoming";
+        const auto renamed = RenameFile(source, moved);
+        ASSERT_TRUE(renamed.has_value()) << renamed.error().c_str();
+        H().Backend().Tick(10.0);
+
+        EXPECT_TRUE(H().Sink().Has(moved / "a.xml"));
+        EXPECT_TRUE(H().Sink().Has(moved / "sub" / "b.xml"));
+        EXPECT_TRUE(H().Sink().Has(moved / "данные_é.xml"));
+    }
+
+    TEST_F(FileWatchBackendPollingTest, ARenamedSubfolderPostsItsFilesUnderTheNewNames) {
+        const Path folder = H().Dir() / "before";
+        H().Write(folder / "a.xml", "one");
+        H().Write(folder / "sub" / "данные_é.xml", "two");
+        H().Backend().AddDirectory(H().Dir(), true);
+        H().Backend().Tick(0.0);
+
+        const Path renamedFolder = H().Dir() / "после";
+        const auto renamed = RenameFile(folder, renamedFolder);
+        ASSERT_TRUE(renamed.has_value()) << renamed.error().c_str();
+        H().Backend().Tick(10.0);
+
+        EXPECT_TRUE(H().Sink().Has(renamedFolder / "a.xml"));
+        EXPECT_TRUE(H().Sink().Has(renamedFolder / "sub" / "данные_é.xml"));
+    }
+
     TEST_F(FileWatchBackendPollingTest, APollThatFindsNothingChangedAllocatesNothing) {
         H().Write(H().Dir() / "a.xml", "one");
         MakeDirectory(H().Dir() / "sub");
