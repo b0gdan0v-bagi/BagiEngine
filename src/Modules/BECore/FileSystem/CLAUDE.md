@@ -26,7 +26,7 @@ A **content root** is a directory with `config/` and/or `assets/` inside; roots 
 
 **`sources/`** at a project's root is where what assets are made from lies (generator scripts, `.blend` files): no export copies it, since they take the mounts only, while a send and the restore points take it as any folder.
 
-**Restore points** (`ProjectHistory.h`). The editor's own store, not git: the downloaded editor cannot count on git, and a repository of the person's own is not written into. It lies in `.bagi-backup/history/`, where a send does not look, and holds exactly the files a send takes (`ProjectFileList.h` lists them for both). A record names every file by path and SHA-256, and each content is copied once, before the record that names it. Nothing there is synced to the disk, so a power loss may damage the newest point: it is refused when read, and the history goes on after it. A file with the size and write time of the newest point is not read again. When the editor makes points and restores one: `Widgets/Feedback/CLAUDE.md`, "Project history".
+**Restore points** (`ProjectHistory.h`). The editor's own store, not git: the downloaded editor cannot count on git, and a repository of the person's own is not written into. It lies in `.bagi-backup/history/`, where a send does not look, and holds exactly the files a send takes (`ProjectFileList.h` lists them for both). A record names every file by path and SHA-256, and each content is copied once, before the record that names it. Nothing there is synced to the disk, so a power loss may damage what was written last. A damaged record is refused when read, and the history goes on after it. A copy is trusted by its size only to skip reading an unmoved file; it is checked by content, and written again, whenever its file is read (a restore reads every file), and `FindCopy` checks it before it answers. When the editor makes points and restores one: `Widgets/Feedback/CLAUDE.md`, "Project history".
 
 A **restore** reads every file first (a size and time may hide a change) and makes that state a point, checks each path and copy, and only then removes and writes; it never goes through a symbolic link, and a file too large to copy is left as it is and named, not destroyed. Each record names who made a content, and a move or a restore keeps the maker: `LastAuthorOf` answers whether a file may be replaced without asking.
 
@@ -42,6 +42,8 @@ A **restore** reads every file first (a size and time may hide a change) and mak
 
 `ResolvePath` tries: an absolute path as given, then the mount point of the first segment layer by layer from the top, then relative to each root, top first, then relative to the current directory. A missing file gives an empty path, not an error.
 
+**Absolute paths** are for the real paths of the editor and the command line. `ResolveContentPath` is for a loader fed from content data: it gives an absolute path only from inside the content roots, the project, the overlay or a mount layer. No loader uses it yet: the content loaders still take `ResolvePath`, where only the Windows refusal protects them. On Windows `ResolvePath` itself refuses a network or device path (`PathIsNetwork`) from outside them, before the disk is asked: asking makes Windows connect to the named host and sign in there, and a scene of somebody else's project names such paths. A project on a share keeps working. A mapped network drive letter is not detected.
+
 **The rule** (`IsConfinedVirtualPath`), because content and save paths come from data: relative, with no `..` or empty name and no NUL; on Windows also no `:` and no name of dots and spaces (`PathIsConfined` of `File/Path.h`; the mount name ends at a `\` on every platform). `ResolvePath` (unless the path is absolute), `PathInTopLayer` and `FileWatcher` refuse the rest and normalise nothing for the caller. The rule is lexical: a link inside a layer is followed.
 
 `FindInTopLayer(mount, name)` is the lookup for content only: the highest layer that has a regular file, never a root or the working directory.
@@ -50,7 +52,7 @@ With no content root added, `Initialize()` takes the first directory with a `con
 
 ## Threads
 
-The mount table has a lock of its own, so `Mount`, `Unmount` and the lookups (`ResolvePath` and `Exists`, the layer queries, `EnumerateFiles`, `WriteTarget`) may run on any thread at once. The content roots, the overlay and the project folder have none: they are set before `Initialize()`, so before any worker. Two calls are not one step: a lookup between an `Unmount` and the `Mount` that follows finds the name unmounted, and `EnumerateFiles` walks the layers as they were when it began.
+The mount table has a lock of its own, so `Mount`, `Unmount` and the lookups (`ResolvePath`, `ResolveContentPath` and `Exists`, the layer queries, `EnumerateFiles`, `WriteTarget`) may run on any thread at once. The content roots, the overlay and the project folder have none: they are set before `Initialize()`, so before any worker. Two calls are not one step: a lookup between an `Unmount` and the `Mount` that follows finds the name unmounted, and `EnumerateFiles` walks the layers as they were when it began.
 
 ## Files a page does not carry
 

@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogHistory.h>
+#include <Events/RenderEvents.h>
 #include <Generated/TodoPanelModel.gen.hpp>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -124,6 +125,7 @@ namespace BECore {
         Subscribe<SceneSelectionChangedEvent, &TodoPanelModel::OnSelectionChanged>(this);
         Subscribe<AssetSelectedEvent, &TodoPanelModel::OnAssetSelected>(this);
         Subscribe<TodoNewEntryRequestEvent, &TodoPanelModel::OnNewEntryRequest>(this);
+        Subscribe<RenderEvents::ImGuiNewFrameEvent, &TodoPanelModel::OnImGuiNewFrame>(this);
         // The model is made with its panel whether the tab is open or not, so the method answers with the tab closed
         _registeredOn = _control != nullptr ? _control : &CoreManager::GetControlService();
         RegisterTodoContextControl(*_registeredOn, _source);
@@ -135,17 +137,7 @@ namespace BECore {
         // A flow of an earlier model of this tab has nobody to drive it
         session.CancelSignIn();
         ReloadSignInUnlessBusy();
-
-        std::expected<TodoOutboxLoad, String> loaded = ReadTodoOutbox(_userDirectory);
-        if (loaded) {
-            _outbox = std::move(loaded->outbox);
-            _notice = std::move(loaded->notice);
-            _outboxUsable = true;
-        } else {
-            _notice = std::move(loaded.error());
-            _outboxUsable = false;
-        }
-        _dirty = true;
+        ReadOutbox();
     }
 
     TodoPanelModel::~TodoPanelModel() {
@@ -212,6 +204,15 @@ namespace BECore {
         _view.body = _view.body.empty() ? line : Format("{}\n\n{}", _view.body, line);
     }
 
+    // A closed panel gets no Update, and the send lock of its request is held until the answer is taken
+    void TodoPanelModel::OnImGuiNewFrame(const RenderEvents::ImGuiNewFrameEvent& /*event*/) {
+        if (_open || !_sendLock) {
+            return;
+        }
+        TodoSession::GetInstance().Update();
+        HandleSubmitResult();
+    }
+
     // A reload drops the request in flight as Offline, though the store may have answered a submit already: the entry would go again and the
     // store, which refuses a used id, would turn it into a refusal
     void TodoPanelModel::ReloadSignInUnlessBusy() {
@@ -233,9 +234,12 @@ namespace BECore {
         }
         TodoSession& session = TodoSession::GetInstance();
         ReloadSignInUnlessBusy();
+        // Another editor may have filed, sent or discarded entries since
+        ReadOutbox();
         _contextStale = true;
         _submitOffline = false;
         _hasTried = false;
+        _sendBlockedAt.reset();
         _dirty = true;
         if (session.GetState() == TodoState::NoSignIn) {
             FillLoginAddress();
@@ -518,29 +522,94 @@ namespace BECore {
         return _view.title.empty() && _view.body.empty() && _view.tagsText.empty();
     }
 
-    std::expected<void, String> TodoPanelModel::Persist() {
-        return WriteTodoOutbox(_userDirectory, _outbox);
+    bool TodoPanelModel::ReadOutbox() {
+        std::expected<TodoOutboxLoad, String> loaded = ReadTodoOutbox(_userDirectory);
+        _dirty = true;
+        if (!loaded) {
+            _notice = std::move(loaded.error());
+            _outboxUsable = false;
+            return false;
+        }
+        // The sentence of a file that could not be used is stale once it can; any other one stays until there is a new one
+        if (!_outboxUsable || !loaded->notice.empty()) {
+            _notice = std::move(loaded->notice);
+        }
+        _outboxUsable = true;
+        DropUnwrittenRemovals(loaded->outbox);
+        TakeOutbox(std::move(loaded->outbox));
+        return true;
     }
 
-    void TodoPanelModel::PersistOrNotice() {
+    void TodoPanelModel::TakeOutbox(TodoOutbox outbox) {
+        _outbox = std::move(outbox);
+        // The file does not know what is on its way
+        if (!_sendingId.empty()) {
+            _outbox.MarkSending(_sendingId);
+        }
+        // Another object counts its own versions, so the version tells nothing here
         _dirty = true;
-        if (std::expected<void, String> written = Persist(); !written) {
-            _notice = std::move(written.error());
-        } else {
-            _notice.clear();
+    }
+
+    std::expected<void, String> TodoPanelModel::ChangeOutbox(TodoOutboxChange change) {
+        std::expected<TodoOutboxLoad, String> changed = ChangeTodoOutbox(_userDirectory, [this, &change](TodoOutbox& outbox) {
+            DropUnwrittenRemovals(outbox);
+            return change(outbox);
+        });
+        if (!changed) {
+            return std::unexpected(std::move(changed.error()));
+        }
+        _unwrittenRemovals.clear();
+        _outboxUsable = true;
+        _notice = std::move(changed->notice);
+        TakeOutbox(std::move(changed->outbox));
+        return {};
+    }
+
+    void TodoPanelModel::ChangeOutboxOrKeep(FunctionRef<void(TodoOutbox&)> change, StringView removedId) {
+        // Copied first: the id may be a view into the list the change replaces
+        const String removed(removedId);
+        std::expected<void, String> changed = ChangeOutbox([&change](TodoOutbox& outbox) -> std::expected<void, String> {
+            change(outbox);
+            return {};
+        });
+        if (changed) {
+            return;
+        }
+        change(_outbox);
+        if (!removed.empty()) {
+            _unwrittenRemovals.push_back(removed);
+        }
+        _notice = std::move(changed.error());
+        _dirty = true;
+    }
+
+    void TodoPanelModel::DropUnwrittenRemovals(TodoOutbox& outbox) const {
+        for (const String& id : _unwrittenRemovals) {
+            outbox.OnDone(id);
         }
     }
 
     bool TodoPanelModel::SendItem(StringView id) {
         const TodoOutboxItem* item = _outbox.Find(id);
-        if (item == nullptr || item->state != TodoOutboxState::Waiting) {
+        TodoSession& session = TodoSession::GetInstance();
+        if (item == nullptr || item->state != TodoOutboxState::Waiting || _sendLock || session.IsBusy()) {
             return false;
         }
-        if (!TodoSession::GetInstance().SubmitNewEntry(item->entry)) {
+        // Copied first: the id may be a view into the list the read below replaces
+        const String target(id);
+        std::expected<EditorFileLock, String> lock = EditorFileLock::Acquire(_userDirectory / kTodoSendLockFile, 0);
+        // Another editor may have sent or discarded it since the list was made
+        if (!lock || !ReadOutbox()) {
+            _sendBlockedAt = Now();
             return false;
         }
-        _sendingId = String(id);
-        _outbox.MarkSending(id);
+        item = _outbox.Find(target);
+        if (item == nullptr || item->state != TodoOutboxState::Waiting || !session.SubmitNewEntry(item->entry)) {
+            return false;
+        }
+        _sendLock = std::move(*lock);
+        _sendingId = target;
+        _outbox.MarkSending(target);
         _hasTried = true;
         _lastTry = Now();
         _dirty = true;
@@ -553,7 +622,7 @@ namespace BECore {
             return;
         }
         const TodoOutboxItem* next = _outbox.NextToSend();
-        if (next == nullptr) {
+        if (next == nullptr || (_sendBlockedAt && Now() - *_sendBlockedAt < kTodoSendLockRetrySeconds)) {
             return;
         }
         const bool storeOffline = session.GetState() == TodoState::Offline || _submitOffline;
@@ -575,11 +644,11 @@ namespace BECore {
         switch (result->kind) {
             case TodoSubmitKind::Done:
                 _submitOffline = false;
-                if (_outbox.OnDone(sent)) {
-                    PersistOrNotice();
+                ChangeOutboxOrKeep([&sent](TodoOutbox& outbox) { outbox.OnDone(sent); }, sent);
+                // The store has the entry now; its id is taken for the next one. A closed panel asks nothing: opening it does
+                if (_open) {
+                    TodoSession::GetInstance().Refresh();
                 }
-                // The store has the entry now; its id is taken for the next one
-                TodoSession::GetInstance().Refresh();
                 break;
             case TodoSubmitKind::Offline:
                 _submitOffline = true;
@@ -588,11 +657,17 @@ namespace BECore {
                 break;
             case TodoSubmitKind::Refused:
                 _submitOffline = false;
-                if (_outbox.OnRefused(sent, result->text)) {
-                    PersistOrNotice();
-                }
+                ChangeOutboxOrKeep(
+                    [&sent, &result](TodoOutbox& outbox) {
+                        // The file's row is waiting, and only one that is being sent takes a refusal
+                        outbox.MarkSending(sent);
+                        outbox.OnRefused(sent, result->text);
+                    },
+                    {});
                 break;
         }
+        // Only now: another editor that takes the lock reads what became of the entry
+        _sendLock.reset();
     }
 
     void TodoPanelModel::Send() {
@@ -609,7 +684,6 @@ namespace BECore {
             return;
         }
         const TodoSession& session = TodoSession::GetInstance();
-        entry.id = MakeTodoEntryId(entry.title, [this](StringView id) { return IsTaken(id); });
         TodoTagSplit tags = ClassifyTodoTags(SplitTodoTagText(_view.tagsText), session.GetTags());
         entry.tags = std::move(tags.tags);
         entry.newTags = std::move(tags.newTags);
@@ -617,18 +691,18 @@ namespace BECore {
         if (_view.attachContext) {
             entry.context = MakeContext();
         }
-        const String id = entry.id;
-        if (std::expected<void, String> added = _outbox.Add(std::move(entry)); !added) {
-            _view.formError = std::move(added.error());
-            return;
-        }
-        if (std::expected<void, String> written = Persist(); !written) {
+        // The id, the limit and the size are checked against the file as it is now: another editor may have queued since
+        std::expected<void, String> added = ChangeOutbox([this, &entry](TodoOutbox& outbox) {
+            entry.id = MakeTodoEntryId(entry.title, [this, &outbox](StringView id) { return outbox.Find(id) != nullptr || IsTaken(id); });
+            return outbox.Add(entry);
+        });
+        if (!added) {
             // What is not on disk is not queued: the form keeps the text
-            _outbox.Discard(id);
-            _view.formError = std::move(written.error());
+            _view.formError = std::move(added.error());
+            // The sentence may be about entries another editor queued
+            ReadOutbox();
             return;
         }
-        _notice.clear();
         _view.title.clear();
         _view.body.clear();
         _view.tagsText.clear();
@@ -642,19 +716,15 @@ namespace BECore {
             return;
         }
         if (item->state == TodoOutboxState::Refused) {
-            if (!_outbox.Retry(id)) {
-                return;
-            }
-            PersistOrNotice();
+            ChangeOutboxOrKeep([id](TodoOutbox& outbox) { outbox.Retry(id); }, {});
         } else if (item->state != TodoOutboxState::Waiting) {
             return;
         }
         _dirty = true;
+        _sendBlockedAt.reset();
         const TodoSession& session = TodoSession::GetInstance();
-        if (session.GetState() != TodoState::NoSignIn && !session.IsBusy()) {
-            SendItem(id);
-        } else {
-            // The next frame sends it; the delay after an offline try is for the loop, not for the person
+        if (session.GetState() == TodoState::NoSignIn || session.IsBusy() || !SendItem(id)) {
+            // A later frame sends it; the delay after an offline try is for the loop, not for the person
             _hasTried = false;
         }
     }
@@ -664,11 +734,16 @@ namespace BECore {
             _view.formError = "Clear the form or send it before editing a waiting entry.";
             return;
         }
-        Optional<TodoNewEntry> entry = _outbox.TakeForEdit(id);
+        const TodoOutboxItem* item = _outbox.Find(id);
+        if (item == nullptr || item->state != TodoOutboxState::Refused) {
+            return;
+        }
+        // Taken from the file as it is now: another editor may have discarded it or asked to send it again, and then there is nothing to edit
+        Optional<TodoNewEntry> entry;
+        ChangeOutboxOrKeep([&entry, id](TodoOutbox& outbox) { entry = outbox.TakeForEdit(id); }, id);
         if (!entry) {
             return;
         }
-        PersistOrNotice();
         _retiredIds.push_back(entry->id);
         _view.title = std::move(entry->title);
         _view.body = std::move(entry->body);
@@ -685,9 +760,12 @@ namespace BECore {
     }
 
     void TodoPanelModel::Discard(StringView id) {
-        if (_outbox.Discard(id)) {
-            PersistOrNotice();
+        const TodoOutboxItem* item = _outbox.Find(id);
+        // The file does not know what is being sent, so the guard is on the list
+        if (item == nullptr || item->state == TodoOutboxState::Sending) {
+            return;
         }
+        ChangeOutboxOrKeep([id](TodoOutbox& outbox) { outbox.Discard(id); }, id);
     }
 
     void TodoPanelModel::UseCliLogin(const TodoLogin& login) {
@@ -734,6 +812,7 @@ namespace BECore {
             TodoSession::GetInstance().CancelSignIn();
         } else if (is(EditorCommandIds::kTodoRefresh)) {
             _hasTried = false;
+            _sendBlockedAt.reset();
             _submitOffline = false;
             _dirty = true;
             TodoSession::GetInstance().Refresh();

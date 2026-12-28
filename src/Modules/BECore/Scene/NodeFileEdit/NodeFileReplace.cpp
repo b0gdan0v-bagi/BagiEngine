@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeInstance.h>
@@ -39,6 +40,10 @@ namespace BECore {
         if (auto made = MakeNodeFileDocument(node, loader, text); !made) {
             return std::unexpected(eastl::move(made.error()));
         }
+        std::expected<Vector<FollowedReference>, String> references = CollectFollowedReferences(scene, node, loader);
+        if (!references) {
+            return std::unexpected(eastl::move(references.error()));
+        }
         const std::expected<Path, String> file = WriteNodeFile(fileSystem, *validRef, text);
         if (!file) {
             return std::unexpected(file.error());
@@ -62,7 +67,7 @@ namespace BECore {
             return undoAll(Format("the new node file '{}' cannot be instantiated", validRef->ToStringView()));
         }
         instance->SetGenerated(false);
-        if (!HoldsSameData(node, *instance)) {
+        if (!HoldsSameData(node, *instance) || !MapToInstance(*references, node, *instance)) {
             parent->RemoveChild(instance.Get());
             return undoAll(Format("the instance of '{}' does not hold the data of '{}'", validRef->ToStringView(), node.GetName().ToStringView()));
         }
@@ -73,7 +78,7 @@ namespace BECore {
             history.EndGroup();
             return undoAll(String("the instance could not be recorded"));
         }
-        if (!history.RemoveNode(scene, node)) {
+        if (!history.RemoveNode(scene, node) || !RewriteReferences(history, scene, *references)) {
             history.RollbackGroup(scene);
             return undoAll(Format("'{}' could not be replaced", node.GetName().ToStringView()));
         }

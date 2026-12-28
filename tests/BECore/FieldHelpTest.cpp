@@ -302,4 +302,23 @@ namespace BECore::Tests {
         EXPECT_NE(saved.find("edited"), String::npos) << saved.c_str();
     }
 
+    TEST_F(FieldHelpTest, AFailedWriteKeepsTheFileAndTheNextSaveWritesEveryEntry) {
+        const String before = HelpFile(Entry(kBase, "speed", "kept speed"));
+        WriteFile(GameFile(), before);
+        FieldHelp help = Load();
+        help.Set(FieldHelpFile::App, kProbe, "count", "edited");
+        // A folder where the temporary file goes makes the write fail
+        const Path blocker = _game / "config" / Format("{}.tmp", kAppFile);
+        MakeDirectory(blocker);
+
+        EXPECT_FALSE(help.Save(FieldHelpFile::App));
+        EXPECT_EQ(ReadFile(GameFile()), before);
+
+        RemoveDirectory(blocker);
+        ASSERT_TRUE(help.Save(FieldHelpFile::App));
+        const String saved = ReadFile(GameFile());
+        EXPECT_NE(saved.find("kept speed"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("edited"), String::npos) << saved.c_str();
+    }
+
 }  // namespace BECore::Tests

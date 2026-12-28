@@ -7,6 +7,8 @@
 
 namespace BECore {
 
+    class FileSystem;
+
     /// The command that lists the workers of a checkout, relative to the checkout's root
     inline constexpr StringView kTodoWorkersScript = "tools/todo/worker.py";
 
@@ -68,8 +70,8 @@ namespace BECore {
     /// A source that runs @p launch; always available
     [[nodiscard]] UniquePtr<ITodoWorkersSource> MakeTodoWorkersSource(TodoWorkersLaunch launch);
 
-    /// The source of the desktop editor: the checkout of the engine (or of the game that carries it) found from @p configLayers; not available
-    /// (and refusing to start) when no `tools/todo/worker.py` lies beside them
-    [[nodiscard]] UniquePtr<ITodoWorkersSource> MakeDesktopTodoWorkersSource(const Vector<Path>& configLayers);
+    /// The source of the desktop editor: the checkout of the engine (or of the game that carries it) found among the program's roots of
+    /// @p files; not available (and refusing to start) when none of them has a `tools/todo/worker.py`
+    [[nodiscard]] UniquePtr<ITodoWorkersSource> MakeDesktopTodoWorkersSource(const FileSystem& files);
 
 }  // namespace BECore

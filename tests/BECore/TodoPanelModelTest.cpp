@@ -14,8 +14,10 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/RenderEvents.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
@@ -120,11 +122,15 @@ namespace BECore::Tests {
             }
 
             IntrusivePtr<TodoPanelModel> MakeModel() {
+                return MakeModel(_control);
+            }
+
+            IntrusivePtr<TodoPanelModel> MakeModel(ControlService& control) {
                 auto model = New<TodoPanelModel>();
                 model->SetCliLoginPath(Path(CliFile()));
                 model->SetUserDirectory(User());
                 model->SetHistory(&_history);
-                model->SetControl(&_control);
+                model->SetControl(&control);
                 model->SetClock(&FakeNow);
                 model->SetUrlOpener(&RecordOpener);
                 model->Initialize();
@@ -137,6 +143,25 @@ namespace BECore::Tests {
                 _model = MakeModel();
                 _model->OnOpenChanged(true);
                 Settle();
+            }
+
+            /// The panel of a second editor over the same user folder, open and settled like the first
+            IntrusivePtr<TodoPanelModel> OpenOther() {
+                IntrusivePtr<TodoPanelModel> other = MakeModel(_otherControl);
+                other->OnOpenChanged(true);
+                for (int i = 0; i < kSettleFrames; ++i) {
+                    other->Update();
+                }
+                return other;
+            }
+
+            /// Files an entry in @p model with no frame after it, so nothing is sent
+            static void File(TodoPanelModel& model, StringView title) {
+                auto& view = const_cast<TodoPanelView&>(model.GetView());
+                view.title = String(title);
+                view.body = "What is wrong";
+                ASSERT_TRUE(model.RunCommand(PoolString(EditorCommandIds::kTodoSend).ToStringView(), {}));
+                EXPECT_TRUE(view.formError.empty()) << view.formError;
             }
 
             /// A panel that is open with no sign-in, as a downloaded editor starts
@@ -213,6 +238,12 @@ namespace BECore::Tests {
                 return ReadFile(OutboxFile());
             }
 
+            /// The send lock as a second editor takes it; none while somebody holds it
+            Optional<EditorFileLock> TakeSendLock() const {
+                auto lock = EditorFileLock::Acquire(User() / kTodoSendLockFile, 0);
+                return lock ? Optional<EditorFileLock>(std::move(*lock)) : std::nullopt;
+            }
+
             TestTempFolder _folder{"BagiTodoPanelModelTest"};
             ScopedEditorVariable _editorDirectory;
             TodoFakeTransport* _store = nullptr;
@@ -220,6 +251,7 @@ namespace BECore::Tests {
             ProbeSceneEditorHost _host;
             SceneEditorHostHandle _hostHandle;
             ControlService _control;
+            ControlService _otherControl;
             IntrusivePtr<TodoPanelModel> _model;
         };
 
@@ -552,6 +584,112 @@ namespace BECore::Tests {
         ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
         EXPECT_EQ(_model->GetOutbox().Items()[0].entry.title, "Kept for later");
         EXPECT_EQ(_model->GetOutbox().Items()[0].state, TodoOutboxState::Waiting);
+    }
+
+    TEST_F(TodoPanelModelTest, TwoEditorsOverOneFolderKeepEachOthersEntries) {
+        Open();
+        _store->Hold(true);
+        const IntrusivePtr<TodoPanelModel> other = OpenOther();
+        File(*_model, "From the first");
+        File(*other, "From the second");
+        EXPECT_TRUE(Has(FileText(), "from-the-first")) << FileText();
+        EXPECT_TRUE(Has(FileText(), "from-the-second")) << FileText();
+        EXPECT_EQ(other->GetOutbox().Items().size(), 2U) << "the list shows what the file holds";
+    }
+
+    TEST_F(TodoPanelModelTest, AnEntryDiscardedInOneEditorIsNotWrittenBackByTheOther) {
+        Open();
+        // A request that stays on its way, so neither editor sends what the other filed
+        _store->Hold(true);
+        File(*_model, "Thrown away");
+        const IntrusivePtr<TodoPanelModel> other = OpenOther();
+        _model->RunCommand(PoolString(EditorCommandIds::kTodoDiscard).ToStringView(), "thrown-away");
+        File(*other, "Kept");
+        EXPECT_FALSE(Has(FileText(), "thrown-away")) << FileText();
+        EXPECT_TRUE(Has(FileText(), "kept")) << FileText();
+    }
+
+    TEST_F(TodoPanelModelTest, NothingIsSentWhileAnotherEditorIsSending) {
+        Open();
+        Optional<EditorFileLock> other = TakeSendLock();
+        ASSERT_TRUE(other.has_value());
+        Fill("Held back");
+        Run(EditorCommandIds::kTodoSend);
+        Wait(kTodoSendLockRetrySeconds * 3);
+        EXPECT_EQ(Posts(), 0U);
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_EQ(_model->GetOutbox().Items()[0].state, TodoOutboxState::Waiting);
+
+        other.reset();
+        Wait(kTodoSendLockRetrySeconds + kStep);
+        EXPECT_EQ(Posts(), 1U);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, SendNowDoesNotWaitAfterAnotherEditorWasSending) {
+        Open();
+        Optional<EditorFileLock> other = TakeSendLock();
+        ASSERT_TRUE(other.has_value());
+        Fill("Asked for");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        other.reset();
+        Settle();
+        ASSERT_EQ(Posts(), 0U) << "the next try waits, with the clock standing";
+
+        Run(EditorCommandIds::kTodoSendNow, "asked-for");
+        Settle();
+        EXPECT_EQ(Posts(), 1U);
+    }
+
+    TEST_F(TodoPanelModelTest, AnEntryAnotherEditorDiscardedIsNeverPosted) {
+        Open();
+        Optional<EditorFileLock> other = TakeSendLock();
+        ASSERT_TRUE(other.has_value());
+        Fill("Gone elsewhere");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        ASSERT_TRUE(ChangeTodoOutbox(User(), [](TodoOutbox& outbox) -> std::expected<void, String> {
+                        outbox.Discard("gone-elsewhere");
+                        return {};
+                    }).has_value());
+
+        other.reset();
+        Wait(kTodoSendLockRetrySeconds * 3);
+        EXPECT_EQ(Posts(), 0U);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, AnEntryOneEditorSentIsNotPostedByTheOther) {
+        Open();
+        File(*_model, "Sent once");
+        // The second editor reads the file and sends before this one has a frame
+        const IntrusivePtr<TodoPanelModel> other = OpenOther();
+        ASSERT_EQ(Posts(), 1U);
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U) << "this list is from before";
+        Settle();
+        EXPECT_EQ(Posts(), 1U);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, APanelClosedWithARequestOnItsWayTakesTheAnswerAndLetsTheSendLockGo) {
+        Open();
+        _store->Hold(true);
+        Fill("Closing");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        ASSERT_EQ(Posts(), 1U);
+        EXPECT_FALSE(TakeSendLock().has_value()) << "held while the request is on its way";
+
+        _model->OnOpenChanged(false);
+        _store->Hold(false);
+        _store->Deliver();
+        const size_t asked = _store->GetSeen().size();
+        RenderEvents::ImGuiNewFrameEvent::Emit();
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_FALSE(Has(FileText(), "closing"));
+        EXPECT_TRUE(TakeSendLock().has_value());
+        EXPECT_EQ(_store->GetSeen().size(), asked) << "a closed panel asks the store nothing";
     }
 
     TEST_F(TodoPanelModelTest, AnOutboxFileThatCannotBeUsedIsNeverOverwritten) {

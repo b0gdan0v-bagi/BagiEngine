@@ -136,6 +136,70 @@ namespace BECore::Migrate {
             return GetFileInfo((folder / kRepositoryMark).View()).has_value() || GetFileInfo((folder / kEngineMark).View()).has_value();
         }
 
+        /// Whether @p folder is the backup or the output folder of the run, whatever name reaches it
+        bool IsRunTarget(const Path& folder, const MigrationRunOptions& options) {
+            const auto is = [&folder](const Optional<Path>& target) { return target && IsSameFile(folder.View(), target->View()).value_or(false); };
+            return is(options.backup) || is(options.out);
+        }
+
+        bool HoldsBackupMarker(const Path& folder) {
+            return GetFileInfo((folder / kMigrationBackupMarker).View()).has_value();
+        }
+
+        /**
+         * The folder to mark as the backup of a run that writes: nothing for one outside @p root or one the scan leaves out by name. An
+         * error for one the marker cannot protect or would protect too much.
+         */
+        std::expected<Optional<Path>, String> BackupToMark(const Path& root, const Path& backup) {
+            const auto resolved = WeaklyCanonicalPath(backup.View());
+            if (!resolved) {
+                return std::unexpected(resolved.error());
+            }
+            const Path folder(*resolved);
+            if (folder == root || !folder.IsUnder(root)) {
+                return Optional<Path>();
+            }
+
+            Path parent = root;
+            bool inConfig = root.Filename().View() == kContentFolder;
+            const Path rel = folder.Relative(root);
+            for (StringView rest = rel.View(); !rest.empty();) {
+                const size_t slash = rest.find('/');
+                const StringView name = rest.substr(0, slash);
+                rest = slash == StringView::npos ? StringView() : rest.substr(slash + 1);
+                const bool isRoot = parent == root;
+                if (inConfig ? isRoot && IsSkippedAtContentRoot(name) : IsSkippedFolder(parent, isRoot, name)) {
+                    return Optional<Path>();
+                }
+                inConfig = inConfig || name == kContentFolder;
+                parent /= name;
+            }
+
+            if (inConfig) {
+                return std::unexpected(Format("the backup folder {} is in a `config` folder, which is searched whole: a later run would rewrite the originals", folder.View()));
+            }
+            if (IsDirectory(folder.View()) && !HoldsBackupMarker(folder)) {
+                const auto empty = IsEmptyDirectory(folder.View());
+                if (!empty) {
+                    return std::unexpected(empty.error());
+                }
+                if (!*empty) {
+                    return std::unexpected(Format("the backup folder {} holds files and no {}: marked as a backup, they would be left out of later runs", folder.View(), kMigrationBackupMarker));
+                }
+            }
+            return Optional<Path>(folder);
+        }
+
+        std::expected<void, String> MarkBackup(const Path& folder) {
+            if (HoldsBackupMarker(folder)) {
+                return {};
+            }
+            if (auto made = CreateDirectories(folder.View()); !made) {
+                return made;
+            }
+            return WriteFileAtomically((folder / kMigrationBackupMarker).View(), StringView("A migration keeps originals here; a later run does not enter this folder.\n"));
+        }
+
         /// The names in @p folder, sorted. A symbolic link to a folder is left out: it is not entered
         std::expected<void, String> ListFolder(const Path& folder, Vector<String>& files, Vector<String>& folders) {
             files.clear();
@@ -154,7 +218,7 @@ namespace BECore::Migrate {
         }
 
         /// The error is the root that cannot be listed; a folder below it that cannot holds nothing the engine could load either
-        std::expected<Scan, String> ScanFolder(const Path& root) {
+        std::expected<Scan, String> ScanFolder(const Path& root, const MigrationRunOptions& options) {
             struct PendingFolder {
                 Path path;
                 String rel;  ///< Empty for the root
@@ -190,9 +254,15 @@ namespace BECore::Migrate {
                 // Pushed last to first, so that they are taken first to last
                 for (auto name = folders.rbegin(); name != folders.rend(); ++name) {
                     const bool skipped = folder.inConfig ? folder.rel.empty() && IsSkippedAtContentRoot(*name) : IsSkippedFolder(folder.path, folder.rel.empty(), *name);
-                    if (!skipped) {
-                        pending.push_back({folder.path / *name, relOf(*name), folder.inConfig || StringView(*name) == kContentFolder});
+                    if (skipped) {
+                        continue;
                     }
+                    Path child = folder.path / *name;
+                    const bool inConfig = folder.inConfig || StringView(*name) == kContentFolder;
+                    if (IsRunTarget(child, options) || (!inConfig && HoldsBackupMarker(child))) {
+                        continue;
+                    }
+                    pending.push_back({std::move(child), relOf(*name), inConfig});
                 }
             }
             return scan;
@@ -412,7 +482,17 @@ namespace BECore::Migrate {
             report.exitCode = kMigrationExitError;
             return report;
         }
-        const auto scan = ScanFolder(Path(*folder));
+        Optional<Path> mark;
+        if (options.backup && !options.check && !options.out) {
+            auto planned = BackupToMark(Path(*folder), *options.backup);
+            if (!planned) {
+                AppendFormat(report.errors, "migrate: {}\n", planned.error());
+                report.exitCode = kMigrationExitError;
+                return report;
+            }
+            mark = std::move(*planned);
+        }
+        const auto scan = ScanFolder(Path(*folder), options);
         if (!scan) {
             AppendFormat(report.errors, "migrate: {}\n", scan.error());
             report.exitCode = kMigrationExitError;
@@ -421,6 +501,14 @@ namespace BECore::Migrate {
 
         // Every file is processed before one is written
         const Vector<Processed> processed = ProcessFiles(*scan, registry);
+        // Before the first write, and also when no file needs a copy: a caller may put originals of its own there
+        if (mark) {
+            if (const auto marked = MarkBackup(*mark); !marked) {
+                AppendFormat(report.errors, "migrate: the backup folder cannot be marked: {}\n", marked.error());
+                report.exitCode = kMigrationExitError;
+                return report;
+            }
+        }
         size_t changed = 0;
         size_t current = 0;
         size_t failed = 0;

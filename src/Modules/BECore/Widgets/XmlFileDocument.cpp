@@ -173,7 +173,7 @@ namespace BECore {
             return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} does not load as the document does", ClientName())));
         }
         const Path target = PrepareConfigWrite(_fileSystem, *file);
-        if (const auto written = WriteFileAtomically(target.View(), text); !written) {
+        if (const auto written = WriteFileAtomicallyThroughLink(target.View(), text); !written) {
             return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be written", ClientName())));
         }
         _fileText = String(text);

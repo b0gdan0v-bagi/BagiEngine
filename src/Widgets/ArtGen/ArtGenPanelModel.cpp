@@ -3,10 +3,10 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
+#include <BECore/Utils/EngineTools.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Generated/ArtGenPanelModel.gen.hpp>
@@ -46,8 +46,9 @@ namespace BECore {
         }
 
         bool LaunchEngineBridge(uint16_t port, String& error) {
-            const Vector<Path> layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::config);
-            const auto script = FindArtGenBridge(layers);
+            const FileSystem& files = CoreManager::GetFileSystem();
+            WarnOfProjectTool(files, kArtGenBridgeScript);
+            const auto script = FindArtGenBridge(files);
             if (!script) {
                 error = Format("no {} under the content roots (a packaged build?)", kArtGenBridgeScript);
                 return false;
@@ -58,10 +59,12 @@ namespace BECore {
         }
 
         void EnableEditorGpu(ArtGenSession& session) {
-            const Vector<Path> layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::config);
-            session.SetLocalServiceAvailable(FindArtGenBridge(layers).has_value());
+            const FileSystem& files = CoreManager::GetFileSystem();
+            WarnOfProjectTool(files, kArtGenBridgeScript);
+            session.SetLocalServiceAvailable(FindArtGenBridge(files).has_value());
             if (const Path user = EditorUserDirectory(); !user.Empty()) {
-                session.EnableGpu(MakeArtGenGpuTransport(), user, FindArtGenEngineFolder(layers));
+                WarnOfProjectTool(files, Format("{}/workflows", kArtGenEngineFolder));
+                session.EnableGpu(MakeArtGenGpuTransport(), user, FindArtGenEngineFolder(files));
             }
         }
 

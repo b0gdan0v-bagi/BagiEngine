@@ -40,7 +40,7 @@ A set is **active** while a job is `Pending` or `Running` (`IsActive`); a failed
 
 - A bad set name is refused by `WriteManifest`, so no path leaves `artgen/out/`. A new set never takes a folder that exists (`NewSetFolderFree`), with or without a manifest, so it writes into no other set's files, nor over a manifest that did not parse.
 - `LoadSets`: **the folder's name is the set's name**. A job that was `Pending` or `Running` comes back `Cancelled` in memory; the file is not rewritten until the next change. A manifest that does not read or a folder with an invalid name is skipped with one warning and never touched.
-- `AbsoluteInSet` refuses a path with `..`, so a hand-edited manifest cannot make Accept all read outside the set.
+- `AbsoluteInSet` refuses a path with `..` and an absolute or network one outside the app root: a manifest comes with a copied project, and showing a set or Accept all reads what it names.
 
 ## The queue
 

@@ -166,8 +166,9 @@ namespace BECore {
         return MakeUnique<ProcessSource>(std::move(launch), true);
     }
 
-    UniquePtr<ITodoWorkersSource> MakeDesktopTodoWorkersSource(const Vector<Path>& configLayers) {
-        const Optional<Path> script = FindEngineScript(configLayers, kTodoWorkersScript);
+    UniquePtr<ITodoWorkersSource> MakeDesktopTodoWorkersSource(const FileSystem& files) {
+        WarnOfProjectTool(files, kTodoWorkersScript);
+        const Optional<Path> script = FindProgramScript(files, kTodoWorkersScript);
         if (!script) {
             return MakeUnique<ProcessSource>(TodoWorkersLaunch{}, false);
         }

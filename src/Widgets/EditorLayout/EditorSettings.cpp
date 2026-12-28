@@ -9,7 +9,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <SDL3/SDL_filesystem.h>
-#include <Widgets/EditorLayout/EditorUserFile.h>
 #include <filesystem>
 #include <random>
 #include <system_error>
@@ -48,6 +47,14 @@ namespace BECore {
         constexpr StringView kKeepAgentChangesKey = "keepAgentChanges";
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
         constexpr unsigned char kUtf8ContinuationBits = 0x80;
+
+        // How a save over another editor's text merges; every other member is one value
+        constexpr Array<EditorMergeRule, 3> kPreferenceRules = {{
+            {kViewportPreviewKey, EditorMergeKind::Object},
+            {kConsoleHistoryKey, EditorMergeKind::OldestFirstList, kMaxConsoleHistory},
+            {kRecentFilesKey, EditorMergeKind::NewestFirstList, kStoredRecentFiles},
+        }};
+        constexpr Array<EditorMergeRule, 1> kHotkeyRules = {{{kBindingsKey, EditorMergeKind::Object}}};
 
         // The one member of the "viewportPreview" object that is not in VisitPreviewMembers: the file names the device, the settings hold its index
         constexpr StringView kPreviewDeviceKey = "device";
@@ -431,6 +438,8 @@ namespace BECore {
     void EditorSettings::Load() {
         LoadPreferences();
         LoadHotkeys();
+        _preferencesFile.SetBase(BuildPreferences());
+        _hotkeysFile.SetBase(BuildHotkeys());
     }
 
     void EditorSettings::LoadPreferences() {
@@ -441,7 +450,7 @@ namespace BECore {
 
         String fileText;
         JsonTape tape;
-        if (!ReadEditorJsonFile(_directory / kPreferencesFileName, fileText, tape, _preferencesUnreadable)) {
+        if (!_preferencesFile.Read(_directory / kPreferencesFileName, fileText, tape)) {
             return;
         }
         const JsonView content(tape, 0);
@@ -494,7 +503,7 @@ namespace BECore {
 
         String fileText;
         JsonTape tape;
-        if (!ReadEditorJsonFile(_directory / kHotkeysFileName, fileText, tape, _hotkeysUnreadable)) {
+        if (!_hotkeysFile.Read(_directory / kHotkeysFileName, fileText, tape)) {
             return;
         }
         const JsonView content(tape, 0);
@@ -572,14 +581,14 @@ namespace BECore {
         }
     }
 
-    bool EditorSettings::Save(const Path& path, const JsonMemberMap& content, bool& unreadable) {
+    bool EditorSettings::Save(StringView name, EditorSharedFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules) {
         _lastSaveError.clear();
         if (_directory.Empty()) {
             _lastSaveError = "There is no folder for the editor settings";
             return false;
         }
 
-        const std::expected<void, String> written = WriteEditorJsonFile(path, content, unreadable);
+        const std::expected<void, String> written = file.Write(_directory / name, content, content, rules);
         if (!written) {
             _lastSaveError = written.error();
             LOG_ERROR("Editor settings: {}", _lastSaveError);
@@ -589,6 +598,14 @@ namespace BECore {
     }
 
     bool EditorSettings::SavePreferences() {
+        return Save(kPreferencesFileName, _preferencesFile, BuildPreferences(), {kPreferenceRules.data(), kPreferenceRules.size()});
+    }
+
+    bool EditorSettings::SaveHotkeys() {
+        return Save(kHotkeysFileName, _hotkeysFile, BuildHotkeys(), {kHotkeyRules.data(), kHotkeyRules.size()});
+    }
+
+    JsonMemberMap EditorSettings::BuildPreferences() const {
         JsonMemberMap content = _extraPreferences;
         SetValue(content, kVersionKey, kFileVersion);
         // The double of the float, the number the file has always held: 1.1f is 1.100000023841858 and reads back as the same float
@@ -604,10 +621,10 @@ namespace BECore {
         SetStrings(content, kRecentFilesKey, _preferences.recentFiles);
         SetValue(content, kAutostartMcpKey, _preferences.autostartMcp);
         SetValue(content, kKeepAgentChangesKey, _preferences.keepAgentChanges);
-        return Save(_directory / kPreferencesFileName, content, _preferencesUnreadable);
+        return content;
     }
 
-    bool EditorSettings::SaveHotkeys() {
+    JsonMemberMap EditorSettings::BuildHotkeys() const {
         JsonMemberMap bindings = _unknownBindings;
         for (const EditorCommand& command : GetEditorCommands()) {
             if (!command.rebindable || _hotkeys.IsDefault(command.id)) {
@@ -620,7 +637,7 @@ namespace BECore {
         JsonMemberMap content = _extraHotkeys;
         SetValue(content, kVersionKey, kFileVersion);
         content.SetWith(kBindingsKey, [&](JsonWriter& writer) { bindings.Write(writer); });
-        return Save(_directory / kHotkeysFileName, content, _hotkeysUnreadable);
+        return content;
     }
 
 }  // namespace BECore

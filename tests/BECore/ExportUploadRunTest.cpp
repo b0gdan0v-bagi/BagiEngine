@@ -280,7 +280,7 @@ namespace BECore::Tests {
         Succeed("/dist/android");
 
         ASSERT_EQ(_fixture.launcher.uploadStarts, 1);
-        const Vector<String> expected{String(kTool), "put", "--name", "Sky Fort", "--engine-version", String(kEngineVersion), "/dist/web", "/dist/android"};
+        const Vector<String> expected{String(kTool), "put", "--name=Sky Fort", Format("--engine-version={}", kEngineVersion), "/dist/web", "/dist/android"};
         EXPECT_EQ(_fixture.launcher.uploaded, expected);
         EXPECT_EQ(_model->GetState(), ExportState::Running);
         EXPECT_TRUE(View().canCancel);

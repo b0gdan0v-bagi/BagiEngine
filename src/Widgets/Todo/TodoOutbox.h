@@ -4,6 +4,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <cstdint>
 #include <expected>
@@ -12,6 +13,12 @@ namespace BECore {
 
     /// The person's entries that are not in the store yet, in the editor's user folder
     inline constexpr StringView kTodoOutboxFile = "todo-outbox.json";
+
+    /// Held (`EditorFileLock`) by whoever reads or writes the outbox file: the running editors share it
+    inline constexpr StringView kTodoOutboxLockFile = "todo-outbox.json.lock";
+
+    /// Held by the editor whose request with an outbox entry is on its way, so no other editor sends one meanwhile
+    inline constexpr StringView kTodoSendLockFile = "todo-outbox.send.lock";
 
     /// The most entries the outbox holds; the form says why a 51st is refused instead of growing without bound
     inline constexpr size_t kMaxTodoOutbox = 50;
@@ -114,17 +121,33 @@ namespace BECore {
     /**
      * @brief Reads `todo-outbox.json` of @p userDirectory: an empty outbox when there is no folder or no file.
      *
+     * A file that is there is read under kTodoOutboxLockFile, since the read may move it aside; with none, nothing is made on disk. A lock that is
+     * not free in time is an error too.
+     *
      * The error says the file was not touched and the outbox must not be written until it is dealt with: others can read it (`IsPrivateFile`; the
      * person fixes the mode, as for `todo-login.json`), it could not be read, or it could not be moved aside. A file that does not parse, has a
      * newer `version`, is over kMaxTodoOutboxFileBytes or holds no list is moved to `todo-outbox.json.bad` (a free name: `.bad`, `.bad.2`, ...; an
      * earlier one is never overwritten) and the outbox starts empty, the notice saying so. A file with rows that are no entry, repeat an id or
-     * pass kMaxTodoOutbox is read for the rows that are fine and a copy of it is kept the same way. A UTF-8 byte order mark is skipped, unknown keys
+     * pass kMaxTodoOutbox is read for the rows that are fine and a copy of it is kept the same way (none when a copy holds that text already). A UTF-8 byte order mark is skipped, unknown keys
      * are kept. The sentences name files and counts, never the text of an entry.
      */
     [[nodiscard]] std::expected<TodoOutboxLoad, String> ReadTodoOutbox(const Path& userDirectory);
 
     /// Writes @p outbox to `todo-outbox.json` (sorted keys, indent 2, readable by the user alone, the old file kept when the write fails). Refused
-    /// with a sentence when the text would pass kMaxTodoOutboxFileBytes
+    /// with a sentence when the text would pass kMaxTodoOutboxFileBytes. It takes no lock and replaces what is there: a change of the outbox that
+    /// other editors share goes through ChangeTodoOutbox
     [[nodiscard]] std::expected<void, String> WriteTodoOutbox(const Path& userDirectory, const TodoOutbox& outbox);
+
+    /// One change of an outbox; an error says it was not made and nothing is to be written
+    using TodoOutboxChange = FunctionRef<std::expected<void, String>(TodoOutbox&)>;
+
+    /**
+     * @brief Makes @p change on the outbox as the file of @p userDirectory holds it now, under kTodoOutboxLockFile, so no other editor's change is lost
+     *
+     * The file is written only when @p change moved the outbox's version. The result is what the file holds after it, with the notice of the read.
+     * An error of @p change, of the lock or of the read writes nothing, and so does an empty @p userDirectory. @p change gets no Sending item (the
+     * file does not know the state) and must not read or change the outbox file itself: the lock is not recursive.
+     */
+    [[nodiscard]] std::expected<TodoOutboxLoad, String> ChangeTodoOutbox(const Path& userDirectory, TodoOutboxChange change);
 
 }  // namespace BECore

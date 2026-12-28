@@ -1,8 +1,5 @@
 // The cook over a tree in which one file at a time is damaged: its row is `Failed`, no `.bin` of it stays and every other file cooks as
 // it did. The tree holds a file for every cooker of the program, so a new cooker fails the test until it has one.
-//
-// Left out: a file cut in half that no cooker claims and that is found by its root element (a scene config, a node file) or is only
-// copied. Such a file does not parse, so the cook cannot read its root, copies it and reports success (todo atomic-save).
 
 #include <BECore/ContentRootCookTest.h>
 #include <BECore/Cook/ContentCooker.h>
@@ -41,7 +38,6 @@ namespace BECore::Tests {
             String path;    ///< Relative to the layer of the mount
             String cooked;  ///< What the cook writes for it, relative to the same place
             String text;
-            bool claimed = false;  ///< A cooker or the content root claims it, so a text that does not parse fails it
         };
 
         String DamagedText(const String& text, Damage damage) {
@@ -90,24 +86,24 @@ namespace BECore::Tests {
                 }
                 const String name = Format("{}.xml", cooker.stem);
                 if (IsFile(engineConfig / name)) {
-                    Add("config", name, ReadFile(engineConfig / name), true);
+                    Add("config", name, ReadFile(engineConfig / name));
                     continue;
                 }
                 const auto written = std::find_if(kHandWritten.begin(), kHandWritten.end(), [&](const HandWritten& file) { return file.stem == cooker.stem; });
                 ASSERT_NE(written, kHandWritten.end()) << "the cooker of '" << String(cooker.stem).c_str() << "' has no file here: add one";
-                Add("config", name, String(written->text), true);
+                Add("config", name, String(written->text));
             }
             ASSERT_FALSE(_files.empty());
 
-            Add("config", "SceneConfig.xml", SceneText(R"(<node name="Lone" layer="1"/>)"), false);
-            Add("config", "nodes/Hud.xml", HudNodeText("Hud"), false);
-            Add(String(kRootMount), String(kGemFile), R"(<asset><sim><CookGemDoc id="1" kind="ruby"><rules><rule label="a" weight="2"/></rules></CookGemDoc></sim></asset>)", true);
+            Add("config", "SceneConfig.xml", SceneText(R"(<node name="Lone" layer="1"/>)"));
+            Add("config", "nodes/Hud.xml", HudNodeText("Hud"));
+            Add(String(kRootMount), String(kGemFile), R"(<asset><sim><CookGemDoc id="1" kind="ruby"><rules><rule label="a" weight="2"/></rules></CookGemDoc></sim></asset>)");
         }
 
-        void Add(const String& mount, const String& path, const String& text, bool claimed) {
+        void Add(const String& mount, const String& path, const String& text) {
             String cooked = mount == kRootMount ? String(kGemCooked) : String(Path(StringView(path)).ReplaceExtension(".bin").View());
             WriteSource(mount, path, text);
-            _files.push_back({mount, path, eastl::move(cooked), text, claimed});
+            _files.push_back({mount, path, eastl::move(cooked), text});
         }
 
         void WriteSource(StringView mount, StringView path, StringView text) const {
@@ -159,9 +155,6 @@ namespace BECore::Tests {
         ASSERT_TRUE(Cook().Ok());
         for (const TreeFile& file : _files) {
             for (const Damage damage : EnumUtils<Damage>::Values()) {
-                if (damage == Damage::CutInHalf && !file.claimed) {
-                    continue;
-                }
                 SCOPED_TRACE(Format("{}/{}, {}", file.mount, file.path, EnumUtils<Damage>::ToString(damage)).c_str());
                 WriteSource(file.mount, file.path, DamagedText(file.text, damage));
                 const CookReport report = Cook();

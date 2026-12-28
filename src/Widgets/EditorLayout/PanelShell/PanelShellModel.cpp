@@ -5,7 +5,6 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
-#include <Widgets/EditorLayout/EditorUserFile.h>
 
 namespace BECore {
 
@@ -30,6 +29,9 @@ namespace BECore {
         constexpr StringView kFrontDueKey = "frontDue";
         constexpr StringView kWholePinsKey = "wholePins";  // written only while a workspace's pins are all there are
         constexpr StringView kFrontKey = "front";          // of a layout's state alone
+
+        // How a save over another editor's text merges; every other member is one value
+        constexpr Array<EditorMergeRule, 1> kMergeRules = {{{kPanelsKey, EditorMergeKind::Object}}};
 
         /// The section of a saved layout, after ImGui's own, and the one line it holds: compact JSON has no line break
         constexpr StringView kLayoutSection = "[PanelShell][State]";
@@ -108,7 +110,8 @@ namespace BECore {
         }
         String fileText;
         JsonTape tape;
-        if (!ReadEditorJsonFile(_directory / kPanelsFileName, fileText, tape, _unreadable)) {
+        if (!_file.Read(_directory / kPanelsFileName, fileText, tape)) {
+            _file.SetBase(BuildContent(true));
             return false;
         }
         const JsonView content(tape, 0);
@@ -122,6 +125,7 @@ namespace BECore {
                 WarnWrongType(kStartDueKey, "true or false");
             }
         }
+        _file.SetBase(BuildContent(true));
         return true;
     }
 
@@ -132,7 +136,7 @@ namespace BECore {
         text.append(kLayoutStateKey.data(), kLayoutStateKey.size());
         String state;
         JsonWriter writer(state);
-        JsonMemberMap content = BuildContent();
+        JsonMemberMap content = BuildContent(false);
         content.SetWith(kFrontKey, [&](JsonWriter& list) {
             list.BeginArray();
             for (const Record& record : _records) {
@@ -249,6 +253,7 @@ namespace BECore {
                     record.extra.Assign(member.value, {kOpenKey, kPlaceKey, kPinKey, kAppPinKey, kFrontDueKey});
                     if (const Optional<JsonView> open = FindParam(member.value, kOpenKey)) {
                         record.open = open->AsBool();
+                        record.openUnchosen = false;
                         if (!record.open) {
                             WarnWrongType(kOpenKey, "true or false");
                         }
@@ -311,7 +316,7 @@ namespace BECore {
         }
         // A write that fails is not tried again until something else moves: the caller saves whenever IsChanged(), which would be every frame
         _changed = false;
-        const std::expected<void, String> written = WriteEditorJsonFile(_directory / kPanelsFileName, BuildContent(), _unreadable, &_copyDue);
+        const std::expected<void, String> written = _file.Write(_directory / kPanelsFileName, BuildContent(false), BuildContent(true), {kMergeRules.data(), kMergeRules.size()}, &_copyDue);
         if (!written) {
             LOG_ERROR("Editor settings: {}", written.error());
             return false;
@@ -319,11 +324,11 @@ namespace BECore {
         return true;
     }
 
-    JsonMemberMap PanelShellModel::BuildContent() const {
+    JsonMemberMap PanelShellModel::BuildContent(bool chosenOnly) const {
         JsonMemberMap panels;
         for (const Record& record : _records) {
             JsonMemberMap entry = record.extra;
-            if (record.open) {
+            if (record.open && !(chosenOnly && record.openUnchosen)) {
                 SetValue(entry, kOpenKey, *record.open);
             }
             if (record.place) {
@@ -361,7 +366,9 @@ namespace BECore {
         content.SetWith(kOrderKey, [&](JsonWriter& writer) {
             writer.BeginArray();
             for (const PoolString& id : _order) {
-                writer.Value(id);
+                if (const Record* const record = Find(id); !chosenOnly || record == nullptr || !record->openUnchosen) {
+                    writer.Value(id);
+                }
             }
             writer.EndArray();
         });
@@ -441,7 +448,7 @@ namespace BECore {
                 record.frontDue = false;
                 _changed = true;
             }
-            StoreOpen(record, open);
+            StoreOpen(record, open, true);
             record.shown = open;
             record.front = sighting.open && sighting.front;
             // A window that has no place for a frame, as in the middle of a move, still counts from the one it had
@@ -799,7 +806,7 @@ namespace BECore {
         return last;
     }
 
-    void PanelShellModel::StoreOpen(Record& record, bool open) {
+    void PanelShellModel::StoreOpen(Record& record, bool open, bool fromScreen) {
         const auto found = eastl::find(_order.begin(), _order.end(), record.id);
         if (open && found == _order.end()) {
             _order.push_back(record.id);
@@ -809,8 +816,11 @@ namespace BECore {
             _railDue = true;
         }
         if (record.open != open) {
+            record.openUnchosen = fromScreen && !record.open.has_value();
             _changed = _changed || record.open.has_value();
             record.open = open;
+        } else if (!fromScreen) {
+            record.openUnchosen = false;
         }
     }
 

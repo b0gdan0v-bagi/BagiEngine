@@ -22,11 +22,17 @@ namespace BECore::Tests {
 
     TEST(ExportUploadTest, OnePutTakesEveryFolderWithTheProjectsNameAndTheEnginesVersion) {
         const Vector<String> folders{"/my game/dist/mac", "/my game/dist/web"};
-        const Vector<String> expected{"/bin/bagi-ci", "put", "--name", "My Game", "--engine-version", "1.2.3", "/my game/dist/mac", "/my game/dist/web"};
+        const Vector<String> expected{"/bin/bagi-ci", "put", "--name=My Game", "--engine-version=1.2.3", "/my game/dist/mac", "/my game/dist/web"};
         EXPECT_EQ(BuildExportUploadLaunch("/bin/bagi-ci", "My Game", "1.2.3", {folders.data(), folders.size()}), expected);
 
         const Vector<String> bare{"/bin/bagi-ci", "put", "/my game/dist/mac", "/my game/dist/web"};
         EXPECT_EQ(BuildExportUploadLaunch("/bin/bagi-ci", {}, {}, {folders.data(), folders.size()}), bare);
+    }
+
+    TEST(ExportUploadTest, ANameThatStartsWithADashStaysTheValueOfItsFlag) {
+        const Vector<String> folders{"/dist/web"};
+        const Vector<String> expected{"/bin/bagi-ci", "put", "--name=-boss", "/dist/web"};
+        EXPECT_EQ(BuildExportUploadLaunch("/bin/bagi-ci", "-boss", {}, {folders.data(), folders.size()}), expected);
     }
 
     TEST(ExportUploadTest, AReportTellsEachBuildAndThePage) {

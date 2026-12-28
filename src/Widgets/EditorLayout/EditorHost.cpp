@@ -1,7 +1,6 @@
 #include "EditorHost.h"
 
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/FileSystem/ProjectTemplates.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -156,8 +155,8 @@ namespace BECore {
             if (!CoreManager::IsInstanceCreated()) {
                 return false;
             }
-            const Vector<Path> layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::config);
-            return (exports ? FindEngineScript(layers, kExportScript) : FindArtGenBridge(layers)).has_value();
+            const FileSystem& files = CoreManager::GetFileSystem();
+            return (exports ? FindProgramScript(files, kExportScript) : FindArtGenBridge(files)).has_value();
         }
 
         EditorHostKind& CurrentHost() {

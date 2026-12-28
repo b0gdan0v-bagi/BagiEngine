@@ -195,7 +195,9 @@ namespace BECore {
         /// Writes the stream of @p writer to @p target, making the folder above it; the findings get the reason it could not
         void SaveCooked(const BinarySerializer& writer, const Path& target, Vector<String>& findings) {
             String error;
-            if (!MakeParentFolder(target, error)) {
+            if (const StringView limit = writer.GetLimitError(); !limit.empty()) {
+                findings.push_back(Format("cannot write '{}': {}", target.View(), limit));
+            } else if (!MakeParentFolder(target, error)) {
                 findings.push_back(eastl::move(error));
             } else if (!writer.SaveToFile(target)) {
                 findings.push_back(Format("cannot write '{}'", target.View()));
@@ -249,11 +251,8 @@ namespace BECore {
             const ContentCooker* cooker = registry.Find(stem);
             XmlDocument document;
             if (!document.LoadFromFile(source)) {
-                if (cooker != nullptr) {
-                    findings.push_back("the file does not parse");
-                    return true;
-                }
-                return false;
+                findings.push_back("the file does not parse");
+                return true;
             }
             const XmlNode root = document.GetRoot();
             const StringView rootName = root.Name();

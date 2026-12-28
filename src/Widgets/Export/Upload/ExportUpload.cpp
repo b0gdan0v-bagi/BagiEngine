@@ -96,13 +96,12 @@ namespace BECore {
         Vector<String> arguments;
         arguments.emplace_back(tool.data(), tool.size());
         arguments.emplace_back("put");
+        // Joined: a name of a project may start with a dash and would be read as an option of its own
         if (!name.empty()) {
-            arguments.emplace_back("--name");
-            arguments.emplace_back(name.data(), name.size());
+            arguments.emplace_back(Format("--name={}", name));
         }
         if (!engineVersion.empty()) {
-            arguments.emplace_back("--engine-version");
-            arguments.emplace_back(engineVersion.data(), engineVersion.size());
+            arguments.emplace_back(Format("--engine-version={}", engineVersion));
         }
         for (const String& folder : folders) {
             arguments.emplace_back(folder);

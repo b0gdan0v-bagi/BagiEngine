@@ -206,6 +206,12 @@ namespace BECore {
         _rootPath = _roots.back();
     }
 
+    Vector<Path> FileSystem::GetProgramRoots() const {
+        Vector<Path> roots = _roots;
+        roots.erase(eastl::remove(roots.begin(), roots.end(), _projectFolder), roots.end());
+        return roots;
+    }
+
     void FileSystem::SetRootPath(const Path& rootPath) {
         _roots.clear();
         _rootPath.Clear();
@@ -243,6 +249,13 @@ namespace BECore {
 
         if (PathIsAbsolute(virtualPath)) {
             Path path(virtualPath);
+#ifdef _WIN32
+            // Asking the disk about such a path makes Windows connect to the host it names and sign in there, and content data brings paths
+            if (PathIsNetwork(virtualPath) && !LiesInContent(path)) {
+                LOG_WARNING("[FileSystem] Refused a network or device path outside the content roots and the project: '{}'", virtualPath);
+                return {};
+            }
+#endif
             return PathExists(path) ? path : Path{};
         }
 
@@ -284,6 +297,37 @@ namespace BECore {
         }
 
         return {};
+    }
+
+    Path FileSystem::ResolveContentPath(StringView virtualPath) const {
+        // What is not absolute (on Windows a rooted path without a drive too) is held to the rule for virtual paths
+        if (!PathIsAbsolute(virtualPath)) {
+            return ResolvePath(virtualPath);
+        }
+        // The disk is given the folded form that was checked: POSIX would take a ".." after a link from the link's target
+        Path path = Path(virtualPath).LexicallyNormal();
+        if (!LiesInContent(path)) {
+            LOG_WARNING("[FileSystem] Refused a content path outside the content roots and the project: '{}'", virtualPath);
+            return {};
+        }
+        return PathExists(path) ? path : Path{};
+    }
+
+    bool FileSystem::LiesInContent(const Path& path) const {
+        const auto anyFolder = [this](const auto& holds) {
+            if (eastl::any_of(_roots.begin(), _roots.end(), holds) || (!_overlay.Empty() && holds(_overlay))) {
+                return true;
+            }
+            const SharedLock lock(_mountLock.mutex);
+            for (const auto& [mount, layers] : _mountPoints) {
+                if (eastl::any_of(layers.begin(), layers.end(), holds)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        // The stored spellings first; then what each folder is on the disk (a mapped drive is its share). The disk is never asked about @p path
+        return anyFolder([&path](const Path& folder) { return path.IsUnder(folder); }) || anyFolder([&path](const Path& folder) { return path.IsUnder(CanonicalOrSame(folder)); });
     }
 
     bool FileSystem::Exists(StringView virtualPath) const {

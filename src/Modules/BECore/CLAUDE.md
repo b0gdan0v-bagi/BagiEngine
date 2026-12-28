@@ -30,6 +30,8 @@ The `mode` attribute of `config/ApplicationConfig.xml` (`RunMode`, `Application/
 
 Both modes run `--headless` (`Control/CLAUDE.md`). Mouse positions are render output pixels, not scene units, in either mode: a handler maps them with `Scene::ScreenToSceneX/Y` (`Scene/CLAUDE.md`, "View size"). Code that touches ImGui outside a widget checks `ImGui::GetCurrentContext()` first.
 
+**A project's `ApplicationConfig`** (`--project`) does not set `control`, `controlPort`, `manualClock` or `headless`: a downloaded project must not open the control API, so they are read from the program's file below it (`LoadApplicationConfig`) and a warning names what was not taken. The command line sets them as ever.
+
 An app starts in Play mode by shipping its own `config/ApplicationConfig.xml` with `mode="Play"`. That file replaces the engine's whole file, so it repeats `type`, `renderer`, `path` and the `<clearColor>` child. Its optional attributes `fileWatch` (`FileSystem/CLAUDE.md`, "FileWatcher") and `taskFrameBudgetMs` (`TaskSystem/CLAUDE.md`) sit beside them. An app may also ship its own `PlayWidgetsConfig.xml`.
 
 **Edit at start** (a build with the editor): the app is not started until a Play (`Edit/CLAUDE.md`, "Play session"). The Play mode, `--replay` and `--record` play at once.

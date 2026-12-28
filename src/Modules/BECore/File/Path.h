@@ -28,6 +28,13 @@ namespace BECore {
     /// On Windows each `\` of @p text becomes `/`, as `Path`'s constructor does; elsewhere the text stays.
     void PathToGenericSeparators(String& text);
 
+    /**
+     * Whether @p path starts with two separators, each `/` or `\` in any mix: how Windows spells a network path (`//host/share`) and a device
+     * path (`//?/`, `//./`), which it takes with either separator. The same answer on every platform, because such a path arrives in data.
+     * Lexical: a mapped network drive letter is not seen.
+     */
+    [[nodiscard]] bool PathIsNetwork(StringView path);
+
     /// A drive path `C:/a` or a UNC path counts on Windows; on the other systems the text starts with `/`.
     [[nodiscard]] bool PathIsAbsolute(StringView path);
 

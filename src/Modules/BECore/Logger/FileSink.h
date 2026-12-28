@@ -13,6 +13,10 @@ namespace BECore {
     /// The line buffer of a FileSink: a whole log message and the head `[level] [date time.ms] ` of its line fit, so the line is never cut.
     inline constexpr size_t kFileSinkBufferSize = LogEntry::kMaxMessageSize + 64;
 
+    class FileSystem;
+
+    /// Writes the log into a file. While a project is open the file is a plain `*.log` name that is no link, since the settings may be the
+    /// project's (Logger/CLAUDE.md, "A project open")
     class FileSink : public ILogSink {
         BE_CLASS(FileSink)
 
@@ -28,6 +32,9 @@ namespace BECore {
         }
 
         void Write(LogLevel level, StringView message) override;
+
+        /// For tests: the file system whose open project confines the sinks initialized from now on; nullptr is CoreManager's again
+        static void SetFileSystem(const FileSystem* files);
 
     private:
         void OnLogEvent(const LogEvent& event);

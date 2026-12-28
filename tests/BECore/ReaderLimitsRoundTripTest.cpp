@@ -2,7 +2,7 @@
 // deserializer of the same format reads back equal. The refusals of the readers above the limits are ReaderLimitsTest.cpp.
 //
 // Left out, each row for its reason:
-// - above a limit: a writer should refuse before it touches its target and does not today, in binary and in XML (todo atomic-save);
+// - above a limit: the binary writer refuses (BinarySerializerTest.cpp), the XML writer does not know the limits;
 // - a binary stream or a save file at kMaxBinaryStreamBytes: SaveGameTest pins the size of a save;
 // - a JSON document at kMaxJsonDocumentBytes: too heavy for a Debug test.
 

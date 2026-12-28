@@ -5,6 +5,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIPreview.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/EditorUserFile.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <cstdint>
@@ -105,6 +106,10 @@ namespace BECore {
      * a wrong type gives the empty default. `autostartMcp` and `keepAgentChanges` are bools (a wrong type gives false). `layout` is `"auto"`, `"desktop"` or `"phone"`; a file without the key or with
      * another text reads Auto (with a warning, but for `"chat"`, which an older build wrote: that is TakeLegacyChatLayout).
      *
+     * Every running editor saves the same two files (EditorSharedFile). Over a file another one changed since this instance read or wrote it, a save puts
+     * only what this instance changed since its last save: each preference, each member of `viewportPreview` and each hotkey binding on its own, and of
+     * `consoleHistory` and `recentFiles` the items it added or moved. The values here stay this instance's own; the next start reads the union.
+     *
      * Save writes atomically (`WriteFileAtomically`, `File/File.h`). On failure it keeps the old file, logs the error and returns false; the
      * text is in GetLastSaveError(). With an empty directory it returns false with that text and logs nothing: whoever found no folder has
      * said so, and the editor saves at every changed choice.
@@ -147,7 +152,10 @@ namespace BECore {
     private:
         void LoadPreferences();
         void LoadHotkeys();
-        bool Save(const Path& path, const JsonMemberMap& content, bool& unreadable);
+        /// The content of each file as this state builds it
+        [[nodiscard]] JsonMemberMap BuildPreferences() const;
+        [[nodiscard]] JsonMemberMap BuildHotkeys() const;
+        bool Save(StringView name, EditorSharedFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules);
 
         Path _directory;
         EditorPreferences _preferences;
@@ -159,8 +167,8 @@ namespace BECore {
         JsonMemberMap _extraViewportPreview;  // members of the "viewportPreview" object that this build does not read
         JsonMemberMap _extraHotkeys;
         JsonMemberMap _unknownBindings;
-        bool _preferencesUnreadable = false;
-        bool _hotkeysUnreadable = false;
+        EditorSharedFile _preferencesFile;
+        EditorSharedFile _hotkeysFile;
         bool _legacyChatLayout = false;
     };
 

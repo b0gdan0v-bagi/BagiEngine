@@ -7,6 +7,7 @@
 #include <BECore/Cook/ContentVerify.h>
 #include <BECore/Cook/CookCommand.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/BinaryFormat.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -703,7 +704,48 @@ namespace BECore::Tests {
             return ParseCookArguments(list);
         }
 
+        /// Objects nested one deeper than a binary reader walks
+        void CookNestedTooDeep(const ContentCooker&, IDeserializer&, ISerializer& writer, Vector<String>&) {
+            size_t open = 0;
+            while (open <= BinaryFormat::MaxDepth && writer.BeginObject("o")) {
+                ++open;
+            }
+            for (; open > 0; --open) {
+                writer.EndObject();
+            }
+        }
+
     }  // namespace
+
+    TEST_F(ContentCookTest, AnXmlThatDoesNotParseFailsTheCookWhateverWouldClaimIt) {
+        const std::initializer_list<StringView> broken{"SceneConfig.xml", "nodes/X.xml", "Unclaimed.xml"};
+        for (const StringView file : broken) {
+            _tree.Write(0, file, "<node name=\"cut\"");
+        }
+
+        const CookReport report = Cook();
+
+        EXPECT_FALSE(report.Ok());
+        for (const StringView file : broken) {
+            const CookRow* row = FindRow(report, 0, file);
+            ASSERT_NE(row, nullptr) << String(file).c_str();
+            EXPECT_EQ(row->outcome, CookOutcome::Failed) << String(file).c_str();
+            EXPECT_FALSE(PathExists(_tree.OutConfig(0) / file)) << String(file).c_str();
+        }
+    }
+
+    TEST_F(ContentCookTest, AStreamPastAReaderLimitFailsTheCookAndNamesTheLimit) {
+        _registry.Register({"Deep", "CookProbe", &CookNestedTooDeep, &CookDetail::DescribeReflected<CookProbe>, false});
+        _tree.Write(0, "Deep.xml", "<CookProbe/>");
+
+        const CookReport report = Cook();
+
+        const CookRow* row = FindRow(report, 0, "Deep.xml");
+        ASSERT_NE(row, nullptr);
+        EXPECT_EQ(row->outcome, CookOutcome::Failed);
+        EXPECT_TRUE(Contains(report.ToText(), "nested deeper")) << report.ToText().c_str();
+        EXPECT_FALSE(PathExists(_tree.OutConfig(0) / "Deep.bin"));
+    }
 
     TEST(ContentCookRegistryTest, EveryReflectedCookerMakesItsRootObjectAndAHandWrittenOneNone) {
         size_t made = 0;

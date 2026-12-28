@@ -254,6 +254,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(Holds(Refusal(run), "not inside the project"));
         run.reference->image = "//host/share/a.png";
         EXPECT_TRUE(Holds(Refusal(run), "network"));
+        // Windows takes either separator. A device spelling of a picture of the project stands for a share here: no test reaches a host
+        Put("art/kept.png", Picture());
+        const String kept = String((App() / "art" / "kept.png").View());
+        for (const StringView prefix : {StringView("/\\?\\"), StringView("\\/?/")}) {
+            run.reference->image = Format("{}{}", prefix, kept);
+            EXPECT_TRUE(Holds(Refusal(run), "network")) << String(prefix).c_str();
+        }
         run.reference->image = "../outside.png";
         EXPECT_TRUE(Holds(Refusal(run), "cannot go into an order"));
 

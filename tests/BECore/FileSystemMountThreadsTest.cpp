@@ -74,8 +74,9 @@ namespace BECore::Tests {
         std::atomic<int> wrong{0};
         ReadWhile(
             [&] {
-                const bool right = fs.ResolvePath("steady/file.txt") == lower / "file.txt" && fs.Exists("steady/file.txt") && fs.GetMountedPath(steady) == upper &&
-                                   fs.GetMountLayers(steady) == layers && fs.PathInTopLayer("steady/file.txt") == upper / "file.txt" && fs.FindInTopLayer(steady, "file.txt") == lower / "file.txt" &&
+                const bool right = fs.ResolvePath("steady/file.txt") == lower / "file.txt" && fs.ResolveContentPath((lower / "file.txt").View()) == lower / "file.txt" &&
+                                   fs.Exists("steady/file.txt") && fs.GetMountedPath(steady) == upper && fs.GetMountLayers(steady) == layers &&
+                                   fs.PathInTopLayer("steady/file.txt") == upper / "file.txt" && fs.FindInTopLayer(steady, "file.txt") == lower / "file.txt" &&
                                    fs.EnumerateFiles(steady, extensions) == listed && fs.WriteTarget(lower / "file.txt") == overlay / "steady" / "file.txt";
                 if (!right) {
                     wrong.fetch_add(1);

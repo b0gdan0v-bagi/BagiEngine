@@ -162,6 +162,19 @@ namespace BECore::Tests {
         EXPECT_EQ(FindRow(stale, 0, "Other.xml")->outcome, CookOutcome::Copied);
     }
 
+    TEST_F(ContentCookEquivalenceTest, ACopiedXmlThatDoesNotParseDoesNotVerify) {
+        constexpr StringView kCut = "<Other keep=\"as is\"";
+        _tree.Write(0, "Other.xml", kCut);
+        WriteFile(_tree.OutConfig(0) / "Other.xml", kCut);
+
+        const CookReport report = Verify();
+
+        const CookRow* row = FindRow(report, 0, "Other.xml");
+        ASSERT_NE(row, nullptr);
+        EXPECT_EQ(row->outcome, CookOutcome::Failed) << report.ToText().c_str();
+        EXPECT_TRUE(Contains(FirstMessage(row), "does not parse")) << report.ToText().c_str();
+    }
+
     TEST_F(ContentCookEquivalenceTest, ASkippedFileVerifiesWhileAbsentAndFailsOnceInTheCookedLayer) {
         _tree.Write(0, "Other.xml", "<Other/>");
         _tree.Write(1, "docs/README.md", "notes");

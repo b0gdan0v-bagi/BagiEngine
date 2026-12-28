@@ -845,4 +845,20 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(File()), _original);
     }
 
+    TEST_F(NodeFileDocumentTest, BytesPutBackThroughALinkKeepTheLink) {
+        const Path target = _folder / "elsewhere" / "Box.xml";
+        WriteFile(target, _original);
+        ASSERT_TRUE(RemoveFile(File().View()).has_value());
+        CreateSymlink(File(), target);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        Save();
+        ASSERT_TRUE(Undo().has_value());
+
+        ASSERT_TRUE(_document->RestoreFileText(_original).has_value());
+
+        EXPECT_TRUE(IsSymbolicLink(File().View()));
+        EXPECT_EQ(ReadFile(target), _original);
+    }
+
 }  // namespace BECore::Tests
