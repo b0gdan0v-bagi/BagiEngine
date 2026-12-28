@@ -1,83 +1,25 @@
 // What an open edit group and a recording do with every control method: one table, checked against a walk of the registered methods and against the
 // behaviour of the group gate and the recorder. A new method fails here until it has a row.
 
-#include <Apps/AppControl.h>
-#include <Apps/StateDumpControl.h>
-#include <BECore/Audio/AudioControl.h>
-#include <BECore/Audio/AudioManager.h>
-#include <BECore/Control/ControlBuiltins.h>
+#include <BECore/AllControlMethods.h>
 #include <BECore/Control/ControlCall.h>
-#include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlService.h>
-#include <BECore/Control/PlayControl.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/InputControl.h>
 #include <BECore/Input/InputMap.h>
-#include <BECore/Input/InputMapControl.h>
-#include <BECore/Input/InputSequenceControl.h>
 #include <BECore/Input/UIInput.h>
-#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
-#include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Reflection/XmlDeserializer.h>
-#include <BECore/Renderer/Render3D/RenderQuality.h>
-#include <BECore/Renderer/Render3D/RenderQualityControl.h>
-#include <BECore/Scenario/EngineScenarioHost.h>
-#include <BECore/Scenario/ScenarioControl.h>
 #include <BECore/Scenario/ScenarioFile.h>
 #include <BECore/Scenario/ScenarioHost.h>
 #include <BECore/Scenario/ScenarioRecorder.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneControl.h>
-#include <BECore/Scene/SceneControlComponents.h>
-#include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneControlGroup.h>
-#include <BECore/Scene/SceneControlImport.h>
-#include <BECore/Scene/SceneControlLists.h>
-#include <BECore/Scene/SceneControlPut.h>
-#include <BECore/Scene/SceneControlSnapshot.h>
-#include <BECore/Scene/SceneControlStructure.h>
-#include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneManager.h>
-#include <BECore/Scene/SceneNodeControl.h>
-#include <BECore/Scene/ScenePickControl.h>
-#include <BECore/Scene/SceneSaveControl.h>
-#include <BECore/Scene/Spatial/FrameCostControl.h>
-#include <BECore/Scene/Spatial/SceneClickControl.h>
 #include <BECore/Time/Time.h>
-#include <BECore/UI/UIControl.h>
-#include <BECore/Widgets/ContentDocuments.h>
-#include <BECore/Widgets/ContentValidateControl.h>
-#include <BECore/Widgets/DocumentControl.h>
-#include <BECore/Widgets/EditorDocuments.h>
-#include <BECore/Widgets/EditorStateControl.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
-#include <CoreSDL/SDLScreenshot.h>
-#include <LuauHost/ScriptControl.h>
-#include <Physics/PhysicsDebugControl.h>
-#include <Physics/PhysicsSimulationControl.h>
-#include <Physics/PhysicsWalkControl.h>
-#include <Widgets/ArtGen/ArtGenSession.h>
-#include <Widgets/AssetInspector/AssetFilesControl.h>
-#include <Widgets/AssetInspector/AssetInspectorControl.h>
-#include <Widgets/AssetInspector/AssetInspectorWidget.h>
-#include <Widgets/AssetInspector/TerrainFilesControl.h>
-#include <Widgets/EditorLayout/EditorCommandControl.h>
-#include <Widgets/Export/Device/ExportDevice.h>
-#include <Widgets/Export/Device/ExportDeviceControl.h>
-#include <Widgets/Feedback/AgentChanges.h>
-#include <Widgets/Feedback/AgentChangesControl.h>
-#include <Widgets/Feedback/ProjectHistoryControl.h>
-#include <Widgets/Feedback/ProjectHistorySession.h>
-#include <Widgets/PanelAssets/PanelRootControl.h>
-#include <Widgets/SceneEditor/EditorSelectionControl.h>
-#include <Widgets/Todo/TodoContextControl.h>
-#include <Widgets/Todo/TodoContextSource.h>
-#include <Widgets/Viewport/ViewportCapture.h>
-#include <Widgets/Viewport/ViewportControl.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -330,100 +272,6 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        /// Every method this binary can register without a window: a service of its own with each registration, and the engine's service, which catches
-        /// a registration that CoreManager gained. Handlers are never called, so what they would reach is not made
-        Vector<String> RegisteredMethods() {
-            SceneEditHistory history;
-            ContentDocuments documents;
-            EditorDocuments panels;
-            ViewportCaptureSlot viewport;
-            AudioManager audio;
-            AgentChanges changes;
-            ProjectHistorySession projectHistory;
-            TodoContextSource todoContext;
-            ArtGenSession artGen;
-            ExportDevice device;
-            ControlService service;
-            ExportDeviceControl deviceControl;
-            const auto scene = []() -> Scene* { return nullptr; };
-            const auto editor = [] { return true; };
-            const auto no = [] { return false; };
-            RegisterControlBuiltins(service);
-            RegisterAppControl(service);
-            RegisterStateDumpControl(service);
-            RegisterSceneControl(service, scene, {}, &history);
-            RegisterSceneFindControl(service, scene);
-            RegisterSceneNodeControl(service, scene, &history);
-            RegisterSceneSnapshotControl(service, scene);
-            RegisterSceneStructureControl(service, scene, no, history);
-            RegisterSceneComponentsControl(service, scene, history);
-            RegisterSceneListsControl(service, scene, history, no);
-            RegisterScenePutControl(service, scene, no, history);
-            RegisterSceneImportControl(service, scene, no, history, CoreManager::GetFileSystem());
-            RegisterSceneSaveControl(service, scene, []() -> ConfigManager* { return nullptr; });
-            RegisterScenePickControl(service, scene, no);
-            RegisterSceneClickControl(service, scene);
-            RegisterSceneGroupControl(service, scene, history);
-            RegisterSceneUndoControl(service, scene, history, {&documents, &panels, editor});
-            RegisterFrameCostControl(service, scene, CoreManager::GetRenderQuality(), CoreManager::GetFrameStats());
-            RegisterRenderQualityControl(service, CoreManager::GetRenderQuality());
-            RegisterAudioControl(service, audio);
-            RegisterDocumentControl(service, documents, panels, editor);
-            RegisterContentValidateControl(service, {scene, []() -> ConfigManager* { return nullptr; }, []() -> const TextureLibrary* { return nullptr; }, &documents, &panels, editor});
-            RegisterEditorStateControl(service, panels);
-            RegisterEditorSelectionControl(service);
-            RegisterViewportControl(service, viewport);
-            RegisterScriptControl(service);
-            RegisterProfilerControl(service);
-            RegisterPlayControl(service, CoreManager::GetPlaySession(), CoreManager::GetTime(), [] { return RunMode::Editor; });
-            RegisterUIControl(service);
-            RegisterInputControl(service);
-            RegisterInputMapControl(service, CoreManager::GetInputMap());
-            RegisterInputSequenceControl(service, CoreManager::GetInputMap());
-            RegisterScreenshotControl(service);
-            deviceControl.Register(service, device);
-            RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
-            RegisterPanelRootControl(service);
-            RegisterAgentChangesControl(service, changes);
-            RegisterProjectHistoryControl(service, projectHistory);
-            RegisterTodoContextControl(service, todoContext);
-            RegisterJobsControl(service);
-            RegisterPhysicsDebugControl(service);
-            RegisterPhysicsSimulationControl(service);
-            RegisterPhysicsWalkControl(service);
-            const auto assets = New<AssetInspectorWidget>();
-            RegisterAssetFilesControl(service, *assets);
-            RegisterAssetInspectorControl(service, *assets);
-            RegisterTerrainFilesControl(service, *assets);
-            artGen.RegisterControl(service);
-            EngineScenarioHost scenarioHost([] { return RunMode::Editor; });
-            const ScenarioControl scenarios(service, scenarioHost, CoreManager::GetFileSystem());
-
-            Vector<String> names;
-            const auto add = [&names](const ControlService& from) {
-                for (const ControlMethodListing& method : from.GetMethods()) {
-                    // A test of the shard may have left a method of its own on the engine's service
-                    if (!StringView(method.name).starts_with("test_") && eastl::find(names.begin(), names.end(), method.name) == names.end()) {
-                        names.push_back(method.name);
-                    }
-                }
-            };
-            add(service);
-            add(CoreManager::GetControlService());
-
-            UnregisterTerrainFilesControl(service);
-            UnregisterAssetInspectorControl(service);
-            UnregisterAssetFilesControl(service);
-            UnregisterAgentChangesControl(service);
-            UnregisterProjectHistoryControl(service);
-            UnregisterTodoContextControl(service);
-            UnregisterPanelRootControl(service);
-            UnregisterEditorCommandControl(service);
-            UnregisterViewportControl(service);
-            UnregisterEditorSelectionControl(service);
-            return names;
-        }
-
         void RegisterStub(ControlService& service, StringView method) {
             service.RegisterHandler(method, [](ControlCall& call) { call.ReplyEmpty(); });
         }
@@ -473,12 +321,12 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(ControlMethodRulesTest, EveryMethodHasOneRowAndEveryRowAMethod) {
-        const Vector<String> methods = RegisteredMethods();
-        for (const String& method : methods) {
-            EXPECT_NE(FindRow(method), nullptr) << "no row for the method " << method.c_str() << ": say what an open edit group and a recording do with it";
+        const Vector<RegisteredMethod> methods = RegisteredMethods();
+        for (const RegisteredMethod& method : methods) {
+            EXPECT_NE(FindRow(method.name), nullptr) << "no row for the method " << method.name.c_str() << ": say what an open edit group and a recording do with it";
         }
         for (const Row& row : kRows) {
-            EXPECT_TRUE(eastl::find(methods.begin(), methods.end(), String(row.method)) != methods.end()) << "a row for no method: " << row.method.data();
+            EXPECT_TRUE(eastl::any_of(methods.begin(), methods.end(), [&row](const RegisteredMethod& method) { return method.name == row.method; })) << "a row for no method: " << row.method.data();
             EXPECT_EQ(FindRow(row.method), &row) << "two rows: " << row.method.data();
         }
     }
