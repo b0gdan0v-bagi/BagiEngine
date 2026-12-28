@@ -1,5 +1,6 @@
 #include "CookedTexture.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Utils/Sha256.h>
 #include <basisu/transcoder/basisu_transcoder.h>
@@ -48,7 +49,7 @@ namespace BECore {
                     }
                     return ValueRange{static_cast<size_t>(at) + keyEnd + 1, size};
                 }
-                at += (static_cast<uint64_t>(length) + kEntryAlignment - 1) / kEntryAlignment * kEntryAlignment;
+                at += AlignUp(static_cast<uint64_t>(length), uint64_t{kEntryAlignment});
             }
             return std::nullopt;
         }

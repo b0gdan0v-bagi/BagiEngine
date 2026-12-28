@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Assert/AssertMacros.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/StringUtils.h>
 #include <cstddef>
@@ -52,7 +53,7 @@ namespace BECore {
 
         /// Bytes an entry of a text of `textBytes` takes in a block: the header, the text and its NUL, padded to the alignment
         [[nodiscard]] constexpr size_t PoolEntryBytes(size_t textBytes) noexcept {
-            return (offsetof(PoolStringEntry, data) + textBytes + 1 + kPoolEntryAlignment - 1) & ~(kPoolEntryAlignment - 1);
+            return AlignUp(offsetof(PoolStringEntry, data) + textBytes + 1, kPoolEntryAlignment);
         }
 
         /// Writes an entry into `memory`, which is aligned to `kPoolEntryAlignment` and has `PoolEntryBytes(text.size())`

@@ -1,6 +1,7 @@
 #include "VulkanGpuUniformRing.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanMemory.h>
@@ -15,7 +16,7 @@ namespace BECore {
         vkGetPhysicalDeviceProperties(device.GetPhysicalDevice(), &properties);
         // A power of two, by the specification
         const uint32_t alignment = std::max(static_cast<uint32_t>(properties.limits.minUniformBufferOffsetAlignment), 1u);
-        _stride = (kMaxFrameConstantsBytes + alignment - 1) & ~(alignment - 1);
+        _stride = AlignUp(static_cast<uint32_t>(kMaxFrameConstantsBytes), alignment);
         _slots.resize(framesInFlight);
     }
 

@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Model/GlbContainer.h>
 #include <BECore/Model/GltfAccessor.h>
 #include <BECore/Model/GltfCollision.h>
@@ -121,7 +122,7 @@ namespace BECore {
 
             /// A new bufferView of @p size bytes; a @p stride of 0 writes none
             std::expected<View, String> AddView(size_t size, uint32_t stride, uint32_t target) {
-                const size_t offset = (_binary.size() + kViewAlignment - 1) / kViewAlignment * kViewAlignment;
+                const size_t offset = AlignUp(_binary.size(), kViewAlignment);
                 if (size > kMaxModelLodBytes || offset + size - _sourceBytes > kMaxModelLodBytes) {
                     return std::unexpected(Format("the levels would add more than {} bytes to the file", kMaxModelLodBytes));
                 }
@@ -544,7 +545,7 @@ namespace BECore {
                 }
                 const uint32_t size = source->ElementSize();
                 // glTF asks for a multiple of four from a vertex attribute
-                const uint32_t stride = static_cast<uint32_t>((size + kViewAlignment - 1) / kViewAlignment * kViewAlignment);
+                const uint32_t stride = AlignUp(size, static_cast<uint32_t>(kViewAlignment));
                 const auto view = _added->AddView(vertices.size() * stride, stride, kArrayBuffer);
                 if (!view) {
                     return std::unexpected(view.error());

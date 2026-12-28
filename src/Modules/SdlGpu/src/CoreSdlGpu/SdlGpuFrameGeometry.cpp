@@ -1,6 +1,7 @@
 #include "SdlGpuFrameGeometry.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Memory/MemTag.h>
 #include <SDL3/SDL_gpu.h>
 
@@ -136,7 +137,7 @@ namespace BECore {
     }
 
     Optional<uint32_t> SdlGpuFrameGeometry::Append(SDL_GPUCopyPass& pass, Stream& stream, uint32_t usage, Span<const std::byte> bytes) {
-        const uint64_t size = (bytes.size() + kAlignment - 1) / kAlignment * kAlignment;
+        const uint64_t size = AlignUp(static_cast<uint64_t>(bytes.size()), kAlignment);
         if (stream.used + size > stream.capacity && !Grow(pass, stream, usage, stream.used + size)) {
             return {};
         }

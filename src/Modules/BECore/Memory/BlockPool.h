@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Memory/PoolStats.h>
 #include <algorithm>
 #include <cstddef>
@@ -31,7 +32,7 @@ namespace BECore {
          * @param counted false for a pool that a ConcurrentBlockPool wraps and counts itself
          */
         constexpr BlockPool(const char* name, size_t blockSize, size_t alignment, size_t blocksPerPage = 0, bool counted = true)
-            : _name(name), _alignment(std::max(alignment, alignof(void*))), _stride(RoundUp(std::max(blockSize, kMinBlockSize), _alignment)), _pageHeaderBytes(RoundUp(sizeof(void*), _alignment)),
+            : _name(name), _alignment(std::max(alignment, alignof(void*))), _stride(AlignUp(std::max(blockSize, kMinBlockSize), _alignment)), _pageHeaderBytes(AlignUp(sizeof(void*), _alignment)),
               _blocksPerPage(blocksPerPage != 0 ? blocksPerPage : (kTargetPageBytes > _pageHeaderBytes + _stride ? (kTargetPageBytes - _pageHeaderBytes) / _stride : 1)), _counted(counted) {}
 
         ~BlockPool();
@@ -84,10 +85,6 @@ namespace BECore {
         struct Page {
             Page* next = nullptr;
         };
-
-        static constexpr size_t RoundUp(size_t value, size_t alignment) {
-            return (value + alignment - 1) / alignment * alignment;
-        }
 
         [[nodiscard]] std::byte* DataOf(Page* page) const;
         void AddPage();
