@@ -9,6 +9,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/JointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
@@ -19,14 +20,8 @@ namespace BECore {
 
     namespace {
 
-        /// The body @p id names while it is part of the simulation; null for one that is gone or switched off
-        JPH::Body* FindAddedBody(PhysicsWorld3DState& state, const JPH::BodyID& id) {
-            JPH::Body* const body = id.IsInvalid() ? nullptr : state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(id);
-            return body != nullptr && body->IsInBroadPhase() ? body : nullptr;
-        }
-
         void Wake(PhysicsWorld3DState& state, const JPH::BodyID& id) {
-            const JPH::Body* const body = FindAddedBody(state, id);
+            const JPH::Body* const body = state.world.FindAddedBody(id);
             if (body != nullptr && !body->IsStatic()) {
                 state.world.GetSystem().GetBodyInterfaceNoLock().ActivateBody(id);
             }
@@ -37,15 +32,10 @@ namespace BECore {
             Wake(state, record.bodyB);
         }
 
-        /// No joint at this step: because of @p refusal, which is logged as it appears, or None where the fault is not the joint's
+        /// No joint at this step: because of @p refusal, or None where the fault is not the joint's
         void Withhold(PhysicsWorld3DState& state, PhysicsJointRecord3D& record, PhysicsJointRefusal refusal) {
             DropPhysicsJoint3D(state, record);
-            if (refusal != record.refused && refusal != PhysicsJointRefusal::None) {
-                ComponentProblems problems;
-                ReportPhysicsJointRefusal(refusal, *record.component, problems);
-                LogPhysicsProblems(*record.component, problems);
-            }
-            record.refused = refusal;
+            NoteJointRefusal(record, refusal);
         }
 
         /// Takes the written fields into the values of @p record
@@ -71,11 +61,6 @@ namespace BECore {
                    left.angularDampingRatio == right.angularDampingRatio && left.length == right.length && left.lower == right.lower && left.upper == right.upper;
         }
 
-        /// The length a distance joint holds its anchors at
-        float RestLength(const PhysicsJointRecord3D& record) {
-            return record.values.length > 0.0f ? record.values.length : record.measuredLength;
-        }
-
         /// The unit vector along the axis of a hinge or a slider, whose values are not `badAxis`; zero for a kind that has no axis
         JPH::Vec3 UnitAxis(const PhysicsJointValues& values) {
             if (values.kind != PhysicsJointKind::Revolute && values.kind != PhysicsJointKind::Prismatic) {
@@ -94,15 +79,15 @@ namespace BECore {
                 return;
             }
             const PhysicsJointTargets& targets = record.targets;
-            const PhysicsJointRefusal missed = targets.refusalA != PhysicsJointRefusal::None ? targets.refusalA : targets.refusalB;
+            const PhysicsJointRefusal missed = FirstMissedTarget(targets);
             if (missed != PhysicsJointRefusal::None) {
                 Withhold(state, record, missed);
                 return;
             }
             const PhysicsBodyRecord3D& bodyA = state.bodies.Get(*targets.bodyA);
             const PhysicsBodyRecord3D& bodyB = state.bodies.Get(*targets.bodyB);
-            JPH::Body* const joltA = FindAddedBody(state, bodyA.body);
-            JPH::Body* const joltB = FindAddedBody(state, bodyB.body);
+            JPH::Body* const joltA = state.world.FindAddedBody(bodyA.body);
+            JPH::Body* const joltB = state.world.FindAddedBody(bodyB.body);
             // What keeps a body out of the world is said of the body
             if (joltA == nullptr || joltB == nullptr) {
                 Withhold(state, record, PhysicsJointRefusal::None);
@@ -142,7 +127,7 @@ namespace BECore {
             if (!record.made || !(*record.made == frames)) {
                 DropPhysicsJoint3D(state, record);
                 MakePhysicsConstraints3D(record.constraints, record.values, frames, record.reference, *joltA, *joltB);
-                DrivePhysicsConstraints3D(record.constraints, record.values, frames.mid, RestLength(record));
+                DrivePhysicsConstraints3D(record.constraints, record.values, frames.mid, JointRestLength(record));
                 for (const JPH::Ref<JPH::TwoBodyConstraint>& constraint : record.constraints.parts) {
                     if (constraint != nullptr) {
                         state.world.GetSystem().AddConstraint(constraint);
@@ -155,7 +140,7 @@ namespace BECore {
                 return;
             }
             if (driveChanged) {
-                DrivePhysicsConstraints3D(record.constraints, record.values, frames.mid, RestLength(record));
+                DrivePhysicsConstraints3D(record.constraints, record.values, frames.mid, JointRestLength(record));
             }
             const bool collisionChanged = collides != record.collides;
             if (collisionChanged) {

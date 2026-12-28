@@ -54,6 +54,9 @@ namespace BECore {
         /// The block a step and the characters take their temporary arrays from; requires a built world
         [[nodiscard]] JPH::TempAllocator& GetTempAllocator() const;
 
+        /// The body @p id names while it is part of the simulation; null for one that is gone or switched off. Requires a built world
+        [[nodiscard]] JPH::Body* FindAddedBody(const JPH::BodyID& id);
+
         /// Jolt's own gravity, in metres per second squared
         void SetGravity(const JPH::Vec3& gravity);
 

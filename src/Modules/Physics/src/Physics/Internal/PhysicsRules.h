@@ -231,6 +231,8 @@ namespace BECore {
     [[nodiscard]] bool IsUsableOffset(const Vec3& offset);
     /// False, with the error, for an offset that is not a place
     [[nodiscard]] bool CheckOffset(const Vec3& offset, ComponentProblems& problems);
+    /// For a person, why @p field gives no shape: it would reach farther than kMaxMetres
+    [[nodiscard]] String DescribeShapeOutOfReach(StringView field);
 
     /// The threads a new world asks for: @p requested, else the setting `physicsThreads`, else those of @p pool and the one that steps; each kind of world
     /// then clamps it to what its engine takes

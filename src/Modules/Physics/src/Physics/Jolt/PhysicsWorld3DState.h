@@ -11,6 +11,7 @@
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWireframe3D.h>
+#include <Physics/Internal/PhysicsWorldList.h>
 #include <Physics/Jolt/Character/PhysicsCharacters3D.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/Jolt/ColliderTag3D.h>
@@ -109,7 +110,7 @@ namespace BECore {
 
     /// What a PhysicsWorld3D holds
     struct PhysicsWorld3DState {
-        Vector<PhysicsWorld3DComponent*> worlds;  // in the order they registered; the first one runs the world
+        PhysicsWorldList<PhysicsWorld3DComponent> worlds;
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
         PhysicsRecords<PhysicsJointRecord3D, true> joints;

@@ -89,7 +89,7 @@ namespace BECore {
         void CollectColliders(PhysicsWorld2DState& state, const IRenderer& renderer) {
             // Refusals are left to content_validate and the step: a message here would be made anew on every frame
             const float unitsPerMeter =
-                state.worlds.empty() ? PhysicsLimits::kDefaultUnitsPerMeter : TakenUnitsPerMeter(state.worlds.front()->GetUnitsPerMeter(), PhysicsLimits::kDefaultUnitsPerMeter);
+                state.worlds.IsEmpty() ? PhysicsLimits::kDefaultUnitsPerMeter : TakenUnitsPerMeter(state.worlds.GetRunner()->GetUnitsPerMeter(), PhysicsLimits::kDefaultUnitsPerMeter);
             state.debugGeometry.Begin(unitsPerMeter, renderer.GetViewTransform().scale);
             for (const PhysicsColliderRecord& record : state.colliders.GetAll()) {
                 const ColliderComponent* const collider = record.component;

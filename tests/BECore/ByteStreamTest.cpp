@@ -33,8 +33,10 @@ namespace BECore::Tests {
         EXPECT_FALSE(cursor.Peek(4));
         EXPECT_FALSE(cursor.Take(4));
         EXPECT_EQ(cursor.Left(), 3u);
+        EXPECT_EQ(cursor.Position(), 0u);
 
         ASSERT_TRUE(cursor.Take(2));
+        EXPECT_EQ(cursor.Position(), 2u);
         uint16_t half = 7;
         EXPECT_FALSE(cursor.ReadU16(half));
         EXPECT_EQ(half, 7);

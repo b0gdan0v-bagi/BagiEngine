@@ -50,10 +50,6 @@ namespace BECore {
                    std::abs(centre.GetZ()) + extent <= PhysicsLimits::kMaxMetres;
         }
 
-        String OutOfReach(StringView field) {
-            return Format("with this '{}', the offset and the scales the shape reaches farther than {} m from its body, or is not a number: no shape is made", field, PhysicsLimits::kMaxMetres);
-        }
-
     }  // namespace
 
     bool ColliderPlacement3D::operator==(const ColliderPlacement3D& other) const {
@@ -143,7 +139,7 @@ namespace BECore {
         _asked = true;
         const float metres = radius * _placement.MetresPerUnit();
         if (!std::isfinite(metres) || !IsWithinReach(metres)) {
-            Refuse("radius", [] { return OutOfReach("radius"); });
+            Refuse("radius", [] { return DescribeShapeOutOfReach("radius"); });
         } else if (metres < PhysicsLimits::kMinShapeMetres) {
             Refuse("radius", [&] { return TooSmall("radius", "sphere radius", metres); });
         } else {
@@ -158,7 +154,7 @@ namespace BECore {
         const float least = half.ReduceMin();
         const float reach = half.GetX() + half.GetY() + half.GetZ();
         if (!std::isfinite(reach) || !IsWithinReach(reach)) {
-            Refuse("size", [] { return OutOfReach("size"); });
+            Refuse("size", [] { return DescribeShapeOutOfReach("size"); });
         } else if (least < PhysicsLimits::kMinShapeMetres) {
             Refuse("size", [&] { return TooSmall("size", "half side", least); });
         } else {
@@ -176,7 +172,7 @@ namespace BECore {
         const float round = radius * metresPerUnit;
         const float half = 0.5f * height * metresPerUnit - round;
         if (!std::isfinite(round) || !std::isfinite(half) || !IsWithinReach(round + eastl::max(half, 0.0f))) {
-            Refuse("height", [] { return OutOfReach("height"); });
+            Refuse("height", [] { return DescribeShapeOutOfReach("height"); });
         } else if (round < PhysicsLimits::kMinShapeMetres) {
             Refuse("radius", [&] { return TooSmall("radius", "capsule radius", round); });
         } else if (half < PhysicsLimits::kMinShapeMetres) {
@@ -213,7 +209,7 @@ namespace BECore {
         const JPH::AABox bounds = (*cooked)->GetLocalBounds();
         const float extent = JPH::Vec3::sMax(bounds.mMin.Abs(), bounds.mMax.Abs()).Length();
         if (!std::isfinite(extent) || !IsWithinReach(extent)) {
-            Refuse("model", [] { return OutOfReach("model"); });
+            Refuse("model", [] { return DescribeShapeOutOfReach("model"); });
             return;
         }
         _madeOfParts = (*cooked)->GetType() == JPH::EShapeType::Compound;

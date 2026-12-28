@@ -1,5 +1,6 @@
 #include "ShaderBinary.h"
 
+#include <BECore/Utils/ByteStream.h>
 #include <bit>
 #include <cmath>
 
@@ -7,59 +8,10 @@ namespace BECore {
 
     namespace {
 
-        void PutU32(Vector<uint8_t>& out, uint32_t value) {
-            for (uint32_t shift = 0; shift < 32; shift += 8) {
-                out.push_back(static_cast<uint8_t>((value >> shift) & 0xFF));
-            }
-        }
-
         void PutText(Vector<uint8_t>& out, StringView text) {
-            PutU32(out, static_cast<uint32_t>(text.size()));
+            AppendU32(out, static_cast<uint32_t>(text.size()));
             out.insert(out.end(), text.begin(), text.end());
         }
-
-        /// The cursor over the bytes of a file: a read that does not fit is refused and moves nothing
-        class Cursor {
-        public:
-            explicit Cursor(Span<const uint8_t> bytes) : _bytes(bytes) {}
-
-            [[nodiscard]] size_t Left() const {
-                return _bytes.size() - _position;
-            }
-
-            [[nodiscard]] bool ReadU8(uint8_t& value) {
-                if (Left() < sizeof(uint8_t)) {
-                    return false;
-                }
-                value = _bytes[_position++];
-                return true;
-            }
-
-            [[nodiscard]] bool ReadU32(uint32_t& value) {
-                if (Left() < sizeof(uint32_t)) {
-                    return false;
-                }
-                value = 0;
-                for (uint32_t shift = 0; shift < 32; shift += 8) {
-                    value |= static_cast<uint32_t>(_bytes[_position++]) << shift;
-                }
-                return true;
-            }
-
-            /// The next @p count bytes, or nothing (and nothing moved) when fewer are left
-            [[nodiscard]] Optional<Span<const uint8_t>> Take(size_t count) {
-                if (Left() < count) {
-                    return std::nullopt;
-                }
-                const Span<const uint8_t> taken = _bytes.subspan(_position, count);
-                _position += count;
-                return taken;
-            }
-
-        private:
-            Span<const uint8_t> _bytes;
-            size_t _position = 0;
-        };
 
         std::unexpected<String> Refuse(StringView reason) {
             return std::unexpected(String(reason));
@@ -76,7 +28,7 @@ namespace BECore {
             return false;
         }
 
-        std::expected<String, String> ReadMemberName(Cursor& cursor) {
+        std::expected<String, String> ReadMemberName(ByteCursor& cursor) {
             uint32_t length = 0;
             if (!cursor.ReadU32(length)) {
                 return Refuse(kTruncated);
@@ -94,7 +46,7 @@ namespace BECore {
             return String(reinterpret_cast<const char*>(name->data()), name->size());
         }
 
-        std::expected<ShaderParameter, String> ReadParameter(Cursor& cursor, uint32_t drawConstantsSize) {
+        std::expected<ShaderParameter, String> ReadParameter(ByteCursor& cursor, uint32_t drawConstantsSize) {
             auto name = ReadMemberName(cursor);
             if (!name) {
                 return std::unexpected(std::move(name.error()));
@@ -134,7 +86,7 @@ namespace BECore {
         }
 
         /// The texture names and the parameters, after the fixed fields and the vertex locations of @p reflection
-        std::expected<void, String> ReadMembers(Cursor& cursor, ShaderReflection& reflection) {
+        std::expected<void, String> ReadMembers(ByteCursor& cursor, ShaderReflection& reflection) {
             uint32_t textureCount = 0;
             if (!cursor.ReadU32(textureCount)) {
                 return Refuse(kTruncated);
@@ -178,31 +130,31 @@ namespace BECore {
     Vector<uint8_t> WriteShaderBinary(const CompiledShader& shader) {
         Vector<uint8_t> out;
         out.insert(out.end(), kShaderBinaryMagic.begin(), kShaderBinaryMagic.end());
-        PutU32(out, kShaderBinaryVersion);
+        AppendU32(out, kShaderBinaryVersion);
         PutText(out, shader.name);
 
         const ShaderReflection& reflection = shader.reflection;
-        PutU32(out, reflection.frameConstantsSize);
-        PutU32(out, reflection.drawConstantsSize);
-        PutU32(out, reflection.textureSlots);
-        PutU32(out, reflection.storageStride);
+        AppendU32(out, reflection.frameConstantsSize);
+        AppendU32(out, reflection.drawConstantsSize);
+        AppendU32(out, reflection.textureSlots);
+        AppendU32(out, reflection.storageStride);
         out.push_back(reflection.fragmentStage ? 1 : 0);
         out.push_back(reflection.screenTexture ? 1 : 0);
-        PutU32(out, static_cast<uint32_t>(reflection.vertexLocations.size()));
+        AppendU32(out, static_cast<uint32_t>(reflection.vertexLocations.size()));
         for (const uint32_t location : reflection.vertexLocations) {
-            PutU32(out, location);
+            AppendU32(out, location);
         }
-        PutU32(out, static_cast<uint32_t>(reflection.textureNames.size()));
+        AppendU32(out, static_cast<uint32_t>(reflection.textureNames.size()));
         for (const String& name : reflection.textureNames) {
             PutText(out, name);
         }
-        PutU32(out, static_cast<uint32_t>(reflection.parameters.size()));
+        AppendU32(out, static_cast<uint32_t>(reflection.parameters.size()));
         for (const ShaderParameter& parameter : reflection.parameters) {
             PutText(out, parameter.name);
-            PutU32(out, parameter.offset);
+            AppendU32(out, parameter.offset);
             out.push_back(static_cast<uint8_t>(parameter.components));
             for (const float value : parameter.defaultValue) {
-                PutU32(out, std::bit_cast<uint32_t>(value));
+                AppendU32(out, std::bit_cast<uint32_t>(value));
             }
             out.push_back(parameter.color ? 1 : 0);
         }
@@ -217,12 +169,12 @@ namespace BECore {
                 }
             }
         }
-        PutU32(out, static_cast<uint32_t>(table.size()));
+        AppendU32(out, static_cast<uint32_t>(table.size()));
         for (const BlobEntry& entry : table) {
             out.push_back(static_cast<uint8_t>(entry.form));
             out.push_back(static_cast<uint8_t>(entry.stage));
-            PutU32(out, entry.offset);
-            PutU32(out, entry.size);
+            AppendU32(out, entry.offset);
+            AppendU32(out, entry.size);
         }
         for (const BlobEntry& entry : table) {
             const Vector<uint8_t>& code = *shader.blobs.Find(entry.form, entry.stage);
@@ -235,7 +187,7 @@ namespace BECore {
         if (bytes.size() > kMaxShaderBinaryBytes) {
             return Refuse("the file is larger than a shader binary may be");
         }
-        Cursor cursor(bytes);
+        ByteCursor cursor(bytes);
         const Optional<Span<const uint8_t>> magic = cursor.Take(kShaderBinaryMagic.size());
         if (!magic || !std::equal(magic->begin(), magic->end(), kShaderBinaryMagic.begin())) {
             return Refuse("not a shader binary");

@@ -36,13 +36,12 @@ namespace BECore {
             return;
         }
         const PhysicsWorld3D* const world = scene->FindSystem<PhysicsWorld3D>();
-        if (world != nullptr && !world->GetState().worlds.empty() && world->GetState().worlds.front() != this) {
-            const String first = PhysicsNodePath(world->GetState().worlds.front()->GetNode());
-            problems.Add(ContentSeverity::Error, {}, Format("the scene has a PhysicsWorld3DComponent already, on the node '{}', so this one does nothing", first));
+        if (world != nullptr) {
+            world->GetState().worlds.ReportWaiting(*this, problems);
         }
         const PhysicsWorld2D* const world2D = scene->FindSystem<PhysicsWorld2D>();
-        if (world2D != nullptr && !world2D->GetState().worlds.empty()) {
-            const String other = PhysicsNodePath(world2D->GetState().worlds.front()->GetNode());
+        if (world2D != nullptr && !world2D->GetState().worlds.IsEmpty()) {
+            const String other = PhysicsNodePath(world2D->GetState().worlds.GetRunner()->GetNode());
             problems.Add(ContentSeverity::Error, {}, Format("the scene has a PhysicsWorld2DComponent, on the node '{}': a scene is simulated in 2D or in 3D, so this one does nothing", other));
         }
     }

@@ -54,6 +54,9 @@ namespace BECore {
      */
     [[nodiscard]] Optional<ColliderPlacement> PlaceCollider(const SceneNode& bodyNode, const PhysicsFrame& aboveBody, const SceneNode& node, const Vec3& offset, float unitsPerMeter);
 
+    /// The error of a collider PlaceCollider() gave no placement
+    void ReportUnevenPlacement2D(ComponentProblems& problems);
+
     CORE_ENUM(ColliderShapeKind, uint8_t, None, Circle, Polygon, Capsule, Chain)
 
     /// What Box2D is to make of one collider, in metres from the origin of its body
