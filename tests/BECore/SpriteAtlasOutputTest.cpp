@@ -180,6 +180,26 @@ namespace BECore::Tests {
         EXPECT_FALSE(PathExists(game.Resolve("overlay")));
     }
 
+    TEST(SpriteAtlasOutput, APackRecordDoesNotReplaceAPictureAnUnpackedSpriteDraws) {
+        for (const char* group : {"", "icons"}) {
+            SCOPED_TRACE(group);
+            TempGame game;
+            game.SavePng("assets/a.png", MakeSolid(4, 20));
+            TextureLibrary library;
+            library.AddOrUpdate(MakeEntry("Alpha", "assets/a.png"));
+            ASSERT_TRUE(Pack(library, game).has_value());
+            ASSERT_TRUE(UnpackAtlas(library, "ui", [](PoolString) { return true; }).has_value());
+
+            game.SavePng(kAtlasFile, MakeSolid(64, 10));
+            SpriteEntry corner = MakeEntry("Corner", kAtlasFile, group);
+            if (StringView(group).empty()) {
+                corner.atlas.reset();
+            }
+            library.AddOrUpdate(corner);
+            ExpectRefused(library, game, kIsForeign);
+        }
+    }
+
     TEST(SpriteAtlasOutput, ARepackReplacesItsOwnFileAlsoAfterUnpack) {
         TempGame game;
         game.SavePng("assets/a.png", MakeSolid(4, 20));

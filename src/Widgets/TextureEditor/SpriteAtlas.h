@@ -132,7 +132,8 @@ namespace BECore {
      *
      * The order is the contract: on any error the library and the old atlas file are as they were. A picture at the atlas path (under
      * `assetsDir`, else what `resolve` finds) is not replaced when it is the file of such a source under another spelling or a link, or when
-     * it is not known as this atlas's: no sprite is packed on it, the group has no pack record and its pixels are not those to be written.
+     * it is not known as this atlas's: no sprite is packed on it, the group has no pack record (or a sprite that is not packed draws the file)
+     * and its pixels are not those to be written.
      */
     [[nodiscard]] std::expected<AtlasWritten, String> WriteAtlas(TextureLibrary& library, StringView atlasName, const PackSettings& settings, const AtlasIo& io);
 

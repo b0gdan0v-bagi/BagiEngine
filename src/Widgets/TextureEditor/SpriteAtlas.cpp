@@ -59,6 +59,7 @@ namespace BECore {
             }
 
             bool packedOnIt = false;
+            bool drawnUnpacked = false;
             for (const SpriteEntry& entry : library.GetAll()) {
                 // Another spelling or a link of a source; an error says one of the two files is missing, so they are not the same
                 if (IsReadByAPack(entry, atlasName) && IsSameFile(io.resolve(SourceOf(entry).texturePath.ToStringView()), picture).value_or(false)) {
@@ -66,8 +67,10 @@ namespace BECore {
                 }
                 // Exact, unlike the sources: a group whose name differs only in case does not make the file this one's
                 packedOnIt = packedOnIt || (IsPackedSprite(entry) && entry.texturePath == atlasPath);
+                drawnUnpacked = drawnUnpacked || (!IsPackedSprite(entry) && IsSameFile(io.resolve(entry.texturePath.ToStringView()), picture).value_or(false));
             }
-            if (packedOnIt || HasPackRecord(library, atlasName)) {
+            // A pack record outlives Unpack, and by then the file may hold a picture somebody else put there and draws
+            if (packedOnIt || (HasPackRecord(library, atlasName) && !drawnUnpacked)) {
                 return {};
             }
 
