@@ -722,6 +722,43 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(RequestOf(PollProviders("not_running", "ready")), "outDir"), "draft_set/b");
     }
 
+    TEST_F(ArtGenSetSessionTest, AnOutsidePictureRunsForTheSessionThatNamedItAndNotFromTheManifest) {
+        const TestTempFolder other{"artgen_set_other"};
+        const String outside = String((other.Root() / "a.png").View());
+        ArtGenSetRequest request;
+        request.preset = "wood";
+        request.subjects = Require(ParseArtGenSubjects("b"));
+        request.name = "styled";
+        request.count = 1;
+        request.reference = ArtGenReference{String("init"), outside};
+        ASSERT_TRUE(session.EnqueueSet(std::move(request)).has_value());
+
+        const ControlReply first = Poll();
+        ASSERT_TRUE(RequestOf(first).IsValid());
+        EXPECT_EQ(StringOf(MemberOf(RequestOf(first), "reference"), "image"), outside);
+        Finish(RequestOf(first), "ok");
+
+        ReloadFromDisk();
+        // More variants: the row keeps what it has and says why the run did not happen
+        ASSERT_EQ(MoreCall("styled", R"({"count":1})").ErrorCode(), "");
+        EXPECT_FALSE(RequestOf(Poll()).IsValid());
+        const ArtGenSet more = OnDisk("styled");
+        EXPECT_EQ(StateOf(more, 0), ArtGenSetJobState::Done);
+        EXPECT_NE(more.jobs[0].error.find(outside), String::npos) << more.jobs[0].error.c_str();
+        EXPECT_NE(more.jobs[0].error.find("manifest.json"), String::npos);
+
+        // Retry: a job that was never run fails with the reason
+        ArtGenSet failed = OnDisk("styled");
+        failed.jobs[0].state = ArtGenSetJobState::Failed;
+        ASSERT_TRUE(WriteManifest(_root, failed).has_value());
+        ReloadFromDisk();
+        ASSERT_EQ(session.RetryJobs("styled"), ArtGenSetEdit::Ok);
+        EXPECT_FALSE(RequestOf(Poll()).IsValid());
+        const ArtGenSet retried = OnDisk("styled");
+        EXPECT_EQ(StateOf(retried, 0), ArtGenSetJobState::Failed);
+        EXPECT_NE(retried.jobs[0].error.find(outside), String::npos) << retried.jobs[0].error.c_str();
+    }
+
     TEST_F(ArtGenSetSessionTest, AServiceThatListsNoProviderGatesEverySetByItsTopLevelState) {
         EnqueueOf("coin", "cloud", "b");
         EXPECT_FALSE(session.IsProviderReady("gemini")) << "no service polls yet";

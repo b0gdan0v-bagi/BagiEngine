@@ -1,6 +1,8 @@
 #include "ArtGenReference.h"
 
 #include <BECore/Control/ControlParams.h>
+#include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <cstdio>
@@ -75,6 +77,21 @@ namespace BECore {
                 start = end + 1;
             }
             return false;
+        }
+
+        /// True when a preset may name @p image: the rule of `artgen_reference.py`, which the run is held to
+        bool IsInsideApp(StringView appRoot, StringView image) {
+            // Before the disk is asked: a network path would make Windows connect to the host it names
+            if (appRoot.empty() || PathIsNetwork(image) || image.find('\0') != StringView::npos) {
+                return false;
+            }
+            const Path named(image);
+            if (!named.IsAbsolute() && (IsAbsolute(image) || image.find('\\') != StringView::npos || HasParentStep(image))) {
+                return false;
+            }
+            const auto real = WeaklyCanonicalPath(named.IsAbsolute() ? named.View() : (Path(appRoot) / image).View());
+            const auto root = WeaklyCanonicalPath(appRoot);
+            return real && root && Path(*real).IsUnder(Path(*root));
         }
 
     }  // namespace
@@ -208,6 +225,18 @@ namespace BECore {
         reference.mode = String(mode);
         reference.image = slashed;
         return reference;
+    }
+
+    Optional<StringView> ArtGenReferenceOutside(StringView appRoot, const ArtGenReference& reference) {
+        if (!IsInsideApp(appRoot, StringView(reference.image))) {
+            return StringView(reference.image);
+        }
+        for (const String& image : reference.moreImages) {
+            if (!IsInsideApp(appRoot, StringView(image))) {
+                return StringView(image);
+            }
+        }
+        return std::nullopt;
     }
 
     const ArtGenReferenceModeRow& ArtGenReferenceModeOf(StringView mode) {

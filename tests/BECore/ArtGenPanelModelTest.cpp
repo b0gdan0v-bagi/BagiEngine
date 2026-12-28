@@ -862,6 +862,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(PresetRef().canRemove);
     }
 
+    TEST_F(ArtGenPanelModelTest, ASaveOfAPresetThatTookAPictureFromOutsideTheAppNamesItAndWritesNothing) {
+        Catalog();
+        const TestTempFolder other{"artgen_panel_other"};
+        const String outside = String((other.Root() / "a.png").View());
+        session.SetReferenceSlot(ArtGenReference{String("init"), outside});
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
+        ASSERT_TRUE(PresetRef().has);
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSaveAs);
+        model.GetMutableView().preset.saveAsName = "outside";
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSaveAs);
+        EXPECT_EQ(Preset().messageStyle, PanelTextStyle::Error);
+        EXPECT_NE(Preset().message.find(outside), String::npos) << Preset().message.c_str();
+        EXPECT_FALSE(IsRegularFile((appRoot.Root() / "artgen" / "presets" / "outside.json").View()));
+    }
+
     TEST_F(ArtGenPanelModelTest, TheFurtherPicturesOfAReferenceAreCountedAndAnotherModeDropsThem) {
         Catalog();
         ArtGenReference style = ArtGenReferenceOfSprite("knight", kArtGenReferenceStyleMode);
