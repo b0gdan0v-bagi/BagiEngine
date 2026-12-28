@@ -31,6 +31,8 @@
 #include <Widgets/Viewport/ViewportZoneGizmos.h>
 #include <cstdint>
 
+struct ImDrawList;
+
 namespace BECore {
 
     class ControlService;
@@ -203,6 +205,16 @@ namespace BECore {
         // shapes of other devices (ViewportUIShapes). The canvases are the ones the pass just laid out for this target; their list goes to @p toolbar for the switches, whose
         // answers it takes. @p outputSize is the target's size, @p hovered the pointer is over the image
         void DrawOverlays(Scene* scene, const ViewportFrame& frame, const ImVec2& outputSize, const PreviewOverlays& overlays, IViewportToolbar& toolbar, bool hovered);
+
+        /// The canvas bounds, the regions and the touch targets of DrawOverlays, whose lists it fills anew. The touch target under the pointer or null, valid until the next frame
+        [[nodiscard]] const TouchMark* DrawCanvasOverlays(Scene* scene, ImDrawList* drawList, const ViewportFrame& frame, const PreviewOverlays& overlays, bool hovered, const ImVec2& mouse);
+
+        /// The UI debug overlays, the text-fit highlight and the other shapes of DrawOverlays. True when the debug overlays were collected, so they have tooltips
+        [[nodiscard]] bool DrawUIOverlays(Scene* scene, ImDrawList* drawList, const ViewportFrame& frame, const ImVec2& outputSize, const PreviewOverlays& overlays, IViewportToolbar& toolbar,
+                                          bool hovered, const ImVec2& mouse);
+
+        /// The one tooltip of the frame, in the order DrawOverlays names
+        void ShowOverlayTooltip(const ViewportFrame& frame, const TouchMark* hoveredMark, bool uiDebug, bool hovered, const ImVec2& mouse);
 
         // The simulated safe area (in target pixels) as an outline over the image, so it is clear what the canvases were given
         void DrawSafeAreaOutline(const ViewportFrame& frame, const Rect& safeArea) const;

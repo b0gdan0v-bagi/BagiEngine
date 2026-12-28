@@ -180,6 +180,37 @@ namespace BECore {
             UIEnvironment& _uiEnvironment;
         };
 
+        // The corners on the screen of a rect in target pixels
+        Pair<ImVec2, ImVec2> ScreenCorners(const ViewportFrame& frame, const Rect& rect) {
+            return {frame.ToScreen({rect.x, rect.y}), frame.ToScreen({rect.x + rect.w, rect.y + rect.h})};
+        }
+
+        // Nothing for a sliver thinner than kMinBarSize
+        void FillTargetRect(ImDrawList& drawList, const ViewportFrame& frame, const Rect& rect, ImU32 color) {
+            if (rect.w > kMinBarSize && rect.h > kMinBarSize) {
+                const auto [min, max] = ScreenCorners(frame, rect);
+                drawList.AddRectFilled(min, max, color);
+            }
+        }
+
+        void OutlineTargetRect(ImDrawList& drawList, const ViewportFrame& frame, const Rect& rect, ImU32 color) {
+            const auto [min, max] = ScreenCorners(frame, rect);
+            drawList.AddRect(min, max, color);
+        }
+
+        // The rect the scene's view takes of the target, outlined, and the bars around it tinted
+        void DrawViewBounds(ImDrawList& drawList, const ViewportFrame& frame, const Scene& scene, const ImVec2& outputSize) {
+            const ActiveSceneView view = scene.GetActiveView();
+            const Rect viewRect = UIPreviewOverlay::ViewRect(view.width, view.height, outputSize.x, outputSize.y);
+            const float right = viewRect.x + viewRect.w;
+            const float bottom = viewRect.y + viewRect.h;
+            FillTargetRect(drawList, frame, {0.0f, 0.0f, outputSize.x, viewRect.y}, kViewBarTint);
+            FillTargetRect(drawList, frame, {0.0f, bottom, outputSize.x, outputSize.y - bottom}, kViewBarTint);
+            FillTargetRect(drawList, frame, {0.0f, viewRect.y, viewRect.x, viewRect.h}, kViewBarTint);
+            FillTargetRect(drawList, frame, {right, viewRect.y, outputSize.x - right, viewRect.h}, kViewBarTint);
+            OutlineTargetRect(drawList, frame, viewRect, kViewOutlineColor);
+        }
+
     }  // namespace
 
     ViewportWidget::~ViewportWidget() {
@@ -710,34 +741,20 @@ namespace BECore {
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
 
-        // Rects are in target pixels, the frame takes them to the screen
-        const auto toScreen = [&](const Rect& rect) { return Pair<ImVec2, ImVec2>{frame.ToScreen({rect.x, rect.y}), frame.ToScreen({rect.x + rect.w, rect.y + rect.h})}; };
-        const auto fill = [&](const Rect& rect, ImU32 color) {
-            if (rect.w > kMinBarSize && rect.h > kMinBarSize) {
-                const auto [min, max] = toScreen(rect);
-                drawList->AddRectFilled(min, max, color);
-            }
-        };
-        const auto outline = [&](const Rect& rect, ImU32 color) {
-            const auto [min, max] = toScreen(rect);
-            drawList->AddRect(min, max, color);
-        };
-
         if (scene && overlays.viewBounds) {
-            const ActiveSceneView view = scene->GetActiveView();
-            const Rect viewRect = UIPreviewOverlay::ViewRect(view.width, view.height, outputSize.x, outputSize.y);
-            const float right = viewRect.x + viewRect.w;
-            const float bottom = viewRect.y + viewRect.h;
-            fill({0.0f, 0.0f, outputSize.x, viewRect.y}, kViewBarTint);
-            fill({0.0f, bottom, outputSize.x, outputSize.y - bottom}, kViewBarTint);
-            fill({0.0f, viewRect.y, viewRect.x, viewRect.h}, kViewBarTint);
-            fill({right, viewRect.y, outputSize.x - right, viewRect.h}, kViewBarTint);
-            outline(viewRect, kViewOutlineColor);
+            DrawViewBounds(*drawList, frame, *scene, outputSize);
         }
-
         const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const TouchMark* const hoveredMark = DrawCanvasOverlays(scene, drawList, frame, overlays, hovered, mouse);
+        const bool uiDebug = DrawUIOverlays(scene, drawList, frame, outputSize, overlays, toolbar, hovered, mouse);
+        ShowOverlayTooltip(frame, hoveredMark, uiDebug, hovered, mouse);
+
+        drawList->PopClipRect();
+    }
+
+    const TouchMark* ViewportWidget::DrawCanvasOverlays(Scene* scene, ImDrawList* drawList, const ViewportFrame& frame, const PreviewOverlays& overlays, bool hovered, const ImVec2& mouse) {
         const TouchMark* hoveredMark = nullptr;
-        // The vectors are members and keep their capacity, so a steady frame allocates nothing; the pointer above points into _touchMarks until the next frame clears it
+        // The vectors are members and keep their capacity, so a steady frame allocates nothing; the returned pointer points into _touchMarks until the next frame clears it
         _touchMarks.clear();
         _regionHits.clear();
         if (scene && (overlays.canvasBounds || overlays.touchTargets || overlays.regions)) {
@@ -752,17 +769,17 @@ namespace BECore {
                 if (overlays.canvasBounds) {
                     const Rect bounds = UIPreviewOverlay::CanvasBounds(layout.GetResolved());
                     const Rect content = UIPreviewOverlay::ContentBounds(layout.GetResolved());
-                    outline(bounds, kCanvasBoundsColor);
+                    OutlineTargetRect(*drawList, frame, bounds, kCanvasBoundsColor);
                     if (!SameRect(bounds, content)) {
-                        outline(content, kContentBoundsColor);
+                        OutlineTargetRect(*drawList, frame, content, kContentBoundsColor);
                     }
                 }
                 // Regions go under the touch targets
                 if (overlays.regions) {
                     UIPreviewOverlay::RegionMarks(layout, _canvasRegionMarks);
                     for (const RegionMark& mark : _canvasRegionMarks) {
-                        const auto [min, max] = toScreen(mark.rect);
-                        fill(mark.rect, kRegionFill);
+                        const auto [min, max] = ScreenCorners(frame, mark.rect);
+                        FillTargetRect(*drawList, frame, mark.rect, kRegionFill);
                         drawList->AddRect(min, max, kRegionColor);
                         const StringView name = mark.name.ToStringView();
                         const ImVec2 textSize = ImGui::CalcTextSize(name.data(), name.data() + name.size());
@@ -783,7 +800,7 @@ namespace BECore {
             _overlayCanvases.clear();
             // The last mark under the pointer is the one drawn on top
             for (const TouchMark& mark : _touchMarks) {
-                const auto [min, max] = toScreen(mark.rect);
+                const auto [min, max] = ScreenCorners(frame, mark.rect);
                 drawList->AddRectFilled(min, max, mark.tooSmall ? kTouchSmallFill : kTouchOkFill);
                 drawList->AddRect(min, max, mark.tooSmall ? kTouchSmallColor : kTouchOkColor);
                 if (hovered && mouse.x >= min.x && mouse.x < max.x && mouse.y >= min.y && mouse.y < max.y) {
@@ -791,7 +808,11 @@ namespace BECore {
                 }
             }
         }
+        return hoveredMark;
+    }
 
+    bool ViewportWidget::DrawUIOverlays(Scene* scene, ImDrawList* drawList, const ViewportFrame& frame, const ImVec2& outputSize, const PreviewOverlays& overlays, IViewportToolbar& toolbar,
+                                        bool hovered, const ImVec2& mouse) {
         // The UI debug overlays go over the touch targets; nothing is collected or validated while all four and the text-fit highlight are off
         const bool anyOverlay = scene && ViewportUIDebug::AnyOn(overlays);
         const bool uiDebug = anyOverlay || (scene && _highlightTextFit);
@@ -813,7 +834,10 @@ namespace BECore {
         } else {
             _uiShapes.Release();
         }
+        return uiDebug;
+    }
 
+    void ViewportWidget::ShowOverlayTooltip(const ViewportFrame& frame, const TouchMark* hoveredMark, bool uiDebug, bool hovered, const ImVec2& mouse) {
         // One tooltip per frame: a finding, a touch target, the element under the pointer, an outline of another shape, a region
         bool tooltipShown = uiDebug && _uiDebug.ShowFindingTooltip();
         if (!tooltipShown && hoveredMark) {
@@ -831,7 +855,7 @@ namespace BECore {
             // The smallest region under the pointer, so a region inside another one stays reachable
             const HoverRegion* smallest = nullptr;
             for (const HoverRegion& hit : _regionHits) {
-                const auto [min, max] = toScreen(hit.mark.rect);
+                const auto [min, max] = ScreenCorners(frame, hit.mark.rect);
                 const bool under = mouse.x >= min.x && mouse.x < max.x && mouse.y >= min.y && mouse.y < max.y;
                 if (under && (!smallest || hit.mark.rect.w * hit.mark.rect.h < smallest->mark.rect.w * smallest->mark.rect.h)) {
                     smallest = &hit;
@@ -843,8 +867,6 @@ namespace BECore {
                 ImGui::SetTooltip("%.*s\nx %g  y %g  w %g  h %g", static_cast<int>(name.size()), name.data(), rect.x, rect.y, rect.w, rect.h);
             }
         }
-
-        drawList->PopClipRect();
     }
 
     void ViewportWidget::DrawSelectionOutlines(Scene* scene, const ViewportFrame& frame) const {
