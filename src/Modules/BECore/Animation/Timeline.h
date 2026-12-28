@@ -194,7 +194,7 @@ namespace BECore {
         }
 
         /// Seconds into the run that `Evaluate`, `Advance` and `Seek` have reached, repeats included (in double inside, so an endless run of hours
-        /// stays exact until the float rounds it). An endless run stops counting iterations far past any real one
+        /// stays exact until the float rounds it), at most the largest float. An endless run stops counting iterations far past any real one
         [[nodiscard]] float GetTime() const;
 
         /// Makes the timeline run again from its start: the next `Evaluate` begins with every clip untouched (sub-timelines too). The clips stay
