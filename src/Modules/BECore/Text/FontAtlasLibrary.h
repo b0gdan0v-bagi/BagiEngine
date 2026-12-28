@@ -26,8 +26,7 @@ namespace BECore {
      * The atlases hold GPU textures of one renderer. A call with a renderer other than the one the atlases were made
      * for drops them all (a renderer is told from another by IRenderer::GetId()). `Application::Cleanup()` calls Clear()
      * before the renderer is destroyed: Clear() waits for the GPU, and a texture freed after its device is gone crashes.
-     * It is a direct call, not a handler of ApplicationCleanUpEvent: the event channel calls the handlers in the reverse
-     * order of the subscription, so the renderer's own handler would run first.
+     * Why a direct call and not a handler of an event: BECore/CLAUDE.md, "CoreManager".
      *
      * Main thread only.
      */

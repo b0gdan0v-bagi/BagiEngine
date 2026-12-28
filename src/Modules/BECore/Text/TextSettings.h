@@ -85,7 +85,8 @@ namespace BECore {
      * - a face with an empty path or a weight outside 1..1000, and a family with no valid face, are skipped with a
      *   warning; of two families with one name the first wins.
      *
-     * `fallback` (comma separated family names, on a family and on the root) is what ResolveFontChain() builds a text's fonts from. A name no family of the table has is left out with a warning.
+     * `fallback` (comma separated family names, on a family and on the root) is what ResolveFontChain() builds a text's fonts from (how a layout
+     * uses the chain: Text/CLAUDE.md, "Font chains"). A name no family of the table has is left out with a warning.
      */
     struct TextSettings {
         PoolString defaultFont = TextDefaults::font;

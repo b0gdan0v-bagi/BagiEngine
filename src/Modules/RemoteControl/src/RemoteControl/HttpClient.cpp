@@ -3,7 +3,6 @@
 #include <BECore/Utils/AsciiText.h>
 #include <RemoteControl/Tls/ClientStream.h>
 #include <RemoteControl/WebSocketHandshake.h>
-#include <RemoteControl/WebSocketUrl.h>
 
 namespace BECore {
 
@@ -15,10 +14,6 @@ namespace BECore {
 
         std::unexpected<HttpClientError> Fail(HttpClientErrorKind kind, String text) {
             return std::unexpected(HttpClientError{kind, std::move(text)});
-        }
-
-        WebSocketUrl ToWebSocketUrl(const HttpUrl& url) {
-            return WebSocketUrl{url.secure, url.host, url.port, url.pathAndQuery};
         }
 
         bool Contains(StringView text, StringView part) {
@@ -79,9 +74,8 @@ namespace BECore {
                 if (cancel != nullptr && cancel->load()) {
                     return Fail(HttpClientErrorKind::Cancelled, Format("the request to {} was cancelled", target));
                 }
-                // Zero would mean "wait for ever" to the stream, so a deadline that is (nearly) reached ends the read
-                const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-                if (left <= std::chrono::milliseconds::zero()) {
+                const auto left = TimeLeftUntil(deadline);
+                if (left == std::chrono::milliseconds::zero()) {
                     return Fail(HttpClientErrorKind::Timeout, Format("no complete answer from {} in time", target));
                 }
                 stream.SetReceiveTimeout(std::min(left, Socket::kWakeInterval));
@@ -119,15 +113,7 @@ namespace BECore {
         }
         // The same grammar and limits: only the scheme's name differs, so the other parser does the work
         const String swapped = Format("{}{}", scheme == "https" ? "wss" : "ws", text.substr(separator));
-        const auto parsed = ParseWebSocketUrl(swapped);
-        if (!parsed) {
-            return std::unexpected(parsed.error());
-        }
-        return HttpUrl{parsed->secure, parsed->host, parsed->port, parsed->pathAndQuery};
-    }
-
-    String GetHostHeader(const HttpUrl& url) {
-        return GetHostHeader(ToWebSocketUrl(url));
+        return ParseWebSocketUrl(swapped);
     }
 
     bool IsLoopbackHost(StringView host) {
@@ -147,7 +133,7 @@ namespace BECore {
 
         const auto deadline = std::chrono::steady_clock::now() + settings.totalTimeout;
         const std::chrono::milliseconds connectTimeout = std::min(settings.connectTimeout, settings.totalTimeout);
-        auto connected = ClientStream::Connect(ToWebSocketUrl(url), settings.tls, connectTimeout, deadline, cancel);
+        auto connected = ClientStream::Connect(url, settings.tls, connectTimeout, deadline, cancel);
         if (!connected) {
             return std::unexpected(ClassifyConnectFailure(url, std::move(connected.error()), cancel, deadline));
         }

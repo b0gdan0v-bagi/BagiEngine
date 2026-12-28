@@ -243,6 +243,21 @@ namespace BECore::Tests {
         ExpectRefused(ParseHandshakeRequest(View(text)), 431);
     }
 
+    /// Each of these is read otherwise by a proxy or another server, which is what makes it a way past a check
+    TEST(WebSocketHandshakeTest, AHeadThatTwoReadersCouldReadDifferentlyIsRefused) {
+        for (const StringView line : {"Host : a", "Origin : x", "X-A: a\x01", "X-A: a\rb", "X-A: a\r\n folded", "Na me: x"}) {
+            ExpectRefused(Parse(Request().Add(line)), 400);
+        }
+        // An empty line made of bare LFs, with a header behind it
+        ExpectRefused(Parse(Request().Add("\nOrigin: http://evil.example")), 400);
+        ExpectRefused(Parse(Request().Add("").Add("Origin: http://evil.example")), 400);
+    }
+
+    TEST(WebSocketHandshakeTest, ARefusalIsNotCacheable) {
+        const String response = BuildRejectResponse(HandshakeError{403, "no"});
+        EXPECT_NE(response.find("Cache-Control: no-store\r\n"), String::npos);
+    }
+
     // Public mode: the origin allow-list instead of the loopback checks
 
     TEST(WebSocketHandshakeTest, DefaultPolicyIsTheLoopbackPolicy) {
@@ -362,29 +377,19 @@ namespace BECore::Tests {
 
     TEST(WebSocketHandshakeTest, UserinfoSpacesAndControlCharactersNeverMatch) {
         const HandshakePolicy policy = PublicPolicy({"https://good.example"});
-        for (const char* origin : {"https://user@good.example",
-                                   "https://good.example@evil.example",
-                                   "https://evil.example@good.example",
-                                   "https://user:pass@good.example",
-                                   "https://good .example",
-                                   "https://good.example\r",
-                                   "https://good\x01.example",
-                                   "https://good.example\\evil",
-                                   "https://good.example:",
-                                   "https://good.example:0",
-                                   "https://good.example:65536",
-                                   "https://good.example:443x",
-                                   "https://good.example:4:43",
-                                   "https://",
-                                   "://good.example",
-                                   "good.example",
-                                   "https:good.example",
-                                   "https:/good.example",
-                                   "https://good_.example%00",
-                                   "https://good.example."}) {
+        for (const char* origin :
+             {"https://user@good.example", "https://good.example@evil.example", "https://evil.example@good.example", "https://user:pass@good.example", "https://good .example",
+              "https://good.example\\evil", "https://good.example:", "https://good.example:0", "https://good.example:65536", "https://good.example:443x", "https://good.example:4:43", "https://",
+              "://good.example", "good.example", "https:good.example", "https:/good.example", "https://good_.example%00", "https://good.example."}) {
             SCOPED_TRACE(origin);
             EXPECT_FALSE(Allowed(origin, policy));
             ExpectRefused(Parse(Request().Set("Origin", origin), policy), 403);
+        }
+        // A control character makes the head malformed, so it is refused before its origin is judged
+        for (const char* origin : {"https://good.example\r", "https://good\x01.example"}) {
+            SCOPED_TRACE(origin);
+            EXPECT_FALSE(Allowed(origin, policy));
+            ExpectRefused(Parse(Request().Set("Origin", origin), policy), 400);
         }
         // The header line is trimmed of spaces and tabs around the value (HTTP), the function itself does not trim
         for (const char* origin : {"https://good.example ", " https://good.example", "https://good.example\t"}) {
@@ -450,7 +455,7 @@ namespace BECore::Tests {
         EXPECT_EQ(cut.error().message.find(String(150, 'a').c_str()), String::npos);
 
         // Bytes that are not printable ASCII never reach the response
-        const auto odd = Parse(Request().Set("Origin", "https://\x01\xC3\xA9.example"), policy);
+        const auto odd = Parse(Request().Set("Origin", "https://\xC3\xA9.example"), policy);
         ExpectRefused(odd, 403);
         for (const char letter : odd.error().message) {
             EXPECT_TRUE(letter >= ' ' && letter <= '~');
@@ -632,12 +637,12 @@ namespace BECore::Tests {
     }
 
     TEST(WebSocketHandshakeTest, RefusalMessagesQuoteWhatThePeerSent) {
-        const String longHost = Format("{}\x01", String(1000, 'h'));
+        const String longHost = Format("{}\xC3\xA9", String(1000, 'h'));
         const auto refusedHost = Parse(Request().Set("Host", longHost));
         ExpectRefused(refusedHost, 403);
         EXPECT_LT(refusedHost.error().message.size(), 200u) << "a loopback refusal repeats the Host cut like a public one repeats the Origin";
 
-        const auto refusedOrigin = Parse(Request().Set("Origin", "http://evil.example\x01\x7F\xC3"));
+        const auto refusedOrigin = Parse(Request().Set("Origin", "http://evil.example\xC3\xA9"));
         ExpectRefused(refusedOrigin, 403);
         for (const char letter : refusedOrigin.error().message) {
             EXPECT_TRUE(letter >= ' ' && letter <= '~') << "only printable ASCII is repeated";

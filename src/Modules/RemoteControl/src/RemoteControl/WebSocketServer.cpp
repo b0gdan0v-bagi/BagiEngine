@@ -1,5 +1,6 @@
 #include "WebSocketServer.h"
 
+#include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
 
 namespace BECore {
@@ -17,6 +18,45 @@ namespace BECore {
             settings.busyMessage = "the control API has too many connections";
             settings.threadName = "Control";
             return settings;
+        }
+
+        /// The length of the string literal at the start of @p text, quotes included; 0 when it does not end
+        size_t GetStringLiteralLength(StringView text) {
+            for (size_t i = 1; i < text.size(); ++i) {
+                if (text[i] == '\\') {
+                    ++i;
+                } else if (text[i] == '"') {
+                    return i + 1;
+                }
+            }
+            return 0;
+        }
+
+        /// The JSON text of the id of a successful response (AppendOkResponse writes it first), kNullId for any other text
+        StringView ReadResponseId(StringView response) {
+            constexpr StringView kBeforeId = "{\"id\":";
+            constexpr StringView kAfterId = ",\"ok\":true,";
+            if (!response.starts_with(kBeforeId)) {
+                return kNullId;
+            }
+            const StringView rest = response.substr(kBeforeId.size());
+            const size_t length = rest.starts_with('"') ? GetStringLiteralLength(rest) : rest.find(',');
+            if (length == 0 || length == StringView::npos || !rest.substr(length).starts_with(kAfterId)) {
+                return kNullId;
+            }
+            return rest.substr(0, length);
+        }
+
+        /// Queues @p response; one that the send queue can never hold is replaced by an error under the same id, so the caller
+        /// learns why and keeps its connection
+        void QueueResponse(WebSocketConnection& connection, const String& response) {
+            if (connection.FitsSendQueue(response.size())) {
+                connection.QueueText(response);
+                return;
+            }
+            LOG_WARNING("Control API: a response of {} bytes is too large for the send queue, an error is answered instead", response.size());
+            const String message = Format("the response is {} bytes, more than the send queue of {} bytes holds; the call ran, ask for less", response.size(), WebSocketServer::kMaxOutboxBytes);
+            connection.QueueText(MakeErrorResponse(ReadResponseId(response), MakeControlError(ControlErrors::kResponseTooLarge, message)));
         }
 
     }  // namespace
@@ -68,7 +108,7 @@ namespace BECore {
         };
         handler.onMessage = [this](const WebSocketHandler::ConnectionPtr& connection, WebSocketMessageView message) {
             WebSocketHandler::ConnectionPtr target = connection;
-            _service.Post(message.GetText(), [target](const String& response) { target->QueueText(response); }, FindClient(connection->GetId()));
+            _service.Post(message.GetText(), [target](const String& response) { QueueResponse(*target, response); }, FindClient(connection->GetId()));
             return true;
         };
         return handler;

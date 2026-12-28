@@ -6,7 +6,7 @@
 
 namespace BECore {
 
-    /// The HTTP statuses the local server answers with
+    /// The HTTP statuses the servers of this module answer with
     namespace HttpStatus {
         inline constexpr int kOk = 200;
         inline constexpr int kAccepted = 202;
@@ -18,6 +18,7 @@ namespace BECore {
         inline constexpr int kRequestTimeout = 408;
         inline constexpr int kLengthRequired = 411;
         inline constexpr int kContentTooLarge = 413;
+        inline constexpr int kUpgradeRequired = 426;
         inline constexpr int kHeadersTooLarge = 431;
         inline constexpr int kInternalError = 500;
         inline constexpr int kNotImplemented = 501;

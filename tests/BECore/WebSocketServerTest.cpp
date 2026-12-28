@@ -607,6 +607,23 @@ namespace BECore::Tests {
         EXPECT_EQ(server.GetClientCount(), 0u);
     }
 
+    TEST_F(WebSocketServerTest, AResponseOverTheSendQueueIsAnErrorUnderItsIdAndTheConnectionLives) {
+        service.RegisterHandler("big", [](ControlCall& call) { call.Reply([](JsonWriter& writer) { writer.Value(StringView(String(WebSocketServer::kMaxOutboxBytes, 'x'))); }); });
+        const uint16_t port = StartServer();
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+
+        for (const char* id : {"7", R"("a\"b\\")"}) {
+            client->SendText(Format(R"({{"id":{},"method":"big"}})", id));
+            const auto frame = client->WaitForFrame();
+            ASSERT_TRUE(frame.has_value()) << id;
+            EXPECT_EQ(ParseResponse(frame->payload).errorCode, ControlErrors::kResponseTooLarge) << id;
+            EXPECT_NE(frame->payload.find(Format(R"("id":{},"ok":false)", id)), String::npos) << frame->payload;
+        }
+
+        EXPECT_TRUE(Call(*client, Request(8, "ping")).ok);
+    }
+
     TEST_F(WebSocketServerTest, TwoClientsGetTheirOwnResponses) {
         const uint16_t port = StartServer();
         auto first = Connect(port);

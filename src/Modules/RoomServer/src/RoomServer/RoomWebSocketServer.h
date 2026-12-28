@@ -41,29 +41,11 @@ namespace BECore {
     /**
      * @brief The Rooms hub on the network: a WebSocket server whose every text message is a message of the room protocol.
      *
-     * A WebSocketListener (RemoteControl) owns the sockets and the reader and writer threads of the connections. The hub (RoomHub)
-     * is single-threaded, so **one hub thread** owns it: the reader threads push what happens (a connection opened, a text, a
-     * connection closed) into a bounded queue, the hub thread drains it, feeds the hub in order and ticks it every `tickInterval`.
-     * What the hub sends goes through the HubSink: `send` looks the connection up by its id and queues a text frame (it never
-     * writes to a socket, so a slow client cannot stall the hub), `broadcast` encodes one text into one shared frame and queues it on
-     * every recipient, `close` queues a close frame. For one connection the order of
-     * the frames is the order the hub produced them.
+     * The hub is single-threaded, so one hub thread owns it and nothing of the transport or the store reaches it directly. The threads, what
+     * `send`, `broadcast` and `close` do, the bounded queue, the records and the liveness pings: RoomServer/CLAUDE.md, "Threads". The limits
+     * and the close codes have their own sections there.
      *
-     * Records: with a `store` and a ticket secret a RoomStoreWorker runs what the hub asks of the storage on a third thread. Its results wake
-     * the hub thread, which hands them to the hub; they wait in the worker, so a full queue of the readers does not hold them.
-     *
-     * Liveness: on every tick the hub thread looks at the byte counter of each open connection. One that sent nothing for
-     * `pingInterval` gets a ping, one that sent nothing (a pong counts) for twice that is dropped, which the hub learns as a
-     * disconnect.
-     *
-     * The queue holds at most kMaxQueuedEvents events and kMaxQueuedBytes of text: a reader that finds it full waits, so TCP slows
-     * the fast sender and the memory stays bounded.
-     *
-     * Stop() with `shutdownGrace` first tells every client (close 1001 `server_stopping`) and waits, on the real clock, until the connections
-     * have ended or the grace has passed; the hub thread runs meanwhile. Once the hub thread has ended, the record writes that wait get the
-     * drain time of `storeWorker`.
-     *
-     * Start() and Stop() belong to one thread. See RoomServer/CLAUDE.md for the limits and the close codes.
+     * Start() and Stop() belong to one thread.
      */
     class RoomWebSocketServer {
     public:
@@ -80,7 +62,9 @@ namespace BECore {
         /// Starts listening on `settings.port` and runs the hub thread; returns the port in use. The error code is `listen_failed` (a port that is taken, for example)
         [[nodiscard]] std::expected<uint16_t, ControlError> Start();
 
-        /// Ends every connection (after `shutdownGrace`, if any, for the clients to take the close 1001), joins every thread. Safe to call twice and when never started. After it returns no callback
+        /// Ends every connection, joins every thread. With `shutdownGrace` it first tells every client (close 1001 `server_stopping`) and waits, on the
+        /// real clock, until the connections have ended or the grace has passed; the hub thread runs meanwhile. Once the hub thread has ended, the
+        /// record writes that wait get the drain time of `storeWorker`. Safe to call twice and when never started. After it returns no callback
         /// runs and nothing is sent
         void Stop();
 
@@ -136,6 +120,10 @@ namespace BECore {
         /// The hub's `broadcast`: one shared frame for the connections of @p ids that are still open (hub thread)
         void BroadcastTo(Span<const ConnectionId> ids, const String& text);
         void CloseConnection(ConnectionId connection, const String& reason);
+
+        /// A room message that can never be queued drops its recipient: the protocol has no way to skip one, so the client would go
+        /// on out of step
+        static void DropForOversizedMessage(WebSocketConnection& connection, size_t textBytes);
 
         [[nodiscard]] WebSocketHandler::ConnectionPtr FindConnection(ConnectionId connection);
         [[nodiscard]] RoomTime Now() const;

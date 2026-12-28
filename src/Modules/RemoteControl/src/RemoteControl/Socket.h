@@ -2,6 +2,8 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -19,6 +21,12 @@ namespace BECore {
     /// The bytes of @p text, for SendAll()
     [[nodiscard]] inline Span<const uint8_t> AsBytes(StringView text) {
         return Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+    }
+
+    /// What is left until @p deadline, rounded up, so it is zero only once the deadline has passed. A wait with a socket's
+    /// receive timeout has to end then: a timeout of zero waits for ever
+    [[nodiscard]] inline std::chrono::milliseconds TimeLeftUntil(std::chrono::steady_clock::time_point deadline) {
+        return std::max(std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()), std::chrono::milliseconds::zero());
     }
 
     namespace Detail {
@@ -113,5 +121,14 @@ namespace BECore {
         std::atomic<bool> _shutDown{false};                                             // set by ShutdownBoth() from any thread, read by the thread that waits
         std::chrono::steady_clock::time_point _nextAcceptWarning{};                     // of the accepting thread alone
     };
+
+    /**
+     * @brief The loop of an accept thread: takes the connections of @p listener until @p stopping is set or the listener
+     * breaks, which is logged under @p logName.
+     *
+     * @p onTick runs after every wait, whether a connection came or not; a wait is short, so what it watches and a set
+     * @p stopping are noticed soon. @p onAccepted gets each connection with the peer's address (Socket::Accept()).
+     */
+    void RunAcceptLoop(Socket& listener, const std::atomic<bool>& stopping, StringView logName, FunctionRef<void()> onTick, FunctionRef<void(Socket, String)> onAccepted);
 
 }  // namespace BECore
