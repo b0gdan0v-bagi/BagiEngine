@@ -2,9 +2,9 @@
 // backend (Metal source takes no notice of these and numbers buffers and textures in declaration order). With BAGI_SDL_VERTEX or
 // BAGI_SDL_FRAGMENT, the one of the stage being compiled: SPIR-V for SDL's GPU API, which fixes the sets of each stage (SDL_CreateGPUShader
 // in SDL_gpu.h) and takes the Draw block as a uniform buffer. With BAGI_UNIFORM_DRAW the Draw block of the layout without a define is a
-// uniform buffer too, for the translation into GLSL ES (be_translate_glsl_es in cmake/BagiShaders.cmake says why). With BAGI_WGSL: WGSL for
-// WebGPU, which has no push constants and by default only four bind groups, so group 0 is the blocks and the storage buffer and group 1 every
-// texture, slot n's at binding 2n with its sampler at 2n + 1.
+// uniform buffer too, for the translation into GLSL ES: spirv-cross multiplies a matrix of a push constant the wrong way round, with no error
+// (only pixels show it). With BAGI_WGSL: WGSL for WebGPU, which has no push constants and by default only four bind groups, so group 0 is the
+// blocks and the storage buffer and group 1 every texture, slot n's at binding 2n with its sampler at 2n + 1.
 //
 // A shader declares its Frame block before its Draw block, its storage buffer (read by the vertex stage alone) after both, and its textures
 // in slot order without a gap: that is what numbers them in Metal source.

@@ -1,22 +1,21 @@
-// The lit pipeline of Renderer3D (the ShaderId "Lit3D"), and with SHADOWED defined the one that reads a shadow map ("Lit3DShadowed"): one
-// source for every GPU backend. With INSTANCED ("Lit3DInstanced", "Lit3DShadowedInstanced") what the Draw block holds comes per instance,
-// as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
-// surface has a normal map and the maps of the metallic-roughness model (metallic-roughness, occlusion, emissive), may be cut out by its
-// alpha, has two sides and may let the sun through: params and emissive of InstanceData say how. With SKINNED besides both
-// ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
+// The lit shader of Renderer3D, one source for every variant and every GPU backend; the `.shader` files name the variants by their defines.
+// SHADOWED reads a shadow map. With INSTANCED what the Draw block holds comes per instance, as InstanceData, and there is no Draw block. With
+// SURFACE besides INSTANCED the surface has a normal map and the maps of the metallic-roughness model (metallic-roughness, occlusion, emissive),
+// may be cut out by its alpha, has two sides and may let the sun through: params and emissive of InstanceData say how. With SKINNED besides both
+// the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
 // metallic-roughness model of Pbr.slangh, whose factors come per instance, and the ambient is the environment of Environment.slangh when the
 // frame has one (else the flat ambient colour), both dimmed by the frame's ambient occlusion where it has one, and the fog of the frame is
 // applied last; without INSTANCED the light is Lambert's alone.
 // With INSTANCED and without SKINNED the wind of the frame bends the instances that carry a bend (Wind.slangh). With FADE besides SURFACE and
-// INSTANCED ("Lit3DSurfaceFadeInstanced", "Lit3DSurfaceShadowedFadeInstanced") each copy of a fading instance set keeps a share of its pixels
-// by its distance from the camera (LodFade.slangh), which the Draw block says; an instance with a fade of its own (a negative pbr.w) keeps the
-// share that says. With SKINNED too ("Lit3DSkinnedFade", "Lit3DSkinnedShadowedFade") only the latter are drawn and there is no Draw block.
-// With TERRAIN besides INSTANCED (the material family "Terrain": "Terrain", "TerrainShadowed") the surface is four tiled layers mixed by a
-// weight map, their tints, repeats and roughness in the Draw block, and it is lit as every instanced surface.
-// With REFLECT besides SURFACE and INSTANCED ("Lit3DReflectInstanced", ScreenReflectionPass) the surface is drawn again over the finished lit
-// picture, and its fragment stage adds what its reflected ray finds on the screen in the place of the environment (ScreenReflection.slangh);
-// the vertex stage is that of the lit pass, so the depths agree.
+// INSTANCED each copy of a fading instance set keeps a share of its pixels by its distance from the camera (LodFade.slangh), which the Draw
+// block says; an instance with a fade of its own (a negative pbr.w) keeps the share that says. With SKINNED too only the latter are drawn and
+// there is no Draw block.
+// With TERRAIN besides INSTANCED the surface is four tiled layers mixed by a weight map, their tints, repeats and roughness in the Draw block,
+// and it is lit as every instanced surface.
+// With REFLECT besides SURFACE and INSTANCED (ScreenReflectionPass) the surface is drawn again over the finished lit picture, and its fragment
+// stage adds what its reflected ray finds on the screen in the place of the environment (ScreenReflection.slangh); the vertex stage is that of
+// the lit pass, so the depths agree.
 
 #include "ShaderBindings.slangh"
 #include "Finite.slangh"

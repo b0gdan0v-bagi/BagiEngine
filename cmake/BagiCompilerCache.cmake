@@ -40,9 +40,10 @@
 # <BECore/pch.h> (CMake writes the argument into cmake_pch.hxx, which ccache hashes: a path there differs per checkout) and the
 # vendored SDL, whose own PCH is an absolute path in CMake's cmake_pch.h that we cannot change, is built without its PCH
 # (BagiEngine.cmake). A PCH is never taken from the cache: it names the files of the checkout that made it and Clang refuses it
-# when they changed ("has been modified since the precompiled header was built"). The probe `tools/ccache/ccache_share.py`
-# measures all of this: `python tools/ccache/ccache_share.py probe --work <short scratch> --preset <preset> --targets BagiEngineTests
-# --expect-hit-rate 0.98` (build-project.md, "Local overrides").
+# when they changed ("has been modified since the precompiled header was built"). ccache does not hash the file of
+# -fsanitize-ignorelist=, so both launchers name it in CCACHE_EXTRAFILES: else an edit of it gives back the old object. The probe
+# `tools/ccache/ccache_share.py` measures all of this: `python tools/ccache/ccache_share.py probe --work <short scratch>
+# --preset <preset> --targets BagiEngineTests --expect-hit-rate 0.98` (build-project.md, "Local overrides").
 #
 # The web build (Emscripten, macOS and Linux hosts): `ccache em++` would make ccache see the compiler type `other` (em++ is a Python
 # script): it preprocesses through `em++ -E`, has no PCH handling and hashes the script, not the Clang binary. So the launcher is

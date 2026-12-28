@@ -1,11 +1,10 @@
-// The depth-only pipeline of a shadow map (the ShaderId "ShadowDepth3D"): the vertex stage alone, the rasterizer writes the depth. With
-// INSTANCED ("ShadowDepth3DInstanced") the model comes per instance, from InstanceData, and there is no Draw block. With SKINNED besides
-// ("ShadowDepth3DSkinned") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer, so a pose casts its own shadow.
-// With CUTOUT besides INSTANCED ("ShadowDepth3DCutoutInstanced") a fragment stage drops the pixels the alpha test of the lit surface drops, so
-// a cutout casts the shadow of what is seen of it. With WIND besides INSTANCED ("ShadowDepth3DWindInstanced", and the cut-out one) the wind
-// bends the casters that carry a bend, as it bends them in the lit pass. With FADE besides CUTOUT, INSTANCED and WIND
-// ("ShadowDepth3DFadeInstanced") the copies of a fading instance set keep the share of their pixels they keep in the lit pass, by the borders
-// the Draw block of this variant holds (LodFade.slangh).
+// The depth-only shader of a shadow map: the vertex stage alone, the rasterizer writes the depth; the `.shader` files name the variants by
+// their defines. With INSTANCED the model comes per instance, from InstanceData, and there is no Draw block. With SKINNED besides the vertices
+// are SkinnedVertex3D and follow the joint matrices of a storage buffer, so a pose casts its own shadow. With CUTOUT besides INSTANCED a
+// fragment stage drops the pixels the alpha test of the lit surface drops, so a cutout casts the shadow of what is seen of it. With WIND
+// besides INSTANCED the wind bends the casters that carry a bend, as it bends them in the lit pass. With FADE besides CUTOUT, INSTANCED and
+// WIND the copies of a fading instance set keep the share of their pixels they keep in the lit pass, by the borders the Draw block of this
+// variant holds (LodFade.slangh).
 
 #include "ShaderBindings.slangh"
 #ifdef WIND
