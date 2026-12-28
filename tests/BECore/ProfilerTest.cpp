@@ -196,6 +196,23 @@ namespace BECore::Tests {
         ExpectBalanced(events);
     }
 
+    TEST(ChromeTraceBackendTest, RecordersUsedInTurnKeepTheirEventsApartAndEveryThreadHasItsBuffer) {
+        ChromeTraceBackend first;
+        ChromeTraceBackend second;
+        const auto zone = [](ChromeTraceBackend& recorder, const ProfileSite& site) { recorder.EndZone(recorder.BeginZone(site), site, {}); };
+        zone(first, kOuterSite);
+        zone(second, kInnerSite);
+        zone(first, kOuterSite);
+        std::thread other([&first, &zone] { zone(first, kOuterSite); });
+        other.join();
+
+        const TraceDoc events = ParseEvents(first.WriteJson());
+        EXPECT_EQ(CountPhase(events, "B"), 3u);
+        EXPECT_EQ(CountPhase(events, "B", Profiler::CurrentThreadId()), 2u);
+        ExpectBalanced(events);
+        EXPECT_EQ(CountPhase(ParseEvents(second.WriteJson()), "B"), 1u);
+    }
+
     TEST(ChromeTraceBackendTest, ThreadsRecordWhileTheTraceIsWritten) {
         constexpr int kThreads = 4;
         constexpr int kZonesPerThread = 1000;

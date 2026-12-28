@@ -1,12 +1,12 @@
 #pragma once
 
 #include <BECore/Profiler/IProfilerBackend.h>
+#include <BECore/Profiler/ThreadBufferRegistry.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <atomic>
 #include <cstdint>
 #include <expected>
-#include <mutex>
 
 namespace BECore {
 
@@ -60,18 +60,13 @@ namespace BECore {
         struct Event;
         struct ThreadBuffer;
 
-        ThreadBuffer* GetThreadBuffer();
         /// Appends the whole trace to @p out; @p checkpoint is called with @p out between two events, where the caller may write it out and clear it
         void WriteEvents(String& out, FunctionRef<void(String&)> checkpoint) const;
         void Record(uint8_t type, const void* data, uint64_t a, uint64_t b, uint64_t ticks);
 
-        const uint64_t _id;  // tells the thread-local cache which recorder its buffer belongs to
         std::atomic<uint64_t> _startTicks;
         std::atomic<uint64_t> _dropped{0};
-        //-NoStd: the profiler cannot profile itself (Threading/CLAUDE.md)
-        mutable std::mutex _registryMutex;
-        ThreadBuffer* _buffers[kMaxThreadBuffers]{};
-        std::atomic<uint32_t> _bufferCount{0};
+        ThreadBufferRegistry<ThreadBuffer, kMaxThreadBuffers> _threads;
     };
 
 }  // namespace BECore
