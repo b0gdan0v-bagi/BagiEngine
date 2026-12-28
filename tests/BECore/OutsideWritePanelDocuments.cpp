@@ -126,7 +126,27 @@ namespace BECore::Tests {
                 return _warnings.Any();
             }
 
+            [[nodiscard]] Optional<bool> LiveHasEdit() override {
+                return _library.GetSprite("new_sprite"_intern) != nullptr;
+            }
+
+            void Discard() override {
+                Run(EditorCommandIds::kSpriteLibraryReloadLibrary);
+            }
+
+            void SwitchAndBack() override {
+                for (const StringView sprite : {StringView("queen"), StringView("new_sprite")}) {
+                    EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kSpriteLibrarySelect).ToStringView(), sprite));
+                    _model->Update();
+                }
+            }
+
         private:
+            void Run(PoolString command) {
+                EXPECT_TRUE(_model->RunCommand(command.ToStringView(), {}));
+                _model->Update();
+            }
+
             UniquePtr<ScopedShippedConfig> _config;
             TextureLibrary _library;
             IntrusivePtr<SpriteLibraryPanelModel> _model;
@@ -202,6 +222,17 @@ namespace BECore::Tests {
             // The panel's view says that it read the file again and dropped what was typed
             [[nodiscard]] bool ToldOfDrop() override {
                 return _model->GetView().changedOnDisk;
+            }
+
+            [[nodiscard]] Optional<bool> LiveHasEdit() override {
+                // A Revert of a file that cannot be read leaves the panel no table at all
+                const Optional<size_t> row = _model->GetDocument().FindRow("menu.start");
+                return row && _model->GetDocument().GetText(*row, 0) == StringView("editA");
+            }
+
+            void Discard() override {
+                EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kStringTableRevert).ToStringView(), {}));
+                _model->Update();
             }
 
         private:
@@ -281,6 +312,24 @@ namespace BECore::Tests {
             // The panel's view says that it read the file again and dropped what was set
             [[nodiscard]] bool ToldOfDrop() override {
                 return _model->GetView().changedOnDisk;
+            }
+
+            // The running table, which the panel changes as the person sets a colour
+            [[nodiscard]] Optional<bool> LiveHasEdit() override {
+                const Color color = Require(_table.Find("plate"));
+                return color.r == 255 && color.g == 0;
+            }
+
+            void Discard() override {
+                EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kThemeEditorRevert).ToStringView(), {}));
+                _model->Update();
+            }
+
+            void SwitchAndBack() override {
+                for (const int32_t index : {1, 0}) {
+                    _model->GetView().themeIndex = index;
+                    _model->Update();
+                }
             }
 
         private:
@@ -393,6 +442,11 @@ namespace BECore::Tests {
 
             [[nodiscard]] bool ToldOfDrop() override {
                 return false;
+            }
+
+            // What the person asked to save is the typed name, which stays in the form
+            [[nodiscard]] Optional<bool> LiveHasEdit() override {
+                return View().presetName == "mine";
             }
 
         private:

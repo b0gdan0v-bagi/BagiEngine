@@ -35,8 +35,10 @@ namespace BECore::Tests {
                 Start(folder / "config");
             }
 
+            // The step the hierarchy's Add makes, which undo takes back
             void Edit() override {
-                AddMine();
+                EXPECT_TRUE(CoreManager::GetSceneEditHistory().AddNode(GetScene("Main"_intern), "Mine"_intern));
+                _editor->Update();
             }
 
             [[nodiscard]] bool Save() override {
@@ -74,6 +76,33 @@ namespace BECore::Tests {
             // The widget never drops an edit: it keeps a scene with edits and refuses the save
             [[nodiscard]] bool ToldOfDrop() override {
                 return false;
+            }
+
+            [[nodiscard]] Optional<bool> LiveHasEdit() override {
+                return Has("Main"_intern, "Mine");
+            }
+
+            void Discard() override {
+                Run(EditorCommandIds::kSceneEditorReloadFromDisk);
+            }
+
+            void SwitchAndBack() override {
+                for (const PoolString scene : {PoolString("Other"_intern), PoolString("Main"_intern)}) {
+                    _scenes->SetActiveScene(scene);
+                    _editor->Update();
+                }
+            }
+
+            [[nodiscard]] bool Undo() override {
+                const bool before = Has("Main"_intern, "Mine");
+                Run(EditorCommandIds::kEditUndo);
+                return before && !Has("Main"_intern, "Mine");
+            }
+
+            [[nodiscard]] bool Redo() override {
+                const bool before = Has("Main"_intern, "Mine");
+                Run(EditorCommandIds::kEditRedo);
+                return !before && Has("Main"_intern, "Mine");
             }
 
         private:
@@ -133,6 +162,12 @@ namespace BECore::Tests {
             }
 
         protected:
+            // Written as an integer, read as the number the component holds
+            [[nodiscard]] bool IsEdited(const PropertyValue& value) const override {
+                const double* const number = std::get_if<double>(&value);
+                return number != nullptr && *number == 55.0;
+            }
+
             [[nodiscard]] StringView EditPath() const override {
                 return "y";
             }
@@ -306,6 +341,16 @@ namespace BECore::Tests {
                 return Format("mine={}\nother={}\n", mine, other);
             }
 
+            AppDocumentResult Open(StringView name) override {
+                if (!IsFile(Path(StringView(file)))) {
+                    return std::unexpected(String("The file cannot be read"));
+                }
+                const String text = ReadFile(Path(StringView(file)));
+                const size_t start = text.find('=') + 1;
+                files[String(name)] = StringUtils::ParseNumber<int>(StringView(text.data() + start, text.find('\n') - start)).value_or(0);
+                return TestAppDocument::Open(name);
+            }
+
             AppDocumentResult Save() override {
                 WriteFile(Path(StringView(file)), Text(GetValue(), 1));
                 return TestAppDocument::Save();
@@ -335,6 +380,7 @@ namespace BECore::Tests {
                 _number = added.Get();
                 _number->file = String(_file.View());
                 _number->files[String("first")] = 1;
+                _number->files[String("second")] = 2;
                 ASSERT_TRUE(AppDocuments::GetInstance().Add(std::move(added)));
                 ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*_number, "first").has_value());
             }
@@ -372,6 +418,32 @@ namespace BECore::Tests {
 
             [[nodiscard]] bool ToldOfDrop() override {
                 return false;
+            }
+
+            [[nodiscard]] Optional<bool> LiveHasEdit() override {
+                return _number->GetValue() == 5;
+            }
+
+            void Discard() override {
+                static_cast<void>(AppDocuments::GetInstance().Reload());
+            }
+
+            // Opening another one over unsaved edits asks first; the person picks Save, which fails, and then cancels
+            void SwitchAndBack() override {
+                AppDocuments& documents = AppDocuments::GetInstance();
+                EXPECT_TRUE(documents.RequestOpen(*_number, "second").has_value());
+                EXPECT_TRUE(documents.HasQuestion());
+                EXPECT_FALSE(documents.AnswerSave().has_value());
+                documents.AnswerCancel();
+            }
+
+            [[nodiscard]] bool Undo() override {
+                const size_t position = _number->GetHistory().GetPosition();
+                return position > 0 && _number->JumpTo(position - 1) == EditResult::Applied;
+            }
+
+            [[nodiscard]] bool Redo() override {
+                return _number->GetHistory().CanRedo() && _number->JumpTo(_number->GetHistory().GetPosition() + 1) == EditResult::Applied;
             }
 
         private:

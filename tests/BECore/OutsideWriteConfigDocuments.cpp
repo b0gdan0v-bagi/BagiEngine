@@ -50,6 +50,7 @@ namespace BECore::Tests {
             void Open(const Path& folder) override {
                 _file = folder / "config" / "AudioConfig.xml";
                 WriteFile(_file, kAudioText);
+                WriteFile(folder / "config" / "OtherConfig.xml", R"(<root value="1"/>)");
                 _configs.files.AddContentRoot(folder);
                 _configs.Start();
                 _model = New<ConfigEditorPanelModel>();
@@ -98,7 +99,36 @@ namespace BECore::Tests {
                 return Session().ShowsChangedOnDiskNotice();
             }
 
+            [[nodiscard]] Optional<bool> LiveHasEdit() override {
+                const std::expected<PropertyValue, ControlError> value = ReadConfigValue(Session(), "music.volume");
+                EXPECT_TRUE(value.has_value()) << value.error().message.c_str();
+                return value == PropertyValue(std::in_place_type<double>, 0.25);
+            }
+
+            // The Reload button asks first when edits wait, and the answer drops them
+            void Discard() override {
+                Run(EditorCommandIds::kConfigEditorReload);
+                Run(EditorCommandIds::kConfigEditorReloadDiscard);
+            }
+
+            void SwitchAndBack() override {
+                _model->SelectConfig("OtherConfig"_intern);
+                _model->SelectConfig(kAudioConfig);
+            }
+
+            [[nodiscard]] bool Undo() override {
+                return Session().Undo([](StringView) {}) == EditResult::Applied;
+            }
+
+            [[nodiscard]] bool Redo() override {
+                return Session().Redo([](StringView) {}) == EditResult::Applied;
+            }
+
         private:
+            void Run(PoolString command) {
+                EXPECT_TRUE(_model->RunCommand(command.ToStringView(), {}));
+            }
+
             // The selected session stays for as long as the config is selected, a change of the file included
             [[nodiscard]] ConfigDocumentSession& Session() {
                 return *_model->GetStore().GetSelected();
@@ -402,6 +432,22 @@ namespace BECore::Tests {
             // The panel never drops an edit: it merges, or refuses the save
             [[nodiscard]] bool ToldOfDrop() override {
                 return false;
+            }
+
+            [[nodiscard]] Optional<bool> LiveHasEdit() override {
+                return _model->GetView().description == "editA";
+            }
+
+            void Discard() override {
+                EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kFieldHelpRevert).ToStringView(), {}));
+                _model->Update();
+            }
+
+            void SwitchAndBack() override {
+                for (const StringView field : {StringView("title"), kEditedField}) {
+                    EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kFieldHelpSelect).ToStringView(), field));
+                    _model->Update();
+                }
             }
 
         private:

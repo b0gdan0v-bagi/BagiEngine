@@ -128,6 +128,32 @@ namespace BECore::Tests {
 
         /// Whether a drop of edit A was told otherwise than by a refused Save: a notice, a note of the answer
         [[nodiscard]] virtual bool ToldOfDrop() = 0;
+
+        // What follows a save that could not write (FailedSaveSequenceTest.cpp); a kind overrides what it has
+
+        /// Whether the live object holds edit A; nothing while the kind cannot show it
+        [[nodiscard]] virtual Optional<bool> LiveHasEdit() = 0;
+
+        /// The file is read again with nobody asking to drop anything
+        virtual void Reload() {
+            Announce();
+        }
+
+        /// The person asks to drop the edits and take the file
+        virtual void Discard() {}
+
+        /// Another document, or another part of this one, is shown and then this one again
+        virtual void SwitchAndBack() {}
+
+        /// True when a step was taken back
+        [[nodiscard]] virtual bool Undo() {
+            return false;
+        }
+
+        /// True when a step was applied again
+        [[nodiscard]] virtual bool Redo() {
+            return false;
+        }
     };
 
     /// What the documents of the `doc_*` methods share: an edit, a save and an unsaved mark as `doc_set`, `doc_save` and a row of `doc_list` give them
@@ -157,6 +183,22 @@ namespace BECore::Tests {
             return _told;
         }
 
+        // A read of a file that cannot be read is refused, so the kind shows nothing then
+        [[nodiscard]] Optional<bool> LiveHasEdit() override {
+            const std::expected<PropertyValue, ControlError> value = _document->Get(EditAddress());
+            return value ? Optional<bool>(IsEdited(*value)) : std::nullopt;
+        }
+
+        [[nodiscard]] bool Undo() override {
+            CommandHistory* const steps = _document->PeekSteps();
+            return steps != nullptr && steps->CanUndo() && Jump(steps->GetPosition() - 1);
+        }
+
+        [[nodiscard]] bool Redo() override {
+            CommandHistory* const steps = _document->PeekSteps();
+            return steps != nullptr && steps->CanRedo() && Jump(steps->GetPosition() + 1);
+        }
+
     protected:
         /// The property path edit A writes, and the text it writes there
         [[nodiscard]] virtual StringView EditPath() const = 0;
@@ -175,6 +217,11 @@ namespace BECore::Tests {
             return PropertyValue(std::in_place_type<String>, String(EditValue()));
         }
 
+        /// Whether @p value, read at EditAddress(), is the one edit A wrote
+        [[nodiscard]] virtual bool IsEdited(const PropertyValue& value) const {
+            return value == EditedValue();
+        }
+
         /// Keeps what `doc_open` gave; fatal without a document
         void Take(const std::expected<ContentDocument*, ControlError>& opened) {
             ASSERT_TRUE(opened.has_value()) << opened.error().message.c_str();
@@ -185,6 +232,11 @@ namespace BECore::Tests {
         ContentDocument* _document = nullptr;  // of the source of the adapter
 
     private:
+        [[nodiscard]] bool Jump(size_t position) {
+            const std::expected<EditResult, ControlError> jumped = _document->JumpTo(position);
+            return jumped && *jumped == EditResult::Applied;
+        }
+
         bool _told = false;
     };
 
