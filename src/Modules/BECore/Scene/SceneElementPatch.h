@@ -62,11 +62,14 @@ namespace BECore {
      *   above an element going with it. A node of the file that loads as nothing stays here, unlike a scene's.
      * - **Otherwise** (another writer changed the file since @p base was read): the three-way patch. What another writer changed in @p target stays
      *   unless @p current changes the same field, and no node or component of @p target is removed or moved. The children and components of @p current
-     *   are paired with those of @p base and through them with those of @p target: equal normal forms first, others only without a doubt (as many
-     *   unpaired ones match on both sides, at the same place among all that match). So a removal or a move is not moved over, and a changed one that
-     *   cannot be told from its siblings is added at the end while the old one stays. A component of @p current that @p target lacks is added, and so
-     *   is such a child node. Children match as in PatchSceneElement, but a node written under another `ref` or `type` than it had in @p base is told
-     *   by its `name`.
+     *   are paired with those of @p base and through them with those of @p target, equal normal forms first. **Where the pairs of a group** (namesakes,
+     *   components of one type, nodes of one shape) **cannot be told apart, nobody's data is written over by a guess at the place:** the element of
+     *   the file stays and the changed node or component of @p current is added at the end. So a removal or a move is not moved over, and after an add,
+     *   a removal or a move among siblings an edit of one of them may stand beside the old one. Only a group that reads as edited in place (as many
+     *   unpaired on both sides, at the same places in the group) is paired by place, also when in truth one was replaced by another there, which the
+     *   texts cannot say. A component of @p current that @p target lacks is added, and so is such a child node. Children match as in
+     *   PatchSceneElement, but a node written under another `ref` or `type` than it had in @p base is told by its `name`. A component of a type that
+     *   @p base and @p target hold once each is matched with that of @p target by the type alone.
      *
      * Fields, references and their overrides are patched as PatchSceneElement patches them; a child that @p current writes as a node of another class or
      * node file than @p base takes the place of the element it pairs with.

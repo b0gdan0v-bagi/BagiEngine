@@ -913,6 +913,66 @@ namespace BECore::Tests {
                       R"(<component type="ScriptComponent" script="a" power="22"/><component type="ScriptComponent" script="a" power="3"/><component type="ScriptComponent" script="a" power="10"/>)"));
     }
 
+    TEST(SceneElementPatchTest, AMergeGuessesNoPlaceWhenAnAdditionEvensOutARemoval) {
+        // The other writer removed the first, changed the second and added one: as many as before, and one of them still stands at a free place
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="9"/>)", kNamesakes,
+                             R"(<node name="X" layer="10"/><node name="X" layer="2"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="9"/><node name="X" layer="10"/>)"));
+
+        // The same done here, and the other writer changed the first
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/>)", kNamesakes,
+                             R"(<node name="X" layer="20"/><node name="X" layer="3"/><node name="X" layer="9"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="20"/><node name="X" layer="9"/>)"));
+
+        // Nodes of one shape under other names
+        const char* distinct = R"(<node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/>)";
+        EXPECT_EQ(MergedList("children", distinct, distinct, R"(<node name="B2" layer="2"/><node name="C" layer="3"/><node name="N" layer="9"/>)"),
+                  MergedListText("children", R"(<node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/><node name="B2" layer="2"/><node name="N" layer="9"/>)"));
+
+        const char* scripts =
+            R"(<component type="ScriptComponent" script="a" power="22"/><component type="ScriptComponent" script="a" power="3"/><component type="ScriptComponent" script="a" power="9"/>)";
+        const char* current =
+            R"(<component type="ScriptComponent" script="a" power="10"/><component type="ScriptComponent" script="a" power="2"/><component type="ScriptComponent" script="a" power="3"/>)";
+        EXPECT_EQ(
+            MergedList("components", scripts, kScripts, current),
+            MergedListText(
+                "components",
+                R"(<component type="ScriptComponent" script="a" power="22"/><component type="ScriptComponent" script="a" power="3"/><component type="ScriptComponent" script="a" power="9"/><component type="ScriptComponent" script="a" power="10"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeKeepsTheChangeOfANamesakeWhenASiblingIsAddedRemovedOrMovedHere) {
+        const char* firstChanged = R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/>)";
+
+        // Added: one in front, and the first edited
+        EXPECT_EQ(MergedList("children", firstChanged, kNamesakes, R"(<node name="X" layer="9"/><node name="X" layer="10"/><node name="X" layer="2"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="9"/><node name="X" layer="10"/>)"));
+
+        // Removed: the first, and the second edited
+        EXPECT_EQ(MergedList("children", firstChanged, kNamesakes, R"(<node name="X" layer="20"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="20"/>)"));
+
+        // Moved: the last to the front, and the other two edited
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="1"/><node name="X" layer="22"/><node name="X" layer="3"/>)", kNamesakes,
+                             R"(<node name="X" layer="3"/><node name="X" layer="10"/><node name="X" layer="20"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="1"/><node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="10"/><node name="X" layer="20"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeKeepsTheChangeOfANamesakeWhenTheOtherWriterAddedRemovedOrMovedASibling) {
+        const char* secondEdited = R"(<node name="X" layer="1"/><node name="X" layer="20"/><node name="X" layer="3"/>)";
+
+        // Added: one in front, and the second changed
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="9"/><node name="X" layer="1"/><node name="X" layer="22"/><node name="X" layer="3"/>)", kNamesakes, secondEdited),
+                  MergedListText("children", R"(<node name="X" layer="9"/><node name="X" layer="1"/><node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="20"/>)"));
+
+        // Removed: the first, and the last changed
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="2"/><node name="X" layer="33"/>)", kNamesakes, R"(<node name="X" layer="10"/><node name="X" layer="2"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="2"/><node name="X" layer="33"/><node name="X" layer="10"/>)"));
+
+        // Moved: the last to the front, and the other two changed
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="3"/><node name="X" layer="11"/><node name="X" layer="22"/>)", kNamesakes, secondEdited),
+                  MergedListText("children", R"(<node name="X" layer="3"/><node name="X" layer="11"/><node name="X" layer="22"/><node name="X" layer="20"/>)"));
+    }
+
     namespace {
 
         /// How many texts of elements a patch of a scene of @p count sibling nodes makes when every node of it changed

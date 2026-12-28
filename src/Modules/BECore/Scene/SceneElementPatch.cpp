@@ -218,14 +218,26 @@ namespace BECore {
             return kUnpaired;
         }
 
+        /// The indices of the nodes of @p list that @p matches @p node
+        Vector<size_t> MatchingWith(pugi::xml_node node, const NodeList& list, NodeMatch matches) {
+            Vector<size_t> indices;
+            for (size_t i = 0; i < list.nodes.size(); ++i) {
+                if (list.nodes[i] && matches(node, list.nodes[i])) {
+                    indices.push_back(i);
+                }
+            }
+            return indices;
+        }
+
         /**
          * @brief The pairing of a merge, which prefers no pair to a doubtful one: a merge writes only the changed fields into what it pairs, so
          * a wrong pair writes them over data of another element
          *
-         * Equal texts pair, first those at the same place among their namesakes (the elements that the first rule matches). A rule pairs two
-         * elements only when it matches them with as many unpaired ones on both sides and they stand at the same place among all it matches.
-         * What it matches and cannot pair is left out of the weaker rules, which would only guess. So after a removal or an insert among
-         * namesakes, or values that went from one to the next, a changed one can stay unpaired.
+         * Equal texts pair, first those at the same place among their namesakes (the elements that the first rule matches). Each later rule
+         * then decides for a whole group, the elements it matches with each other, and pairs its unpaired ones all or none: all when both sides
+         * have as many and they stand at the same places in the group, which reads as edits in place. Else any of them may have been removed,
+         * added or moved, and one that happens to have a free place is no surer than the rest. A group that cannot be paired is left out of the
+         * weaker rules, which would only guess.
          */
         Vector<size_t> PairForMerge(const NodeList& current, const NodeList& other, Span<const NodeMatch> rules) {
             Vector<size_t> pairs(current.nodes.size(), kUnpaired);
@@ -255,32 +267,36 @@ namespace BECore {
                 return kUnpaired;
             });
             for (const NodeMatch matches : rules) {
-                const auto couldBe = [&](size_t i, size_t j) { return available[j] && other.nodes[j] && matches(current.nodes[i], other.nodes[j]); };
-                pairWith([&](size_t i) {
-                    size_t here = 0;
-                    for (size_t k = 0; k < current.nodes.size(); ++k) {
-                        here += pending[k] && matches(current.nodes[i], current.nodes[k]) ? 1 : 0;
-                    }
-                    size_t there = 0;
-                    for (size_t j = 0; j < other.nodes.size(); ++j) {
-                        there += couldBe(i, j) ? 1 : 0;
-                    }
-                    return here == there ? SamePlaceIn(current, i, other, matches) : kUnpaired;
-                });
-                // Taken out of `available` only after every element of `current` saw all it could be
-                Vector<bool> doubtful(other.nodes.size(), false);
+                Vector<bool> decided(current.nodes.size(), false);
                 for (size_t i = 0; i < current.nodes.size(); ++i) {
-                    bool couldBeAny = false;
-                    for (size_t j = 0; pending[i] && j < other.nodes.size(); ++j) {
-                        if (couldBe(i, j)) {
-                            doubtful[j] = true;
-                            couldBeAny = true;
-                        }
+                    if (!pending[i] || decided[i]) {
+                        continue;
                     }
-                    pending[i] = pending[i] && !couldBeAny;
-                }
-                for (size_t j = 0; j < other.nodes.size(); ++j) {
-                    available[j] = available[j] && !doubtful[j];
+                    // The paired ones are of the group too: they hold their places
+                    const Vector<size_t> ours = MatchingWith(current.nodes[i], current, matches);
+                    const Vector<size_t> theirs = MatchingWith(current.nodes[i], other, matches);
+                    for (const size_t k : ours) {
+                        decided[k] = true;
+                    }
+                    const auto unpaired = eastl::count_if(ours.begin(), ours.end(), [&](size_t k) { return pending[k]; });
+                    const auto free = eastl::count_if(theirs.begin(), theirs.end(), [&](size_t j) { return available[j]; });
+                    if (free == 0) {
+                        continue;
+                    }
+                    bool inPlace = unpaired == free;
+                    for (size_t place = 0; inPlace && place < ours.size(); ++place) {
+                        inPlace = !pending[ours[place]] || (place < theirs.size() && available[theirs[place]]);
+                    }
+                    for (size_t place = 0; place < ours.size(); ++place) {
+                        const size_t k = ours[place];
+                        if (pending[k] && inPlace) {
+                            pairs[k] = theirs[place];
+                        }
+                        pending[k] = false;
+                    }
+                    for (const size_t j : theirs) {
+                        available[j] = false;
+                    }
                 }
             }
             return pairs;
