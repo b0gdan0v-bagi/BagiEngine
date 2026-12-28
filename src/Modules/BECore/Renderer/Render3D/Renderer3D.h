@@ -359,12 +359,6 @@ namespace BECore {
         bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
         /// The depth texture of the shadow: of one map, or of the atlas of _cascades
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
-        /// Binds a mesh's texture to @p slot with @p wrap and _anisotropy, or for null the white texture with the default sampling
-        void BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap);
-        /// Binds the parameter block and the textures of a batch drawn by a material's own shader
-        void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, ITexture& environmentTexture, bool occluded);
-        /// Binds the frame's ambient occlusion to @p slot, or for a batch that takes none the white texture
-        void BindOcclusion(IGpuDevice& device, uint32_t slot, bool occluded);
         /// Whether the picture of @p size gets ambient occlusion: with @p settings on, makes what its passes need and says once why it cannot;
         /// with them off or refused, lets go of its textures
         bool PrepareAmbientOcclusion(IRenderer& renderer, IGpuDevice& device, Span<const InstanceSet> sets, const RenderSize& size, const AmbientOcclusionSettings& settings);

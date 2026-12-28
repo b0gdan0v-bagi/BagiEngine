@@ -30,15 +30,6 @@ namespace BECore {
             return first.wind == second.wind && first.windPhase == second.windPhase;
         }
 
-        /// The see-through instances of @p draw, which are its last ones; none for a count of 0
-        InstanceBatch TranslucentPart(const InstanceBatch& draw, uint32_t translucentBegin) {
-            InstanceBatch part = draw;
-            const uint32_t end = draw.firstInstance + draw.instanceCount;
-            part.firstInstance = std::max(draw.firstInstance, translucentBegin);
-            part.instanceCount = end > part.firstInstance ? end - part.firstInstance : 0;
-            return part;
-        }
-
         /// A description of a pipeline that draws geometry again into the motion target; the shader tests the depth itself, as the lit pass's
         /// depth is a texture here and no attachment
         PipelineDesc MakeRedrawPipelineDesc(PoolString shader, VertexLayout vertices, VertexLayout instances, uint32_t frameConstantsSize) {
@@ -116,7 +107,7 @@ namespace BECore {
             }
         }
         for (const InstanceBatch& draw : geometry.litDraws) {
-            if (TranslucentPart(draw, geometry.translucentBegin).instanceCount != 0) {
+            if (!SeeThroughPart(draw, geometry.translucentBegin).Empty()) {
                 Make(device, MakeReactivePipelineDesc(draw.skinned), draw.cull, _reactivePipelines[ObjectPipelineIndex(draw.skinned, draw.cull)], prepared);
             }
         }
@@ -210,9 +201,9 @@ namespace BECore {
                 device.SetFrameStorage(geometry.joints);
             }
             for (const InstanceBatch& draw : geometry.litDraws) {
-                const InstanceBatch part = TranslucentPart(draw, geometry.translucentBegin);
+                const InstanceRange part = SeeThroughPart(draw, geometry.translucentBegin);
                 const IntrusivePtr<IGpuPipeline>& pipeline = _reactivePipelines[ObjectPipelineIndex(draw.skinned, draw.cull)];
-                if (part.instanceCount == 0 || !pipeline || (draw.skinned && geometry.joints.Empty())) {
+                if (part.Empty() || !pipeline || (draw.skinned && geometry.joints.Empty())) {
                     continue;
                 }
                 device.SetPipeline(*pipeline);
@@ -221,8 +212,8 @@ namespace BECore {
                 SetFrameConstants(device, constants);
                 device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
                 device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
-                device.SetFrameInstances(geometry.instances, part.firstInstance);
-                device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, part.instanceCount);
+                device.SetFrameInstances(geometry.instances, part.first);
+                device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, part.end - part.first);
             }
         }
         if (geometry.billboardInstances.Empty() || !_billboardPipeline) {

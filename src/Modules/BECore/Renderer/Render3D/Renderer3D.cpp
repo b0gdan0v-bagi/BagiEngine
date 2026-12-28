@@ -6,9 +6,9 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
-#include <BECore/Renderer/Render3D/EnvironmentBinding.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
-#include <BECore/Renderer/Render3D/MeshMapBinding.h>
+#include <BECore/Renderer/Render3D/LitPass.h>
+#include <BECore/Renderer/Render3D/PassDraws.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
 #include <BECore/Renderer/Render3D/ShadowCascades.h>
@@ -20,16 +20,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr uint32_t kLitTextureSlot = 0;
-        constexpr uint32_t kShadowTextureSlot = 1;
-        // The slots of a surface shader's maps, in the order of `Lit3D.slang`: the normal map, then the metallic-roughness, occlusion and
-        // emissive maps; the shadow map, when there is one, takes the slot before them
-        constexpr uint32_t kFirstMapSlot = 1;
-        constexpr uint32_t kShadowedFirstMapSlot = 2;
-        constexpr uint32_t kSurfaceMapCount = 4;
-        // The environment's slot is the last numbered one of every instanced lit shader: the first map slot of the plain one, behind the maps of a
-        // surface one. The screen texture, the ambient occlusion, is the slot behind it
-        constexpr uint32_t kSurfaceEnvironmentOffset = kSurfaceMapCount;
         // The places of the lit variants (Renderer3D::kLitVariantCount)
         constexpr size_t kPlainVariant = 0;
         constexpr size_t kSurfaceVariant = 1;
@@ -207,124 +197,6 @@ namespace BECore {
 
         size_t ShadowVariantOf(const InstanceBatch& draw) {
             return ShadowKindOf(draw) * EnumUtils<CullMode>::Count() + static_cast<size_t>(draw.cull);
-        }
-
-        /// Sets the pipeline of the draws of a pass, and with it the Frame block, which a change of pipeline drops
-        class PassPipeline {
-        public:
-            PassPipeline(IGpuDevice& device, Span<const std::byte> frameConstants) : _device(device), _frameConstants(frameConstants) {}
-
-            void Use(IGpuPipeline& pipeline) {
-                if (_bound == &pipeline) {
-                    return;
-                }
-                _device.SetPipeline(pipeline);
-                // A pipeline reads the front of the block: without shadows or local lights a shorter one
-                _device.SetConstants(ConstantsSlot::Frame, _frameConstants.first(pipeline.GetDesc().frameConstantsSize));
-                _bound = &pipeline;
-            }
-
-            /// For the next pass, in which nothing is bound yet
-            void Restart() {
-                _bound = nullptr;
-            }
-
-        private:
-            IGpuDevice& _device;
-            Span<const std::byte> _frameConstants;
-            const IGpuPipeline* _bound = nullptr;
-        };
-
-        /// The @p cut of DrawBatches() for a pass that draws nothing between its instances
-        constexpr auto kDrawUncut = [](const InstanceBatch&, const auto&) {};
-
-        /// The instances from `first` up to `end` of those a pass draws from
-        struct InstanceRange {
-            uint32_t first = 0;
-            uint32_t end = 0;
-        };
-
-        /// The @p part of DrawBatches() for a pass that draws all of each batch
-        constexpr auto kWholeBatch = [](const InstanceBatch& draw) { return InstanceRange{draw.firstInstance, draw.firstInstance + draw.instanceCount}; };
-        /// The @p takes of DrawSetGroups() for a pass that draws every group
-        constexpr auto kEveryGroup = [](const InstanceSetDraw&) { return true; };
-
-        /// One instanced draw per batch of @p draws over @p instances and, for the skinned ones, @p joints; @p bind sets what a batch needs
-        /// besides its mesh and instances. @p cut may split a batch to draw something else inside it: it is given the batch and a function that
-        /// draws what is left of it up to an instance of @p instances, after which it may change the state of the pass. @p part says which of
-        /// the instances of a batch this pass draws, none for an empty range. @p costs, when not null, counts each draw into @p pass
-        template <typename Bind, typename Cut, typename Part>
-        void DrawBatches(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceBatch> draws, Bind bind, Cut cut, Part part, FrameCosts* costs,
-                         FrameCostPass pass) {
-            if (instances.Empty()) {
-                return;
-            }
-            if (!joints.Empty()) {
-                device.SetFrameStorage(joints);
-            }
-            for (const InstanceBatch& draw : draws) {
-                // Without memory for the joint matrices a skinned mesh has no pose to be drawn in
-                if (draw.skinned && joints.Empty()) {
-                    continue;
-                }
-                const InstanceRange range = part(draw);
-                uint32_t first = range.first;
-                const auto drawUpTo = [&](uint32_t end) {
-                    if (end <= first) {
-                        return;
-                    }
-                    bind(draw);
-                    device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
-                    device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
-                    device.SetFrameInstances(instances, first);
-                    device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, end - first);
-                    if (costs != nullptr) {
-                        costs->CountBatch(pass, draw, first, end - first);
-                    }
-                    first = end;
-                };
-                cut(draw, drawUpTo);
-                drawUpTo(range.end);
-            }
-        }
-
-        /// One instanced draw per group of @p draws from the buffers of @p sets; @p bind sets what a set needs besides its mesh and instances,
-        /// once for the groups of one set, given the first draw of it. A group @p takes says no to is not this pass's. @p costs and @p pass as
-        /// for DrawBatches()
-        template <typename Bind, typename Takes>
-        void DrawSetGroups(IGpuDevice& device, Span<const InstanceSet> sets, Span<const InstanceSetDraw> draws, Bind bind, Takes takes, FrameCosts* costs, FrameCostPass pass) {
-            const InstanceSet* bound = nullptr;
-            for (const InstanceSetDraw& draw : draws) {
-                if (!takes(draw)) {
-                    continue;
-                }
-                const InstanceSet& set = sets[draw.set];
-                if (&set != bound) {
-                    bind(draw);
-                    device.SetVertexBuffer(set.mesh->GetVertexBuffer());
-                    device.SetIndexBuffer(set.mesh->GetIndexBuffer(), Mesh::GetIndexType());
-                    bound = &set;
-                }
-                device.SetInstanceBuffer(*set.instances, sizeof(InstanceData), draw.firstInstance);
-                device.DrawIndexedInstanced(set.mesh->IndexCount(), 0, 0, draw.instanceCount);
-                if (costs != nullptr) {
-                    costs->CountSet(pass, draw, *set.mesh);
-                }
-            }
-        }
-
-        /// The Draw block of a fading set, whose pipeline is bound already
-        void SetFadeConstants(IGpuDevice& device, const Vec3& cameraPosition, const LodFadeBorders& borders) {
-            const LodFadeConstants constants = MakeLodFadeConstants(cameraPosition, borders);
-            device.SetConstants(ConstantsSlot::Draw, ByteSpanOf(constants));
-        }
-
-        /// The sky pass: the full-screen triangle over the open pass, behind everything the pass draws next
-        void DrawSky(IGpuDevice& device, IGpuPipeline& pipeline, ITexture& environmentTexture, const SkyConstants& constants, uint32_t width, uint32_t height) {
-            device.SetPipeline(pipeline);
-            SetFrameConstants(device, constants);
-            BindEnvironment(device, kLitTextureSlot, environmentTexture);
-            DrawFullScreenTriangle(device, width, height);
         }
 
     }  // namespace
@@ -1093,13 +965,13 @@ namespace BECore {
         _occluderDraws.clear();
         const uint32_t translucentBegin = _batches.TranslucentBegin();
         for (const InstanceBatch& draw : _batches.LitDraws()) {
+            const InstanceRange opaque = OpaquePart(draw, translucentBegin);
             // The share of an instance that fades is dropped by the lit shaders alone: a depth shader would draw it whole
-            if (draw.fades || draw.firstInstance >= translucentBegin) {
+            if (draw.fades || opaque.Empty()) {
                 continue;
             }
             InstanceBatch occluder = draw;
-            // A run of one binding may reach into the see-through instances
-            occluder.instanceCount = std::min(draw.instanceCount, translucentBegin - draw.firstInstance);
+            occluder.instanceCount = opaque.end - opaque.first;
             if (std::expected<void, String> made = PrepareShadowPipeline(device, occluder); !made) {
                 return made;
             }
@@ -1130,60 +1002,6 @@ namespace BECore {
                   {_occluderDraws.data(), _occluderDraws.size()}, {_occluderSetDraws.data(), _occluderSetDraws.size()}, nullptr);
         device.EndPass();
         _ambientOcclusion.Record(device, SceneDepth{&_ambientOcclusion.Depth(), camera.nearPlane, camera.farPlane, std::tan(camera.fovYRadians * 0.5f), aspect});
-    }
-
-    void Renderer3D::BindOcclusion(IGpuDevice& device, uint32_t slot, bool occluded) {
-        BindTargetOrWhite(device, slot, occluded ? &_ambientOcclusion.Result() : nullptr, *_white);
-    }
-
-    void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, ITexture& environmentTexture, bool occluded) {
-        const MaterialResource& material = *draw.material;
-        if (const Span<const uint8_t> block = material.GetConstants(); !block.empty()) {
-            device.SetConstants(ConstantsSlot::Draw, AsByteSpan(block));
-        }
-        for (uint32_t slot = 0; slot < binding.textureCount; ++slot) {
-            const PoolString name = binding.textureNames[slot];
-            if (shadowed && name == ShadowTextureNames::shadowMap) {
-                device.SetDepthTexture(slot, *_shadowMap);
-                continue;
-            }
-            if (name == EnvironmentTextureNames::environmentMap) {
-                BindEnvironment(device, slot, environmentTexture);
-                continue;
-            }
-            if (name == AmbientOcclusionTextureNames::ambientOcclusionMap) {
-                BindOcclusion(device, slot, occluded);
-                continue;
-            }
-            // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a map lying
-            // elsewhere than the colour: such a map is never fetched from the material here
-            ITexture* texture = nullptr;
-            TextureWrapping wrap;
-            if (name == SurfaceTextureNames::normalMap) {
-                texture = draw.normalMap;
-                wrap = draw.wraps.normal;
-            } else if (name == SurfaceTextureNames::metallicRoughnessMap) {
-                texture = draw.metallicRoughnessMap;
-                wrap = draw.wraps.metallicRoughness;
-            } else if (name == SurfaceTextureNames::occlusionMap) {
-                texture = draw.occlusionMap;
-                wrap = draw.wraps.occlusion;
-            } else if (name == SurfaceTextureNames::emissiveMap) {
-                texture = draw.emissiveMap;
-                wrap = draw.wraps.emissive;
-            } else if (name == SurfaceTextureNames::baseColor && draw.texture != nullptr) {
-                texture = draw.texture;
-                wrap = draw.wraps.baseColor;
-            } else {
-                texture = material.FindTexture(name);
-                wrap = material.FindWrapping(name);
-            }
-            BindMeshTexture(device, slot, texture, wrap);
-        }
-    }
-
-    void Renderer3D::BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap) {
-        BindMeshMap(device, slot, texture, wrap, *_white, _anisotropy);
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
@@ -1286,8 +1104,8 @@ namespace BECore {
             return made;
         }
         const uint32_t translucentBegin = _batches.TranslucentBegin();
-        const auto setTakesDecals = [sets](const InstanceSetDraw& draw) { return sets[draw.set].receiveDecals && InstanceBatches::IsOpaque(sets[draw.set].material); };
-        const auto batchTakesDecals = [translucentBegin](const InstanceBatch& draw) { return !draw.refusesDecals && draw.firstInstance < translucentBegin; };
+        const auto setTakesDecals = [sets](const InstanceSetDraw& draw) { return TakesDecals(sets[draw.set]); };
+        const auto batchTakesDecals = [translucentBegin](const InstanceBatch& draw) { return TakesDecals(draw, translucentBegin); };
         const bool decalsSeen = !_decals.Draws().empty() && (std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setTakesDecals) ||
                                                              std::any_of(_batches.LitDraws().begin(), _batches.LitDraws().end(), batchTakesDecals));
         bool decalled = PrepareDecals(gpu, decalsSeen, shadow.has_value(), format);
@@ -1417,134 +1235,50 @@ namespace BECore {
             pass.clearColor = base.colorLoadOp == PassLoadOp::Clear ? base.clearColor : renderer.GetOutputClearColor();
         }
         pass.depth = PassDepth{_depth.Get(), PassLoadOp::Clear, 1.0f};
-        gpu.BeginPass(pass);
-        if (skyPipeline != nullptr) {
-            // Before the shadow map is bound: the sky pipeline reads one texture
-            DrawSky(gpu, *skyPipeline, *skyEnvironment->specular, MakeSkyConstants(scene, width / height, jitter), size->width, size->height);
-            if (costs) {
-                costs->CountOther(FrameCostPass::Main, 1);
-            }
-        }
-        if (shadow) {
-            gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
-        }
-        const uint32_t firstMapSlot = shadow ? kShadowedFirstMapSlot : kFirstMapSlot;
-        const Span<const InstanceBatch> draws = _batches.LitDraws();
-        PassPipeline pipeline(gpu, ByteSpanOf(frame));
-        bool shadowSlotTaken = false;  // a material's shader may put a texture of its own where the surface shaders read the shadow map
-        // @p inDepth: the batch is one of those the depth pass of the ambient occlusion draws, so the occlusion of its pixels is its own
-        const auto bindBatch = [&](const InstanceBatch& draw, const LitBinding& binding, bool inDepth) {
-            pipeline.Use(*binding.pipeline);
-            const bool takesOcclusion = occluded && inDepth;
-            if (binding.ownShader) {
-                BindMaterial(gpu, draw, binding, shadow.has_value(), environmentTexture, takesOcclusion);
-                shadowSlotTaken = true;
-                return;
-            }
-            if (shadow && shadowSlotTaken) {
-                gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
-                shadowSlotTaken = false;
-            }
-            BindMeshTexture(gpu, kLitTextureSlot, draw.texture, draw.wraps.baseColor);
-            if (draw.surface) {
-                const Array<ITexture*, kSurfaceMapCount> maps{draw.normalMap, draw.metallicRoughnessMap, draw.occlusionMap, draw.emissiveMap};
-                const Array<TextureWrapping, kSurfaceMapCount> wraps{draw.wraps.normal, draw.wraps.metallicRoughness, draw.wraps.occlusion, draw.wraps.emissive};
-                for (uint32_t i = 0; i < kSurfaceMapCount; ++i) {
-                    BindMeshTexture(gpu, firstMapSlot + i, maps[i], wraps[i]);
-                }
-            }
-            const uint32_t environmentSlot = draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot;
-            BindEnvironment(gpu, environmentSlot, environmentTexture);
-            BindOcclusion(gpu, environmentSlot + 1, takesOcclusion);
-        };
-        const auto bindLit = [&](const InstanceBatch& draw) {
-            // The depth pass leaves out the see-through instances and those that fade by their own value
-            bindBatch(draw, _litBindings[static_cast<size_t>(&draw - draws.data())], !draw.fades && draw.firstInstance < _batches.TranslucentBegin());
-            // The fade shader of static meshes declares the block of a set's borders, which an instance does not read
-            if (draw.fades && !draw.skinned) {
-                SetFadeConstants(gpu, scene.camera.position, {});
-            }
-        };
-
-        // The billboards are drawn far to near: those drawn so far, and the draw that holds the next one
-        const float pictureLights = choosesLights ? static_cast<float>(_lightSelection.PictureLights().size()) : 0.0f;
-        uint32_t billboardsDrawn = 0;
-        size_t billboardDraw = 0;
-        const auto drawBillboardsUpTo = [&](uint32_t end) {
-            while (billboardsDrawn < end) {
-                const BillboardDraw& draw = _billboards.Draws()[billboardDraw];
-                const uint32_t drawEnd = draw.firstInstance + draw.instanceCount;
-                const uint32_t last = std::min(drawEnd, end);
-                pipeline.Use(*_billboardPipelines[FormatIndex(format)][static_cast<size_t>(draw.blend)]);
-                const BillboardDrawConstants constants{Vec4{camera.right, 0.0f}, Vec4{camera.up, 0.0f}, Vec4{draw.lit ? 1.0f : 0.0f, pictureLights, 0.0f, 0.0f}, BillboardFogShares(draw.blend)};
-                gpu.SetConstants(ConstantsSlot::Draw, ByteSpanOf(constants));
-                gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
-                gpu.SetVertexBuffer(*_billboardCorners);
-                gpu.SetIndexBuffer(*_billboardIndices, IndexType::Uint16);
-                gpu.SetFrameInstances(billboards, billboardsDrawn);
-                gpu.DrawIndexedInstanced(static_cast<uint32_t>(kBillboardIndices.size()), 0, 0, last - billboardsDrawn);
-                if (costs) {
-                    costs->CountBillboards(last - billboardsDrawn);
-                }
-                billboardsDrawn = last;
-                if (last == drawEnd) {
-                    ++billboardDraw;
-                }
-            }
-        };
-        // A translucent mesh writes depth, so what is behind it has to be on the picture before it is: its depth is that of its box's centre
+        const auto setIsSeeThrough = [sets](const InstanceSetDraw& draw) { return !InstanceBatches::IsOpaque(sets[draw.set].material); };
+        // Reflections lie on the opaque picture, so with them what is see-through is drawn over them in a pass of its own
+        const bool seeThroughLater =
+            reflected && (!_batches.TranslucentInstances().empty() || !billboards.Empty() || std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setIsSeeThrough));
+        LitPass lit(LitPassInput{.device = gpu,
+                                 .pass = pass,
+                                 .frame = frame,
+                                 .split = {.decalled = decalled, .seeThroughLater = seeThroughLater, .translucentBegin = translucentBegin},
+                                 .sets = sets,
+                                 .setDraws = _setDraws,
+                                 .setBindings = {_setBindings.data(), _setBindings.size()},
+                                 .batches = _batches,
+                                 .batchBindings = {_litBindings.data(), _litBindings.size()},
+                                 .instances = instances,
+                                 .joints = joints,
+                                 .billboards = _billboards,
+                                 .billboardInstances = billboards,
+                                 .billboardPipelines = _billboardPipelines[FormatIndex(format)],
+                                 .billboardCorners = _billboardCorners.Get(),
+                                 .billboardIndices = _billboardIndices.Get(),
+                                 .pictureLights = choosesLights ? static_cast<float>(_lightSelection.PictureLights().size()) : 0.0f,
+                                 .white = *_white,
+                                 .environment = environmentTexture,
+                                 .shadowMap = shadow ? _shadowMap.Get() : nullptr,
+                                 .occlusion = occluded ? &_ambientOcclusion.Result() : nullptr,
+                                 .anisotropy = _anisotropy,
+                                 .cameraPosition = scene.camera.position,
+                                 .cameraRight = camera.right,
+                                 .cameraUp = camera.up,
+                                 .skyPipeline = skyPipeline,
+                                 .skyTexture = skyPipeline != nullptr ? skyEnvironment->specular.Get() : nullptr,
+                                 .sky = skyPipeline != nullptr ? MakeSkyConstants(scene, width / height, jitter) : SkyConstants{},
+                                 .width = size->width,
+                                 .height = size->height,
+                                 .costs = costs.Get()});
         const auto depthOf = [&](uint32_t listIndex) {
             const MeshInstance& instance = scene.instances[listIndex];
             const Optional<Aabb> box = _cullingEnabled ? MeasuredBounds(listIndex) : WorldBounds(instance);
             const Vec3 center = box ? CenterExtentsOf(*box).center : instance.model.TransformPoint({});
             return Dot(center - scene.camera.position, camera.forward);
         };
-        const auto cutByBillboards = [&](const InstanceBatch& draw, const auto& drawMeshesUpTo) {
-            if (billboards.Empty()) {
-                return;
-            }
-            const uint32_t translucentBegin = _batches.TranslucentBegin();
-            for (uint32_t i = std::max(draw.firstInstance, translucentBegin); i < draw.firstInstance + draw.instanceCount; ++i) {
-                const uint32_t behind = _billboards.CountFartherThan(depthOf(_batches.TranslucentInstances()[i - translucentBegin]));
-                if (behind > billboardsDrawn) {
-                    drawMeshesUpTo(i);
-                    drawBillboardsUpTo(behind);
-                }
-            }
-        };
-        const auto bindSet = [&](const InstanceSetDraw& draw) {
-            const InstanceBatch& binding = _setDraws.Bindings()[draw.set];
-            bindBatch(binding, _setBindings[draw.set], InstanceBatches::IsOpaque(sets[draw.set].material));
-            if (binding.fades) {
-                SetFadeConstants(gpu, scene.camera.position, draw.fade);
-            }
-        };
-        // The same target and depth again, as the passes before left them
-        const auto continuePicture = [&] {
-            PassDesc rest = pass;
-            rest.colorLoadOp = PassLoadOp::Load;
-            rest.depth->loadOp = PassLoadOp::Load;
-            gpu.BeginPass(rest);
-            pipeline.Restart();
-            if (shadow) {
-                gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
-                shadowSlotTaken = false;
-            }
-        };
-        // Reflections lie on the opaque picture, so with them what is see-through is drawn over them in a pass of its own
-        const auto setIsSeeThrough = [sets](const InstanceSetDraw& draw) { return !InstanceBatches::IsOpaque(sets[draw.set].material); };
-        const bool seeThroughLater =
-            reflected && (!_batches.TranslucentInstances().empty() || !billboards.Empty() || std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setIsSeeThrough));
+        lit.Begin();
         if (decalled) {
-            DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, setTakesDecals, costs.Get(), FrameCostPass::Main);
-            // A batch may reach into the see-through instances, which are drawn over the decals
-            DrawBatches(
-                gpu, instances, joints, draws, bindLit, kDrawUncut,
-                [&](const InstanceBatch& draw) {
-                    const uint32_t end = draw.firstInstance + draw.instanceCount;
-                    return InstanceRange{draw.firstInstance, draw.refusesDecals ? draw.firstInstance : std::clamp(translucentBegin, draw.firstInstance, end)};
-                },
-                costs.Get(), FrameCostPass::Main);
+            lit.Draw(LitPhase::UnderDecals, depthOf);
             gpu.EndPass();
 
             DecalPassInput input;
@@ -1569,33 +1303,9 @@ namespace BECore {
                 }
             }
 
-            continuePicture();
+            lit.Continue();
         }
-        DrawSetGroups(
-            gpu, sets, _setDraws.LitDraws(), bindSet, [&](const InstanceSetDraw& draw) { return (!decalled || !setTakesDecals(draw)) && !(seeThroughLater && setIsSeeThrough(draw)); }, costs.Get(),
-            FrameCostPass::Main);
-        const auto cutNow = [&](const InstanceBatch& draw, const auto& drawMeshesUpTo) {
-            if (!seeThroughLater) {
-                cutByBillboards(draw, drawMeshesUpTo);
-            }
-        };
-        DrawBatches(
-            gpu, instances, joints, draws, bindLit, cutNow,
-            [&](const InstanceBatch& draw) {
-                InstanceRange range = kWholeBatch(draw);
-                const uint32_t seeThrough = std::clamp(translucentBegin, range.first, range.end);
-                if (decalled && !draw.refusesDecals) {
-                    range.first = seeThrough;
-                }
-                if (seeThroughLater) {
-                    range.end = seeThrough;
-                }
-                return range;
-            },
-            costs.Get(), FrameCostPass::Main);
-        if (!seeThroughLater) {
-            drawBillboardsUpTo(billboards.count);
-        }
+        lit.Draw(LitPhase::Main, depthOf);
         gpu.EndPass();
 
         if (reflected) {
@@ -1614,16 +1324,8 @@ namespace BECore {
             _reflections.Record(gpu, input, instances);
         }
         if (seeThroughLater) {
-            continuePicture();
-            DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, setIsSeeThrough, costs.Get(), FrameCostPass::Main);
-            DrawBatches(
-                gpu, instances, joints, draws, bindLit, cutByBillboards,
-                [&](const InstanceBatch& draw) {
-                    const uint32_t end = draw.firstInstance + draw.instanceCount;
-                    return InstanceRange{std::clamp(translucentBegin, draw.firstInstance, end), end};
-                },
-                costs.Get(), FrameCostPass::Main);
-            drawBillboardsUpTo(billboards.count);
+            lit.Continue();
+            lit.Draw(LitPhase::SeeThrough, depthOf);
             gpu.EndPass();
         }
         if (tonemapped) {

@@ -42,12 +42,12 @@ namespace BECore {
     bool ScreenReflectionPass::Select(Span<const InstanceBatch> draws, Span<const InstanceData> instances, uint32_t translucentBegin, float maxRoughness) {
         _draws.clear();
         for (const InstanceBatch& draw : draws) {
-            if (draw.material != nullptr || draw.skinned || draw.fades || draw.firstInstance >= translucentBegin) {
+            const InstanceRange opaque = OpaquePart(draw, translucentBegin);
+            if (draw.material != nullptr || draw.skinned || draw.fades || opaque.Empty()) {
                 continue;
             }
-            // A run of one binding may reach into the see-through instances
-            const uint32_t count = std::min(draw.instanceCount, translucentBegin - draw.firstInstance);
-            const Span<const InstanceData> own = instances.subspan(draw.firstInstance, count);
+            const uint32_t count = opaque.end - opaque.first;
+            const Span<const InstanceData> own = instances.subspan(opaque.first, count);
             const bool smooth = draw.metallicRoughnessMap != nullptr || std::any_of(own.begin(), own.end(), [maxRoughness](const InstanceData& data) { return data.pbr.y < maxRoughness; });
             if (!smooth) {
                 continue;
