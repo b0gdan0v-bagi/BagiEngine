@@ -151,9 +151,27 @@ def find_card_ids(text: str) -> list[str]:
     return CARD_ID.findall(text)
 
 
+def find_card_ids_in_names(message: object) -> list[str]:
+    """The card ids inside the players' names of a message (`lobby.seats[].name`, `rooms.rooms[].host`), each as often as the names hold it."""
+    if not isinstance(message, dict):
+        return []
+    places = {"lobby": ("seats", "name"), "rooms": ("rooms", "host")}
+    kind = message.get("type")
+    if not isinstance(kind, str) or kind not in places:
+        return []
+    member_of_list, member = places[kind]
+    entries = message.get(member_of_list)
+    if not isinstance(entries, list):
+        return []
+    names = [entry.get(member) for entry in entries if isinstance(entry, dict)]
+    return [card for name in names if isinstance(name, str) for card in find_card_ids(name)]
+
+
 def find_leaked_card_ids(text: str, seat: int) -> list[str]:
-    """The ids a message may not name for the client of `seat`: not its own (`c<seat>_*`) and not in the message's own `view.table`."""
+    """The ids a message may not name for the client of `seat`: not its own (`c<seat>_*`) and not in the message's own `view.table`.
+    One occurrence per id inside a player's name is left out: a player chooses the name and may make it look like a card."""
     allowed_table: set[str] = set()
+    message: object = None
     try:
         message = json.loads(text)
         table = message["view"]["table"]
@@ -161,7 +179,14 @@ def find_leaked_card_ids(text: str, seat: int) -> list[str]:
     except (ValueError, KeyError, TypeError):
         pass
     own_prefix = f"c{seat}_" if seat >= 0 else None
-    return [card for card in find_card_ids(text) if not (own_prefix and card.startswith(own_prefix)) and card not in allowed_table]
+    in_names = find_card_ids_in_names(message)
+    leaked = []
+    for card in find_card_ids(text):
+        if card in in_names:
+            in_names.remove(card)
+        elif not (own_prefix and card.startswith(own_prefix)) and card not in allowed_table:
+            leaked.append(card)
+    return leaked
 
 
 class ServerExitedEarly(SmokeFailure):
@@ -566,6 +591,10 @@ def scenario_leaky(port: int) -> None:
     play_to_the_end([host, guest])
     check(host.leaks and guest.leaks, "the judge did not notice that every hand was on the wire: it cannot fail, so the other scenarios prove nothing")
     check(find_leaked_card_ids('{"type":"view","view":{"hand":["c0_1"],"table":[],"allHands":[["c0_1"],["c1_0"]]}}', 0) == ["c1_0"], "the judge missed a leak in a hand-made text")
+    check(find_leaked_card_ids('{"type":"lobby","seats":[{"name":"c2_2"}]}', 0) == [], "the judge took a player's name for a card")
+    check(find_leaked_card_ids('{"type":"rooms","rooms":[{"host":"c2_2"}]}', -1) == [], "the judge took a host's name for a card")
+    check(find_leaked_card_ids('{"type":"lobby","seats":[{"name":"c2_2"}],"options":{"card":"c2_2"}}', 0) == ["c2_2"], "the judge missed a card outside a name")
+    check(find_leaked_card_ids('{"type":"rooms","rooms":[{"host":"c2_2","room":"c1_0"}]}', 0) == ["c1_0"], "the judge missed a card beside a host's name")
     check(find_card_ids("c1_20 xc1_2 c1_2x") == [], "the judge took part of a longer word for a card")
     host.close()
     guest.close()
