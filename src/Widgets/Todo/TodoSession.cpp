@@ -51,6 +51,10 @@ namespace BECore {
             return std::equal(left.begin(), left.end(), right.begin(), right.end(), [](const TodoTag& a, const TodoTag& b) { return a.name == b.name && a.entries == b.entries && a.live == b.live; });
         }
 
+        bool SameSignIn(const TodoLogin& left, const TodoLogin& right) {
+            return left.url == right.url && left.name == right.name && left.token.Reveal() == right.token.Reveal();
+        }
+
     }  // namespace
 
     void TodoSession::SetTransport(UniquePtr<ITodoTransport> transport) {
@@ -69,12 +73,17 @@ namespace BECore {
     }
 
     void TodoSession::ReloadSignIn() {
+        auto read = ReadTodoLogin(_userDirectory);
+        // The same sign-in read again, as when the panel opens: what was read with it and what the store said about it stay
+        if (_step == TodoStep::None && _login && read && *read && SameSignIn(*_login, **read)) {
+            _login = std::move(**read);
+            return;
+        }
         Drop("the sign-in changed");
         ForgetEvents();
         ClearRows();
         _login.reset();
         _signInRejected = false;
-        auto read = ReadTodoLogin(_userDirectory);
         if (!read) {
             SetState(TodoState::NoSignIn, std::move(read.error()));
             return;
@@ -450,6 +459,8 @@ namespace BECore {
             _signIn.OnSaveFailed(written.error());
             return;
         }
+        // Allowed anew, so nothing said about the sign-in before holds, even for a store that issues the same token
+        _login.reset();
         ReloadSignIn();
         ++_version;
         Refresh();

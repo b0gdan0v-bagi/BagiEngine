@@ -70,8 +70,9 @@ namespace BECore {
         /// The editor's user folder, where `todo-login.json` is (`EditorUserDirectory()`)
         void SetUserDirectory(Path directory);
 
-        /// Reads `todo-login.json` again. No file, or one that cannot be used, is NoSignIn (GetStatusText() says which); a sign-in clears the rows
-        /// and the request in flight, since they were another person's or another store's
+        /// Reads `todo-login.json` again. No file, or one that cannot be used, is NoSignIn (GetStatusText() says which); a changed sign-in clears the
+        /// rows and the request in flight, since they were another person's or another store's. The same one with no request in flight changes
+        /// nothing: the rows, the ETag, the state and a rejection stay
         void ReloadSignIn();
 
         /// Asks for the areas, the tags, then for the entries of the open statuses with the `ETag` of the last answer. A 304 changes nothing. Nothing

@@ -569,15 +569,124 @@ namespace BECore::Tests {
         EXPECT_EQ(Posts(), 1U);
 
         ASSERT_TRUE(Run(EditorCommandIds::kTodoEdit, "same-title"));
+        Settle();
         EXPECT_EQ(View().title, "Same title");
         EXPECT_EQ(View().body, "What is wrong");
-        EXPECT_TRUE(_model->GetOutbox().Items().empty());
-        EXPECT_FALSE(Has(FileText(), "Same title"));
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U) << "the entry stays until the edited one is queued";
+        EXPECT_TRUE(Has(FileText(), "Same title"));
+        EXPECT_FALSE(View().pending[0].canEdit);
+        EXPECT_FALSE(View().pending[0].canSendNow);
+        EXPECT_TRUE(View().pending[0].canDiscard);
+        Run(EditorCommandIds::kTodoSendNow, "same-title");
+        Wait(kTodoRetrySeconds);
+        EXPECT_EQ(Posts(), 1U);
+
+        _store->EchoPosts();
+        _store->Hold(true);
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_EQ(_model->GetOutbox().Items()[0].entry.id, "same-title-2") << "the id the store may hold is not used again";
+        EXPECT_FALSE(View().canKeepContext);
+    }
+
+    TEST_F(TodoPanelModelTest, AnEditedEntryTakesTheContextOfItsFirstFilingUnlessToldNot) {
+        Open();
+        _host.selection.scene = "Main";
+        SceneSelectedNode node;
+        node.path = "Root/Seen";
+        _host.selection.nodes.push_back(node);
+        _store->SetPostAnswer(422, String(kRefusal));
+        Fill("Kept");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        _host.selection.nodes[0].path = "Root/Later";
+        SceneNodeSelectedEvent::Emit(nullptr, nullptr);
+        Settle();
+        EXPECT_FALSE(View().canKeepContext);
+
+        Run(EditorCommandIds::kTodoEdit, "kept");
+        Settle();
+        EXPECT_TRUE(View().canKeepContext);
+        EXPECT_TRUE(Has(View().contextPreview, "Root/Seen")) << View().contextPreview;
+        View().keepContext = false;
+        Settle();
+        EXPECT_TRUE(Has(View().contextPreview, "Root/Later")) << View().contextPreview;
+        View().keepContext = true;
+        Settle();
+        EXPECT_TRUE(Has(View().contextPreview, "Root/Seen"));
 
         _store->EchoPosts();
         Run(EditorCommandIds::kTodoSend);
         Settle();
-        EXPECT_TRUE(Has(LastPost().body, "same-title-2")) << "the id the store may hold is not used again";
+        EXPECT_TRUE(Has(LastPost().body, "Root/Seen")) << LastPost().body;
+        EXPECT_FALSE(Has(LastPost().body, "Root/Later"));
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_TRUE(Has(View().contextPreview, "Root/Later")) << "the next entry gathers its own";
+    }
+
+    TEST_F(TodoPanelModelTest, AModelMadeAgainBetweenEditAndSendStillHasTheRefusedEntry) {
+        Open();
+        _store->SetPostAnswer(422, String(kRefusal));
+        Fill("Survivor");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        Run(EditorCommandIds::kTodoEdit, "survivor");
+        Settle();
+
+        _model = MakeModel();
+        _model->OnOpenChanged(true);
+        Settle();
+
+        ASSERT_EQ(View().pending.size(), 1U);
+        EXPECT_EQ(View().pending[0].status, "Refused");
+        EXPECT_TRUE(View().pending[0].canEdit);
+    }
+
+    TEST_F(TodoPanelModelTest, ClearAndDiscardEndTheEditAndTheFormSendsAsNew) {
+        Open();
+        _store->SetPostAnswer(422, String(kRefusal));
+        Fill("Old");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+
+        Run(EditorCommandIds::kTodoEdit, "old");
+        Run(EditorCommandIds::kTodoClearForm);
+        Settle();
+        EXPECT_TRUE(View().pending[0].canEdit);
+        EXPECT_FALSE(View().canKeepContext);
+
+        Run(EditorCommandIds::kTodoEdit, "old");
+        Run(EditorCommandIds::kTodoDiscard, "old");
+        Settle();
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_FALSE(View().canKeepContext);
+        EXPECT_EQ(View().title, "Old");
+        _store->EchoPosts();
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        EXPECT_TRUE(View().formError.empty()) << View().formError;
+        EXPECT_TRUE(Has(LastPost().body, "old-2")) << LastPost().body;
+    }
+
+    TEST_F(TodoPanelModelTest, AnEditedEntryAnotherEditorSendsAgainIsNotReplaced) {
+        Open();
+        _store->SetPostAnswer(422, String(kRefusal));
+        Fill("Shared");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        Run(EditorCommandIds::kTodoEdit, "shared");
+        ASSERT_TRUE(ChangeTodoOutbox(User(), [](TodoOutbox& outbox) -> std::expected<void, String> {
+                        outbox.Retry("shared");
+                        return {};
+                    }).has_value());
+
+        Run(EditorCommandIds::kTodoSend);
+
+        EXPECT_FALSE(View().formError.empty());
+        EXPECT_EQ(View().title, "Shared");
+        EXPECT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_EQ(_model->GetOutbox().Items()[0].entry.id, "shared");
     }
 
     TEST_F(TodoPanelModelTest, EditKeepsAFormThatHoldsTextAndDiscardRemovesAnEntry) {

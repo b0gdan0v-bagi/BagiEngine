@@ -18,7 +18,7 @@ The service is a remote program and may change: every reader tolerates what it d
 
 - **What never goes:** the token, the picture (only the **path** of the last capture) and what the preview does not show.
 - **Bounds:** every text and the whole are capped (the log loses its oldest line first); control characters are blanks.
-- **One source:** `TodoContextSource` gathers the input: the node and scene read at the call, the asset set by the model, the branch and commit read again each time, never cached across a checkout switch. The preview, the queued entry and the control method `editor_context` all call it; `TodoPanelModel` registers the method for its lifetime, whatever the tab shows (`.claude/rules/control-editor-api.md`).
+- **One source:** `TodoContextSource` gathers the input: the node and scene read at the call, the asset set by the model, the branch and commit read again each time, never cached across a checkout switch. An edited entry keeps the context of its first filing unless the person unticks that. The preview, the queued entry and the control method `editor_context` all call it; `TodoPanelModel` registers the method for its lifetime, whatever the tab shows (`.claude/rules/control-editor-api.md`).
 
 ## The outbox
 
@@ -27,6 +27,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 - **The file** `todo-outbox.json` (`widgets-module.md`) holds the person's text: private like `todo-login.json` (one others can read is refused and not written over) and **never in a log line or a sentence**. `Sending` is not written: after a crash the item is `Waiting` again and the store, which refuses a used id, decides.
 - **A row belongs to one store:** `store` is the address it was filed for, and only a row of the signed-in store is sent by itself. A row of another store, or of none (filed signed out, or by an older editor), waits for `Send now`, which takes it over to the current one: a row holds the person's text and the log tail, which must not reach a store they were not written for.
 - **A `409` must never make a second copy.** `sent` is written under the send lock before the request and taken back only when the store says it did not take it; an unanswered try, a 408 or a 5xx keeps it. With no such try the entry goes on under the next id, a few times, then `Refused`; with one it is `Refused` at once, since the store may hold this very entry. `store` and `sent` are the file's alone, never in the request.
+- **An edit replaces, it does not take out:** `todo.edit` copies a refused row into the form and the row stays. `todo.send` removes it and adds the edited one under a new id in one change, so a closed editor or a failed write keeps the old one; a row that is no longer `Refused` stops the send.
 - **Nothing is dropped silently:** a file that cannot be used is moved to `todo-outbox.json.bad` (never over an earlier copy), a file with some bad rows is copied the same way, and the person gets a notice.
 - **The file is one the editor reads back:** `Add()` refuses an entry well before the file reaches the size the reader takes.
 
@@ -54,6 +55,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 
 `TodoSession` (a `Singleton`, main thread only) outlives the panel.
 
+- **The same sign-in read again changes nothing** (the panel opens; no request in flight): rows, `ETag`, state and rejection stay.
 - **Nothing is sent without a sign-in. One request in flight;** a late reply to a cancelled one is dropped by its tag.
 - **The history** of an entry (`RequestEvents`) has its own state: one that does not load is not an offline store and never changes `GetState()` or the rows.
 - **`Offline`** is a transport failure, an answer that does not parse (the old rows stay), a 5xx, a 408 or a 429; **`Refused`** any other 4xx. The next `Refresh()` recovers from either.
@@ -69,7 +71,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 
 ## The Entries tab
 
-`TodoEntriesModel` is the list, the filters and the card of one entry over what `TodoSession` holds (the rows carry the bodies, so a card needs no request). **It writes nothing to the store:** the editor cannot tell what the token's permissions allow. `closed` entries are not loaded. It answers its commands only while open; `.startAgent` emits `TodoStartAgentRequestEvent` for the selected entry and writes nothing. `todo.entries.select` with an unknown id does nothing.
+`TodoEntriesModel` is the list, the filters and the card of one entry over what `TodoSession` holds (the rows carry the bodies, so a card needs no request). **Until the store has answered nothing is judged:** a selection is called gone, and an area or tag filter dropped, only in `Ready`. **It writes nothing to the store:** the editor cannot tell what the token's permissions allow. `closed` entries are not loaded. It answers its commands only while open; `.startAgent` emits `TodoStartAgentRequestEvent` for the selected entry and writes nothing. `todo.entries.select` with an unknown id does nothing.
 
 - **Filters** (`FilterTodoEntries`): *Mine* is `filedBy` equal to the sign-in's name; *About here* matches `context.node` with the primary selected node or `context.asset` with the selected asset; the search is **ASCII case-insensitive only** and skips the context.
 - **Rebuilds** only when a key moved; a settled frame allocates nothing. A selected entry the filters hide keeps its card; one gone from the session says so.

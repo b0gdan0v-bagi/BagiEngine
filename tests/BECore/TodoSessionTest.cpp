@@ -479,6 +479,26 @@ namespace BECore::Tests {
         EXPECT_EQ(nextStore->GetSeen().size(), 3U);
     }
 
+    TEST_F(TodoSessionTest, TheSameSignInReadAgainKeepsWhatWasReadAndSaidAboutIt) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        const uint32_t version = Session().GetVersion();
+        const size_t entries = Session().GetEntries().size();
+
+        Session().ReloadSignIn();
+
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+        EXPECT_EQ(Session().GetEntries().size(), entries);
+        EXPECT_EQ(Session().GetVersion(), version);
+
+        _store->SetGetStatus(401);
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        ASSERT_TRUE(Session().IsSignInRejected());
+        Session().ReloadSignIn();
+        EXPECT_TRUE(Session().IsSignInRejected());
+        EXPECT_EQ(Session().GetState(), TodoState::Refused);
+    }
+
     TEST_F(TodoSessionTest, ASignInThatChangesClearsTheRows) {
         ASSERT_NO_FATAL_FAILURE(SignIn());
         ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());

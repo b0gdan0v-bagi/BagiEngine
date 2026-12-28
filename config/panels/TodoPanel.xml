@@ -53,6 +53,7 @@
             <element type="PanelInput" id="tags" bind="todo.tagsText" hint="Tags, separated by commas" tooltip="Names the store has are used as they are; the others become new tags"/>
             <element type="PanelText" id="tagHint" bind="todo.tagHint" style="Warning" visible="todo.hasTagHint"/>
             <element type="PanelCheckbox" id="attach" bind="todo.attachContext" text="Attach context" tooltip="Send what the editor knows now (the selected node and asset, the scene, the app, the checkout's commit, the last screenshot, the log's tail) with the entry"/>
+            <element type="PanelCheckbox" id="keepContext" bind="todo.keepContext" text="Keep the context of the first filing" visible="todo.canKeepContext" enableWhen="todo.attachContext" tooltip="Send what the editor knew when the refused entry was filed, not what it knows now"/>
             <element type="PanelSection" id="contextSection" title="Context" icon="info" defaultOpen="true" visible="todo.attachContext">
               <elements>
                 <element type="PanelText" id="contextPreview" bind="todo.contextPreview" mono="true" wrap="true" maxLines="10"/>

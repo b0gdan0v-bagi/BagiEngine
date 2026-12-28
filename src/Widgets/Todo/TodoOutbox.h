@@ -102,7 +102,7 @@ namespace BECore {
         /// Removes an item that is not Sending (its request is on its way and its answer would find nothing)
         bool Discard(StringView id);
 
-        /// A Refused item leaves the outbox and its entry is given back, for the form to edit
+        /// A Refused item leaves the outbox and its entry is given back: the person's edit of it takes its place in the same change
         [[nodiscard]] Optional<TodoNewEntry> TakeForEdit(StringView id);
 
         [[nodiscard]] uint32_t GetVersion() const {

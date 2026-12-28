@@ -59,7 +59,7 @@ namespace BECore {
     /**
      * @brief What `TodoPanel.xml` binds to: the new-entry form and what the model says about it
      *
-     * `title`, `body`, `tagsText`, `area` and `attachContext` are written by the controls and read again by the model in its next `Update`; everything
+     * `title`, `body`, `tagsText`, `area`, `attachContext` and `keepContext` are written by the controls and read again by the model in its next `Update`; everything
      * else is written by the model, and only when what it shows moved.
      */
     struct TodoPanelView {
@@ -72,6 +72,9 @@ namespace BECore {
         /// The id of an area; the model sets the default until the person chooses one
         BE_REFLECT_FIELD String area;
         BE_REFLECT_FIELD bool attachContext = true;
+        /// Send the context of the first filing again, not a fresh one; read while an entry that had one is edited
+        BE_REFLECT_FIELD bool keepContext = true;
+        BE_REFLECT_FIELD bool canKeepContext = false;
         /// A request to select the New entry tab: set by the model, cleared by the tab (`PanelTab::selectRequestBind`) in the frame it selects
         BE_REFLECT_FIELD bool selectNewEntryTab = false;
 
@@ -133,6 +136,9 @@ namespace BECore {
      * entry is marked `sent` in the file, so a `409` can be told apart: with no earlier try the entry takes the next id by itself, else it is
      * refused, since the store may hold this very entry. After a try that found the store offline the next one waits kTodoRetrySeconds (a
      * person's "send now" or a refresh does not).
+     *
+     * `todo.edit` copies a refused entry into the form and leaves it in the list and the file; `todo.send` replaces it by the edited one, under a
+     * new id, in one change of the file, so a closed editor or a failure keeps the old one. `todo.clearForm` and discarding that row end the edit.
      *
      * The view is rebuilt only when a key moved: the session's and the outbox's versions and the session's state, a form field, an event of the
      * selection, the Asset Browser, the scene or the game, the log history's version or the last viewport capture. A settled frame allocates nothing
@@ -211,6 +217,10 @@ namespace BECore {
         void RenameTakenEntry(const String& id, uint32_t renames);
         void SendNow(StringView id);
         void Edit(StringView id);
+        /// The form is no longer the edit of a refused entry
+        void EndEdit();
+        /// The context sent and shown is that of the edited entry's first filing
+        [[nodiscard]] bool KeepsContext() const;
         void Discard(StringView id);
         void UseCliLogin(const TodoLogin& login);
         /// Puts the CLI login's store, else the last one this editor run had, into an empty address field
@@ -277,6 +287,10 @@ namespace BECore {
         bool _submitOffline = false;
         bool _hasTried = false;
         double _lastTry = 0.0;
+        /// The refused entry the form holds a copy of; empty when none
+        String _editingId;
+        /// And the context it was filed with
+        String _editingContext;
         /// Ids the person took back for editing: the store may hold them, so the next entry of that title gets another
         Vector<String> _retiredIds;
         /// Entries that left the list and not the file, since writing failed: the next change removes them, so they never come back
@@ -304,6 +318,7 @@ namespace BECore {
         /// Something the preview shows changed outside the keys Update compares (a selection event, the asset)
         bool _contextStale = true;
         bool _previewAttach = true;
+        bool _previewKept = false;
         const LogHistory* _seenHistory = nullptr;
         uint64_t _seenHistoryVersion = 0;
         uint32_t _seenCaptureSerial = 0;

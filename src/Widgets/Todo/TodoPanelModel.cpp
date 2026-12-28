@@ -35,6 +35,8 @@ namespace BECore {
         constexpr StringView kPreviewIndent = "  ";
         constexpr StringView kSigningIn = "Signing in...";
         constexpr StringView kOpenByHand = "Open the store's page in a browser and enter the code there.";
+        constexpr StringView kBeingEdited = "Being edited: Send replaces it, Clear leaves it as it is";
+        constexpr StringView kEditedElsewhere = "Another editor asked to send the entry you are editing: discard it in the list, or clear the form.";
         constexpr StringView kMaybeSentBefore = "the store holds an entry with this id; it may be this one, sent before: look in the Entries tab";
         constexpr StringView kNoCliLogin = "No sign-in of todo.py was found: open Advanced and type the store's address, or run `todo.py login <address>` in a terminal.";
 
@@ -109,13 +111,20 @@ namespace BECore {
             return Format("{:04}{:02}{:02}-{}", date.year, date.month, date.day, random);
         }
 
-        void WriteRow(TodoPendingRow& row, const TodoOutboxItem& item, bool storeOffline, StringView address) {
+        void WriteRow(TodoPendingRow& row, const TodoOutboxItem& item, bool storeOffline, StringView address, bool edited) {
             row.id = item.entry.id;
             row.title = item.entry.title;
             row.status = String(EnumUtils<TodoOutboxState>::ToString(item.state));
             row.canEdit = item.state == TodoOutboxState::Refused;
             row.canSendNow = item.state != TodoOutboxState::Sending;
             row.canDiscard = item.state != TodoOutboxState::Sending;
+            if (edited && item.state == TodoOutboxState::Refused) {
+                row.canEdit = false;
+                row.canSendNow = false;
+                row.text = String(kBeingEdited);
+                row.style = PanelTextStyle::Warning;
+                return;
+            }
             switch (item.state) {
                 case TodoOutboxState::Waiting:
                     if (item.store.empty() || item.store != address) {
@@ -373,7 +382,8 @@ namespace BECore {
         const bool storeOffline = _seenState == TodoState::Offline || _submitOffline;
         _view.pending.resize(_outbox.Items().size());
         for (size_t i = 0; i < _view.pending.size(); ++i) {
-            WriteRow(_view.pending[i], _outbox.Items()[i], storeOffline, session.GetStoreAddress());
+            const TodoOutboxItem& item = _outbox.Items()[i];
+            WriteRow(_view.pending[i], item, storeOffline, session.GetStoreAddress(), item.entry.id == _editingId);
         }
         _view.showPending = !_view.pending.empty();
         _view.windowTitle = _view.pending.empty() ? String(kWindowTitle) : Format("{} ({})", kWindowTitle, _view.pending.size());
@@ -498,10 +508,10 @@ namespace BECore {
     }
 
     bool TodoPanelModel::ContextKeyMoved() const {
-        if (!_previewBuilt || _view.attachContext != _previewAttach) {
+        if (!_previewBuilt || _view.attachContext != _previewAttach || KeepsContext() != _previewKept) {
             return true;
         }
-        if (!_view.attachContext) {
+        if (!_view.attachContext || _previewKept) {
             return false;
         }
         if (_contextStale || GetLastViewportCapture().serial != _seenCaptureSerial || CurrentTodoGame() != _seenGame || CurrentTodoScene() != _seenScene) {
@@ -524,8 +534,13 @@ namespace BECore {
     void TodoPanelModel::RebuildPreview() {
         _previewBuilt = true;
         _previewAttach = _view.attachContext;
+        _previewKept = KeepsContext();
         if (!_view.attachContext) {
             _view.contextPreview = String(kNoContext);
+            return;
+        }
+        if (_previewKept) {
+            _view.contextPreview = FormatPreview(_editingContext);
             return;
         }
         _view.contextPreview = FormatPreview(MakeContext());
@@ -786,12 +801,16 @@ namespace BECore {
         entry.newTags = std::move(tags.newTags);
         entry.inbox = true;
         if (_view.attachContext) {
-            entry.context = MakeContext();
+            entry.context = KeepsContext() ? _editingContext : MakeContext();
         }
         // The id, the limit and the size are checked against the file as it is now: another editor may have queued since
         const String suffix = MakeIdSuffix();
         const String store(session.GetStoreAddress());
-        std::expected<void, String> added = ChangeOutbox([this, &entry, &suffix, &store](TodoOutbox& outbox) {
+        std::expected<void, String> added = ChangeOutbox([this, &entry, &suffix, &store](TodoOutbox& outbox) -> std::expected<void, String> {
+            // The edited entry goes out in the same write: one that is waiting again may be on its way from another editor
+            if (!_editingId.empty() && outbox.Find(_editingId) != nullptr && !outbox.TakeForEdit(_editingId)) {
+                return std::unexpected(String(kEditedElsewhere));
+            }
             entry.id = MakeTodoEntryId(entry.title, suffix, [this, &outbox](StringView id) { return outbox.Find(id) != nullptr || IsTaken(id); });
             return outbox.Add(entry, store);
         });
@@ -806,12 +825,13 @@ namespace BECore {
         _view.body.clear();
         _view.tagsText.clear();
         _view.formError.clear();
+        EndEdit();
         _dirty = true;
     }
 
     void TodoPanelModel::SendNow(StringView id) {
         const TodoOutboxItem* item = _outbox.Find(id);
-        if (item == nullptr || item->state == TodoOutboxState::Sending) {
+        if (item == nullptr || item->state == TodoOutboxState::Sending || id == _editingId) {
             return;
         }
         const TodoSession& session = TodoSession::GetInstance();
@@ -841,29 +861,48 @@ namespace BECore {
             _view.formError = "Clear the form or send it before editing a waiting entry.";
             return;
         }
-        const TodoOutboxItem* item = _outbox.Find(id);
+        // Copied first: the id may be a view into the list the read below replaces
+        const String target(id);
+        // The file as it is now: another editor may have discarded it or asked to send it again, and then there is nothing to edit
+        if (!ReadOutbox()) {
+            return;
+        }
+        const TodoOutboxItem* item = _outbox.Find(target);
         if (item == nullptr || item->state != TodoOutboxState::Refused) {
             return;
         }
-        // Taken from the file as it is now: another editor may have discarded it or asked to send it again, and then there is nothing to edit
-        Optional<TodoNewEntry> entry;
-        ChangeOutboxOrKeep([&entry, id](TodoOutbox& outbox) { entry = outbox.TakeForEdit(id); }, id);
-        if (!entry) {
-            return;
-        }
-        _retiredIds.push_back(entry->id);
-        _view.title = std::move(entry->title);
-        _view.body = std::move(entry->body);
-        Vector<String> tags = std::move(entry->tags);
-        for (String& tag : entry->newTags) {
-            tags.push_back(std::move(tag));
+        const TodoNewEntry& entry = item->entry;
+        // The store may hold this id, so the edited entry gets another
+        _retiredIds.push_back(entry.id);
+        _editingId = entry.id;
+        _editingContext = entry.context;
+        _view.title = entry.title;
+        _view.body = entry.body;
+        Vector<String> tags = entry.tags;
+        for (const String& tag : entry.newTags) {
+            tags.push_back(tag);
         }
         _view.tagsText = Join(tags);
-        _view.area = std::move(entry->area);
+        _view.area = entry.area;
         _modelArea = _view.area;
         _areaChosen = true;
-        _view.attachContext = !entry->context.empty();
+        _view.attachContext = !entry.context.empty();
+        _view.keepContext = true;
+        _view.canKeepContext = !entry.context.empty();
         _view.formError.clear();
+        _previewBuilt = false;
+        _dirty = true;
+    }
+
+    void TodoPanelModel::EndEdit() {
+        _editingId.clear();
+        _editingContext.clear();
+        _view.canKeepContext = false;
+        _dirty = true;
+    }
+
+    bool TodoPanelModel::KeepsContext() const {
+        return !_editingContext.empty() && _view.keepContext;
     }
 
     void TodoPanelModel::Discard(StringView id) {
@@ -871,6 +910,10 @@ namespace BECore {
         // The file does not know what is being sent, so the guard is on the list
         if (item == nullptr || item->state == TodoOutboxState::Sending) {
             return;
+        }
+        // Before the change replaces the list the id may be a view into
+        if (id == _editingId) {
+            EndEdit();
         }
         ChangeOutboxOrKeep([id](TodoOutbox& outbox) { outbox.Discard(id); }, id);
     }
@@ -893,6 +936,7 @@ namespace BECore {
         _view.body.clear();
         _view.tagsText.clear();
         _view.formError.clear();
+        EndEdit();
     }
 
     bool TodoPanelModel::RunCommand(StringView id, StringView argument) {
