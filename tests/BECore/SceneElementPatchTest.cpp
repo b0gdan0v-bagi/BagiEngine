@@ -771,4 +771,45 @@ namespace BECore::Tests {
 </components></node>)"));
     }
 
+    namespace {
+
+        // Another writer gave the root a layer since the three children were read
+        constexpr const char* kChildrenFile = R"(<node name="F" layer="5"><children><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/></children></node>)";
+        constexpr const char* kChildrenLoaded = R"(<node name="F"><children><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/></children></node>)";
+
+        /// kChildrenFile after the three-way patch to a root whose children are @p children
+        String MergedChildren(const char* children) {
+            const String current = "<node name=\"F\"><children>{}</children></node>"_format(children);
+            return ExactNode(kChildrenFile, kChildrenLoaded, current.c_str(), kChildrenFile);
+        }
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, AMergeWritesNoChildOverAnotherWhenOneWasRemoved) {
+        EXPECT_EQ(MergedChildren(R"(<node name="B" layer="20"/><node name="C" layer="3"/>)"),
+                  Text(R"(<node name="F" layer="5"><children><node name="A" layer="1"/><node name="B" layer="20"/><node name="C" layer="3"/></children></node>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeWritesNoChildOverAnotherWhenOneWasInserted) {
+        EXPECT_EQ(MergedChildren(R"(<node name="N" layer="9"/><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/>)"),
+                  Text(R"(<node name="F" layer="5"><children><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/><node name="N" layer="9"/></children></node>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeWritesNoChildOverAnotherWhenOneWasMoved) {
+        EXPECT_EQ(MergedChildren(R"(<node name="C" layer="30"/><node name="A" layer="1"/><node name="B" layer="2"/>)"),
+                  Text(R"(<node name="F" layer="5"><children><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="30"/></children></node>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeTellsAReferenceWrittenInlineByItsName) {
+        // R has the shape of the inline Box, which must take the place of the reference it was and not the element of R
+        const char* changedFile = R"(<node name="F" layer="5"><children><node ref="nodes/Box" name="Box"/><node name="R"><components><component type="Quad"/></components></node></children></node>)";
+        const char* loaded = R"(<node name="F"><children><node ref="nodes/Box" name="Box"/><node name="R"><components><component type="Quad"/></components></node></children></node>)";
+        const char* current = R"(<node name="F"><children><node name="Box"><components><component type="Quad"/></components></node></children></node>)";
+
+        EXPECT_EQ(
+            ExactNode(changedFile, loaded, current, changedFile),
+            Text(
+                R"(<node name="F" layer="5"><children><node name="Box"><components><component type="Quad"/></components></node><node name="R"><components><component type="Quad"/></components></node></children></node>)"));
+    }
+
 }  // namespace BECore::Tests

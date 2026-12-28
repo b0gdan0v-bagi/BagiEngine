@@ -156,12 +156,24 @@ namespace BECore {
                    eastl::equal(ours.begin(), ours.end(), theirs.begin(), [](pugi::xml_node left, pugi::xml_node right) { return SameAttribute(left, right, kComponentTypeAttribute.data()); });
         }
 
+        bool SameName(pugi::xml_node current, pugi::xml_node file) {
+            return !StringView{current.attribute(kNameAttribute).value()}.empty() && SameAttribute(current, file, kNameAttribute);
+        }
+
+        using NodeMatch = bool (*)(pugi::xml_node current, pugi::xml_node file);
+
+        /// What makes two nodes one, the surest first: for the elements of a file and the nodes of a form
+        constexpr Array<NodeMatch, 3> kElementMatches{&SameText, &SameIdentity, &SameShape};
+        /// For two forms of one list, where a node may be written under another `ref` or `type` (an instance written inline): its name
+        /// tells it, ahead of the shape, which would take a sibling for it
+        constexpr Array<NodeMatch, 4> kFormMatches{&SameText, &SameIdentity, &SameName, &SameShape};
+
         /// For each node of @p current the index in @p normals of the node of the file it stands for, kUnpaired for a new one. An empty normal form pairs with nothing
-        Vector<size_t> PairNodes(Span<const pugi::xml_node> current, Span<const pugi::xml_node> normals) {
+        Vector<size_t> PairNodes(Span<const pugi::xml_node> current, Span<const pugi::xml_node> normals, Span<const NodeMatch> rules = kElementMatches) {
             Vector<size_t> pairs(current.size(), kUnpaired);
             Vector<bool> taken(normals.size(), false);
             // The surest match first, over the whole list: a weaker one must not take a node that a later one matches better
-            for (const auto matches : {&SameText, &SameIdentity, &SameShape}) {
+            for (const NodeMatch matches : rules) {
                 for (size_t i = 0; i < current.size(); ++i) {
                     for (size_t j = 0; pairs[i] == kUnpaired && j < normals.size(); ++j) {
                         if (!taken[j] && normals[j] && matches(current[i], normals[j])) {
@@ -970,27 +982,30 @@ namespace BECore {
             return false;
         }
 
-        /// The same for a `<children>` element: a child that differs is merged into the element of the file that pairs with what it was
+        /// The same for a `<children>` element. A child that differs is followed to what it was in @p base and from there to the element of
+        /// the file: its place in the list says nothing once a child was removed, inserted or moved
         bool MergeNodeList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
             const Vector<pugi::xml_node> file = ElementsNamed(target, kNodeElementName);
             const Vector<pugi::xml_node> loaded = ElementsNamed(base, kNodeElementName);
             const Vector<pugi::xml_node> wanted = ElementsNamed(current, kNodeElementName);
 
             pugi::xml_document normalForms;
-            const Vector<size_t> pairs = PairNodes(loaded, NormalForms(file, normalFormOf, normalForms));
+            const Vector<size_t> inFile = PairNodes(loaded, NormalForms(file, normalFormOf, normalForms));
+            const Vector<size_t> pairs = PairNodes(wanted, loaded, kFormMatches);
             for (size_t i = 0; i < wanted.size(); ++i) {
-                const bool known = i < loaded.size();
-                if (known && SameText(wanted[i], loaded[i])) {
+                const pugi::xml_node was = pairs[i] == kUnpaired ? pugi::xml_node{} : loaded[pairs[i]];
+                if (was && SameText(wanted[i], was)) {
                     continue;
                 }
-                if (!known || pairs[i] == kUnpaired) {
+                const pugi::xml_node element = was && inFile[pairs[i]] != kUnpaired ? file[inFile[pairs[i]]] : pugi::xml_node{};
+                if (!element) {
                     target.append_copy(wanted[i]);
-                } else if (SameItemIdentity(wanted[i], loaded[i], kFileNodeIdentity)) {
-                    PatchNodeElement(file[pairs[i]], wanted[i], loaded[i], normalFormOf);
+                } else if (SameItemIdentity(wanted[i], was, kFileNodeIdentity)) {
+                    PatchNodeElement(element, wanted[i], was, normalFormOf);
                 } else {
                     // The node is written as another one now, such as an instance that no reference can say any more: it takes the place of its element
-                    target.insert_copy_before(wanted[i], file[pairs[i]]);
-                    target.remove_child(file[pairs[i]]);
+                    target.insert_copy_before(wanted[i], element);
+                    target.remove_child(element);
                 }
             }
             return false;
