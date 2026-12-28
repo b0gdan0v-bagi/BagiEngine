@@ -128,6 +128,7 @@ namespace BECore {
             _aborted = true;
             _outbox.clear();
             _outboxBytes = 0;
+            _pongFrame.clear();
         }
         _socket.ShutdownBoth();
         _wake.notify_all();
@@ -168,8 +169,28 @@ namespace BECore {
         return Enqueue(OutgoingFrame{{}, frame, false});
     }
 
+    bool WebSocketConnection::QueuePong(Span<const uint8_t> payload) {
+        BE_MEM_TAG(Network);
+        BE_PROFILE_SCOPE("WS encode");
+        Vector<uint8_t> bytes = EncodeFrame(WebSocketOpcode::kPong, payload);
+        {
+            LockGuard lock(_mutex);
+            if (!_open || _closing || _aborted) {
+                return false;
+            }
+            const bool hasPlace = !_pongFrame.empty();
+            _pongFrame = std::move(bytes);
+            if (hasPlace) {
+                return true;
+            }
+            _outbox.push_back(OutgoingFrame{.isPong = true});
+        }
+        _wake.notify_one();
+        return true;
+    }
+
     bool WebSocketConnection::Enqueue(OutgoingFrame frame) {
-        const size_t size = frame.Bytes().size();
+        const size_t size = frame.Bytes().size() + kQueuedFrameCostBytes;
         bool overflow = false;
         {
             LockGuard lock(_mutex);
@@ -208,7 +229,11 @@ namespace BECore {
                 }
                 frame = std::move(_outbox.front());
                 _outbox.pop_front();
-                _outboxBytes -= frame.Bytes().size();
+                if (frame.isPong) {
+                    frame.own.swap(_pongFrame);  // frees the slot: the next ping takes a new place behind what is queued by then
+                } else {
+                    _outboxBytes -= frame.Bytes().size() + kQueuedFrameCostBytes;
+                }
                 _sending = true;
             }
 

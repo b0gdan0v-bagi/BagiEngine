@@ -26,7 +26,7 @@ The server is public and its clients are programs of strangers. **Trusted:** the
 | failed joins | per connection 5 in a row (close); per address a bucket of 10, then 1 per 30 s; for the server 100, then 1 per 6 s. An empty bucket answers `rate_limited` before the room is looked up |
 | turn limit a host asks above 0 (`hub.minHostTurnLimit`, `hub.maxHostTurnLimit`; `--min-host-turn-limit-ms`, `--max-host-turn-limit-ms`) | 10 s to 24 h; outside them `turn_limit_refused`; a maximum of 0 forbids the choice (`src/Modules/Rooms/CLAUDE.md`, "Turn limit") |
 | lobby with no message but `ping` (`hub.lobbyTimeout`) | 15 min; the members get `left {lobby_timeout}` and keep their sockets (then 30 s idle) |
-| send queue of a connection (`maxOutboxBytes`) | 1 MiB |
+| send queue of a connection (`maxOutboxBytes`; each frame counts a fixed charge besides its bytes, and one pong waits) | 1 MiB |
 | message | `hub.maxMessageBytes` (16 KiB) |
 | handshake | 5 s in all, request head 8 KiB |
 | silence (`pingInterval`) | a ping after 20 s, a drop after 40 s |
