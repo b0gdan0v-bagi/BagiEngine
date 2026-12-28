@@ -222,7 +222,7 @@ if(ENGINE_NO_EXCEPTIONS)
     if(NOT MSVC)
         add_compile_options(-fno-exceptions)
     else()
-        # MSVC: /EHs-c- отключает исключения
+        # MSVC: /EHs-c- disables exceptions
         string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
         add_compile_options(/EHs-c-)
     endif()
@@ -768,7 +768,7 @@ endif()
 # =============================================================================
 # Engine modules
 # =============================================================================
-# BECoreModule должен быть объявлен первым, так как другие модули используют его PCH
+# BECoreModule must be declared first: the other modules use its PCH
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/BECore)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Events)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/TaskSystem)

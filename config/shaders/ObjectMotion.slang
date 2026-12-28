@@ -79,9 +79,9 @@ VertexOutput vsMain(VertexInput input) {
     // As the lit pass skins, so that the depths agree
     float4 columns[4];
     BlendJoints(uint(input.poses.x), input.joints, input.weights, columns);
-    position = (columns[0] * input.position.x + columns[1] * input.position.y + columns[2] * input.position.z + columns[3]).xyz;
+    position = SkinPosition(columns, input.position);
     BlendJoints(uint(input.poses.y), input.joints, input.weights, columns);
-    before = (columns[0] * input.position.x + columns[1] * input.position.y + columns[2] * input.position.z + columns[3]).xyz;
+    before = SkinPosition(columns, input.position);
 #endif
     const float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
     const float4 previousWorld = input.previous0 * before.x + input.previous1 * before.y + input.previous2 * before.z + input.previous3;

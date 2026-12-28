@@ -20,6 +20,9 @@ namespace BECore {
 
     /// The shaders of the build
     struct ShaderIds {
+        // lit3D, shadowDepth3D and lit3DShadowed are the single-draw forms, for a caller's own draw: a Draw block (DrawConstants) in place of
+        // InstanceData, and the lit ones are Lambert alone (no environment, fog, local lights or metallic-roughness). Renderer3D::Render() draws
+        // only the instanced and skinned forms
         static constexpr auto lit3D = "Lit3D"_intern;                  ///< config/shaders/Lit3D.slang
         static constexpr auto shadowDepth3D = "ShadowDepth3D"_intern;  ///< config/shaders/ShadowDepth3D.slang: the vertex stage alone, for a pass without colour
         static constexpr auto lit3DShadowed = "Lit3DShadowed"_intern;  ///< Lit3D.slang compiled with SHADOWED: the shadow map is texture slot 1
@@ -32,7 +35,7 @@ namespace BECore {
         static constexpr auto shadowDepth3DCutoutInstanced = "ShadowDepth3DCutoutInstanced"_intern;
         // The same compiled with WIND and INSTANCED: the casters the wind bends
         static constexpr auto shadowDepth3DWindInstanced = "ShadowDepth3DWindInstanced"_intern;
-        // Lit3D.slang compiled with SURFACE and INSTANCED: a normal map (the last texture slot), an alpha cutoff, both sides lit
+        // Lit3D.slang compiled with SURFACE and INSTANCED: a normal map (the first of the surface's maps, the others behind it), an alpha cutoff, both sides lit
         static constexpr auto lit3DSurfaceInstanced = "Lit3DSurfaceInstanced"_intern;
         static constexpr auto lit3DSurfaceShadowedInstanced = "Lit3DSurfaceShadowedInstanced"_intern;
         // The two compiled with FADE, and ShadowDepth3D.slang with FADE, CUTOUT, INSTANCED and WIND: the passes of a fading instance set

@@ -3,8 +3,10 @@
 // the roughness levels, and nine spherical-harmonic coefficients in the Frame block. A blend of two skies is one texture of twice the height,
 // the first sky above the second: read it through SampleEnvironment.
 
-static const float kEnvPi = 3.14159265358979;
-static const float kEnvTwoPi = 6.28318530717959;
+#include "MathConstants.slangh"
+
+static const float kEnvPi = kBagiPi;
+static const float kEnvTwoPi = kBagiTwoPi;
 static const int kShCoefficients = 9;
 static const float kFogSeriesLimit = 0.01;
 static const float kFogSeriesSecond = 1.0 / 6.0;

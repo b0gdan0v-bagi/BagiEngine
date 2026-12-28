@@ -69,10 +69,14 @@ struct LitPoint {
     float lightCount;
 };
 
+// The direction the environment is asked for: the sky turns by the yaw, so the directions turn the other way
+float3 TurnedBySkyYaw(float3 direction) {
+    return RotateAboutY(direction, frame.environment.z, -frame.environment.w);
+}
+
 // The environment's prefiltered radiance that a surface of `roughness` mirrors toward the viewer, before its intensity
 float3 ReflectedEnvironment(Sampler2D environmentMap, float3 normal, float3 toViewer, float roughness) {
-    // The sky turns by the yaw: the directions it is asked for turn the other way
-    const float3 reflected = RotateAboutY(ReflectionVector(normal, toViewer), frame.environment.z, -frame.environment.w);
+    const float3 reflected = TurnedBySkyYaw(ReflectionVector(normal, toViewer));
     return SampleEnvironment(environmentMap, reflected, EnvironmentLod(roughness, frame.environment.y), frame.irradiance[0].w, frame.irradiance[1].w);
 }
 
@@ -93,10 +97,7 @@ float3 LitColor(Sampler2D environmentMap, LitPoint shaded) {
     const float3 sun = PbrLightResponse(pbr, shaded.normal, toViewer, frame.lit.lightDirection.xyz) * (frame.lit.lightColor.rgb * shaded.shadow);
     float3 color;
     if (frame.environment.x > 0.0) {
-        // The sky turns by the yaw: the directions it is asked for turn the other way
-        const float yawCosine = frame.environment.z;
-        const float yawSine = -frame.environment.w;
-        const float3 irradiance = EnvironmentIrradiance(frame.irradiance, RotateAboutY(shaded.normal, yawCosine, yawSine));
+        const float3 irradiance = EnvironmentIrradiance(frame.irradiance, TurnedBySkyYaw(shaded.normal));
         const float3 prefiltered = ReflectedEnvironment(environmentMap, shaded.normal, toViewer, pbr.roughness);
         color = shaded.emission + PbrEnvironmentResponse(pbr, shaded.normal, toViewer, irradiance, prefiltered, shaded.occlusion) * frame.environment.x + sun;
     } else {

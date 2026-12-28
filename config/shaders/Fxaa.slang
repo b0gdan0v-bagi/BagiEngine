@@ -9,6 +9,7 @@
 
 #include "ShaderBindings.slangh"
 #include "Srgb.slangh"
+#include "FullScreen.slangh"
 
 // FxaaConstants of Renderer3DConstants.h: the bytes arrive as they are
 struct FrameConstants {
@@ -17,24 +18,6 @@ struct FrameConstants {
 
 BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
 BAGI_TEXTURE(0) Sampler2D source;
-
-struct VertexInput {
-    [[vk::location(0)]] float2 position : POSITION;  // clip space
-};
-
-struct VertexOutput {
-    float4 position : SV_Position;
-    [[vk::location(0)]] float2 uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-VertexOutput vsMain(VertexInput input) {
-    VertexOutput output;
-    output.position = float4(input.position, 0.0, 1.0);
-    // Row 0 of a target is the top of the picture, where clip y is +1, on every backend
-    output.uv = float2(input.position.x, -input.position.y) * 0.5 + 0.5;
-    return output;
-}
 
 static const float3 kLuma = float3(0.299, 0.587, 0.114);
 static const float kContrastFloor = 1.0 / 24.0;     // a luma range below this is no edge

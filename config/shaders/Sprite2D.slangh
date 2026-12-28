@@ -3,6 +3,7 @@
 // names and which are white where it does not, and fsMain (Renderer/Material/CLAUDE.md, "A sprite shader").
 
 #include "ShaderBindings.slangh"
+#include "Srgb.slangh"
 
 // Draw2DConstants of GpuPainter2D.h, field by field: the bytes arrive as they are
 struct FrameConstants {
@@ -29,13 +30,6 @@ struct SpriteVertexOutput {
     [[vk::location(2)]] nointerpolation float4 bounds : TEXCOORD1;
     [[vk::location(3)]] nointerpolation float4 values : TEXCOORD2;
 };
-
-// The exact sRGB transfer function
-float3 SrgbToLinear(float3 value) {
-    const float3 low = value / 12.92;
-    const float3 high = pow((value + 0.055) / 1.055, float3(2.4));
-    return select(value <= float3(0.04045), low, high);
-}
 
 // Where the pixel lies in the picture, 0 to 1 over the primitive whatever part of the texture that is, an atlas sprite included. It follows the
 // texture and not the screen, so it mirrors with a flipped sprite

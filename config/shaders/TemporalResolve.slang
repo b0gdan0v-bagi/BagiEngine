@@ -18,6 +18,7 @@
 #include "SceneDepth.slangh"
 #include "Motion.slangh"
 #include "Temporal.slangh"
+#include "FullScreen.slangh"
 
 // TemporalResolveConstants of Renderer3DConstants.h
 struct FrameConstants {
@@ -34,24 +35,6 @@ BAGI_TEXTURE(1) Sampler2D history;
 BAGI_TEXTURE(2) Sampler2D motion;
 BAGI_TEXTURE(3) Sampler2D sceneDepth;
 BAGI_TEXTURE(4) Sampler2D previousDepth;
-
-struct VertexInput {
-    [[vk::location(0)]] float2 position : POSITION;  // clip space
-};
-
-struct VertexOutput {
-    float4 position : SV_Position;
-    [[vk::location(0)]] float2 uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-VertexOutput vsMain(VertexInput input) {
-    VertexOutput output;
-    output.position = float4(input.position, 0.0, 1.0);
-    // Row 0 of a target is the top of the picture, where clip y is +1, on every backend
-    output.uv = float2(input.position.x, -input.position.y) * 0.5 + 0.5;
-    return output;
-}
 
 static const float kClipSpreads = 1.25;     // the history may lie this many standard deviations from the mean around the pixel
 static const float kReactiveWeight = 0.8;   // the weight of this picture where all of the pixel is reactive

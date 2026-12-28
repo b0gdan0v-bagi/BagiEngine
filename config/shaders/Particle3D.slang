@@ -7,6 +7,7 @@
 #include "Environment.slangh"
 #include "Finite.slangh"
 #include "LocalLights.slangh"
+#include "Billboard.slangh"
 
 // How far past the side of a billboard the sun still reaches: a puff of smoke is no surface with a dark back
 static const float kSunWrap = 0.5;
@@ -73,11 +74,8 @@ float3 BillboardLight(float3 centre) {
 
 [shader("vertex")]
 VertexOutput vsMain(VertexInput input) {
-    const float angle = radians(input.placement.w);
-    const float2 local = input.corner * input.size;
-    const float2 turned = float2(local.x * cos(angle) - local.y * sin(angle), local.x * sin(angle) + local.y * cos(angle));
     const float3 centre = input.placement.xyz;
-    const float3 world = centre + draw.cameraRight.xyz * turned.x - draw.cameraUp.xyz * turned.y;
+    const float3 world = BillboardCorner(centre, input.corner, input.size, input.placement.w, draw.cameraRight.xyz, draw.cameraUp.xyz);
     VertexOutput output;
     output.position = mul(frame.viewProjection, float4(world, 1.0));
     // The target encodes on write, so the colour is made linear here; alpha is coverage and stays
