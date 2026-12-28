@@ -95,7 +95,7 @@ float4 vsMain(VertexInput input) : SV_Position {
 #ifdef SKINNED
     float4 columns[4];
     BlendJoints(uint(input.params.x), input.joints, input.weights, columns);
-    position = (columns[0] * position.x + columns[1] * position.y + columns[2] * position.z + columns[3]).xyz;
+    position = SkinPosition(columns, position);
 #endif
 #ifdef INSTANCED
     float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;

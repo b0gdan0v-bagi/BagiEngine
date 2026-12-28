@@ -2,8 +2,9 @@
 // that one very bright sample does not outweigh the others, and expanded again before it is stored.
 
 #include "Finite.slangh"
+#include "MathConstants.slangh"
 
-static const float3 kLumaWeights = float3(0.2126, 0.7152, 0.0722);
+static const float3 kLumaWeights = kBagiLumaWeights;
 
 float3 Compress(float3 color) {
     const float3 held = clamp(color, 0.0, kLargestHdrColor);

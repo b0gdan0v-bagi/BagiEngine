@@ -190,8 +190,8 @@ struct VertexOutput {
 void Skin(VertexInput input, inout float3 position, inout float3 normal) {
     float4 columns[4];
     BlendJoints(uint(input.params.x), input.joints, input.weights, columns);
-    position = (columns[0] * position.x + columns[1] * position.y + columns[2] * position.z + columns[3]).xyz;
-    normal = (columns[0] * normal.x + columns[1] * normal.y + columns[2] * normal.z).xyz;
+    position = SkinPosition(columns, position);
+    normal = SkinDirection(columns, normal);
 }
 #endif
 

@@ -8,6 +8,7 @@
 #include "ShaderBindings.slangh"
 #include "Finite.slangh"
 #include "FullScreen.slangh"
+#include "DualFilter.slangh"
 
 // BloomThresholdConstants and BloomSampleConstants of Renderer3DConstants.h: the bytes arrive as they are
 struct FrameConstants {
@@ -44,14 +45,9 @@ float3 BrightPart(float2 uv) {
 
 [shader("fragment")]
 float4 fsMain(VertexOutput input) : SV_Target {
-    // The first half-size level: the threshold on every tap, then the weights of the downsample below
+    // The first half-size level: the threshold on every tap, then the weights of the downsample
     const float2 texel = frame.params.xy;
-    float3 sum = BrightPart(input.uv) * 4.0;
-    sum += BrightPart(input.uv + float2(-texel.x, -texel.y));
-    sum += BrightPart(input.uv + float2(texel.x, -texel.y));
-    sum += BrightPart(input.uv + float2(-texel.x, texel.y));
-    sum += BrightPart(input.uv + float2(texel.x, texel.y));
-    return float4(sum / 8.0, 1.0);
+    return float4(BAGI_DUAL_FILTER_DOWNSAMPLE(BrightPart, input.uv, texel), 1.0);
 }
 
 #elif defined(BLOOM_DOWNSAMPLE)
@@ -60,12 +56,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
 float4 fsMain(VertexOutput input) : SV_Target {
     // The texel is the larger source's: the taps lie on its corners, where the sampler averages four texels each
     const float2 texel = frame.params.xy;
-    float3 sum = SampleHeld(input.uv) * 4.0;
-    sum += SampleHeld(input.uv + float2(-texel.x, -texel.y));
-    sum += SampleHeld(input.uv + float2(texel.x, -texel.y));
-    sum += SampleHeld(input.uv + float2(-texel.x, texel.y));
-    sum += SampleHeld(input.uv + float2(texel.x, texel.y));
-    return float4(sum / 8.0, 1.0);
+    return float4(BAGI_DUAL_FILTER_DOWNSAMPLE(SampleHeld, input.uv, texel), 1.0);
 }
 
 #elif defined(BLOOM_UPSAMPLE)

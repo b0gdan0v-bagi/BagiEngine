@@ -1,0 +1,12 @@
+// Where a billboard is: the lit pass and the motion pass put its corners at the same place by this.
+
+#pragma once
+
+// The world position of the corner `corner` (-0.5 to 0.5, x to the right, y down the screen) of the quad of `size` at `centre`, turned by
+// `degrees` clockwise on the screen and laid out along the camera's right and up
+float3 BillboardCorner(float3 centre, float2 corner, float2 size, float degrees, float3 cameraRight, float3 cameraUp) {
+    const float angle = radians(degrees);
+    const float2 local = corner * size;
+    const float2 turned = float2(local.x * cos(angle) - local.y * sin(angle), local.x * sin(angle) + local.y * cos(angle));
+    return centre + cameraRight * turned.x - cameraUp * turned.y;
+}
