@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <RemoteControl/HostAddress.h>  // IsLoopbackHost(): a caller asks it before it hands over a token for `http://`
 #include <RemoteControl/HttpClientMessage.h>
 #include <RemoteControl/Tls/TlsStream.h>
 #include <RemoteControl/WebSocketUrl.h>
@@ -23,9 +24,6 @@ namespace BECore {
      * fragment, no blank or non-ASCII byte. The port defaults to 80 (443 for https). The error is a message for the log.
      */
     [[nodiscard]] std::expected<HttpUrl, String> ParseHttpUrl(StringView text);
-
-    /// True for the addresses of this machine that a bearer token may cross in clear text: `localhost` and `127.0.0.1`
-    [[nodiscard]] bool IsLoopbackHost(StringView host);
 
     struct HttpClientSettings {
         /// The one deadline of a Send(): the name lookup, the TCP connect, the TLS handshake, the request and the answer. The lookup and the
@@ -63,7 +61,7 @@ namespace BECore {
          * ends with Cancelled within Socket::kWakeInterval (the name lookup and the write of the request excepted). The stream is closed on every path.
          *
          * **A bearer token is never sent in clear text across a network:** a request that carries one to an `http://` host that is not
-         * the loopback is refused (Url, "insecure_token") before anything connects. The token is only written as the `Authorization` header and
+         * the loopback (IsLoopbackHost()) is refused (Url, "insecure_token") before anything connects. The token is only written as the `Authorization` header and
          * is in no error text. A redirect is an error, not followed (Protocol). The request is written in blocks, and cancel and the deadline act between
          * them; a block the peer does not take is not cut.
          */

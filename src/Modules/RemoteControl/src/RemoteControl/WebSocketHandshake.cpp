@@ -2,6 +2,7 @@
 
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
+#include <RemoteControl/HostAddress.h>
 #include <RemoteControl/HttpText.h>
 #include <RemoteControl/Sha1.h>
 
@@ -89,43 +90,15 @@ namespace BECore {
                 authority.remove_suffix(1);  // `https://a.com/` is the same origin; `https://a.com/x` is not an origin at all
             }
 
-            StringView host = authority;
-            StringView port;
-            bool hasPort = false;
-            const size_t hostEnd = authority.starts_with('[') ? authority.find(']') : authority.find(':');
-            if (authority.starts_with('[')) {
-                if (hostEnd == StringView::npos) {
-                    return std::nullopt;
-                }
-                host = authority.substr(0, hostEnd + 1);
-                const StringView rest = authority.substr(hostEnd + 1);
-                if (!rest.empty()) {
-                    if (!rest.starts_with(':')) {
-                        return std::nullopt;
-                    }
-                    port = rest.substr(1);
-                    hasPort = true;
-                }
-            } else if (hostEnd != StringView::npos) {
-                host = authority.substr(0, hostEnd);
-                port = authority.substr(hostEnd + 1);
-                hasPort = true;
-            }
-            if (!IsOriginHost(host)) {
-                return std::nullopt;  // also catches a path, `userinfo@`, spaces, control characters and a second ':'
+            const Optional<HostPort> split = SplitHostPort(authority);
+            if (!split || !IsOriginHost(split->host)) {
+                return std::nullopt;  // a path, `userinfo@`, a space, a control character or a second ':' fails one of the two
             }
 
             ParsedOrigin parsed;
             parsed.scheme = AsciiText::ToLowerString(scheme);
-            parsed.host = AsciiText::ToLowerString(host);
-            parsed.port = DefaultPortOf(parsed.scheme);
-            if (hasPort) {
-                const Optional<uint16_t> value = AsciiText::ParsePort(port);
-                if (!value) {
-                    return std::nullopt;
-                }
-                parsed.port = *value;
-            }
+            parsed.host = AsciiText::ToLowerString(split->host);
+            parsed.port = split->port ? *split->port : DefaultPortOf(parsed.scheme);
             return parsed;
         }
 
@@ -232,27 +205,8 @@ namespace BECore {
     }  // namespace
 
     bool IsLoopbackAuthority(StringView authority) {
-        StringView host = authority;
-        if (authority.starts_with('[')) {
-            const size_t close = authority.find(']');
-            if (close == StringView::npos) {
-                return false;
-            }
-            host = authority.substr(0, close + 1);
-            const StringView rest = authority.substr(close + 1);
-            if (!rest.empty() && !(rest.starts_with(':') && AsciiText::IsPort(rest.substr(1)))) {
-                return false;
-            }
-        } else {
-            const size_t colon = authority.find(':');
-            if (colon != StringView::npos) {
-                if (!AsciiText::IsPort(authority.substr(colon + 1))) {
-                    return false;
-                }
-                host = authority.substr(0, colon);
-            }
-        }
-        return AsciiText::EqualsIgnoreCase(host, "127.0.0.1") || AsciiText::EqualsIgnoreCase(host, "localhost") || host == "[::1]";
+        const Optional<HostPort> split = SplitHostPort(authority);
+        return split && IsLoopbackHost(split->host);
     }
 
     bool IsLoopbackOrigin(StringView origin) {

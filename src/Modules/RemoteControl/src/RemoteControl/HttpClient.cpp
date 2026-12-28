@@ -116,10 +116,6 @@ namespace BECore {
         return ParseWebSocketUrl(swapped);
     }
 
-    bool IsLoopbackHost(StringView host) {
-        return host == "localhost" || host == "127.0.0.1";
-    }
-
     std::expected<HttpClientResponse, HttpClientError> HttpClient::Send(const HttpUrl& url, HttpClientRequest request, const HttpClientSettings& settings, const std::atomic<bool>* cancel) {
         if (!request.bearerToken.empty() && !url.secure && !IsLoopbackHost(url.host)) {
             return Fail(HttpClientErrorKind::Url, Format("insecure_token: not sending a token to http://{} in clear text; use https", QuoteForMessage(url.host)));
