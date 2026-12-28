@@ -18,6 +18,7 @@
 #include <BECore/Renderer/Render3D/MotionHistory.h>
 #include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/MotionVectors.h>
+#include <BECore/Renderer/Render3D/OptionalStep.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
@@ -77,7 +78,7 @@ namespace BECore {
      * With Scene3D::ambientOcclusion on, what the camera sees of the opaque meshes is drawn once more before the lit pass, depth only, with
      * the depth pipelines of the shadow map, and the AmbientOcclusionPass works the occlusion out of that depth at the lit pass's size. Left
      * out of it: what is see-through (InstanceBatches::IsOpaque()), an instance that fades by its own value and the billboards; a mesh of a
-     * material with its own shader is drawn as the plain mesh. Off, it records, makes and keeps nothing. A texture, a target or a pipeline
+     * material with its own shader is drawn as the plain mesh. Off, it records and makes nothing and keeps only its pipelines. A texture, a target or a pipeline
      * the device refuses leaves the picture without occlusion, with one warning.
      *
      * The instanced lit pipelines multiply their ambient and environment light, never a light or the emission, by the occlusion, which they
@@ -279,6 +280,20 @@ namespace BECore {
             bool scaled = false;  ///< below the output's size, so the picture goes through _upscale
         };
 
+        /// Which optional parts of the picture run and which failures were warned about; Reset() takes a new one, so that none is left out
+        struct Steps {
+            OptionalStep previousDepth;
+            OptionalStep upscale;
+            OptionalStep tonemap;
+            OptionalStep motion;
+            OptionalStep decals;
+            OptionalStep reflections;
+            OptionalStep ambientOcclusion;
+            OptionalStep sky;
+            bool environmentFailureReported = false;  ///< until a scene has a usable environment or none
+            bool motionPartFailureReported = false;   ///< until the motion vectors are wanted no more: not every picture asks for those pipelines
+        };
+
         /// How many instances each pass leaves out
         struct CulledCounts {
             uint32_t picture = 0;
@@ -337,8 +352,9 @@ namespace BECore {
         const Environment3D* FindSkyEnvironment(const Scene3D& scene);
         /// The scene's environment when it passes the checks of the lit pass, else null with the one warning
         const Environment3D* FindWellFormedEnvironment(const Scene3D& scene);
-        /// The sky pipeline for @p format, made when missing; null with one warning when the device refuses it, and the pass goes on without a sky
-        IGpuPipeline* PrepareSky(IGpuDevice& device, ColorFormat format);
+        /// The sky pipeline for @p format, made when missing; null when no sky is @p wanted, or with one warning when the device refuses it, and
+        /// the pass goes on without a sky
+        IGpuPipeline* PrepareSky(IGpuDevice& device, ColorFormat format, bool wanted);
         /// Whether the lit pass draws into the HDR target: asks the chain to make it, and says once why it cannot
         bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
         /// The depth texture of the shadow: of one map, or of the atlas of _cascades
@@ -350,7 +366,7 @@ namespace BECore {
         /// Binds the frame's ambient occlusion to @p slot, or for a batch that takes none the white texture
         void BindOcclusion(IGpuDevice& device, uint32_t slot, bool occluded);
         /// Whether the picture of @p size gets ambient occlusion: with @p settings on, makes what its passes need and says once why it cannot;
-        /// with them off, lets go of all of it
+        /// with them off or refused, lets go of its textures
         bool PrepareAmbientOcclusion(IRenderer& renderer, IGpuDevice& device, Span<const InstanceSet> sets, const RenderSize& size, const AmbientOcclusionSettings& settings);
         /// Writes into _occluderDraws and _occluderSetDraws what the lit pass draws opaque, and makes the depth pipelines these need
         std::expected<void, String> PrepareOccluders(IGpuDevice& device, Span<const InstanceSet> sets);
@@ -379,7 +395,6 @@ namespace BECore {
         IntrusivePtr<IGpuBuffer> _billboardIndices;
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IGpuDepthTexture> _previousDepth;  ///< the lit pass's depth of the previous moment, only with temporal anti-aliasing
-        bool _previousDepthFailureReported = false;     ///< until the texture is made or wanted no more
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
         InstanceBatches _batches;
@@ -387,9 +402,7 @@ namespace BECore {
         BillboardBatches _billboards;
         DecalBatches _decals;
         DecalPass _decalPass;
-        bool _decalFailureReported = false;  ///< until the decals are drawn or wanted no more
         ScreenReflectionPass _reflections;
-        bool _reflectionFailureReported = false;  ///< until the reflections are drawn or wanted no more
         MaterialPipelines _materialPipelines;
         PostChain _post;
         MotionPass _motion;
@@ -399,21 +412,15 @@ namespace BECore {
         bool _blurredMovement = false;                    ///< the last picture holds the streak of a movement
         MotionHistory _motionHistory;                     ///< of the same moments as _temporal
         MotionBatches _motionBatches;
-        uint64_t _renderCount = 0;                ///< the key of a picture whose scene gives none
-        bool _motionFailureReported = false;      ///< until the motion vectors are drawn or wanted no more
-        bool _motionPartFailureReported = false;  ///< until the motion vectors are wanted no more: not every picture asks for those pipelines
+        uint64_t _renderCount = 0;  ///< the key of a picture whose scene gives none
         UpscalePass _upscale;
         AmbientOcclusionPass _ambientOcclusion;
-        bool _ambientOcclusionFailureReported = false;  ///< until the occlusion is drawn or off again
-        bool _upscaleFailureReported = false;           ///< until the pass runs or the scale is whole again
-        bool _postFailureReported = false;              ///< until the chain runs again
-        bool _environmentFailureReported = false;       ///< until a scene has a usable environment or none
-        bool _skyFailureReported = false;               ///< until the sky pipeline is made
-        Vector<LitBinding> _litBindings;                ///< per InstanceBatches::LitDraws()
-        Vector<LitBinding> _setBindings;                ///< per instance set of the scene; meant for those with a lit draw
-        Vector<uint8_t> _visibility;                    ///< per instance of the scene, for InstanceBatches::Build()
-        Vector<InstanceBatch> _occluderDraws;           ///< the opaque part of InstanceBatches::LitDraws(), while ambient occlusion is on
-        Vector<InstanceSetDraw> _occluderSetDraws;      ///< the same of InstanceSetDraws::LitDraws()
+        Steps _steps;
+        Vector<LitBinding> _litBindings;            ///< per InstanceBatches::LitDraws()
+        Vector<LitBinding> _setBindings;            ///< per instance set of the scene; meant for those with a lit draw
+        Vector<uint8_t> _visibility;                ///< per instance of the scene, for InstanceBatches::Build()
+        Vector<InstanceBatch> _occluderDraws;       ///< the opaque part of InstanceBatches::LitDraws(), while ambient occlusion is on
+        Vector<InstanceSetDraw> _occluderSetDraws;  ///< the same of InstanceSetDraws::LitDraws()
         /// The world box of instance i in lane i % kLanes of block i / kLanes; a lane of an instance without one holds a NaN center, which every
         /// frustum keeps
         Vector<AabbBlock> _bounds;

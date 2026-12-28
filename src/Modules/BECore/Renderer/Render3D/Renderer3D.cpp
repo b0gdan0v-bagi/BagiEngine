@@ -552,16 +552,13 @@ namespace BECore {
         _shadowMap = {};
         _depth = {};
         _previousDepth = {};
-        _previousDepthFailureReported = false;
         _shadowDepthPipelines = {};
         _skyPipelines = {};
         _billboardPipelines = {};
         _billboardCorners = {};
         _billboardIndices = {};
         _decalPass.Reset();
-        _decalFailureReported = false;
         _reflections.Reset();
-        _reflectionFailureReported = false;
         _litPipelines = {};
         _materialPipelines.Clear();
         _post.Reset();
@@ -570,6 +567,7 @@ namespace BECore {
         _blurredMovement = false;
         _upscale.Reset();
         _ambientOcclusion.Reset();
+        _steps = {};
         _occluderDraws.clear();
         _occluderSetDraws.clear();
         _litBindings.clear();
@@ -786,56 +784,35 @@ namespace BECore {
     }
 
     bool Renderer3D::PreparePreviousDepth(IGpuDevice& device, const RenderSize& size, bool wanted) {
-        if (!wanted) {
-            _previousDepth = {};
-            _previousDepthFailureReported = false;
-            return false;
-        }
-        if (!_previousDepth || _previousDepth->GetWidth() != size.width || _previousDepth->GetHeight() != size.height) {
-            _previousDepth = device.CreateDepthTexture(size.width, size.height);
-        }
-        if (!_previousDepth) {
-            if (!_previousDepthFailureReported) {
-                _previousDepthFailureReported = true;
-                LOG_WARNING("Renderer3D: the temporal anti-aliasing is not drawn: no depth texture of {} x {}", size.width, size.height);
+        const auto prepare = [&]() -> std::expected<void, String> {
+            if (!_previousDepth || _previousDepth->GetWidth() != size.width || _previousDepth->GetHeight() != size.height) {
+                _previousDepth = device.CreateDepthTexture(size.width, size.height);
             }
-            return false;
-        }
-        _previousDepthFailureReported = false;
-        return true;
+            if (!_previousDepth) {
+                return std::unexpected(Format("no depth texture of {} x {}", size.width, size.height));
+            }
+            return {};
+        };
+        return _steps.previousDepth.Prepare(wanted, prepare, [this] { _previousDepth = {}; }, "Renderer3D: the temporal anti-aliasing is not drawn");
     }
 
     bool Renderer3D::PrepareUpscale(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale) {
-        if (!UpscalePass::IsScaled(scale)) {
-            _upscale.Release();
-            _upscaleFailureReported = false;
-            return false;
-        }
-        const std::expected<void, String> prepared = _upscale.Prepare(renderer, device, width, height, scale);
-        if (prepared) {
-            _upscaleFailureReported = false;
-            return true;
-        }
-        _upscale.Release();
-        if (!_upscaleFailureReported) {
-            _upscaleFailureReported = true;
-            LOG_WARNING("Renderer3D: the render scale {} is not applied, the picture is drawn at the whole size: {}", scale, prepared.error());
-        }
-        return false;
+        const auto prepare = [&] { return _upscale.Prepare(renderer, device, width, height, scale).transform_error([scale](const String& why) { return Format("scale {}: {}", scale, why); }); };
+        return _steps.upscale.Prepare(UpscalePass::IsScaled(scale), prepare, [this] { _upscale.Release(); }, "Renderer3D: the render scale is not applied, the picture is drawn at the whole size");
     }
 
     const Environment3D* Renderer3D::FindWellFormedEnvironment(const Scene3D& scene) {
         if (!scene.environment) {
-            _environmentFailureReported = false;
+            _steps.environmentFailureReported = false;
             return nullptr;
         }
         const StringView problem = EnvironmentProblem(*scene.environment);
         if (problem.empty()) {
-            _environmentFailureReported = false;
+            _steps.environmentFailureReported = false;
             return &*scene.environment;
         }
-        if (!_environmentFailureReported) {
-            _environmentFailureReported = true;
+        if (!_steps.environmentFailureReported) {
+            _steps.environmentFailureReported = true;
             LOG_WARNING("Renderer3D: the scene's environment is not used, the flat ambient light is and there is no sky: {}", problem);
         }
         return nullptr;
@@ -852,70 +829,47 @@ namespace BECore {
         return environment != nullptr && environment->showSky && environment->skyIntensity > 0.0f && std::isfinite(environment->skyIntensity) ? environment : nullptr;
     }
 
-    IGpuPipeline* Renderer3D::PrepareSky(IGpuDevice& device, ColorFormat format) {
+    IGpuPipeline* Renderer3D::PrepareSky(IGpuDevice& device, ColorFormat format, bool wanted) {
         IntrusivePtr<IGpuPipeline>& pipeline = _skyPipelines[FormatIndex(format)];
-        if (const std::expected<void, String> made = MakePipelineOnce(device, MakeSkyPipelineDesc(format), pipeline, "Renderer3D"); !made) {
-            if (!_skyFailureReported) {
-                _skyFailureReported = true;
-                LOG_WARNING("Renderer3D: the sky is not drawn, the background is the clear colour: {}", made.error());
-            }
-            return nullptr;
-        }
-        _skyFailureReported = false;
-        return pipeline.Get();
+        const auto prepare = [&] { return MakePipelineOnce(device, MakeSkyPipelineDesc(format), pipeline, "Renderer3D"); };
+        return _steps.sky.Prepare(wanted, prepare, [] {}, "Renderer3D: the sky is not drawn, the background is the clear colour") ? pipeline.Get() : nullptr;
     }
 
     bool Renderer3D::PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
-        if (settings.tonemap == Tonemap::None) {
-            _post.ReleaseTargets();
-            return false;
-        }
-        const std::expected<void, String> prepared = _post.Prepare(renderer, device, width, height, settings);
-        if (prepared) {
-            _postFailureReported = false;
-            return true;
-        }
-        _post.ReleaseTargets();
-        if (!_postFailureReported) {
-            _postFailureReported = true;
-            LOG_WARNING("Renderer3D: the tonemap {} is not drawn, the picture is not tonemapped: {}", EnumUtils<Tonemap>::ToString(settings.tonemap), prepared.error());
-        }
-        return false;
+        const auto prepare = [&] {
+            return _post.Prepare(renderer, device, width, height, settings).transform_error([&settings](const String& why) {
+                return Format("{}: {}", EnumUtils<Tonemap>::ToString(settings.tonemap), why);
+            });
+        };
+        return _steps.tonemap.Prepare(settings.tonemap != Tonemap::None, prepare, [this] { _post.ReleaseTargets(); }, "Renderer3D: the tonemap is not drawn, the picture is not tonemapped");
     }
 
     bool Renderer3D::PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted,
                                    MotionGeometry& geometry) {
         if (!wanted) {
+            _steps.motionPartFailureReported = false;
+        }
+        const auto prepare = [&] { return _motion.Prepare(renderer, device, size.width, size.height); };
+        const auto release = [this] {
             _motion.Release();
             _temporal.Drop();
-            _motionFailureReported = false;
-            _motionPartFailureReported = false;
+        };
+        if (!_steps.motion.Prepare(wanted, prepare, release, "Renderer3D: the motion vectors are not drawn")) {
             return false;
         }
-        const std::expected<void, String> prepared = _motion.Prepare(renderer, device, size.width, size.height);
-        if (prepared) {
-            const Optional<uint64_t>& key = scene.temporal.frame;
-            const TemporalMoment moment{key ? *key : ++_renderCount, !key, scene.temporal.cut, size.width, size.height, scene.temporal.seconds};
-            _temporalKey = moment.frame;
-            _temporalStep = _temporal.Advance(moment, CameraView{scene.camera, aspect}, geometry.wind);
-            _motionHistory.Begin(_temporalStep);
-            geometry.previousWind = _temporal.PreviousWind();
-            _motionBatches.Build({scene.instances.data(), scene.instances.size()}, visibility, _motionHistory);
-            const std::expected<void, String> objects = _motion.PrepareObjects(device, _motionBatches, geometry);
-            if (!objects && !_motionPartFailureReported) {
-                _motionPartFailureReported = true;
-                LOG_WARNING("Renderer3D: a part of the motion vectors is not drawn: {}", objects.error());
-            }
-            _motionFailureReported = false;
-            return true;
+        const Optional<uint64_t>& key = scene.temporal.frame;
+        const TemporalMoment moment{key ? *key : ++_renderCount, !key, scene.temporal.cut, size.width, size.height, scene.temporal.seconds};
+        _temporalKey = moment.frame;
+        _temporalStep = _temporal.Advance(moment, CameraView{scene.camera, aspect}, geometry.wind);
+        _motionHistory.Begin(_temporalStep);
+        geometry.previousWind = _temporal.PreviousWind();
+        _motionBatches.Build({scene.instances.data(), scene.instances.size()}, visibility, _motionHistory);
+        const std::expected<void, String> objects = _motion.PrepareObjects(device, _motionBatches, geometry);
+        if (!objects && !_steps.motionPartFailureReported) {
+            _steps.motionPartFailureReported = true;
+            LOG_WARNING("Renderer3D: a part of the motion vectors is not drawn: {}", objects.error());
         }
-        _motion.Release();
-        _temporal.Drop();
-        if (!_motionFailureReported) {
-            _motionFailureReported = true;
-            LOG_WARNING("Renderer3D: the motion vectors are not drawn: {}", prepared.error());
-        }
-        return false;
+        return true;
     }
 
     void Renderer3D::FollowShaderReplacements(IGpuDevice& device) {
@@ -969,39 +923,14 @@ namespace BECore {
     }
 
     bool Renderer3D::PrepareDecals(IGpuDevice& device, bool wanted, bool shadowed, ColorFormat format) {
-        if (!wanted) {
-            _decalFailureReported = false;
-            return false;
-        }
-        const std::expected<void, String> prepared = _decalPass.Prepare(device, _decals.Draws(), shadowed, format);
-        if (prepared) {
-            _decalFailureReported = false;
-            return true;
-        }
-        if (!_decalFailureReported) {
-            _decalFailureReported = true;
-            LOG_WARNING("Renderer3D: the decals are not drawn: {}", prepared.error());
-        }
-        return false;
+        const auto prepare = [&] { return _decalPass.Prepare(device, _decals.Draws(), shadowed, format); };
+        return _steps.decals.Prepare(wanted, prepare, [] {}, "Renderer3D: the decals are not drawn");
     }
 
     bool Renderer3D::PrepareReflections(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, float maxRoughness, bool wanted) {
-        if (!wanted || !_reflections.Select(_batches.LitDraws(), _batches.Instances(), _batches.TranslucentBegin(), maxRoughness)) {
-            _reflections.Release();
-            _reflectionFailureReported = false;
-            return false;
-        }
-        const std::expected<void, String> prepared = _reflections.Prepare(renderer, device, size.width, size.height);
-        if (prepared) {
-            _reflectionFailureReported = false;
-            return true;
-        }
-        _reflections.Release();
-        if (!_reflectionFailureReported) {
-            _reflectionFailureReported = true;
-            LOG_WARNING("Renderer3D: the screen-space reflections are not drawn: {}", prepared.error());
-        }
-        return false;
+        const bool selected = wanted && _reflections.Select(_batches.LitDraws(), _batches.Instances(), _batches.TranslucentBegin(), maxRoughness);
+        const auto prepare = [&] { return _reflections.Prepare(renderer, device, size.width, size.height); };
+        return _steps.reflections.Prepare(selected, prepare, [this] { _reflections.Release(); }, "Renderer3D: the screen-space reflections are not drawn");
     }
 
     std::expected<void, String> Renderer3D::PrepareShadowPipeline(IGpuDevice& device, const InstanceBatch& draw) {
@@ -1148,24 +1077,16 @@ namespace BECore {
     }
 
     bool Renderer3D::PrepareAmbientOcclusion(IRenderer& renderer, IGpuDevice& device, Span<const InstanceSet> sets, const RenderSize& size, const AmbientOcclusionSettings& settings) {
-        if (!(AmbientOcclusionStrengthOf(settings) > 0.0f)) {
-            _ambientOcclusion.Reset();
-            _ambientOcclusionFailureReported = false;
-            return false;
-        }
-        std::expected<void, String> prepared = _ambientOcclusion.Prepare(renderer, device, size.width, size.height, settings);
-        if (prepared) {
-            prepared = PrepareOccluders(device, sets);
-        }
-        if (prepared) {
-            _ambientOcclusionFailureReported = false;
-            return true;
-        }
-        if (!_ambientOcclusionFailureReported) {
-            _ambientOcclusionFailureReported = true;
-            LOG_WARNING("Renderer3D: the ambient occlusion is not drawn, the picture has none: {}", prepared.error());
-        }
-        return false;
+        const auto prepare = [&] {
+            // The pipelines first: one the device refuses then costs no textures made and let go of at every frame
+            std::expected<void, String> prepared = PrepareOccluders(device, sets);
+            if (prepared) {
+                prepared = _ambientOcclusion.Prepare(renderer, device, size.width, size.height, settings);
+            }
+            return prepared;
+        };
+        return _steps.ambientOcclusion.Prepare(
+            AmbientOcclusionStrengthOf(settings) > 0.0f, prepare, [this] { _ambientOcclusion.Release(); }, "Renderer3D: the ambient occlusion is not drawn, the picture has none");
     }
 
     std::expected<void, String> Renderer3D::PrepareOccluders(IGpuDevice& device, Span<const InstanceSet> sets) {
@@ -1376,7 +1297,7 @@ namespace BECore {
         const bool reflected =
             PrepareReflections(renderer, gpu, *size, scene.screenReflections.maxRoughness, tonemapped && _post.View() == PostView::Picture && IsScreenReflectionOn(scene.screenReflections));
         const Environment3D* const skyEnvironment = FindSkyEnvironment(scene);
-        IGpuPipeline* const skyPipeline = skyEnvironment != nullptr ? PrepareSky(gpu, format) : nullptr;
+        IGpuPipeline* const skyPipeline = PrepareSky(gpu, format, skyEnvironment != nullptr);
         if (shadow) {
             if (std::expected<void, String> made = PrepareShadowMap(gpu, shadow->resolution); !made) {
                 return made;

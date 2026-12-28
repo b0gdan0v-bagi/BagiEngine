@@ -63,11 +63,11 @@ namespace BECore {
             return std::unexpected(String("AmbientOcclusionPass: the picture has no size"));
         }
         if (std::expected<void, String> made = MakePipelineOnce(device, MakeOcclusionPipelineDesc(), _occlusion, "AmbientOcclusionPass"); !made) {
-            ReleaseTextures();
+            Release();
             return made;
         }
         if (std::expected<void, String> made = MakePipelineOnce(device, MakeBlurPipelineDesc(), _blur, "AmbientOcclusionPass"); !made) {
-            ReleaseTextures();
+            Release();
             return made;
         }
 
@@ -85,7 +85,7 @@ namespace BECore {
             _result = renderer.CreateColorTarget(width, height, ColorFormat::Output);
         }
         if (!_depth || !_raw || !_result) {
-            ReleaseTextures();
+            Release();
             return std::unexpected(Format("AmbientOcclusionPass: no depth texture or target of {} x {}", width, height));
         }
         _radius = settings.radius;
@@ -128,14 +128,14 @@ namespace BECore {
         RemakeIfShaderReplaced(device, library, seenRevision, _blur);
     }
 
-    void AmbientOcclusionPass::ReleaseTextures() {
+    void AmbientOcclusionPass::Release() {
         _depth = {};
         _raw = {};
         _result = {};
     }
 
     void AmbientOcclusionPass::Reset() {
-        ReleaseTextures();
+        Release();
         _occlusion = {};
         _blur = {};
     }

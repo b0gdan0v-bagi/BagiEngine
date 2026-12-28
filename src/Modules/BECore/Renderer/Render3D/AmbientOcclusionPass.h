@@ -51,6 +51,9 @@ namespace BECore {
         /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
+        /// Lets go of the depth texture and the targets (a frame without occlusion), keeps the pipelines
+        void Release();
+
         /// Lets go of the depth texture, the targets and the pipelines
         void Reset();
 
@@ -61,8 +64,6 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeBlurPipelineDesc();
 
     private:
-        void ReleaseTextures();
-
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IRenderTarget> _raw;  ///< the occlusion pass writes it, the blur reads it
         IntrusivePtr<IRenderTarget> _result;
