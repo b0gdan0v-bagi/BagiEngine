@@ -23,10 +23,6 @@ namespace BECore {
 
     namespace {
 
-        std::unexpected<ControlError> InvalidParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         /// The `root` and the `path` every property method takes
         struct PropertyNames {
             String root;
@@ -252,7 +248,7 @@ namespace BECore {
             }
             const Optional<bool> flag = GetParamBool(params, key);
             if (!flag.has_value()) {
-                return InvalidParams(Format("'{}' has to be a boolean", key));
+                return RefuseInvalidParams(Format("'{}' has to be a boolean", key));
             }
             return *flag;
         }
@@ -296,16 +292,16 @@ namespace BECore {
                 return positions;
             }
             if (!fields->IsArray()) {
-                return InvalidParams(Format("'fields' has to be an array of names: {}", JoinNames(allowed)));
+                return RefuseInvalidParams(Format("'fields' has to be an array of names: {}", JoinNames(allowed)));
             }
             for (const JsonView item : fields->Items()) {
                 String name;
                 if (!item.IsString() || !item.ReadText(name)) {
-                    return InvalidParams(Format("'fields' has to hold names only: {}", JoinNames(allowed)));
+                    return RefuseInvalidParams(Format("'fields' has to hold names only: {}", JoinNames(allowed)));
                 }
                 const auto found = eastl::find_if(allowed.begin(), allowed.end(), [&name](StringView known) { return name == known; });
                 if (found == allowed.end()) {
-                    return InvalidParams(Format("'{}' is not a name of 'fields'; it takes: {}", ShownClientText(name), JoinNames(allowed)));
+                    return RefuseInvalidParams(Format("'{}' is not a name of 'fields'; it takes: {}", ShownClientText(name), JoinNames(allowed)));
                 }
                 positions.push_back(static_cast<size_t>(found - allowed.begin()));
             }
@@ -319,10 +315,10 @@ namespace BECore {
             }
             auto query = GetParamString(params, "query");
             if (!query) {
-                return InvalidParams("'query' has to be a string");
+                return RefuseInvalidParams("'query' has to be a string");
             }
             if (query->size() > kMaxQueryBytes) {
-                return InvalidParams(Format("'query' has to be at most {} bytes", kMaxQueryBytes));
+                return RefuseInvalidParams(Format("'query' has to be at most {} bytes", kMaxQueryBytes));
             }
             return std::move(*query);
         }
@@ -333,7 +329,7 @@ namespace BECore {
             }
             const Optional<int64_t> limit = GetParamInt(params, "limit");
             if (!limit || *limit < 1 || *limit > kMaxListTypesLimit) {
-                return InvalidParams(Format("'limit' has to be an integer from 1 to {}", kMaxListTypesLimit));
+                return RefuseInvalidParams(Format("'limit' has to be an integer from 1 to {}", kMaxListTypesLimit));
             }
             return static_cast<size_t>(*limit);
         }

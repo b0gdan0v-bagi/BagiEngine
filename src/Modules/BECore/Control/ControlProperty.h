@@ -43,4 +43,7 @@ namespace BECore {
     /// The wire code of a refused access. A path over a limit is an invalid path to a client
     [[nodiscard]] ControlError MakePropertyControlError(const PropertyError& error);
 
+    /// The refusal of an access with @p code, to return from a handler or a reader; its wire code is MakePropertyControlError()'s
+    [[nodiscard]] std::unexpected<ControlError> RefuseProperty(PropertyErrorCode code, String message);
+
 }  // namespace BECore

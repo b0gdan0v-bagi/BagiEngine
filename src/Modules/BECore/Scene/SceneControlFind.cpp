@@ -87,17 +87,13 @@ namespace BECore {
             return false;
         }
 
-        [[nodiscard]] ControlError Refuse(StringView message) {
-            return MakeControlError(ControlErrors::kInvalidParams, String(message));
-        }
-
         /// The criteria of @p params, or the `invalid_params` of none, of a `field` without its `value` or `component`, or of a member the method does not know
         [[nodiscard]] std::expected<FindCriteria, ControlError> ReadCriteria(JsonView params) {
             String key;
             for (const JsonMember member : params.Members()) {
                 member.key.ReadText(key);
                 if (key != kNameKey && key != kComponentKey && key != kFieldKey && key != kValueKey && key != kLimitKey) {
-                    return std::unexpected(Refuse(Format("'{}' is not a parameter of scene_find: it takes name, component, field, value and limit", ShownClientText(key))));
+                    return RefuseInvalidParams(Format("'{}' is not a parameter of scene_find: it takes name, component, field, value and limit", ShownClientText(key)));
                 }
             }
             FindCriteria criteria;
@@ -121,11 +117,11 @@ namespace BECore {
             const bool hasField = FindParam(params, kFieldKey).has_value();
             const bool hasValue = FindParam(params, kValueKey).has_value();
             if (hasField != hasValue) {
-                return std::unexpected(Refuse("'field' and 'value' go together: the node's component holds that value in that field"));
+                return RefuseInvalidParams("'field' and 'value' go together: the node's component holds that value in that field");
             }
             if (hasField) {
                 if (!criteria.component) {
-                    return std::unexpected(Refuse("'field' needs 'component': the type of the component whose field is compared"));
+                    return RefuseInvalidParams("'field' needs 'component': the type of the component whose field is compared");
                 }
                 const auto text = RequireParamString(params, kFieldKey);
                 if (!text) {
@@ -143,7 +139,7 @@ namespace BECore {
                 criteria.value = std::move(*value);
             }
             if (!criteria.name && !criteria.component) {
-                return std::unexpected(Refuse("give at least one of name and component; scene_tree lists every node"));
+                return RefuseInvalidParams("give at least one of name and component; scene_tree lists every node");
             }
             return criteria;
         }
