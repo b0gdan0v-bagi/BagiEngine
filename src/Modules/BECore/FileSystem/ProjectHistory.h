@@ -72,6 +72,9 @@ namespace BECore {
     public:
         explicit ProjectHistory(Path folder, ProjectHistoryLimits limits = {});
         ~ProjectHistory();
+        /// A copy takes nothing of what was kept in memory, so it parses the records again
+        ProjectHistory(const ProjectHistory& other);
+        ProjectHistory& operator=(const ProjectHistory& other);
         ProjectHistory(ProjectHistory&&) noexcept;
         ProjectHistory& operator=(ProjectHistory&&) noexcept;
 

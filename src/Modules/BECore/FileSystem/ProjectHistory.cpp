@@ -500,6 +500,13 @@ namespace BECore {
     ProjectHistory::ProjectHistory(Path folder, ProjectHistoryLimits limits) : _folder(std::move(folder)), _limits(limits), _index(MakeUnique<ProjectHistoryIndex>(HistoryRoot(_folder))) {}
 
     ProjectHistory::~ProjectHistory() = default;
+    ProjectHistory::ProjectHistory(const ProjectHistory& other)
+        : _folder(other._folder), _limits(other._limits), _leftOut(other._leftOut), _index(MakeUnique<ProjectHistoryIndex>(HistoryRoot(_folder))) {}
+
+    ProjectHistory& ProjectHistory::operator=(const ProjectHistory& other) {
+        return *this = ProjectHistory(other);
+    }
+
     ProjectHistory::ProjectHistory(ProjectHistory&&) noexcept = default;
     ProjectHistory& ProjectHistory::operator=(ProjectHistory&&) noexcept = default;
 

@@ -7,12 +7,15 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
+#include <type_traits>
 
 namespace BECore::Tests {
 
     namespace {
 
         using Paths = Vector<String>;
+
+        static_assert(std::is_copy_constructible_v<ProjectHistory> && std::is_copy_assignable_v<ProjectHistory>);
 
         class ProjectHistoryTest : public ::testing::Test {
         protected:
@@ -93,6 +96,23 @@ namespace BECore::Tests {
             EXPECT_EQ(points[0].added, Paths());
             EXPECT_EQ(Objects().size(), 2u) << "one per file a send takes";
             EXPECT_EQ(ReadFile(_store / ".gitignore"), "*\n");
+        }
+
+        TEST_F(ProjectHistoryTest, ACopyOfAUsedHistoryCapturesAndListsItsPoints) {
+            ProjectHistory history(_project);
+            Capture(history);
+
+            ProjectHistory copy(history);
+            Write("assets/a.txt", "two!");
+            EXPECT_EQ(Capture(copy), Optional<uint64_t>(2));
+            EXPECT_EQ(Numbers(copy), (Vector<uint64_t>{2, 1}));
+
+            ProjectHistory assigned(_root.Root() / "other");
+            assigned = copy;
+            Write("assets/a.txt", "three");
+            EXPECT_EQ(Capture(assigned), Optional<uint64_t>(3));
+            EXPECT_EQ(Numbers(assigned), (Vector<uint64_t>{3, 2, 1}));
+            EXPECT_EQ(Numbers(history), (Vector<uint64_t>{3, 2, 1}));
         }
 
         TEST_F(ProjectHistoryTest, APointSaysWhatItAddedChangedAndRemoved) {
