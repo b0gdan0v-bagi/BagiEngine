@@ -72,11 +72,6 @@ namespace BECore::UIChartMath {
             return !(plot.w > 0.0f && plot.h > 0.0f);
         }
 
-        /// Whether a mapped point is on the plot, its edges included
-        bool IsInPlot(const Rect& plot, const Vec2& at) {
-            return at.x >= plot.x && at.x <= plot.x + plot.w && at.y >= plot.y && at.y <= plot.y + plot.h;
-        }
-
         /// The first point inside the plot with the least @p distance of its mapped place
         template <typename TDistance>
         Optional<size_t> FindLeast(const UIChartPoints& points, const Mapping& map, TDistance&& distance) {
@@ -88,7 +83,7 @@ namespace BECore::UIChartMath {
                     continue;
                 }
                 const Vec2 at{map.X(point.x), map.Y(point.y)};
-                if (!IsInPlot(map.plot, at)) {
+                if (!map.plot.ContainsClosed(at)) {
                     continue;
                 }
                 const float away = distance(at);
@@ -415,7 +410,7 @@ namespace BECore::UIChartMath {
                 continue;
             }
             const Vec2 at{map.X(point.x), map.Y(point.y)};
-            if (!IsInPlot(plot, at)) {
+            if (!plot.ContainsClosed(at)) {
                 continue;
             }
             const int32_t column = std::min(static_cast<int32_t>((static_cast<double>(at.x) - plot.x) * scaleX), columns - 1);

@@ -10,10 +10,6 @@ namespace BECore {
         constexpr float kHalf = 0.5f;
         constexpr Array<float, 3> kAnchorSnapValues = {0.0f, 0.5f, 1.0f};
 
-        bool Contains(const Rect& rect, const Vec2& point) {
-            return point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
-        }
-
         Rect Square(float centerX, float centerY, float size) {
             return {centerX - size * kHalf, centerY - size * kHalf, size, size};
         }
@@ -189,11 +185,11 @@ namespace BECore {
     UIDragHandle UIElementDrag::HitHandle(const Rect& rect, const Vec2& point, float handleSize) {
         const UIHandleSet set = HandleRects(rect, handleSize);
         for (const UIHandleRect& item : set.View()) {
-            if (Contains(item.rect, point)) {
+            if (item.rect.ContainsClosed(point)) {
                 return item.handle;
             }
         }
-        return Contains(rect, point) ? UIDragHandle::Body : UIDragHandle::None;
+        return rect.ContainsClosed(point) ? UIDragHandle::Body : UIDragHandle::None;
     }
 
     Rect UIElementDrag::Resize(const Rect& start, UIDragHandle handle, const Vec2& delta, const UIResizeOptions& options) {

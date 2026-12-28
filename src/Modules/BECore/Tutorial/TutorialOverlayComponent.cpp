@@ -52,11 +52,6 @@ namespace BECore {
             }
         }
 
-        /// Inside @p rect, its edges included
-        bool IsInside(const Rect& rect, float x, float y) {
-            return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
-        }
-
         /// The player can leave the tutorial by this screen: it takes input and its button is on it
         bool OffersSkip(UICanvasComponent& canvas) {
             if (!canvas.TakesInput()) {
@@ -282,7 +277,7 @@ namespace BECore {
             }
             return false;
         }
-        if (IsInside(_gate->target, outputX, outputY)) {
+        if (_gate->target.Contains({outputX, outputY})) {
             return false;
         }
         const UICanvasLayout& layout = canvas->GetLayout();

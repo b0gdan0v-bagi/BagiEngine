@@ -34,10 +34,6 @@ namespace BECore {
         // Here and not in a file of its own: a test executable links the module as a plain library, and only the objects it names are kept
         const EditableConfig<SDLWindowFile> kSDLWindowFile{{.stem = "SDLWindowConfig"}};
 
-        bool IsSameRect(const Rect& a, const Rect& b) {
-            return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
-        }
-
         /// The whole units that cover @p area
         SDL_Rect CoveringRect(const Rect& area) {
             const int left = static_cast<int>(std::floor(area.x));
@@ -366,7 +362,7 @@ namespace BECore {
         SDL_SyncWindow(_window);
 
         _simulation = simulation;
-        if (!IsSameRect(GetSafeArea(), previousSafeArea)) {
+        if (GetSafeArea() != previousSafeArea) {
             SDLEvents::SafeAreaChangedEvent::Emit();
         }
         return {};
