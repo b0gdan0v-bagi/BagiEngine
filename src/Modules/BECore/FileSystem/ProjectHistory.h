@@ -102,7 +102,7 @@ namespace BECore {
          */
         [[nodiscard]] Optional<String> LastAuthorOf(StringView path) const;
 
-        /// The newest point, when it holds a copy of the file @p path as it is now: the way back from a write over it
+        /// The newest point, when it holds a sound copy of the file @p path as it is now (the copy is read): the way back from a write over it
         [[nodiscard]] Optional<ProjectFileCopy> FindCopy(StringView path) const;
 
     private:

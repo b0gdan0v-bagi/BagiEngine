@@ -1,6 +1,7 @@
 #include <BECore/Format/Format.h>
 #include <BECore/Migrate/MigrationCommand.h>
 #include <BECore/Migrate/MigrationRegistry.h>
+#include <BECore/Migrate/MigrationRun.h>
 #include <BECore/Migrate/XmlTextDocument.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -335,6 +336,47 @@ namespace BECore::Tests {
         EXPECT_EQ(Read("config/SceneConfig.xml"), String(kScene));
         request.printContentVersion = true;
         EXPECT_EQ(Migrate::RunMigrationCommand(request, Registry()).output, String("2\n"));
+    }
+
+    TEST_F(MigrationRunTest, ALaterRunLeavesABackupInsideTheFolderAlone) {
+        const Path backup = _root / "old";
+        ASSERT_EQ(Run({.backup = backup}).exitCode, Migrate::kMigrationExitOk);
+
+        const MigrationRunReport check = Run({.check = true});
+        EXPECT_EQ(check.exitCode, Migrate::kMigrationExitOk) << check.output.c_str();
+        EXPECT_EQ(Run().exitCode, Migrate::kMigrationExitOk);
+        EXPECT_EQ(Run({.backup = backup}).exitCode, Migrate::kMigrationExitOk);
+
+        EXPECT_EQ(Read("old/config/SceneConfig.xml"), String(kScene));
+        EXPECT_EQ(Read("old/project.xml"), String(kManifest));
+        EXPECT_FALSE(PathExists(backup / "old"));
+    }
+
+    TEST_F(MigrationRunTest, TheRunThatNamesAnOutputFolderInsideTheFolderDoesNotEnterIt) {
+        const Path out = _root / "out";
+        // Left by an earlier run, or put there by hand: it still needs the step
+        Write("out/stale/config/SceneConfig.xml", kScene);
+
+        ASSERT_EQ(Run({.out = out}).exitCode, Migrate::kMigrationExitOk);
+
+        EXPECT_TRUE(PathExists(out / "config/SceneConfig.xml"));
+        EXPECT_FALSE(PathExists(out / "out"));
+    }
+
+    TEST_F(MigrationRunTest, ABackupFolderThatCannotBeMarkedIsRefused) {
+        Write("mine/notes.txt", "a person's");
+        const Array<Path, 3> refused{_root / "config", _root / "config/old", _root / "mine"};
+
+        for (const Path& backup : refused) {
+            const MigrationRunReport report = Run({.backup = backup});
+            EXPECT_EQ(report.exitCode, Migrate::kMigrationExitError) << backup.View().data();
+            EXPECT_NE(report.errors.find("backup folder"), String::npos) << report.errors.c_str();
+        }
+
+        EXPECT_EQ(Read("config/SceneConfig.xml"), String(kScene));
+        EXPECT_EQ(Read("project.xml"), String(kManifest));
+        EXPECT_FALSE(PathExists(_root / "config/old"));
+        EXPECT_FALSE(PathExists(_root / "mine" / Migrate::kMigrationBackupMarker));
     }
 
 }  // namespace BECore::Tests

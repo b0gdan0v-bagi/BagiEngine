@@ -95,7 +95,7 @@ namespace BECore {
      *   in one layer is `Failed`.
      * - A file `IsSkippedByCook` names is not written and is listed as `Skipped`.
      * - Every other file is copied byte for byte and listed as `Copied`: a config no cooker claims (a by-hand reader, a game's own),
-     *   other file types. Files whose name starts with a dot are left out.
+     *   other file types. A `.xml` that does not parse is `Failed` instead. Files whose name starts with a dot are left out.
      * - A `.xml` and a `.bin` of one stem in one source layer is `Failed`, as `ConfigManager` refuses it.
      * - Every root of @p roots is cooked the same way per layer of its mount into `<outDir>/layer<k>/<mount>/<folder>/` (`k` counts the
      *   layers of that mount): a document is read by `OpenContentXml` (strict), cooked by its type folder's cooker and written as

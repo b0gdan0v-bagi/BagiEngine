@@ -1,9 +1,12 @@
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <Common/AllocCheck.h>
 #include <Common/BinaryStreams.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -323,6 +326,98 @@ namespace BECore::Tests {
 
         // Four texts an element, 200 elements: a name that cost an allocation would show as hundreds
         EXPECT_LT(counted.count, kBufferGrowthBlocks);
+    }
+
+    namespace {
+
+        constexpr StringView kEarlierBytes = "the save before";
+
+        /// @p writer is within every limit: it saves, and the file loads
+        void ExpectSavedAndLoadable(const BinarySerializer& writer) {
+            const TestTempFolder folder("BinaryLimits");
+            const Path file{folder.PathOf("data.bin")};
+
+            EXPECT_EQ(writer.GetLimitError(), StringView());
+            ASSERT_TRUE(writer.SaveToFile(file));
+            BinaryDeserializer reader;
+            EXPECT_TRUE(reader.LoadFromFile(file));
+            EXPECT_FALSE(reader.HasErrors());
+        }
+
+        /// @p writer passed a limit: it says so, and a file that was there stays
+        void ExpectRefused(const BinarySerializer& writer) {
+            const TestTempFolder folder("BinaryLimits");
+            const Path file{folder.Write("data.bin", String(kEarlierBytes))};
+
+            EXPECT_NE(writer.GetLimitError(), StringView());
+            EXPECT_FALSE(writer.SaveToFile(file));
+            EXPECT_EQ(ReadFile(file), kEarlierBytes);
+        }
+
+        void WriteElements(BinarySerializer& writer, size_t elements) {
+            size_t count = elements;
+            ASSERT_TRUE(writer.BeginArray("items", "item", count));
+            for (size_t i = 0; i < elements; ++i) {
+                ASSERT_TRUE(writer.BeginArrayElement());
+                writer.EndArrayElement();
+            }
+            writer.EndArray();
+        }
+
+        /// @p depth open objects and array elements at once; the innermost is an array element, so an array is on the way
+        void WriteNested(BinarySerializer& writer, size_t depth) {
+            for (size_t i = 1; i < depth; ++i) {
+                ASSERT_TRUE(writer.BeginObject("o"));
+            }
+            WriteElements(writer, 0);
+            size_t count = 1;
+            ASSERT_TRUE(writer.BeginArray("last", "item", count));
+            ASSERT_TRUE(writer.BeginArrayElement());
+            writer.EndArrayElement();
+            writer.EndArray();
+            for (size_t i = 1; i < depth; ++i) {
+                writer.EndObject();
+            }
+        }
+
+    }  // namespace
+
+    TEST(BinarySerializerTest, AnArrayIsSavedOnlyWithAsManyElementsAsAReaderTakes) {
+        BinarySerializer atLimit;
+        WriteElements(atLimit, ReaderLimits::kMaxArrayElements);
+        ExpectSavedAndLoadable(atLimit);
+
+        BinarySerializer past;
+        WriteElements(past, ReaderLimits::kMaxArrayElements + 1);
+        ExpectRefused(past);
+    }
+
+    TEST(BinarySerializerTest, NestingIsSavedOnlyAsDeepAsAReaderWalks) {
+        BinarySerializer atLimit;
+        WriteNested(atLimit, BinaryFormat::MaxDepth);
+        ExpectSavedAndLoadable(atLimit);
+
+        BinarySerializer past;
+        WriteNested(past, BinaryFormat::MaxDepth + 1);
+        ExpectRefused(past);
+    }
+
+    TEST(BinarySerializerTest, APoolStringIsSavedOnlyAsLongAsAReaderInterns) {
+        const String longest(ReaderLimits::kMaxPoolStringBytes, 'a');
+        BinarySerializer atLimit;
+        atLimit.Write("key", PoolString::Intern(longest));
+        ExpectSavedAndLoadable(atLimit);
+
+        BinarySerializer past;
+        past.Write("key", PoolString::Intern(longest + "a"));
+        ExpectRefused(past);
+    }
+
+    TEST(BinarySerializerTest, AStreamLargerThanAReaderTakesIsNotSaved) {
+        const String blob(ReaderLimits::kMaxBinaryStreamBytes, 'a');
+        BinarySerializer past;
+        past.Write("blob", StringView(blob));
+        ExpectRefused(past);
     }
 
 }  // namespace BECore::Tests

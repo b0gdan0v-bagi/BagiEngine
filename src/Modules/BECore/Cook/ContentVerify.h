@@ -22,7 +22,7 @@ namespace BECore {
      *   of the cook); a `SceneManager` by `LoadSceneManager` of the source (node references expanded through every layer of
      *   @p sourceFs, as the game loads it) against `LoadSceneManagerFromBinary`; a node file by the node loader of one layer on each side
      *   (the document it gives, read as a `SceneNode`).
-     * - **Copied**: a file the cook copied has the bytes of its source.
+     * - **Copied**: a file the cook copied has the bytes of its source, and a `.xml` among them parses.
      * - **Skipped**: a source file `IsSkippedByCook` names is absent from the cooked layer.
      * - **Failed**, with the reason in the row: a difference (the stem, the first differing line of the two texts, trimmed, and how many
      *   lines differ), a `.bin` that `ConfigManager` refuses (the message of the refusal), a `.bin` of a file no cooker claims, a `.bin`
