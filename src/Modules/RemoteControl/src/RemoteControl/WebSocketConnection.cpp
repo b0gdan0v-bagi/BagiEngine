@@ -190,14 +190,18 @@ namespace BECore {
     }
 
     bool WebSocketConnection::Enqueue(OutgoingFrame frame) {
-        const size_t size = frame.Bytes().size() + kQueuedFrameCostBytes;
+        const size_t size = GetQueuedCost(frame.Bytes().size());
+        // A close frame that never fits drops the connection instead: whoever queued it wants the connection ended
+        const bool tooLarge = !frame.isClose && size > _settings.maxOutboxBytes;
         bool overflow = false;
         {
             LockGuard lock(_mutex);
             if (!_open || _closing || _aborted) {
                 return false;
             }
-            if (_outboxBytes + size > _settings.maxOutboxBytes) {
+            if (tooLarge) {
+                // Nothing is wrong with the client: logged outside the lock, and the connection stays
+            } else if (_outboxBytes + size > _settings.maxOutboxBytes) {
                 overflow = true;
             } else {
                 _outboxBytes += size;
@@ -207,6 +211,10 @@ namespace BECore {
                 }
                 _outbox.push_back(std::move(frame));
             }
+        }
+        if (tooLarge) {
+            LOG_WARNING("{}: a message of {} bytes is too large for a send queue of {} bytes and is not sent", _settings.logName, frame.Bytes().size(), _settings.maxOutboxBytes);
+            return false;
         }
         if (overflow) {
             LOG_WARNING("{}: a client does not read its messages, the connection is dropped", _settings.logName);
@@ -232,7 +240,7 @@ namespace BECore {
                 if (frame.isPong) {
                     frame.own.swap(_pongFrame);  // frees the slot: the next ping takes a new place behind what is queued by then
                 } else {
-                    _outboxBytes -= frame.Bytes().size() + kQueuedFrameCostBytes;
+                    _outboxBytes -= GetQueuedCost(frame.Bytes().size());
                 }
                 _sending = true;
             }

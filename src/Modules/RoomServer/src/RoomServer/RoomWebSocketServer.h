@@ -137,6 +137,10 @@ namespace BECore {
         void BroadcastTo(Span<const ConnectionId> ids, const String& text);
         void CloseConnection(ConnectionId connection, const String& reason);
 
+        /// A room message that can never be queued drops its recipient: the protocol has no way to skip one, so the client would go
+        /// on out of step
+        static void DropForOversizedMessage(WebSocketConnection& connection, size_t textBytes);
+
         [[nodiscard]] WebSocketHandler::ConnectionPtr FindConnection(ConnectionId connection);
         [[nodiscard]] RoomTime Now() const;
 

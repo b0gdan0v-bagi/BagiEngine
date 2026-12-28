@@ -27,7 +27,8 @@ namespace BECore {
 
     /// What a connection takes from the listener that made it (copied, because a connection can outlive the listener's settings)
     struct WebSocketConnectionSettings {
-        /// What the send queue may hold before the connection is dropped (frames are counted as at kQueuedFrameCostBytes)
+        /// What the send queue may hold (frames are counted as at kQueuedFrameCostBytes). A frame that piles it over drops the
+        /// connection; one that is over it alone is only refused (FitsSendQueue)
         size_t maxOutboxBytes = 1024 * 1024;
 
         /// How long a queued close frame may take to reach the client before the connection is cut
@@ -80,7 +81,7 @@ namespace BECore {
      *
      * The reader thread is started and joined by the listener; it does the handshake, starts the writer and reads. The writer thread
      * sends from the queue, so a caller of the Queue functions (any thread) never blocks on the network, and a client that does not
-     * read cannot stall anybody: when its queue passes the cap the connection is dropped. The Queue functions are safe from any
+     * read cannot stall anybody: when its queue piles up past the cap the connection is dropped. The Queue functions are safe from any
      * thread and after the connection ended (they take nothing then), so a holder of an IntrusivePtr may call them late.
      *
      * Atomic count: the listener, the reader thread, the handler's own tables and a reply that outlives the request each hold one,
@@ -161,7 +162,13 @@ namespace BECore {
         /// Called by the reader when it is done: a queued close frame is sent, anything else is dropped; then the writer ends
         void EndReading();
 
-        /// Queues a text frame; false when the connection takes no more frames
+        /// Whether a frame of @p payloadBytes can be queued at all, that is whether it is within maxOutboxBytes by itself. Any thread
+        [[nodiscard]] bool FitsSendQueue(size_t payloadBytes) const {
+            return GetQueuedCost(GetWebSocketFrameSize(payloadBytes)) <= _settings.maxOutboxBytes;
+        }
+
+        /// Queues a text frame; false when the connection takes no more frames, and for a text that does not fit (FitsSendQueue),
+        /// which leaves the connection open
         bool QueueText(StringView text) {
             BE_MEM_TAG(Network);
             BE_PROFILE_SCOPE("WS encode");
@@ -185,8 +192,8 @@ namespace BECore {
             return QueueFrame(EncodeCloseFrame(code, reason), /*isClose=*/true);
         }
 
-        /// Queues a frame that other connections send too, under the same rules as QueueText (refused when the connection takes no more
-        /// frames; it counts against maxOutboxBytes of this connection, and passing the cap drops only this connection)
+        /// Queues a frame that other connections send too, under the same rules as QueueText (it counts against maxOutboxBytes of this
+        /// connection, and what piles up over the cap drops only this connection)
         bool QueueShared(const IntrusivePtr<WebSocketSharedFrame>& frame);
 
         /// Drops what is queued and ends both directions now; wakes the threads that wait on the socket or the queue
@@ -210,6 +217,11 @@ namespace BECore {
             }
         };
         static_assert(sizeof(OutgoingFrame) < kQueuedFrameCostBytes, "the charge covers the place in the queue and leaves room for the heap block");
+
+        /// What a frame of @p frameBytes counts against maxOutboxBytes
+        [[nodiscard]] static constexpr size_t GetQueuedCost(size_t frameBytes) {
+            return frameBytes + kQueuedFrameCostBytes;
+        }
 
         bool QueueFrame(Vector<uint8_t> bytes, bool isClose);
         bool Enqueue(OutgoingFrame frame);

@@ -573,6 +573,29 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(WebSocketListenerTest, AFrameOverTheCapByItselfIsRefusedAndTheClientStays) {
+        constexpr size_t kLargest = 1000;
+        WebSocketListenerSettings settings;
+        settings.maxOutboxBytes = GetWebSocketFrameSize(kLargest) + WebSocketConnection::kQueuedFrameCostBytes;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        ASSERT_TRUE(WaitForEvents("open:", 1));
+        const WebSocketHandler::ConnectionPtr connection = recorder.ConnectionAt(0);
+
+        const String over(kLargest + 1, 'x');
+        EXPECT_FALSE(connection->FitsSendQueue(over.size()));
+        EXPECT_FALSE(connection->QueueText(over));
+        EXPECT_FALSE(connection->QueueShared(WebSocketSharedFrame::MakeText(over)));
+        EXPECT_TRUE(connection->IsOpen());
+
+        EXPECT_TRUE(connection->FitsSendQueue(kLargest));
+        EXPECT_TRUE(connection->QueueText(String(kLargest, 'y')));
+        const auto received = client->WaitForFrame();
+        ASSERT_TRUE(received.has_value());
+        EXPECT_EQ(received->payload, String(kLargest, 'y'));
+    }
+
     TEST_F(WebSocketListenerTest, ARefusedClientThatSaysNothingStillGetsItsAnswer) {
         WebSocketListenerSettings settings;
         settings.maxConnections = 1;

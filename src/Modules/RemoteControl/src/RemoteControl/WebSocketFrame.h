@@ -41,6 +41,9 @@ namespace BECore {
     /// Masking key of a client frame
     using WebSocketMask = Array<uint8_t, 4>;
 
+    /// The bytes of a whole frame that holds @p payloadBytes, its header included (with the masking key when @p masked)
+    [[nodiscard]] size_t GetWebSocketFrameSize(size_t payloadBytes, bool masked = false);
+
     /**
      * @brief Appends one frame to @p out: one `reserve` for the header and the payload, then one copy of the payload (masked or not).
      *

@@ -83,6 +83,7 @@ namespace BECore {
         inline constexpr StringView kInvalidParams = "invalid_params";
         inline constexpr StringView kUnknownMethod = "unknown_method";
         inline constexpr StringView kRequestTooLarge = "request_too_large";
+        inline constexpr StringView kResponseTooLarge = "response_too_large";
         inline constexpr StringView kInternalError = "internal_error";
         inline constexpr StringView kShuttingDown = "shutting_down";
         inline constexpr StringView kManualClock = "manual_clock";
