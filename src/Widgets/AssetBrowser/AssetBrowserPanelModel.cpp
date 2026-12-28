@@ -608,7 +608,7 @@ namespace BECore {
     }
 
     Vector<AssetUseRow> AssetBrowserPanelModel::ReadUsers(StringView path) const {
-        const AssetReferences references = FindAssetReferences(Files(), path);
+        const AssetReferences references = FindAssetUsers(Files(), path);
         Vector<AssetUseRow> rows;
         const auto add = [&rows](String text, PanelTextStyle style) {
             AssetUseRow row;

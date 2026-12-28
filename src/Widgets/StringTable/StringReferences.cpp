@@ -10,6 +10,7 @@
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
+#include <Widgets/AssetBrowser/AssetFileOps.h>
 
 namespace BECore {
 
@@ -20,7 +21,7 @@ namespace BECore {
         constexpr StringView kXmlExtension = ".xml";
         constexpr Array<StringView, 2> kScreenSuffixes = {".ui.xml", ".ui.html"};
         constexpr Array<StringView, 1> kConfigExtensions = {kXmlExtension};
-        constexpr Array<StringView, 2> kAssetExtensions = {kXmlExtension, ".html"};
+        constexpr Array<StringView, 3> kAssetExtensions = {kXmlExtension, ".html", kScriptExtension};
 
         struct ContentFile {
             PoolString mount;
@@ -79,9 +80,10 @@ namespace BECore {
             if (eastl::none_of(keys.begin(), keys.end(), [text](StringView key) { return text.find(key) != StringView::npos; })) {
                 return;
             }
-            // A file that does not parse has no root and no attributes: its `{#key}` are still found
+            // A file that does not parse has no root and no attributes: its `{#key}` are still found. A script is never read
+            // as markup, or a string in it that looks like a node file would have a rename write the script
             pugi::xml_document document;
-            if (!document.load_buffer(text.data(), text.size())) {
+            if (AsciiText::EndsWithIgnoreCase(content.virtualPath, kScriptExtension) || !document.load_buffer(text.data(), text.size())) {
                 document.reset();
             }
             const StringUseMark mark = IsRewritable(files, content, document.document_element()) ? StringUseMark::Rewritten : StringUseMark::Listed;

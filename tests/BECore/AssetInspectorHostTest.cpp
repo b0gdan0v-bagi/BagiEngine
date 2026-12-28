@@ -191,6 +191,16 @@ namespace BECore::Tests {
         EXPECT_EQ(At(window.references.uses, 0).file, "config/GameConfig.xml");
     }
 
+    TEST_F(AssetInspectorHostTest, AScriptThatNamesTheFileIsAmongTheUsers) {
+        Write("assets/spawn.luau", "-- a spawner\nlocal icon = \"assets/board.png\"\n");
+
+        const AssetInspectorWindow& window = Opened("assets/board.png");
+
+        ASSERT_EQ(window.references.uses.size(), 1u);
+        EXPECT_EQ(At(window.references.uses, 0).file, "assets/spawn.luau");
+        EXPECT_EQ(At(window.references.uses, 0).line, 2u);
+    }
+
     TEST_F(AssetInspectorHostTest, AClosedWindowIsDestroyedOnlyWhenThePendingWorkIsApplied) {
         Opened("assets/board.png");
         AssetInspectorWindow& notes = Opened("assets/notes.json");

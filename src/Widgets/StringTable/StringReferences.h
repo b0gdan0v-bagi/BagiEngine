@@ -25,7 +25,8 @@ namespace BECore {
         String problem;
     };
 
-    /// The content files that name @p key, in the order they were scanned. A file that has both forms is listed once per form.
+    /// The content files and scripts that name @p key, in the order they were scanned. A file that has both forms is listed once per form.
+    /// A script's use is Listed: a rename never writes a script, and a key it builds is not seen.
     /// Reads every content file: for a request, not for a frame
     [[nodiscard]] Vector<StringUse> FindStringUses(const FileSystem& files, StringView key);
 

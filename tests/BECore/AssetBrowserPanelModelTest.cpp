@@ -656,6 +656,18 @@ namespace BECore::Tests {
         EXPECT_TRUE(_evicted.empty());
     }
 
+    TEST_F(AssetBrowserPanelModelTest, AScriptThatNamesAFileIsAmongItsUsers) {
+        Write("assets/spawn.luau", "local icon = \"assets/board.png\"\n");
+        Open();
+        _model.SelectAsset("assets/board.png");
+
+        Command(EditorCommandIds::kAssetBrowserDelete);
+
+        EXPECT_TRUE(View().change.inUse);
+        EXPECT_FALSE(View().change.unused);
+        EXPECT_EQ(Users(), (Vector<String>{"assets/spawn.luau, line 1"}));
+    }
+
     TEST_F(AssetBrowserPanelModelTest, AConfirmedDeleteRemovesTheFileFromTheDiskAndTheList) {
         Open();
         _model.SelectAsset("assets/board.png");

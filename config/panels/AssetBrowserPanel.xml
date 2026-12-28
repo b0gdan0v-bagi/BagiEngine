@@ -43,7 +43,7 @@
     <element type="PanelPopup" id="deleteAsset" title="Delete asset" open="browser.change.deleteOpen" closeCommand="assetBrowser.cancel">
       <elements>
         <element type="PanelText" id="deletePath" bind="browser.change.path" mono="true"/>
-        <element type="PanelText" id="deleteUnused" text="No content file uses it" visible="browser.change.unused"/>
+        <element type="PanelText" id="deleteUnused" text="No content file or script uses it" visible="browser.change.unused"/>
         <element type="PanelText" id="deleteUsedBy" text="Used by:" style="Warning" visible="browser.change.inUse"/>
         <element type="PanelChild" id="deleteUsers" width="34" height="10" border="true" visible="browser.change.inUse">
           <elements>
@@ -54,7 +54,7 @@
             </element>
           </elements>
         </element>
-        <element type="PanelText" id="deleteNote" text="C++ code is not checked. A delete is permanent." style="Disabled"/>
+        <element type="PanelText" id="deleteNote" text="C++ code and paths a script builds are not checked. A delete is permanent." style="Disabled"/>
         <element type="PanelText" id="deleteShows" text="A file of a lower layer shows through at the old path afterwards" style="Warning" visible="browser.change.lowerLayerShows"/>
         <element type="PanelText" id="deleteCooked" text="The cooked form (.bin) of this node file stays and still answers to its old reference" style="Warning" visible="browser.change.cookedFormStays"/>
         <element type="PanelText" id="deleteProblem" bind="browser.change.problem" style="Error" visible="browser.change.hasProblem"/>
@@ -72,7 +72,7 @@
         <element type="PanelText" id="renamePath" bind="browser.change.path" mono="true"/>
         <element type="PanelInput" id="renameName" bind="browser.change.newName" width="20" focus="true" text="New name" tooltip="The name without the extension; the folder and the extension stay"/>
         <element type="PanelText" id="renameRefusal" bind="browser.change.nameRefusal" style="Error" visible="browser.change.nameRefused"/>
-        <element type="PanelText" id="renameUnused" text="No content file uses it" visible="browser.change.unused"/>
+        <element type="PanelText" id="renameUnused" text="No content file or script uses it" visible="browser.change.unused"/>
         <element type="PanelText" id="renameUsedBy" text="Used by:" style="Warning" visible="browser.change.inUse"/>
         <element type="PanelChild" id="renameUsers" width="34" height="10" border="true" visible="browser.change.inUse">
           <elements>
@@ -83,7 +83,7 @@
             </element>
           </elements>
         </element>
-        <element type="PanelText" id="renameNote" text="C++ code is not checked, and nothing that names the old path is rewritten." style="Disabled"/>
+        <element type="PanelText" id="renameNote" text="C++ code and paths a script builds are not checked, and nothing that names the old path is rewritten." style="Disabled"/>
         <element type="PanelText" id="renameShows" text="A file of a lower layer shows through at the old path afterwards" style="Warning" visible="browser.change.lowerLayerShows"/>
         <element type="PanelText" id="renameCooked" text="The cooked form (.bin) of this node file stays and still answers to its old reference" style="Warning" visible="browser.change.cookedFormStays"/>
         <element type="PanelText" id="renameProblem" bind="browser.change.problem" style="Error" visible="browser.change.hasProblem"/>

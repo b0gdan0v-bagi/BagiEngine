@@ -47,14 +47,14 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (the format: `src/
 
 ## Who uses a file
 
-`FindAssetReferences` (`AssetReferences.{h,cpp}`, no ImGui) answers with (file, line) pairs, from the saved files only. A missed use breaks content silently, so every doubt counts as a use.
+`FindAssetUsers` (`AssetReferences.{h,cpp}`, no ImGui) answers with (file, line) pairs, from the saved files only. A missed use breaks content silently, so every doubt counts as a use.
 
 - **Sources.** The `.xml`, `.html`, `.rml`, `.css`, `.rcss` and `.json` files of the mounts `assets` and `config`, each as its top layer has it, and the `.json` files below `<GetRootPath()>/artgen/` (presets and sets, which name pictures from the content root). The asset itself and sidecars are no users.
 - **A use** is the whole virtual path standing on its own (never a piece of a longer path), ASCII case ignored and `\` read as `/`, with XML references and JSON escapes decoded and comments of markup and style sheets left unread. A path with `./` or `..` steps counts, and in HTML, RML and style files also a link relative to the file's folder.
 - **A node file** is also used by its reference: `ref="nodes/X"`, and, when the reference has a folder, the text `nodes/X` anywhere (an app's component may hold one).
 - **Could not be checked** (`unchecked`, never "unused"): a file that cannot be read or holds a zero byte (UTF-16), a folder that cannot be listed, and a linked folder, which no listing of content enters.
-- **Scripts** are not among the sources: `FindScriptReferences` reads the `.luau` files of `assets` for the callers that must not miss one (`asset_delete`).
-- **Never seen:** names written or built in C++, cooked `.bin` content, files outside these roots, and a sprite id or a font family, which use the library's or `TextConfig`'s entry (that entry is the use of the file).
+- **Scripts** (`.luau` of `assets`) count as users: `FindAssetUsers` adds `FindScriptReferences`, and every caller that shows or guards the users takes it.
+- **Never seen:** names written or built in C++, paths a script builds, cooked `.bin` content, files outside these roots, and a sprite id or a font family, which use the library's or `TextConfig`'s entry (that entry is the use of the file).
 
 ## The content check
 
@@ -62,7 +62,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (the format: `src/
 
 - **Missing, a path.** In the mount sources (not `artgen/`: its paths start at the content root and are not shipped), a path that starts with `assets/` or `config/`, ends in a listed extension and that no layer has, ASCII case ignored; `config/X.xml` is there when `X.bin` is. A name with a space is read only when it is a whole quoted, bracketed or element text. Not judged: comments (those of an embedded `<style>` too), a piece of a longer path or of a URL, folders, unlisted extensions, patterns (`*`, `%`, `$`, `<name>`), relative links and links that start with `/`. A text that shows an example path therefore writes it as a pattern.
 - **Missing, a node.** A `ref` of a `<node>` element of a scene or node file that is no valid reference or has no `config/<ref>.xml` or `.bin`; the line is the element's.
-- **Unused.** A listed file of a kind that may be deleted, of the content root itself (`ResolveContentRootFile`), that no source uses. So the engine's files are never an app's unused ones, and a file only code names is listed.
+- **Unused.** A listed file of a kind that may be deleted, of the content root itself (`ResolveContentRootFile`), that no source and no script uses. So the engine's files are never an app's unused ones, and a file only code names is listed.
 
 ## Import and listing
 

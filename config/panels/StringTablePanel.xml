@@ -44,8 +44,8 @@
         <item type="Text" id="note" title="" field="note"/>
       </columns>
     </element>
-    <element type="PanelText" id="unused" text="No content file names it" style="Disabled" visible="strings.hasSelection and !strings.hasReferences"/>
-    <element type="PanelText" id="sources" text="C++ sources are not searched" style="Disabled" visible="strings.hasSelection"/>
+    <element type="PanelText" id="unused" text="No content file or script names it" style="Disabled" visible="strings.hasSelection and !strings.hasReferences"/>
+    <element type="PanelText" id="sources" text="C++ sources and keys a script builds are not searched" style="Disabled" visible="strings.hasSelection"/>
     <element type="PanelText" id="leftTitle" text="Not rewritten by the last Save:" style="Warning" visible="strings.hasLeftPlaces"/>
     <element type="PanelTable" id="leftPlaces" source="strings.leftPlaces" borders="true" scrollRows="5" visible="strings.hasLeftPlaces">
       <columns>

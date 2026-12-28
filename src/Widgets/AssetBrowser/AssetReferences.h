@@ -34,6 +34,13 @@ namespace BECore {
      */
     [[nodiscard]] AssetReferences FindScriptReferences(const FileSystem& fileSystem, StringView assetPath);
 
+    /**
+     * @brief Who uses the asset of the virtual path @p assetPath: the uses of the content, then those of the scripts, and everything either could not check
+     *
+     * The answer for whoever shows or guards the users of a file.
+     */
+    [[nodiscard]] AssetReferences FindAssetUsers(const FileSystem& fileSystem, StringView assetPath);
+
     /// A name in the content that leads to no file
     struct MissingAsset {
         String name;  ///< the path or the node reference as the file writes it, escapes decoded and `\` as `/`
@@ -51,6 +58,7 @@ namespace BECore {
     /**
      * @brief Looks for the names that resolve nowhere and the files that nothing uses
      *
+     * A script counts as a user of a file, but its names are never reported as missing: a script builds paths and holds comments.
      * Reads each source file once per call. The rules of both lists and what they never see: `Widgets/AssetBrowser/CLAUDE.md`, "The content check".
      */
     [[nodiscard]] ContentAssetCheck CheckContentAssets(const FileSystem& fileSystem);
