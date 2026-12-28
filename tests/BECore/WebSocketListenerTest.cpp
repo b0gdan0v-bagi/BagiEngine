@@ -573,6 +573,29 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(WebSocketListenerTest, AFrameOverTheCapByItselfIsRefusedAndTheClientStays) {
+        constexpr size_t kLargest = 1000;
+        WebSocketListenerSettings settings;
+        settings.maxOutboxBytes = GetWebSocketFrameSize(kLargest) + WebSocketConnection::kQueuedFrameCostBytes;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        ASSERT_TRUE(WaitForEvents("open:", 1));
+        const WebSocketHandler::ConnectionPtr connection = recorder.ConnectionAt(0);
+
+        const String over(kLargest + 1, 'x');
+        EXPECT_FALSE(connection->FitsSendQueue(over.size()));
+        EXPECT_FALSE(connection->QueueText(over));
+        EXPECT_FALSE(connection->QueueShared(WebSocketSharedFrame::MakeText(over)));
+        EXPECT_TRUE(connection->IsOpen());
+
+        EXPECT_TRUE(connection->FitsSendQueue(kLargest));
+        EXPECT_TRUE(connection->QueueText(String(kLargest, 'y')));
+        const auto received = client->WaitForFrame();
+        ASSERT_TRUE(received.has_value());
+        EXPECT_EQ(received->payload, String(kLargest, 'y'));
+    }
+
     TEST_F(WebSocketListenerTest, ARefusedClientThatSaysNothingStillGetsItsAnswer) {
         WebSocketListenerSettings settings;
         settings.maxConnections = 1;
@@ -585,6 +608,19 @@ namespace BECore::Tests {
 
         const String refused = silent->ReadHttpResponse();
         EXPECT_TRUE(StringView(refused).starts_with("HTTP/1.1 503 ")) << refused;
+    }
+
+    TEST_F(WebSocketListenerTest, AHeadOverTheLimitIsAnsweredWholeAlthoughMoreFollowsIt) {
+        const uint16_t port = Start();
+        auto client = WebSocketTestClient::Open(port);
+        ASSERT_TRUE(client.has_value());
+
+        // Far more than the server reads of a head, so most of it is unread when the answer goes out
+        client->Send(String(kMaxHandshakeBytes * 16, 'a'));
+        const String refused = client->ReadHttpResponse();
+        EXPECT_TRUE(StringView(refused).starts_with("HTTP/1.1 431 ")) << refused;
+        EXPECT_TRUE(StringView(refused).ends_with("too long")) << refused;
+        EXPECT_TRUE(client->WaitForEndOfStream());
     }
 
     TEST_F(WebSocketListenerTest, AFloodOfRefusedClientsLeavesTheServerWorking) {

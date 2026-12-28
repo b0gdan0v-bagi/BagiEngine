@@ -120,20 +120,17 @@ namespace BECore {
     /**
      * @brief Reads one text message of a client. Never throws, aborts or asserts, whatever the bytes are.
      *
-     * Checks in this order: the size (@p maxBytes; `message_too_large`), no raw NUL byte (the JSON lexer takes it for the end of the
-     * text and would ignore what follows; `bad_message`), nesting not deeper than kMaxClientJsonDepth (`bad_message`), the text is a JSON object (`bad_message`), `v` is the integer
-     * kRoomProtocolVersion (a missing or non-integer `v` is `bad_message`, another number `unsupported_version`), `type` is one of
-     * ClientMessage (`bad_message`), then each field of that type. Members that the type does not read are ignored.
+     * Checks in this order: the size (@p maxBytes), no raw NUL byte (the JSON lexer takes it for the end of the text and would ignore
+     * what follows), nesting not deeper than kMaxClientJsonDepth, the text is a JSON object, `v` is the integer kRoomProtocolVersion, `type`
+     * is one of ClientMessage, then each field of that type. Members that the type does not read are ignored. Of two equal keys the first
+     * counts, a byte order mark is refused, and a key written with an escape matches its name. The code of each refusal:
+     * .claude/rules/rooms-protocol.md, "Error codes".
      *
-     * Errors by field: a missing or wrong-typed field, a fractional or huge number, a negative `action.version`, an `options` that is
+     * A field is refused when it is missing or of a wrong type, a fractional or huge number, a negative `action.version`, an `options` that is
      * not an object, a `public` that is not a boolean, a `turnLimitMs` that is not an integer from 0 to RoomLimits::kMaxTurnLimit in milliseconds,
      * a `ticket` (of `create_room`, of a `join_room` by name, of `get_record` or of `delete_account`, which needs one) that is not a string of 1
-     * to RoomLimits::kMaxTicketBytes bytes,
-     * a `game` that is empty or longer than kMaxGameNameBytes, a `join_room` with both or neither of `name` and `token`: `bad_message`. A name that SanitizePlayerName refuses: `bad_name`. A `code`
-     * that is not a room code: `unknown_room` (a code that could not exist is the same answer as one that does not). A `token` that is not well formed: `bad_token`.
-     *
-     * Differences from the DOM it read before: of two equal keys the first counts, a byte order mark is `bad_message`, and a key written with an
-     * escape matches its name.
+     * to RoomLimits::kMaxTicketBytes bytes, a `game` that is empty or longer than kMaxGameNameBytes. So is a `join_room` with both or neither
+     * of `name` and `token`. A name has to pass SanitizePlayerName(), a `code` has to be a room code and a `token` a well-formed one.
      *
      * @param text The message exactly as it came from the transport.
      * @param maxBytes The size limit (kMaxMessageBytes by default).
@@ -358,16 +355,16 @@ namespace BECore {
     /**
      * @brief Reads one text message of the server (the inverse of the Make*Message builders). Never throws, aborts or asserts.
      *
-     * Checks in this order: the size (@p maxBytes; `message_too_large`), no raw NUL byte, nesting not deeper than kMaxServerJsonDepth (`bad_message`), a JSON object, `v` an integer
-     * (`bad_message`; another number than kRoomProtocolVersion is `unsupported_version`), `type` a string, then the fields of that
-     * type. A missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, an `account` of
-     * `joined` or of a human seat that is not a boolean (absent is false), a token that is
-     * not well formed, more than kMaxLobbySeats seats are `bad_message`. In `rooms`: more than kMaxListedRooms entries, a code that
-     * NormalizeRoomCode does not keep as it is, `seats` outside 1..kMaxLobbySeats, `taken` outside 0..`seats`, `options` that is not an
-     * object of at most kMaxLobbyOptions booleans and integers are `bad_message` too, and so is a `timeLeftMs` of `view` or a `turnLimitMs` of
-     * `lobby` or of a `rooms` entry that is not an integer from 0 to kMaxTurnLimit in milliseconds. A `number` of `record` or of a human seat that is not
-     * an integer of 64 bits with a sign and a `data` of `record` that is not an object are `bad_message`. Members the type does not define are ignored. An unknown
-     * `type` is UnknownServerMessage. The `actions` of `view` has to be an array (its `view` is any value, unchecked). A string is copied, never interned into a PoolString.
+     * Checks in this order: the size (@p maxBytes), no raw NUL byte, nesting not deeper than kMaxServerJsonDepth, a JSON object, `v` the
+     * integer kRoomProtocolVersion, `type` a string, then the fields of that type (the codes: .claude/rules/rooms-protocol.md, "Error codes").
+     * Refused are a missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, an `account` of
+     * `joined` or of a human seat that is not a boolean (absent is false), a token that is not well formed and more than kMaxLobbySeats
+     * seats. In `rooms`: more than kMaxListedRooms entries, a code that NormalizeRoomCode does not keep as it is, `seats` outside
+     * 1..kMaxLobbySeats, `taken` outside 0..`seats`, `options` that is not an object of at most kMaxLobbyOptions booleans and integers. So are
+     * a `timeLeftMs` of `view` or a `turnLimitMs` of `lobby` or of a `rooms` entry that is not an integer from 0 to kMaxTurnLimit in
+     * milliseconds, a `number` of `record` or of a human seat that is not an integer of 64 bits with a sign and a `data` of `record` that is
+     * not an object. Members the type does not define are ignored. An unknown `type` is UnknownServerMessage. The `actions` of `view` has to
+     * be an array (its `view` is any value, unchecked). A string is copied, never interned into a PoolString.
      */
     [[nodiscard]] std::expected<ServerMessage, ControlError> ParseServerMessage(StringView text, size_t maxBytes = RoomLimits::kMaxServerMessageBytes);
 

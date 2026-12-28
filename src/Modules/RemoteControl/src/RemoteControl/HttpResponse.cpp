@@ -26,6 +26,8 @@ namespace BECore {
                     return "Length Required";
                 case HttpStatus::kContentTooLarge:
                     return "Content Too Large";
+                case HttpStatus::kUpgradeRequired:
+                    return "Upgrade Required";
                 case HttpStatus::kHeadersTooLarge:
                     return "Request Header Fields Too Large";
                 case HttpStatus::kInternalError:

@@ -2,6 +2,7 @@
 
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
+#include <RemoteControl/HttpText.h>
 #include <RemoteControl/WebSocketHandshake.h>
 
 namespace BECore {
@@ -69,38 +70,36 @@ namespace BECore {
             return Refuse("the server's answer is too long");
         }
 
+        if (responseHead.empty()) {
+            return Refuse("the server's answer is empty");
+        }
+
         StringView lines = responseHead;
-        bool isStatusLine = true;
+        const StringView statusLine = TakeHttpLine(lines, HttpLineEnd::CrLfOrLf);
+        const Optional<int> status = ParseStatus(statusLine);
+        if (!status) {
+            return Refuse("the server's answer is not an HTTP/1.1 response");
+        }
+        if (*status != kStatusSwitchingProtocols) {
+            return Refuse(Format("the server refused the connection: {}", QuoteForMessage(statusLine)));
+        }
+
         bool hasUpgrade = false;
         bool hasConnection = false;
         Optional<String> accept;
         while (!lines.empty()) {
-            const size_t end = lines.find('\n');
-            StringView line = lines.substr(0, end);
-            lines = (end == StringView::npos) ? StringView() : lines.substr(end + 1);
-            if (line.ends_with('\r')) {
-                line.remove_suffix(1);
+            const auto line = ReadHttpHeaderLine(lines, HttpLineEnd::CrLfOrLf);
+            if (!line) {
+                return Refuse(line.error() == HttpLineFault::ControlCharacter ? "a header of the answer has a control character" : "a header line of the answer has no name or no colon");
             }
-            if (isStatusLine) {
-                isStatusLine = false;
-                const Optional<int> status = ParseStatus(line);
-                if (!status) {
-                    return Refuse("the server's answer is not an HTTP/1.1 response");
+            if (line->IsEnd()) {
+                if (!lines.empty()) {
+                    return Refuse("the server's answer goes on after its empty line");
                 }
-                if (*status != kStatusSwitchingProtocols) {
-                    return Refuse(Format("the server refused the connection: {}", QuoteForMessage(line)));
-                }
-                continue;
+                break;
             }
-            if (line.empty()) {
-                break;  // the end of the head
-            }
-            const size_t colon = line.find(':');
-            if (colon == StringView::npos || colon == 0) {
-                return Refuse("a header line of the answer has no name or no colon");
-            }
-            const String name = AsciiText::ToLowerString(line.substr(0, colon));
-            const StringView value = AsciiText::TrimBlanks(line.substr(colon + 1));
+            const String name = AsciiText::ToLowerString(line->name);
+            const StringView value = line->value;
             if (name == HeaderNames::kUpgrade) {
                 hasUpgrade = hasUpgrade || HeaderHasToken(value, "websocket");
             } else if (name == HeaderNames::kConnection) {
@@ -115,9 +114,6 @@ namespace BECore {
             }
         }
 
-        if (isStatusLine) {
-            return Refuse("the server's answer is empty");
-        }
         if (!hasUpgrade) {
             return Refuse("the answer lacks 'Upgrade: websocket'");
         }

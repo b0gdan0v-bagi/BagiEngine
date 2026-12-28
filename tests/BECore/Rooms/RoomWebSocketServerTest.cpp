@@ -560,6 +560,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(dropped) << "the connection that never reads was not dropped";
     }
 
+    TEST_F(RoomWebSocketServerTest, AMessageThatNeverFitsTheSendQueueDropsItsRecipient) {
+        RoomServerSettings settings = MakeSettings();
+        settings.maxOutboxBytes = WebSocketConnection::kQueuedFrameCostBytes + 16;
+        const uint16_t port = StartServer(std::move(settings));
+        auto client = RoomSocketClient::Connect(port);
+        ASSERT_TRUE(client.has_value());
+
+        client->Send(PingMessage{});
+        EXPECT_TRUE(client->Raw().WaitForEndOfStream());
+    }
+
     namespace {
 
         constexpr std::chrono::milliseconds kShutdownGrace{600};

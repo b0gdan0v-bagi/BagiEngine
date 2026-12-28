@@ -473,21 +473,26 @@ namespace BECore {
                     ULONG attributes = 0;
                     TimeStamp expiry{};
                     SECURITY_STATUS status = SEC_E_OK;
+                    bool sent = true;
                     {
-                        LockGuard sspi(_sspiMutex);
-                        status = InitializeSecurityContextA(&_credentials, first ? nullptr : &_context, const_cast<SEC_CHAR*>(_host.c_str()), requests, 0, 0, first ? nullptr : &inDescription, 0,
-                                                            &_context, &outDescription, &attributes, &expiry);
-                    }
-                    if (status >= 0) {
-                        _hasContext.store(true);
+                        // From the call to the end of the send: the call may change the keys (a TLS 1.3 key update), and what SendAll() encrypts
+                        // after it must not leave before the token. Never across ReadCiphertext(), which waits for the server
+                        LockGuard sendOrder(_sendMutex);
+                        {
+                            LockGuard sspi(_sspiMutex);
+                            status = InitializeSecurityContextA(&_credentials, first ? nullptr : &_context, const_cast<SEC_CHAR*>(_host.c_str()), requests, 0, 0, first ? nullptr : &inDescription, 0,
+                                                                &_context, &outDescription, &attributes, &expiry);
+                        }
+                        if (status >= 0) {
+                            _hasContext.store(true);
+                        }
+                        ContextBufferOwned token(outBuffer.pvBuffer);
+                        // A token goes out even with a failure status (it may be an alert); its own failure matters only when the status was fine
+                        if (outBuffer.cbBuffer > 0 && outBuffer.pvBuffer != nullptr) {
+                            sent = _socket.SendAll(Span<const uint8_t>(static_cast<const uint8_t*>(outBuffer.pvBuffer), outBuffer.cbBuffer));
+                        }
                     }
                     first = false;
-                    ContextBufferOwned token(outBuffer.pvBuffer);
-                    // A token goes out even with a failure status (it may be an alert); its own failure matters only when the status was fine
-                    bool sent = true;
-                    if (outBuffer.cbBuffer > 0 && outBuffer.pvBuffer != nullptr) {
-                        sent = SendRaw(Span<const uint8_t>(static_cast<const uint8_t*>(outBuffer.pvBuffer), outBuffer.cbBuffer));
-                    }
 
                     if (status == SEC_E_OK) {
                         KeepExtra(_incoming, FindBuffer(inBuffers, 2, SECBUFFER_EXTRA));  // application data that came with the last flight
@@ -542,12 +547,6 @@ namespace BECore {
                     }
                     return std::unexpected(Format("TLS: connection reset during the handshake with {}", _target));
                 }
-            }
-
-            /// Sends bytes that are not application data (a handshake token, close_notify), in order with the encrypted records
-            bool SendRaw(Span<const uint8_t> bytes) {
-                LockGuard sendOrder(_sendMutex);
-                return _socket.SendAll(bytes);
             }
 
             /// DecryptMessage() on what _incoming holds. Plaintext: _plain got bytes. NeedMore: only part of a record is there. Called by the receiving thread

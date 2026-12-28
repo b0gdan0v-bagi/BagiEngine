@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <RemoteControl/HttpResponse.h>
 #include <cstddef>
 #include <expected>
 
@@ -14,7 +15,7 @@ namespace BECore {
 
     /// Why a handshake is refused: the HTTP status to answer with and a line for the person who sees it
     struct HandshakeError {
-        int httpStatus = 400;
+        int httpStatus = HttpStatus::kBadRequest;
         String message;
     };
 
@@ -38,10 +39,12 @@ namespace BECore {
     /// `Sec-WebSocket-Accept` for @p clientKey: base64(SHA-1(key + GUID))
     [[nodiscard]] String ComputeAcceptKey(StringView clientKey);
 
-    /// Who may open a connection. The default is the control API's: a program on this machine, or a page of the loopback
+    /// Who may open a connection. The default is the control API's: a program on this machine, or a page of the loopback. Why each check:
+    /// RemoteControl/CLAUDE.md, "Security"
     struct HandshakePolicy {
-        /// True: `Host` has to name the loopback and `Origin`, when there is one, has to be a page of the loopback; the
-        /// other fields are not used. False: a public server, `Host` is not checked and `Origin` goes through allowedOrigins
+        /// True: `Host` has to name the loopback (IsLoopbackAuthority()) and `Origin`, when there is one, has to be a page of it (IsLoopbackOrigin());
+        /// the other fields are not used. False: a public server, where `Host` only has to be there (the public name is not known behind a proxy)
+        /// and `Origin` goes through allowedOrigins
         bool loopbackOnly = true;
 
         /// Public mode: the pages that may connect, each `scheme://host[:port]` (no path; see IsOriginAllowed()). The entry
@@ -58,9 +61,8 @@ namespace BECore {
         String healthPath;
 
         /// How many proxies in front of this server append to `X-Forwarded-For`; 0 (the default) is no proxy and the header is never
-        /// read. With N > 0 the client is the N-th entry from the right (ParseForwardedClientAddress()). Set it only for a server that
-        /// is reachable through exactly that many proxies of your own: a client can send any header, and only the entries the proxies
-        /// appended are the proxies' word
+        /// read. With N > 0 the client is the entry ParseForwardedClientAddress() picks. Set it only for a server that is reachable through
+        /// exactly that many proxies of your own
         size_t trustedProxyHops = 0;
     };
 
@@ -82,8 +84,8 @@ namespace BECore {
      * @brief Whether a request that carries the `Origin` header @p origin may connect under @p policy.
      *
      * Loopback mode: an http(s) page of the loopback (a path after the authority is tolerated). Public mode: @p origin
-     * has to equal an entry of the allow-list, the entry `*` allows everything, the `null` origin (a `file://` page, a
-     * sandboxed frame) needs the entry `null`. Both sides are parsed as `scheme://host[:port]` and compared as parsed:
+     * has to equal an entry of HandshakePolicy::allowedOrigins, or be let in by its `*`. Both sides are parsed as `scheme://host[:port]` and
+     * compared as parsed:
      *
      * - scheme and host in any case; the port as a number, and an absent port is the default of `http` (80) or `https`
      *   (443), so `https://a.com` equals `https://a.com:443`; other schemes have no default port;
@@ -102,14 +104,9 @@ namespace BECore {
      *
      * @p requestText is the request head, up to the empty line. Besides RFC 6455 (GET, HTTP/1.1, `Upgrade: websocket`,
      * `Connection: Upgrade`, version 13, a 16-byte base64 key) the request is refused when it could come from a web page
-     * that @p policy does not admit. With the default policy (a development tool on localhost):
-     *
-     * - `Host` has to name the loopback (`127.0.0.1`, `localhost`, `[::1]`, with or without a port): a name that
-     *   resolves to 127.0.0.1 from elsewhere (DNS rebinding) is refused;
-     * - `Origin`, when there is one, has to be an http(s) page of the loopback; programs do not send it.
-     *
-     * With a public policy `Host` only has to be there (the public name is not known behind a proxy), and `Origin`
-     * goes through IsOriginAllowed(); a missing one is allowed unless the policy says otherwise.
+     * that @p policy does not admit (which `Host` and `Origin` pass: HandshakePolicy). The lines of the head obey HttpText.h, as those of every
+     * HTTP reader here do, and nothing follows the empty line. The one leniency: a bare LF ends a line as CR LF does, which RFC 9112 (2.2)
+     * allows a recipient.
      *
      * Status codes: 400 for a malformed request, 403 for a foreign `Host` or `Origin` (the message of a public refusal
      * names the origin, cut to 100 bytes), 426 for another protocol version, 431 for a head over kMaxHandshakeBytes.

@@ -68,7 +68,7 @@ namespace BECore {
     McpServer::McpServer(ControlService& service, IntrusivePtr<McpTable> table, McpServerSettings settings)
         : _service(service), _table(std::move(table)), _token(std::move(settings.token)), _callTimeout(settings.callTimeout), _client(service.OpenLocalClient(kClientName)), _gate(New<Gate>()),
           _journal(std::move(settings.journal)),
-          _http(std::move(settings.http), HttpLocalPolicy{.acceptsToken = [this](StringView token) { return IsSameSecret(token, _token) || FindIssuedClient(token) || FindTurnClient(token); }},
+          _http(std::move(settings.http), HttpLocalPolicy{.acceptsToken = [this](StringView token) { return IsSameSecret(token, _token) || FindIssuedClient(token); }},
                 HttpServerHandler{.answer = [this](const HttpRequest& request) { return Answer(request); }, .wake = [this] { Wake(); }}) {}
 
     McpServer::~McpServer() {
@@ -107,10 +107,7 @@ namespace BECore {
         if (!IsSameSecret(token, _token)) {
             client = FindIssuedClient(token, &clientName);
             if (!client) {
-                client = FindTurnClient(token, &clientName);
-                if (!client) {
-                    return MakeErrorResponse({HttpStatus::kUnauthorized, "this token is not valid, or its turn or client has ended"});
-                }
+                return MakeErrorResponse({HttpStatus::kUnauthorized, "this token is not valid, or its client has ended"});
             }
         }
         // The lasting token has a guard too: its writes must not meet the open group of an issued client
@@ -253,24 +250,6 @@ namespace BECore {
         return found;
     }
 
-    String McpServer::BeginTurn(StringView clientName, String label) {
-        const String token = MakeToken();
-        const LockGuard lock(_groupsMutex);
-        if (_turn) {
-            CommitGroup(_turn->group);
-        }
-        _turn = Turn{token, String(clientName.data(), clientName.size()), GroupState{_service.OpenLocalClient(clientName), std::move(label)}};
-        return token;
-    }
-
-    void McpServer::EndTurn() {
-        const LockGuard lock(_groupsMutex);
-        if (_turn) {
-            CommitGroup(_turn->group);
-        }
-        _turn.reset();
-    }
-
     void McpServer::CommitIdleGroups(std::chrono::steady_clock::time_point now) {
         const LockGuard lock(_groupsMutex);
         for (IssuedEntry& entry : _issued) {
@@ -294,21 +273,7 @@ namespace BECore {
         }
     }
 
-    IntrusivePtr<ControlClient> McpServer::FindTurnClient(StringView token, String* name) {
-        const LockGuard lock(_groupsMutex);
-        if (!_turn || !IsSameSecret(token, _turn->token)) {
-            return {};
-        }
-        if (name != nullptr) {
-            *name = _turn->clientName;
-        }
-        return _turn->group.client;
-    }
-
     McpServer::GroupState* McpServer::FindGroup(StringView token) {
-        if (_turn && IsSameSecret(token, _turn->token)) {
-            return &_turn->group;
-        }
         GroupState* found = nullptr;
         for (IssuedEntry& entry : _issued) {
             if (IsSameSecret(token, entry.token)) {
@@ -360,8 +325,7 @@ namespace BECore {
             if (own == nullptr && !lasting) {
                 return;
             }
-            // Before the ask, so the ask is queued after the commits and sees no group of theirs. A turn's group is never committed here: the gate
-            // refuses what an issued client writes during a turn, as it refuses a person's
+            // Before the ask, so the ask is queued after the commits and sees no group of theirs
             CommitIssuedGroups(own);
             if (own != nullptr) {
                 // Stamped now, so the idle commit does not take the group between the ask and the post
@@ -369,10 +333,10 @@ namespace BECore {
                 asker = own->client;
             }
         }
-        // Waits for the main thread, so _groupsMutex is not held: EndTurn() and RevokeClient() take it there
+        // Waits for the main thread, so _groupsMutex is not held: RevokeClient() takes it there
         const bool groupOpen = tool.writes && asker && AskGroupOpen(asker);
 
-        // Held over the post: whatever is queued here is queued before a commit of EndTurn(), RevokeClient() or the idle pass
+        // Held over the post: whatever is queued here is queued before a commit of RevokeClient() or the idle pass
         const LockGuard lock(_groupsMutex);
         GroupState* const own = FindGroup(token);
         if (own == nullptr && !lasting) {

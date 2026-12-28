@@ -25,7 +25,7 @@ response  {"id": 1, "ok": true,  "result": {...}}
 push      {"event": "state_changed", "data": {"app": "Stress", "version": 12, "state": {...}}}
 ```
 
-The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format (version 2 renamed the game words of version 1 to app).
+The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. A response too large for the send queue of its connection comes as `response_too_large`: the call ran, so ask again for less rather than repeat an action. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format (version 2 renamed the game words of version 1 to app).
 
 `state_changed` (`Apps/CLAUDE.md`) is sent at the end of the frame in which the state version of the active app moved, whoever moved it; `data` is what `get_state` answers. A subscribed global event is pushed as `{"event": <type name>, "data": <its fields>}`, an event of an object as `{"event": "object_event", "data": {"data", "event", "path", "root"}}`, both to every client. A subscription of a dead object ends **silently** (`EventControl.h`).
 

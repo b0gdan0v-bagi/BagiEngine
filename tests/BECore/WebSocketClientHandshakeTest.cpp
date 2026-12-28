@@ -217,6 +217,20 @@ namespace BECore::Tests {
         ASSERT_FALSE(empty.has_value());
     }
 
+    TEST(WebSocketClientHandshakeTest, AHeadThatTwoReadersCouldReadDifferentlyIsRefused) {
+        const auto refused = [](StringView line, StringView messagePart) {
+            Response response;
+            response.Add(line);
+            ExpectRefused(response, messagePart);
+        };
+        refused("Host : a", "no name or no colon");
+        refused("Origin : x", "no name or no colon");
+        refused(" folded", "no name or no colon");
+        refused("X-A: a\x01", "control character");
+        refused("\nX-A: a", "after its empty line");
+        refused("\r\nX-A: a", "after its empty line");
+    }
+
     TEST(WebSocketClientHandshakeTest, AHeadOverTheLimitIsRefused) {
         Response response;
         response.Add(Format("X-Padding: {}", String(kMaxHandshakeBytes, 'a')));

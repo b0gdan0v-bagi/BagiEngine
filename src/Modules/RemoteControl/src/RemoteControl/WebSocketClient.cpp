@@ -8,7 +8,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr size_t kReadChunkSize = 16 * 1024;
         constexpr size_t kFrameOverheadBytes = 14;  // header and masking key of a frame, for the byte cap of the send queue
         constexpr size_t kMaskSize = 4;
         constexpr uint32_t kByteMask = 0xFF;
@@ -322,45 +321,25 @@ namespace BECore {
 
     void WebSocketClient::ReadMessages(Vector<uint8_t> pendingBytes) {
         WebSocketFrameParser parser(_settings.maxMessageBytes, WebSocketPeer::Server);
-        // The zone ends before the handler runs, so the parse is not counted with the dispatch; the blocking Receive is outside both
-        const auto feed = [&parser](Span<const uint8_t> bytes) {
-            BE_PROFILE_SCOPE("WS read");
-            parser.Feed(bytes);
-        };
-        const auto pop = [&parser] {
-            BE_PROFILE_SCOPE("WS read");
-            return parser.PopView();
-        };
-        feed(Span<const uint8_t>(pendingBytes.data(), pendingBytes.size()));
-
-        Array<uint8_t, kReadChunkSize> chunk;
-        for (;;) {
-            for (;;) {
-                auto popped = pop();
-                if (!popped) {
-                    LOG_WARNING("{}: the server broke the protocol: {}", _settings.logName, popped.error().reason);
-                    SetEnd(popped.error().closeCode, popped.error().reason);
-                    QueueFrame(WebSocketOpcode::kClose, EncodeClosePayload(popped.error().closeCode, popped.error().reason), /*isClose=*/true);
-                    return;
+        ReadWebSocketMessages(
+            parser, Span<const uint8_t>(pendingBytes.data(), pendingBytes.size()),
+            [this](Span<uint8_t> buffer) -> Optional<size_t> {
+                const auto received = _stream.Receive(buffer);
+                if (!received) {
+                    // An Abort() has set its reason before it shut the socket down, and the first reason stays
+                    SetEnd(WebSocketCloseCode::kAbnormalClosure,
+                           received.error() == SocketError::Closed ? String("the server closed the connection without a close frame") : WithStreamError("the connection failed"));
+                    return std::nullopt;
                 }
-                if (!popped->has_value()) {
-                    break;
-                }
-                if (!HandleMessage(**popped)) {
-                    return;
-                }
-            }
-
-            const auto received = _stream.Receive(Span<uint8_t>(chunk.data(), chunk.size()));
-            if (!received) {
-                // An Abort() has set its reason before it shut the socket down, and the first reason stays
-                SetEnd(WebSocketCloseCode::kAbnormalClosure,
-                       received.error() == SocketError::Closed ? String("the server closed the connection without a close frame") : WithStreamError("the connection failed"));
-                return;
-            }
-            _bytesReceived.fetch_add(*received, std::memory_order_relaxed);
-            feed(Span<const uint8_t>(chunk.data(), *received));
-        }
+                _bytesReceived.fetch_add(*received, std::memory_order_relaxed);
+                return *received;
+            },
+            [this](WebSocketMessageView message) { return HandleMessage(message); },
+            [this](const WebSocketProtocolError& error) {
+                LOG_WARNING("{}: the server broke the protocol: {}", _settings.logName, error.reason);
+                SetEnd(error.closeCode, error.reason);
+                QueueFrame(WebSocketOpcode::kClose, EncodeClosePayload(error.closeCode, error.reason), /*isClose=*/true);
+            });
     }
 
     bool WebSocketClient::HandleMessage(const WebSocketMessageView& message) {
