@@ -418,6 +418,66 @@ namespace BECore::Tests {
         EXPECT_EQ(problems.GetAll().size(), 2u);
     }
 
+    TEST_F(AnimatorComponentTest, ContentChecksNameTheNumbersAndTheLayersThatCannotPlay) {
+        const auto problemsOf = [](AnimatorComponent& animator) {
+            const auto node = New<SceneNode>();
+            ComponentProblems problems;
+            animator.ReportProblems(*node, problems);
+            return problems;
+        };
+        static constexpr auto kNamedLayer = [] {
+            AnimatorLayer layer;
+            layer.name = "upper"_intern;
+            layer.joints = {"tip"_intern};
+            return layer;
+        };
+        AnimatorComponent sound;
+        sound._layers = {kNamedLayer()};
+        EXPECT_TRUE(problemsOf(sound).GetAll().empty());
+
+        struct Case {
+            const char* what;
+            const char* field;
+            void (*make)(AnimatorComponent&);
+        };
+        const Case cases[] = {
+            {"a negative speed", "speed", [](AnimatorComponent& a) { a._speed = -1.0f; }},
+            {"a speed that is not a number", "speed", [](AnimatorComponent& a) { a._speed = std::nanf(""); }},
+            {"a negative fade", "fade", [](AnimatorComponent& a) { a._fade = -0.1f; }},
+            {"a fade that is not a number", "fade", [](AnimatorComponent& a) { a._fade = std::nanf(""); }},
+            {"a layer without a name", "layers", [](AnimatorComponent& a) { a._layers.resize(1); }},
+            {"two layers of a name", "layers", [](AnimatorComponent& a) { a._layers = {kNamedLayer(), kNamedLayer()}; }},
+            {"a negative weight", "layers",
+             [](AnimatorComponent& a) {
+                 a._layers = {kNamedLayer()};
+                 a._layers[0].weight = -1.0f;
+             }},
+            {"a weight that is not a number", "layers",
+             [](AnimatorComponent& a) {
+                 a._layers = {kNamedLayer()};
+                 a._layers[0].weight = std::nanf("");
+             }},
+            {"a negative layer speed", "layers",
+             [](AnimatorComponent& a) {
+                 a._layers = {kNamedLayer()};
+                 a._layers[0].speed = -1.0f;
+             }},
+            {"a joint without a name", "layers",
+             [](AnimatorComponent& a) {
+                 a._layers = {kNamedLayer()};
+                 a._layers[0].joints.emplace_back();
+             }},
+        };
+        for (const Case& c : cases) {
+            AnimatorComponent animator;
+            c.make(animator);
+            const ComponentProblems problems = problemsOf(animator);
+            ASSERT_EQ(problems.GetAll().size(), 1u) << c.what;
+            EXPECT_EQ(problems.GetAll()[0].severity, ContentSeverity::Error) << c.what;
+            EXPECT_EQ(problems.GetAll()[0].field, c.field) << c.what;
+        }
+    }
+
     TEST_F(AnimatorComponentTest, ASteadyUpdateAndFillAllocateNothing) {
         const auto renderer = New<RecordingRenderer>();
         renderer->SetGpuDevice(New<RecordingGpuDevice>());

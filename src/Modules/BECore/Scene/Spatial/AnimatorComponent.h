@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Animation/AnimationFrameClass.h>
+#include <BECore/Clips/AnimationLayers.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Memory/Pooled.h>
 #include <BECore/Model/ModelAnimator.h>
@@ -80,6 +81,9 @@ namespace BECore {
         bool WantsInspectorWrites() const override {
             return true;
         }
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Cross-fades the layer to @p clip. False, with nothing changed, for a layer there is none of and for a clip the model lacks
@@ -114,11 +118,6 @@ namespace BECore {
         void OnEnabledChanged() override;
 
     private:
-        struct Unknown {
-            AnimatorNameKind kind = AnimatorNameKind::Clip;
-            PoolString name;
-        };
-
         void OnUpdate(const SceneEvents::SceneUpdateEvent& e);
 
         [[nodiscard]] IntrusivePtr<ModelRendererComponent> FindRenderer() const;
@@ -128,12 +127,17 @@ namespace BECore {
         void Unbind();
         void Build();
 
+        /// Moves the layers of the player to the times a run state gave, once
+        void SeekKeptTimes();
+
         /// Puts into the player what a play does not carry: the layers with their masks and weights, the events, the root
         void Configure();
         void ConfigureEvents();
 
         /// Plays or stops what the fields say for @p layer; what plays it already goes on
         void ApplyClip(uint32_t layer, float fade, bool restart);
+
+        [[nodiscard]] LayerClip ClipOf(uint32_t layer);
 
         /// The player's index of the layer called @p name
         [[nodiscard]] Optional<uint32_t> FindLayer(PoolString name) const;
@@ -155,7 +159,8 @@ namespace BECore {
         Vector<ModelPassedEvent> _passed;
         Vector<AnimationEvents::AnimationClipEvent> _emitting;
         Vector<AnimatorEvent> _configuredEvents;  // what the player has, so its warnings are not said at every write
-        Vector<Unknown> _reported;
+        UnknownNames<AnimatorNameKind> _reported;
+        KeptLayerTimes _keptTimes;
         uint32_t _loadCount = 0;  // of _renderer
         bool _isPoseStale = false;
         bool _hasWarnedNoRenderer = false;

@@ -50,6 +50,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 - **The fields are what plays.** `Play()`, `Stop()` and `SetLayerWeight()` write them, so a swapped model goes on with them, and a save of the scene keeps what code chose. A write by name (`OnPropertyWritten()`, `scene_set`) cross-fades over `fade`.
 - The renderer and its model are looked up at each use, so their order on the node does not matter. A clip, node or layer name that is not there is one error and changes nothing.
 - **Game time** (`SceneUpdateEvent`): a pause, and the editor's Edit, show the model still. It asks for frames only while something moves; a held `DecorativeLoop` does not advance.
+- **`content_validate`** names a bad speed, fade, layer weight, layer name or joint name as of a skeleton (`BECore/Clips/AnimationLayers.h`).
 - **Events** are `AnimationEvents::AnimationClipEvent`, sent after the pose and the node are written: a handler may call `Play()` or remove the component or the node, which ends the sending.
 - **Root motion** moves the node's `TransformComponent` through its own turn and scale; without one the model walks on the spot.
 

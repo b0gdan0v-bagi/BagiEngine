@@ -46,7 +46,7 @@ The world maps are in the skeleton's own space: a root's parent is the identity,
 
 ## Playing (`SkeletonAnimator.h`)
 
-The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unless stated here.
+The twin of `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): the same rules unless stated here. The time and fade rules of both are `Clips/ClipTrack.h`.
 
 - **Tracks** are put over the setup pose in order. A track covers what is below only where its clip has a timeline, by its weight and inside its mask; the rest shows through and goes on moving. Track 0 is the base and takes no mask. A mask (the bones named and everything below them) is baked at `SetTrackMask`.
 - **Cross-fade:** `Play` or `Stop` with a `fade` mixes what the track showed into what comes, linearly in time, the outgoing clip playing on; to or from no clip it fades against what is below, by the shares. An interrupted fade starts from the track as it was, kept still, so nothing jumps. `Play` of the clip the track plays (unless `restart`) and `Stop` of a track that fades out leave the fade running, so code may call them every frame.
