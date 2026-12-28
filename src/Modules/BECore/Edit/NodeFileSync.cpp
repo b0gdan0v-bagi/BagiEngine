@@ -207,7 +207,6 @@ namespace BECore {
             // Every old node goes before the first new one comes, so a component that is attached meets nothing of the old state
             for (Replacement& one : replacements) {
                 one.parent->RemoveChild(one.old.Get());
-                one.scene->PrepareForSave();  // the scene lets go of the authored nodes too
             }
             // A Play's nodes are thrown away at its Stop: the records are of the captured scenes, which come back under the same ids
             if (CoreManager::GetPlaySession().IsEditing()) {

@@ -76,7 +76,7 @@ namespace BECore {
 
     }  // namespace
 
-    RoomClient::RoomClient(RoomClientSettings settings) : _settings(std::move(settings)) {}
+    RoomClient::RoomClient(RoomClientSettings settings) : _settings(std::move(settings)), _backoff(_settings.backoffStart, _settings.backoffMax) {}
 
     RoomClient::~RoomClient() = default;
 
@@ -558,7 +558,7 @@ namespace BECore {
     void RoomClient::ClearReconnect() {
         _lostAt.reset();
         _retryAt.reset();
-        _failedAttempts = 0;
+        _backoff.Reset();
     }
 
     void RoomClient::OnConnectionEnded(uint16_t closeCode, StringView reason, StringView endCode) {
@@ -577,7 +577,7 @@ namespace BECore {
         const bool retry = _settings.reconnect && _session.IsValid() && !policy;
         if (before == RoomClientState::InRoom) {
             _lostAt = _now;
-            _failedAttempts = 0;
+            _backoff.Reset();
             Emit(RoomClientEventKind::ConnectionLost, {}, reason, {}, closeCode, retry);
         }
         if (!retry) {
@@ -592,17 +592,8 @@ namespace BECore {
         ScheduleRetry();
     }
 
-    std::chrono::milliseconds RoomClient::GetBackoff() const {
-        std::chrono::milliseconds wait = _settings.backoffStart;
-        for (int i = 0; i < _failedAttempts && wait < _settings.backoffMax; ++i) {
-            wait *= 2;
-        }
-        return std::min(wait, _settings.backoffMax);
-    }
-
     void RoomClient::ScheduleRetry() {
-        _retryAt = _now + GetBackoff();
-        ++_failedAttempts;
+        _retryAt = _now + _backoff.Next();
     }
 
     void RoomClient::StartAttempt() {

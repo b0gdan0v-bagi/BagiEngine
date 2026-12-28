@@ -41,7 +41,7 @@ namespace BECore {
 
         /// A number member: absent is nullopt, a wrong type, a value that is not finite or one beyond what ImGui takes is an error
         std::expected<Optional<float>, String> ReadFloat(JsonView object, StringView key) {
-            if (!FindParam(object, key)) {
+            if (!FindGivenParam(object, key)) {
                 return Optional<float>{};
             }
             const auto number = GetParamNumber(object, key);
@@ -53,7 +53,7 @@ namespace BECore {
 
         /// A string member that is one of @p words: absent is nullopt, anything else an error
         std::expected<Optional<size_t>, String> ReadWord(JsonView object, StringView key, Span<const StringView> words) {
-            if (!FindParam(object, key)) {
+            if (!FindGivenParam(object, key)) {
                 return Optional<size_t>{};
             }
             const auto text = GetParamString(object, key);
@@ -64,10 +64,7 @@ namespace BECore {
                     }
                 }
             }
-            String list;
-            for (const StringView word : words) {
-                AppendFormat(list, "{}\"{}\"", list.empty() ? "" : ", ", word);
-            }
+            const String list = StringUtils::Join(words, ", ", [](StringView word) { return "\"{}\""_format(word); });
             return Refuse(Format("'{}' has to be one of {}", key, list));
         }
 
@@ -76,7 +73,7 @@ namespace BECore {
         constexpr StringView kModWords[] = {"ctrl", "shift", "alt", "super"};
 
         std::expected<void, String> ReadMods(JsonView object, ImGuiInputMods& mods) {
-            const Optional<JsonView> list = FindParam(object, "mods");
+            const Optional<JsonView> list = FindGivenParam(object, "mods");
             if (!list) {
                 return {};
             }
@@ -158,13 +155,11 @@ namespace BECore {
             if (action->has_value()) {
                 event.action = static_cast<ImGuiKeyAction>(**action);
             }
-            if (FindParam(object, "count")) {
-                const auto count = GetParamInt(object, "count");
-                if (!count || *count < 1 || *count > kMaxImGuiClickCount) {
-                    return Refuse(Format("'count' has to be an integer from 1 to {}", kMaxImGuiClickCount));
-                }
-                event.count = static_cast<int>(*count);
+            const auto count = ReadParamInt(object, "count", event.count, 1, kMaxImGuiClickCount);
+            if (!count) {
+                return Refuse(count.error().message);
             }
+            event.count = static_cast<int>(*count);
             const auto dx = ReadFloat(object, "dx");
             const auto dy = ReadFloat(object, "dy");
             if (!dx) {
@@ -178,19 +173,19 @@ namespace BECore {
             if (const auto mods = ReadMods(object, event.mods); !mods) {
                 return mods;
             }
-            if (FindParam(object, "key")) {
-                const auto key = GetParamString(object, "key");
-                if (!key) {
-                    return Refuse("'key' has to be a string");
-                }
-                event.key = *key;
+            auto key = ReadOptionalParam<String>(object, "key");
+            if (!key) {
+                return Refuse(key.error().message);
             }
-            if (FindParam(object, "text")) {
-                const auto text = GetParamString(object, "text");
-                if (!text) {
-                    return Refuse("'text' has to be a string");
-                }
-                event.text = *text;
+            if (key->has_value()) {
+                event.key = std::move(**key);
+            }
+            auto text = ReadOptionalParam<String>(object, "text");
+            if (!text) {
+                return Refuse(text.error().message);
+            }
+            if (text->has_value()) {
+                event.text = std::move(**text);
             }
             return {};
         }
@@ -316,7 +311,7 @@ namespace BECore {
 
         /// A text member that, when present, is a string that is not empty
         std::expected<String, String> ReadName(JsonView params, StringView key) {
-            if (!FindParam(params, key)) {
+            if (!FindGivenParam(params, key)) {
                 return String();
             }
             auto text = GetParamString(params, key);
@@ -373,20 +368,16 @@ namespace BECore {
             if (kind->has_value()) {
                 filter.kind = **kind == 0 ? FindKind::Window : FindKind::Item;
             }
-            if (FindParam(params, "visibleOnly")) {
-                const auto visible = GetParamBool(params, "visibleOnly");
-                if (!visible) {
-                    return Refuse("'visibleOnly' has to be true or false");
-                }
-                filter.visibleOnly = *visible;
+            const auto visible = ReadOptionalParam<bool>(params, "visibleOnly");
+            if (!visible) {
+                return Refuse(visible.error().message);
             }
-            if (FindParam(params, "limit")) {
-                const auto limit = GetParamInt(params, "limit");
-                if (!limit || *limit < 1 || *limit > kMaxImGuiFindLimit) {
-                    return Refuse(Format("'limit' has to be an integer from 1 to {}", kMaxImGuiFindLimit));
-                }
-                filter.limit = static_cast<size_t>(*limit);
+            filter.visibleOnly = visible->value_or(false);
+            const auto limit = ReadParamInt(params, "limit", kDefaultImGuiFindLimit, 1, kMaxImGuiFindLimit);
+            if (!limit) {
+                return Refuse(limit.error().message);
             }
+            filter.limit = static_cast<size_t>(*limit);
             if (!filter.HasSelector()) {
                 // The cheap overview: what is on the screen, not every item of it
                 filter.kind = FindKind::Window;

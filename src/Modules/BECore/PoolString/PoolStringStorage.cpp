@@ -1,5 +1,6 @@
 #include "PoolStringStorage.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -317,7 +318,7 @@ namespace BECore::Details {
         if (bytes == 0 || bytes > kDefaultReservedBytes) {
             return;
         }
-        const size_t aligned = (bytes + kPoolEntryAlignment - 1) & ~(kPoolEntryAlignment - 1);
+        const size_t aligned = AlignUp(bytes, kPoolEntryAlignment);
         if (_capacity - _offset < aligned) {
             StartCurrentBlock(aligned, 0);
         }
@@ -326,7 +327,7 @@ namespace BECore::Details {
     PoolBlock PoolStringStorage::AllocateBlock(size_t bytes) {
         // A size from a file header is validated by the loader before it gets here: the rounding below cannot wrap under this limit
         ASSERT(bytes <= kPoolEntryMaxTextBytes, "AllocateBlock: the size is not a size of a block");
-        const size_t aligned = bytes == 0 ? kPoolEntryAlignment : (bytes + kPoolEntryAlignment - 1) & ~(kPoolEntryAlignment - 1);
+        const size_t aligned = bytes == 0 ? kPoolEntryAlignment : AlignUp(bytes, kPoolEntryAlignment);
         UniqueLock lock(_mutex);
         ++_writeLocks;
         char* memory = TakeBlock(aligned);

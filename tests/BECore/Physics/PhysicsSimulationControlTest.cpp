@@ -68,11 +68,18 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhysicsSimulationControlTest, APausedThatIsNoBooleanIsRefusedAndChangesNothing) {
-        for (const char* params : {R"({"paused":1})", R"({"paused":null})", R"({"paused":"true"})"}) {
+        for (const char* params : {R"({"paused":1})", R"({"paused":"true"})"}) {
             EXPECT_FALSE(Call("physics_pause", params).IsValid()) << params;
             EXPECT_EQ(lastError, "invalid_params") << params;
             EXPECT_FALSE(PhysicsSimulation::GetInstance().IsPaused()) << params;
         }
+    }
+
+    TEST_F(PhysicsSimulationControlTest, ANullPausedChangesNothingAndAnswers) {
+        ASSERT_TRUE(Call("physics_pause", R"({"paused":true})").IsObject()) << lastError.c_str();
+        const JsonView answer = Call("physics_pause", R"({"paused":null})");
+        ASSERT_TRUE(answer.IsObject()) << lastError.c_str();
+        EXPECT_EQ(BoolOf(answer, "paused"), Optional<bool>(true));
     }
 
     TEST_F(PhysicsSimulationControlTest, AStepMovesAFallingBodyOnceWithNoFrameOfTheGame) {

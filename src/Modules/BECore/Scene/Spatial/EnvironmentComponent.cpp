@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Renderer/Environment/EnvironmentFile.h>
 #include <BECore/Renderer/Environment/EnvironmentPair.h>
 #include <BECore/Renderer/Render3D/EnvironmentTexture.h>
@@ -13,11 +14,6 @@
 namespace BECore {
 
     namespace {
-
-        /// False for a negative value, NaN and infinity: negated, so that a NaN is reported too
-        bool IsFiniteAndNotNegative(float value) {
-            return value >= 0.0f && std::isfinite(value);
-        }
 
         void RequireNotNegative(float value, StringView field, StringView what, ComponentProblems& problems) {
             if (!IsFiniteAndNotNegative(value)) {

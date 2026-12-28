@@ -17,14 +17,7 @@ namespace BECore {
         constexpr StringView kNoContextWhy = "no context was named and none is registered as 'default'";
 
         String Joined(const Vector<String>& names) {
-            String joined;
-            for (const String& name : names) {
-                if (!joined.empty()) {
-                    joined += ", ";
-                }
-                joined += name;
-            }
-            return joined.empty() ? String("none") : joined;
+            return names.empty() ? String("none") : StringUtils::Join(names, ", ");
         }
 
         /// The `Value<T>` the request names: its address and what explains it
@@ -139,15 +132,12 @@ namespace BECore {
                 call.Fail(path.error());
                 return;
             }
-            Optional<String> contextName;
-            if (FindParam(params, "context")) {
-                const auto named = RequireParamString(params, "context");
-                if (!named) {
-                    call.Fail(named.error());
-                    return;
-                }
-                contextName = *named;
+            const auto named = ReadOptionalParam<String>(params, "context");
+            if (!named) {
+                call.Fail(named.error());
+                return;
             }
+            const Optional<String>& contextName = *named;
             const auto target = FindValue(service, *rootName, *path);
             if (!target) {
                 call.Fail(target.error());

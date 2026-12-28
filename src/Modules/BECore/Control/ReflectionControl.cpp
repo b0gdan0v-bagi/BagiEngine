@@ -190,7 +190,7 @@ namespace BECore {
                 call.Fail(method.error());
                 return;
             }
-            const Optional<JsonView> arguments = FindParam(params, "arguments");
+            const Optional<JsonView> arguments = FindGivenParam(params, "arguments");
             if (arguments && !arguments->IsObject()) {
                 call.Fail(ControlErrors::kInvalidParams, "'arguments' has to be an object");
                 return;
@@ -241,18 +241,6 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        /// An optional boolean member: @p fallback when absent, an `invalid_params` error when present and not a boolean
-        std::expected<bool, ControlError> ReadOptionalBool(JsonView params, StringView key, bool fallback) {
-            if (!FindParam(params, key)) {
-                return fallback;
-            }
-            const Optional<bool> flag = GetParamBool(params, key);
-            if (!flag.has_value()) {
-                return RefuseInvalidParams(Format("'{}' has to be a boolean", key));
-            }
-            return *flag;
-        }
-
         /// The type a client named; the name is looked up as text, never interned
         std::expected<const TypeInfo*, ControlError> FindType(const TypeRegistry& registry, StringView name) {
             const TypeInfo* info = registry.Find(name);
@@ -271,37 +259,25 @@ namespace BECore {
         constexpr Array<StringView, 2> kDescribeTypeMembers = {{"name", "fields"}};
         constexpr Array<StringView, 5> kDescribeTypeSectionNames = {{"methods", "allEvents", "derived", "help", "example"}};
 
-        template <size_t N>
-        String JoinNames(const Array<StringView, N>& names) {
-            String joined;
-            for (const StringView name : names) {
-                if (!joined.empty()) {
-                    joined.append(", ");
-                }
-                joined.append(name.data(), name.size());
-            }
-            return joined;
-        }
-
         /// The `fields` array: strings that are all in @p allowed, as their positions there; absent and `[]` are no name
         template <size_t N>
         std::expected<Vector<size_t>, ControlError> ReadFieldNames(JsonView params, const Array<StringView, N>& allowed) {
             Vector<size_t> positions;
-            const Optional<JsonView> fields = FindParam(params, "fields");
+            const Optional<JsonView> fields = FindGivenParam(params, "fields");
             if (!fields) {
                 return positions;
             }
             if (!fields->IsArray()) {
-                return RefuseInvalidParams(Format("'fields' has to be an array of names: {}", JoinNames(allowed)));
+                return RefuseInvalidParams(Format("'fields' has to be an array of names: {}", StringUtils::Join(allowed, ", ")));
             }
             for (const JsonView item : fields->Items()) {
                 String name;
                 if (!item.IsString() || !item.ReadText(name)) {
-                    return RefuseInvalidParams(Format("'fields' has to hold names only: {}", JoinNames(allowed)));
+                    return RefuseInvalidParams(Format("'fields' has to hold names only: {}", StringUtils::Join(allowed, ", ")));
                 }
                 const auto found = eastl::find_if(allowed.begin(), allowed.end(), [&name](StringView known) { return name == known; });
                 if (found == allowed.end()) {
-                    return RefuseInvalidParams(Format("'{}' is not a name of 'fields'; it takes: {}", ShownClientText(name), JoinNames(allowed)));
+                    return RefuseInvalidParams(Format("'{}' is not a name of 'fields'; it takes: {}", ShownClientText(name), StringUtils::Join(allowed, ", ")));
                 }
                 positions.push_back(static_cast<size_t>(found - allowed.begin()));
             }
@@ -310,28 +286,18 @@ namespace BECore {
 
         /// `query`: absent or `""` is no query, else a string of 1 to `kMaxQueryBytes` bytes
         std::expected<String, ControlError> ReadQuery(JsonView params) {
-            if (!FindParam(params, "query")) {
-                return String();
+            auto given = ReadOptionalParam<String>(params, "query");
+            if (!given) {
+                return std::unexpected(given.error());
             }
-            auto query = GetParamString(params, "query");
+            Optional<String>& query = *given;
             if (!query) {
-                return RefuseInvalidParams("'query' has to be a string");
+                return String();
             }
             if (query->size() > kMaxQueryBytes) {
                 return RefuseInvalidParams(Format("'query' has to be at most {} bytes", kMaxQueryBytes));
             }
             return std::move(*query);
-        }
-
-        std::expected<size_t, ControlError> ReadLimit(JsonView params) {
-            if (!FindParam(params, "limit")) {
-                return kDefaultListTypesLimit;
-            }
-            const Optional<int64_t> limit = GetParamInt(params, "limit");
-            if (!limit || *limit < 1 || *limit > kMaxListTypesLimit) {
-                return RefuseInvalidParams(Format("'limit' has to be an integer from 1 to {}", kMaxListTypesLimit));
-            }
-            return static_cast<size_t>(*limit);
         }
 
         void HandleListTypes(ControlCall& call, const ControlService& service) {
@@ -342,7 +308,7 @@ namespace BECore {
             }
             const TypeRegistry& registry = TypeRegistry::GetInstance();
             ListTypesFilter filter;
-            if (FindParam(params, "base")) {
+            if (FindGivenParam(params, "base")) {
                 const auto baseName = RequireParamString(params, "base");
                 if (!baseName) {
                     call.Fail(baseName.error());
@@ -355,12 +321,12 @@ namespace BECore {
                 }
                 filter.base = *base;
             }
-            const auto recursive = ReadOptionalBool(params, "recursive", filter.recursive);
+            const auto recursive = ReadOptionalParam<bool>(params, "recursive");
             if (!recursive) {
                 call.Fail(recursive.error());
                 return;
             }
-            const auto creatable = ReadOptionalBool(params, "creatable", filter.creatableOnly);
+            const auto creatable = ReadOptionalParam<bool>(params, "creatable");
             if (!creatable) {
                 call.Fail(creatable.error());
                 return;
@@ -370,7 +336,7 @@ namespace BECore {
                 call.Fail(query.error());
                 return;
             }
-            const auto limit = ReadLimit(params);
+            const auto limit = ReadParamInt(params, "limit", kDefaultListTypesLimit, 1, kMaxListTypesLimit);
             if (!limit) {
                 call.Fail(limit.error());
                 return;
@@ -380,8 +346,8 @@ namespace BECore {
                 call.Fail(positions.error());
                 return;
             }
-            filter.recursive = *recursive;
-            filter.creatableOnly = *creatable;
+            filter.recursive = recursive->value_or(filter.recursive);
+            filter.creatableOnly = creatable->value_or(filter.creatableOnly);
             if (filter.base == nullptr && query->empty()) {
                 call.ReplyObject(MakeListTypesSummary(registry, filter));
                 return;
@@ -391,7 +357,7 @@ namespace BECore {
             for (const size_t position : *positions) {
                 *slots[position] = true;
             }
-            call.ReplyObject(MakeListTypesRows(registry, filter, *query, *limit, columns, service.GetFieldHelp()));
+            call.ReplyObject(MakeListTypesRows(registry, filter, *query, static_cast<size_t>(*limit), columns, service.GetFieldHelp()));
         }
 
         void HandleDescribeType(ControlCall& call, const ControlService& service) {

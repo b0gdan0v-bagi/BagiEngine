@@ -22,17 +22,6 @@ namespace BECore {
             return file.size() >= kHeaderBytes && std::equal(kMagic.begin(), kMagic.end(), file.begin());
         }
 
-        String HexDigest(Span<const uint8_t> data) {
-            constexpr StringView kDigits = "0123456789abcdef";
-            String hex;
-            hex.reserve(kDigestBytes * 2);
-            for (const uint8_t byte : Sha256(data)) {
-                hex.push_back(kDigits[byte >> 4]);
-                hex.push_back(kDigits[byte & 0x0F]);
-            }
-            return hex;
-        }
-
     }  // namespace
 
     String CookedEnvironmentPath(StringView sourcePath) {
@@ -42,7 +31,7 @@ namespace BECore {
     String EnvironmentSourceKey(Span<const Span<const uint8_t>> sources) {
         String key = Format("env cook {} maxwidth {} levels {} sources {}", kEnvironmentCookVersion, kEnvironmentMaxWidth, kEnvironmentLevels, sources.size());
         for (const Span<const uint8_t> source : sources) {
-            key += Format(" size {} sha256 {}", source.size(), HexDigest(source));
+            key += Format(" size {} sha256 {}", source.size(), Sha256Hex(Sha256(source)));
         }
         return key;
     }

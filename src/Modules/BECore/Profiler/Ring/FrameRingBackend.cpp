@@ -5,17 +5,10 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <cstdlib>
-#include <new>
-#include <thread>
 
 namespace BECore {
 
     namespace {
-
-        /// The ids tell the rings apart, so a thread can cache the buffer of the last ring it wrote to
-        constinit std::atomic<uint64_t> g_nextRingId{1};
-        constinit thread_local uint64_t t_cachedRing = 0;
-        constinit thread_local void* t_cachedBuffer = nullptr;
 
         /// A slot is five words: site, begin tick, end tick, allocation count with the depth in its top byte, allocated bytes
         constexpr size_t kSlotWords = 5;
@@ -40,9 +33,7 @@ namespace BECore {
 
     }  // namespace
 
-    struct FrameRingBackend::ThreadBuffer {
-        std::thread::id owner;
-        uint32_t threadId = 0;
+    struct FrameRingBackend::ThreadBuffer : ThreadBufferBase {
         uint64_t* slots = nullptr;          // kEventsPerThread * kSlotWords words, written through atomic_ref by the owner
         std::atomic<uint64_t> count{0};     // entries [count - capacity, count) are complete; written by the owner only
         std::atomic<uint64_t> reserved{0};  // the owner is writing entry reserved - 1 (it overwrites reserved - 1 - capacity)
@@ -50,24 +41,26 @@ namespace BECore {
         uint64_t generation = 0;  // the ring's generation the open stack belongs to
         uint32_t depth = 0;       // zones open now, also those deeper than kMaxZoneDepth
         uint64_t openBegin[kMaxZoneDepth]{};
+
+        bool AllocateStorage() {
+            // std::malloc, as the buffer itself: recording must not enter the global operator new
+            slots = static_cast<uint64_t*>(std::malloc(sizeof(uint64_t) * kSlotWords * kEventsPerThread));
+            return slots != nullptr;
+        }
+
+        void FreeStorage() {
+            std::free(slots);
+        }
     };
 
     FrameRingBackend::FrameRingBackend() : FrameRingBackend(Options{}) {}
 
-    FrameRingBackend::FrameRingBackend(const Options& options) : _options(options), _id(g_nextRingId.fetch_add(1, std::memory_order_relaxed)) {
+    FrameRingBackend::FrameRingBackend(const Options& options) : _options(options) {
         _epochTicks = options.now();
         _openBegin = _epochTicks;
     }
 
-    FrameRingBackend::~FrameRingBackend() {
-        const uint32_t count = _bufferCount.load(std::memory_order_acquire);
-        for (uint32_t i = 0; i < count; ++i) {
-            ThreadBuffer* buffer = _buffers[i];
-            std::free(buffer->slots);
-            buffer->~ThreadBuffer();
-            std::free(buffer);
-        }
-    }
+    FrameRingBackend::~FrameRingBackend() = default;
 
     bool FrameRingBackend::Start() {
         _generation.fetch_add(1, std::memory_order_relaxed);
@@ -79,44 +72,6 @@ namespace BECore {
         _epochTicks = ticks;
         _openBegin = ticks;
         return true;
-    }
-
-    FrameRingBackend::ThreadBuffer* FrameRingBackend::GetThreadBuffer() {
-        if (t_cachedRing == _id) {
-            return static_cast<ThreadBuffer*>(t_cachedBuffer);
-        }
-
-        const std::thread::id self = std::this_thread::get_id();
-        std::lock_guard lock(_registryMutex);  //-NoStd: profiler lock (Threading/CLAUDE.md)
-        ThreadBuffer* found = nullptr;
-        const uint32_t count = _bufferCount.load(std::memory_order_relaxed);
-        for (uint32_t i = 0; i < count && found == nullptr; ++i) {
-            if (_buffers[i]->owner == self) {
-                found = _buffers[i];
-            }
-        }
-        if (found == nullptr) {
-            if (count == kMaxThreadBuffers) {
-                return nullptr;
-            }
-            // std::malloc, not new: recording must not enter the global operator new that ENGINE_PROFILER_ALLOC counts
-            void* memory = std::malloc(sizeof(ThreadBuffer));
-            auto* slots = static_cast<uint64_t*>(std::malloc(sizeof(uint64_t) * kSlotWords * kEventsPerThread));
-            if (memory == nullptr || slots == nullptr) {
-                std::free(memory);
-                std::free(slots);
-                return nullptr;
-            }
-            found = new (memory) ThreadBuffer();
-            found->owner = self;
-            found->threadId = Profiler::CurrentThreadId();
-            found->slots = slots;
-            _buffers[count] = found;
-            _bufferCount.store(count + 1, std::memory_order_release);
-        }
-        t_cachedRing = _id;
-        t_cachedBuffer = found;
-        return found;
     }
 
     uint64_t FrameRingBackend::ClaimSlot(ThreadBuffer& buffer) {
@@ -141,7 +96,7 @@ namespace BECore {
         if (ScopedRingPause::IsActive()) {
             return 0;
         }
-        ThreadBuffer* buffer = GetThreadBuffer();
+        ThreadBuffer* buffer = _threads.GetThreadBuffer();
         if (buffer == nullptr) {
             _dropped.fetch_add(1, std::memory_order_relaxed);
             return 0;
@@ -164,7 +119,7 @@ namespace BECore {
         if (ScopedRingPause::IsActive()) {
             return;  // the zone began under the pause (RingPause.h), so nothing of it is open
         }
-        ThreadBuffer* buffer = GetThreadBuffer();
+        ThreadBuffer* buffer = _threads.GetThreadBuffer();
         if (buffer == nullptr) {
             return;
         }
@@ -191,7 +146,7 @@ namespace BECore {
         if (ScopedRingPause::IsActive()) {
             return;
         }
-        ThreadBuffer* buffer = GetThreadBuffer();
+        ThreadBuffer* buffer = _threads.GetThreadBuffer();
         if (buffer == nullptr) {
             _dropped.fetch_add(1, std::memory_order_relaxed);
             return;
@@ -268,11 +223,11 @@ namespace BECore {
         }
 
         // No registry mutex: a buffer is published by the release store of the count, and is never freed or moved before the destructor
-        const uint32_t bufferCount = _bufferCount.load(std::memory_order_acquire);
+        const uint32_t bufferCount = _threads.GetCount();
         // Resized, not rebuilt: a thread slot keeps the capacity of its zones and its name from the last refill
         into.threads.resize(bufferCount);
         for (uint32_t i = 0; i < bufferCount; ++i) {
-            const ThreadBuffer& buffer = *_buffers[i];
+            const ThreadBuffer& buffer = _threads[i];
             RingThread& thread = into.threads[i];
             thread.threadId = buffer.threadId;
             thread.name.clear();

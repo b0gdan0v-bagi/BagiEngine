@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Time/Backoff.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <RoomClient/RoomTransport.h>
@@ -352,11 +353,12 @@ namespace BECore {
         void Retire();
         /// Hands the transport to _retired after Abort()
         void RetireAborted();
-        [[nodiscard]] std::chrono::milliseconds GetBackoff() const;
 
         void Emit(RoomClientEventKind kind, StringView code = {}, StringView message = {}, StringView ref = {}, uint16_t closeCode = kRoomTransportAbnormalClosure, bool willRetry = false);
 
         RoomClientSettings _settings;
+        /// The waits between the attempts to reconnect
+        Backoff<std::chrono::milliseconds> _backoff;
 
         UniquePtr<IRoomTransport> _transport;
         /// Transports that were told to close: polled until their Closed, then freed. Never freed earlier, because the destructor of one
@@ -383,10 +385,9 @@ namespace BECore {
         /// The last time anything came from the server, and whether a `ping` since then is still unanswered
         RoomTime _lastReceived{};
         bool _pingOutstanding = false;
-        /// Reconnecting: when the connection was first lost, when the next attempt is due (empty while one is under way), how many failed
+        /// Reconnecting: when the connection was first lost, when the next attempt is due (empty while one is under way)
         Optional<RoomTime> _lostAt;
         Optional<RoomTime> _retryAt;
-        int _failedAttempts = 0;
         /// Why the connection will end for good when the transport's Closed arrives (`replaced`); the code of that Closed event
         String _endReason;
 

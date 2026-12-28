@@ -6,19 +6,12 @@
 #include <BECore/Profiler/ProfilerClock.h>
 #include <bit>
 #include <cstdlib>
-#include <new>
-#include <thread>
 
 namespace BECore {
 
     namespace {
 
         CORE_ENUM(TraceEventType, uint8_t, Begin, End, Counter, Frame)
-
-        /// The recorders of the process get ids 1, 2, ...; a thread caches the buffer of the last one it wrote to
-        constinit std::atomic<uint64_t> g_nextRecorderId{1};
-        constinit thread_local uint64_t t_cachedRecorder = 0;
-        constinit thread_local void* t_cachedBuffer = nullptr;
 
         constexpr size_t kMaxAllocNames = 100;
         constexpr size_t kMaxAllocSizeZones = 100;
@@ -48,64 +41,29 @@ namespace BECore {
         TraceEventType type;
     };
 
-    struct ChromeTraceBackend::ThreadBuffer {
-        std::thread::id owner;
-        uint32_t threadId = 0;
+    struct ChromeTraceBackend::ThreadBuffer : ThreadBufferBase {
         std::atomic<uint32_t> count{0};       // events [0, count) are complete; written by the owner only
         std::atomic<uint32_t> startIndex{0};  // the first event of the trace (MarkTraceStart)
         Event* chunks[kMaxChunks]{};          // chunk k is set by the owner before count passes k * kChunkEvents
-    };
 
-    ChromeTraceBackend::ChromeTraceBackend() : _id(g_nextRecorderId.fetch_add(1, std::memory_order_relaxed)), _startTicks(ProfilerClock::Now()) {}
+        /// Chunks are taken as events come
+        static bool AllocateStorage() {
+            return true;
+        }
 
-    ChromeTraceBackend::~ChromeTraceBackend() {
-        const uint32_t count = _bufferCount.load(std::memory_order_acquire);
-        for (uint32_t i = 0; i < count; ++i) {
-            ThreadBuffer* buffer = _buffers[i];
-            for (Event* chunk : buffer->chunks) {
+        void FreeStorage() {
+            for (Event* chunk : chunks) {
                 std::free(chunk);
             }
-            buffer->~ThreadBuffer();
-            std::free(buffer);
         }
-    }
+    };
 
-    ChromeTraceBackend::ThreadBuffer* ChromeTraceBackend::GetThreadBuffer() {
-        if (t_cachedRecorder == _id) {
-            return static_cast<ThreadBuffer*>(t_cachedBuffer);
-        }
+    ChromeTraceBackend::ChromeTraceBackend() : _startTicks(ProfilerClock::Now()) {}
 
-        const std::thread::id self = std::this_thread::get_id();
-        std::lock_guard lock(_registryMutex);  //-NoStd: profiler lock (Threading/CLAUDE.md)
-        ThreadBuffer* found = nullptr;
-        const uint32_t count = _bufferCount.load(std::memory_order_relaxed);
-        for (uint32_t i = 0; i < count && found == nullptr; ++i) {
-            if (_buffers[i]->owner == self) {
-                found = _buffers[i];
-            }
-        }
-        if (found == nullptr) {
-            if (count == kMaxThreadBuffers) {
-                return nullptr;
-            }
-            // std::malloc, not new: recording must not enter the global operator new that ENGINE_PROFILER_ALLOC counts
-            void* memory = std::malloc(sizeof(ThreadBuffer));
-            if (memory == nullptr) {
-                return nullptr;
-            }
-            found = new (memory) ThreadBuffer();
-            found->owner = self;
-            found->threadId = Profiler::CurrentThreadId();
-            _buffers[count] = found;
-            _bufferCount.store(count + 1, std::memory_order_release);
-        }
-        t_cachedRecorder = _id;
-        t_cachedBuffer = found;
-        return found;
-    }
+    ChromeTraceBackend::~ChromeTraceBackend() = default;
 
     void ChromeTraceBackend::Record(uint8_t type, const void* data, uint64_t a, uint64_t b, uint64_t ticks) {
-        ThreadBuffer* buffer = GetThreadBuffer();
+        ThreadBuffer* buffer = _threads.GetThreadBuffer();
         if (buffer == nullptr) {
             _dropped.fetch_add(1, std::memory_order_relaxed);
             return;
@@ -140,7 +98,7 @@ namespace BECore {
     void ChromeTraceBackend::RecordZone(const ProfileSite& site, uint64_t beginTicks, uint64_t endTicks) {
         // The thread was blocked between the two ticks, so nothing of its own lies between them and the pair nests. A full buffer drops
         // the pair as a whole: a lone E would close an outer zone early
-        ThreadBuffer* buffer = GetThreadBuffer();
+        ThreadBuffer* buffer = _threads.GetThreadBuffer();
         if (buffer == nullptr || buffer->count.load(std::memory_order_relaxed) + 2 > kMaxEventsPerThread) {
             _dropped.fetch_add(2, std::memory_order_relaxed);
             return;
@@ -163,11 +121,12 @@ namespace BECore {
 
     void ChromeTraceBackend::MarkTraceStart() {
         // By index, not by time stamp: the clock ticks coarser than events follow each other. A buffer registered later holds only later events
-        std::lock_guard lock(_registryMutex);  //-NoStd: profiler lock (Threading/CLAUDE.md)
+        std::lock_guard lock(_threads.GetMutex());  //-NoStd: profiler lock (Threading/CLAUDE.md)
         _startTicks.store(ProfilerClock::Now(), std::memory_order_relaxed);
-        const uint32_t count = _bufferCount.load(std::memory_order_relaxed);
+        const uint32_t count = _threads.GetCount();
         for (uint32_t i = 0; i < count; ++i) {
-            _buffers[i]->startIndex.store(_buffers[i]->count.load(std::memory_order_acquire), std::memory_order_relaxed);
+            ThreadBuffer& buffer = _threads[i];
+            buffer.startIndex.store(buffer.count.load(std::memory_order_acquire), std::memory_order_relaxed);
         }
     }
 
@@ -180,8 +139,7 @@ namespace BECore {
         const uint64_t start = _startTicks.load(std::memory_order_relaxed);
         const auto timestamp = [start](uint64_t ticks) { return ticks > start ? ProfilerClock::ToNanoseconds(ticks - start) / ProfilerClock::kNanosecondsPerMicrosecond : 0.0; };
 
-        std::lock_guard lock(_registryMutex);  //-NoStd: profiler lock (Threading/CLAUDE.md); against MarkTraceStart and a buffer being registered, a recording thread takes it only to register its
-                                               // buffer, on its first event
+        std::lock_guard lock(_threads.GetMutex());  //-NoStd: profiler lock (Threading/CLAUDE.md), against MarkTraceStart and a buffer being registered
         out.append("{\"traceEvents\":[");
         bool first = true;
         // The previous event is complete when the next one begins, so this is where the caller may take `out` away
@@ -192,9 +150,9 @@ namespace BECore {
         };
 
         Vector<const ProfileSite*> open;
-        const uint32_t bufferCount = _bufferCount.load(std::memory_order_acquire);
+        const uint32_t bufferCount = _threads.GetCount();
         for (uint32_t i = 0; i < bufferCount; ++i) {
-            const ThreadBuffer& buffer = *_buffers[i];
+            const ThreadBuffer& buffer = _threads[i];
             const uint32_t tid = buffer.threadId;
 
             if (const char* name = Profiler::GetThreadName(tid)) {

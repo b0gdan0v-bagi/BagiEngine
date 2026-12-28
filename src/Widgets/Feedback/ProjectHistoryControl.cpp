@@ -64,13 +64,16 @@ namespace BECore {
             if (!point->notKept.empty()) {
                 cut = Views(point->notKept, answer.notKept.emplace()) || cut;
             }
+            if (!point->leftOut.empty()) {
+                cut = Views(point->leftOut, answer.leftOut.emplace()) || cut;
+            }
             if (cut) {
                 answer.truncated = true;
             }
             call.ReplyObject(answer);
         }
 
-        void ReplyList(ControlCall& call, const ProjectHistory& history, uint64_t limit) {
+        void ReplyList(ControlCall& call, const ProjectHistorySession& session, const ProjectHistory& history, uint64_t limit) {
             const auto points = history.Points();
             if (!points) {
                 call.Fail(ProjectHistoryErrors::kNoHistory, points.error());
@@ -80,6 +83,12 @@ namespace BECore {
             ProjectHistoryAnswer answer;
             answer.total = points->size();
             if (count < points->size()) {
+                answer.truncated = true;
+            }
+            if (!session.GetCaptureProblem().empty()) {
+                answer.problem = TextView(session.GetCaptureProblem());
+            }
+            if (!history.LeftOut().empty() && Views(history.LeftOut(), answer.leftOut.emplace())) {
                 answer.truncated = true;
             }
             answer.points.reserve(count);
@@ -116,7 +125,7 @@ namespace BECore {
                 ReplyPoint(call, *history, **point);
                 return;
             }
-            ReplyList(call, *history, eastl::min<uint64_t>(limit->value_or(kDefaultHistoryPoints), kMaxHistoryPoints));
+            ReplyList(call, session, *history, eastl::min<uint64_t>(limit->value_or(kDefaultHistoryPoints), kMaxHistoryPoints));
         }
 
         /// The `paths` of a restore; empty when absent, which restores all

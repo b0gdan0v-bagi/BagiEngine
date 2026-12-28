@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Memory/ScratchArena.h>
+#include <BECore/Text/Utf8.h>
 #include <EASTL/sort.h>
 #include <Rooms/RoomCode.h>
 #include <Rooms/RoomErrors.h>
@@ -11,61 +12,6 @@
 namespace BECore {
 
     namespace {
-
-        struct DecodedChar {
-            uint32_t codePoint = 0;
-            size_t length = 0;
-        };
-
-        constexpr uint32_t kMaxCodePoint = 0x10FFFF;
-        constexpr uint32_t kSurrogateFirst = 0xD800;
-        constexpr uint32_t kSurrogateLast = 0xDFFF;
-
-        [[nodiscard]] bool IsContinuation(unsigned char byte) {
-            return (byte & 0xC0) == 0x80;
-        }
-
-        /// Reads one strictly valid UTF-8 character at @p pos; nullopt for a bad lead byte, a missing or bad continuation byte,
-        /// an overlong form, a surrogate or a value above U+10FFFF
-        [[nodiscard]] Optional<DecodedChar> DecodeUtf8(StringView text, size_t pos) {
-            const auto byteAt = [&](size_t index) { return static_cast<unsigned char>(text[index]); };
-            const unsigned char lead = byteAt(pos);
-            size_t length = 0;
-            uint32_t codePoint = 0;
-            uint32_t minimum = 0;
-            if (lead < 0x80) {
-                return DecodedChar{lead, 1};
-            }
-            if ((lead & 0xE0) == 0xC0) {
-                length = 2;
-                codePoint = lead & 0x1F;
-                minimum = 0x80;
-            } else if ((lead & 0xF0) == 0xE0) {
-                length = 3;
-                codePoint = lead & 0x0F;
-                minimum = 0x800;
-            } else if ((lead & 0xF8) == 0xF0) {
-                length = 4;
-                codePoint = lead & 0x07;
-                minimum = 0x10000;
-            } else {
-                return std::nullopt;
-            }
-            if (pos + length > text.size()) {
-                return std::nullopt;
-            }
-            for (size_t i = 1; i < length; ++i) {
-                const unsigned char next = byteAt(pos + i);
-                if (!IsContinuation(next)) {
-                    return std::nullopt;
-                }
-                codePoint = (codePoint << 6) | (next & 0x3F);
-            }
-            if (codePoint < minimum || codePoint > kMaxCodePoint || (codePoint >= kSurrogateFirst && codePoint <= kSurrogateLast)) {
-                return std::nullopt;
-            }
-            return DecodedChar{codePoint, length};
-        }
 
         /// Characters that are no part of a printable name: controls, line breaks, and the format characters of Unicode (General_Category Cf), which are invisible or change the direction of the text
         /// around them
@@ -192,14 +138,6 @@ namespace BECore {
             return text.empty() ? kEmptyRoomDocument : StringView(text.data(), text.size());
         }
 
-        /// A document as compact text: what a message keeps of the game's `options` and `action` (blanks of the client's text are dropped)
-        [[nodiscard]] String CompactText(JsonView document) {
-            String text;
-            JsonWriter writer(text);
-            WriteJson(writer, document);
-            return text;
-        }
-
         [[nodiscard]] std::expected<ClientMessage, ControlError> ParseCreateRoom(JsonView root) {
             auto game = RequireGameName(root);
             if (!game) {
@@ -216,7 +154,7 @@ namespace BECore {
                 if (!options->IsObject()) {
                     return BadMessage("'options' must be an object");
                 }
-                message.options = CompactText(*options);
+                message.options = JsonCompactText(*options);
             } else {
                 message.options = kEmptyRoomDocument;
             }
@@ -329,7 +267,7 @@ namespace BECore {
             }
             ActionMessage message;
             message.version = static_cast<uint64_t>(*version);
-            message.action = CompactText(*action);
+            message.action = JsonCompactText(*action);
             return ClientMessage(std::move(message));
         }
 
@@ -651,8 +589,8 @@ namespace BECore {
             if (!actions->IsArray()) {
                 return BadMessage("'actions' has to be an array");
             }
-            message.view = CompactText(*view);
-            message.actions = CompactText(*actions);
+            message.view = JsonCompactText(*view);
+            message.actions = JsonCompactText(*actions);
             const auto timeLeft = ReadTurnMilliseconds(root, "timeLeftMs");
             if (!timeLeft) {
                 return std::unexpected(timeLeft.error());
@@ -699,7 +637,7 @@ namespace BECore {
                 if (!data->IsObject()) {
                     return BadMessage("'data' must be an object");
                 }
-                message.record.data = CompactText(*data);
+                message.record.data = JsonCompactText(*data);
             }
             return ServerMessage(std::move(message));
         }
@@ -885,12 +823,14 @@ namespace BECore {
     Optional<String> SanitizePlayerName(StringView text) {
         bool visible = false;
         for (size_t pos = 0; pos < text.size();) {
-            const auto decoded = DecodeUtf8(text, pos);
-            if (!decoded || IsForbiddenInName(decoded->codePoint)) {
+            const size_t start = pos;
+            const char32_t codePoint = Utf8::DecodeNext(text, pos);
+            // A malformed sequence consumes one byte; a U+FFFD that is written in the name takes more
+            const bool malformed = codePoint == Utf8::kReplacement && pos - start == 1;
+            if (malformed || IsForbiddenInName(codePoint)) {
                 return std::nullopt;
             }
-            visible = visible || !IsBlankInName(decoded->codePoint);
-            pos += decoded->length;
+            visible = visible || !IsBlankInName(codePoint);
         }
         if (!visible) {
             return std::nullopt;

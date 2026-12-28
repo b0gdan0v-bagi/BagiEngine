@@ -1,44 +1,16 @@
 #include <Common/GpuSkinningCases.h>
 #include <WebGpu/WebGpuTestSupport.h>
 
-// Skinning on the WebGPU backend, whose joint matrices come through a storage buffer: the pictures of the other GPU backends
+// What the WebGPU backend alone has of skinning, whose joint matrices come through a storage buffer; the shared cases are in
+// Common/GpuCases/SkinningTest.cpp
 
 namespace BECore::Tests {
 
     using namespace GpuPass;
 
-    namespace {
-
-        void WithPassBackend(FunctionRef<void(WebGpuRendererBackend& backend)> body) {
-            WithWebGpuBackend(kWidth, kHeight, body);
-        }
-
-    }  // namespace
-
-    TEST(WebGpuSkinningTest, SkinnedVerticesFollowTheirJoints) {
-        WithPassBackend([](WebGpuRendererBackend& backend) { ExpectSkinnedVerticesToFollowTheirJoints(backend); });
-    }
-
-    TEST(WebGpuSkinningTest, InstancesOfOneDrawTakeTheirOwnJoints) {
-        WithPassBackend([](WebGpuRendererBackend& backend) { ExpectInstancesOfOneDrawToTakeTheirOwnJoints(backend); });
-    }
-
-    TEST(WebGpuSkinningTest, EveryDrawReadsTheStorageBoundAtIt) {
-        WithPassBackend([](WebGpuRendererBackend& backend) { ExpectEveryDrawToReadTheStorageBoundAtIt(backend); });
-    }
-
-    TEST(WebGpuSkinningTest, ASkinnedMeshCastsAndReceivesTheShadowOfItsPose) {
-        WithPassBackend([](WebGpuRendererBackend& backend) { ExpectASkinnedMeshToCastAndReceiveTheShadowOfItsPose(backend); });
-    }
-
-    TEST(WebGpuSkinningTest, TheSampleModelIsDrawnInItsPose) {
-        // Preloaded by CMakeLists.txt
-        WithPassBackend([](WebGpuRendererBackend& backend) { ExpectTheSampleModelToBeDrawnInItsPose(backend, Path("/model/sample_rig.glb")); });
-    }
-
     // The palette grows past the first buffer of the storage blocks, so a second one and a binding of another size take it
     TEST(WebGpuSkinningTest, APaletteLongerThanAStorageBufferSkinsAsAShortOne) {
-        WithPassBackend([](WebGpuRendererBackend& backend) {
+        WithWebGpuBackend(kWidth, kHeight, [](WebGpuRendererBackend& backend) {
             const SkinningPainter painter(backend);
             ASSERT_TRUE(painter.pipeline);
             const auto& device = static_cast<const WebGpuDevice&>(*painter.device);

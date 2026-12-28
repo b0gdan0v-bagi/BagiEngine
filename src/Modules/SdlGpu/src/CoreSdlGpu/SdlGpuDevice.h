@@ -1,8 +1,8 @@
 #pragma once
 
 #include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/Gpu/GpuPassRecorder.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
-#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreSdlGpu/SdlGpuBuffer.h>
@@ -37,19 +37,12 @@ namespace BECore {
         Vec4 clearColor;  ///< linear
     };
 
-    /// Closed: no pass. Skipped: a pass of a frame without a command buffer, which records nothing and says nothing. In2DPass: inside
-    /// RecordInto2DPass()
-    CORE_ENUM(SdlGpuPassState, uint8_t, Closed, Recording, Skipped, In2DPass)
-
-    /// The kinds of broken calls: each is logged once, so a frame loop with a bug does not flood the log
-    CORE_ENUM(SdlGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
-
     /**
      * IGpuDevice of a started SdlGpuRendererBackend: it records the passes and the 2D draws into the command buffer of the frame.
      *
-     * Every rule of a call is checked here before SDL is called, which would end the process instead of answering. A call that breaks the
-     * contract is dropped and logged once per SdlGpuFault; so are a draw without a texture the shader reads, an index range past the buffer and a
-     * resource of another device. After the backend's Destroy() the device makes and records nothing.
+     * Every rule of a call is checked (GpuPassRecorder, and here whose a resource is) before SDL is called, which would end the process instead
+     * of answering. A call that breaks the contract is dropped and logged once per GpuFault; so are a draw without a texture the shader reads, an
+     * index range past the buffer and a resource of another device. After the backend's Destroy() the device makes and records nothing.
      */
     class SdlGpuDevice final : public IGpuDevice {
     public:
@@ -79,7 +72,7 @@ namespace BECore {
         void RecordInto2DPass(PassKey<SdlGpuRendererBackend>, SDL_GPUCommandBuffer& commands, SDL_GPURenderPass& renderPass, uint32_t width, uint32_t height, bool newPass, FunctionRef<void()> record);
         /// A pass of the device is recording, so no other pass can begin
         [[nodiscard]] bool IsPassOpen() const {
-            return _pass == SdlGpuPassState::Recording;
+            return _recorder.IsRecording();
         }
 
         IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override;
@@ -113,22 +106,9 @@ namespace BECore {
         void DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) override;
 
     private:
-        /// Where a block of AddFrameInstances() lies
-        struct InstanceBlock {
-            GpuFrameInstances handle;  ///< as it was given out
-            SdlGpuFrameGeometry::InstanceRange range;
-        };
-
-        /// Where a block of AddFrameStorage() lies
-        struct StorageBlock {
-            GpuFrameStorage handle;  ///< as it was given out
-            SDL_GPUBuffer* buffer = nullptr;
-        };
-
-        /// What the open pass has bound
+        /// The SDL objects the open pass has bound
         struct Bound {
             IntrusivePtr<SdlGpuPipeline> pipeline;
-            Array<bool, kConstantsSlotCount> constantsSet{};
             // A slot holds one of the three
             Array<IntrusivePtr<SdlGpuTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<SdlGpuDepthTexture>, kMaxTextureSlots> depthTextures;
@@ -137,17 +117,13 @@ namespace BECore {
             SDL_GPUBuffer* vertexBuffer = nullptr;
             // The caller's buffer behind vertexBuffer, empty over the frame geometry: BindInstances() binds the pointer again at the draw
             IntrusivePtr<IGpuBuffer> heldVertexBuffer;
-            uint32_t vertexOffset = 0;    // bytes
-            uint32_t indexCapacity = 0;   // in indices, 0 without an index buffer
-            GpuFrameInstances instances;  // empty without one
-            uint32_t firstInstance = 0;
+            uint32_t vertexOffset = 0;  // bytes
             SDL_GPUBuffer* instanceBuffer = nullptr;
             uint32_t instanceOffset = 0;  // bytes, of the first instance
             // The caller's buffer behind instanceBuffer, empty over a frame block
             IntrusivePtr<IGpuBuffer> heldInstanceBuffer;
             // The instances are bound at the draw, together with the vertices
             bool staleInstances = false;
-            GpuFrameStorage storage;  // empty without one
             SDL_GPUBuffer* storageBuffer = nullptr;
             // Bound at the draw, and again after a pipeline change: on Metal the uniforms of another pipeline may have taken its place
             bool staleStorage = false;
@@ -155,12 +131,6 @@ namespace BECore {
             bool staleTextures = true;
         };
 
-        void Report(SdlGpuFault fault, StringView reason);
-        // True in a pass that records, the 2D one included; outside any pass the call is reported
-        [[nodiscard]] bool RequirePass(StringView call);
-        // False and reported for a slot past the last one
-        [[nodiscard]] bool CheckSlot(uint32_t slot);
-        [[nodiscard]] bool HasAllInputs();
         // Binds @p buffer for the vertices, from the byte @p offset on
         void BindVertices(SDL_GPUBuffer* buffer, uint32_t offset);
         void BindInstances();
@@ -177,27 +147,15 @@ namespace BECore {
         Array<SDL_GPUSampler*, kTextureSamplingCount> _textureSamplers{};
         SDL_GPUSampler* _depthSampler = nullptr;
         SdlGpuFrameGeometry _frameGeometry;
-        Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded
-        Vector<StorageBlock> _storageBlocks;    // the same
-        uint64_t _frame = 0;                    // counts BeginFrame(), which dates a block
+        Vector<SdlGpuFrameGeometry::InstanceRange> _instanceBlocks;  // of the frame being recorded, by the index of its handle
+        Vector<SDL_GPUBuffer*> _storageBlocks;                       // the same
 
-        SdlGpuPassState _pass = SdlGpuPassState::Closed;
+        GpuFaultLog _faults{"SdlGpuDevice"};
+        GpuPassRecorder _recorder{_faults};
         // Of the open pass
         SDL_GPUCommandBuffer* _commands = nullptr;
         SDL_GPURenderPass* _renderPass = nullptr;
-        uint32_t _targetWidth = 0;
-        uint32_t _targetHeight = 0;
-        bool _passHasColor = false;
-        // The format of the colour attachment of the open pass: Output for the back buffer and for the 2D path
-        ColorFormat _passColorFormat = ColorFormat::Output;
-        // The render target the open pass draws into, null for the back buffer. Compared with, never read through
-        const SdlGpuRenderTarget* _passTarget = nullptr;
-        SdlGpuDepthTexture* _passDepth = nullptr;  // compared, never read
-        bool _viewportEmpty = false;
-        bool _scissorEmpty = false;
         Bound _bound;
-
-        uint32_t _reportedFaults = 0;  // a bit per SdlGpuFault
     };
 
 }  // namespace BECore

@@ -108,11 +108,14 @@ namespace BECore {
     }  // namespace
 
     void WorldStreamingComponent::OnAttached() {
+        _detached = false;
         _dirty = true;
         SubscribeInScene<SceneEvents::SceneUpdateEvent, &WorldStreamingComponent::OnUpdate>(this);
     }
 
     void WorldStreamingComponent::OnDetached() {
+        // Set first: what a leaving child runs from here on may ask for LoadNow()
+        _detached = true;
         DropAll();
         // Nothing updates a removed component, so its pieces leave at once and what they hold is let go
         for (Leaving& leaving : _leaving) {
@@ -150,7 +153,6 @@ namespace BECore {
     void WorldStreamingComponent::ClearPieces() {
         _pieces.clear();
         DropAll();
-        _dirty = true;
     }
 
     void WorldStreamingComponent::AddPathPoint(const Vec3d& place) {
@@ -174,7 +176,7 @@ namespace BECore {
     }
 
     void WorldStreamingComponent::LoadNow() {
-        if (TryGetNode() == nullptr || GetNode().TryGetScene() == nullptr) {
+        if (_detached || TryGetNode() == nullptr || GetNode().TryGetScene() == nullptr) {
             return;
         }
         _reselect = true;
@@ -789,6 +791,7 @@ namespace BECore {
         _runs.clear();
         _selection.wanted.clear();
         _selection.dropped.clear();
+        _dirty = true;  // the runs are by piece index, so nothing selects before the pieces are taken in again
     }
 
     PoolString WorldStreamingComponent::TakeGroup() {

@@ -6,6 +6,8 @@
 #include <cstring>
 #include <gtest/gtest.h>
 #include <thread>
+#include <type_traits>
+#include <utility>
 
 namespace BECore::Tests {
 
@@ -80,6 +82,36 @@ namespace BECore::Tests {
         EXPECT_EQ(found.entry.used, 0u);
         EXPECT_EQ(found.entry.peak, 0u);
         EXPECT_EQ(found.entry.overflows, 0u);
+    }
+
+    // A copy released twice would free the slot another arena has claimed meanwhile
+    static_assert(!std::is_copy_constructible_v<ArenaStatsSlot> && !std::is_copy_assignable_v<ArenaStatsSlot>);
+
+    TEST(ArenaStatsTest, AMoveTakesTheSlotAndLeavesNothingToRelease) {
+        const uint32_t before = ArenaStats::GetLiveCount();
+        ArenaStatsSlot source = ArenaStatsSlot::Claim("MovedArena");
+        ArenaStatsSlot target = std::move(source);
+        EXPECT_FALSE(source.IsValid());
+        EXPECT_TRUE(target.IsValid());
+        EXPECT_EQ(ArenaStats::GetLiveCount(), before + 1);
+
+        source.Release();
+        EXPECT_TRUE(Find("MovedArena").found);
+        target.Release();
+        EXPECT_EQ(ArenaStats::GetLiveCount(), before);
+    }
+
+    TEST(ArenaStatsTest, AMoveAssignmentReleasesTheSlotHeldBefore) {
+        const uint32_t before = ArenaStats::GetLiveCount();
+        ArenaStatsSlot held = ArenaStatsSlot::Claim("ReplacedArena");
+        ArenaStatsSlot next = ArenaStatsSlot::Claim("ReplacingArena");
+        held = std::move(next);
+        EXPECT_EQ(ArenaStats::GetLiveCount(), before + 1);
+        EXPECT_FALSE(Find("ReplacedArena").found);
+        EXPECT_TRUE(Find("ReplacingArena").found);
+        EXPECT_FALSE(next.IsValid());
+        held.Release();
+        EXPECT_EQ(ArenaStats::GetLiveCount(), before);
     }
 
     TEST(ArenaStatsTest, AFullTableAnswersNoneAndTheNoneHandleIsInert) {

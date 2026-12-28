@@ -72,11 +72,6 @@ namespace BECore::UIChartMath {
             return !(plot.w > 0.0f && plot.h > 0.0f);
         }
 
-        /// Whether a mapped point is on the plot, its edges included
-        bool IsInPlot(const Rect& plot, const Vec2& at) {
-            return at.x >= plot.x && at.x <= plot.x + plot.w && at.y >= plot.y && at.y <= plot.y + plot.h;
-        }
-
         /// The first point inside the plot with the least @p distance of its mapped place
         template <typename TDistance>
         Optional<size_t> FindLeast(const UIChartPoints& points, const Mapping& map, TDistance&& distance) {
@@ -88,7 +83,7 @@ namespace BECore::UIChartMath {
                     continue;
                 }
                 const Vec2 at{map.X(point.x), map.Y(point.y)};
-                if (!IsInPlot(map.plot, at)) {
+                if (!map.plot.ContainsClosed(at)) {
                     continue;
                 }
                 const float away = distance(at);
@@ -387,10 +382,9 @@ namespace BECore::UIChartMath {
         const double top = rect.y;
         const double right = static_cast<double>(rect.x) + rect.w;
         const double bottom = static_cast<double>(rect.y) + rect.h;
-        const auto finite = [](const Vec2& at) { return std::isfinite(at.x) && std::isfinite(at.y); };
         for (size_t i = 1; i < line.size(); ++i) {
             Segment segment{line[i - 1], line[i]};
-            if (finite(segment.a) && finite(segment.b) && Clip(segment, left, top, right, bottom)) {
+            if (segment.a.IsFinite() && segment.b.IsFinite() && Clip(segment, left, top, right, bottom)) {
                 out.push_back(segment);
             }
         }
@@ -415,7 +409,7 @@ namespace BECore::UIChartMath {
                 continue;
             }
             const Vec2 at{map.X(point.x), map.Y(point.y)};
-            if (!IsInPlot(plot, at)) {
+            if (!plot.ContainsClosed(at)) {
                 continue;
             }
             const int32_t column = std::min(static_cast<int32_t>((static_cast<double>(at.x) - plot.x) * scaleX), columns - 1);

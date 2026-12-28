@@ -121,14 +121,6 @@ namespace BECore {
         constexpr int kUnsigned8Offset = 128;
         constexpr int kSignExtend24Shift = 8;
 
-        uint16_t ReadU16(const uint8_t* p) {
-            return static_cast<uint16_t>(p[0] | (p[1] << kBitsPerByte));
-        }
-
-        uint32_t ReadU32(const uint8_t* p) {
-            return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8U) | (static_cast<uint32_t>(p[2]) << 16U) | (static_cast<uint32_t>(p[3]) << 24U);
-        }
-
         bool HasTag(const uint8_t* p, const char* tag) {
             return std::memcmp(p, tag, kTagSize) == 0;
         }
@@ -146,17 +138,17 @@ namespace BECore {
                 return std::unexpected(String("the fmt chunk is shorter than 16 bytes"));
             }
             WavFmt fmt;
-            fmt.format = ReadU16(body);
-            fmt.channels = ReadU16(body + 2);
-            fmt.sampleRate = ReadU32(body + 4);
-            fmt.blockAlign = ReadU16(body + 12);
-            fmt.bitsPerSample = ReadU16(body + 14);
+            fmt.format = LoadU16(body);
+            fmt.channels = LoadU16(body + 2);
+            fmt.sampleRate = LoadU32(body + 4);
+            fmt.blockAlign = LoadU16(body + 12);
+            fmt.bitsPerSample = LoadU16(body + 14);
             if (fmt.format == kFormatExtensible) {
                 if (size < kFmtExtensibleSize) {
                     return std::unexpected(String("the fmt chunk of WAVE_FORMAT_EXTENSIBLE is shorter than 40 bytes"));
                 }
                 // The first two bytes of the sub-format GUID are the format code (KSDATAFORMAT_SUBTYPE_PCM / _IEEE_FLOAT)
-                fmt.format = ReadU16(body + kExtensibleSubFormatOffset);
+                fmt.format = LoadU16(body + kExtensibleSubFormatOffset);
             }
             if (fmt.format != kFormatPcm && fmt.format != kFormatFloat) {
                 return std::unexpected(Format("the sample format {} is neither PCM nor IEEE float", fmt.format));
@@ -187,14 +179,14 @@ namespace BECore {
                 case kBits8:
                     return static_cast<float>(static_cast<int>(p[0]) - kUnsigned8Offset) / kScale8;
                 case kBits16:
-                    return static_cast<float>(static_cast<int16_t>(ReadU16(p))) / kScale16;
+                    return static_cast<float>(static_cast<int16_t>(LoadU16(p))) / kScale16;
                 case kBits24: {
                     // The three bytes go to the top of a 32-bit word, so the arithmetic shift back carries the sign
                     const auto word = static_cast<int32_t>((static_cast<uint32_t>(p[0]) << 8U) | (static_cast<uint32_t>(p[1]) << 16U) | (static_cast<uint32_t>(p[2]) << 24U));
                     return static_cast<float>(word >> kSignExtend24Shift) / kScale24;
                 }
                 default:
-                    return static_cast<float>(static_cast<int32_t>(ReadU32(p))) / kScale32;
+                    return static_cast<float>(static_cast<int32_t>(LoadU32(p))) / kScale32;
             }
         }
 
@@ -211,7 +203,7 @@ namespace BECore {
         size_t pos = kRiffHeaderSize;
         while (bytes.size() - pos >= kChunkHeaderSize) {
             const uint8_t* header = bytes.data() + pos;
-            const size_t size = ReadU32(header + kTagSize);
+            const size_t size = LoadU32(header + kTagSize);
             const size_t bodyStart = pos + kChunkHeaderSize;
             const size_t available = bytes.size() - bodyStart;
             if (HasTag(header, "fmt ")) {
@@ -283,7 +275,7 @@ namespace BECore {
                     continue;
                 }
                 const uint8_t* field = bytes.data() + pos + kOggGranuleOffset;
-                const uint64_t granule = ReadU32(field) | (static_cast<uint64_t>(ReadU32(field + sizeof(uint32_t))) << 32U);
+                const uint64_t granule = LoadU32(field) | (static_cast<uint64_t>(LoadU32(field + sizeof(uint32_t))) << 32U);
                 if (granule > kMaxOggGranule && granule != kNoOggGranule) {
                     return false;
                 }
@@ -641,21 +633,32 @@ namespace BECore {
             size_t Read(Span<float> out) override {
                 const size_t channels = _decoder.Get()->channels;
                 const size_t frames = out.size() / channels;
-                if (frames == 0) {
+                if (frames == 0 || _ended) {
                     return 0;
                 }
                 const auto read = static_cast<size_t>(drflac_read_pcm_frames_f32(_decoder.Get(), frames, out.data()));
+                // The rule of DecodeFlac(): dr_flac would go on from the next sync code, and the stream would outlast the clip
+                _ended = read < frames;
                 ZeroNonFinite(out.first(read * channels));
                 return read;
             }
 
             bool Rewind() override {
-                return drflac_seek_to_pcm_frame(_decoder.Get(), 0) != DRFLAC_FALSE;
+                // dr_flac does not move a decoder that gave no frame, so after a bad first frame it still stands past it
+                const bool moves = _decoder.Get()->currentPCMFrame != 0;
+                if (drflac_seek_to_pcm_frame(_decoder.Get(), 0) == DRFLAC_FALSE) {
+                    return false;
+                }
+                if (moves) {
+                    _ended = false;
+                }
+                return true;
             }
 
         private:
             Vector<uint8_t> _bytes;  ///< dr_flac reads from these: declared first, so they outlive the decoder
             FlacDecoder _decoder;
+            bool _ended = false;
         };
 
     }  // namespace

@@ -9,10 +9,10 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneControlGroup.h>
-#include <Events/ConfigEvents.h>
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/Feedback/ControlClientLabel.h>
 #include <Widgets/Feedback/ProjectRestoreFollow.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 
 namespace BECore {
@@ -22,6 +22,8 @@ namespace BECore {
         constexpr StringView kOpenedLabel = "Opened";
         constexpr StringView kOutsideLabel = "Changed outside the editor";
         constexpr StringView kSavedLabel = "Saved";
+        /// How many entries the line of a capture problem names before it counts the rest
+        constexpr size_t kNamedLeftOut = 2;
         constexpr StringView kUnsavedSceneMessage = "unsaved changes would be written over the restored files by the next save: save or undo them first";
 
         /// Content older than this editor writes is migrated as at the open of the project; content it cannot read is the error
@@ -67,6 +69,24 @@ namespace BECore {
             return joined;
         }
 
+        String DescribeLeftOut(const Vector<String>& leftOut) {
+            String line;
+            if (leftOut.empty()) {
+                return line;
+            }
+            line = "Not in restore points, cannot be read: ";
+            for (size_t i = 0; i < leftOut.size() && i < kNamedLeftOut; ++i) {
+                if (i > 0) {
+                    line.append(", ");
+                }
+                line.append(ShownClientText(leftOut[i]));
+            }
+            if (leftOut.size() > kNamedLeftOut) {
+                AppendFormat(line, " (+{} more)", leftOut.size() - kNamedLeftOut);
+            }
+            return line;
+        }
+
     }  // namespace
 
     void ProjectHistorySession::Connect(ControlService& service, const FileSystem& files, ProjectHistoryLimits limits) {
@@ -81,10 +101,10 @@ namespace BECore {
         }
         _offReason.clear();
         _service = &service;
+        _files = &files;
         _folder = files.GetProjectFolder();
         _history.emplace(_folder, limits);
         Capture({}, kOpenedLabel);
-        Subscribe<ConfigEvents::ConfigChangedEvent, &ProjectHistorySession::OnConfigChanged>(this);
         service.SetActingCallWatch({[this] {
                                         ++_actingCalls;
                                         CaptureOutsideChanges();
@@ -97,7 +117,6 @@ namespace BECore {
                                         const Optional<String> path = GetParamString(params, "path");
                                         const String label = path ? "{} {}"_format(method, ShownClientText(*path)) : String(method);
                                         Capture(ControlClientLabel(&client, buffer), label);
-                                        _saveSeen = false;  // what the call saved is in its point
                                     }});
     }
 
@@ -106,57 +125,113 @@ namespace BECore {
             _service->SetActingCallWatch({});
             _service = nullptr;
         }
-        UnsubscribeAll();
         _history.reset();
         _folder = {};
         _offReason = "The editor is not running";
+        _captureProblem.clear();
         _actingCalls = 0;
-        _saveSeen = false;
+        _files = nullptr;
+        _writesSeen = 0;
         ++_revision;
     }
 
     void ProjectHistorySession::Update() {
-        if (_saveSeen && _actingCalls == 0) {
-            _saveSeen = false;
+        if (_actingCalls == 0 && HasUnseenWrite()) {
             Capture({}, kSavedLabel);
         }
     }
 
-    void ProjectHistorySession::Capture(StringView author, StringView label) {
+    std::expected<Optional<uint64_t>, String> ProjectHistorySession::Capture(StringView author, StringView label) {
         if (!_history) {
-            return;
+            return Optional<uint64_t>();
         }
-        const auto made = _history->Capture(author, label);
+        // Before the scan, and also when it fails: a failure is not tried again every frame
+        TakeWritesAsSeen();
+        auto made = _history->Capture(author, label);
         if (!made) {
             LOG_WARNING("Project history: no restore point: {}", made.error());
-        } else if (*made) {
+            SetCaptureProblem("No restore point: {}"_format(made.error()));
+            return made;
+        }
+        if (*made) {
             ++_revision;
+        }
+        NoteLeftOut();
+        return made;
+    }
+
+    void ProjectHistorySession::NoteLeftOut() {
+        SetCaptureProblem(DescribeLeftOut(_history->LeftOut()));
+    }
+
+    void ProjectHistorySession::SetCaptureProblem(String problem) {
+        // A toast shows one line, and a name or an error may hold a break
+        for (char& c : problem) {
+            if (c == '\n' || c == '\r') {
+                c = ' ';
+            }
+        }
+        if (problem == _captureProblem) {
+            return;
+        }
+        const bool started = _captureProblem.empty();
+        _captureProblem = std::move(problem);
+        ++_revision;
+        if (started) {
+            EditorToastEvent::Emit(ToastLevel::Warning, StringView(_captureProblem));
         }
     }
 
     void ProjectHistorySession::CaptureOutsideChanges() {
         // A save of this frame that Update() has not come to is still the person's
-        Capture({}, std::exchange(_saveSeen, false) ? kSavedLabel : kOutsideLabel);
+        Capture({}, HasUnseenWrite() ? kSavedLabel : kOutsideLabel);
     }
 
-    void ProjectHistorySession::KeepNow(StringView label) {
+    bool ProjectHistorySession::HasUnseenWrite() const {
+        return _history && _files->GetProjectWriteCount() != _writesSeen;
+    }
+
+    void ProjectHistorySession::TakeWritesAsSeen() {
+        _writesSeen = _files->GetProjectWriteCount();
+    }
+
+    std::expected<void, String> ProjectHistorySession::KeepNow(StringView label) {
         if (!_history) {
-            return;
-        }
-        if (_actingCalls == 0) {
-            CaptureOutsideChanges();
-            return;
+            return {};
         }
         Array<char, kControlClientLabelSize> buffer{};
-        const ControlClient* const client = _service->GetCurrentClient();
-        Capture(client != nullptr ? ControlClientLabel(client, buffer) : StringView{}, label);
-        _saveSeen = false;  // what was saved by now is in the point
+        StringView author;
+        StringView name = label;
+        if (_actingCalls > 0) {
+            const ControlClient* const client = _service->GetCurrentClient();
+            author = client != nullptr ? ControlClientLabel(client, buffer) : StringView{};
+        } else if (HasUnseenWrite()) {
+            name = kSavedLabel;
+        }
+        if (auto made = Capture(author, name); !made) {
+            return std::unexpected(std::move(made.error()));
+        }
+        return {};
     }
 
-    void ProjectHistorySession::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
-        if (event.cause == ConfigEvents::ConfigChangeCause::Saved) {
-            _saveSeen = true;
+    std::expected<void, String> ProjectHistorySession::KeepFile(StringView label, const Path& file) {
+        if (!_history) {
+            return {};
         }
+        const Path absolute = AbsoluteNormalPath(file);
+        if (!absolute.IsUnder(_folder)) {
+            return {};
+        }
+        const auto kept = KeepNow(label);
+        const Path relative = absolute.Relative(_folder);
+        // Also after a failed capture: an older point may hold these very bytes
+        if (_history->FindCopy(relative.View())) {
+            return {};
+        }
+        if (!kept) {
+            return std::unexpected(kept.error());
+        }
+        return std::unexpected("'{}' cannot be read, or is larger than a restore point takes"_format(ShownClientText(relative.View())));
     }
 
     Optional<ProjectHistorySession::RestoreBlock> ProjectHistorySession::FindStateBlock() const {
@@ -206,7 +281,11 @@ namespace BECore {
     }
 
     std::expected<ProjectRestore, String> ProjectHistorySession::UndoRestore(uint64_t point, uint64_t before, StringView author) {
-        return _history->Restore(before, {}, author, "Restore of point {} undone"_format(point));
+        auto undone = _history->Restore(before, {}, author, "Restore of point {} undone"_format(point));
+        if (undone) {
+            NoteLeftOut();
+        }
+        return undone;
     }
 
     std::expected<ProjectRestore, ControlError> ProjectHistorySession::Restore(uint64_t point, Span<const String> paths) {
@@ -223,7 +302,7 @@ namespace BECore {
         ++_revision;  // it makes points of its own, also when it stops half way
         if (!restored) {
             // One that stopped half way has written some of its files
-            if (const auto made = _history->Capture(author, "Restore stopped"); made && *made) {
+            if (const auto made = Capture(author, "Restore stopped"); made && *made) {
                 if (const auto stopped = _history->Point(**made)) {
                     Vector<String> written = stopped->added;
                     written.insert(written.end(), stopped->changed.begin(), stopped->changed.end());
@@ -237,6 +316,7 @@ namespace BECore {
         }
         if (const auto current = BringContentUpToDate(_folder); !current) {
             const auto undone = UndoRestore(point, restored->before, author);
+            TakeWritesAsSeen();
             return std::unexpected(RefusedRestore(point, restored->before, undone.has_value(), current.error()));
         }
         Capture(author, "Migrated point {}"_format(point));  // nothing new unless the content was older
@@ -247,11 +327,11 @@ namespace BECore {
                     LOG_WARNING("Project history: {}", back.error());
                 }
             }
-            _saveSeen = false;
+            TakeWritesAsSeen();
             return std::unexpected(RefusedRestore(point, restored->before, undone.has_value(), taken.error()));
         }
         ReportRestored(*_service, restored->written, restored->removed);
-        _saveSeen = false;
+        TakeWritesAsSeen();
         return std::move(*restored);
     }
 

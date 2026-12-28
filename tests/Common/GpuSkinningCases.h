@@ -328,9 +328,14 @@ namespace BECore::Tests::GpuPass {
         EXPECT_GT(difference, 3 * kPixelTolerance) << "only the background at pixel (" << x << ", " << y << ")";
     }
 
+    /// The sample model in the source tree, which a page has not: it preloads the file (CMakeLists.txt of its folder)
+    inline Path SampleModelSourceFile() {
+        return Path(__FILE__).Parent().Parent() / "BECore" / "ModelData" / "sample_rig.glb";
+    }
+
     /// The sample model (tests/BECore/ModelData/make_sample_glb.py) from its file to the screen: the bar stands at rest, `bend` at 1 s lays its
-    /// upper half out to the left, and the plate no joint moves stays. A page, which has no source tree, preloads the file and names it in @p file
-    inline void ExpectTheSampleModelToBeDrawnInItsPose(IRenderer& backend, const Path& file = Path(__FILE__).Parent().Parent() / "BECore" / "ModelData" / "sample_rig.glb") {
+    /// upper half out to the left, and the plate no joint moves stays
+    inline void ExpectTheSampleModelToBeDrawnInItsPose(IRenderer& backend, const Path& file) {
         const Vector<uint8_t> bytes = ReadFileBytes(file);
         const std::expected<ModelData, String> imported = ImportGlb({bytes.data(), bytes.size()});
         ASSERT_TRUE(imported.has_value()) << imported.error().c_str();

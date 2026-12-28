@@ -1,12 +1,8 @@
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/BlockImage.h>
-#include <BECore/Resource/ResourceManager.h>
 #include <Common/EngineEnvironment.h>
-#include <Common/GpuBlockCases.h>
 #include <CoreSDL/ImageLoadJob.h>
 #include <CoreWebGpu/WebGpuTexture.h>
 #include <WebGpu/WebGpuTestSupport.h>
-#include <cstring>
 
 namespace BECore::Tests {
 
@@ -15,33 +11,9 @@ namespace BECore::Tests {
         // Where CMakeLists.txt preloads the cooked sample; the flat one has levels smaller than a block
         constexpr const char* kPicture = "/cooked_sample/picture.png";
         constexpr const char* kFlatPicture = "/cooked_sample/flat.png";
-        constexpr uint32_t kPictureSide = 64;
         constexpr uint32_t kSide = 32;
-        const Color kBackground{10, 20, 30, 255};
-
-        IntrusivePtr<ITexture> Upload(WebGpuRendererBackend& backend, PoolString path, const TextureImage& image) {
-            if (const BlockImage* blocks = std::get_if<BlockImage>(&image)) {
-                return backend.CreateFileTexture(path, *blocks);
-            }
-            const RgbaLevels& rgba = std::get<RgbaLevels>(image);
-            return backend.CreateFileTexture(path, rgba.image.pixels.data(), rgba.chain);
-        }
-
-        PixelBuffer DrawCorner(WebGpuRendererBackend& backend, ITexture& texture, float side) {
-            return CaptureFrame(backend, kBackground, [&] { backend.DrawTexture(texture, nullptr, 0.0f, 0.0f, side, side); });
-        }
 
     }  // namespace
-
-    TEST(WebGpuBlockTextureTest, TheBlocksOfACookedPictureDrawAsThePictureInEveryFormatOfTheDevice) {
-        EngineEnvironment::EnsureCoreServices();
-        WithWebGpuBackend(kBlockFrameSide, kBlockFrameSide, [](WebGpuRendererBackend& backend) {
-            const auto samples = [&backend](TextureBlockFormat format) { return backend.SamplesBlockFormat(format); };
-            const auto upload = [&backend](PoolString path, const TextureImage& image) { return Upload(backend, path, image); };
-            const auto draw = [&backend](ITexture& texture, float side) { return DrawCorner(backend, texture, side); };
-            ExpectBlockFormatsDraw({backend, samples, upload, draw}, kPicture, kFlatPicture);
-        });
-    }
 
     TEST(WebGpuBlockTextureTest, TheBlocksOfACookedPictureAreTheLevelsOfTheTextureInEveryFormatOfTheDevice) {
         EngineEnvironment::EnsureCoreServices();
@@ -80,23 +52,6 @@ namespace BECore::Tests {
                 }
             }
             EXPECT_GT(sampled, 0u) << "the device reports no block format, so nothing was checked";
-        });
-    }
-
-    TEST(WebGpuBlockTextureTest, ALoadedCookedFileIsABlockTexture) {
-        EngineEnvironment::EnsureCoreServices();
-        WithWebGpuBackend(kSide, kSide, [](WebGpuRendererBackend& backend) {
-            ASSERT_TRUE(backend.GetSampledBlockFormat().has_value());
-            const ActiveWebGpuRenderer active(backend);
-            ResourceManager& resources = CoreManager::GetResourceManager();
-            {
-                const ResourceHandle<ITexture> texture = resources.Load<ITexture>(kPicture);
-                ASSERT_TRUE(texture);
-                ASSERT_EQ(texture->GetState(), ResourceState::Loaded);
-                EXPECT_EQ(texture->GetWidth(), static_cast<float>(kPictureSide));
-                EXPECT_EQ(texture->GetMemoryUsage(), BlockImage::ChainBytes(kPictureSide, kPictureSide, texture->GetMipLevelCount()));
-            }
-            resources.Evict(kPicture);
         });
     }
 

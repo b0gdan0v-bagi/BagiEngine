@@ -67,6 +67,9 @@ namespace BECore {
         /// The open project keeps restore points; `filesOff` says why not
         BE_REFLECT_FIELD bool hasHistory = false;
         BE_REFLECT_FIELD String filesOff;
+        /// The last point was not made, or lacks entries that cannot be read; empty otherwise
+        BE_REFLECT_FIELD String captureProblem;
+        BE_REFLECT_FIELD bool hasCaptureProblem = false;
         BE_REFLECT_FIELD bool hasPoints = false;
         BE_REFLECT_FIELD Vector<HistoryPointRow> points;
         /// Why no point can be restored now, empty while one can

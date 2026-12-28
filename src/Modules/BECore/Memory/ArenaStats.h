@@ -1,8 +1,8 @@
 #pragma once
 
+#include <BECore/Memory/StatsRegistry.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
-#include <utility>
 
 namespace BECore {
 
@@ -33,34 +33,15 @@ namespace BECore {
      * a relaxed load and store, never a read-modify-write, and a reader (GetArenaStats) copies the numbers and never holds a pointer
      * to an arena. A default-constructed handle is "none": every call is a no-op, which is also what an arena gets when the table is full.
      */
-    class ArenaStatsSlot {
+    class ArenaStatsSlot : public StatsSlotHandle<ArenaStatsSlot> {
     public:
         constexpr ArenaStatsSlot() = default;
-
-        // One handle per claim: a copy would be a second writer of the slot, and could write or release it after another arena took it
-        ArenaStatsSlot(const ArenaStatsSlot&) = delete;
-        ArenaStatsSlot& operator=(const ArenaStatsSlot&) = delete;
-
-        constexpr ArenaStatsSlot(ArenaStatsSlot&& other) noexcept : _index(std::exchange(other._index, kNone)) {}
-
-        /// Releases the slot held before
-        ArenaStatsSlot& operator=(ArenaStatsSlot&& other) noexcept {
-            if (this != &other) {
-                Release();
-                _index = std::exchange(other._index, kNone);
-            }
-            return *this;
-        }
 
         /// Claims a free slot for an arena called @p name (a string literal: the registry keeps the pointer); "none" when the table is full
         [[nodiscard]] static ArenaStatsSlot Claim(const char* name);
 
         /// Gives the slot back to the table; the handle becomes "none". Safe to call twice
         void Release();
-
-        [[nodiscard]] constexpr bool IsValid() const {
-            return _index != kNone;
-        }
 
         /// The chunks the arena holds changed
         void PublishCapacity(uint64_t capacity, uint64_t chunks);
@@ -70,11 +51,7 @@ namespace BECore {
         void CountReset();
 
     private:
-        static constexpr uint32_t kNone = UINT32_MAX;
-
-        explicit constexpr ArenaStatsSlot(uint32_t index) : _index(index) {}
-
-        uint32_t _index = kNone;
+        explicit constexpr ArenaStatsSlot(uint32_t index) : StatsSlotHandle(index) {}
     };
 
     namespace ArenaStats {

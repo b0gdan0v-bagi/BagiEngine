@@ -9,12 +9,13 @@
 #include <BECore/Telemetry/TelemetryCrashReport.h>
 #include <BECore/Telemetry/TelemetryPageCrash.h>
 #include <BECore/Telemetry/TelemetryScrubber.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <BECore/Utils/HexText.h>
 #include <Generated/TelemetryEvents.gen.hpp>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform.h>
-#include <random>
 
 namespace BECore {
 
@@ -22,35 +23,13 @@ namespace BECore {
 
         constexpr StringView kStartEventName = "start";
 
-        /// 128 random bits as 32 lower-case hex digits: the shape a receiver accepts for a stream and an install
-        String MakeRandomId() {
-            std::random_device device;  //-NoStd: an id must differ between runs; BECore/Random is the seeded, reproducible generator
-            String id;
-            for (int word = 0; word < 4; ++word) {
-                AppendFormat(id, "{:08x}", static_cast<uint32_t>(device()));
-            }
-            return id;
-        }
+        /// 128 random bits: the shape a receiver accepts for a stream and an install
+        constexpr size_t kRandomIdWords = 4;
 
         /// The home folder of the user, which no text may name; empty where the system has none
         StringView HomeFolder() {
             const char* const home = SDL_GetUserFolder(SDL_FOLDER_HOME);
             return home != nullptr ? StringView(home) : StringView();
-        }
-
-        /// Cuts @p text to at most @p maxBytes, at the end of a UTF-8 character
-        void CutAtCharacter(String& text, size_t maxBytes) {
-            if (text.size() <= maxBytes) {
-                return;
-            }
-            constexpr uint8_t kContinuationMask = 0xC0;
-            constexpr uint8_t kContinuationBits = 0x80;
-            size_t length = maxBytes;
-            // text[length] is the first byte left out: while it continues a character, the cut is inside one
-            while (length > 0 && (static_cast<uint8_t>(text[length]) & kContinuationMask) == kContinuationBits) {
-                --length;
-            }
-            text.resize(length);
         }
 
         /// A run that began before this (Unix seconds) is too old to keep, for a session that began at @p now
@@ -78,7 +57,7 @@ namespace BECore {
 
     }  // namespace
 
-    Telemetry::Telemetry() : _stream(MakeRandomId()) {}
+    Telemetry::Telemetry() : _stream(RandomHex(kRandomIdWords)) {}
 
     void Telemetry::Open(TelemetryOptions options) {
         if (_open) {
@@ -87,6 +66,8 @@ namespace BECore {
         _app = std::move(options.app);
         _appVersion = std::move(options.appVersion);
         _limits = options.limits;
+        _stateBackoff = Backoff(_limits.firstRetryDelay, _limits.maxRetryDelay);
+        _postBackoff = _stateBackoff;
         _clock = std::move(options.clock);
         if (!_sessionStart) {
             _sessionStart = Now();
@@ -133,7 +114,7 @@ namespace BECore {
             RetryState();  // the last chance: the answer is forgotten below
         }
         _stateDirty = false;
-        _stateRetryDelay = {};
+        _stateBackoff.Reset();
         _stateRetryAt = {};
         _spool = {};
         _consent = TelemetryConsent::NotAsked;
@@ -152,7 +133,7 @@ namespace BECore {
         }
         _consent = consent;
         if (consent == TelemetryConsent::Granted && _install.empty()) {
-            _install = MakeRandomId();
+            _install = RandomHex(kRandomIdWords);
         }
         // The answer is kept before anything is removed: a run that ends in between removes the pieces at its next Open
         SaveState();
@@ -162,7 +143,7 @@ namespace BECore {
                 _spool.RemovePieces();
                 if (_stateDirty) {
                     // The removed pieces may have made the room the write lacked
-                    _stateRetryDelay = {};
+                    _stateBackoff.Reset();
                     RetryState();
                 }
             }
@@ -197,12 +178,11 @@ namespace BECore {
         }
         _stateDirty = !_spool.SaveState(TelemetryState{.consent = _consent, .install = _install, .forget = _forget});
         if (_stateDirty) {
-            _stateRetryDelay = NextRetryDelay(_stateRetryDelay);
-            _stateRetryAt = Now() + _stateRetryDelay;
+            _stateRetryAt = Now() + _stateBackoff.Next();
             return;
         }
         _storedGranted = _consent == TelemetryConsent::Granted;
-        _stateRetryDelay = {};
+        _stateBackoff.Reset();
     }
 
     void Telemetry::RetryState() {
@@ -212,10 +192,6 @@ namespace BECore {
         if (_stateDirty && _storedGranted && _consent != TelemetryConsent::Granted && _spool.RemoveState()) {
             _storedGranted = false;
         }
-    }
-
-    std::chrono::seconds Telemetry::NextRetryDelay(std::chrono::seconds last) const {
-        return last.count() == 0 ? _limits.firstRetryDelay : std::min(last * 2, _limits.maxRetryDelay);
     }
 
     void Telemetry::MakeDeletion() {
@@ -407,7 +383,7 @@ namespace BECore {
         }
         const StringView home = HomeFolder();
         TelemetryFeedback feedback{.text = ScrubTelemetryText(written, home), .scene = draft.scene, .language = draft.language};
-        CutAtCharacter(feedback.text, kMaxTelemetryFeedbackTextBytes);
+        feedback.text.resize(Utf8::CutToBytes(feedback.text, kMaxTelemetryFeedbackTextBytes).size());
         feedback.log.reserve(draft.log.size());
         for (const String& line : draft.log) {
             feedback.log.push_back(ScrubTelemetryText(line, home));
@@ -416,7 +392,7 @@ namespace BECore {
         const String state = ScrubTelemetryText(draft.state, home);
         JsonTape tape;
         if (state.size() <= _limits.attachmentBytes && tape.Parse(state)) {
-            AttachFile(kTelemetryStateName, {reinterpret_cast<const uint8_t*>(state.data()), state.size()}, feedback.attachments);
+            AttachFile(kTelemetryStateName, StringUtils::AsBytes(state), feedback.attachments);
         }
         AppendAlone(
             TelemetryFeedback::GetStaticTypeName(), [&feedback](JsonWriter& writer) { feedback.WriteJson(writer); },
@@ -565,7 +541,7 @@ namespace BECore {
         _transport = std::move(transport);
         _post = TelemetryPost::None;
         _retryAt = {};
-        _retryDelay = {};
+        _postBackoff.Reset();
     }
 
     void Telemetry::Update(Clock::time_point now) {
@@ -623,12 +599,11 @@ namespace BECore {
         }
         // A deletion request waits for a receiver that takes it, however often it is refused
         if (result == TelemetryPostResult::Retry || (ended == TelemetryPost::Deletion && result == TelemetryPostResult::Refused)) {
-            _retryDelay = NextRetryDelay(_retryDelay);
-            _retryAt = now + _retryDelay;
+            _retryAt = now + _postBackoff.Next();
             return;
         }
         _retryAt = {};
-        _retryDelay = {};
+        _postBackoff.Reset();
         if (ended == TelemetryPost::Deletion) {
             _forget.erase(_forget.begin());
             _deletion.bytes.clear();
@@ -711,7 +686,7 @@ namespace BECore {
             _post = TelemetryPost::Ignored;
         }
         _retryAt = {};
-        _retryDelay = {};
+        _postBackoff.Reset();
     }
 
 }  // namespace BECore

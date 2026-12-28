@@ -266,7 +266,9 @@ namespace BECore {
         /// Attaches the components of this node and of those below it, in tree order; after LinkSubtree() of the whole subtree
         void AttachSubtree(Scene* scene, SceneNode* parent);
 
-        /// IComponent::OnDetached() of @p component, when it is attached here: one not wired yet, or attached to another node since, is not told
+        /// IComponent::OnAttached() of @p component, which may be told OnDetached() again from here on
+        static void NotifyAttached(IComponent& component);
+        /// IComponent::OnDetached() of @p component, once, when it is attached here: one not wired yet, or attached to another node since, is not told
         void NotifyDetached(IComponent& component) const;
         /// NotifyDetached() of every component of this node and of those below it, in tree order
         void NotifyDetachedSubtree();

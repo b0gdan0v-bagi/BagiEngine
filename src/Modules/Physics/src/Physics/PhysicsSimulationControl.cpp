@@ -23,13 +23,13 @@ namespace BECore {
 
         void HandlePause(ControlCall& call) {
             PhysicsSimulation& simulation = PhysicsSimulation::GetInstance();
-            if (FindParam(call.Params(), "paused")) {
-                const Optional<bool> paused = GetParamBool(call.Params(), "paused");
-                if (!paused) {
-                    call.Fail(ControlErrors::kInvalidParams, "'paused' has to be a boolean");
-                    return;
-                }
-                simulation.SetPaused(*paused);
+            const auto paused = ReadOptionalParam<bool>(call.Params(), "paused");
+            if (!paused) {
+                call.Fail(paused.error());
+                return;
+            }
+            if (*paused) {
+                simulation.SetPaused(**paused);
             }
             call.ReplyObject(simulation.MakeReport());
         }

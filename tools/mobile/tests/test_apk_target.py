@@ -14,6 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import android_notices  # noqa: E402
 import apk_target  # noqa: E402
+import bagi_process  # noqa: E402
 import publish_gate  # noqa: E402
 
 SECRET = "s3cret-password"
@@ -356,7 +357,8 @@ def test_a_build_starts_the_full_test_run_in_the_background_and_does_not_wait(re
     command, options = spawn.calls[0]
     head = git(repo, "rev-parse", "HEAD")
     assert command[-7:] == ["--repo", str(repo.resolve()), "--commit", head, "--area", "engine", "--wait"]
-    assert options["start_new_session"] and options["stdin"] is subprocess.DEVNULL and options["cwd"] == str(repo.resolve())
+    assert options.items() >= bagi_process.detached_options().items()
+    assert options["stdin"] is subprocess.DEVNULL and options["cwd"] == str(repo.resolve())
     assert "in the background (pid 4242" in line and (alltests_home / "game" / apk_target.BACKGROUND_LOG).is_file()
 
 

@@ -24,6 +24,7 @@
             <element type="PanelText" id="filesOff" bind="history.filesOff" wrap="true" visible="!history.hasHistory"/>
             <element type="PanelText" id="blocked" bind="history.blocked" wrap="true" style="Disabled" visible="history.isBlocked"/>
             <element type="PanelText" id="outcome" bind="history.outcome" wrap="true" visible="history.hasOutcome"/>
+            <element type="PanelText" id="captureProblem" bind="history.captureProblem" wrap="true" style="Warning" visible="history.hasCaptureProblem"/>
             <element type="PanelTable" id="points" source="history.points" scrollRows="16" visible="history.hasPoints">
               <columns>
                 <item type="Button" id="restore" icon="rotate-ccw" tooltip="Restore the files to this point" command="history.restore" argument="point" enableField="canRestore"/>

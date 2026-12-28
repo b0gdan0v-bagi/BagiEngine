@@ -204,6 +204,7 @@ namespace BECore::Tests {
             {"input_action", R"({"name":"ControlMove","value":1,"state":"down"})"},
             {"input_action", R"({"name":"ControlLook","value":1})"},
             {"mouse_move", "{}"},
+            {"mouse_move", R"({"dx":null})"},
             {"mouse_move", R"({"dx":"1"})"},
             {"mouse_move", R"({"dy":1e999})"},
             {"mouse_move", R"({"dx":1,"capture":1})"},
@@ -256,6 +257,7 @@ namespace BECore::Tests {
         CoreManager::GetPause().SetPaused(true);
         EXPECT_EQ(Look(Call("mouse_move", R"({"dy":3,"dx":100})")), 0.0) << "nothing moves before a game frame takes it";
         EXPECT_TRUE(Call("mouse_move", R"({"dy":4})").IsOk());
+        EXPECT_TRUE(Call("mouse_move", R"({"dx":5,"capture":null})").IsOk());
         _map.LatchMouseMovement();
         EXPECT_EQ(Look(Call("input_state")), 7.0);
         _map.LatchMouseMovement();

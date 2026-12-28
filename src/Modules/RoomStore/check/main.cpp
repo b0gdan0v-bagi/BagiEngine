@@ -2,17 +2,17 @@
 // server too (tools/rooms/docker_check.py --postgres). It writes records there, under names drawn anew by every run, and leaves some behind: give it a
 // database of its own. Exit code 0: every check holds; 1: one does not, or the variable names no store of this build
 
+#include <BECore/Utils/Environment.h>
 #include <RoomStore/MakeRoomStore.h>
 #include <RoomStore/RoomStoreContract.h>
 #include <cstdio>
-#include <cstdlib>
 
 int main() {
     using namespace BECore;
 
     constexpr const char* kDatabaseVariable = "BAGI_ROOMS_DATABASE";
-    const char* variable = std::getenv(kDatabaseVariable);
-    const StringView url = variable ? StringView(variable) : StringView();
+    const Optional<String> variable = ReadEnvironmentVariable(kDatabaseVariable);
+    const StringView url = variable ? StringView(*variable) : StringView();
     if (const auto named = MakeRoomStore(url); !named) {
         std::fprintf(stderr, "BagiRoomStoreCheck: %s: %s\n", kDatabaseVariable, named.error().message.c_str());
         return 1;

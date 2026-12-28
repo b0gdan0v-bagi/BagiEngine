@@ -1,5 +1,6 @@
 #include "CookedTexture.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Utils/Sha256.h>
 #include <basisu/transcoder/basisu_transcoder.h>
@@ -48,21 +49,9 @@ namespace BECore {
                     }
                     return ValueRange{static_cast<size_t>(at) + keyEnd + 1, size};
                 }
-                at += (static_cast<uint64_t>(length) + kEntryAlignment - 1) / kEntryAlignment * kEntryAlignment;
+                at += AlignUp(static_cast<uint64_t>(length), uint64_t{kEntryAlignment});
             }
             return std::nullopt;
-        }
-
-        String HexDigest(Span<const uint8_t> data) {
-            constexpr StringView kDigits = "0123456789abcdef";
-            const Sha256Digest digest = Sha256(data);
-            String hex;
-            hex.reserve(digest.size() * 2);
-            for (const uint8_t byte : digest) {
-                hex.push_back(kDigits[byte >> 4]);
-                hex.push_back(kDigits[byte & 0x0F]);
-            }
-            return hex;
         }
 
         /// The digest of @p file with the characters of @p value, where the digest is kept, taken as zeros; the file gets them back
@@ -71,7 +60,7 @@ namespace BECore {
             const Span<uint8_t> place = file.subspan(value.offset, value.size);
             std::copy(place.begin(), place.end(), kept.begin());
             std::fill(place.begin(), place.end(), static_cast<uint8_t>('0'));
-            String digest = HexDigest({file.data(), file.size()});
+            String digest = Sha256Hex(Sha256({file.data(), file.size()}));
             std::copy(kept.begin(), kept.end(), place.begin());
             return digest;
         }
@@ -118,7 +107,7 @@ namespace BECore {
     }
 
     String CookedSourceKey(Span<const uint8_t> source, TextureMips mips) {
-        return Format("cook {} mips {} size {} sha256 {}", kTextureCookVersion, mips.GetMaxLevels(), source.size(), HexDigest(source));
+        return Format("cook {} mips {} size {} sha256 {}", kTextureCookVersion, mips.GetMaxLevels(), source.size(), Sha256Hex(Sha256(source)));
     }
 
     bool HasCookedSourceKey(Span<const uint8_t> file) {

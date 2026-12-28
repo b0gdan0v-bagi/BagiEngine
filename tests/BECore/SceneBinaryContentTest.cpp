@@ -285,6 +285,21 @@ namespace BECore::Tests {
         EXPECT_NE(expected.find(kHudRef.data()), String::npos) << "sourceRef of the expanded node";
     }
 
+    // A cook and its verify serialize a loaded manager as it stands, with no PrepareForSave()
+    TEST_F(SceneBinaryScenesTest, AnAttachedManagerSerializesTheTopLevelNodesItStillHas) {
+        const auto manager = LoadFromXml();
+        const String loaded = Printed(*manager);
+        manager->Initialize();
+        EXPECT_EQ(Printed(*manager), loaded);
+        SceneNode& root = Require(manager->GetSceneByName("Main"_intern)).GetRootNode();
+
+        root.RemoveChild(&Require(FindNodeBelow(root, "A")));
+
+        const String text = Printed(*manager);
+        EXPECT_EQ(text.find("A1"), String::npos);
+        EXPECT_NE(text.find("Panel"), String::npos);
+    }
+
     TEST_F(SceneBinaryScenesTest, AStampOfAnotherTypeIsOneErrorAndAnEmptyManager) {
         const Vector<uint8_t> bytes = StampedContentBytes(kRootType, *NodeOf("<node name=\"A\"/>"));
         BinaryDeserializer reader;

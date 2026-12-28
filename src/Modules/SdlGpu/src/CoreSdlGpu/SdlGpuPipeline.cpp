@@ -8,8 +8,6 @@ namespace BECore {
 
     namespace {
 
-        // Metal takes a vertex stride and an attribute offset in multiples of this, and ends the process on another
-        constexpr uint32_t kVertexAlignment = 4;
         // The vendored SDL hands this to the driver as the divisor, so it is one element per instance. A later SDL reserves the field and asks for 0
         constexpr uint32_t kInstanceStepRate = 1;
 
@@ -90,21 +88,6 @@ namespace BECore {
             return state;
         }
 
-        String Refusal(const PipelineDesc& desc, StringView reason) {
-            return Format("SDL GPU: pipeline '{}' of the shader '{}': {}", desc.debugName.ToStringView(), desc.shader.ToStringView(), reason);
-        }
-
-        GpuValidation ValidateAlignment(const char* what, const VertexLayout& layout) {
-            bool aligned = layout.stride % kVertexAlignment == 0;
-            for (uint32_t i = 0; i < layout.attributeCount; ++i) {
-                aligned = aligned && layout.attributes[i].offset % kVertexAlignment == 0;
-            }
-            if (!aligned) {
-                return std::unexpected(Format("the stride and the offsets of the {} layout must be multiples of {}", what, kVertexAlignment));
-            }
-            return {};
-        }
-
         SDL_GPUGraphicsPipeline* CreateSdlPipeline(SDL_GPUDevice& device, const PipelineDesc& desc, const ShaderInterface& declared, SDL_GPUShader& vertex, SDL_GPUShader& fragment) {
             // Only the attributes the shader reads: a location it does not read may be beyond what the device has
             Array<SDL_GPUVertexAttribute, 2 * kMaxVertexAttributes> attributes{};
@@ -163,21 +146,15 @@ namespace BECore {
     std::expected<IntrusivePtr<SdlGpuPipeline>, String> SdlGpuPipeline::Create(SDL_GPUDevice& device, SdlGpuDriver driver, SdlGpuObjects& objects, const PipelineDesc& desc) {
         BE_PROFILE_SCOPE("SdlGpuPipeline::Create");
         if (const GpuValidation valid = ValidatePipelineDesc(desc); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
+            return std::unexpected(PipelineRefusal("SDL GPU", desc, valid.error()));
         }
         const Optional<SdlGpuShader> shader = FindSdlGpuShader(desc.shader, driver);
         if (!shader) {
-            return std::unexpected(Refusal(desc, "the build has no such shader"));
+            return std::unexpected(PipelineRefusal("SDL GPU", desc, "the build has no such shader"));
         }
         const ShaderInterface& declared = shader->declared;
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
-        }
-        if (const GpuValidation valid = ValidateAlignment("vertex", desc.vertexLayout); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
-        }
-        if (const GpuValidation valid = ValidateAlignment("instance", desc.instanceLayout); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
+            return std::unexpected(PipelineRefusal("SDL GPU", desc, valid.error()));
         }
 
         SDL_GPUShader* vertex = CreateSdlGpuShader(device, driver, SdlGpuShaderStage::Vertex, shader->vertex);
@@ -195,7 +172,7 @@ namespace BECore {
             SDL_ReleaseGPUShader(&device, fragment);
         }
         if (!handles.pipeline) {
-            return std::unexpected(Refusal(desc, failure));
+            return std::unexpected(PipelineRefusal("SDL GPU", desc, failure));
         }
         return New<SdlGpuPipeline>(desc, declared.textureSlots, objects, handles);
     }

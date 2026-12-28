@@ -72,8 +72,8 @@ namespace BECore {
 
     bool WebSocketClient::SendText(StringView text) {
         BE_PROFILE_SCOPE("WS encode");
-        return QueueFrame(WebSocketOpcode::kText, Vector<uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), reinterpret_cast<const uint8_t*>(text.data()) + text.size()),
-                          /*isClose=*/false);
+        const Span<const uint8_t> bytes = StringUtils::AsBytes(text);
+        return QueueFrame(WebSocketOpcode::kText, Vector<uint8_t>(bytes.begin(), bytes.end()), /*isClose=*/false);
     }
 
     void WebSocketClient::Close(uint16_t code, StringView reason) {
@@ -253,7 +253,7 @@ namespace BECore {
     bool WebSocketClient::Handshake(Vector<uint8_t>& pendingBytes) {
         const String key = GenerateClientKey(_random);
         const String request = BuildClientHandshakeRequest(_url, key, _settings.origin);
-        if (!_stream.SendAll(AsBytes(request))) {
+        if (!_stream.SendAll(StringUtils::AsBytes(request))) {
             SetEnd(WebSocketCloseCode::kAbnormalClosure, WithStreamError("sending the opening request failed"));
             return false;
         }

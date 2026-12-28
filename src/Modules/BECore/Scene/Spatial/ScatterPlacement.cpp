@@ -1,11 +1,11 @@
 #include "ScatterPlacement.h"
 
+#include <BECore/Math/Angles.h>
 #include <BECore/Math/SinCos.h>
 #include <BECore/Random/SplitMix64.h>
 #include <EASTL/sort.h>
 #include <Generated/ScatterPlacement.gen.hpp>
 #include <cmath>
-#include <numbers>
 
 namespace BECore {
 
@@ -15,7 +15,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
         constexpr float kDegreesPerTurn = 360.0f;
         constexpr int kUnitBits = 24;  // a float holds them exactly
         constexpr float kUnitScale = 1.0f / (1u << kUnitBits);
@@ -46,10 +45,6 @@ namespace BECore {
             uint64_t order = 0;
             ScatterInstance instance;
         };
-
-        [[nodiscard]] bool IsFinite(const Vec3& value) {
-            return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-        }
 
         /// Why the values every source reads make no field; empty when they do
         [[nodiscard]] Optional<String> FindBadValue(const ScatterParams& params) {
@@ -114,9 +109,9 @@ namespace BECore {
                 const float varied = _params.maxTurn * (2.0f * Unit(seed, index, ScatterStream::Turn) - 1.0f);
                 // fmod is exact, so a turn of many times around is the same turn on every platform
                 const float degrees = std::fmod(turn, kDegreesPerTurn) + std::fmod(varied, kDegreesPerTurn);
-                const SinCos turned = MakeSinCos(degrees * kRadiansPerDegree);
+                const SinCos turned = MakeSinCos(degrees * kDegreesToRadians);
                 placed.instance = {position, turned.sine, turned.cosine, scale * factor, Unit(seed, index, ScatterStream::Sway)};
-                if (!IsFinite(position) || !std::isfinite(turn) || !std::isfinite(placed.instance.scale)) {
+                if (!position.IsFinite() || !std::isfinite(turn) || !std::isfinite(placed.instance.scale)) {
                     return Format("instance {} has a value that is not a finite number", index);
                 }
 
@@ -187,7 +182,7 @@ namespace BECore {
 
         [[nodiscard]] std::expected<ScatterField, String> PlaceArea(const ScatterParams& params, const ScatterDensityMap* map) {
             const Vec2 area = params.area;
-            if (!(std::isfinite(area.x) && std::isfinite(area.y) && area.x > 0.0f && area.y > 0.0f)) {
+            if (!(area.IsFinite() && area.x > 0.0f && area.y > 0.0f)) {
                 return std::unexpected(Format("the area {} x {} has no size, and there is no list of places", area.x, area.y));
             }
             if (!(std::isfinite(params.spacing) && params.spacing > 0.0f)) {

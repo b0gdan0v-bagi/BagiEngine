@@ -1,6 +1,7 @@
 #include "SdlGpuBuffer.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <CoreSdlGpu/SdlGpuUpload.h>
 #include <SDL3/SDL_gpu.h>
 
@@ -19,7 +20,7 @@ namespace BECore {
             LOG_ERROR("SDL GPU: buffer '{}' of {} bytes cannot be made with {} bytes of initial data", desc.debugName.ToStringView(), desc.size, initial.size());
             return {};
         }
-        const uint32_t allocated = (desc.size + kCopyAlignment - 1) / kCopyAlignment * kCopyAlignment;
+        const uint32_t allocated = AlignUp(desc.size, kCopyAlignment);
 
         SDL_GPUBufferCreateInfo info{};
         info.usage = desc.usage == BufferUsage::Vertex ? SDL_GPU_BUFFERUSAGE_VERTEX : SDL_GPU_BUFFERUSAGE_INDEX;

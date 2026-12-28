@@ -2,19 +2,17 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonTape.h>
+#include <BECore/Random/SplitMix64.h>
 #include <Generated/DemoCardGame.gen.hpp>
 
 namespace BECore {
 
     namespace {
 
-        /// splitmix64: a few lines, the same numbers on every platform (std::shuffle is not specified)
+        /// SplitMix64: the same numbers on every platform (std::shuffle is not specified)
         uint64_t NextRandom(uint64_t& state) {
-            state += 0x9E3779B97F4A7C15ULL;
-            uint64_t z = state;
-            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-            z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
-            return z ^ (z >> 31);
+            state += kSplitMix64Step;
+            return SplitMix64Finalize(state);
         }
 
         std::unexpected<ControlError> Fail(StringView code, String message) {

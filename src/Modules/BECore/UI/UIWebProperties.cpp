@@ -100,7 +100,7 @@ namespace BECore::UIWebDetail {
                         (duration ? delay : duration) = *time;
                     } else if (const auto curve = ParseEase(lower)) {
                         ease = curve;
-                    } else if (property.empty() && !lower.empty() && (std::isalpha(static_cast<unsigned char>(lower[0])) != 0)) {
+                    } else if (property.empty() && !lower.empty() && AsciiText::IsAlpha(lower[0])) {
                         property = lower;
                     } else {
                         understood = false;

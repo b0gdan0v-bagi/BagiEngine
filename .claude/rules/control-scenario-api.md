@@ -14,7 +14,7 @@ Additive to protocol version 2. The file format and what a run does: `src/Module
 
 ## The folder
 
-`scenarios/` of the top content root (a project folder when one is open), one file `<name>.jsonl` each. With a content overlay, files are written to `<overlay>/scenarios` and looked for there before the root's folder. It is no mount point, and exports take only `config/` and `assets/`, so scenarios never ship. A name is 1 to 64 characters of `A-Z a-z 0-9 _ -`; other files of the folder are ignored. The paths a scenario names (`state`, `state_load`, `reference.png`) are relative to the folder of its own file.
+`scenarios/` of the top content root (a project folder when one is open), one file `<name>.jsonl` each. With a content overlay, files are written to `<overlay>/scenarios` and looked for there before the root's folder. It is no mount point, and exports take only `config/` and `assets/`, so scenarios never ship. A name is 1 to 64 characters of `A-Z a-z 0-9 _ -` and no Windows device name (`nul`, `com1`); other files of the folder are ignored. The paths a scenario names (`state`, `state_load`, `reference.png`) are relative to the folder of its own file.
 
 ## Methods
 

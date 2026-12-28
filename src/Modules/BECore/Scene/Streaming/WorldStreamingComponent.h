@@ -232,9 +232,10 @@ namespace BECore {
         Vector<String> _keptNodes;                 // and the names of its piece nodes
         StreamingPlan _plan;
         StreamingSelection _selection;
-        Vec3d _selectedFocus;   // of the last Select
-        bool _dirty = true;     // a field was written since TakeInChanges()
-        bool _reselect = true;  // the selection is stale wherever the focus stands
+        Vec3d _selectedFocus;    // of the last Select
+        bool _dirty = true;      // _runs may not match the fields: one was written, or DropAll(), since TakeInChanges()
+        bool _detached = false;  // OnDetached() ran since the last OnAttached()
+        bool _reselect = true;   // the selection is stale wherever the focus stands
         bool _streaming = false;
         bool _disabledInStep = false;  // SetEnabled(false) came while a step ran
     };

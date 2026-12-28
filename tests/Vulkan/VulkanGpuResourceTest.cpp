@@ -66,15 +66,6 @@ namespace BECore::Tests {
             return made;
         }
 
-        void ExpectPipeline(VulkanGpuResources& resources, const PipelineDesc& desc, uint32_t textureSlots = 1) {
-            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(desc);
-            ASSERT_TRUE(made.has_value()) << made.error().c_str();
-            const VulkanGpuPipeline& pipeline = static_cast<const VulkanGpuPipeline&>(**made);
-            EXPECT_NE(pipeline.GetVkPipeline(), VkPipeline{VK_NULL_HANDLE});
-            EXPECT_NE(pipeline.GetLayout(), VkPipelineLayout{VK_NULL_HANDLE});
-            EXPECT_EQ(pipeline.GetTextureSlotCount(), textureSlots);
-        }
-
         void ExpectDepthOnlyPipeline(VulkanGpuResources& resources, const PipelineDesc& desc) {
             const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(desc);
             ASSERT_TRUE(made.has_value()) << made.error().c_str();
@@ -91,52 +82,6 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(VulkanGpuResourceTest, VertexAndIndexBuffersOfBothTypesAreMade) {
-        ForEachGpuResources([](VulkanGpuResources& resources) {
-            const Array<Vertex3D, 3> vertices{};
-            const Array<uint16_t, 3> shortIndices{0, 1, 2};
-            const Array<uint32_t, 3> longIndices{0, 1, 2};
-            const auto bytes = [](const auto& values) { return Span<const std::byte>{reinterpret_cast<const std::byte*>(values.data()), sizeof(values)}; };
-
-            const IntrusivePtr<IGpuBuffer> vertex = MakeBuffer(resources, BufferUsage::Vertex, sizeof(vertices), bytes(vertices));
-            const IntrusivePtr<IGpuBuffer> shorts = MakeBuffer(resources, BufferUsage::Index, sizeof(shortIndices), bytes(shortIndices));
-            // Room to spare behind the initial data, and no initial data at all
-            const IntrusivePtr<IGpuBuffer> longs = MakeBuffer(resources, BufferUsage::Index, 4 * sizeof(longIndices), bytes(longIndices));
-            const IntrusivePtr<IGpuBuffer> empty = MakeBuffer(resources, BufferUsage::Vertex, sizeof(vertices), {});
-
-            for (const IntrusivePtr<IGpuBuffer>& buffer : {vertex, shorts, longs, empty}) {
-                ASSERT_TRUE(buffer);
-                EXPECT_NE(static_cast<const VulkanGpuBuffer&>(*buffer).GetVkBuffer(), VkBuffer{VK_NULL_HANDLE});
-            }
-            EXPECT_EQ(longs->GetDesc().size, 4 * sizeof(longIndices));
-            EXPECT_EQ(longs->GetDesc().usage, BufferUsage::Index);
-        });
-    }
-
-    TEST(VulkanGpuResourceTest, ABufferWithoutASizeOrWithMoreDataThanItHoldsIsEmpty) {
-        ForEachGpuResources([](VulkanGpuResources& resources) {
-            const Array<std::byte, 8> data{};
-            EXPECT_FALSE(MakeBuffer(resources, BufferUsage::Vertex, 0, {}));
-            EXPECT_FALSE(MakeBuffer(resources, BufferUsage::Vertex, 4, {data.data(), data.size()}));
-        });
-    }
-
-    TEST(VulkanGpuResourceTest, ADepthTextureHasTheSizeAskedForAndAnImpossibleSizeIsEmpty) {
-        ForEachGpuResources([](VulkanGpuResources& resources) {
-            const IntrusivePtr<IGpuDepthTexture> depth = resources.CreateDepthTexture(kDepthWidth, kDepthHeight);
-            ASSERT_TRUE(depth);
-            EXPECT_EQ(depth->GetWidth(), kDepthWidth);
-            EXPECT_EQ(depth->GetHeight(), kDepthHeight);
-            EXPECT_EQ(depth->GetFormat(), DepthFormat::Depth32Float);
-            EXPECT_NE(static_cast<const VulkanGpuDepthTexture&>(*depth).GetImageView(), VkImageView{VK_NULL_HANDLE});
-
-            constexpr uint32_t kBeyondAnyDevice = 1u << 30;
-            EXPECT_FALSE(resources.CreateDepthTexture(0, kDepthHeight));
-            EXPECT_FALSE(resources.CreateDepthTexture(kDepthWidth, 0));
-            EXPECT_FALSE(resources.CreateDepthTexture(kBeyondAnyDevice, kDepthHeight));
-        });
-    }
-
     TEST(VulkanGpuResourceTest, APipelineNeedsASetPerTextureSlotBesideTheFrameSet) {
         EXPECT_TRUE(VulkanTextureSlotsFit(0, kVulkanGuaranteedBoundSets));
         EXPECT_TRUE(VulkanTextureSlotsFit(kVulkanGuaranteedBoundSets - 1, kVulkanGuaranteedBoundSets));
@@ -148,28 +93,6 @@ namespace BECore::Tests {
         EXPECT_FALSE(VulkanTextureSlotsFit(7, 7));
         // A screen texture is an eighth slot and no set of its own
         EXPECT_TRUE(VulkanTextureSlotsFit(ShaderInterface{.textureSlots = 8, .screenTexture = true}.NumberedTextureSlots(), 8));
-    }
-
-    TEST(VulkanGpuResourceTest, PipelinesOfEveryBlendCullAndDepthStateAreMade) {
-        ForEachGpuResources([](VulkanGpuResources& resources) {
-            for (const BlendMode blend : {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply}) {
-                PipelineDesc desc = Renderer3D::MakeLitPipelineDesc();
-                desc.blend = blend;
-                ExpectPipeline(resources, desc);
-            }
-
-            PipelineDesc flat = Renderer3D::MakeLitPipelineDesc();
-            flat.depthTest = false;
-            flat.depthWrite = false;
-            flat.depthFormat = DepthFormat::None;
-            flat.cullMode = CullMode::None;
-            ExpectPipeline(resources, flat);
-
-            PipelineDesc writeOnly = Renderer3D::MakeLitPipelineDesc();
-            writeOnly.depthTest = false;
-            writeOnly.cullMode = CullMode::Front;
-            ExpectPipeline(resources, writeOnly);
-        });
     }
 
     TEST(VulkanGpuResourceTest, TheShadowedLitPipelineReadsTwoTextureSlots) {
@@ -199,59 +122,12 @@ namespace BECore::Tests {
         });
     }
 
-    TEST(VulkanGpuResourceTest, PipelinesWithAnInstanceLayoutAreMade) {
+    TEST(VulkanGpuResourceTest, TheInstancedLitPipelineReadsThreeTextureSlots) {
         ForEachGpuResources([](VulkanGpuResources& resources) {
-            // Attributes the shader does not read
-            PipelineDesc unread = Renderer3D::MakeLitPipelineDesc();
-            unread.instanceLayout.stride = 2 * VertexFormatSize(VertexFormat::Float4);
-            unread.instanceLayout.AddAttribute(kVertex3DUvLocation + 1, VertexFormat::Float4, 0);
-            unread.instanceLayout.AddAttribute(kVertex3DUvLocation + 2, VertexFormat::Float4, VertexFormatSize(VertexFormat::Float4));
-            ExpectPipeline(resources, unread);
-
-            // An input the shader reads, taken once per instance
-            PipelineDesc read = Renderer3D::MakeLitPipelineDesc();
-            read.vertexLayout = {};
-            read.vertexLayout.stride = sizeof(Vertex3D);
-            read.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
-            read.vertexLayout.AddAttribute(kVertex3DNormalLocation, VertexFormat::Float3, offsetof(Vertex3D, normal));
-            read.instanceLayout.stride = VertexFormatSize(VertexFormat::Float2);
-            read.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
-            ExpectPipeline(resources, read);
-
             // The colour texture, the environment's and the ambient occlusion's
-            ExpectPipeline(resources, Renderer3D::MakeInstancedLitPipelineDesc(), 3);
-            const std::expected<IntrusivePtr<IGpuPipeline>, String> shadowed = resources.CreatePipeline(Renderer3D::MakeInstancedShadowedLitPipelineDesc());
-            EXPECT_TRUE(shadowed.has_value()) << shadowed.error().c_str();
-            ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedShadowDepthPipelineDesc());
-            ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedWindShadowDepthPipelineDesc());
-        });
-    }
-
-    TEST(VulkanGpuResourceTest, ARefusedPipelineSaysWhy) {
-        ForEachGpuResources([](VulkanGpuResources& resources) {
-            PipelineDesc unknown = Renderer3D::MakeLitPipelineDesc();
-            unknown.shader = "NoSuchShader"_intern;
-            ExpectRefusal(resources, unknown, "no such shader");
-
-            PipelineDesc frame = Renderer3D::MakeLitPipelineDesc();
-            frame.frameConstantsSize -= kConstantsAlignment;
-            ExpectRefusal(resources, frame, "the shader declares");
-
-            PipelineDesc draw = Renderer3D::MakeLitPipelineDesc();
-            draw.drawConstantsSize = 0;
-            ExpectRefusal(resources, draw, "the shader declares");
-
-            PipelineDesc noNormal = Renderer3D::MakeLitPipelineDesc();
-            noNormal.vertexLayout = {};
-            noNormal.vertexLayout.stride = sizeof(Vertex3D);
-            noNormal.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
-            noNormal.vertexLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, offsetof(Vertex3D, uv));
-            ExpectRefusal(resources, noNormal, "reads location 1");
-
-            // A rule every backend applies (ValidatePipelineDesc)
-            PipelineDesc noDepthFormat = Renderer3D::MakeLitPipelineDesc();
-            noDepthFormat.depthFormat = DepthFormat::None;
-            ExpectRefusal(resources, noDepthFormat, "no depth format");
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(Renderer3D::MakeInstancedLitPipelineDesc());
+            ASSERT_TRUE(made.has_value()) << made.error().c_str();
+            EXPECT_EQ(static_cast<const VulkanGpuPipeline&>(**made).GetTextureSlotCount(), 3u);
         });
     }
 

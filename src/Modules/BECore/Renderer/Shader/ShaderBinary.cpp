@@ -1,5 +1,6 @@
 #include "ShaderBinary.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ByteStream.h>
 #include <bit>
 #include <cmath>
@@ -21,7 +22,7 @@ namespace BECore {
 
         bool HasControlCharacter(Span<const uint8_t> text) {
             for (const uint8_t letter : text) {
-                if (letter < ' ' || letter == 0x7F) {
+                if (AsciiText::IsControl(static_cast<char>(letter))) {
                     return true;
                 }
             }

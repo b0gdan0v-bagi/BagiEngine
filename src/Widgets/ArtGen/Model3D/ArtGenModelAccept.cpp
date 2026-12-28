@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -170,6 +171,7 @@ namespace BECore {
         if (!written) {
             return fail(written.error());
         }
+        NoteProjectFileWritten(CoreManager::GetFileSystem(), written->modelFile);
         const PoolString model = PoolString::Intern(written->modelPath);
         CoreManager::GetResourceManager().Evict(written->modelPath);
         uint32_t reloaded = 0;

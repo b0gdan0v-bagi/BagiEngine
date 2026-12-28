@@ -19,7 +19,9 @@ namespace BECore {
 
     Scene::~Scene() {
         if (_rootNode) {
+            ++_removingSubtrees;
             _rootNode->NotifyDetachedSubtree();
+            --_removingSubtrees;
         }
         // One at a time from the end: a system made later may use an earlier one
         while (!_systems.empty()) {
@@ -47,8 +49,11 @@ namespace BECore {
         _rootNode->_scene = this;
         _ids.Invalidate();
 
+        // A copy: an OnAttached() that removes a node takes it out of _nodes under these loops
+        const Vector<IntrusivePtr<SceneNode>> loaded = _nodes;
+
         // The whole tree stands while it is checked, so a reference reaches a node that stands after its owner
-        for (auto& node : _nodes) {
+        for (auto& node : loaded) {
             node->_parent = _rootNode.Get();
             node->LinkSubtree();
             _rootNode->_children.push_back(node);
@@ -58,10 +63,10 @@ namespace BECore {
         // Then the nodes join one at a time, which is how their components see the children of the root; references find all of them
         _rootNode->_children.clear();
         _rootNode->MarkChildrenChanged();
-        for (auto& node : _nodes) {
+        for (auto& node : loaded) {
             _ids.Join(*node);
         }
-        for (auto& node : _nodes) {
+        for (auto& node : loaded) {
             node->AttachSubtree(this, _rootNode.Get());
             _rootNode->_children.push_back(node);
             _rootNode->MarkChildrenChanged();
@@ -571,6 +576,10 @@ namespace BECore {
         if (!IsLiveNode(*target)) {
             return fail("the parent is not a node of this scene");
         }
+        // Before the node file is read; InsertNode() below would refuse too
+        if (_removingSubtrees != 0) {
+            return fail("a subtree is being removed");
+        }
 
         pugi::xml_document expanded;
         String error;
@@ -621,6 +630,9 @@ namespace BECore {
         if (!_rootNode || !node || node->_scene != nullptr || node->_parent != nullptr || !IsLiveNode(*target)) {
             return false;
         }
+        if (RefusesWhileRemoving("an insert")) {
+            return false;
+        }
 
         AttachChild(node, *target, index);
         return true;
@@ -631,7 +643,7 @@ namespace BECore {
         if (!_rootNode || &node == _rootNode.Get() || !IsLiveNode(node) || node._parent == nullptr || !IsLiveNode(*target)) {
             return false;
         }
-        if (target == &node || target->IsDescendantOf(node)) {
+        if (target == &node || target->IsDescendantOf(node) || RefusesWhileRemoving("a move")) {
             return false;
         }
 
@@ -687,6 +699,9 @@ namespace BECore {
         if (!_rootNode || &node == _rootNode.Get() || parent == nullptr || !IsLiveNode(node) || !IsLiveNode(*parent)) {
             return {};
         }
+        if (RefusesWhileRemoving("a copy of a node")) {
+            return {};
+        }
 
         auto copy = ReadNodeCopy(node, _name);
         copy->SetName(FreeSiblingName(*parent, Format("{} (copy", node.GetName().CStr()), ")"));
@@ -699,6 +714,9 @@ namespace BECore {
 
     IntrusivePtr<SceneNode> Scene::CopyNode(const SceneNode& source, SceneNode& parent, size_t index, PoolString name, CopiedTextIntern intern) {
         if (!_rootNode || &source == _rootNode.Get() || !IsLiveNode(source) || !IsLiveNode(parent)) {
+            return {};
+        }
+        if (RefusesWhileRemoving("a copy of a node")) {
             return {};
         }
 
@@ -727,12 +745,30 @@ namespace BECore {
         clear(clear, *_rootNode);
     }
 
+    void Scene::BeginSubtreeRemoval(PassKey<SceneNode>) {
+        ++_removingSubtrees;
+    }
+
+    void Scene::EndSubtreeRemoval(PassKey<SceneNode>) {
+        --_removingSubtrees;
+    }
+
+    bool Scene::RefusesWhileRemoving(StringView edit) const {
+        if (_removingSubtrees == 0) {
+            return false;
+        }
+        LOG_ERROR("Scene '{}': {} is refused while a subtree is being removed", _name.CStr(), edit);
+        return true;
+    }
+
     void Scene::NodeRemoved(SceneNode& node, PassKey<SceneNode>) {
         InvalidateDrawOrder();
         _ids.SubtreeChanged(node);
         ReleaseSubtree(node);
+        const auto leaves = [&node](const IntrusivePtr<SceneNode>& held) { return held.Get() == &node || held->IsDescendantOf(node); };
+        eastl::erase_if(_nodes, leaves);
         // Nothing removed is checked, and a hold that lasts would keep it alive
-        eastl::erase_if(_uncheckedNodes, [&node](const IntrusivePtr<SceneNode>& unchecked) { return unchecked.Get() == &node || unchecked->IsDescendantOf(node); });
+        eastl::erase_if(_uncheckedNodes, leaves);
     }
 
     void Scene::AddUpdater(SceneUpdateKind kind, IComponent& component, SceneUpdateInvoker invoke, PassKey<IComponent>) {

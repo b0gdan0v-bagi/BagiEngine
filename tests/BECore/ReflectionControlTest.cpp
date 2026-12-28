@@ -555,9 +555,11 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReflectionControlTest, ArgumentsThatAreNoObjectAreInvalidParams) {
-        for (const StringView arguments : {"[1]", "\"text\"", "5", "null"}) {
+        for (const StringView arguments : {"[1]", "\"text\"", "5"}) {
             ExpectCallRefused("tool", "Touch", arguments, "invalid_params");
         }
+        const ControlReply leftOut = Call("tool", "Touch", "null");
+        EXPECT_TRUE(leftOut.IsOk()) << leftOut.ErrorMessage().c_str();
     }
 
     TEST_F(ReflectionControlTest, ARequestNestedOverTheServiceLimitIsInvalid) {
@@ -796,13 +798,13 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReflectionControlTest, ListTypesRefusesWhatItDoesNotTake) {
-        for (const char* limit : {"0", "201", "-1", "\"x\"", "1.5", "true", "null"}) {
+        for (const char* limit : {"0", "201", "-1", "\"x\"", "1.5", "true"}) {
             EXPECT_EQ(Ask("list_types", Format(R"({{"base":"IWidget","limit":{}}})", limit)).ErrorCode(), "invalid_params") << limit;
         }
         EXPECT_EQ(Ask("list_types", Format(R"({{"query":"{}"}})", String(65, 'a'))).ErrorCode(), "invalid_params");
         EXPECT_TRUE(Ask("list_types", Format(R"({{"query":"{}"}})", String(64, 'a'))).IsOk());
         EXPECT_EQ(Ask("list_types", R"({"query":5})").ErrorCode(), "invalid_params");
-        EXPECT_EQ(Ask("list_types", R"({"query":null})").ErrorCode(), "invalid_params");
+        EXPECT_TRUE(Ask("list_types", R"({"base":"IWidget","query":null,"limit":null})").IsOk());
         EXPECT_EQ(Ask("list_types", R"({"base":"IWidget","fields":["nope"]})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Ask("list_types", R"({"base":"IWidget","fields":"icon"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Ask("list_types", R"({"base":"IWidget","fields":[1]})").ErrorCode(), "invalid_params");

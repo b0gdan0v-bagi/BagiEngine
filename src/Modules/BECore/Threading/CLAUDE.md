@@ -25,7 +25,7 @@ The engine's own lock and thread types, in the PCH (`namespace BECore`): `Mutex`
 
 `CI/scripts/check_types.py` (ids `lock` and `thread`, ctest `BagiTypesCheck`) finds a raw `std::mutex` / `shared_mutex` / `recursive_mutex`, the std guards and condition variables, and `std::thread` / `std::jthread` outside this layer. The rule allows them by itself in `tests/` (a test thread is not engine code) and in `BECore/Threading/` (the layer that wraps them). Everything else is a `Mutex` / `Thread`, or says `//-NoStd: <why>` on its line:
 
-- `Profiler/Profiler.cpp` (`g_backendMutex`, `constinit`), `Profiler/Backends/ChromeTraceBackend.*` and `Profiler/Ring/FrameRingBackend.*` (their mutexes and guards) are marked `//-NoStd: the profiler cannot profile itself (Threading/CLAUDE.md)`.
+- `Profiler/Profiler.cpp` (`g_backendMutex`, `constinit`), `Profiler/ThreadBufferRegistry.h` (its mutex and guard), `Profiler/Backends/ChromeTraceBackend.cpp` (guards on that mutex) and `Profiler/Ring/FrameRingBackend.*` (its mutexes and guards) are marked `//-NoStd: the profiler cannot profile itself (Threading/CLAUDE.md)`.
 - No hit, so no marker: `std::thread::id` and `std::this_thread` (an identity, sleeping; the main thread names itself with `BE_PROFILE_THREAD_ORDER("Main", 0)` in `Application`), `std::once_flag` / `std::call_once` (`Utils/EnumUtils.h`: not a lock a thread waits on in the sense of this layer), the vendored zones (`todo-project.md`).
 - The app repositories run the same check with a baseline of their own: an app's raw locks and threads are its hits until it moves them to these types or lists them.
 

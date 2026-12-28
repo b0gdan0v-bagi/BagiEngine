@@ -2,7 +2,9 @@
 
 #include <BECore/Assert/AssertMacros.h>
 #include <BECore/Types/Types.h>
+#include <EASTL/algorithm.h>
 #include <bit>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -51,6 +53,20 @@ namespace BECore {
         ASSERT(std::has_single_bit(alignment));
         const T mask = static_cast<T>(alignment - 1);
         return static_cast<T>(static_cast<T>(value + mask) & static_cast<T>(~mask));
+    }
+
+    /// @p value in @p low..@p high, or @p fallback, which the range does not limit, when it is not a finite number
+    [[nodiscard]] inline float ClampFinite(float value, float low, float high, float fallback) {
+        return std::isfinite(value) ? eastl::clamp(value, low, high) : fallback;
+    }
+
+    /// @p value, or @p fallback when it is not a finite number
+    [[nodiscard]] inline float FiniteOr(float value, float fallback) {
+        return std::isfinite(value) ? value : fallback;
+    }
+
+    [[nodiscard]] inline bool IsFiniteAndNotNegative(float value) {
+        return std::isfinite(value) && value >= 0.0f;
     }
 
     template <typename T, typename Seed>

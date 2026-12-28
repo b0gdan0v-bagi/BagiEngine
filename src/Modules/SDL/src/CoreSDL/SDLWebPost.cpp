@@ -122,7 +122,7 @@ namespace BECore {
     }  // namespace
 
     std::expected<WebPostId, String> WebPostStart(StringView path, StringView body, StringView contentType) {
-        return StartPost(path, {reinterpret_cast<const uint8_t*>(body.data()), body.size()}, true, contentType);
+        return StartPost(path, StringUtils::AsBytes(body), true, contentType);
     }
 
     std::expected<WebPostId, String> WebPostStartBytes(StringView path, Span<const uint8_t> body, StringView contentType) {

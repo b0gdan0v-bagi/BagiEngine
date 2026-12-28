@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/TexelContent.h>
+#include <BECore/Types/Types.h>
 #include <cstdint>
 #include <vulkan/vulkan.h>
 
@@ -39,6 +40,8 @@ namespace BECore {
     private:
         struct Levels;
 
+        /// A failed texture for what is refused before any Vulkan call, with @p reason logged
+        static IntrusivePtr<VulkanTexture> MakeRefused(PoolString path, const String& reason);
         static IntrusivePtr<VulkanTexture> UploadLevels(VulkanRendererBackend& backend, PoolString path, const Levels& data);
     };
 

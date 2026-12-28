@@ -28,19 +28,16 @@ namespace BECore {
 
         /// An optional number: @p fallback when it is absent, invalid_params when it is there and is not a number
         std::expected<float, ControlError> ReadOptionalNumber(JsonView object, StringView key, float fallback, StringView where) {
-            if (!FindParam(object, key)) {
-                return fallback;
-            }
-            const auto value = GetParamNumber(object, key);
+            const auto value = ReadOptionalParam<float>(object, key);
             if (!value) {
                 return RefuseInvalidParams(Format("'{}{}' has to be a number", where, key));
             }
-            return static_cast<float>(*value);
+            return value->value_or(fallback);
         }
 
         /// The `safeArea` of the request over @p current: absent keeps it, a present one needs all four members
         std::expected<WindowInsets, ControlError> ReadSafeArea(JsonView params, const WindowInsets& current) {
-            const Optional<JsonView> member = FindParam(params, "safeArea");
+            const Optional<JsonView> member = FindGivenParam(params, "safeArea");
             if (!member) {
                 return current;
             }
@@ -53,7 +50,7 @@ namespace BECore {
                 float* target;
             };
             for (const Edge& edge : {Edge{"top", &insets.top}, Edge{"right", &insets.right}, Edge{"bottom", &insets.bottom}, Edge{"left", &insets.left}}) {
-                if (!FindParam(*member, edge.name)) {
+                if (!FindGivenParam(*member, edge.name)) {
                     return RefuseInvalidParams(Format("'safeArea' needs all of top, right, bottom and left; '{}' is missing", edge.name));
                 }
                 const auto value = ReadOptionalNumber(*member, edge.name, 0.0f, "safeArea.");

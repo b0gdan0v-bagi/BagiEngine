@@ -42,14 +42,13 @@ namespace {
 
     /// Reads a whole number of a flag in [1, maxValue]; false (after a message) when it is not one
     bool ParseCount(StringView flag, StringView text, int maxValue, int& out) {
-        int value = 0;
-        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-        if (error != std::errc{} || end != text.data() + text.size() || value < 1 || value > maxValue) {
+        const Optional<int> value = StringUtils::ParseNumber<int>(text);
+        if (!value || *value < 1 || *value > maxValue) {
             std::fprintf(stderr, "BagiRoomClientProbe: %.*s needs a number from 1 to %d, got '%.*s'\n", static_cast<int>(flag.size()), flag.data(), maxValue, static_cast<int>(text.size()),
                          text.data());
             return false;
         }
-        out = value;
+        out = *value;
         return true;
     }
 

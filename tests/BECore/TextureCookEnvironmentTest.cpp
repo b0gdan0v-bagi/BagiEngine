@@ -271,6 +271,8 @@ namespace BECore::Tests {
         content.File("game/assets/missing/sky.skybox.xml", "<skybox px=\"px.png\"/>");
         content.Skybox("escape");
         content.File("game/assets/escape/sky.skybox.xml", "<skybox px=\"../box/px.png\" nx=\"nx.png\" py=\"py.png\" ny=\"ny.png\" pz=\"pz.png\" nz=\"nz.png\"/>");
+        content.Skybox("rooted");
+        content.File("game/assets/rooted/sky.skybox.xml", "<skybox px=\"\\px.png\" nx=\"nx.png\" py=\"py.png\" ny=\"ny.png\" pz=\"pz.png\" nz=\"nz.png\"/>");
         content.File("game/assets/wrong.skybox.xml", "<not-a-skybox/>");
 
         const Vector<Line> lines = Cook(content);
@@ -293,6 +295,8 @@ namespace BECore::Tests {
         EXPECT_NE(reasonOf("game/assets/odd/sky.skybox.xml").find("'ny'"), String::npos);
         EXPECT_NE(reasonOf("game/assets/missing/sky.skybox.xml").find("'nx'"), String::npos);
         EXPECT_NE(reasonOf("game/assets/escape/sky.skybox.xml").find("'px'"), String::npos);
+        // Refused by the rule, not for a missing file
+        EXPECT_NE(reasonOf("game/assets/rooted/sky.skybox.xml").find("must be relative"), String::npos);
         reasonOf("game/assets/wrong.skybox.xml");
         EXPECT_FALSE(content.Has("game/assets/b_square.hdr.env"));
         EXPECT_FALSE(content.Has("game/assets/box/sky.skybox.xml.env"));

@@ -111,6 +111,36 @@ namespace BECore::Tests {
         IntrusivePtr<SceneManager> _manager;
     };
 
+    TEST_F(SceneInstantiateTest, ALoadTellsEachUnknownTypeOnce) {
+        LogRecorder log;
+
+        Load(SceneConfigText(R"(<node name="A"><components>
+          <component type="NoSuchComponent"/><component type="NoSuchComponent"/><component type="OtherMissing"/><component type="IComponent"/>
+        </components><children><node name="B"><components><component type="NoSuchComponent"/></components></node><node name="C" type="NoSuchNode"/></children></node>)",
+                             kMainSceneView800x600));
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"unknown IComponent type 'NoSuchComponent'"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"unknown IComponent type 'OtherMissing'"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"unknown SceneNode type 'NoSuchNode'"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 3u);
+    }
+
+    TEST_F(SceneInstantiateTest, AnInstanceTellsAnUnknownComponentTypeOnceAndKnownTypesNothing) {
+        WriteFile(_dir / "nodes" / "Odd.xml", R"(<node name="Odd"><components><component type="NoSuchComponent"/><component type="NoSuchComponent"/></components></node>)");
+        Scene& scene = Load(SceneConfigText(kPlainNodes, kMainSceneView800x600));
+        LogRecorder log;
+
+        ASSERT_TRUE(scene.InstantiateNode(Ref(R"(<node ref="nodes/Box"/>)"), _loader));
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+
+        ASSERT_TRUE(scene.InstantiateNode(Ref(R"(<node ref="nodes/Odd"/>)"), _loader));
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"nodes/Odd", "unknown IComponent type 'NoSuchComponent'"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 1u);
+    }
+
     TEST_F(SceneInstantiateTest, APlainInstanceHasTheValuesOfItsFile) {
         Scene& scene = Load(SceneConfigText(kPlainNodes, kMainSceneView800x600));
         const size_t before = scene.GetRootNode().GetChildren().size();

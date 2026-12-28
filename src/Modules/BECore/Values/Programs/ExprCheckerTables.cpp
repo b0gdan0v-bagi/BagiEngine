@@ -101,7 +101,7 @@ namespace BECore {
                 Vector<String> known;
                 _options.tables->Names(known);
                 const String hintText = IDeserializer::MakeDidYouMeanHint(name, {&known});
-                return Refuse(_ast[nameSource].column, Format("there is no table '{}'{}; the tables are: {}", name, hintText, known.empty() ? String("none") : JoinNames(known)));
+                return Refuse(_ast[nameSource].column, Format("there is no table '{}'{}; the tables are: {}", name, hintText, known.empty() ? String("none") : StringUtils::Join(known, ", ")));
             }
             if (found->empty()) {
                 return Refuse(_ast[nameSource].column, Format("the table '{}' is empty", name));

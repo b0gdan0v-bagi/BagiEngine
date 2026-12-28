@@ -4,6 +4,7 @@
 #include <BECore/Math/QuatDegrees.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Text/Utf8.h>
 #include <cmath>
 
 namespace BECore {
@@ -16,21 +17,6 @@ namespace BECore {
 
         constexpr StringView kNodeForm = "a node id";
         constexpr StringView kComponentForm = R"({"node": id, "component": "TypeName"})";
-
-        constexpr char kReplacementChar = '?';
-        constexpr uint8_t kFirstPrintable = 0x20;
-        constexpr uint8_t kDelete = 0x7F;
-
-        /// Text of the document goes into messages that are logged and interned: a control character would break a line of the log
-        String Printable(StringView text) {
-            String result;
-            result.reserve(text.size());
-            for (const char c : text) {
-                const uint8_t byte = static_cast<uint8_t>(c);
-                result += (byte < kFirstPrintable || byte == kDelete) ? kReplacementChar : c;
-            }
-            return result;
-        }
 
         /// Each scope keeps a few names, and the arena is rewound with every scope: a small chunk is enough
         constexpr size_t kNamesArenaChunkBytes = 4 * 1024;
@@ -269,7 +255,7 @@ namespace BECore {
         // The node keeps the component alive
         IComponent* const component = node->GetComponent(wanted).Get();
         if (component == nullptr) {
-            ReportError(kComponentKey, Format("Node {} has no component '{}'", id, Printable(CutText(wanted, ReaderLimits::kMaxQuotedValueBytes))));
+            ReportError(kComponentKey, Format("Node {} has no component '{}'", id, Utf8::QuotableText(wanted, ReaderLimits::kMaxQuotedValueBytes)));
         }
         return component;
     }
@@ -306,14 +292,6 @@ namespace BECore {
     }
 
     void JsonDeserializer::RejectValue(StringView name, StringView wanted, JsonView value, bool outOfRange) {
-        const auto quoted = [](StringView text) {
-            const StringView content = CutText(text, ReaderLimits::kMaxQuotedValueBytes);
-            String shown = Printable(content);
-            if (content.size() < text.size()) {
-                shown += "...";
-            }
-            return shown;
-        };
         String given;
         switch (value.Kind()) {
             case JsonKind::Object:
@@ -324,14 +302,14 @@ namespace BECore {
                 break;
             case JsonKind::String:
                 value.ReadText(_decoded);
-                given = Format("the string '{}'", quoted(StringView(_decoded)));
+                given = Format("the string '{}'", Utf8::QuotableText(_decoded, ReaderLimits::kMaxQuotedValueBytes));
                 break;
             case JsonKind::Bool:
                 given = Format("the boolean {}", value.Raw());
                 break;
             case JsonKind::Integer:
             case JsonKind::Number:
-                given = Format("the number {}", quoted(value.Raw()));
+                given = Format("the number {}", Utf8::QuotableText(value.Raw(), ReaderLimits::kMaxQuotedValueBytes));
                 break;
             default:
                 given = "null";
@@ -709,10 +687,8 @@ namespace BECore {
             if (Contains(scope.asked, name)) {
                 continue;
             }
-            const StringView shown = CutText(name, ReaderLimits::kMaxQuotedValueBytes);
-            const char* const cut = shown.size() < name.size() ? "..." : "";
             const String hint = scope.asked ? MakeDidYouMeanHint(name, {&*scope.asked}) : String();
-            ReportFinding(Printable(shown), Format("Unknown key '{}{}'{}", Printable(shown), cut, hint));
+            ReportFinding(CutText(name, ReaderLimits::kMaxQuotedValueBytes), Format("Unknown key '{}'{}", Utf8::QuotableText(name, ReaderLimits::kMaxQuotedValueBytes), hint));
         }
     }
 

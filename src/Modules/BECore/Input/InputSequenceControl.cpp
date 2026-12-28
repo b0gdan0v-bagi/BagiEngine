@@ -85,7 +85,7 @@ namespace BECore {
 
         /// The integer member @p key of @p step, @p fallback when absent; none when it is not an integer from @p lowest to kMaxInputSequenceFrames
         Optional<uint32_t> ReadCount(JsonView step, StringView key, uint32_t lowest, uint32_t fallback) {
-            if (!FindParam(step, key)) {
+            if (!FindGivenParam(step, key)) {
                 return fallback;
             }
             const auto count = GetParamInt(step, key);
@@ -96,9 +96,9 @@ namespace BECore {
         }
 
         std::expected<SequencePress, ControlError> ReadPress(const InputMap& map, JsonView step, size_t index) {
-            const bool hasKey = FindParam(step, "key").has_value();
-            const bool hasName = FindParam(step, "name").has_value();
-            const bool hasValue = FindParam(step, "value").has_value();
+            const bool hasKey = FindGivenParam(step, "key").has_value();
+            const bool hasName = FindGivenParam(step, "name").has_value();
+            const bool hasValue = FindGivenParam(step, "value").has_value();
             if (hasKey && hasName) {
                 return Refused(index, "a step holds a 'key' or a 'name', not both");
             }

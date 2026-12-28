@@ -1,13 +1,13 @@
 #include "LuauVm.h"
 
 #include <BECore/Reflection/MethodCall.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Events/EventsByName.h>
 #include <LuauHost/LuauBinding.h>
 #include <LuauHost/LuauSandbox.h>
 #include <LuauHost/LuauTableWriter.h>
 #include <LuauHost/LuauValues.h>
 #include <LuauHost/ScriptProfiler.h>
-#include <cctype>
 #include <cstdlib>
 #include <lua.h>
 #include <luacode.h>
@@ -31,8 +31,7 @@ namespace BECore {
 
         /// Whether @p message starts with `<source>:<line>`
         bool StartsWithPosition(StringView message, StringView source) {
-            return message.size() > source.size() + 1 && message.substr(0, source.size()) == source && message[source.size()] == ':' &&
-                   std::isdigit(static_cast<unsigned char>(message[source.size() + 1])) != 0;
+            return message.size() > source.size() + 1 && message.substr(0, source.size()) == source && message[source.size()] == ':' && AsciiText::IsDigit(message[source.size() + 1]);
         }
 
         LuauGuard& GuardOf(lua_State* state) {

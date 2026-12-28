@@ -204,10 +204,11 @@ namespace BECore::Tests {
         EXPECT_EQ(pausedAfter("{}"), true) << "a play without the param leaves the pause";
         EXPECT_EQ(pausedAfter(R"({"paused":false})"), false);
         EXPECT_EQ(pausedAfter(R"({"paused":true})"), true);
+        EXPECT_EQ(pausedAfter(R"({"paused":null})"), true) << "null leaves the pause, as no param does";
         EXPECT_EQ(_host.starts, 1);
 
         ASSERT_EQ(StateAfter("stop"), "Edit");
-        for (const char* const params : {R"({"paused":1})", R"({"paused":"true"})", R"({"paused":null})"}) {
+        for (const char* const params : {R"({"paused":1})", R"({"paused":"true"})"}) {
             EXPECT_EQ(Call("play", params).ErrorCode(), "invalid_params") << params;
         }
         EXPECT_EQ(Session().GetState(), PlayState::Edit);
