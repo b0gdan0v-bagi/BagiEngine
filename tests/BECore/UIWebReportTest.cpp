@@ -79,6 +79,12 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(UIWebReportTest, ALineOfAStyleElementIsCountedFromTheTopOfTheDocument) {
+        const auto compiled = Compile("\n\n<style>\n\n#d { color red; }</style><div id=\"d\"></div>");
+        ASSERT_EQ(compiled->report.issues.size(), 1u);
+        EXPECT_EQ(compiled->report.issues[0].line, 5u);
+    }
+
     TEST_F(UIWebReportTest, ASheetThatIsNotClosedIsBroken) {
         for (const char* css : {"#d { color: red }\n/* half", "#d { color: red }\n#d { color: blue", "\n@media (orientation: portrait) { #d { color: red }"}) {
             const auto compiled = Compile(R"(<div id="d">text</div>)", css);

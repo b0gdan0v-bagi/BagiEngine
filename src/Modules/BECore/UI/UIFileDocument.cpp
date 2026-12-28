@@ -1,5 +1,6 @@
 #include "UIFileDocument.h"
 
+#include <BECore/Config/XmlLineIndex.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
@@ -53,14 +54,13 @@ namespace BECore {
             Vector<ptrdiff_t> _errorOffsets;  // one per recorded error
         };
 
-        /// The line, from 1, of the byte @p offset of @p text
-        size_t LineAt(StringView text, ptrdiff_t offset) {
-            const size_t end = eastl::min(static_cast<size_t>(eastl::max(offset, ptrdiff_t{0})), static_cast<size_t>(text.size()));
-            return 1 + static_cast<size_t>(eastl::count(text.begin(), text.begin() + end, '\n'));
+        /// The line, from 1, of the byte @p offset; pugixml answers -1 for a node it has no offset of, which is told as the first line
+        int32_t LineOfOffset(const XmlLineIndex& lines, ptrdiff_t offset) {
+            return lines.LineAt(eastl::max(offset, ptrdiff_t{0}));
         }
 
         String DescribeScreenParseError(StringView text, const pugi::xml_parse_result& parsed) {
-            return Format("it does not parse: line {}: {}", LineAt(text, parsed.offset), parsed.description());
+            return Format("it does not parse: line {}: {}", LineOfOffset(XmlLineIndex(text), parsed.offset), parsed.description());
         }
 
         /// ReadScreenText() of the parsed @p root of @p text
@@ -70,9 +70,13 @@ namespace BECore {
                 out.Deserialize(deserializer);
             }
             Vector<String> errors;
+            if (deserializer.GetErrors().empty()) {
+                return errors;
+            }
+            const XmlLineIndex lines(text);
             for (size_t i = 0; i < deserializer.GetErrors().size(); ++i) {
                 const DeserializeError& error = deserializer.GetErrors()[i];
-                errors.push_back(Format("line {}: {} ({})", LineAt(text, deserializer.GetErrorOffset(i)), error.errorMessage, error.path));
+                errors.push_back(Format("line {}: {} ({})", LineOfOffset(lines, deserializer.GetErrorOffset(i)), error.errorMessage, error.path));
             }
             return errors;
         }
