@@ -237,6 +237,8 @@ namespace BECore {
     }
 
     std::expected<bool, String> ScriptInstance::HasMethod(ScriptHook hook) {
+        // The lookup runs an `__index` of the class, which may edit the tree no more than `stop` itself
+        const ScriptCallScope running(*_runtime, *this, hook == ScriptHook::stop);
         return _runtime->GetVm().HasMethod(_self, EnumUtils<ScriptHook>::ToString(hook));
     }
 
