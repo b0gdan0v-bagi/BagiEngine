@@ -765,7 +765,7 @@ namespace BECore {
         auto& files = CoreManager::GetFileSystem();
         // Here, so that a refusal of the library below still leaves a point of the picture that was replaced
         NoteProjectFileWritten(files, copied->pngFile);
-        auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
+        auto resolve = [](StringView path) { return ResolveAtlasSource(path); };
         const AtlasIo io{assetsDir, resolve};
         const auto save = [] { return SaveGameLibraryForAccept(); };
         auto stored = plan.atlas.empty() ? AcceptIntoLibrary(library, *copied, sprite, io, save) : AcceptIntoGroup(library, *copied, sprite, StringView(plan.atlas), plan.deferPack, io, save);

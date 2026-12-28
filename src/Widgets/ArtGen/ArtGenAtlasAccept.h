@@ -22,6 +22,12 @@
 namespace BECore {
 
     /**
+     * @brief `AtlasIo::resolve` of the game's library: its texture paths are content, so an absolute one that leads out of the content is
+     * refused (`FileSystem::ResolveContentPath`, empty) and the pack fails naming the sprite and the path.
+     */
+    [[nodiscard]] Path ResolveAtlasSource(StringView virtualPath);
+
+    /**
      * @brief The entry Accept stores for @p sprite when it goes into atlas group @p group, once its picture is the whole PNG at
      * @p texturePath of @p width x @p height.
      *

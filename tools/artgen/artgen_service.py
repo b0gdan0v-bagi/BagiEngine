@@ -145,8 +145,10 @@ def prepare_reference(request):
     reference = artgen_reference.reference_of(request.preset, request.reference)
     if reference is None:
         return None, ()
+    # Who named the pictures decides where they may be read from: the request's is an act of its sender, the preset's is content
+    preset = request.preset if request.reference is None else None
     try:
-        resolved = [artgen_reference.resolve_image(request.app_root, image) for image in artgen_reference.images_of(reference)]
+        resolved = [artgen_reference.resolve_image(request.app_root, image, preset) for image in artgen_reference.images_of(reference)]
     except artgen_reference.ReferenceImageError as error:
         raise RequestError(str(error)) from error
     mode, weight = reference["mode"], reference["weight"]
