@@ -32,6 +32,18 @@ namespace BECore {
     /// is not checked here
     [[nodiscard]] String ArtGenGameFile(StringView name, StringView kind);
 
+    /// Whether @p entry draws, or was packed from, the file at @p texturePath, ASCII case ignored: two spellings are one file on Windows and macOS
+    [[nodiscard]] bool SpriteDrawsFile(const SpriteEntry& entry, StringView texturePath);
+
+    /**
+     * @brief The virtual path an accept of @p sprite writes: the sprite's own `assets/artgen/<x>.png` (its picture or its `atlas.source`) when
+     * `x` is the name in the same or other letters, so a sprite renamed in case only writes over the file it has; else ArtGenGameFile.
+     *
+     * Refused, with the reason, when CheckNewSpritePicture refuses that path, or another sprite draws the file: its picture would be replaced.
+     * No files are read and nothing is interned.
+     */
+    [[nodiscard]] std::expected<String, String> ArtGenPictureFile(const TextureLibrary& library, StringView sprite);
+
     /// The pixel size from the IHDR chunk of a PNG file, or empty when the file is not a PNG
     [[nodiscard]] Optional<Pair<uint32_t, uint32_t>> ReadPngSize(const Path& file);
 
@@ -50,7 +62,8 @@ namespace BECore {
 
     /**
      * @brief Writes a generated PNG and its provenance file into @p assetsDir (the game's top `assets` layer) as `artgen/<sprite>.png` and
-     * `artgen/<sprite>.artgen.json`, replacing an earlier accept of the same name. No services: the caller names the folder.
+     * `artgen/<sprite>.artgen.json`, replacing an earlier accept of the same name (`plan.pictureStem` names the file instead of @p sprite, the
+     * record still says @p sprite). No services: the caller names the folder.
      *
      * With an identity plan both files are copied byte for byte. Otherwise the PNG is cut and scaled by the plan's frame (or, with none, by
      * the frame over this image's own drawn box), and the provenance is the generation's record plus `accepted`. A picture with nothing drawn,
@@ -176,6 +189,8 @@ namespace BECore {
 
     /**
      * @brief Accept of the Generate panel and of `artgen_accept`: the variant becomes the game's sprite @p sprite.
+     *
+     * The file is ArtGenPictureFile's, and its refusal comes before anything is written.
      *
      * Copies it into the game's assets (CopyVariantIntoAssets with @p plan), adds or replaces the TextureLibrary entry (the whole written image; a
      * sprite of an atlas group keeps its link, and a packed one has its atlas repacked, see AcceptIntoLibrary) and saves the library, drops the old

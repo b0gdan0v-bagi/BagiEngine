@@ -25,6 +25,8 @@ namespace BECore {
 
     namespace {
 
+        // How many of the sprites that draw a file a refusal names before it counts the rest
+        constexpr size_t kNamedSharers = 3;
         constexpr Array<uint8_t, 8> kPngSignature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
         // The signature, the IHDR length and type, then width and height as big-endian 32-bit numbers
         constexpr size_t kPngHeaderBytes = 24;
@@ -64,6 +66,44 @@ namespace BECore {
         constexpr StringView kWavExtension = ".wav";
         constexpr StringView kAssetsPrefix = "assets/";
         constexpr int kProvenanceIndent = 2;
+
+        PoolString PackedSourceOf(const SpriteEntry& entry) {
+            return entry.atlas && entry.atlas->source ? entry.atlas->source->texturePath : PoolString{};
+        }
+
+        /// The file in the folder of accepts that the sprite @p sprite has under its name, in other letters or the same; empty when it has none
+        PoolString OwnPictureOf(const SpriteEntry& sprite, StringView named) {
+            const StringView folder = named.substr(0, named.rfind('/') + 1);
+            for (const PoolString held : {PackedSourceOf(sprite), sprite.texturePath}) {
+                const StringView path = held.ToStringView();
+                if (path.starts_with(folder) && path.ends_with(kPngExtension) && AsciiText::EqualsIgnoreCase(path, named)) {
+                    return held;
+                }
+            }
+            return PoolString{};
+        }
+
+        /// The refusal of a write over @p path naming the sprites other than @p sprite that draw it; nothing when there is none
+        std::expected<void, String> CheckOtherSprites(const TextureLibrary& library, StringView sprite, StringView path) {
+            String names;
+            size_t count = 0;
+            for (const SpriteEntry& entry : library.GetAll()) {
+                if (entry.name.ToStringView() == sprite || !SpriteDrawsFile(entry, path)) {
+                    continue;
+                }
+                if (count < kNamedSharers) {
+                    AppendFormat(names, "{}'{}'", count == 0 ? "" : ", ", entry.name.ToStringView());
+                }
+                ++count;
+            }
+            if (count == 0) {
+                return {};
+            }
+            if (count > kNamedSharers) {
+                AppendFormat(names, " and {} more", count - kNamedSharers);
+            }
+            return std::unexpected(Format("{} {} {}, which Accept would write over: accept under another name", names, count == 1 ? "draws" : "draw", path));
+        }
 
         /// The extension of the game's file of a kind of art; none for a text that is not a kind
         Optional<StringView> GameExtensionOf(StringView kind) {
@@ -217,6 +257,28 @@ namespace BECore {
 
     String ArtGenGameFile(StringView name, StringView kind) {
         return Format("assets/{}/{}{}", kArtGenAssetsFolder, name, GameExtensionOf(kind).value_or(kPngExtension));
+    }
+
+    bool SpriteDrawsFile(const SpriteEntry& entry, StringView texturePath) {
+        return AsciiText::EqualsIgnoreCase(entry.texturePath.ToStringView(), texturePath) || AsciiText::EqualsIgnoreCase(PackedSourceOf(entry).ToStringView(), texturePath);
+    }
+
+    std::expected<String, String> ArtGenPictureFile(const TextureLibrary& library, StringView sprite) {
+        String path = ArtGenGameFile(sprite, kKindImage);
+        // Find, not Intern: the replace notice asks for a half-typed name
+        const Optional<PoolString> id = PoolString::Find(sprite);
+        if (const SpriteEntry* const own = id ? library.GetSprite(*id) : nullptr) {
+            if (const PoolString held = OwnPictureOf(*own, StringView(path)); !held.Empty()) {
+                path = String(held.ToStringView());
+            }
+        }
+        if (auto spelled = CheckNewSpritePicture(library, sprite, StringView(path)); !spelled) {
+            return std::unexpected(spelled.error());
+        }
+        if (auto alone = CheckOtherSprites(library, sprite, StringView(path)); !alone) {
+            return std::unexpected(alone.error());
+        }
+        return path;
     }
 
     bool IsValidSpriteName(StringView name) {
@@ -456,11 +518,15 @@ namespace BECore {
         if (!IsValidSpriteName(sprite)) {
             return std::unexpected(Format("'{}' is not a sprite name (1 to {} of A-Z a-z 0-9 _ -)", sprite, kMaxSpriteNameLength));
         }
+        const StringView stem = plan.pictureStem.empty() ? sprite : StringView(plan.pictureStem);
+        if (!IsValidSpriteName(stem)) {
+            return std::unexpected(Format("'{}' is not a file name of a sprite", stem));
+        }
         const Path folder = assetsDir / kArtGenAssetsFolder;
         ArtGenCopied copied;
-        copied.pngFile = folder / Format("{}{}", sprite, kPngExtension);
+        copied.pngFile = folder / Format("{}{}", stem, kPngExtension);
         copied.provenanceFile = ProvenanceFileOf(copied.pngFile);
-        copied.texturePath = ArtGenGameFile(sprite, kKindImage);
+        copied.texturePath = ArtGenGameFile(stem, kKindImage);
         copied.settings = plan.settings;
         copied.fromSet = plan.frame.has_value();
         if (auto spelled = CheckFileCase(copied.pngFile, copied.provenanceFile); !spelled) {
@@ -747,17 +813,20 @@ namespace BECore {
             return std::unexpected(String("the app has no assets folder"));
         }
         auto& library = CoreManager::GetTextureLibrary();
-        if (auto spelled = CheckNewSpritePicture(library, sprite, ArtGenGameFile(sprite, kKindImage)); !spelled) {
-            return std::unexpected(spelled.error());
+        const auto picture = ArtGenPictureFile(library, sprite);
+        if (!picture) {
+            return std::unexpected(picture.error());
         }
         if (!plan.atlas.empty()) {
             // Refuse a join the library cannot take before the PNG replaces the file of the sprite
-            const PoolString texturePath = PoolString::Intern(ArtGenGameFile(sprite, kKindImage));
+            const PoolString texturePath = PoolString::Intern(*picture);
             if (auto joined = AcceptedSpriteEntryInGroup(library, PoolString::Intern(sprite), texturePath, 0, 0, StringView(plan.atlas)); !joined) {
                 return std::unexpected(joined.error());
             }
         }
-        auto copied = CopyVariantIntoAssets(Path(variant.path), Path(variant.provenancePath), assetsDir, sprite, plan);
+        ArtGenImagePlan named = plan;
+        named.pictureStem = String(PathStem(StringView(*picture)));
+        auto copied = CopyVariantIntoAssets(Path(variant.path), Path(variant.provenancePath), assetsDir, sprite, named);
         if (!copied) {
             return std::unexpected(copied.error());
         }

@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -30,6 +31,12 @@ namespace BECore {
         constexpr StringView kWriteReason = "the file of the sprite library cannot be written";
         constexpr StringView kReloadReason = "the file of the sprite library cannot be read, nothing is reloaded";
         constexpr StringView kDroppedText = "The sprite library was read from disk again: the unsaved sprite edits were dropped";
+
+        /// The folder an accept writes pictures into, so a drop for a new sprite takes no name of a file there; empty when the app has no assets
+        Path AcceptedPictureFolder() {
+            const Path assets = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
+            return assets.Empty() ? Path() : assets / kArtGenAssetsFolder;
+        }
 
         StringView TextureText(PoolString path) {
             return path.Empty() ? kNoTexture : path.ToStringView();
@@ -615,7 +622,7 @@ namespace BECore {
         if (static_cast<size_t>(drop.row) >= entries.size()) {
             return;
         }
-        const ArtGenDropPlan plan = PlanArtGenDrop(drop.payload, entries[static_cast<size_t>(drop.row)].name.ToStringView(), library);
+        const ArtGenDropPlan plan = PlanArtGenDrop(drop.payload, entries[static_cast<size_t>(drop.row)].name.ToStringView(), library, AcceptedPictureFolder());
         if (plan.mode == ArtGenDropMode::Refused) {
             _view.dropMessage = plan.reason;
             _view.dropFailed = true;
@@ -647,7 +654,7 @@ namespace BECore {
         }
         _plannedDropName = _view.dropName;
         const ArtGenDragPayload named = MakeArtGenDragPayload(_pendingDrop.kind, _pendingDrop.seed, _pendingDrop.set, _pendingDrop.job, _view.dropName);
-        _dropPlan = PlanArtGenDrop(named, StringView{}, Library());
+        _dropPlan = PlanArtGenDrop(named, StringView{}, Library(), AcceptedPictureFolder());
         _view.dropRefused = _dropPlan.mode == ArtGenDropMode::Refused;
         _view.dropReason = _view.dropRefused ? _dropPlan.reason : String{};
         _view.dropTaken = !_view.dropRefused && StringView(_dropPlan.sprite) != StringView(_view.dropName);

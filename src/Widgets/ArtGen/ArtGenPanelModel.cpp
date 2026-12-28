@@ -85,6 +85,31 @@ namespace BECore {
             }
         }
 
+        /// What the line under Accept says of an accept of @p name of @p kind: why a picture would not be written, else what of the app it replaces,
+        /// else nothing
+        String ReplaceNoticeOf(StringView name, StringView kind) {
+            const TextureLibrary& library = CoreManager::GetTextureLibrary();
+            String gameFile = ArtGenGameFile(name, kind);
+            if (kind == kKindImage) {
+                auto picture = ArtGenPictureFile(library, name);
+                if (!picture) {
+                    return picture.error();
+                }
+                gameFile = std::move(*picture);
+                // Find, not Intern: a half-typed name stays out of the pool
+                if (const Optional<PoolString> id = PoolString::Find(name); id && library.GetSprite(*id) != nullptr) {
+                    return Format("Accept replaces the sprite '{}'", name);
+                }
+            }
+            const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
+            const Path file = assetsDir / kArtGenAssetsFolder / PathFilename(StringView(gameFile));
+            // A file of the name in other letters is not replaced: Accept refuses it and says so
+            if (assetsDir.Empty() || !GetFileInfo(file) || FindFileOfOtherCase(file)) {
+                return {};
+            }
+            return Format("Accept replaces {}", gameFile);
+        }
+
         void SetText(String& field, StringView value) {
             field.assign(value.data(), value.size());
         }
@@ -190,18 +215,7 @@ namespace BECore {
         _noticeRevision = revision;
         view.replacesText.clear();
         if (variant != nullptr && view.spriteValid) {
-            const StringView name(view.sprite);
-            // Find, not Intern: a half-typed name stays out of the pool
-            const Optional<PoolString> id = PoolString::Find(name);
-            const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
-            const String gameFile = ArtGenGameFile(name, kind);
-            const Path file = assetsDir / kArtGenAssetsFolder / PathFilename(StringView(gameFile));
-            if (kind == kKindImage && id && CoreManager::GetTextureLibrary().GetSprite(*id) != nullptr) {
-                view.replacesText = Format("Accept replaces the sprite '{}'", name);
-            } else if (!assetsDir.Empty() && GetFileInfo(file) && !FindFileOfOtherCase(file)) {
-                // A file of the name in other letters is not replaced: Accept refuses it and says so
-                view.replacesText = Format("Accept replaces {}", gameFile);
-            }
+            view.replacesText = ReplaceNoticeOf(StringView(view.sprite), kind);
         }
         view.replaces = !view.replacesText.empty();
     }

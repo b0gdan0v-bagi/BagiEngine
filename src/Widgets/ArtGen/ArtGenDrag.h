@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/File/Path.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -62,19 +63,21 @@ namespace BECore {
     /// What a drop does
     struct ArtGenDropPlan {
         ArtGenDropMode mode = ArtGenDropMode::Refused;
-        String sprite;  // the name Accept writes (New: free in the library; Replace: the target's own); empty when refused
+        String sprite;  // the name Accept writes (New: one that replaces nothing; Replace: the target's own); empty when refused
         String reason;  // why it is refused; empty otherwise
     };
 
     /**
      * @brief The decision of a drop of @p payload. A non-empty @p targetSprite is a drop onto that sprite (Replace); an empty one is a drop
-     * for a new sprite, named by `payload.suggestedName` and made free in @p library (`name_2`, ...). A name too long to take a suffix is
-     * cut first, so for a taken name of the longest length the result is its free prefix.
+     * for a new sprite, named by `payload.suggestedName` and made free (`name_2`, ...). A name is taken when @p library has it, when a sprite
+     * draws `assets/artgen/<name>.png`, or when @p pictureFolder (the app's `assets/artgen`; empty: the disk is not looked at) holds
+     * `<name>.png`, each in any case. A name too long to take a suffix is cut first, so for a taken name of the longest length the result is
+     * its free prefix.
      *
      * Refused, with the reason: an audio variant (a sound is not a sprite), and a name that is not `IsValidSpriteName`, because Accept
      * writes `assets/artgen/<name>.png`.
      */
-    [[nodiscard]] ArtGenDropPlan PlanArtGenDrop(const ArtGenDragPayload& payload, StringView targetSprite, const TextureLibrary& library);
+    [[nodiscard]] ArtGenDropPlan PlanArtGenDrop(const ArtGenDragPayload& payload, StringView targetSprite, const TextureLibrary& library, const Path& pictureFolder = {});
 
     /// The answer of the panel that took the drop
     struct ArtGenDropResult {

@@ -2,6 +2,8 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/IResource.h>
@@ -15,6 +17,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
@@ -720,6 +723,23 @@ namespace BECore::Tests {
 
         ASSERT_FALSE(accepted.has_value());
         EXPECT_NE(accepted.error().find("'AcceptCaseProbe'"), String::npos) << accepted.error().c_str();
+    }
+
+    TEST(ArtGenNewPictureTest, AFileOtherSpritesDrawIsRefusedAndTheSpritesAreNamed) {
+        TextureLibrary library;
+        library.AddOrUpdate(LibraryEntry("hero", "assets/artgen/hero.png", Rect(0, 0, 4, 4)));
+        EXPECT_EQ(Require(ArtGenPictureFile(library, "hero")), "assets/artgen/hero.png") << "its own file alone";
+
+        library.AddOrUpdate(GroupedEntry("rook", "assets/atlases/ui.png", Rect(0, 0, 4, 4), "ui", false, "assets/artgen/hero.png"));
+        for (const char* name : {"one", "two", "three", "four"}) {
+            library.AddOrUpdate(LibraryEntry(name, "assets/artgen/hero.png", Rect(0, 0, 2, 2)));
+        }
+
+        const auto own = ArtGenPictureFile(library, "hero");
+
+        ASSERT_FALSE(own.has_value());
+        EXPECT_NE(own.error().find("'rook', 'one', 'two' and 2 more"), String::npos) << own.error().c_str();
+        EXPECT_NE(own.error().find("another name"), String::npos) << own.error().c_str();
     }
 
     TEST(ArtGenSpriteNameTest, OnlyPlainNamesAreSpriteNames) {
@@ -1435,6 +1455,110 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsValidSpriteName(StringView(SuggestedArtGenSpriteName("", String(300, 'x')))));
     }
 
+    /// The editor's accept over a temporary app: its assets and its config folder, so neither the engine's pictures nor its TextureLibrary.xml is
+    /// written. The sprites a case names with `Track` leave the engine's library with it
+    class ArtGenAcceptVariantTest : public ArtGenAcceptTest {
+    protected:
+        void SetUp() override {
+            EngineEnvironment::EnsureCoreServices();
+            ArtGenAcceptTest::SetUp();
+            MakeDirectory(folder / "config");
+            layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets);
+            CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+            ASSERT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, folder / "assets"));
+            config.emplace(folder / "config");
+            scenes = New<SceneManager>();
+            EngineEnvironment::UseSceneManager(scenes);
+            variant.path = String(png.View());
+            variant.provenancePath = String(provenance.View());
+        }
+
+        void TearDown() override {
+            for (const PoolString name : tracked) {
+                Library().Remove(name);
+            }
+            EngineEnvironment::UseSceneManager({});
+            scenes.Reset();
+            config.reset();
+            CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+            for (const Path& layer : layers) {
+                EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, layer));
+            }
+            ArtGenAcceptTest::TearDown();
+        }
+
+        static TextureLibrary& Library() {
+            return CoreManager::GetTextureLibrary();
+        }
+
+        PoolString Track(const char* name) {
+            const PoolString id = PoolString::Intern(name);
+            tracked.push_back(id);
+            return id;
+        }
+
+        std::expected<ArtGenAccepted, String> Accept(const char* sprite, uint32_t side) {
+            Track(sprite);
+            WritePngHeader(png, side, side);
+            return AcceptVariant(variant, sprite, kIdentity);
+        }
+
+        [[nodiscard]] Path Written(const char* file) const {
+            return folder / "assets" / "artgen" / file;
+        }
+
+        ArtGenVariant variant;
+        Vector<PoolString> tracked;
+        Vector<Path> layers;
+        Optional<ScopedShippedConfig> config;
+        IntrusivePtr<SceneManager> scenes;
+    };
+
+    TEST_F(ArtGenAcceptVariantTest, AnAcceptUnderTheOldNameOfARenamedSpriteLeavesItsPicture) {
+        ASSERT_TRUE(Accept("guard_hero", 4).has_value());
+        ASSERT_TRUE(Library().Rename(Track("guard_hero"), Track("guard_villain")));
+        const Vector<uint8_t> bytes = ReadFileBytes(Written("guard_hero.png"));
+
+        const auto refused = Accept("guard_hero", 8);
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'guard_villain'"), String::npos) << refused.error().c_str();
+        EXPECT_EQ(ReadFileBytes(Written("guard_hero.png")), bytes);
+        EXPECT_EQ(Library().GetSprite("guard_hero"_intern), nullptr);
+    }
+
+    TEST_F(ArtGenAcceptVariantTest, ASheetItsSlicesDrawIsNotAcceptedAgain) {
+        ASSERT_TRUE(Accept("guard_sheet", 8).has_value());
+        SpriteEntry slice = LibraryEntry("guard_slice", "assets/artgen/guard_sheet.png", Rect(0, 0, 4, 4));
+        Track("guard_slice");
+        Library().AddOrUpdate(slice);
+        const Vector<uint8_t> bytes = ReadFileBytes(Written("guard_sheet.png"));
+
+        const auto refused = Accept("guard_sheet", 4);
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'guard_slice'"), String::npos) << refused.error().c_str();
+        EXPECT_EQ(ReadFileBytes(Written("guard_sheet.png")), bytes);
+    }
+
+    TEST_F(ArtGenAcceptVariantTest, ASpriteRenamedInCaseOnlyTakesANewPictureInTheFileItHas) {
+        ASSERT_TRUE(Accept("guard_knight", 4).has_value());
+        ASSERT_TRUE(Library().Rename(Track("guard_knight"), Track("Guard_Knight")));
+
+        const auto accepted = Accept("Guard_Knight", 8);
+
+        ASSERT_TRUE(accepted.has_value()) << accepted.error().c_str();
+        EXPECT_EQ(accepted->copied.texturePath, "assets/artgen/guard_knight.png");
+        EXPECT_EQ(Require(Library().GetSprite("Guard_Knight"_intern)).texturePath, "assets/artgen/guard_knight.png"_intern);
+        EXPECT_EQ(Require(ReadPngSize(Written("guard_knight.png"))).first, 8u);
+        EXPECT_FALSE(FindFileOfOtherCase(Written("guard_knight.png")).has_value()) << "one file, in its spelling";
+
+        SpriteEntry other = LibraryEntry("guard_shield", "assets/artgen/guard_knight.png", Rect(0, 0, 4, 4));
+        Track("guard_shield");
+        Library().AddOrUpdate(other);
+        EXPECT_FALSE(Accept("Guard_Knight", 4).has_value());
+    }
+
     class ArtGenDropPlanTest : public ::testing::Test {
     protected:
         void SetUp() override {
@@ -1465,6 +1589,17 @@ namespace BECore::Tests {
 
         EXPECT_EQ(plan.mode, ArtGenDropMode::New);
         EXPECT_EQ(plan.sprite, "Queen_2");
+    }
+
+    TEST_F(ArtGenDropPlanTest, ANameWhosePictureASpriteDrawsOrTheAppHasGetsASuffix) {
+        library.AddOrUpdate(LibraryEntry("villain", "assets/artgen/Hero.png", Rect(0, 0, 4, 4)));
+        const TestTempFolder pictures("artgen_drop_pictures");
+        WriteFile(pictures.Root() / "Rook.png", "x");
+        WriteFile(pictures.Root() / "rook_2.png", "x");
+
+        EXPECT_EQ(PlanArtGenDrop(Image("hero"), "", library, pictures.Root()).sprite, "hero_2");
+        EXPECT_EQ(PlanArtGenDrop(Image("rook"), "", library, pictures.Root()).sprite, "rook_3");
+        EXPECT_EQ(PlanArtGenDrop(Image("rook"), "", library).sprite, "rook") << "with no folder the disk is not looked at";
     }
 
     TEST_F(ArtGenDropPlanTest, ATakenNameOfTheLongestLengthStaysAValidName) {
