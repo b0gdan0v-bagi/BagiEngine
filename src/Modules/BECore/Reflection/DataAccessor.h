@@ -313,6 +313,11 @@ namespace BECore {
                             item = AbstractFactory<Pointee>::GetInstance().Create(typeStr);
                             if (!item && HasFactory<Pointee>) {
                                 d.ReportError("type", Format("Unknown factory type: '{}'", typeStr));
+                            } else if constexpr (!HasFactory<Pointee> && requires { Pointee::GetStaticTypeName(); }) {
+                                // Such a list takes the unknown element as its base class, which loses the type without a word
+                                if (!item && typeStr != StringView{Pointee::GetStaticTypeName()}) {
+                                    d.NoteUnknownType(Pointee::GetStaticTypeName(), typeStr);
+                                }
                             }
                         }
                         if (!item) {
