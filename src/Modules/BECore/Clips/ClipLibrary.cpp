@@ -1,10 +1,12 @@
 #include "ClipLibrary.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/TypedConfig.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
-#include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -14,17 +16,9 @@ namespace BECore {
 
         /// The refusal of @p problems, each one log line that quotes the file: a control character becomes '?' and a long message is cut
         std::unexpected<Vector<String>> Refusal(Vector<String> problems) {
-            constexpr char kReplacement = '?';
-            constexpr unsigned char kLastControl = 0x1F;
-            constexpr unsigned char kDelete = 0x7F;
             for (String& message : problems) {
                 message.resize(Utf8::CutToBytes(message, ClipLimits::kMaxProblemBytes).size());
-                for (char& letter : message) {
-                    const auto byte = static_cast<unsigned char>(letter);
-                    if (byte <= kLastControl || byte == kDelete) {
-                        letter = kReplacement;
-                    }
-                }
+                eastl::replace_if(message.begin(), message.end(), &AsciiText::IsControl, '?');
             }
             return std::unexpected(std::move(problems));
         }
@@ -106,11 +100,7 @@ namespace BECore {
         clip.Deserialize(deserializer);
         deserializer.FinishLoad();
         if (deserializer.HasErrors()) {
-            Vector<String> problems;
-            for (const DeserializeError& error : deserializer.GetErrors()) {
-                problems.push_back(Format("Clip '{}': {}{}{}", documentName, error.path, error.path.empty() ? "" : ": ", error.errorMessage));
-            }
-            return Refusal(std::move(problems));
+            return Refusal(DescribeReadErrors(deserializer, "Clip", documentName));
         }
         if (Vector<String> problems = LimitProblems(clip, documentName); !problems.empty()) {
             return Refusal(std::move(problems));
@@ -120,29 +110,19 @@ namespace BECore {
     }
 
     std::expected<AnimationClip, Vector<String>> ReadCookedClip(IDeserializer& deserializer, StringView documentName) {
-        // A cooked document has no element name: its content stamp says what it was cooked as, and read by name another type would pass for an empty clip
-        const auto stamp = ReadContentStamp(deserializer);
-        if (!stamp.has_value()) {
-            return Refuse(documentName, stamp.error());
-        }
-        if (const StringView expected = AnimationClip::GetStaticTypeName(); StringView(stamp->rootType) != expected) {
-            return Refuse(documentName, Format("the cooked config holds a '{}', not a '{}'", stamp->rootType, expected));
+        const auto checked = CheckCookedType(deserializer, AnimationClip::GetStaticTypeName());
+        if (!checked.has_value()) {
+            return Refuse(documentName, checked.error());
         }
         return ReadClip(deserializer, documentName);
     }
 
     std::expected<AnimationClip, Vector<String>> ReadClipConfig(const ConfigManager& configs, StringView configName) {
-        const UniquePtr<IDeserializer> deserializer = configs.CreateDeserializer(configName);
-        if (!deserializer) {
-            return Refuse(configName, "there is no such config");
+        const auto deserializer = OpenTypedConfig(configs, configName, kDocumentElement, AnimationClip::GetStaticTypeName());
+        if (!deserializer.has_value()) {
+            return Refuse(configName, deserializer.error());
         }
-        if (configs.IsBinaryConfig(configName)) {
-            return ReadCookedClip(*deserializer, configName);
-        }
-        if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
-            return Refuse(configName, Format("the document element is '{}', not '{}'", element, kDocumentElement));
-        }
-        return ReadClip(*deserializer, configName);
+        return ReadClip(**deserializer, configName);
     }
 
     std::expected<AnimationClip, Vector<String>> LoadClip(StringView configName) {

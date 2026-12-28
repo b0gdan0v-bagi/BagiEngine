@@ -2,12 +2,12 @@
 
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/TypedConfig.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Cook/EditableConfigs.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
-#include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <BECore/Widgets/ContentDocuments.h>
@@ -43,23 +43,11 @@ namespace BECore {
         }
 
         std::expected<IntrusivePtr<const LinkedBindings>, Vector<String>> ReadConfig(const ConfigManager& configs, StringView configName) {
-            const UniquePtr<IDeserializer> deserializer = configs.CreateDeserializer(configName);
-            if (!deserializer) {
-                return Refuse(configName, "there is no such config");
+            const auto deserializer = OpenTypedConfig(configs, configName, kDocumentElement, BindingsDocument::GetStaticTypeName());
+            if (!deserializer.has_value()) {
+                return Refuse(configName, deserializer.error());
             }
-            // A cooked document has no element name: its content stamp says what it was cooked as, and read by name another type would pass for an empty document
-            if (configs.IsBinaryConfig(configName)) {
-                const auto stamp = ReadContentStamp(*deserializer);
-                if (!stamp.has_value()) {
-                    return Refuse(configName, stamp.error());
-                }
-                if (const StringView expected = BindingsDocument::GetStaticTypeName(); StringView(stamp->rootType) != expected) {
-                    return Refuse(configName, Format("the cooked config holds a '{}', not a '{}'", stamp->rootType, expected));
-                }
-            } else if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
-                return Refuse(configName, Format("the document element is '{}', not '{}'", element, kDocumentElement));
-            }
-            return ReadBindings(*deserializer, configName);
+            return ReadBindings(**deserializer, configName);
         }
 
         /// Adds to @p problems what is wrong with the XML file at @p path, which is one only when its document element is a bindings document's
@@ -98,11 +86,7 @@ namespace BECore {
         }
         // What failed to load keeps its default, so linking a half-read document would only add noise
         if (deserializer.HasErrors()) {
-            Vector<String> problems;
-            for (const DeserializeError& error : deserializer.GetErrors()) {
-                problems.push_back(Format("Bindings '{}': {}{}{}", documentName, error.path, error.path.empty() ? "" : ": ", error.errorMessage));
-            }
-            return std::unexpected(std::move(problems));
+            return std::unexpected(DescribeReadErrors(deserializer, "Bindings", documentName));
         }
         return LinkBindings(document, documentName);
     }
