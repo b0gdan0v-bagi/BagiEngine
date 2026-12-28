@@ -294,6 +294,18 @@ if(Python3_FOUND)
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiRemovedNames BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()
 
+# Non-ASCII paths on the command line of a real program: only Windows hands a program its arguments in another encoding. The control port's lock.
+if(WIN32 AND Python3_FOUND AND BE_EDITOR_ENABLED AND ENGINE_WITH_REMOTE_CONTROL AND EXISTS ${BAGI_ENGINE_DIR}/tools/stress/CMakeLists.txt)
+    add_test(NAME BagiStressNonAsciiPathSmoke
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Smoke/non_ascii_path_smoke.py --exe $<TARGET_FILE:BagiStress>)
+    set_tests_properties(BagiStressNonAsciiPathSmoke PROPERTIES
+        SKIP_RETURN_CODE 77
+        TIMEOUT 240
+        RESOURCE_LOCK bagi_control_smoke
+        LABELS smoke
+        ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}")
+endif()
+
 # A real TLS handshake of the platform's backend against local servers: tls_local_check.py starts a Python `ssl` WebSocket echo server
 # (fixtures in BECore/Tls/data) and runs TlsLocalEndpointTest of BagiEngineTests with their ports in the environment. Skipped (77) when
 # Python has no `ssl`; the cases themselves skip on a platform without a TLS backend. Own port per run (port 0), so it runs beside the others.

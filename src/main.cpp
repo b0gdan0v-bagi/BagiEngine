@@ -264,11 +264,23 @@ int RunApplication(int argc, const char* const* argv) {
 #define NOMINMAX
 #endif
 #include <cstdlib>
+#include <cwchar>
 #include <windows.h>
 
-int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
-    // A WIN32 executable has no argc / argv of its own; the C runtime parses the command line into these
-    return RunApplication(__argc, __argv);
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nCmdShow) {
+    // The wide entry: the narrow arguments of the C runtime are in the ANSI code page, and the engine's paths are UTF-8.
+    // A WIN32 executable has no argc / argv of its own; the C runtime parses the command line into __argc / __wargv
+    BECore::Vector<BECore::String> texts;
+    texts.reserve(__argc);
+    for (int i = 0; i < __argc; ++i) {
+        texts.push_back(BECore::WideToUtf8(__wargv[i], std::wcslen(__wargv[i])));
+    }
+    BECore::Vector<const char*> arguments;
+    arguments.reserve(texts.size());
+    for (const BECore::String& text : texts) {
+        arguments.push_back(text.c_str());
+    }
+    return RunApplication(static_cast<int>(arguments.size()), arguments.data());
 }
 #else
 int main(int argc, char* argv[]) {

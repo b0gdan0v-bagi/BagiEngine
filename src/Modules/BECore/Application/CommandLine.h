@@ -17,6 +17,7 @@ namespace BECore {
      * and never asks `Application`, so it can be built and tested without the runtime module. A flag the engine
      * does not know is ignored by the engine's own parsers, so a game's flags need nothing else. The engine's readers
      * (ResolveControlSettings among them) all go through this class, so a repeated flag means one thing everywhere.
+     * The arguments and the program path are UTF-8 on every platform, as the engine's paths are.
      */
     class CommandLine {
     public:
