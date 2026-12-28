@@ -51,9 +51,12 @@ namespace BECore {
                    });
         }
 
-        /// Whether a row of @p list is of the document or of the file of @p state
+        /// Whether a row of @p list is of the document or of the file of @p state. Two scenes are two documents though they share a file
         bool HasFileOf(const Vector<EditorDocumentState>& list, const EditorDocumentState& state) {
-            return eastl::any_of(list.begin(), list.end(), [&state](const EditorDocumentState& other) { return other.id == state.id || (!state.path.empty() && other.path == state.path); });
+            return eastl::any_of(list.begin(), list.end(), [&state](const EditorDocumentState& other) {
+                const bool twoScenes = other.kind == EditorDocumentKind::Scene && state.kind == EditorDocumentKind::Scene;
+                return other.id == state.id || (!twoScenes && !state.path.empty() && other.path == state.path);
+            });
         }
 
     }  // namespace

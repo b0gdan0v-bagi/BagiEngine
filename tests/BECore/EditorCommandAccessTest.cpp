@@ -1,3 +1,6 @@
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/Cook/ContentCook.h>
+#include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -91,6 +94,34 @@ namespace BECore::Tests {
             EXPECT_EQ(argument->kind, EditorArgumentKind::Text) << String(id).c_str();
             EXPECT_TRUE(argument->required) << String(id).c_str();
         }
+    }
+
+    TEST(EditorCommandAccessTest, EveryRowOfATableThatPassesItsValueToACommandHasAnArgumentOrADenial) {
+        const Path folder = Path(__FILE__).Parent().Parent().Parent() / "config" / "panels";
+        String error;
+        const Vector<Path> files = ListContentFiles(folder, error);
+        ASSERT_TRUE(error.empty()) << error.c_str();
+
+        size_t cells = 0;
+        const auto check = [&cells](const auto& self, const XmlNode& node) -> void {
+            const Optional<StringView> command = node.GetAttribute("command");
+            if (node.Name() == "item" && command && node.GetAttribute("argument")) {
+                ++cells;
+                // An agent sends the open project only (Widgets/Projects/CLAUDE.md), so a person's row is the one that passes a folder
+                if (*command != "project.send") {
+                    EXPECT_TRUE(FindCommandArgument(*command) != nullptr || FindAgentRefusal(*command).has_value()) << String(*command).c_str();
+                }
+            }
+            for (const XmlNode child : node.Children()) {
+                self(self, child);
+            }
+        };
+        for (const Path& file : files) {
+            XmlDocument document;
+            ASSERT_TRUE(document.LoadFromFile(folder / file.View())) << String(file.View()).c_str();
+            check(check, document.GetRoot());
+        }
+        EXPECT_GT(cells, 0u);
     }
 
     TEST(EditorCommandAccessTest, EveryArgumentIsOfARowThatAnAgentMayRun) {

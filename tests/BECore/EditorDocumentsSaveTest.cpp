@@ -257,6 +257,22 @@ namespace BECore::Tests {
         EXPECT_EQ(second.saved, (Vector<String>{"nodeFile:nodes/Hud"}));
     }
 
+    TEST(EditorDocumentsSave, ScenesLeftUnsavedAreListedBesideTheOpenOneThoughTheyShareItsFile) {
+        EditorDocuments documents;
+        FakeSource sceneEditor;
+        sceneEditor.AddRow(EditorDocumentKind::Scene, "Main", true, "config/SceneConfig.xml");
+        for (const StringView left : {"Level", "Menu"}) {
+            sceneEditor.AddRow(EditorDocumentKind::Scene, left, true, "config/SceneConfig.xml");
+            sceneEditor.rows.back().blocked = true;
+        }
+        const EditorDocumentsHandle sceneHandle = sceneEditor.RegisterIn(documents);
+
+        const EditorUnsavedDocuments unsaved = documents.CollectUnsaved();
+
+        EXPECT_EQ(IdsOf(unsaved.saveable), (Vector<String>{"scene:Main"}));
+        EXPECT_EQ(IdsOf(unsaved.blocked), (Vector<String>{"scene:Level", "scene:Menu"}));
+    }
+
     TEST(EditorDocumentsSave, TheNodeFilesOfASceneThatIsHeldAreHeldWithIt) {
         EditorDocuments documents;
         FakeSource sceneEditor;
