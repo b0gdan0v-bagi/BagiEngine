@@ -135,17 +135,7 @@ namespace BECore {
         // A flow of an earlier model of this tab has nobody to drive it
         session.CancelSignIn();
         ReloadSignInUnlessBusy();
-
-        std::expected<TodoOutboxLoad, String> loaded = ReadTodoOutbox(_userDirectory);
-        if (loaded) {
-            _outbox = std::move(loaded->outbox);
-            _notice = std::move(loaded->notice);
-            _outboxUsable = true;
-        } else {
-            _notice = std::move(loaded.error());
-            _outboxUsable = false;
-        }
-        _dirty = true;
+        ReadOutbox();
     }
 
     TodoPanelModel::~TodoPanelModel() {
@@ -233,6 +223,8 @@ namespace BECore {
         }
         TodoSession& session = TodoSession::GetInstance();
         ReloadSignInUnlessBusy();
+        // Another editor may have filed, sent or discarded entries since
+        ReadOutbox();
         _contextStale = true;
         _submitOffline = false;
         _hasTried = false;
@@ -518,16 +510,69 @@ namespace BECore {
         return _view.title.empty() && _view.body.empty() && _view.tagsText.empty();
     }
 
-    std::expected<void, String> TodoPanelModel::Persist() {
-        return WriteTodoOutbox(_userDirectory, _outbox);
+    void TodoPanelModel::ReadOutbox() {
+        std::expected<TodoOutboxLoad, String> loaded = ReadTodoOutbox(_userDirectory);
+        _dirty = true;
+        if (!loaded) {
+            _notice = std::move(loaded.error());
+            _outboxUsable = false;
+            return;
+        }
+        // The sentence of a file that could not be used is stale once it can; any other one stays until there is a new one
+        if (!_outboxUsable || !loaded->notice.empty()) {
+            _notice = std::move(loaded->notice);
+        }
+        _outboxUsable = true;
+        DropUnwrittenRemovals(loaded->outbox);
+        TakeOutbox(std::move(loaded->outbox));
     }
 
-    void TodoPanelModel::PersistOrNotice() {
+    void TodoPanelModel::TakeOutbox(TodoOutbox outbox) {
+        _outbox = std::move(outbox);
+        // The file does not know what is on its way
+        if (!_sendingId.empty()) {
+            _outbox.MarkSending(_sendingId);
+        }
+        // Another object counts its own versions, so the version tells nothing here
         _dirty = true;
-        if (std::expected<void, String> written = Persist(); !written) {
-            _notice = std::move(written.error());
-        } else {
-            _notice.clear();
+    }
+
+    std::expected<void, String> TodoPanelModel::ChangeOutbox(TodoOutboxChange change) {
+        std::expected<TodoOutboxLoad, String> changed = ChangeTodoOutbox(_userDirectory, [this, &change](TodoOutbox& outbox) {
+            DropUnwrittenRemovals(outbox);
+            return change(outbox);
+        });
+        if (!changed) {
+            return std::unexpected(std::move(changed.error()));
+        }
+        _unwrittenRemovals.clear();
+        _outboxUsable = true;
+        _notice = std::move(changed->notice);
+        TakeOutbox(std::move(changed->outbox));
+        return {};
+    }
+
+    void TodoPanelModel::ChangeOutboxOrKeep(FunctionRef<void(TodoOutbox&)> change, StringView removedId) {
+        // Copied first: the id may be a view into the list the change replaces
+        const String removed(removedId);
+        std::expected<void, String> changed = ChangeOutbox([&change](TodoOutbox& outbox) -> std::expected<void, String> {
+            change(outbox);
+            return {};
+        });
+        if (changed) {
+            return;
+        }
+        change(_outbox);
+        if (!removed.empty()) {
+            _unwrittenRemovals.push_back(removed);
+        }
+        _notice = std::move(changed.error());
+        _dirty = true;
+    }
+
+    void TodoPanelModel::DropUnwrittenRemovals(TodoOutbox& outbox) const {
+        for (const String& id : _unwrittenRemovals) {
+            outbox.OnDone(id);
         }
     }
 
@@ -575,9 +620,7 @@ namespace BECore {
         switch (result->kind) {
             case TodoSubmitKind::Done:
                 _submitOffline = false;
-                if (_outbox.OnDone(sent)) {
-                    PersistOrNotice();
-                }
+                ChangeOutboxOrKeep([&sent](TodoOutbox& outbox) { outbox.OnDone(sent); }, sent);
                 // The store has the entry now; its id is taken for the next one
                 TodoSession::GetInstance().Refresh();
                 break;
@@ -588,9 +631,13 @@ namespace BECore {
                 break;
             case TodoSubmitKind::Refused:
                 _submitOffline = false;
-                if (_outbox.OnRefused(sent, result->text)) {
-                    PersistOrNotice();
-                }
+                ChangeOutboxOrKeep(
+                    [&sent, &result](TodoOutbox& outbox) {
+                        // The file's row is waiting, and only one that is being sent takes a refusal
+                        outbox.MarkSending(sent);
+                        outbox.OnRefused(sent, result->text);
+                    },
+                    {});
                 break;
         }
     }
@@ -609,7 +656,6 @@ namespace BECore {
             return;
         }
         const TodoSession& session = TodoSession::GetInstance();
-        entry.id = MakeTodoEntryId(entry.title, [this](StringView id) { return IsTaken(id); });
         TodoTagSplit tags = ClassifyTodoTags(SplitTodoTagText(_view.tagsText), session.GetTags());
         entry.tags = std::move(tags.tags);
         entry.newTags = std::move(tags.newTags);
@@ -617,18 +663,18 @@ namespace BECore {
         if (_view.attachContext) {
             entry.context = MakeContext();
         }
-        const String id = entry.id;
-        if (std::expected<void, String> added = _outbox.Add(std::move(entry)); !added) {
-            _view.formError = std::move(added.error());
-            return;
-        }
-        if (std::expected<void, String> written = Persist(); !written) {
+        // The id, the limit and the size are checked against the file as it is now: another editor may have queued since
+        std::expected<void, String> added = ChangeOutbox([this, &entry](TodoOutbox& outbox) {
+            entry.id = MakeTodoEntryId(entry.title, [this, &outbox](StringView id) { return outbox.Find(id) != nullptr || IsTaken(id); });
+            return outbox.Add(entry);
+        });
+        if (!added) {
             // What is not on disk is not queued: the form keeps the text
-            _outbox.Discard(id);
-            _view.formError = std::move(written.error());
+            _view.formError = std::move(added.error());
+            // The sentence may be about entries another editor queued
+            ReadOutbox();
             return;
         }
-        _notice.clear();
         _view.title.clear();
         _view.body.clear();
         _view.tagsText.clear();
@@ -642,10 +688,7 @@ namespace BECore {
             return;
         }
         if (item->state == TodoOutboxState::Refused) {
-            if (!_outbox.Retry(id)) {
-                return;
-            }
-            PersistOrNotice();
+            ChangeOutboxOrKeep([id](TodoOutbox& outbox) { outbox.Retry(id); }, {});
         } else if (item->state != TodoOutboxState::Waiting) {
             return;
         }
@@ -664,11 +707,16 @@ namespace BECore {
             _view.formError = "Clear the form or send it before editing a waiting entry.";
             return;
         }
-        Optional<TodoNewEntry> entry = _outbox.TakeForEdit(id);
+        const TodoOutboxItem* item = _outbox.Find(id);
+        if (item == nullptr || item->state != TodoOutboxState::Refused) {
+            return;
+        }
+        // Taken from the file as it is now: another editor may have discarded it or asked to send it again, and then there is nothing to edit
+        Optional<TodoNewEntry> entry;
+        ChangeOutboxOrKeep([&entry, id](TodoOutbox& outbox) { entry = outbox.TakeForEdit(id); }, id);
         if (!entry) {
             return;
         }
-        PersistOrNotice();
         _retiredIds.push_back(entry->id);
         _view.title = std::move(entry->title);
         _view.body = std::move(entry->body);
@@ -685,9 +733,12 @@ namespace BECore {
     }
 
     void TodoPanelModel::Discard(StringView id) {
-        if (_outbox.Discard(id)) {
-            PersistOrNotice();
+        const TodoOutboxItem* item = _outbox.Find(id);
+        // The file does not know what is being sent, so the guard is on the list
+        if (item == nullptr || item->state == TodoOutboxState::Sending) {
+            return;
         }
+        ChangeOutboxOrKeep([id](TodoOutbox& outbox) { outbox.Discard(id); }, id);
     }
 
     void TodoPanelModel::UseCliLogin(const TodoLogin& login) {

@@ -120,11 +120,15 @@ namespace BECore::Tests {
             }
 
             IntrusivePtr<TodoPanelModel> MakeModel() {
+                return MakeModel(_control);
+            }
+
+            IntrusivePtr<TodoPanelModel> MakeModel(ControlService& control) {
                 auto model = New<TodoPanelModel>();
                 model->SetCliLoginPath(Path(CliFile()));
                 model->SetUserDirectory(User());
                 model->SetHistory(&_history);
-                model->SetControl(&_control);
+                model->SetControl(&control);
                 model->SetClock(&FakeNow);
                 model->SetUrlOpener(&RecordOpener);
                 model->Initialize();
@@ -137,6 +141,25 @@ namespace BECore::Tests {
                 _model = MakeModel();
                 _model->OnOpenChanged(true);
                 Settle();
+            }
+
+            /// The panel of a second editor over the same user folder, open and settled like the first
+            IntrusivePtr<TodoPanelModel> OpenOther() {
+                IntrusivePtr<TodoPanelModel> other = MakeModel(_otherControl);
+                other->OnOpenChanged(true);
+                for (int i = 0; i < kSettleFrames; ++i) {
+                    other->Update();
+                }
+                return other;
+            }
+
+            /// Files an entry in @p model with no frame after it, so nothing is sent
+            static void File(TodoPanelModel& model, StringView title) {
+                auto& view = const_cast<TodoPanelView&>(model.GetView());
+                view.title = String(title);
+                view.body = "What is wrong";
+                ASSERT_TRUE(model.RunCommand(PoolString(EditorCommandIds::kTodoSend).ToStringView(), {}));
+                EXPECT_TRUE(view.formError.empty()) << view.formError;
             }
 
             /// A panel that is open with no sign-in, as a downloaded editor starts
@@ -220,6 +243,7 @@ namespace BECore::Tests {
             ProbeSceneEditorHost _host;
             SceneEditorHostHandle _hostHandle;
             ControlService _control;
+            ControlService _otherControl;
             IntrusivePtr<TodoPanelModel> _model;
         };
 
@@ -552,6 +576,29 @@ namespace BECore::Tests {
         ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
         EXPECT_EQ(_model->GetOutbox().Items()[0].entry.title, "Kept for later");
         EXPECT_EQ(_model->GetOutbox().Items()[0].state, TodoOutboxState::Waiting);
+    }
+
+    TEST_F(TodoPanelModelTest, TwoEditorsOverOneFolderKeepEachOthersEntries) {
+        Open();
+        _store->Hold(true);
+        const IntrusivePtr<TodoPanelModel> other = OpenOther();
+        File(*_model, "From the first");
+        File(*other, "From the second");
+        EXPECT_TRUE(Has(FileText(), "from-the-first")) << FileText();
+        EXPECT_TRUE(Has(FileText(), "from-the-second")) << FileText();
+        EXPECT_EQ(other->GetOutbox().Items().size(), 2U) << "the list shows what the file holds";
+    }
+
+    TEST_F(TodoPanelModelTest, AnEntryDiscardedInOneEditorIsNotWrittenBackByTheOther) {
+        Open();
+        // A request that stays on its way, so neither editor sends what the other filed
+        _store->Hold(true);
+        File(*_model, "Thrown away");
+        const IntrusivePtr<TodoPanelModel> other = OpenOther();
+        _model->RunCommand(PoolString(EditorCommandIds::kTodoDiscard).ToStringView(), "thrown-away");
+        File(*other, "Kept");
+        EXPECT_FALSE(Has(FileText(), "thrown-away")) << FileText();
+        EXPECT_TRUE(Has(FileText(), "kept")) << FileText();
     }
 
     TEST_F(TodoPanelModelTest, AnOutboxFileThatCannotBeUsedIsNeverOverwritten) {

@@ -105,7 +105,9 @@ namespace BECore {
      * @brief The model of the Todo panel asset: the new-entry form over `TodoSession` and `TodoOutbox`, with no ImGui
      *
      * Every entry the person files goes to the outbox first (written to `todo-outbox.json` before a request is made) and leaves it when the store
-     * has taken it, so a closed editor, an offline store or a refusal loses nothing. The model sends the oldest waiting entry in `Update` (so only
+     * has taken it, so a closed editor, an offline store or a refusal loses nothing. Running editors share that file: every change is made by the
+     * entry's id on the file as it is then (`ChangeTodoOutbox`), and the list is replaced by the result, so no editor drops or brings back what
+     * another did. The file is read at Initialize, when the panel opens and with each change, never per frame. The model sends the oldest waiting entry in `Update` (so only
      * while the panel is open) when the session is signed in and idle; after a try that found the store offline the next one waits
      * kTodoRetrySeconds (a person's "send now" or a refresh does not).
      *
@@ -189,9 +191,17 @@ namespace BECore {
         void RebuildSignIn();
         void ClearForm();
 
-        [[nodiscard]] std::expected<void, String> Persist();
-        /// Persist() for a change that cannot be taken back: a failure is the notice, a success clears it
-        void PersistOrNotice();
+        /// Takes `todo-outbox.json` as it is now; a failure is the notice, leaves the list as it was and stops new entries until a read works
+        void ReadOutbox();
+        /// Makes @p outbox, as the file holds it, the model's list
+        void TakeOutbox(TodoOutbox outbox);
+        /// Makes @p change on the file as it is now and takes the result. On an error nothing was written and the list is as it was
+        [[nodiscard]] std::expected<void, String> ChangeOutbox(TodoOutboxChange change);
+        /// ChangeOutbox() for a change that cannot be taken back: a failure is the notice and the change is made on the list alone. @p removedId
+        /// is the entry the change takes out, empty for none
+        void ChangeOutboxOrKeep(FunctionRef<void(TodoOutbox&)> change, StringView removedId);
+        /// Takes out of @p outbox what an earlier change could not take out of the file
+        void DropUnwrittenRemovals(TodoOutbox& outbox) const;
         [[nodiscard]] bool IsTaken(StringView id) const;
         [[nodiscard]] bool FormIsEmpty() const;
 
@@ -232,6 +242,8 @@ namespace BECore {
         double _lastTry = 0.0;
         /// Ids the person took back for editing: the store may hold them, so the next entry of that title gets another
         Vector<String> _retiredIds;
+        /// Entries that left the list and not the file, since writing failed: the next change removes them, so they never come back
+        Vector<String> _unwrittenRemovals;
         String _notice;
 
         // What the view was made from
