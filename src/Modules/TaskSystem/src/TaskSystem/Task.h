@@ -84,6 +84,12 @@ namespace BECore {
                 return _signaled.load(std::memory_order_acquire);
             }
 
+            /** Makes the waiters look at their predicates again. */
+            void WakeWaiters() {
+                LockGuard lock(_mutex);
+                _condition.notify_all();
+            }
+
             /** Blocks until the task has finished or interrupted() returns true. */
             template <typename Predicate>
             void WaitUntil(Predicate interrupted) {

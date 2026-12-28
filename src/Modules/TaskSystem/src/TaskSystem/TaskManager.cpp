@@ -77,12 +77,15 @@ namespace BECore {
 
         _scheduler.Shutdown();
 
+        // A job blocked in Wait() on a task that the stopped scheduler can no longer run would hold the join for ever
+        Detail::LiveTasks::GetInstance().MarkPoolStopping();
+
         if (_threadPool) {
             _threadPool->Shutdown();
         }
 
         // Nothing resumes coroutines any more, so every task that has not finished is stuck for good: cancel it
-        // (Wait() returns) and drop its self-reference (the frame is freed with the last handle).
+        // (a Wait() of a thread outside the pool returns) and drop its self-reference (the frame is freed with the last handle).
         Detail::LiveTasks::GetInstance().AbandonAll();
 
         _threadPool.reset();
