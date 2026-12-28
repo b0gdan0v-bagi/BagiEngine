@@ -35,6 +35,9 @@ namespace BECore {
         return entry.atlas.has_value() && entry.atlas->source.has_value();
     }
 
+    /// The choices that stay with a sprite when its picture is written anew under the same name: the opt-outs `mipmaps` and `compress`, and the atlas link
+    void KeepSpriteChoices(const SpriteEntry& from, SpriteEntry& to);
+
     /// The settings the group was last packed with (the record of its first member by name that has one); the defaults for none or a field out of range
     [[nodiscard]] PackSettings PackSettingsOf(const TextureLibrary& library, StringView atlasName);
 

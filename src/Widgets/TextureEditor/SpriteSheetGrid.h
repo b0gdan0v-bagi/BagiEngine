@@ -54,13 +54,15 @@ namespace BECore {
         Vector<SpriteEntry> entries;  // in cell order, without the skipped ones
         Vector<PoolString> replaced;  // names in `entries` that overwrite an entry of the library
         uint32_t skipped = 0;         // cells whose name the library holds, under `Skip`
+        uint32_t keptPacked = 0;      // cells whose name is a packed sprite, under `Overwrite`: it is left as it is
     };
 
     /**
      * @brief The plan to cut @p texturePath into @p cells (the grid's or the alpha islands'), one entry per rect in list order.
      *
      * Every name is a valid sprite name and none repeats, or the error says which kind of mistake it is. An empty list is `NoCells`,
-     * more than `kMaxSheetGridCells` rects `TooManyCells`.
+     * more than `kMaxSheetGridCells` rects `TooManyCells`. An entry that is replaced keeps its `KeepSpriteChoices`; a packed one is not
+     * replaced, because its texture and rect are its atlas link.
      */
     [[nodiscard]] std::expected<GridSlicePlan, SheetGridError> PlanRectSlice(const TextureLibrary& library, PoolString texturePath, const Vector<Rect>& cells, const SheetGridNaming& naming,
                                                                              SheetConflictPolicy policy);

@@ -1,6 +1,7 @@
 #include "SpriteSheetGrid.h"
 
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
 
@@ -159,15 +160,20 @@ namespace BECore {
         GridSlicePlan plan;
         for (uint32_t k = 0; k < count; ++k) {
             const PoolString name = PoolString::Intern(StringView(names[k]));
-            const bool exists = library.GetSprite(name) != nullptr;
-            if (exists && policy == SheetConflictPolicy::Skip) {
+            const SpriteEntry* existing = library.GetSprite(name);
+            if (existing != nullptr && policy == SheetConflictPolicy::Skip) {
                 ++plan.skipped;
                 continue;
             }
-            if (exists) {
-                plan.replaced.push_back(name);
+            if (existing != nullptr && IsPackedSprite(*existing)) {
+                ++plan.keptPacked;
+                continue;
             }
             SpriteEntry entry;
+            if (existing != nullptr) {
+                plan.replaced.push_back(name);
+                KeepSpriteChoices(*existing, entry);
+            }
             entry.name = name;
             entry.texturePath = texturePath;
             entry.srcRect = cells[k];

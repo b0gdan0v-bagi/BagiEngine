@@ -168,6 +168,12 @@ namespace BECore {
         return PoolString::Intern(Format("assets/{}/{}{}", kAtlasAssetsFolder, atlasName, kAtlasExtension));
     }
 
+    void KeepSpriteChoices(const SpriteEntry& from, SpriteEntry& to) {
+        to.mipmaps = from.mipmaps;
+        to.compress = from.compress;
+        to.atlas = from.atlas;
+    }
+
     std::expected<bool, String> SetSpriteAtlas(TextureLibrary& library, PoolString spriteName, StringView atlasName) {
         const SpriteEntry* found = library.GetSprite(spriteName);
         if (found == nullptr) {

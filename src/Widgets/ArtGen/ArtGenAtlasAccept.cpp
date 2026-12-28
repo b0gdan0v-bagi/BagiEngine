@@ -36,8 +36,8 @@ namespace BECore {
         entry.texturePath = texturePath;
         entry.srcRect = Rect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
         if (existing != nullptr) {
-            entry.mipmaps = existing->mipmaps;
-            entry.compress = existing->compress;
+            // The link it may carry is replaced by the new group's below
+            KeepSpriteChoices(*existing, entry);
         }
         SpriteAtlasLink link;
         link.name = PoolString::Intern(group);
