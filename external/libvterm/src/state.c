@@ -320,11 +320,11 @@ static int on_text(const char bytes[], size_t len, void *user)
       while(state->combine_chars[saved_i])
         saved_i++;
 
-      /* Add extra ones */
+      /* Add extra ones. A cell shows no more than it holds; the rest are consumed */
       while(i < npoints && vterm_unicode_is_combining(codepoints[i])) {
-        if(saved_i >= state->combine_chars_size)
-          grow_combine_buffer(state);
-        state->combine_chars[saved_i++] = codepoints[i++];
+        if(saved_i < VTERM_MAX_CHARS_PER_CELL)
+          state->combine_chars[saved_i++] = codepoints[i];
+        i++;
       }
       if(saved_i >= state->combine_chars_size)
         grow_combine_buffer(state);
@@ -1879,7 +1879,7 @@ static void request_status_string(VTermState *state, VTermStringFragment frag)
 
     case ' '|('q'<<8): {
       // Query DECSCUSR
-      int reply;
+      int reply = 2; /* a block: a cursor restored but never saved has shape 0 */
       switch(state->mode.cursor_shape) {
         case VTERM_PROP_CURSORSHAPE_BLOCK:     reply = 2; break;
         case VTERM_PROP_CURSORSHAPE_UNDERLINE: reply = 4; break;

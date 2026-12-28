@@ -96,6 +96,34 @@ namespace BECore::Tests {
         EXPECT_EQ(screen.GetCell(screen.GetCursor().row, 0).codepoint, U'a');
     }
 
+    TEST(TerminalHostileOutputTest, AFloodOfCombiningMarksLeavesTheGlyphAsItWas) {
+        TerminalScreen screen(kRows, kCols, 0);
+        screen.Write("e");
+        String marks;
+        for (int i = 0; i < 64; ++i) {
+            marks += "\xCC\x81";  // U+0301, combining acute
+        }
+        for (int i = 0; i < 200; ++i) {
+            screen.Write(StringView{marks});
+        }
+        EXPECT_EQ(screen.GetCell(0, 0).codepoint, U'e');
+        EXPECT_EQ(screen.GetCursor().col, 1);
+
+        screen.Write("\x1b[bx");  // REP draws the kept glyph again
+        EXPECT_EQ(HostileRowText(screen, 0), "eex");
+        ExpectStillWorks(screen);
+    }
+
+    TEST(TerminalHostileOutputTest, ACursorShapeRestoredWithoutASaveIsReportedAsABlock) {
+        TerminalScreen screen(kRows, kCols, 0);
+        String sent;
+        screen.SetOutputHandler([&sent](StringView bytes) { sent.append(bytes.data(), bytes.size()); });
+        screen.Write("\x1b"
+                     "8"
+                     "\x1bP$q q\x1b\\");
+        EXPECT_EQ(StringView{sent}, StringView{"\x1bP1$r2 q\x1b\\"});
+    }
+
     TEST(TerminalHostileOutputTest, ACursorRestoredAfterTheScreenShrankIsInside) {
         TerminalScreen screen(8, 20, 0);
         screen.Write("\x1b[8;20H\x1b"

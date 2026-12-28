@@ -12,6 +12,8 @@
 #   vterm_internal.h: a double-width row of a 1-column screen is 1 wide
 #   state.c: a C1 control written in UTF-8 takes no column
 #   state.c: the selector of a status request (DECRQSS) is read unsigned
+#   state.c: combining marks written after their glyph stop at VTERM_MAX_CHARS_PER_CELL
+#   state.c: the status request of the cursor shape answers a block when no shape was ever set
 
 add_library(libvterm STATIC
     src/encoding.c
