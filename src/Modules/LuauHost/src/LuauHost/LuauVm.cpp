@@ -197,7 +197,7 @@ namespace BECore {
 
     }  // namespace
 
-    LuauVm::LuauVm(IScriptHost& host, ILuauInstanceHost* instances, const LuauLimits& limits) : _guard(limits), _binding(MakeUnique<LuauBinding>(host, instances, _guard)) {
+    LuauVm::LuauVm(ScriptHost& host, ILuauInstanceHost* instances, const LuauLimits& limits) : _guard(limits), _binding(MakeUnique<LuauBinding>(host, instances, _guard)) {
         _state = lua_newstate(&LuauVm::Allocate, this);
         luaL_openlibs(_state);
         InstallBoundedLuauLibrary(_state);

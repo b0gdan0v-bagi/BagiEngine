@@ -2,7 +2,6 @@
 
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypeInfo.h>
-#include <BECore/Scripting/IScriptHost.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <BECore/Types/Types.h>
 #include <LuauHost/LuauTableWriter.h>
@@ -32,7 +31,7 @@ namespace BECore {
      */
     class LuauBinding {
     public:
-        LuauBinding(IScriptHost& host, ILuauInstanceHost* instances, LuauGuard& guard) : _host(host), _instances(instances), _guard(guard) {}
+        LuauBinding(ScriptHost& host, ILuauInstanceHost* instances, LuauGuard& guard) : _host(host), _instances(instances), _guard(guard) {}
 
         LuauBinding(const LuauBinding&) = delete;
         LuauBinding& operator=(const LuauBinding&) = delete;
@@ -51,7 +50,7 @@ namespace BECore {
         /// PushNode() of a node that engine data names by its id, an event or a method result; `nil` with no node host
         void PushNodeById(lua_State* state, uint64_t node);
 
-        [[nodiscard]] IScriptHost& Host() {
+        [[nodiscard]] ScriptHost& Host() {
             return _host;
         }
 
@@ -214,7 +213,7 @@ namespace BECore {
         /// Pushes the members table of the type of the object and the entry of the key in the slot 2
         void PushMember(lua_State* state, const TypeMembers& members);
 
-        IScriptHost& _host;
+        ScriptHost& _host;
         ILuauInstanceHost* _instances = nullptr;
         LuauGuard& _guard;
         lua_State* _running = nullptr;

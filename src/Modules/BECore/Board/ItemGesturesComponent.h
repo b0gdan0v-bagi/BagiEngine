@@ -22,7 +22,7 @@ namespace BECore {
      * @brief Turns taps, drags and hovers on the board of its node into events and actions, by the `rules` of a file
      *
      * The whole board is one pointer target at the place of its node in the draw order, so a target authored below that node is asked before it. Its
-     * shape is what the board's hit test (IBoardHitTest) finds that some rule covers: a point no rule covers is not its own and goes to what is
+     * shape is what the board's HitTest() finds that some rule covers: a point no rule covers is not its own and goes to what is
      * below. A node without a board takes nothing. For each gesture the first rule of its kind whose `from` fits counts.
      *
      * The left button and a finger press; while one pointer presses, another takes nothing.

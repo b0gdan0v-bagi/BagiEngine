@@ -8,7 +8,7 @@ namespace BECore {
     /**
      * @brief An object a script holds that may die while its handle lives, and whose owner hears of the writes
      *
-     * `IScriptHost::Follow` makes a handle over it. The host holds a reference until `Detach`, and one more for the length of an
+     * `ScriptHost::Follow` makes a handle over it. The host holds a reference until `Detach`, and one more for the length of an
      * access, so what `Resolve` gave stays usable while a method of it ends the handle.
      */
     class IScriptObject : public RefCountedNonAtomic {

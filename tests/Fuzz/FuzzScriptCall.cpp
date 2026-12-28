@@ -60,7 +60,7 @@ namespace BECore::Fuzz {
         /// A followed object that can die and can end its own handle when it is told of a write
         class FollowedProbe final : public IScriptObject {
         public:
-            FollowedProbe(TypedRef object, IScriptHost& host) : _object(object), _host(host) {}
+            FollowedProbe(TypedRef object, ScriptHost& host) : _object(object), _host(host) {}
 
             TypedRef Resolve() override {
                 return gone ? TypedRef{} : _object;
@@ -80,7 +80,7 @@ namespace BECore::Fuzz {
 
         private:
             TypedRef _object;
-            IScriptHost& _host;
+            ScriptHost& _host;
         };
 
         /// Asks of the tables one input may make: a table that holds itself is read as long as the host lets it
@@ -206,7 +206,7 @@ namespace BECore::Fuzz {
             return false;
         }
 
-        void ExpectStale(IScriptHost& host, ScriptHandle handle) {
+        void ExpectStale(ScriptHost& host, ScriptHandle handle) {
             const auto type = host.TypeOf(handle);
             FUZZ_CHECK(!Accepted(type));
             FUZZ_CHECK(type.error().code == ScriptStatus::stale_handle);
