@@ -7,6 +7,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scenario/ScenarioHost.h>
+#include <BECore/Scenario/ScenarioJson.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/Base64.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -32,18 +33,10 @@ namespace BECore {
             return static_cast<uint32_t>(std::ceil(std::min(seconds, ScenarioLimits::kMaxWithinSeconds) / kDefaultStepSeconds - kFrameRounding));
         }
 
-        JsonView MemberOf(JsonView object, StringView name) {
-            return object.Find(name).value_or(JsonView{});
-        }
-
         String TextOf(JsonView value) {
             String text;
             value.ReadText(text);
             return text;
-        }
-
-        String ErrorText(const ControlError& error) {
-            return CutScenarioText("{}: {}"_format(error.code, error.message));
         }
 
         /// `{"path": <path of the scenario's folder>}`, the params of a `state_load`

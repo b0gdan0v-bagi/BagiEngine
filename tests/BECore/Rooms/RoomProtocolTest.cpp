@@ -498,6 +498,7 @@ namespace BECore::Tests {
         EXPECT_EQ(SanitizePlayerName(Repeat('a', RoomLimits::kMaxNameBytes)), Repeat('a', RoomLimits::kMaxNameBytes));
         EXPECT_EQ(SanitizePlayerName(Format("  {}  ", Repeat('a', RoomLimits::kMaxNameBytes))), Repeat('a', RoomLimits::kMaxNameBytes));
         EXPECT_EQ(SanitizePlayerName("a"), "a");
+        EXPECT_EQ(SanitizePlayerName("a\xEF\xBF\xBD"), "a\xEF\xBF\xBD") << "a U+FFFD written in the name is not a decoding error";
     }
 
     TEST(RoomProtocolTest, SanitizePlayerNameRefusesEveryFormatCharacter) {
@@ -524,6 +525,7 @@ namespace BECore::Tests {
         // Invalid UTF-8: a lone continuation byte, a truncated sequence, an overlong form, a surrogate, a value above U+10FFFF
         EXPECT_FALSE(SanitizePlayerName("\x80").has_value());
         EXPECT_FALSE(SanitizePlayerName("ab\xC3").has_value());
+        EXPECT_FALSE(SanitizePlayerName("ab\xEF\xBF").has_value());
         EXPECT_FALSE(SanitizePlayerName("\xC3\x28").has_value());
         EXPECT_FALSE(SanitizePlayerName("\xC0\xAF").has_value());
         EXPECT_FALSE(SanitizePlayerName("\xE0\x80\xAF").has_value());

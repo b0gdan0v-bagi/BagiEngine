@@ -2,6 +2,7 @@
 
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Scenario/ScenarioJson.h>
 #include <BECore/Text/Utf8.h>
 #include <cmath>
 
@@ -38,14 +39,7 @@ namespace BECore {
             if (!value.IsValid()) {
                 return "<absent>";
             }
-            String text;
-            JsonWriter writer(text);
-            WriteJson(writer, value);
-            return CutScenarioText(text);
-        }
-
-        String ErrorText(const ControlError& error) {
-            return CutScenarioText(error.message.empty() ? error.code : "{}: {}"_format(error.code, error.message));
+            return CutScenarioText(JsonCompactText(value));
         }
 
         /// A part of the answer; a failed call has none, and the error says why
@@ -78,25 +72,10 @@ namespace BECore {
         // Reading the answer
         // =============================================================================
 
-        /// The member of an object, or a view that is not valid: absent, which no value equals
-        JsonView MemberOf(JsonView object, StringView name) {
-            return object.Find(name).value_or(JsonView{});
-        }
-
         JsonView AtPointer(JsonView document, StringView pointer) {
             // A token that is not an index of an array is as absent as a missing key: the syntax was checked when the file was read
             const auto found = FindJsonPointer(document, pointer);
             return found && *found ? **found : JsonView{};
-        }
-
-        bool HasMembers(JsonView object, JsonView wanted) {
-            String scratch;
-            for (const JsonMember member : wanted.Members()) {
-                if (!JsonEquals(MemberOf(object, DecodedJsonText(member.key, scratch)), member.value)) {
-                    return false;
-                }
-            }
-            return true;
         }
 
         struct Matches {
@@ -107,7 +86,7 @@ namespace BECore {
         /// Every object of @p node, itself included, in document order; the tape bounds the depth
         void FindObjects(JsonView node, JsonView where, Matches& matches) {
             if (node.IsObject()) {
-                if (HasMembers(node, where)) {
+                if (JsonHasMembers(node, where)) {
                     if (matches.count == 0) {
                         matches.first = node;
                     }
@@ -326,7 +305,7 @@ namespace BECore {
         if (!JsonEquals(MemberOf(push, "event"), MemberOf(expectEvent, "name"))) {
             return false;
         }
-        return HasMembers(MemberOf(push, "data"), MemberOf(expectEvent, "equal"));
+        return JsonHasMembers(MemberOf(push, "data"), MemberOf(expectEvent, "equal"));
     }
 
     std::expected<void, String> CheckScenarioMembers(JsonView object, Span<const StringView> known, StringView where) {

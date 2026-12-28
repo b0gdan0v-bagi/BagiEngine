@@ -309,18 +309,6 @@ namespace BECore {
             uint64_t documentVersion = 0;
         };
 
-        /// True when every member of @p expected is in @p data with an equal value
-        bool HasMembers(JsonView data, JsonView expected) {
-            String scratch;
-            for (const JsonMember member : expected.Members()) {
-                const Optional<JsonView> found = data.Find(DecodedJsonText(member.key, scratch));
-                if (!found || !JsonEquals(*found, member.value)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         std::expected<void, ControlError> ReadRunUntilPointer(JsonView condition, RunUntilState& state) {
             const auto pointer = RequireParamString(condition, RunUntilNames::pointer.View());
             if (!pointer) {
@@ -492,7 +480,7 @@ namespace BECore {
             if (state->kind == RunUntilKind::Event) {
                 // Added now and kept by the state: an event of the first frame counts, and no way out of the wait leaves it behind
                 state->observer = service.AddPublishObserver([raw = state.get()](StringView event, JsonView data) {
-                    if (event == StringView(raw->eventName) && HasMembers(data, JsonView(raw->eventEqualTape, 0))) {
+                    if (event == StringView(raw->eventName) && JsonHasMembers(data, JsonView(raw->eventEqualTape, 0))) {
                         raw->eventSeen = true;
                     }
                 });
