@@ -129,6 +129,7 @@ namespace BECore {
         if (const auto written = WriteHeightMap(files, name, shaped->bytes); !written) {
             return std::unexpected(written.error());
         }
+        ++_writeCount;
         History& history = FindOrAddHistory(name);
         // The steps below a change of somebody else would take that change back too
         if (history.written != *current) {
@@ -165,6 +166,7 @@ namespace BECore {
         if (const auto written = WriteHeightMap(files, name, step.bytes); !written) {
             return std::unexpected(written.error());
         }
+        ++_writeCount;
         history.written = restored->bytes;
         history.steps.pop_back();
         return std::move(*restored);

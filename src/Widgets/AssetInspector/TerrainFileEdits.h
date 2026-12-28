@@ -52,6 +52,11 @@ namespace BECore {
         /// Writes back what the file at @p path held before the last Shape(); refused when somebody else wrote the file since. Measured in the range of that step
         [[nodiscard]] std::expected<ShapedTerrain, TerrainFileError> Undo(const FileSystem& files, StringView path);
 
+        /// How many times Shape() and Undo() have written a file: unmoved by a call that wrote nothing, which its answer does not tell
+        [[nodiscard]] uint64_t GetWriteCount() const {
+            return _writeCount;
+        }
+
     private:
         struct Step {
             Vector<uint8_t> bytes;  ///< before the edit
@@ -67,6 +72,7 @@ namespace BECore {
         [[nodiscard]] History& FindOrAddHistory(PoolString path);
 
         Vector<History> _histories;
+        uint64_t _writeCount = 0;
     };
 
     struct TerrainWeightMapRequest {
