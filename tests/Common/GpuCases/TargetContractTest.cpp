@@ -15,6 +15,10 @@ namespace BECore::Tests {
         GpuBackend::ForEach(GpuPass::kWidth, GpuPass::kHeight, [](IRenderer& renderer) { GpuTargetContract::ExpectATargetToBeBoundOverAnotherAndAfterADraw(renderer); });
     }
 
+    TEST(BE_GPU_SUITE(TargetContractTest), TheOutputHasASizeFromTheStartToDestroy) {
+        GpuBackend::ForEach(GpuPass::kWidth, GpuPass::kHeight, [](IRenderer& renderer) { GpuTargetContract::ExpectTheOutputToHaveASizeFromTheStartToDestroy(renderer); });
+    }
+
     TEST(BE_GPU_SUITE(TargetContractTest), AnEmptyCallbackDropsThePendingRequest) {
         GpuBackend::ForEach(GpuPass::kWidth, GpuPass::kHeight, [](IRenderer& renderer) { GpuTargetContract::ExpectAnEmptyCallbackToDropThePendingRequest(renderer); });
     }

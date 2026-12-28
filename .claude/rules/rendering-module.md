@@ -22,7 +22,7 @@ paths:
 
 ## Output size and view transform
 
-- `IRenderer::GetOutputWidth()` / `GetOutputHeight()` are the pixel size of the target being drawn into (the back buffer, or the offscreen target between `SetRenderTarget()` and `UnsetRenderTarget()`); they are 0 before the first pass opens.
+- `IRenderer::GetOutputWidth()` / `GetOutputHeight()` are the pixel size of the target being drawn into (the back buffer, or the offscreen target between `SetRenderTarget()` and `UnsetRenderTarget()`); once the renderer has started they answer between frames too, and they are 0 before the start and after `Destroy()`.
 - `IRenderer::SetViewTransform()` sets a `ViewTransform` (scale and offset, identity by default) that every draw applies to its destination. It is state of the interface and the shared draws apply it, above the backends ("The minimum of a backend"), so no backend does. `Scene::Draw()` sets it around its draw pass and resets it, so a scene with a view size fits any output (`src/Modules/BECore/Scene/CLAUDE.md`, "View size"). Only the destination is mapped: source rects and UVs are untouched.
 
 ## The minimum of a backend
