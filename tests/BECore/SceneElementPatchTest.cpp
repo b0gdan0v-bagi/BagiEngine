@@ -975,6 +975,46 @@ namespace BECore::Tests {
 
     namespace {
 
+        constexpr const char* kQuad = R"(<component type="Quad"/>)";
+        constexpr const char* kText = R"(<component type="Text"/>)";
+        constexpr const char* kButton = R"(<component type="Button"/>)";
+        constexpr const char* kShadowedQuad = R"(<component type="Quad"/><component type="Shadow"/>)";
+
+        /// A child that only its components tell from its namesakes
+        String Shaped(int layer, const char* components) {
+            return "<node name=\"X\" layer=\"{}\"><components>{}</components></node>"_format(layer, components);
+        }
+
+        String Children(const String& first, const String& second) {
+            return "{}{}"_format(first, second);
+        }
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, AMergePairsNoNamesakeByPlaceWithOtherComponentsWhenItsOwnAreThereElsewhere) {
+        const String loaded = Children(Shaped(1, kQuad), Shaped(2, kText));
+
+        // The other writer swapped the two and edited both
+        const String swapped = Children(Shaped(22, kText), Shaped(11, kQuad));
+        EXPECT_EQ(MergedList("children", swapped.c_str(), loaded.c_str(), Children(Shaped(10, kQuad), Shaped(2, kText)).c_str()),
+                  MergedListText("children", Children(swapped, Shaped(10, kQuad)).c_str()));
+
+        // Here the Text node took the first place and a new one the second
+        const String edited = Children(Shaped(11, kQuad), Shaped(2, kText));
+        const String current = Children(Shaped(20, kText), Shaped(9, kButton));
+        EXPECT_EQ(MergedList("children", edited.c_str(), loaded.c_str(), current.c_str()), MergedListText("children", Children(edited, current).c_str()));
+    }
+
+    TEST(SceneElementPatchTest, AMergePatchesANamesakeThatGainedAComponentWhereItIs) {
+        const String loaded = Children(Shaped(1, kQuad), Shaped(2, kText));
+        const String file = Children(Shaped(1, kQuad), Shaped(22, kText));
+        const String current = Children(Shaped(1, kShadowedQuad), Shaped(2, kText));
+
+        EXPECT_EQ(MergedList("children", file.c_str(), loaded.c_str(), current.c_str()), MergedListText("children", Children(Shaped(1, kShadowedQuad), Shaped(22, kText)).c_str()));
+    }
+
+    namespace {
+
         /// How many texts of elements a patch of a scene of @p count sibling nodes makes when every node of it changed
         size_t TextsToPatch(size_t count) {
             String loaded = "<scene name=\"Main\"><nodes>";

@@ -66,8 +66,9 @@ namespace BECore {
      *   components of one type, nodes of one shape) **cannot be told apart, nobody's data is written over by a guess at the place:** the element of
      *   the file stays and the changed node or component of @p current is added at the end. So a removal or a move is not moved over, and after an add,
      *   a removal or a move among siblings an edit of one of them may stand beside the old one. Only a group that reads as edited in place (as many
-     *   unpaired on both sides, at the same places in the group) is paired by place, also when in truth one was replaced by another there, which the
-     *   texts cannot say. A component of @p current that @p target lacks is added, and so is such a child node. Children match as in
+     *   unpaired on both sides, at the same places in the group, and none of them put on another shape (class, node file, component types) while
+     *   the shape it has is free in the group) is paired by place, also when in truth one was replaced by another there, which the texts cannot
+     *   say. A component of @p current that @p target lacks is added, and so is such a child node. Children match as in
      *   PatchSceneElement, but a node written under another `ref` or `type` than it had in @p base is told by its `name`. A component of a type that
      *   @p base and @p target hold once each is matched with that of @p target by the type alone.
      *

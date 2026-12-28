@@ -235,9 +235,10 @@ namespace BECore {
          *
          * Equal texts pair, first those at the same place among their namesakes (the elements that the first rule matches). Each later rule
          * then decides for a whole group, the elements it matches with each other, and pairs its unpaired ones all or none: all when both sides
-         * have as many and they stand at the same places in the group, which reads as edits in place. Else any of them may have been removed,
-         * added or moved, and one that happens to have a free place is no surer than the rest. A group that cannot be paired is left out of the
-         * weaker rules, which would only guess.
+         * have as many and they stand at the same places in the group, which reads as edits in place, unless one of them would take an element
+         * of another shape while a free one of the group has its own. Else any of them may have been removed, added or moved, and one that
+         * happens to have a free place is no surer than the rest. A group that cannot be paired is left out of the weaker rules, which would
+         * only guess.
          */
         Vector<size_t> PairForMerge(const NodeList& current, const NodeList& other, Span<const NodeMatch> rules) {
             Vector<size_t> pairs(current.nodes.size(), kUnpaired);
@@ -286,6 +287,13 @@ namespace BECore {
                     bool inPlace = unpaired == free;
                     for (size_t place = 0; inPlace && place < ours.size(); ++place) {
                         inPlace = !pending[ours[place]] || (place < theirs.size() && available[theirs[place]]);
+                    }
+                    // A place says nothing when the shapes show that the elements swapped or shifted
+                    for (size_t place = 0; inPlace && place < ours.size(); ++place) {
+                        const size_t k = ours[place];
+                        if (pending[k] && !SameShape(current.nodes[k], other.nodes[theirs[place]])) {
+                            inPlace = eastl::none_of(theirs.begin(), theirs.end(), [&](size_t j) { return available[j] && SameShape(current.nodes[k], other.nodes[j]); });
+                        }
                     }
                     for (size_t place = 0; place < ours.size(); ++place) {
                         const size_t k = ours[place];
