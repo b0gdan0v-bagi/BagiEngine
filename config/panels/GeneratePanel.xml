@@ -180,7 +180,7 @@
                 <element type="PanelNumber" id="seed" bind="art.run.seed" input="true" visible="!art.run.randomSeed"/>
               </elements>
             </element>
-            <element type="PanelCheckbox" id="keepVariants" bind="art.run.keepVariants" text="Keep the variants on screen" tooltip="The new images are added to the ones shown instead of replacing them; one with the seed of a shown image takes its place"/>
+            <element type="PanelCheckbox" id="keepVariants" bind="art.run.keepVariants" text="Keep the variants on screen" tooltip="The new images are added to the ones shown instead of replacing them; one with the seed of a shown image replaces that image"/>
             <element type="PanelText" id="price" bind="art.price.text" wrap="true" visible="art.price.shown"/>
             <element type="PanelText" id="priceSpend" bind="art.price.spend" style="Disabled" wrap="true" visible="art.price.hasSpend and !art.price.spendUnknown"/>
             <element type="PanelText" id="priceSpendUnknown" bind="art.price.spend" style="Warning" wrap="true" visible="art.price.spendUnknown"/>
