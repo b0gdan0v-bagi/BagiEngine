@@ -152,17 +152,17 @@ namespace BECore {
                 if (!line) {
                     switch (line.error()) {
                         case HttpLineFault::Folded:
-                            return Refuse(400, "folded header lines are not accepted");
+                            return Refuse(HttpStatus::kBadRequest, "folded header lines are not accepted");
                         case HttpLineFault::ControlCharacter:
-                            return Refuse(400, "a header has a control character");
+                            return Refuse(HttpStatus::kBadRequest, "a header has a control character");
                         default:  // NoName
-                            return Refuse(400, "a header line has no name or no colon");
+                            return Refuse(HttpStatus::kBadRequest, "a header line has no name or no colon");
                     }
                 }
                 if (line->IsEnd()) {
                     // A reader that does not end a line at a bare LF sees one head where this one would drop the rest
                     if (!lines.empty()) {
-                        return Refuse(400, "the request head goes on after its empty line");
+                        return Refuse(HttpStatus::kBadRequest, "the request head goes on after its empty line");
                     }
                     break;
                 }
@@ -176,7 +176,7 @@ namespace BECore {
                     found->second.append(",");
                     found->second.append(value.data(), value.size());
                 } else if (name == HeaderNames::kHost || name == HeaderNames::kOrigin || name == HeaderNames::kKey || name == HeaderNames::kVersion) {
-                    return Refuse(400, Format("the header '{}' is repeated", name));
+                    return Refuse(HttpStatus::kBadRequest, Format("the header '{}' is repeated", name));
                 }
             }
             return std::nullopt;
@@ -227,23 +227,6 @@ namespace BECore {
                 return false;
             }
             return std::all_of(text.begin(), text.end(), [](char letter) { return AsciiText::IsHexDigit(letter) || letter == ':' || letter == '.'; });
-        }
-
-        StringView ReasonPhrase(int status) {
-            switch (status) {
-                case 101:
-                    return "Switching Protocols";
-                case 403:
-                    return "Forbidden";
-                case 426:
-                    return "Upgrade Required";
-                case 431:
-                    return "Request Header Fields Too Large";
-                case 503:
-                    return "Service Unavailable";
-                default:
-                    return "Bad Request";
-            }
         }
 
     }  // namespace
@@ -350,7 +333,7 @@ namespace BECore {
 
     std::expected<String, HandshakeError> ParseHandshakeRequest(StringView requestText, const HandshakePolicy& policy) {
         if (requestText.size() > kMaxHandshakeBytes) {
-            return std::unexpected(Refuse(431, "the request head is too long"));
+            return std::unexpected(Refuse(HttpStatus::kHeadersTooLarge, "the request head is too long"));
         }
 
         StringView headerLines = requestText;
@@ -358,7 +341,7 @@ namespace BECore {
 
         // "GET <target> HTTP/1.1": the target is not used, any path opens the same endpoint
         if (!requestLine.starts_with(kRequestLinePrefix) || !requestLine.ends_with(kRequestLineSuffix) || requestLine.size() <= kRequestLinePrefix.size() + kRequestLineSuffix.size()) {
-            return std::unexpected(Refuse(400, "expected a GET request over HTTP/1.1"));
+            return std::unexpected(Refuse(HttpStatus::kBadRequest, "expected a GET request over HTTP/1.1"));
         }
 
         Headers headers;
@@ -369,37 +352,37 @@ namespace BECore {
         // Who is asking comes first: a refusal for a foreign page says nothing about the protocol
         const String* host = FindHeader(headers, HeaderNames::kHost);
         if (host == nullptr) {
-            return std::unexpected(Refuse(400, "the Host header is missing"));
+            return std::unexpected(Refuse(HttpStatus::kBadRequest, "the Host header is missing"));
         }
         if (policy.loopbackOnly && !IsLoopbackAuthority(*host)) {
-            return std::unexpected(Refuse(403, Format("the Host '{}' is not the loopback", QuoteForMessage(*host))));
+            return std::unexpected(Refuse(HttpStatus::kForbidden, Format("the Host '{}' is not the loopback", QuoteForMessage(*host))));
         }
         if (const String* origin = FindHeader(headers, HeaderNames::kOrigin)) {
             if (!IsOriginAllowed(*origin, policy)) {
                 if (policy.loopbackOnly) {
-                    return std::unexpected(Refuse(403, Format("the Origin '{}' is not a page of the loopback", QuoteForMessage(*origin))));
+                    return std::unexpected(Refuse(HttpStatus::kForbidden, Format("the Origin '{}' is not a page of the loopback", QuoteForMessage(*origin))));
                 }
-                return std::unexpected(Refuse(403, Format("the Origin '{}' is not allowed by this server", QuoteForMessage(*origin))));
+                return std::unexpected(Refuse(HttpStatus::kForbidden, Format("the Origin '{}' is not allowed by this server", QuoteForMessage(*origin))));
             }
         } else if (!policy.loopbackOnly && !policy.allowMissingOrigin) {
-            return std::unexpected(Refuse(403, "this server accepts only requests that carry an Origin header"));
+            return std::unexpected(Refuse(HttpStatus::kForbidden, "this server accepts only requests that carry an Origin header"));
         }
 
         const String* upgrade = FindHeader(headers, HeaderNames::kUpgrade);
         if (upgrade == nullptr || !HeaderHasToken(*upgrade, "websocket")) {
-            return std::unexpected(Refuse(400, "expected 'Upgrade: websocket'"));
+            return std::unexpected(Refuse(HttpStatus::kBadRequest, "expected 'Upgrade: websocket'"));
         }
         const String* connection = FindHeader(headers, HeaderNames::kConnection);
         if (connection == nullptr || !HeaderHasToken(*connection, "upgrade")) {
-            return std::unexpected(Refuse(400, "expected 'Connection: Upgrade'"));
+            return std::unexpected(Refuse(HttpStatus::kBadRequest, "expected 'Connection: Upgrade'"));
         }
         const String* version = FindHeader(headers, HeaderNames::kVersion);
         if (version == nullptr || *version != kSupportedVersion) {
-            return std::unexpected(Refuse(426, "this server speaks WebSocket version 13"));
+            return std::unexpected(Refuse(HttpStatus::kUpgradeRequired, "this server speaks WebSocket version 13"));
         }
         const String* key = FindHeader(headers, HeaderNames::kKey);
         if (key == nullptr || !IsClientKey(*key)) {
-            return std::unexpected(Refuse(400, "'Sec-WebSocket-Key' is missing or is not 16 bytes in base64"));
+            return std::unexpected(Refuse(HttpStatus::kBadRequest, "'Sec-WebSocket-Key' is missing or is not 16 bytes in base64"));
         }
         return *key;
     }
@@ -467,7 +450,10 @@ namespace BECore {
     }
 
     String BuildHealthResponse() {
-        return Format("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}", kHealthBody.size(), kHealthBody);
+        HttpResponse response;
+        response.headers.push_back({"Content-Type", "text/plain"});
+        response.body = String(kHealthBody.data(), kHealthBody.size());
+        return BuildHttpResponse(response);
     }
 
     String BuildAcceptResponse(StringView clientKey) {
@@ -475,9 +461,11 @@ namespace BECore {
     }
 
     String BuildRejectResponse(const HandshakeError& error) {
-        const StringView versionHeader = (error.httpStatus == 426) ? "Sec-WebSocket-Version: 13\r\n" : "";
-        return Format("HTTP/1.1 {} {}\r\nConnection: close\r\n{}Content-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}", error.httpStatus, ReasonPhrase(error.httpStatus), versionHeader,
-                      error.message.size(), error.message);
+        HttpResponse response = MakeErrorResponse(HttpError{error.httpStatus, error.message});
+        if (error.httpStatus == HttpStatus::kUpgradeRequired) {
+            response.headers.push_back({"Sec-WebSocket-Version", String(kSupportedVersion.data(), kSupportedVersion.size())});
+        }
+        return BuildHttpResponse(response);
     }
 
 }  // namespace BECore

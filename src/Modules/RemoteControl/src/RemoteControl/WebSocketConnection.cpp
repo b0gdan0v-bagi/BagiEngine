@@ -6,13 +6,15 @@ namespace BECore {
 
     namespace {
 
-        constexpr int kHeaderTooLarge = 431;
-        constexpr int kServiceUnavailable = 503;
-
         /// How long a client that keeps sending after the close frame holds its connection
         constexpr std::chrono::milliseconds kCloseLinger{1000};
 
     }  // namespace
+
+    void SendFinalAnswer(Socket& socket, StringView answer) {
+        (void)socket.SendAll(AsBytes(answer));
+        socket.FinishSending(kAnswerDrainLimit);
+    }
 
     WebSocketConnection::WebSocketConnection(WebSocketConnectionId id, Socket socket, String peerAddress, WebSocketConnectionSettings settings)
         : _id(id), _peerAddress(std::move(peerAddress)), _settings(std::move(settings)), _socket(std::move(socket)) {}
@@ -54,8 +56,7 @@ namespace BECore {
             std::chrono::steady_clock::now() + timeout, [this](std::chrono::milliseconds left) { _socket.SetReceiveTimeout(left); }, [this](Span<uint8_t> buffer) { return Receive(buffer); },
             received);
         if (read.outcome == HttpHeadOutcome::TooLong) {
-            const String response = BuildRejectResponse(HandshakeError{kHeaderTooLarge, "the request head is too long"});
-            (void)_socket.SendAll(AsBytes(response));
+            SendFinalAnswer(_socket, BuildRejectResponse(HandshakeError{HttpStatus::kHeadersTooLarge, "the request head is too long"}));
             return false;
         }
         if (read.outcome != HttpHeadOutcome::Complete) {
@@ -66,15 +67,14 @@ namespace BECore {
         const StringView head(reinterpret_cast<const char*>(received.data()), headSize);
         if (IsHealthCheckRequest(head, policy)) {
             // A probe of the hosting platform: answered and closed, the handler never hears of it and nothing is logged per check
-            (void)_socket.SendAll(AsBytes(BuildHealthResponse()));
+            SendFinalAnswer(_socket, BuildHealthResponse());
             return false;
         }
 
         const auto key = ParseHandshakeRequest(head, policy);
         if (!key) {
             LOG_WARNING("{}: a connection was refused: {}", _settings.logName, key.error().message);
-            const String response = BuildRejectResponse(key.error());
-            (void)_socket.SendAll(AsBytes(response));
+            SendFinalAnswer(_socket, BuildRejectResponse(key.error()));
             return false;
         }
 
@@ -86,7 +86,7 @@ namespace BECore {
             if (!admit) {
                 SetClientAddress(std::move(clientAddress));
             } else if (!(*admit)(clientAddress)) {
-                (void)_socket.SendAll(AsBytes(BuildRejectResponse(HandshakeError{kServiceUnavailable, _settings.busyMessage})));
+                SendFinalAnswer(_socket, BuildRejectResponse(HandshakeError{HttpStatus::kServiceUnavailable, _settings.busyMessage}));
                 return false;
             }
         }

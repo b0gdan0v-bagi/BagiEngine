@@ -8,18 +8,8 @@ namespace BECore {
 
         constexpr std::chrono::milliseconds kAcceptPollInterval{50};  // how soon Stop() is noticed by the accept thread
         constexpr uint32_t kFlushPollMs = 1;
-        constexpr std::chrono::milliseconds kBusyDrainLimit{1000};  // how long a refused client gets to send its request and close
-        constexpr size_t kMaxQueuedRefusals = 32;                   // more refused clients at once are closed without an answer
+        constexpr size_t kMaxQueuedRefusals = 32;  // more refused clients at once are closed without an answer
         constexpr size_t kReadChunkSize = 16 * 1024;
-        constexpr int kServiceUnavailable = 503;
-
-        /// Answers a client that cannot be served now. What it sends is read before the socket closes: closing with unread data, or a
-        /// request that comes after the close, resets the connection, and the client could lose the answer
-        void RejectBusy(Socket socket, const String& message) {
-            const String response = BuildRejectResponse(HandshakeError{kServiceUnavailable, message});
-            (void)socket.SendAll(AsBytes(response));
-            socket.FinishSending(kBusyDrainLimit);
-        }
 
         [[nodiscard]] String MakeThreadName(const WebSocketListenerSettings& settings, StringView role) {
             return Format("{} {}", settings.threadName, role);
@@ -172,7 +162,7 @@ namespace BECore {
                 socket = std::move(_refusals.front());
                 _refusals.pop_front();
             }
-            RejectBusy(std::move(socket), _settings.busyMessage);
+            SendFinalAnswer(socket, BuildRejectResponse(HandshakeError{HttpStatus::kServiceUnavailable, _settings.busyMessage}));
         }
     }
 

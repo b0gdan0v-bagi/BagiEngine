@@ -253,6 +253,11 @@ namespace BECore::Tests {
         ExpectRefused(Parse(Request().Add("").Add("Origin: http://evil.example")), 400);
     }
 
+    TEST(WebSocketHandshakeTest, ARefusalIsNotCacheable) {
+        const String response = BuildRejectResponse(HandshakeError{403, "no"});
+        EXPECT_NE(response.find("Cache-Control: no-store\r\n"), String::npos);
+    }
+
     // Public mode: the origin allow-list instead of the loopback checks
 
     TEST(WebSocketHandshakeTest, DefaultPolicyIsTheLoopbackPolicy) {

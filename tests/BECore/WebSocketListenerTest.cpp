@@ -587,6 +587,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(StringView(refused).starts_with("HTTP/1.1 503 ")) << refused;
     }
 
+    TEST_F(WebSocketListenerTest, AHeadOverTheLimitIsAnsweredWholeAlthoughMoreFollowsIt) {
+        const uint16_t port = Start();
+        auto client = WebSocketTestClient::Open(port);
+        ASSERT_TRUE(client.has_value());
+
+        // Far more than the server reads of a head, so most of it is unread when the answer goes out
+        client->Send(String(kMaxHandshakeBytes * 16, 'a'));
+        const String refused = client->ReadHttpResponse();
+        EXPECT_TRUE(StringView(refused).starts_with("HTTP/1.1 431 ")) << refused;
+        EXPECT_TRUE(StringView(refused).ends_with("too long")) << refused;
+        EXPECT_TRUE(client->WaitForEndOfStream());
+    }
+
     TEST_F(WebSocketListenerTest, AFloodOfRefusedClientsLeavesTheServerWorking) {
         constexpr int kMoreThanTheRefusalsQueued = 64;
         WebSocketListenerSettings settings;

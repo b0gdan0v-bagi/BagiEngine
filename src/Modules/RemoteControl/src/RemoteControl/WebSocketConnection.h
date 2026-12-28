@@ -50,6 +50,14 @@ namespace BECore {
     /// Called only during Handshake(), so a view of the caller's lambda is enough.
     using AdmitClientFn = FunctionRef<bool(const String& clientAddress)>;
 
+    /// How long a peer that got its last answer may take to stop sending and close
+    inline constexpr std::chrono::milliseconds kAnswerDrainLimit{1000};
+
+    /// Sends @p answer, the last the peer gets on @p socket, and reads what the peer still sends until it closes, so that the
+    /// socket can be closed after: closing over unread data resets the connection, and a reset can destroy the answer on the
+    /// other side. Blocks for at most kAnswerDrainLimit of draining; ShutdownBoth() from another thread ends it
+    void SendFinalAnswer(Socket& socket, StringView answer);
+
     /**
      * @brief One encoded frame that many connections send: a broadcast encodes its text once and queues this on each recipient
      * (`WebSocketConnection::QueueShared`), instead of one copy of the bytes per connection.

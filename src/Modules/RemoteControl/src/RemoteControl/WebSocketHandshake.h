@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <RemoteControl/HttpResponse.h>
 #include <cstddef>
 #include <expected>
 
@@ -14,7 +15,7 @@ namespace BECore {
 
     /// Why a handshake is refused: the HTTP status to answer with and a line for the person who sees it
     struct HandshakeError {
-        int httpStatus = 400;
+        int httpStatus = HttpStatus::kBadRequest;
         String message;
     };
 
