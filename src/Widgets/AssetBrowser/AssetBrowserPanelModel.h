@@ -144,29 +144,12 @@ namespace BECore {
     /**
      * @brief The model of the Asset Browser: the catalog, the tree of files and the selection, kept up with the disk, with no ImGui
      *
-     * The catalog is made at the first `Update` and again only after a watched file changed or on `assetBrowser.rescan` (`RunCommand`, which an
-     * asset routes only while its panel is open); the rows of the tree only when the catalog, the search, the filter, an open folder, the recent files or
-     * the files an agent changed moved, so a steady `Update` allocates nothing. `Initialize` watches the asset mounts: a notice marks the catalog stale for
-     * the next `Update` and drops a changed texture from the resource cache at once, so a closed panel keeps the cache right too. It also registers the slot
-     * that draws the tree and the grid (`AssetBrowserSlots`); what it notes is applied in `EndUpdate`. Refresh rules: `Widgets/AssetBrowser/CLAUDE.md`.
+     * The catalog and the rows are made again only after a cause, so a steady `Update` allocates nothing. A notice of the watches that `Initialize` starts
+     * only marks the catalog stale and drops a changed texture from the resource cache at once, so a closed panel keeps the cache right too. What the
+     * slots note is applied in `EndUpdate`.
      *
-     * `assetBrowser.delete` and `assetBrowser.rename` open the dialog about the selected asset, `assetBrowser.confirm` does it after checking
-     * everything again, `assetBrowser.cancel` closes it (`AssetBrowser/CLAUDE.md`, "Delete and rename in the panel").
-     *
-     * `assetBrowser.reveal`, `filter`, `collapseAll` and `toggleGrid` are what the tree's own controls do. A path or a kind that is not one changes
-     * nothing and the panel says so. `assetBrowser.closeFile` deselects, as the close button under the list does.
-     *
-     * The files an agent changed over the control API and the person has not decided on (`ControlService::FileTouches`) are read again when that record or the catalog moved.
-     *
-     * The files with unsaved edits are those of the editor's documents (`EditorDocuments`), asked for a few updates after a cause and never on a timer
-     * (`AssetBrowser/Tree/CLAUDE.md`, "Unsaved files").
-     *
-     * The files chosen last (by a click or a reveal) are told with `RecentFilesChangedEvent` and come back with `EditorPreferencesChangedEvent`.
-     *
-     * Another module shows a file here by `AssetRevealRequestEvent`, which the model answers also while the panel is closed, as it does `view.configEditor` and
-     * `view.spriteLibrary`.
-     *
-     * `assetBrowser.make` opens the popup of a new file; `confirm` makes it and reveals it, a refusal stays in the popup.
+     * Refresh, showing a file from another module, delete, rename and a new file: `Widgets/AssetBrowser/CLAUDE.md`; the commands of the tree, the recent,
+     * changed and unsaved files: `Widgets/AssetBrowser/Tree/CLAUDE.md`. Main thread only.
      */
     class AssetBrowserPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(AssetBrowserPanelModel)
