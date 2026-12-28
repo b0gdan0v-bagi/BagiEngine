@@ -487,9 +487,9 @@ namespace BECore {
             GiveUp(gone ? RoomClientCloseReasons::kRoomGone : StringView(message.code), message.message, gone);
             return;
         }
-        const bool besideJoin = message.ref == RoomMessageTypes::kListRooms || message.ref == RoomMessageTypes::kGetRecord || message.ref == RoomMessageTypes::kDeleteAccount;
-        if (!besideJoin) {
-            // A refused list or record request is no answer to a join sent behind it
+        // A refusal that names another request is no answer to a join sent behind it: a list, a record, or a command of the room just left,
+        // whose refusal comes after its `left`. One that names none may be the join's
+        if (message.ref.empty() || message.ref == RoomMessageTypes::kCreateRoom || message.ref == RoomMessageTypes::kJoinRoom) {
             _awaitingJoin = false;
         }
         if (message.ref == RoomMessageTypes::kChooseSeat) {

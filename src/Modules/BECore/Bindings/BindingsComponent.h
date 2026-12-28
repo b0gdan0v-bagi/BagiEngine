@@ -60,6 +60,9 @@ namespace BECore {
 
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
 
         /// The run state is the started machines, under the name of the document they are of (`Bindings/CLAUDE.md`, "The component")
         void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;

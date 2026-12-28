@@ -604,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_SKIPPED
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-        work = Path(temp_dir).resolve()  # the app answers with resolved paths, and /tmp of macOS is a link
+        work = player_smoke.smoke_work_folder(temp_dir)
         answer = work / "latest.json"
         answer.write_text(json.dumps({"version": NEWER_VERSION, "url": RELEASE_LINK}), encoding="utf-8")
         try:

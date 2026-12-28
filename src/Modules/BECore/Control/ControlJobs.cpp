@@ -199,7 +199,9 @@ namespace BECore {
             if (job.IsRunning()) {
                 if (!job._cancelAsked) {
                     job._cancelAsked = true;
-                    if (KindEntry* const entry = FindKindByToken(job._kindToken)) {
+                    KindEntry* const entry = FindKindByToken(job._kindToken);
+                    // Not once another run took the kind's place: its Cancel() would stop that run, which is another job's or the person's
+                    if (entry != nullptr && entry->kind->GetOperation() == job._operation) {
                         entry->kind->Cancel();
                     }
                 }

@@ -440,9 +440,16 @@ namespace BECore::Tests {
         EXPECT_TRUE(atLimit.BeginArray("list", "item", count));
         EXPECT_EQ(count, ReaderLimits::kMaxArrayElements);
 
+        // Built by hand: a writer that learns to refuse a list it cannot read back must not take this refusal of the reader with it
+        namespace Streams = Tests::BinaryStreams;
+        const auto streamArray = [](size_t elements) { return Streams::Build({Streams::Array("list", Vector<Streams::Entry>(elements, Streams::Element({})))}); };
+
+        BinaryDeserializer builtAtLimit;
+        EXPECT_TRUE(builtAtLimit.LoadFromBuffer(streamArray(ReaderLimits::kMaxArrayElements)));
+
         BinaryDeserializer beyond;
-        EXPECT_FALSE(beyond.LoadFromBuffer(saveArray(ReaderLimits::kMaxArrayElements + 1)));
-        EXPECT_TRUE(beyond.HasErrors());
+        EXPECT_FALSE(beyond.LoadFromBuffer(streamArray(ReaderLimits::kMaxArrayElements + 1)));
+        EXPECT_TRUE(HasErrorContaining(beyond, "more elements than the limit"));
     }
 
     TEST(ReaderLimitsTest, BinaryErrorsAreBounded) {

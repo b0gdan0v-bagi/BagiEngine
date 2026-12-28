@@ -86,6 +86,15 @@ RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused st
 NO_EDITOR_WARNING = "this build has no editor"  # logged by a build without the editor that is started with --editor
 
 
+def smoke_work_folder(temp_dir: str) -> Path:
+    """The folder a smoke works in, below `temp_dir`: its name has Cyrillic letters and a space, so every path the program is given is such a
+    path. ASCII on Windows, where `--project=` of such a folder does not open (the todo entry `windows-utf8-args`)."""
+    # Resolved: the program answers with resolved paths, and /tmp of macOS is a link
+    work = Path(temp_dir).resolve() / ("work" if sys.platform == "win32" else "Дым теста")
+    work.mkdir()
+    return work
+
+
 def copy_sample(target: Path) -> Path:
     shutil.copytree(SAMPLE_DIR, target)
     return target
@@ -777,7 +786,7 @@ def executable_argument() -> Path | None:
 def main() -> int:
     exe = executable_argument()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-        work = Path(temp_dir).resolve()  # the player answers with resolved paths, and /tmp of macOS is a link
+        work = smoke_work_folder(temp_dir)
         # The player keeps what scripts store in the person's folder: no run of the smoke may touch the real one
         user_folder = work / "user"
         os.environ["BAGI_PACKAGE_USER_DIR"] = str(user_folder)

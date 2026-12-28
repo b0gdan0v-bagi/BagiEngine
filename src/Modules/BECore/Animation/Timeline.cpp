@@ -217,7 +217,8 @@ namespace BECore {
     }
 
     float Timeline::GetTime() const {
-        return static_cast<float>(static_cast<double>(_iteration) * static_cast<double>(_end) + _clock);
+        // A long endless run of long iterations passes the largest float
+        return static_cast<float>(std::min(static_cast<double>(_iteration) * static_cast<double>(_end) + _clock, static_cast<double>(kMaxLength)));
     }
 
     void Timeline::Reset() {

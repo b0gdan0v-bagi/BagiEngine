@@ -112,7 +112,8 @@ namespace BECore {
 
         // Each call of a hook or a handler is counted by the script profile. `stop`, `save` and `restore` are of a removal or a
         // reload, which cannot wait for a frame with budget left: they are under the per-call limit only
-        [[nodiscard]] std::expected<bool, String> HasMethod(ScriptHook hook);
+        /// With @p sealed an `__index` that the lookup runs may not edit the tree, which a lookup of `stop` never may
+        [[nodiscard]] std::expected<bool, String> HasMethod(ScriptHook hook, bool sealed = false);
         [[nodiscard]] std::expected<void, String> Call(ScriptHook hook);
         [[nodiscard]] std::expected<void, String> Call(ScriptHook hook, double argument);
         [[nodiscard]] std::expected<void, String> Call(ScriptHook hook, const LuauRef& argument);
