@@ -7,6 +7,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/GpuCases/GpuTestBackend.h>
 #include <Common/ScopedActiveRenderer.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
 
@@ -52,6 +53,7 @@ namespace BECore::Tests {
         GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
             const ScopedActiveRenderer active(renderer);
             const TestTempFolder folder("gpu_texture_file");
+            const ScopedContentMount mount(folder.Root());
             const String whole = WritePng(folder, "whole.png");
             const String flat = WritePng(folder, "flat.png");
             const String missing = folder.PathOf("missing.png");
@@ -95,6 +97,7 @@ namespace BECore::Tests {
         GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
             const ScopedActiveRenderer active(renderer);
             const TestTempFolder folder("gpu_requested_texture");
+            const ScopedContentMount mount(folder.Root());
             const String path = WritePng(folder, "requested.png");
             ResourceManager resources;
             resources.RegisterLoader(GpuBackend::MakeTextureLoader());
@@ -121,6 +124,7 @@ namespace BECore::Tests {
         GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
             const ScopedActiveRenderer active(renderer);
             const TestTempFolder folder("gpu_reloaded_texture");
+            const ScopedContentMount mount(folder.Root());
             const String path = WritePng(folder, "picture.png");
             const String broken = folder.Write("broken.png", "not a picture");
             ResourceManager resources;
@@ -150,6 +154,7 @@ namespace BECore::Tests {
         EngineEnvironment::EnsureCoreServices();
         GpuBackend::ForEach(kBlockFrameSide, kBlockFrameSide, [](IRenderer& renderer) {
             const TestTempFolder folder("gpu_cooked_blocks");
+            const ScopedContentMount mount(folder.Root());
             const BlockPictures pictures = GpuBackend::MakeBlockPictures(folder);
             const auto samples = [&renderer](TextureBlockFormat format) { return GpuBackend::SamplesBlockFormat(renderer, format); };
             const auto upload = [&renderer](PoolString path, const TextureImage& image) { return GpuBackend::CreateFileTexture(renderer, path, image); };
@@ -163,6 +168,7 @@ namespace BECore::Tests {
         GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
             const ScopedActiveRenderer active(renderer);
             const TestTempFolder folder("gpu_cooked_texture");
+            const ScopedContentMount mount(folder.Root());
             const BlockPictures pictures = GpuBackend::MakeBlockPictures(folder);
             ASSERT_TRUE(GpuBackend::SampledBlockFormat(renderer).has_value());
             ResourceManager resources;

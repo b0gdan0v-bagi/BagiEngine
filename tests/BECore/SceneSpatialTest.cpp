@@ -30,6 +30,7 @@
 #include <Common/RecordingTextWindow.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
@@ -558,6 +559,7 @@ namespace BECore::Tests {
     TEST_F(SceneSpatialTest, ModelRenderersOfOneFileHaveMotionIdsOfTheirOwn) {
         GiveADevice();
         TestTempFolder folder{"spatial_motion"};
+        const ScopedContentMount mount(folder.Root());
         GlbBuilder builder;
         const uint32_t triangle = builder.Accessor<float>("VEC3", {-0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
         const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],"nodes":[{{"mesh":0}},{{"mesh":0}}])", triangle));
@@ -828,6 +830,7 @@ namespace BECore::Tests {
         }
 
         TestTempFolder _folder{"SceneSpatialLut"};
+        ScopedContentMount _content{_folder.Root()};
         IntrusivePtr<Camera3DComponent> _camera;
         uint32_t _decodes = 0;
     };

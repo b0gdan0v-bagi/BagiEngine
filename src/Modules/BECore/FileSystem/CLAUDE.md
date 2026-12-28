@@ -44,7 +44,7 @@ A **restore** reads every file first (a size and time may hide a change) and mak
 
 `ResolvePath` tries: an absolute path as given, then the mount point of the first segment layer by layer from the top, then relative to each root, top first, then relative to the current directory. A missing file gives an empty path, not an error.
 
-**Absolute paths** are for the real paths of the editor and the command line. `ResolveContentPath` is for a loader fed from content data: it gives an absolute path only from inside the content roots, the project, the overlay or a mount layer. No loader uses it yet: the content loaders still take `ResolvePath`, where only the Windows refusal protects them. On Windows `ResolvePath` itself refuses a network or device path (`PathIsNetwork`) from outside them, before the disk is asked: asking makes Windows connect to the named host and sign in there, and a scene of somebody else's project names such paths. A project on a share keeps working. A mapped network drive letter is not detected.
+**Absolute paths** are for the real paths of the editor and the command line. `ResolveContentPath` is for a loader fed from content data: it gives an absolute path only from inside the content roots, the project, the overlay or a mount layer. Every loader of a path from content takes it. `AllowPickedFile` lets through one file the person picked, never one that content named. On Windows `ResolvePath` itself refuses a network or device path (`PathIsNetwork`) from outside them, before the disk is asked: asking makes Windows connect to the named host and sign in there, and a scene of somebody else's project names such paths. A project on a share keeps working. A mapped network drive letter is not detected.
 
 **The rule** (`IsConfinedVirtualPath`), because content and save paths come from data: relative, with no `..` or empty name and no NUL; on Windows also no `:` and no name of dots and spaces (`PathIsConfined` of `File/Path.h`; the mount name ends at a `\` on every platform). `ResolvePath` (unless the path is absolute), `PathInTopLayer` and `FileWatcher` refuse the rest and normalise nothing for the caller. The rule is lexical: a link inside a layer is followed.
 
@@ -54,7 +54,7 @@ With no content root added, `Initialize()` takes the first directory with a `con
 
 ## Threads
 
-The mount table has a lock of its own, so `Mount`, `Unmount` and the lookups (`ResolvePath`, `ResolveContentPath` and `Exists`, the layer queries, `EnumerateFiles`, `WriteTarget`) may run on any thread at once. The content roots, the overlay and the project folder have none: they are set before `Initialize()`, so before any worker. Two calls are not one step: a lookup between an `Unmount` and the `Mount` that follows finds the name unmounted, and `EnumerateFiles` walks the layers as they were when it began.
+The mount table has a lock of its own, so `Mount`, `Unmount`, `AllowPickedFile` and the lookups (`ResolvePath`, `ResolveContentPath` and `Exists`, the layer queries, `EnumerateFiles`, `WriteTarget`) may run on any thread at once. The content roots, the overlay and the project folder have none: they are set before `Initialize()`, so before any worker. Two calls are not one step: a lookup between an `Unmount` and the `Mount` that follows finds the name unmounted, and `EnumerateFiles` walks the layers as they were when it began.
 
 ## Files a page does not carry
 

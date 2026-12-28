@@ -61,7 +61,11 @@ namespace BECore {
     }
 
     std::expected<TextureImage, String> ReadTextureImage(PoolString path, const TextureLoadOptions& options) {
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
+        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
+        // At once: a cooked sibling is not to be looked for beside nothing
+        if (realPath.Empty()) {
+            return std::unexpected(Format("failed to load image '{}': cannot open the file", path.ToStringView()));
+        }
         if (options.useCooked) {
             if (Optional<TextureImage> cooked = ReadCookedImage(realPath, options)) {
                 return std::move(*cooked);

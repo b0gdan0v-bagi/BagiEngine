@@ -2,7 +2,7 @@
 
 An animated 3D model, read from binary glTF 2.0: its data on the CPU and its form on the GPU ("On the GPU"). The reader is the engine's own, over `JsonTape`: no vendored library, the engine's types, no exceptions. The conventions of glTF (right-handed, Y up, counter-clockwise front faces) are the engine's (`Math/CLAUDE.md`), so nothing is converted.
 
-An app loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, any `.glb` path, also `LoadAsync`); `ImportGlb()` is the same without files and services. A file that does not load is a `Failed` resource with no content and one log line that says why.
+An app loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, any `.glb` path of the content, also `LoadAsync`); `ImportGlb()` is the same without files and services. A file that does not load is a `Failed` resource with no content and one log line that says why.
 
 ## Reload of a changed file (`ModelHotReload.h`)
 

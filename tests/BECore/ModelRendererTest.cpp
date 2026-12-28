@@ -20,6 +20,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <CoreSDL/ImageFile.h>
 #include <Events/ApplicationEvents.h>
@@ -304,6 +305,7 @@ namespace BECore::Tests {
 
     TEST_F(ModelRendererTest, AMaterialFileDrawsEveryPrimitiveAndKeepsTheTexturesItDoesNotName) {
         const TestTempFolder folder("model_material");
+        const ScopedContentMount mount(folder.Root());
         const String tinted = folder.Write("tinted.material.xml", R"(<Material><parameters><item name="tint" x="0.5019608" y="1" z="1"/></parameters></Material>)");
         // The whole of its texture, as the model's maps are
         const EvictProbeSprite sprite("ModelOverride", {0.0f, 0.0f, 16.0f, 16.0f});
@@ -341,6 +343,7 @@ namespace BECore::Tests {
 
     TEST_F(ModelRendererTest, AModelsNormalMapAndASpritePartOfAMaterialNeverShareASurface) {
         const TestTempFolder folder("model_material_part");
+        const ScopedContentMount mount(folder.Root());
         const EvictProbeSprite part("ModelPart");
         const String coloured = folder.Write("coloured.material.xml", R"(<Material><textures><item name="baseColor" spriteId="ModelPart"/></textures></Material>)");
         const String bumped = folder.Write("bumped.material.xml", R"(<Material><textures><item name="normalMap" spriteId="ModelPart"/></textures></Material>)");
@@ -368,6 +371,7 @@ namespace BECore::Tests {
 
     TEST_F(ModelRendererTest, ASteadyFrameWithAMaterialFileAllocatesNothing) {
         const TestTempFolder folder("model_material_steady");
+        const ScopedContentMount mount(folder.Root());
         SetMaterial("First", folder.Write("steady.material.xml", R"(<Material><parameters><item name="tint" x="0.5"/></parameters></Material>)"));
         Fill();
 
@@ -387,6 +391,7 @@ namespace BECore::Tests {
 
     TEST_F(ModelRendererTest, APickGoesByLevel0WhateverLevelIsDrawn) {
         const TestTempFolder folder("model_levels");
+        const ScopedContentMount mount(folder.Root());
         ASSERT_NO_FATAL_FAILURE(ShowLevels(folder));
         GetScene().Draw();
         const Vector<MeshInstance>& instances = System().GetFilledScene().instances;
@@ -400,6 +405,7 @@ namespace BECore::Tests {
 
     TEST_F(ModelRendererTest, ASteadyFrameOfAModelWithLevelsAllocatesNothing) {
         const TestTempFolder folder("model_levels");
+        const ScopedContentMount mount(folder.Root());
         ASSERT_NO_FATAL_FAILURE(ShowLevels(folder));
         Fill();
 
