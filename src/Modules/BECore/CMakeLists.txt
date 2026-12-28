@@ -41,6 +41,9 @@ set_source_files_properties(
     "${CMAKE_CURRENT_SOURCE_DIR}/Values/Programs/Interpreter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Values/Programs/Peephole.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Values/Programs/ExprChecker.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Values/Programs/ExprCheckerLists.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Values/Programs/ExprCheckerTables.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Values/Programs/ExprMessages.cpp"
     PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
 )
 # A frozen migration step writes positions it computes, so it too gives the same last bit under every compiler and configuration

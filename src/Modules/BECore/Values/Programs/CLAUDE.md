@@ -44,6 +44,8 @@ Parsing the canonical text of `PrintExpression` gives the same tree. The limits 
 
 ## The type rules
 
+The checker is `ExprChecker.cpp` (the public functions and the core), `ExprCheckerLists.cpp` (lists, elements, folds), `ExprCheckerTables.cpp` (`at`, `ByLevel`) and `ExprMessages.h/.cpp` (the words of refusals); `ExprCheckerImpl.h` holds the class and is private to them.
+
 `CheckExpression` types the tree. The opcode comes from `OpcodeOf(operation, type)`: **an operation exists for a type exactly when `BE_PROGRAM_ROWS` has its row**, and the error of a missing one lists the types that have it, so a new row needs no change in the checker. Registered types have their own rules (`Domain/CLAUDE.md`), so do lists (`Lists/CLAUDE.md`). The rules a reader cannot guess:
 
 - **No implicit conversion.** Operands of `+ - * / %`, comparisons, `min`, `max`, `clamp`, `lerp` and the two values of `select` have one type; two types are an error at the second operand that names both and hints `float(x)` / `int(x)`. The conversions are the functions `int`, `int64`, `float`, `double`. `&&`, `||`, `!` and the condition of `select` need `bool`. The result is exactly the field's type (`SameType`): no widening of the whole formula either.
