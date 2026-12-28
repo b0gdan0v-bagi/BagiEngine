@@ -73,17 +73,13 @@ namespace BECore {
         }
         const Array<bool, kPassCount> needed{steps.fxaa, steps.lut && !steps.vignette, steps.vignette && !steps.lut, steps.lut && steps.vignette};
         for (size_t pass = 0; pass < kPassCount; ++pass) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[pass];
-            if (!needed[pass] || pipeline) {
+            if (!needed[pass]) {
                 continue;
             }
-            const PipelineDesc desc = MakePipelineDesc(static_cast<LdrPass>(pass));
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(static_cast<LdrPass>(pass)), _pipelines[pass], "LdrChain"); !made) {
                 Release();
-                return std::unexpected(Format("LdrChain: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
+                return made;
             }
-            pipeline = std::move(*made);
         }
 
         if (_width != width || _height != height) {
@@ -143,9 +139,7 @@ namespace BECore {
     }
 
     void LdrChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
     }
 
     void LdrChain::Reset() {

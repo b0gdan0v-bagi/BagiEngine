@@ -43,20 +43,11 @@ namespace BECore {
             return binding;
         }
 
-        /// The modes as one number, only to bring equal ones together
-        uint32_t PackedWraps(const SurfaceWraps& wraps) {
-            uint32_t packed = 0;
-            for (const TextureWrapping& wrapping : {wraps.baseColor, wraps.normal, wraps.metallicRoughness}) {
-                packed = static_cast<uint32_t>((packed * kTextureWrapCount + static_cast<size_t>(wrapping.u)) * kTextureWrapCount + static_cast<size_t>(wrapping.v));
-            }
-            return packed;
-        }
-
         /// An order of bindings, only to bring equal ones together
         bool IsBefore(const Binding& a, const Binding& b) {
             const auto key = [](const Binding& binding) {
                 return Array<uintptr_t, 5>{reinterpret_cast<uintptr_t>(binding.texture), reinterpret_cast<uintptr_t>(binding.normalMap), reinterpret_cast<uintptr_t>(binding.metallicRoughnessMap),
-                                           PackedWraps(binding.wraps), static_cast<uintptr_t>(binding.blend)};
+                                           PackedWraps({binding.wraps.baseColor, binding.wraps.normal, binding.wraps.metallicRoughness}), static_cast<uintptr_t>(binding.blend)};
             };
             return key(a) < key(b);
         }
@@ -85,11 +76,6 @@ namespace BECore {
                 toLocal[i] = Vec4(rows[i], translation);
             }
             return true;
-        }
-
-        bool IsWithin(const Aabb& box, const Vec3& from, float distance) {
-            const Vec3 nearest{std::clamp(from.x, box.min.x, box.max.x), std::clamp(from.y, box.min.y, box.max.y), std::clamp(from.z, box.min.z, box.max.z)};
-            return (nearest - from).LengthSquared() <= distance * distance;
         }
 
         bool HasDrawDistance(const Decal& decal) {

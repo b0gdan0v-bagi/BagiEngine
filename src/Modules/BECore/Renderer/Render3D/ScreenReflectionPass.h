@@ -42,7 +42,7 @@ namespace BECore {
      * lowers the roughness) or an instance smoother than ScreenReflectionSettings::maxRoughness.
      *
      * Knows no scene: InstanceBatches says the draws. Owns the pipelines, one per culling and each made when first needed, and the source of
-     * the reflections. Main thread, with the device of Prepare(); call Reset() before the renderer is destroyed.
+     * the reflections.
      */
     class ScreenReflectionPass {
     public:
@@ -67,10 +67,8 @@ namespace BECore {
         /// Lets go of the targets (a frame without reflections), keeps the pipelines
         void Release();
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the targets and the pipelines
         void Reset();
 
         /**

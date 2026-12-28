@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Renderer/GeometryVertex.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
@@ -111,7 +112,7 @@ namespace BECore {
         }
         BindPipeline(device, *pipeline);
         BindTexture(device, kImageSlot, *image);
-        Submit(device, {reinterpret_cast<const std::byte*>(batch.vertices.data()), batch.vertices.size() * sizeof(GeometryVertex)}, batch, *scissor);
+        Submit(device, AsByteSpan(Span<const GeometryVertex>{batch.vertices.data(), batch.vertices.size()}), batch, *scissor);
     }
 
     bool GpuPainter2D::DrawWithMaterial(IRenderer& renderer, IGpuDevice& device, const RenderBatch& batch, ITexture& image, const GpuPixelRect& scissor) {
@@ -135,7 +136,7 @@ namespace BECore {
         }
         BindPipeline(device, *sprite->pipeline);
         if (!constants.empty()) {
-            device.SetConstants(ConstantsSlot::Draw, {reinterpret_cast<const std::byte*>(constants.data()), constants.size()});
+            device.SetConstants(ConstantsSlot::Draw, AsByteSpan(constants));
         }
         for (uint32_t slot = 0; slot < textures.size(); ++slot) {
             if (textures[slot] != nullptr) {
@@ -147,14 +148,14 @@ namespace BECore {
         for (size_t i = 0; i < batch.vertices.size(); ++i) {
             _spriteVertices.push_back(SpriteGpuVertex{batch.vertices[i], batch.data[i]});
         }
-        Submit(device, {reinterpret_cast<const std::byte*>(_spriteVertices.data()), _spriteVertices.size() * sizeof(SpriteGpuVertex)}, batch, scissor);
+        Submit(device, AsByteSpan(Span<const SpriteGpuVertex>{_spriteVertices.data(), _spriteVertices.size()}), batch, scissor);
         return true;
     }
 
     void GpuPainter2D::BindPipeline(IGpuDevice& device, IGpuPipeline& pipeline) {
         if (_bound.pipeline != &pipeline) {
             device.SetPipeline(pipeline);
-            device.SetConstants(ConstantsSlot::Frame, {reinterpret_cast<const std::byte*>(&_constants), sizeof(_constants)});
+            device.SetConstants(ConstantsSlot::Frame, ByteSpanOf(_constants));
             _bound.pipeline = &pipeline;
         }
     }

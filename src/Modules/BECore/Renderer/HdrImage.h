@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Format/Format.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Types/Types.h>
 #include <algorithm>
 #include <cstdint>
@@ -31,7 +32,7 @@ namespace BECore {
 
     /// The side of level @p level of a chain whose level 0 has @p side texels: halved each level, never below 1
     [[nodiscard]] constexpr uint32_t HdrImageLevelSide(uint32_t side, uint32_t level) {
-        return level >= 32 ? 1u : std::max(1u, side >> level);
+        return MipChain::LevelSide(side, level);
     }
 
     /// The most levels a chain of this size can have (level 0 down to 1 x 1); 0 for a side of 0

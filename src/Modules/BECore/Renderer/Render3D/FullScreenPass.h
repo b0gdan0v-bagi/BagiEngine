@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Rect.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <cstddef>
 #include <cstdint>
@@ -34,7 +35,7 @@ namespace BECore {
     /// Sets the Frame block of the open pass to the bytes of @p constants (a struct of Renderer3DConstants.h whose layout the pass's shader declares)
     template <typename T>
     void SetFrameConstants(IGpuDevice& device, const T& constants) {
-        device.SetConstants(ConstantsSlot::Frame, {reinterpret_cast<const std::byte*>(&constants), sizeof(constants)});
+        device.SetConstants(ConstantsSlot::Frame, ByteSpanOf(constants));
     }
 
 }  // namespace BECore

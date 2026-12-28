@@ -12,6 +12,7 @@ namespace BECore {
 
     /// The light the environment gives and the fog it takes away, in linear light. The lit Slang shaders (`config/shaders/Environment.slangh`)
     /// must compute the same, by the same names; the cook and the bake (`Renderer/Environment/`) write the maps these functions read.
+    /// Of the functions the engine calls EquirectUv(), EquirectDirection() and ShBasis() alone; the others are references for the tests.
 
     /// The number of spherical-harmonic coefficients of the irradiance: bands 0 to 2
     constexpr size_t kShCoefficients = 9;

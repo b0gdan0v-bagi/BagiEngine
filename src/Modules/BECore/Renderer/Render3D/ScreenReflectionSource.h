@@ -21,7 +21,6 @@ namespace BECore {
      * kScreenReflectionBlurLevels halvings are stacked in a column beside it (GetTile()); the shader mirrors that layout from the picture's
      * size alone (`config/shaders/ScreenReflection.slangh`). A pass cannot sample its own target, so each halving is made in a target of
      * its own and then copied into its tile. A reader stays half a texel inside a tile: the texels around it belong to other tiles.
-     * Main thread, with the device of Prepare(); call Reset() before the renderer is destroyed.
      */
     class ScreenReflectionSource {
     public:
@@ -31,7 +30,7 @@ namespace BECore {
          * The targets are made again when the size changed (the old ones are let go first). Allocates only then.
          *
          * @return why there is no source: an empty picture, a device without ColorFormat::Rgba16Float, a pipeline or a target the device
-         * refuses. Nothing is recorded by it either way.
+         * refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
 
@@ -46,10 +45,8 @@ namespace BECore {
         /// Lets go of the targets (a frame without reflections), keeps the pipelines
         void Release();
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the targets and the pipelines
         void Reset();
 
         /// The size of the atlas of a picture of @p width x @p height, as a rect at the origin

@@ -59,16 +59,9 @@ namespace BECore {
             return std::unexpected(Format("DepthOfFieldChain: the output of {} x {} is too small", width, height));
         }
         for (size_t step = 0; step < kStepCount; ++step) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[step];
-            if (pipeline) {
-                continue;
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(static_cast<DepthOfFieldStep>(step)), _pipelines[step], "DepthOfFieldChain"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(static_cast<DepthOfFieldStep>(step));
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("DepthOfFieldChain: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         if (_width != width || _height != height) {
             Release();
@@ -92,7 +85,7 @@ namespace BECore {
         const uint32_t halfWidth = _prefiltered->GetWidth();
         const uint32_t halfHeight = _prefiltered->GetHeight();
         DepthOfFieldConstants constants;
-        constants.camera = SceneDepthConstants{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, Vec2{1.0f / static_cast<float>(_width), 1.0f / static_cast<float>(_height)}, {}};
+        constants.camera = MakeSceneDepthConstants(depth, _width, _height);
         constants.farBlur = lens.farBlur;
         constants.focusDistance = lens.focusDistance;
         constants.maxBlur = std::max(lens.maxBlur, kMinMaxBlur);
@@ -131,9 +124,7 @@ namespace BECore {
     }
 
     void DepthOfFieldChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
     }
 
     void DepthOfFieldChain::Reset() {

@@ -2,6 +2,7 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Memory/MemTag.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuRenderTarget.h>
@@ -367,7 +368,7 @@ namespace BECore {
             Report(SdlGpuFault::Buffer, valid.error());
             return;
         }
-        const Span<const std::byte> indexBytes{reinterpret_cast<const std::byte*>(indices.data()), indices.size_bytes()};
+        const Span<const std::byte> indexBytes = AsByteSpan(indices);
         const Optional<SdlGpuFrameGeometry::Range> range = _frameGeometry.Add(vertices, indexBytes);
         if (!range) {
             // Logged. A draw that follows is dropped, not made of the geometry bound before

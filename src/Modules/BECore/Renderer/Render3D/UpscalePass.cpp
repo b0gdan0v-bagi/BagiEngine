@@ -20,12 +20,8 @@ namespace BECore {
     }
 
     std::expected<void, String> UpscalePass::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale) {
-        if (!_pipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(MakePipelineDesc());
-            if (!made) {
-                return std::unexpected(Format("UpscalePass: the pipeline {} was refused: {}", MakePipelineDesc().shader.ToStringView(), made.error()));
-            }
-            _pipeline = std::move(*made);
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(), _pipeline, "UpscalePass"); !made) {
+            return made;
         }
         const uint32_t scaledWidth = ScaledSide(width, scale);
         const uint32_t scaledHeight = ScaledSide(height, scale);

@@ -33,15 +33,6 @@ namespace BECore {
             return 0;
         }
 
-        /// The modes as one number, only to bring equal ones together
-        uint32_t PackedWraps(const SurfaceWraps& wraps) {
-            uint32_t packed = 0;
-            for (const TextureWrapping& wrapping : {wraps.baseColor, wraps.normal, wraps.metallicRoughness, wraps.occlusion, wraps.emissive}) {
-                packed = static_cast<uint32_t>((packed * kTextureWrapCount + static_cast<size_t>(wrapping.u)) * kTextureWrapCount + static_cast<size_t>(wrapping.v));
-            }
-            return packed;
-        }
-
         bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
             return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.cull == b.cull && a.material == b.material && a.cutout == b.cutout &&
                    a.fades == b.fades && a.wraps == b.wraps && a.refusesDecals == b.refusesDecals;
@@ -220,7 +211,8 @@ namespace BECore {
                 return byMaps < 0;
             }
             if (a.key.wraps != b.key.wraps) {
-                return PackedWraps(a.key.wraps) < PackedWraps(b.key.wraps);
+                const auto packedOf = [](const SurfaceWraps& wraps) { return PackedWraps({wraps.baseColor, wraps.normal, wraps.metallicRoughness, wraps.occlusion, wraps.emissive}); };
+                return packedOf(a.key.wraps) < packedOf(b.key.wraps);
             }
             if (a.key.surface != b.key.surface) {
                 return b.key.surface;
