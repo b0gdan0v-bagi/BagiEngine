@@ -1,5 +1,6 @@
 #include "ProgramDomain.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Values/Programs/ExprFunctions.h>
 
 namespace BECore {
@@ -71,19 +72,6 @@ namespace BECore {
             Mutex _mutex{BE_LOCK_SITE("ProgramDomain")};
         };
 
-        [[nodiscard]] bool IsIdentifier(StringView name) {
-            if (name.empty() || (std::isdigit(static_cast<unsigned char>(name[0])) != 0)) {
-                return false;
-            }
-            for (const char ch : name) {
-                const bool word = std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_';
-                if (!word) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         [[nodiscard]] bool IsEngineTypeName(StringView name) {
             for (const ProgramType type : EnumUtils<ProgramType>::Values()) {
                 if (ProgramTypeName(type) == name) {
@@ -119,7 +107,7 @@ namespace BECore {
     }  // namespace
 
     std::expected<DomainTypeId, String> ProgramDomain::RegisterTypeImpl(StringView name, const TypeDesc& descriptor, size_t size, DomainEquality equality, bool uniqueRepresentation) {
-        if (!IsIdentifier(name)) {
+        if (!AsciiText::IsIdentifier(name)) {
             return std::unexpected(Format("type name '{}' is not an identifier (letters, digits and '_', no digit first)", name));
         }
         if (IsEngineTypeName(name)) {
@@ -151,7 +139,7 @@ namespace BECore {
 
     std::expected<DomainOperationId, String> ProgramDomain::AddOperationImpl(StringView name, Span<const DomainValueType> parameters, const DomainValueType& result, bool takesContext, LevelMask reads,
                                                                              DomainOperationFn function) {
-        if (!IsIdentifier(name)) {
+        if (!AsciiText::IsIdentifier(name)) {
             return std::unexpected(Format("operation name '{}' is not an identifier (letters, digits and '_', no digit first)", name));
         }
         if (reads != 0 && !takesContext) {

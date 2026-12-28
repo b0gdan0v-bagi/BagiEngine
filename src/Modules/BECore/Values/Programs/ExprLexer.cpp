@@ -1,6 +1,7 @@
 #include "ExprLexer.h"
 
 #include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Values/Programs/ExprAst.h>
 
 namespace BECore {
@@ -17,14 +18,6 @@ namespace BECore {
 
         bool IsDigit(char c) {
             return c >= '0' && c <= '9';
-        }
-
-        bool IsNameStart(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-        }
-
-        bool IsNameChar(char c) {
-            return IsNameStart(c) || IsDigit(c);
         }
 
         bool IsSpace(char c) {
@@ -156,9 +149,9 @@ namespace BECore {
                 if (IsDigit(c) || (c == '.' && IsDigit(At(1)) && !EndsOperand())) {
                     return Number();
                 }
-                if (IsNameStart(c)) {
+                if (AsciiText::IsIdentifierStart(c)) {
                     const size_t start = _position;
-                    while (_position < _text.size() && IsNameChar(_text[_position])) {
+                    while (_position < _text.size() && AsciiText::IsIdentifierPart(_text[_position])) {
                         ++_position;
                     }
                     Push(ExprTokenKind::Name, start, _position - start);
@@ -269,7 +262,7 @@ namespace BECore {
                         ++_position;
                     }
                 }
-                if (IsNameChar(At(0))) {
+                if (AsciiText::IsIdentifierPart(At(0))) {
                     return FailHere(_position, Format("unexpected '{}' after the number (a number has no suffix)", At(0)));
                 }
                 Push(ExprTokenKind::Number, start, _position - start, isFloat);
