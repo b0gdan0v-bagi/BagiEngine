@@ -32,6 +32,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 ## Frame and threads
 
 - Only `Post()` and the opening and closing of clients are thread-safe. `Post()` tapes the text on the posting thread and queues it; everything else belongs to the main thread.
+- Behind the service, `ControlDeferred` holds the calls that wait (deferred and parked) and `ControlStepClock` the manual clock and the pause it asks for frames.
 - `CoreManager::OnGameCycle` calls `Drain()` as stage **1b**: after input, before `TaskManager::Update`, so a command sees this frame's input and this frame's logic and render see what it changed. `Application::RunFrame` calls `EndFrame()` after the present.
 - Requests run in the order they were posted (per posting thread). Not `TaskManager` for commands: its queue does not keep the order of equal priorities.
 - A handler ends in exactly one of `Reply()`, `Fail()`, `DeferFrames()`, `Park()`, and may replace or remove itself (so may a frame end hook): its capture outlives the call.
