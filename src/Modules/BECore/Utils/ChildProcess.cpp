@@ -331,7 +331,10 @@ namespace BECore {
 #if defined(SDL_PLATFORM_WINDOWS)
         if (!name.empty() && name.find_first_of("/\\:") == StringView::npos) {
             Vector<String> loader = Detail::WindowsSystemFolders();
-            loader.insert(loader.begin(), String(ExecutableDirectory().View()));
+            // An empty one would name the current folder
+            if (const Path own = ExecutableDirectory(); !own.Empty()) {
+                loader.insert(loader.begin(), String(own.View()));
+            }
             Optional<String> found = FindProgramIn(name, loader);
             if (!found) {
                 found = FindProgram(name);

@@ -88,9 +88,9 @@ namespace BECore {
     /**
      * @brief The config named @p configName of @p configs. A missing config gives the defaults and `found == false`. Writes no log.
      *
-     * A project may come from somebody else, so when its file wins, `control`, `controlPort`, `manualClock` and `headless` are those of
-     * the program's file (OpenProgramConfig; the defaults without one), the project's errors in these four are dropped and `warnings`
-     * names each one the project set to something else. Every other field is the project's.
+     * A project may come from somebody else, so while one is open, `control`, `controlPort`, `manualClock` and `headless` are those of
+     * the program's file (OpenProgramConfig; the defaults without one), even when the project's file does not load. The project's errors
+     * in these four are dropped and `warnings` names each one its file set to something else. Every other field is the winning file's.
      */
     ApplicationConfigLoad LoadApplicationConfig(const ConfigManager& configs, PoolString configName);
 
@@ -100,7 +100,7 @@ namespace BECore {
 
     ApplicationConfigLoad LoadApplicationConfig();
 
-    /// Whether the winning file of the config @p name lies in the open project, which may come from somebody else
+    /// Whether the open project, which may come from somebody else, has a file of the config @p name, one that does not load too
     [[nodiscard]] bool IsProjectConfig(const ConfigManager& configs, PoolString name);
 
     /// The config @p name as the program ships it, for a setting a project must not choose: `<name>.xml`, else `<name>.bin`, of the highest

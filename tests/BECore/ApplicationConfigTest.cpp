@@ -193,8 +193,9 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// A program's content root with @p shipped as its ApplicationConfig and, when @p projects is given, a project over it
-        ApplicationConfigLoad LoadOverProgram(StringView shipped, StringView projects) {
+        /// A program's content root with @p shipped as its ApplicationConfig and, when @p projects is given or @p openProject is set, a
+        /// project over it
+        ApplicationConfigLoad LoadOverProgram(StringView shipped, StringView projects, bool openProject = false) {
             const TestTempFolder folder("application_config_project");
             const Path program = folder.Root() / "engine";
             const Path project = folder.Root() / "project";
@@ -203,6 +204,9 @@ namespace BECore::Tests {
             files.AddContentRoot(program);
             if (!projects.empty()) {
                 WriteFile(project / "config" / "ApplicationConfig.xml", projects);
+            }
+            if (!projects.empty() || openProject) {
+                MakeDirectory(project);
                 EXPECT_TRUE(files.SetProjectFolder(project).has_value());
             }
             files.Initialize();
@@ -244,6 +248,19 @@ namespace BECore::Tests {
         EXPECT_EQ(load.config._controlPort, 9200);
         EXPECT_TRUE(HasWarningAt(load, ApplicationConfigFields::kControl));
         EXPECT_FALSE(HasWarningAt(load, ApplicationConfigFields::kHeadless)) << "the project says nothing of it";
+    }
+
+    TEST_F(ApplicationConfigRealFileTest, AFileOfAProjectThatDoesNotLoadKeepsTheProgramsControlSettings) {
+        const auto load = LoadOverProgram(kShippedConfig, "<root");
+
+        EXPECT_EQ(load.config._controlPort, 9200);
+    }
+
+    TEST_F(ApplicationConfigRealFileTest, AProjectWithoutItsOwnFileIsToldOfNothingDropped) {
+        const auto load = LoadOverProgram(R"(<root controlPort="abc"/>)", {}, true);
+
+        EXPECT_FALSE(load.errors.empty()) << "the program's own bad value";
+        EXPECT_FALSE(HasWarningAt(load, ApplicationConfigFields::kControlPort));
     }
 
     TEST_F(ApplicationConfigRealFileTest, WithoutAProjectTheControlSettingsAreTheFiles) {

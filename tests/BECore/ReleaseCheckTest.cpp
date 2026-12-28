@@ -239,7 +239,7 @@ namespace BECore::Tests {
 
     // A project may come from somebody else and must not point the update link
     TEST_F(ReleaseCheckTest, TheReleaseConfigOfAProjectIsNotTaken) {
-        const auto read = [](bool shipped) {
+        const auto read = [](bool shipped, StringView projects = R"(<root url="https://project.example/latest.json" build="9"/>)", bool binaryBeside = false) {
             const TestTempFolder folder("release_config_project");
             const Path program = folder.Root() / "engine";
             const Path project = folder.Root() / "project";
@@ -247,7 +247,10 @@ namespace BECore::Tests {
             if (shipped) {
                 WriteFile(program / "config" / "ReleaseConfig.xml", Format(R"(<root url="{}"/>)", kAddress));
             }
-            WriteFile(project / "config" / "ReleaseConfig.xml", R"(<root url="https://project.example/latest.json" build="9"/>)");
+            WriteFile(project / "config" / "ReleaseConfig.xml", projects);
+            if (binaryBeside) {
+                WriteFile(project / "config" / "ReleaseConfig.bin", "");
+            }
             FileSystem files;
             files.AddContentRoot(program);
             EXPECT_TRUE(files.SetProjectFolder(project).has_value());
@@ -262,6 +265,12 @@ namespace BECore::Tests {
         EXPECT_EQ(StringView(overShipped->url), kAddress);
         EXPECT_EQ(overShipped->build, 0u);
         EXPECT_FALSE(read(false).has_value());
+
+        // A project's file that does not load wins nothing, and must not switch the check off by that
+        const Optional<ReleaseSettings> overBroken = read(true, "<root");
+        EXPECT_TRUE(overBroken && StringView(overBroken->url) == kAddress) << "the project's file does not parse";
+        const Optional<ReleaseSettings> overBoth = read(true, "<root/>", true);
+        EXPECT_TRUE(overBoth && StringView(overBoth->url) == kAddress) << "the project has both the .xml and the .bin";
     }
 
     /// The arguments the real `curl` gets, over a file: no test reaches the network

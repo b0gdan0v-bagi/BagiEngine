@@ -18,7 +18,18 @@ namespace BECore {
                    path == ApplicationConfigFields::kHeadless;
         }
 
-        /// Replaces the control settings a project's file gave @p load by those of the program's file
+        /// The file of the config @p name at the top of @p layer, `<name>.xml` else `<name>.bin`
+        Optional<Path> FindConfigFile(const Path& layer, PoolString name) {
+            for (const StringView extension : {StringView(".xml"), StringView(".bin")}) {
+                Path file = layer / Format("{}{}", name.ToStringView(), extension);
+                if (GetFileInfo(file)) {
+                    return file;
+                }
+            }
+            return std::nullopt;
+        }
+
+        /// Replaces the control settings of @p load by those of the program's file, and warns of each a project's file set otherwise
         void TakeProgramControlSettings(const ConfigManager& configs, PoolString configName, ApplicationConfigLoad& load) {
             ApplicationConfigLoad program;
             if (const auto deserializer = OpenProgramConfig(configs, configName)) {
@@ -26,11 +37,12 @@ namespace BECore {
             }
 
             const ApplicationConfig byDefault;
+            const bool projects = IsProjectConfig(configs, configName);
             const auto take = [&](auto member, StringView name) {
                 auto& value = load.config.*member;
                 const auto& programs = program.config.*member;
                 const bool unread = eastl::any_of(load.errors.begin(), load.errors.end(), [name](const DeserializeError& error) { return error.path == name; });
-                if (unread || (value != programs && value != byDefault.*member)) {
+                if (projects && (unread || (value != programs && value != byDefault.*member))) {
                     load.warnings.push_back({.path = String(name), .errorMessage = String("the project's value is not taken: a project does not set the control settings")});
                 }
                 value = programs;
@@ -51,8 +63,14 @@ namespace BECore {
     }  // namespace
 
     bool IsProjectConfig(const ConfigManager& configs, PoolString name) {
-        const Path& project = configs.GetFileSystem().GetProjectFolder();
-        return !project.Empty() && configs.GetConfigFilePath(name).IsUnder(project);
+        const FileSystem& files = configs.GetFileSystem();
+        const Path& project = files.GetProjectFolder();
+        if (project.Empty()) {
+            return false;
+        }
+        const Vector<Path> layers = files.GetMountLayers(MountPoints::config);
+        return configs.GetConfigFilePath(name).IsUnder(project) ||
+               eastl::any_of(layers.begin(), layers.end(), [&](const Path& layer) { return layer.IsUnder(project) && FindConfigFile(layer, name).has_value(); });
     }
 
     UniquePtr<IDeserializer> OpenProgramConfig(const ConfigManager& configs, PoolString name) {
@@ -63,19 +81,17 @@ namespace BECore {
             if (!project.Empty() && layer->IsUnder(project)) {
                 continue;
             }
-            for (const StringView extension : {StringView(".xml"), StringView(".bin")}) {
-                const Path file = *layer / Format("{}{}", name.ToStringView(), extension);
-                if (!GetFileInfo(file)) {
-                    continue;
-                }
-                auto opened = OpenDeserializer(file.View(), ConfigManager::IsStrictLayout());
-                if (!opened) {
-                    LOG_WARNING("Config '{}': {}", name.ToStringView(), opened.error());
-                    return nullptr;
-                }
-                (*opened)->SetDiagnostics(ConfigManager::GetDiagnostics());
-                return std::move(*opened);
+            const Optional<Path> file = FindConfigFile(*layer, name);
+            if (!file) {
+                continue;
             }
+            auto opened = OpenDeserializer(file->View(), ConfigManager::IsStrictLayout());
+            if (!opened) {
+                LOG_WARNING("Config '{}': {}", name.ToStringView(), opened.error());
+                return nullptr;
+            }
+            (*opened)->SetDiagnostics(ConfigManager::GetDiagnostics());
+            return std::move(*opened);
         }
         return nullptr;
     }
@@ -94,11 +110,9 @@ namespace BECore {
 
     ApplicationConfigLoad LoadApplicationConfig(const ConfigManager& configs, PoolString configName) {
         const auto deserializer = configs.CreateDeserializer(configName);
-        if (!deserializer) {
-            return {};
-        }
-        ApplicationConfigLoad load = LoadApplicationConfig(*deserializer);
-        if (IsProjectConfig(configs, configName)) {
+        ApplicationConfigLoad load = deserializer ? LoadApplicationConfig(*deserializer) : ApplicationConfigLoad{};
+        // By the open project and not by the file that won: a project's file that does not load leaves no winner
+        if (!configs.GetFileSystem().GetProjectFolder().Empty()) {
             TakeProgramControlSettings(configs, configName, load);
         }
         return load;
