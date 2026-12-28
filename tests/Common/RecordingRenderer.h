@@ -28,8 +28,8 @@ namespace BECore::Tests {
     /// A texture that holds the pixels it was made from. Made by RecordingRenderer::CreateTexture() and CreateDataTexture().
     class RecordedTexture : public ITexture {
     public:
-        RecordedTexture(Vector<uint8_t> rgba, uint32_t width, uint32_t height, TextureMips mips = TextureMips::Full(), TexelContent content = TexelContent::Color)
-            : _rgba(std::move(rgba)), _width(width), _height(height), _requestedMips(mips), _content(content) {}
+        RecordedTexture(Vector<uint8_t> rgba, uint32_t width, uint32_t height, TextureMips mips = TextureMips::Full(), TexelContent content = TexelContent::Color, IntrusivePtr<LiveCounts> live = {})
+            : _rgba(std::move(rgba)), _width(width), _height(height), _requestedMips(mips), _content(content), _live(std::move(live), LiveKind::Texture, _rgba.size()) {}
 
         ResourceState GetState() const override {
             return ResourceState::Loaded;
@@ -73,12 +73,15 @@ namespace BECore::Tests {
         uint32_t _height = 0;
         TextureMips _requestedMips;
         TexelContent _content = TexelContent::Color;
+        LiveEntry _live;
     };
 
     /// A texture that holds the half floats and the levels it was made from. Made by RecordingRenderer::CreateHdrTexture().
     class RecordedHdrTexture : public ITexture {
     public:
-        explicit RecordedHdrTexture(const HdrImage& image) : _texels(image.texels.begin(), image.texels.end()), _width(image.width), _height(image.height), _levelCount(image.levelCount) {}
+        explicit RecordedHdrTexture(const HdrImage& image, IntrusivePtr<LiveCounts> live = {})
+            : _texels(image.texels.begin(), image.texels.end()), _width(image.width), _height(image.height), _levelCount(image.levelCount),
+              _live(std::move(live), LiveKind::Texture, _texels.size() * sizeof(uint16_t)) {}
 
         ResourceState GetState() const override {
             return ResourceState::Loaded;
@@ -115,6 +118,7 @@ namespace BECore::Tests {
         uint32_t _width = 0;
         uint32_t _height = 0;
         uint32_t _levelCount = 1;
+        LiveEntry _live;
     };
 
     CORE_ENUM(DrawKind, uint8_t, Rect, Texture, Geometry, Batch)
@@ -198,7 +202,7 @@ namespace BECore::Tests {
             for (uint32_t level = 0; level < image.levelCount; ++level) {
                 CountTextureUpload(HdrImageLevelSide(image.width, level), HdrImageLevelSide(image.height, level), kHdrImageTexelBytes);
             }
-            return New<RecordedHdrTexture>(image);
+            return New<RecordedHdrTexture>(image, _live);
         }
 
         using ImageDecoder = MoveOnlyFunction<std::expected<PixelBuffer, String>(Span<const uint8_t>, uint32_t)>;
@@ -223,7 +227,7 @@ namespace BECore::Tests {
             if (!makesRenderTargets) {
                 return {};
             }
-            return New<RecordedRenderTarget>(targetWidth, targetHeight, ColorFormat::Output, true);
+            return New<RecordedRenderTarget>(targetWidth, targetHeight, ColorFormat::Output, true, _live, LiveKind::RenderTarget);
         }
         /// A target of @p format when the device set by SetGpuDevice() supports it, else null (a renderer without a device makes none)
         IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override {
@@ -231,7 +235,7 @@ namespace BECore::Tests {
                 return {};
             }
             ++colorTargetsMade;
-            return New<RecordedRenderTarget>(width, height, format);
+            return New<RecordedRenderTarget>(width, height, format, false, _live);
         }
         void SetRenderTarget(IRenderTarget* target) override {
             Flush();
@@ -262,6 +266,11 @@ namespace BECore::Tests {
         }
         String GetNoGpuDeviceReason() const override {
             return String("the recording renderer has no GPU device set");
+        }
+
+        /// The textures and targets made here that still exist
+        [[nodiscard]] const LiveCounts& GetLive() const {
+            return *_live;
         }
 
         void ClearCalls() {
@@ -389,9 +398,10 @@ namespace BECore::Tests {
             }
             ++texturesCreated;
             CountTextureUpload(width, height);
-            return New<RecordedTexture>(Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height, mips, content);
+            return New<RecordedTexture>(Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height, mips, content, _live);
         }
 
+        IntrusivePtr<LiveCounts> _live = New<LiveCounts>();
         const IRenderTarget* _boundTarget = nullptr;
         IntrusivePtr<IGpuDevice> _gpuDevice;
         ImageDecoder _imageDecoder;
