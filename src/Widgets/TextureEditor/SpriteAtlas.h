@@ -19,6 +19,9 @@ namespace BECore {
     /// The virtual path of the file of atlas @p atlasName: what a packed sprite's `texturePath` is
     [[nodiscard]] PoolString AtlasTexturePath(StringView atlasName);
 
+    /// The refusal of a new name @p name that is @p held, a name there is already, in other letters
+    [[nodiscard]] String OtherCaseError(StringView name, StringView held);
+
     /**
      * @brief Puts the unpacked sprite @p spriteName into the atlas group @p atlasName; an empty name takes it out of its group.
      *

@@ -161,7 +161,14 @@ namespace BECore {
          */
         bool Rename(PoolString from, PoolString to);
 
-        /** @return @p base when no entry has that name, else `base_2`, `base_3`, ... the first free one. */
+        /**
+         * @return The entry whose name is @p name in other letters (ASCII case), or nullptr; nullptr too when an entry is named exactly @p name, so
+         * a library that already holds both spellings takes writes to either. @p except is not looked at: a sprite may change the case of its own
+         * name. A sprite names its files, and two such names are one file on Windows and macOS, so a writer asks before it lets a new name in.
+         */
+        [[nodiscard]] const SpriteEntry* FindOtherCase(StringView name, PoolString except = {}) const;
+
+        /** @return @p base when no entry has that name in any case, else `base_2`, `base_3`, ... the first free one. */
         [[nodiscard]] PoolString MakeUniqueName(StringView base) const;
 
         /**

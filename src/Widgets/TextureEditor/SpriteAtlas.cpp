@@ -171,6 +171,10 @@ namespace BECore {
         return PoolString::Intern(Format("assets/{}/{}{}", kAtlasAssetsFolder, atlasName, kAtlasExtension));
     }
 
+    String OtherCaseError(StringView name, StringView held) {
+        return Format("'{}' differs only in case from '{}': one file on Windows and macOS", name, held);
+    }
+
     void KeepSpriteChoices(const SpriteEntry& from, SpriteEntry& to) {
         to.mipmaps = from.mipmaps;
         to.compress = from.compress;

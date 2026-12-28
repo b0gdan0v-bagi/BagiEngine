@@ -16,6 +16,7 @@
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetReplaceSprites.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
 
@@ -387,8 +388,13 @@ namespace BECore {
                 return Refuse(AssetImportCode::AssetExists, Format("{}; a new file does not replace one", free.error()));
             }
         }
-        if (names.sprite && library->GetSprite(PoolString::Intern(*names.sprite)) != nullptr) {
-            return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", ShownClientText(*names.sprite)));
+        if (names.sprite) {
+            if (library->GetSprite(PoolString::Intern(*names.sprite)) != nullptr) {
+                return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", ShownClientText(*names.sprite)));
+            }
+            if (const SpriteEntry* const other = library->FindOtherCase(*names.sprite)) {
+                return Refuse(AssetImportCode::SpriteExists, OtherCaseError(*names.sprite, other->name.ToStringView()));
+            }
         }
 
         AssetImportPlan plan;

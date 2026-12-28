@@ -669,6 +669,13 @@ namespace BECore {
         if (newName == oldName) {
             return;
         }
+        if (const SpriteEntry* const other = Library().FindOtherCase(newName.ToStringView(), oldName)) {
+            const PoolString held = other->name;
+            Select(_selectedIndex);
+            _view.renameRefused = true;
+            _view.renameRefusedText = OtherCaseError(newName.ToStringView(), held.ToStringView());
+            return;
+        }
         if (Library().Rename(oldName, newName)) {
             SelectByName(newName);
             MarkDirty();

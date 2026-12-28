@@ -1,5 +1,6 @@
 #include "SpriteSheetGrid.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 
@@ -151,7 +152,8 @@ namespace BECore {
             if (!IsValidSpriteName(name)) {
                 return std::unexpected(SheetGridError::BadName);
             }
-            if (!seen.insert(name).second) {
+            // Lowered: two names that differ only in case would give one file
+            if (!seen.insert(AsciiText::ToLowerString(name)).second) {
                 return std::unexpected(SheetGridError::DuplicateName);
             }
             names.push_back(eastl::move(name));
@@ -160,6 +162,10 @@ namespace BECore {
         GridSlicePlan plan;
         for (uint32_t k = 0; k < count; ++k) {
             const PoolString name = PoolString::Intern(StringView(names[k]));
+            if (const SpriteEntry* const other = library.FindOtherCase(name.ToStringView())) {
+                plan.otherCase.push_back(other->name);
+                continue;
+            }
             const SpriteEntry* existing = library.GetSprite(name);
             if (existing != nullptr && policy == SheetConflictPolicy::Skip) {
                 ++plan.skipped;

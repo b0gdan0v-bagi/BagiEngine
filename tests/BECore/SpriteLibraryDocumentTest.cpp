@@ -588,6 +588,32 @@ namespace BECore::Tests {
         EXPECT_EQ(Get("sprites[2].atlas.name"), "\"set\"");
     }
 
+    TEST_F(SpriteLibraryDocumentTest, AWriteAPutAndAnInsertRefuseAnotherSpritesNameInOtherLetters) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply set = Set("sprites[0].name", "\"Rook\"");
+        EXPECT_EQ(set.ErrorCode(), "out_of_range");
+        EXPECT_NE(String(set.ErrorMessage()).find("'rook'"), String::npos) << String(set.ErrorMessage()).c_str();
+        EXPECT_EQ(Call("doc_put", R"({"document":"library:sprites","path":"sprites[0]","value":{"name":"Rook"}})").ErrorCode(), "out_of_range");
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":"Queen"})"), "out_of_range");
+
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "rook"}));
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 0u);
+        EXPECT_EQ(SetCode("sprites[0].name", "\"Queen\""), "ok") << "its own name in other letters";
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, ALibraryThatHoldsBothSpellingsTakesWritesAndUndoesThem) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        SpriteEntry pair;
+        pair.name = "QUEEN"_intern;
+        _library.AddOrUpdate(pair);
+
+        EXPECT_EQ(SetCode("sprites[0].srcRect.w", "16"), "ok");
+        ASSERT_EQ(SetCode("sprites[2].name", "\"bishop\""), "ok");
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "rook", "QUEEN"}));
+    }
+
     TEST_F(SpriteLibraryDocumentTest, ARemoveTakesTheSpriteOutAndUndoPutsItBackAtItsPlaceWithItsAtlasLink) {
         ASSERT_NO_FATAL_FAILURE(Start());
         const String rookBefore = Get("sprites[1].atlas.source.texturePath");

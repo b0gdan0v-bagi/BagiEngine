@@ -547,6 +547,16 @@ namespace BECore::Tests {
         ExpectRefused(Request(picture, "", "", "Hero"), AssetImportCode::SpriteExists, "Hero");
     }
 
+    TEST_F(AssetImportTest, ASpriteNameTheLibraryHasInOtherLettersIsRefused) {
+        const String picture = PictureSource("hero.png");
+        SpriteEntry taken;
+        taken.name = "Hero"_intern;
+        taken.texturePath = "assets/old.png"_intern;
+        _library.AddOrUpdate(taken);
+
+        ExpectRefused(Request(picture, "", "", "hero"), AssetImportCode::SpriteExists, "from 'Hero'");
+    }
+
     TEST_F(AssetImportTest, ASpriteEntryThatCannotBeMadeIsRefused) {
         const String picture = PictureSource("hero.png");
         const String sound = SoundSource("boom.wav");
