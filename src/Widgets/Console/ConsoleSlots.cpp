@@ -27,6 +27,11 @@ namespace BECore {
         /// The output area shows this many lines before it scrolls
         constexpr size_t kOutputVisibleLines = 6;
         constexpr const char* kCandidateSeparator = "  ";
+        /// Stands after a row whose message has more lines than the row shows
+        constexpr const char* kMoreMark = "...";
+        /// The width in font sizes at which the tooltip of such a row wraps
+        constexpr float kMessageTooltipWrap = 60.0f;
+        constexpr const char* kOpenHint = "Double-click to open";
 
         const char* ShortName(LogLevel level) {
             switch (level) {
@@ -76,6 +81,18 @@ namespace BECore {
             ImGui::PopStyleColor();
         }
 
+        void MessageTooltip(const String& message, bool openable) {
+            if (ImGui::BeginItemTooltip()) {
+                ImGui::PushTextWrapPos(ImGui::GetFontSize() * kMessageTooltipWrap);
+                ImGui::TextUnformatted(message.c_str(), message.c_str() + message.size());
+                ImGui::PopTextWrapPos();
+                if (openable) {
+                    ImGui::TextDisabled("%s", kOpenHint);
+                }
+                ImGui::EndTooltip();
+            }
+        }
+
     }  // namespace
 
     void ConsoleSlots::Register() {
@@ -112,6 +129,7 @@ namespace BECore {
         // The state of the last frame: the list grows below the view, so this frame's rows are not in the scroll range yet
         const bool atBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - kBottomSlack;
 
+        // The clipper measures one row and takes it for all of them: a row never grows with its message
         ImGuiListClipper clipper;
         clipper.Begin(static_cast<int>(rows.size()));
         while (clipper.Step()) {
@@ -124,14 +142,18 @@ namespace BECore {
                 const ImVec2 rowStart = ImGui::GetCursorPos();
                 const bool openable = _openableSites.IsOpenable(siteFile);
                 ImGui::Selectable("##row", false, ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick);
-                if (openable) {
-                    if (ImGui::IsItemHovered()) {
-                        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                            OpenSite(siteFile, record.site.line);
-                        }
+                if (openable && ImGui::IsItemHovered()) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                        OpenSite(siteFile, record.site.line);
                     }
-                    ItemTooltip("Double-click to open");
+                }
+                const size_t lineEnd = record.message.find_first_of("\r\n");
+                const bool hasMoreLines = lineEnd != String::npos;
+                if (hasMoreLines) {
+                    MessageTooltip(record.message, openable);
+                } else if (openable) {
+                    ItemTooltip(kOpenHint);
                 }
                 if (ImGui::BeginPopupContextItem("##rowMenu")) {
                     if (ImGui::MenuItem(ICON_LC_COPY " Copy line")) {
@@ -159,7 +181,11 @@ namespace BECore {
                     TextColored(color, ShortName(record.level));
                 }
                 ImGui::SameLine();
-                TextColored(color, record.message.c_str(), record.message.c_str() + record.message.size());
+                TextColored(color, record.message.c_str(), record.message.c_str() + (hasMoreLines ? lineEnd : record.message.size()));
+                if (hasMoreLines) {
+                    ImGui::SameLine();
+                    TextColored(palette.textDisabled, kMoreMark);
+                }
 
                 if (siteFile != nullptr) {
                     char site[kSiteTextSize];

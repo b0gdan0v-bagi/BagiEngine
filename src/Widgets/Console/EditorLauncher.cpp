@@ -1,10 +1,9 @@
 #include "EditorLauncher.h"
 
 #include <BECore/File/File.h>
-#include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
-#include <SDL3/SDL_process.h>
 #include <Widgets/Console/ConsoleText.h>
 
 namespace BECore {
@@ -134,25 +133,12 @@ namespace BECore {
         }
         const StringView fileView(file);
         if (Optional<Vector<String>> arguments = BuildEditorLaunch(launchTemplate, fileView, line)) {
-            auto program = ResolveStartProgram(arguments->front());
-            if (!program) {
-                error = std::move(program.error());
+            // With no standard streams: an editor started from the desktop has none to hand over
+            auto started = StartDetachedProgram({arguments->data(), arguments->size()});
+            if (!started) {
+                error = std::move(started.error());
                 return false;
             }
-            arguments->front() = std::move(*program);
-            Vector<const char*> argv;
-            argv.reserve(arguments->size() + 1);
-            for (const String& argument : *arguments) {
-                argv.push_back(argument.c_str());
-            }
-            argv.push_back(nullptr);
-            SDL_Process* process = SDL_CreateProcess(argv.data(), false);
-            if (process == nullptr) {
-                error = SDL_GetError();
-                return false;
-            }
-            // Destroying the handle does not stop the child; the editor outlives the call
-            SDL_DestroyProcess(process);
             return true;
         }
         const String url = FileUrlOf(fileView);
