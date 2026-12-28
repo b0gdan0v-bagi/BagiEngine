@@ -1,5 +1,6 @@
 #include "JsonView.h"
 
+#include <BECore/Text/Utf8.h>
 #include <cstdlib>
 
 namespace BECore {
@@ -12,9 +13,6 @@ namespace BECore {
         constexpr uint32_t kLowSurrogateFirst = 0xDC00;
         constexpr uint32_t kSurrogateOffset = 0x10000;
         constexpr uint32_t kSurrogateBits = 10;
-        constexpr uint32_t kMaxOneByte = 0x7F;
-        constexpr uint32_t kMaxTwoBytes = 0x7FF;
-        constexpr uint32_t kMaxThreeBytes = 0xFFFF;
         constexpr size_t kMaxUtf8Bytes = 4;
         /// A number's text is copied to a NUL-terminated buffer only to tell an overflow from an underflow; a longer text is refused
         constexpr size_t kMaxFallbackNumberBytes = 511;
@@ -38,30 +36,6 @@ namespace BECore {
                 unit = (unit << kHexBits) | HexDigit(raw[at + i]);
             }
             return unit;
-        }
-
-        /// Writes @p codePoint as UTF-8 into @p out and returns the byte count
-        size_t EncodeUtf8(uint32_t codePoint, char (&out)[kMaxUtf8Bytes]) {
-            if (codePoint <= kMaxOneByte) {
-                out[0] = static_cast<char>(codePoint);
-                return 1;
-            }
-            if (codePoint <= kMaxTwoBytes) {
-                out[0] = static_cast<char>(0xC0 | (codePoint >> 6));
-                out[1] = static_cast<char>(0x80 | (codePoint & 0x3F));
-                return 2;
-            }
-            if (codePoint <= kMaxThreeBytes) {
-                out[0] = static_cast<char>(0xE0 | (codePoint >> 12));
-                out[1] = static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
-                out[2] = static_cast<char>(0x80 | (codePoint & 0x3F));
-                return 3;
-            }
-            out[0] = static_cast<char>(0xF0 | (codePoint >> 18));
-            out[1] = static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F));
-            out[2] = static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
-            out[3] = static_cast<char>(0x80 | (codePoint & 0x3F));
-            return 4;
         }
 
         char SimpleEscape(char c) {
@@ -110,7 +84,7 @@ namespace BECore {
                         pos += 2 + kHexDigitCount;
                         codePoint = kSurrogateOffset + ((codePoint - kHighSurrogateFirst) << kSurrogateBits) + (low - kLowSurrogateFirst);
                     }
-                    count = EncodeUtf8(codePoint, bytes);
+                    count = Utf8::Encode(bytes, static_cast<char32_t>(codePoint));
                 }
                 if (!sink(StringView(bytes, count))) {
                     return false;

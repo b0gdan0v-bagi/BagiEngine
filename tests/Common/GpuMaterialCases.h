@@ -9,6 +9,8 @@
 
 namespace BECore::Tests::GpuMaterial {
 
+    inline constexpr StringView kShader = "GameFlat";
+
     inline constexpr StringView kDescriptor = R"(<Shader source="GameFlat.slang" vertexEntry="vsMain" fragmentEntry="fsMain">
   <parameters><item name="color" x="1" y="1" z="1" color="true"/><item name="size" x="1"/></parameters>
 </Shader>)";
@@ -124,7 +126,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
 
     /// The game's way: the shader is a descriptor and a source of a content layer of its own, compiled by the run
     inline void ExpectAGameMaterialToDraw(IRenderer& backend) {
-        const GpuGameShader::GameShaderLayer layer("GameFlat", kDescriptor, kSource);
+        const GpuGameShader::GameShaderLayer layer(kShader, kDescriptor, kSource);
         ASSERT_TRUE(layer.mounted);
         ExpectAMaterialOfGameFlatToDraw(backend);
     }

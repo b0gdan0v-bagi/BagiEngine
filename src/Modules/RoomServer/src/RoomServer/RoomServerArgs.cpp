@@ -63,17 +63,14 @@ namespace BECore {
         }
 
         std::expected<int64_t, String> ParseNumber(StringView name, StringView text, int64_t min, int64_t max) {
-            int64_t value = 0;
-            const char* begin = text.data();
-            const char* end = text.data() + text.size();
-            const auto [stop, error] = std::from_chars(begin, end, value);
-            if (text.empty() || error != std::errc() || stop != end) {
+            const Optional<int64_t> value = StringUtils::ParseNumber<int64_t>(text);
+            if (!value) {
                 return std::unexpected(Format("{} needs a number, got '{}'", name, text));
             }
-            if (value < min || value > max) {
-                return std::unexpected(Format("{} has to be from {} to {}, got {}", name, min, max, value));
+            if (*value < min || *value > max) {
+                return std::unexpected(Format("{} has to be from {} to {}, got {}", name, min, max, *value));
             }
-            return value;
+            return *value;
         }
 
         std::expected<std::chrono::milliseconds, String> ParseMilliseconds(StringView name, StringView text, int64_t max = kMaxMillisecondsLimit) {

@@ -200,15 +200,6 @@ namespace BECore {
             return text;
         }
 
-        String JoinNames(const Vector<String>& names) {
-            String text;
-            for (const String& name : names) {
-                text += text.empty() ? "" : ", ";
-                text += name;
-            }
-            return text;
-        }
-
         String DomainTypeHas(DomainTypeId id) {
             Vector<String> names;
             if (ProgramDomain::Type(id).equality == DomainEquality::Bitwise) {
@@ -224,7 +215,7 @@ namespace BECore {
                     }
                 }
             }
-            return names.empty() ? String("nothing") : JoinNames(names);
+            return names.empty() ? String("nothing") : StringUtils::Join(names, ", ");
         }
 
         String DescribeDescriptor(const TypeDesc& type) {

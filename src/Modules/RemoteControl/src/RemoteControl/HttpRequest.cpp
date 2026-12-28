@@ -131,8 +131,7 @@ namespace BECore {
     }
 
     bool IsSameSecret(StringView given, StringView secret) {
-        const auto bytes = [](StringView text) { return Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size()); };
-        return !secret.empty() && ConstantTimeEquals(bytes(given), bytes(secret));
+        return !secret.empty() && ConstantTimeEquals(StringUtils::AsBytes(given), StringUtils::AsBytes(secret));
     }
 
     Optional<HttpError> CheckLocalRequest(const HttpRequest& request, const HttpLocalPolicy& policy) {

@@ -1,6 +1,7 @@
 #include "VulkanTextureUpload.h"
 
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Utils/ScopeGuard.h>
@@ -61,7 +62,20 @@ namespace BECore {
         VkDeviceSize bytes = 0;                               // of all levels
     };
 
+    IntrusivePtr<VulkanTexture> VulkanTextureUpload::MakeRefused(PoolString path, const String& reason) {
+        LOG_ERROR("VulkanTextureUpload: '{}': {}", path.ToStringView(), reason);
+        auto texture = New<VulkanTexture>();
+        texture->SetFailed(path);
+        return texture;
+    }
+
     IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, const MipChain& chain, TexelContent content) {
+        // Without a device the limit is 0, so nothing reaches the API after Destroy()
+        const uint32_t maxSide = backend.GetVulkanDevice().GetMaxImageDimension2D();
+        if (const GpuValidation valid = ValidateTexturePixels(rgba, chain.GetWidth(0), chain.GetHeight(0), maxSide); !valid) {
+            return MakeRefused(path, valid.error());
+        }
+
         // The levels come built on the CPU and not by GPU blits, so all backends show the same ones (a blit cannot weight the colour by alpha)
         Levels data;
         data.format = content == TexelContent::Data ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R8G8B8A8_SRGB;
@@ -85,6 +99,14 @@ namespace BECore {
     }
 
     IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const BlockImage& blocks) {
+        const uint32_t maxSide = backend.GetVulkanDevice().GetMaxImageDimension2D();
+        if (const GpuValidation valid = ValidateTexturePixels(blocks.blocks.data(), blocks.width, blocks.height, maxSide); !valid) {
+            return MakeRefused(path, valid.error());
+        }
+        if (const std::expected<void, String> valid = ValidateBlockImage(blocks); !valid) {
+            return MakeRefused(path, valid.error());
+        }
+
         Levels data;
         data.format = VulkanDevice::ToBlockVkFormat(blocks.format);
         data.width = blocks.width;

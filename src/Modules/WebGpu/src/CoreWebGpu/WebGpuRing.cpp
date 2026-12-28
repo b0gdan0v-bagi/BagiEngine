@@ -1,6 +1,7 @@
 #include "WebGpuRing.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 
 namespace BECore {
 
@@ -8,7 +9,7 @@ namespace BECore {
         const uint64_t size = std::max<uint64_t>(bytes.size(), reserved);
         for (; _current < _pages.size(); ++_current) {
             Page& page = _pages[_current];
-            const uint64_t offset = (uint64_t{page.used} + _alignment - 1) / _alignment * _alignment;
+            const uint64_t offset = AlignUp(uint64_t{page.used}, uint64_t{_alignment});
             if (offset + size <= page.staging.size()) {
                 break;
             }
@@ -32,7 +33,7 @@ namespace BECore {
             page.staging.resize(static_cast<size_t>(pageBytes));
         }
         Page& page = _pages[_current];
-        const auto offset = static_cast<uint32_t>((uint64_t{page.used} + _alignment - 1) / _alignment * _alignment);
+        const auto offset = static_cast<uint32_t>(AlignUp(uint64_t{page.used}, uint64_t{_alignment}));
         std::copy(bytes.begin(), bytes.end(), page.staging.begin() + offset);
         page.used = offset + static_cast<uint32_t>(size);
         return WebGpuRingRange{page.buffer.get(), offset, static_cast<uint32_t>(_current)};
@@ -41,7 +42,7 @@ namespace BECore {
     void WebGpuRing::Upload(WGPUQueue queue) {
         for (Page& page : _pages) {
             if (page.used != 0) {
-                const uint64_t written = (uint64_t{page.used} + kWriteAlignment - 1) / kWriteAlignment * kWriteAlignment;
+                const uint64_t written = AlignUp(uint64_t{page.used}, kWriteAlignment);
                 wgpuQueueWriteBuffer(queue, page.buffer.get(), 0, page.staging.data(), static_cast<size_t>(written));
             }
         }

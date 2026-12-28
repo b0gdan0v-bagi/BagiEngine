@@ -133,7 +133,7 @@ namespace BECore {
                     return deserializer.ReadAttribute(kValueAttribute, data.text) && budget.TakeText(data.text);
                 case LuauDataKind::Float3:
                     return deserializer.ReadAttribute(kXAttribute, data.vector.x) && deserializer.ReadAttribute(kYAttribute, data.vector.y) && deserializer.ReadAttribute(kZAttribute, data.vector.z) &&
-                           std::isfinite(data.vector.x) && std::isfinite(data.vector.y) && std::isfinite(data.vector.z);
+                           data.vector.IsFinite();
                 case LuauDataKind::Table:
                     return ReadEntries(deserializer, data, budget, depth + 1);
                 default:

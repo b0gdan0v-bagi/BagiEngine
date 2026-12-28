@@ -9,15 +9,11 @@ namespace BECore {
 
     namespace {
 
-        bool DeviceTakes(VkPhysicalDevice device, uint32_t width, uint32_t height) {
+        bool SamplesDepth(VkPhysicalDevice device) {
             VkFormatProperties format{};
             vkGetPhysicalDeviceFormatProperties(device, VulkanGpuDepthTexture::kFormat, &format);
-            VkPhysicalDeviceProperties properties{};
-            vkGetPhysicalDeviceProperties(device, &properties);
-            const VkPhysicalDeviceLimits& limits = properties.limits;
             constexpr VkFormatFeatureFlags kFeatures = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
-            return (format.optimalTilingFeatures & kFeatures) == kFeatures && width <= std::min(limits.maxImageDimension2D, limits.maxFramebufferWidth) &&
-                   height <= std::min(limits.maxImageDimension2D, limits.maxFramebufferHeight);
+            return (format.optimalTilingFeatures & kFeatures) == kFeatures;
         }
 
         // Fills @p handles step by step, so that the caller destroys what was made before a failure
@@ -73,7 +69,7 @@ namespace BECore {
     IntrusivePtr<VulkanGpuDepthTexture> VulkanGpuDepthTexture::Create(const VulkanDevice& device, const Sampling& sampling, VulkanRetireQueue& queue, VulkanGpuFramebuffers& framebuffers,
                                                                       uint32_t width, uint32_t height) {
         BE_PROFILE_SCOPE("VulkanGpuDepthTexture::Create");
-        if (width == 0 || height == 0 || !DeviceTakes(device.GetPhysicalDevice(), width, height)) {
+        if (!device.TakesAttachment(width, height) || !SamplesDepth(device.GetPhysicalDevice())) {
             LOG_ERROR("Vulkan: the device makes no depth texture of {} x {}", width, height);
             return {};
         }

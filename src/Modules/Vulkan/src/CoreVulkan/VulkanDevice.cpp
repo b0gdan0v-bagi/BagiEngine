@@ -339,6 +339,16 @@ namespace BECore {
         return props.limits.maxImageDimension2D;
     }
 
+    bool VulkanDevice::TakesAttachment(uint32_t width, uint32_t height) const {
+        if (_device == VK_NULL_HANDLE || width == 0 || height == 0) {
+            return false;
+        }
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(_physicalDevice, &props);
+        const VkPhysicalDeviceLimits& limits = props.limits;
+        return width <= std::min(limits.maxImageDimension2D, limits.maxFramebufferWidth) && height <= std::min(limits.maxImageDimension2D, limits.maxFramebufferHeight);
+    }
+
     VkImageUsageFlags VulkanDevice::GetSampledImageExtraUsage(VkFormat format) const {
         constexpr uint32_t kIntelVendorId = 0x8086;
         VkPhysicalDeviceProperties props{};

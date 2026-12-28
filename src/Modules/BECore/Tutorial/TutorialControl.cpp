@@ -134,16 +134,16 @@ namespace BECore {
                 call.Fail(id.error());
                 return;
             }
-            const auto replay = GetParamBool(params, "replay");
-            if (FindParam(params, "replay").has_value() && !replay.has_value()) {
-                call.Fail(ControlErrors::kInvalidParams, "'replay' has to be a boolean");
+            const auto replay = ReadOptionalParam<bool>(params, "replay");
+            if (!replay) {
+                call.Fail(replay.error());
                 return;
             }
             TutorialRunner* runner = RequireRunner(call, hub);
             if (runner == nullptr) {
                 return;
             }
-            const auto started = replay.value_or(false) ? runner->Replay(*id) : runner->Start(*id);
+            const auto started = replay->value_or(false) ? runner->Replay(*id) : runner->Start(*id);
             if (!started.has_value()) {
                 const TutorialStatus status = started.error().status;
                 // The runner's message of an unknown id repeats it whole, and the id is the client's

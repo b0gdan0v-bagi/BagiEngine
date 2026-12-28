@@ -12,7 +12,7 @@ namespace BECore {
     }  // namespace
 
     void SendFinalAnswer(Socket& socket, StringView answer) {
-        (void)socket.SendAll(AsBytes(answer));
+        (void)socket.SendAll(StringUtils::AsBytes(answer));
         socket.FinishSending(kAnswerDrainLimit);
     }
 
@@ -92,7 +92,7 @@ namespace BECore {
         }
 
         const String response = BuildAcceptResponse(*key);
-        if (!_socket.SendAll(AsBytes(response))) {
+        if (!_socket.SendAll(StringUtils::AsBytes(response))) {
             return false;
         }
         _socket.SetReceiveTimeout(std::chrono::milliseconds::zero());
@@ -154,7 +154,7 @@ namespace BECore {
         BE_MEM_TAG(Network);
         BE_PROFILE_SCOPE("WS encode");
         Vector<uint8_t> bytes;
-        AppendFrame(bytes, WebSocketOpcode::kText, Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size()));
+        AppendFrame(bytes, WebSocketOpcode::kText, StringUtils::AsBytes(text));
         return New<WebSocketSharedFrame>(std::move(bytes));
     }
 

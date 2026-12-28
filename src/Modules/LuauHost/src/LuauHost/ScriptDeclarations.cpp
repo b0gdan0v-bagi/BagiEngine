@@ -5,6 +5,7 @@
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIValueText.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Luau/Allocator.h>
 #include <Luau/Ast.h>
 #include <Luau/Parser.h>
@@ -32,16 +33,7 @@ namespace BECore {
         }
 
         bool IsName(StringView name) {
-            const auto isLetter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; };
-            if (name.empty() || name.size() > kMaxFieldNameBytes || !isLetter(name.front())) {
-                return false;
-            }
-            for (const char c : name) {
-                if (!isLetter(c) && !(c >= '0' && c <= '9')) {
-                    return false;
-                }
-            }
-            return true;
+            return name.size() <= kMaxFieldNameBytes && AsciiText::IsIdentifier(name);
         }
 
         /// The expression inside parentheses and type assertions

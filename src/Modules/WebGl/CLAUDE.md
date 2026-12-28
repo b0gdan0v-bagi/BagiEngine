@@ -40,10 +40,10 @@ In a window the backend serves `RenderEvents::ImGui*Event`, with `ImGui_ImplSDL3
 
 ## `WebGlDevice`
 
-Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice`"). A recorded call is a GL call made at once, so every rule is checked before GL: an error of GL is read by nobody and fails the browser test run.
+Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice`"). A recorded call is a GL call made at once, so every rule is checked before GL: an error of GL is read by nobody and fails the browser test run. The rules of the recording calls are `GpuPassRecorder`'s (`BECore/Renderer/Gpu/`); the device adds what needs a GL object.
 
 - A draw binds again all it reads (framebuffer, program, vertex pointers, index buffer, textures), since a resource made in the middle of a pass moves GL's bindings. Blend, cull and depth state are set at `SetPipeline()`: making a resource leaves them.
-- GL ES 3.0 adds no vertex offset at a draw, so it goes into the attribute pointers; a draw whose offset starts before the vertex data is dropped.
+- GL ES 3.0 adds no vertex offset at a draw, so it goes into the attribute pointers; a draw whose offset starts before the vertex data is dropped, the one rule of a draw the device has of its own.
 - A caller's buffer is held while bound: GL has no deferred release, and a deleted buffer is none for the next draw.
 - WebGL 2 always restarts the primitive at the largest index of a type, so 16-bit indices name vertices up to 65534.
 - A viewport is rounded to whole pixels.

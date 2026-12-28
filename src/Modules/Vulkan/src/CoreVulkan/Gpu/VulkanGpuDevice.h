@@ -1,9 +1,9 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/Gpu/GpuPassRecorder.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
@@ -23,12 +23,6 @@ namespace BECore {
     class VulkanRendererBackend;
     class VulkanRenderTarget;
 
-    /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing. In2DPass: inside RecordInto2DPass()
-    CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped, In2DPass)
-
-    /// The kinds of calls a VulkanGpuDevice drops, each logged once
-    CORE_ENUM(VulkanGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
-
     /// The colour attachment a pass of the device draws into, as the backend resolves it for a PassDesc. A depth-only pass has none: only the
     /// command buffer is set, and the device takes the extent from the depth texture
     struct VulkanGpuTarget {
@@ -47,7 +41,8 @@ namespace BECore {
      * backend makes it, tells it about its frames and destroys it; a caller may hold it for longer, and then it makes nothing and records
      * nothing.
      *
-     * A call that breaks a rule is dropped and logged, once for each kind of fault. The calls of a skipped frame are dropped without a word.
+     * A call that breaks a rule is dropped and logged, once for each kind of fault (GpuPassRecorder holds the rules). The calls of a skipped
+     * frame are dropped without a word.
      * Main thread only; a steady frame allocates nothing.
      */
     class VulkanGpuDevice final : public IGpuDevice {
@@ -72,7 +67,7 @@ namespace BECore {
 
         /// True between a BeginPass() and its EndPass() that record
         [[nodiscard]] bool IsRecordingPass() const {
-            return _pass == VulkanGpuPassState::Recording;
+            return _recorder.IsRecording();
         }
         [[nodiscard]] VulkanGpuResources& GetResources() {
             return _resources;
@@ -120,20 +115,18 @@ namespace BECore {
     private:
         /// Where a block of AddFrameInstances() lies in the memory of the frame slot
         struct InstanceBlock {
-            GpuFrameInstances handle;  ///< as it was given out
             VkBuffer buffer = VK_NULL_HANDLE;
             VkDeviceSize offset = 0;
         };
 
         /// Where a block of AddFrameStorage() lies in the memory of the frame slot
         struct StorageBlock {
-            GpuFrameStorage handle;  ///< as it was given out
             VkBuffer buffer = VK_NULL_HANDLE;
             VkDeviceSize offset = 0;
             VkDeviceSize size = 0;
         };
 
-        /// What is bound in the open pass
+        /// The Vulkan objects bound in the open pass
         struct Bound {
             // Held, so that a release in the middle of a pass leaves no dangling pointer
             IntrusivePtr<VulkanGpuPipeline> pipeline;
@@ -143,21 +136,10 @@ namespace BECore {
             Array<IntrusivePtr<IRenderTarget>, kMaxTextureSlots> targetTextures;
             Array<TextureSampling, kMaxTextureSlots> samplings{};  ///< of the slots that hold one of textures, its level within the device's
             uint32_t staleTextures = 0;                            ///< a bit per slot whose set the next draw has to bind
-            bool hasVertexBuffer = false;
-            uint32_t indexCapacity = 0;   ///< indices the bound index buffer holds; 0 without one
-            GpuFrameInstances instances;  ///< empty without one
-            uint32_t firstInstance = 0;
-            Array<bool, kConstantsSlotCount> constantsSet{};
-            VulkanGpuUniformRing::Block frameConstants;  ///< the last Frame block, valid while constantsSet says so
-            GpuFrameStorage storage;                     ///< empty without one
-            bool staleFrameSet = false;                  ///< the next draw has to bind set 0
+            VulkanGpuUniformRing::Block frameConstants;            ///< the last Frame block, read by no draw once the recorder has the slot unset
+            bool staleFrameSet = false;                            ///< the next draw has to bind set 0
         };
 
-        /// True when a recording call may record: false in a skipped frame, and (reported) outside a pass
-        [[nodiscard]] bool RequirePass(StringView call);
-        void Report(VulkanGpuFault fault, StringView reason);
-        /// False (reported) when a constant block or a texture the pipeline reads is not set
-        [[nodiscard]] bool HasAllInputs();
         /// The set of the texture bound to @p slot, which one of the three kinds it is
         [[nodiscard]] VkDescriptorSet GetSlotSet(uint32_t slot) const;
         /// Binds set 0 as the bound pipeline reads it: the Frame block, the storage block, the screen texture. False when no set can be had
@@ -172,27 +154,17 @@ namespace BECore {
         Array<VulkanGpuFrameSets, kVulkanSetZeroKinds> _frameSets;  // by what the set holds; those of no or the Frame block alone stay empty
         // Holds the instance and storage blocks too
         VulkanGeometryBuffer _frameGeometry;
-        Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded
+        Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded, by the index of its handle
         Vector<StorageBlock> _storageBlocks;    // the same
         VkDeviceSize _storageAlignment = 1;     // of the offset of a storage buffer descriptor
         uint32_t _maxAnisotropy = 1;
-        uint64_t _frame = 0;  // counts BeginFrame(), which dates a block
         VkDevice _vkDevice = VK_NULL_HANDLE;
         uint32_t _frameSlot = 0;
-        uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault
 
-        VulkanGpuPassState _pass = VulkanGpuPassState::Closed;
+        GpuFaultLog _faults{"VulkanGpuDevice"};
+        GpuPassRecorder _recorder{_faults};
         VkCommandBuffer _cmd = VK_NULL_HANDLE;
         VkExtent2D _extent = {};
-        bool _passHasColor = false;
-        // The format of the colour attachment of the open pass: Output for the back buffer and for the 2D path
-        ColorFormat _passColorFormat = ColorFormat::Output;
-        // The render target the open pass draws into, null for the back buffer. Compared with, never read through
-        const IRenderTarget* _passTarget = nullptr;
-        // The depth attachment of the open pass, null without one. Compared with, never read through
-        const IGpuDepthTexture* _passDepth = nullptr;
-        // The viewport covers no pixel of the target, so the draws show nothing
-        bool _viewportEmpty = false;
         Bound _bound;
     };
 

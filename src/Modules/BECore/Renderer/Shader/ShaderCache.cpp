@@ -4,6 +4,7 @@
 #include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderSourceView.h>
 #include <BECore/Renderer/Shader/ShaderToolRun.h>
+#include <BECore/Utils/Environment.h>
 #include <BECore/Utils/Sha256.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -18,7 +19,6 @@ namespace BECore {
         constexpr const char* kPrefApplication = "shader-cache";
         constexpr StringView kSpirvCrossVersionArgument = "--revision";
         constexpr StringView kPartExtension = ".part";
-        constexpr uint32_t kHexDigitsPerByte = 2;
 
 #if defined(SDL_PLATFORM_EMSCRIPTEN) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
         constexpr bool kIsDesktop = false;
@@ -41,19 +41,12 @@ namespace BECore {
             }
 
             void AddText(StringView text) {
-                AddBytes(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+                const Span<const uint8_t> bytes = StringUtils::AsBytes(text);
+                AddBytes(bytes.data(), bytes.size());
             }
 
             [[nodiscard]] String Hex() const {
-                const Sha256Digest digest = Sha256(Span<const uint8_t>(_bytes.data(), _bytes.size()));
-                constexpr StringView kDigits = "0123456789abcdef";
-                String hex;
-                hex.reserve(digest.size() * kHexDigitsPerByte);
-                for (const uint8_t byte : digest) {
-                    hex.push_back(kDigits[byte >> 4]);
-                    hex.push_back(kDigits[byte & 0x0F]);
-                }
-                return hex;
+                return Sha256Hex(Sha256(Span<const uint8_t>(_bytes.data(), _bytes.size())));
             }
 
         private:
@@ -104,8 +97,8 @@ namespace BECore {
         if (!kIsDesktop) {
             return {};
         }
-        if (const char* overridden = SDL_getenv(String(kShaderCacheEnvironmentVariable).c_str()); overridden != nullptr && overridden[0] != '\0') {
-            return Path(StringView(overridden));
+        if (const Optional<String> overridden = ReadEnvironmentVariable(String(kShaderCacheEnvironmentVariable).c_str())) {
+            return Path(*overridden);
         }
         char* pref = SDL_GetPrefPath(kPrefOrganization, kPrefApplication);
         if (pref == nullptr) {

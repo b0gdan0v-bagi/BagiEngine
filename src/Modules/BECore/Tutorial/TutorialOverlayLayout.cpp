@@ -21,14 +21,11 @@ namespace BECore {
 
         /// The part of @p rect inside @p bounds; empty with no area there
         Optional<Rect> Clip(const Rect& rect, const Rect& bounds) {
-            const float x = std::max(rect.x, bounds.x);
-            const float y = std::max(rect.y, bounds.y);
-            const float right = std::min(RightOf(rect), RightOf(bounds));
-            const float bottom = std::min(BottomOf(rect), BottomOf(bounds));
-            if (!(right > x && bottom > y)) {
+            const Rect part = rect.Intersection(bounds);
+            if (!(part.w > 0.0f && part.h > 0.0f)) {
                 return {};
             }
-            return Rect{x, y, right - x, bottom - y};
+            return part;
         }
 
         /// Where a span of @p length starts when it is centred on @p centre and kept inside [begin, end], which is not shorter

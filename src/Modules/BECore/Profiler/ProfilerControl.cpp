@@ -95,33 +95,9 @@ namespace BECore {
             writer.EndObject();
         }
 
-        /// A positive integer member of at most @p max, or @p fallback when absent
-        std::expected<int64_t, ControlError> ReadCount(JsonView params, StringView key, int64_t fallback, int64_t max) {
-            if (!FindParam(params, key)) {
-                return fallback;
-            }
-            const auto value = GetParamInt(params, key);
-            if (!value || *value < 1 || *value > max) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be an integer from 1 to {}", key, max)));
-            }
-            return *value;
-        }
-
-        /// The `reset` member of a method that clears the zone statistics, false when absent
-        std::expected<bool, ControlError> ReadReset(JsonView params) {
-            if (!FindParam(params, "reset")) {
-                return false;
-            }
-            const auto value = GetParamBool(params, "reset");
-            if (!value) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'reset' has to be a boolean"));
-            }
-            return *value;
-        }
-
         /// The `sort` member of `memory_stats`, by bytes when absent
         std::expected<AllocTreeSort, ControlError> ReadTreeSort(JsonView params) {
-            if (!FindParam(params, "sort")) {
+            if (!FindGivenParam(params, "sort")) {
                 return AllocTreeSort::Bytes;
             }
             if (const auto given = GetParamString(params, "sort")) {
@@ -165,7 +141,7 @@ namespace BECore {
         /// The rows of `arenas`, `pools` and `tags` are reflected structs written one at a time: a `Vector` of them would allocate, and the answer allocates nothing
         /// beyond the stats it reads. `allocTracking` is one flag of the same object, written beside the streamed `frames`
         void HandleFrameStats(ControlCall& call) {
-            const auto frames = ReadCount(call.Params(), "frames", 1, static_cast<int64_t>(FrameStatsCollector::kFrameHistory));
+            const auto frames = ReadParamInt(call.Params(), "frames", 1, 1, static_cast<int64_t>(FrameStatsCollector::kFrameHistory));
             if (!frames) {
                 call.Fail(frames.error());
                 return;
@@ -202,41 +178,13 @@ namespace BECore {
             });
         }
 
-        /// @p text as a trace path the game may write: relative and inside the working folder
-        bool IsSafeRelativePath(StringView text) {
-            // Through Path so that a backslash is a separator on Windows, as it is for the file that gets written
-            const Path path(text);
-            const StringView view = path.View();
-            if (view.empty() || PathIsAbsolute(view) || PathIsSeparator(view.front())) {
-                return false;
-            }
-#ifdef _WIN32
-            // `C:file` is not absolute but names the working folder of another drive
-            constexpr size_t kDriveColon = 1;
-            if (view.size() > kDriveColon && view[kDriveColon] == ':') {
-                return false;
-            }
-#endif
-            constexpr StringView kParentName = "..";
-            for (size_t begin = 0; begin <= view.size();) {
-                size_t end = begin;
-                while (end < view.size() && !PathIsSeparator(view[end])) {
-                    ++end;
-                }
-                if (view.substr(begin, end - begin) == kParentName) {
-                    return false;
-                }
-                begin = end + 1;
-            }
-            return true;
-        }
-
         void HandleProfilerDump(ControlCall& call) {
             String path(kDefaultTracePath.data(), kDefaultTracePath.size());
             const JsonView params = call.Params();
-            if (FindParam(params, "path")) {
+            if (FindGivenParam(params, "path")) {
                 const auto given = GetParamString(params, "path");
-                if (!given || !IsSafeRelativePath(*given)) {
+                // Through Path so that a backslash is a separator on Windows, as it is for the file that gets written
+                if (!given || !PathIsConfined(Path(*given).View())) {
                     call.Fail(ControlErrors::kInvalidParams, "'path' has to be a relative file name without '..'");
                     return;
                 }
@@ -260,12 +208,12 @@ namespace BECore {
         }
 
         void HandleZoneAllocs(ControlCall& call) {
-            const auto top = ReadCount(call.Params(), "top", kDefaultTopZones, kMaxTopZones);
+            const auto top = ReadParamInt(call.Params(), "top", kDefaultTopZones, 1, kMaxTopZones);
             if (!top) {
                 call.Fail(top.error());
                 return;
             }
-            const auto reset = ReadReset(call.Params());
+            const auto reset = ReadOptionalParam<bool>(call.Params(), "reset");
             if (!reset) {
                 call.Fail(reset.error());
                 return;
@@ -277,6 +225,7 @@ namespace BECore {
             const AllocTotals totals = AllocTracker::GetTotals();
             ZoneAllocsAnswer answer;
             answer.enabled = AllocTracker::kEnabled;
+            answer.namesDropped = AllocTracker::GetNameOverflow();
             const size_t limit = static_cast<size_t>(*top);
             answer.names.reserve(std::min(names.size(), limit));
             answer.sizes.reserve(std::min(sizes.size(), limit));
@@ -292,7 +241,7 @@ namespace BECore {
                 answer.zones.push_back(ProfilerAllocZone::Read(zones[i]));
             }
             call.ReplyObject(answer);
-            if (*reset) {
+            if (reset->value_or(false)) {
                 AllocTracker::ResetZoneStats();
             }
         }
@@ -303,12 +252,12 @@ namespace BECore {
                 call.Fail(sort.error());
                 return;
             }
-            const auto frames = ReadCount(call.Params(), "frames", kDefaultMemoryFrames, static_cast<int64_t>(FrameStatsCollector::kFrameHistory));
+            const auto frames = ReadParamInt(call.Params(), "frames", kDefaultMemoryFrames, 1, static_cast<int64_t>(FrameStatsCollector::kFrameHistory));
             if (!frames) {
                 call.Fail(frames.error());
                 return;
             }
-            const auto reset = ReadReset(call.Params());
+            const auto reset = ReadOptionalParam<bool>(call.Params(), "reset");
             if (!reset) {
                 call.Fail(reset.error());
                 return;
@@ -316,7 +265,7 @@ namespace BECore {
             MemorySnapshot snapshot;
             ReadMemorySnapshot(CoreManager::GetFrameStats(), static_cast<size_t>(*frames), *sort, snapshot);
             call.ReplyObject(MemoryStatsAnswer::Read(snapshot));
-            if (*reset) {
+            if (reset->value_or(false)) {
                 AllocTracker::ResetZoneStats();
             }
         }
@@ -342,7 +291,8 @@ namespace BECore {
                                 /*quiet=*/true});
         service.DescribeMethod("profiler_dump", {"Writes the Chrome trace of the run (the app has to record one)",
                                                  {{"path", "string", false, Format("A relative file name without '..' (default {})", kDefaultTracePath)}}});
-        service.DescribeMethod("zone_allocs", {"Allocations per profiler zone, per zone and allocation name (names), per zone and size bucket (sizes) and the totals",
+        service.DescribeMethod("zone_allocs", {"Allocations per profiler zone, per zone and allocation name (names), per zone and size bucket (sizes), the totals, and namesDropped: the "
+                                               "allocations since the last reset that a full name or zone table could not take, so above 0 means names is cut",
                                                {{"top", "integer", false, Format("How many zones, names and size histograms, 1 to {} (default {})", kMaxTopZones, kDefaultTopZones)},
                                                 {"reset", "boolean", false, "Clear the per-zone, per-name, per-size and call tree counts after answering"}},
                                                /*quiet=*/true});

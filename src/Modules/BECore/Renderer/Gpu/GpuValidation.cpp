@@ -11,6 +11,10 @@ namespace BECore {
         constexpr size_t kMaxFrameGeometryBytes = size_t{1} << 30;
         // What the components of an instance or a storage element, and a bind offset, ask for
         constexpr uint32_t kElementStrideAlignment = 4;
+        // Metal ends the process on a vertex stride or offset that is no multiple of it, and WebGPU refuses one
+        constexpr uint32_t kVertexAlignment = 4;
+        // WebGL's limit
+        constexpr uint32_t kMaxVertexStride = 255;
         // The smallest largest range of a storage buffer a Vulkan device may offer
         constexpr size_t kMaxFrameStorageBytes = size_t{1} << 27;
 
@@ -38,6 +42,16 @@ namespace BECore {
                 if (layout.FindAttribute(attribute.location) != &attribute) {
                     return std::unexpected(Format("the {} layout uses location {} twice", what, attribute.location));
                 }
+            }
+            bool aligned = layout.stride % kVertexAlignment == 0;
+            for (uint32_t i = 0; i < layout.attributeCount; ++i) {
+                aligned = aligned && layout.attributes[i].offset % kVertexAlignment == 0;
+            }
+            if (!aligned) {
+                return std::unexpected(Format("the stride and the offsets of the {} layout must be multiples of {}", what, kVertexAlignment));
+            }
+            if (layout.stride > kMaxVertexStride) {
+                return std::unexpected(Format("the stride of the {} layout is {} bytes, at most {} are allowed", what, layout.stride, kMaxVertexStride));
             }
             return {};
         }
@@ -95,6 +109,10 @@ namespace BECore {
         return {};
     }
 
+    String PipelineRefusal(StringView backend, const PipelineDesc& desc, StringView reason) {
+        return Format("{}: pipeline '{}' of the shader '{}': {}", backend, desc.debugName.ToStringView(), desc.shader.ToStringView(), reason);
+    }
+
     GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared) {
         if (desc.colorAttachment && !declared.fragmentStage) {
             return std::unexpected(String("the shader has no fragment stage, the description has a colour attachment"));
@@ -110,6 +128,13 @@ namespace BECore {
             if (desc.vertexLayout.FindAttribute(location) == nullptr && desc.instanceLayout.FindAttribute(location) == nullptr) {
                 return std::unexpected(Format("the shader reads location {}, which neither the vertex nor the instance layout has", location));
             }
+        }
+        return {};
+    }
+
+    GpuValidation ValidateTexturePixels(const void* pixels, uint32_t width, uint32_t height, uint32_t maxSide) {
+        if (!pixels || width == 0 || height == 0 || width > maxSide || height > maxSide) {
+            return std::unexpected(Format("no texture of {} x {} can be made from these pixels (a side is 1 to {})", width, height, maxSide));
         }
         return {};
     }

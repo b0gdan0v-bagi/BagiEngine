@@ -142,9 +142,9 @@ namespace BECore {
         }
 
         void HandleSwitchApp(ControlCall& call) {
-            const auto name = GetParamString(call.Params(), "name");
+            const auto name = RequireParamString(call.Params(), "name");
             if (!name) {
-                call.Fail(ControlErrors::kInvalidParams, "'name' has to be a string");
+                call.Fail(name.error());
                 return;
             }
 
@@ -309,22 +309,10 @@ namespace BECore {
             uint64_t documentVersion = 0;
         };
 
-        /// True when every member of @p expected is in @p data with an equal value
-        bool HasMembers(JsonView data, JsonView expected) {
-            String scratch;
-            for (const JsonMember member : expected.Members()) {
-                const Optional<JsonView> found = data.Find(DecodedJsonText(member.key, scratch));
-                if (!found || !JsonEquals(*found, member.value)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         std::expected<void, ControlError> ReadRunUntilPointer(JsonView condition, RunUntilState& state) {
-            const auto pointer = GetParamString(condition, RunUntilNames::pointer.View());
+            const auto pointer = RequireParamString(condition, RunUntilNames::pointer.View());
             if (!pointer) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'pointer' has to be a string"));
+                return std::unexpected(pointer.error());
             }
             const Optional<JsonView> equals = FindParam(condition, RunUntilNames::equals.View());
             if (!equals) {
@@ -353,7 +341,7 @@ namespace BECore {
                     return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'event' has no member '{}' (it has 'name' and 'equal')", key)));
                 }
             }
-            const Optional<JsonView> equal = FindParam(*event, RunUntilNames::eventEqual.View());
+            const Optional<JsonView> equal = FindGivenParam(*event, RunUntilNames::eventEqual.View());
             if (equal && !equal->IsObject()) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'equal' has to be an object"));
             }
@@ -372,9 +360,9 @@ namespace BECore {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'condition' has to be an object"));
             }
 
-            const bool hasPointer = FindParam(*condition, RunUntilNames::pointer.View()).has_value();
-            const bool hasVersionMoved = FindParam(*condition, RunUntilNames::versionMoved.View()).has_value();
-            const bool hasEvent = FindParam(*condition, RunUntilNames::event.View()).has_value();
+            const bool hasPointer = FindGivenParam(*condition, RunUntilNames::pointer.View()).has_value();
+            const bool hasVersionMoved = FindGivenParam(*condition, RunUntilNames::versionMoved.View()).has_value();
+            const bool hasEvent = FindGivenParam(*condition, RunUntilNames::event.View()).has_value();
             if (static_cast<int>(hasPointer) + static_cast<int>(hasVersionMoved) + static_cast<int>(hasEvent) != 1) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'condition' has to have exactly one of 'pointer' (with 'equals'), 'versionMoved' and 'event'"));
             }
@@ -492,7 +480,7 @@ namespace BECore {
             if (state->kind == RunUntilKind::Event) {
                 // Added now and kept by the state: an event of the first frame counts, and no way out of the wait leaves it behind
                 state->observer = service.AddPublishObserver([raw = state.get()](StringView event, JsonView data) {
-                    if (event == StringView(raw->eventName) && HasMembers(data, JsonView(raw->eventEqualTape, 0))) {
+                    if (event == StringView(raw->eventName) && JsonHasMembers(data, JsonView(raw->eventEqualTape, 0))) {
                         raw->eventSeen = true;
                     }
                 });

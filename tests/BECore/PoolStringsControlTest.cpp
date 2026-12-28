@@ -325,12 +325,13 @@ namespace BECore::Tests {
     }
 
     TEST_F(PoolStringsControlTest, AWrongParameterIsRefusedAndSwitchesNothing) {
-        for (const StringView params : {R"({"frames":0})", R"({"frames":241})", R"({"frames":1.5})", R"({"frames":"1"})", R"({"limit":-1})", R"({"limit":1001})", R"({"limit":null})", R"({"query":3})",
+        for (const StringView params : {R"({"frames":0})", R"({"frames":241})", R"({"frames":1.5})", R"({"frames":"1"})", R"({"limit":-1})", R"({"limit":1001})", R"({"query":3})",
                                         R"({"source":"Static"})", R"({"source":""})", R"({"source":1})", R"({"record":1})", R"({"reset":"yes"})", R"({"record":true,"reset":0})"}) {
             EXPECT_EQ(Call(params).ErrorCode(), "invalid_params") << String(params).c_str();
         }
         EXPECT_FALSE(monitor->IsRecording());
         EXPECT_TRUE(Call(R"({"frames":240,"limit":1000,"query":""})").IsOk());
+        EXPECT_TRUE(Call(R"({"limit":null})").IsOk());
     }
 
     TEST_F(PoolStringsControlTest, ACallInternsNothingOfWhatTheClientSends) {

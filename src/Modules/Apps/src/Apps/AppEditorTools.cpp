@@ -7,19 +7,16 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Memory/MemTag.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
 
     namespace {
 
-        bool IsNameChar(char symbol) {
-            return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') || (symbol >= '0' && symbol <= '9') || symbol == '_';
-        }
-
         /// A command name, a panel id or a parameter name. No dot, so `<prefix>.<name>` has exactly one
         bool IsToolName(StringView name) {
-            return !name.empty() && eastl::all_of(name.begin(), name.end(), IsNameChar);
+            return !name.empty() && eastl::all_of(name.begin(), name.end(), AsciiText::IsIdentifierPart);
         }
 
         /// What `CATEGORY=` of `BE_CLASS` can name
@@ -31,11 +28,7 @@ namespace BECore {
         String MakePrefix(StringView appName) {
             String prefix(appName);
             for (char& symbol : prefix) {
-                if (symbol >= 'A' && symbol <= 'Z') {
-                    symbol = static_cast<char>(symbol - 'A' + 'a');
-                } else if (!IsNameChar(symbol)) {
-                    symbol = '_';
-                }
+                symbol = AsciiText::IsIdentifierPart(symbol) ? AsciiText::ToLower(symbol) : '_';
             }
             return prefix;
         }

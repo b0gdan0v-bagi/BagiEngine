@@ -57,8 +57,6 @@ namespace BECore {
 
         String SignaturesOf(const Vector<DomainOperationId>& operations);
 
-        String JoinNames(const Vector<String>& names);
-
         /// What a value of a registered type can be given to, as a message lists it: the operators it has and the operations that take it
         String DomainTypeHas(DomainTypeId id);
 

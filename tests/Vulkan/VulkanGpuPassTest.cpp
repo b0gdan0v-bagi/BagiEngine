@@ -20,48 +20,6 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(VulkanGpuPassTest, APassIntoTheBoundTargetKeepsItsClearColourAndThe2DDrawsAroundIt) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            ExpectAPassIntoTheBoundTargetToKeepItsClearColourAndThe2DDrawsAroundIt(backend, VulkanRendererBackend::kMaxFramesInFlight,
-                                                                                   [&backend](IRenderTarget& target) { return ReadTarget(backend, target); });
-        });
-    }
-
-    TEST(VulkanGpuPassTest, AnExplicitTargetIsDrawnWithoutBeingBoundAndKeepsItsContent) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            ExpectAnExplicitTargetToBeDrawnWithoutBeingBoundAndKeepItsContent(backend, [&backend](IRenderTarget& target) { return ReadTarget(backend, target); });
-        });
-    }
-
-    TEST(VulkanGpuPassTest, A3DPassThatLoadsKeepsThe2DDrawsBeforeItAndTakesTheOnesAfter) {
-        ForEachOffscreenBackend(kWidth, kHeight,
-                                [](VulkanRendererBackend& backend) { ExpectA3DPassThatLoadsToKeepThe2DDrawsBeforeItAndTakeTheOnesAfter(backend, VulkanRendererBackend::kMaxFramesInFlight); });
-    }
-
-    TEST(VulkanGpuPassTest, ATargetCallInsideAPassIsSaidOnce) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectATargetCallInsideAPassToBeSaidOnce(backend); });
-    }
-
-    TEST(VulkanGpuPassTest, PassesThatShareADepthTextureAndLoadItHideWhatIsBehind) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectPassesThatShareADepthTextureToHideWhatIsBehind(backend); });
-    }
-
-    TEST(VulkanGpuPassTest, ADepthOnlyPassWritesTheDepthThatAColorPassLoads) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectADepthOnlyPassToWriteTheDepthThatAColorPassLoads(backend, VulkanRendererBackend::kMaxFramesInFlight); });
-    }
-
-    TEST(VulkanGpuPassTest, ADepthOnlyPassKeepsThe2DDrawsAroundItOnTheBackBuffer) {
-        ForEachOffscreenBackend(kWidth, kHeight,
-                                [](VulkanRendererBackend& backend) { ExpectADepthOnlyPassToKeepThe2DDrawsAroundItOnTheBackBuffer(backend, VulkanRendererBackend::kMaxFramesInFlight); });
-    }
-
-    TEST(VulkanGpuPassTest, ADepthOnlyPassKeepsTheBoundTargetAndTheColorPassThatLoadsAfterIt) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            ExpectADepthOnlyPassToKeepTheBoundTargetAndTheColorPassThatLoadsAfterIt(backend, VulkanRendererBackend::kMaxFramesInFlight,
-                                                                                    [&backend](IRenderTarget& target) { return ReadTarget(backend, target); });
-        });
-    }
-
     TEST(VulkanGpuPassTest, ANewSizeBetweenFramesGetsANewDepthTextureWhileFramesAreInFlight) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             IntrusivePtr<IRenderTarget> small = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
@@ -104,36 +62,6 @@ namespace BECore::Tests {
             EXPECT_EQ(FramebufferCount(backend), before - 1);
             large = {};
             CaptureFrame(backend, kBackground, [&] { cube.Render(backend, renderer3D); });
-        });
-    }
-
-    TEST(VulkanGpuPassTest, ShortIndicesReadFromTheFirstIndexWithTheVertexOffsetAdded) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectShortIndicesToReadFromTheFirstIndexWithTheVertexOffsetAdded(backend); });
-    }
-
-    TEST(VulkanGpuPassTest, AnAddAndAMultiplyPipelineCombineWithWhatIsThereInLinearLight) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectAnAddAndAMultiplyPipelineToCombineInLinearLight(backend); });
-    }
-
-    TEST(VulkanGpuPassTest, ViewportAndScissorAreInTargetPixelsFromTheTopAndCutToTheTarget) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectViewportAndScissorInTargetPixelsFromTheTopAndCutToTheTarget(backend); });
-    }
-
-    TEST(VulkanGpuPassTest, The2DPathDrawsBatchesIntoAPassOfTheDevice) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectThe2DPathToDrawBatchesIntoAPassOfTheDevice(backend, VulkanRendererBackend::kMaxFramesInFlight); });
-    }
-
-    TEST(VulkanGpuPassTest, EverySetOfFrameGeometryOfAPassIsDrawnAsItWasHanded) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            ExpectEverySetOfFrameGeometryToBeDrawnAsItWasHanded(
-                backend, VulkanRendererBackend::kMaxFramesInFlight, [&backend](IRenderTarget& target) { return ReadTarget(backend, target); },
-                [&backend] { return static_cast<VulkanGpuDevice&>(*backend.GetGpuDevice()).GetFrameGeometryCapacity(); });
-        });
-    }
-
-    TEST(VulkanGpuPassTest, ABrokenCallIsDroppedWithoutHarmToTheDrawsThatFollow) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(backend, [&backend](IRenderTarget& target) { return ReadTarget(backend, target); });
         });
     }
 

@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/TextReader.h>
 #include <cmath>
 
 namespace BECore {
@@ -138,14 +139,6 @@ namespace BECore {
             return ReplayGap{static_cast<uint64_t>(*frames), *seconds};
         }
 
-        /// @p value as compact JSON text
-        String CompactText(JsonView value) {
-            String text;
-            JsonWriter writer(text);
-            WriteJson(writer, value);
-            return text;
-        }
-
         std::expected<ReplayEntry, ReplayError> ReadEntry(JsonView object, size_t line) {
             if (const String unknown = FindUnknownMember(object, {kKeyOp, kKeyParams, kKeyOutcome, kKeyGap}); !unknown.empty()) {
                 return std::unexpected(MakeError(line, Format("an entry has no member '{}'", unknown)));
@@ -170,9 +163,9 @@ namespace BECore {
 
             ReplayEntry entry;
             entry.op = *op;
-            entry.params = CompactText(*params);
+            entry.params = JsonCompactText(*params);
             if (const Optional<JsonView> outcome = object.Find(kKeyOutcome)) {
-                entry.outcome = CompactText(*outcome);
+                entry.outcome = JsonCompactText(*outcome);
             }
             entry.gap = *gap;
             entry.line = line;
@@ -286,11 +279,9 @@ namespace BECore {
         bool haveHeader = false;
         size_t lineNumber = 0;
 
-        size_t position = 0;
-        while (position <= text.size()) {
-            const size_t end = std::min(text.find('\n', position), text.size());
-            const StringView line = TrimLineEnd(text.substr(position, end - position));
-            position = end + 1;
+        TextReader reader(text);
+        while (const Optional<StringView> next = reader.ReadLine()) {
+            const StringView line = TrimLineEnd(*next);
             ++lineNumber;
             if (IsBlank(line)) {
                 continue;

@@ -125,11 +125,8 @@ namespace BECore {
                     text += Format("{}: Jump -> {}\n", i, step.jump);
                     break;
                 case EffectOp::Emit: {
-                    text += Format("{}: Emit command {}(", i, step.command);
-                    for (size_t a = 0; a < step.count && a < kMaxCommandArguments; ++a) {
-                        text += Format("{}{}", a == 0 ? "" : ", ", DescribeOperand(step.operands[a]));
-                    }
-                    text += ")\n";
+                    const Span<const EffectOperand> arguments(step.operands.data(), std::min<size_t>(step.count, kMaxCommandArguments));
+                    text += Format("{}: Emit command {}({})\n", i, step.command, StringUtils::Join(arguments, ", ", &DescribeOperand));
                     break;
                 }
             }

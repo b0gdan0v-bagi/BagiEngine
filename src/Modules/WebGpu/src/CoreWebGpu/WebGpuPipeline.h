@@ -16,8 +16,8 @@ namespace BECore {
     /// been drawn with
     class WebGpuPipeline final : public IGpuPipeline {
     public:
-        WebGpuPipeline(const PipelineDesc& desc, uint64_t deviceId, uint32_t textureSlots, WebGpuShaderModulePtr vertex, WebGpuShaderModulePtr fragment)
-            : _desc(desc), _deviceId(deviceId), _textureSlots(textureSlots), _vertex(std::move(vertex)), _fragment(std::move(fragment)) {}
+        /// @p vertexLocations are the inputs the shader reads
+        WebGpuPipeline(const PipelineDesc& desc, uint64_t deviceId, Span<const uint32_t> vertexLocations, uint32_t textureSlots, WebGpuShaderModulePtr vertex, WebGpuShaderModulePtr fragment);
 
         /// As IGpuDevice::CreatePipeline() of the device @p deviceId, with the bind group layouts of @p bindings. A module the browser cannot
         /// compile is no refusal here: the device reports it later, as an error of the page
@@ -44,6 +44,9 @@ namespace BECore {
         };
 
         PipelineDesc _desc;
+        // The attributes of the description's layouts that the shader reads: a location it does not read may be beyond what the device has
+        VertexLayout _vertexInputs;
+        VertexLayout _instanceInputs;
         uint64_t _deviceId = 0;
         uint32_t _textureSlots = 0;
         WebGpuShaderModulePtr _vertex;

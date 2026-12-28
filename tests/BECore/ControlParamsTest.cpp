@@ -209,4 +209,16 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(ControlParamsTest, AClientTextIsShownCutBetweenCharactersAndOnOneLine) {
+        String cyrillic = "a";  // one byte in front, so the byte limit falls inside a two-byte letter
+        for (int i = 0; i < 100; ++i) {
+            cyrillic += "\xD0\xB6";
+        }
+        const String shown = ShownClientText(cyrillic);
+        ASSERT_TRUE(StringView(shown).ends_with("..."));
+        const StringView kept = StringView(shown).substr(0, shown.size() - 3);
+        EXPECT_EQ(kept.size() % 2, 1u) << shown.c_str();
+        EXPECT_EQ(ShownClientText("first\nsecond"), "first?second");
+    }
+
 }  // namespace BECore::Tests

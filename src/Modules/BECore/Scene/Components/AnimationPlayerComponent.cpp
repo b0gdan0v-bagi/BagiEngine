@@ -29,15 +29,6 @@ namespace BECore {
         /// A load refuses a larger time, and a looping clip has no end, so a run state holds no more than a day
         constexpr float kMaxKeptSeconds = 86400.0f;
 
-        String Joined(const Vector<String>& messages) {
-            String text;
-            for (const String& message : messages) {
-                text += text.empty() ? "" : "; ";
-                text += message;
-            }
-            return text;
-        }
-
         /// A clip with a track, an event or a sub-track plays something; one with none of them plays nothing
         bool HasContent(const AnimationClip& clip) {
             return !clip.tracks.empty() || !clip.events.empty() || !clip.subTracks.empty();
@@ -196,7 +187,8 @@ namespace BECore {
         if (!_clipName.Empty()) {
             auto loaded = ReadClipConfig(CoreManager::GetConfigManager(), _clipName.ToStringView());
             if (!loaded.has_value()) {
-                LOG_ERROR("AnimationPlayerComponent of node '{}': the clip '{}' cannot be read: {}", GetNode().GetName().ToStringView(), _clipName.ToStringView(), Joined(loaded.error()));
+                LOG_ERROR("AnimationPlayerComponent of node '{}': the clip '{}' cannot be read: {}", GetNode().GetName().ToStringView(), _clipName.ToStringView(),
+                          StringUtils::Join(loaded.error(), "; "));
                 return nullptr;
             }
             _resolved = std::move(*loaded);
@@ -252,7 +244,7 @@ namespace BECore {
                 named = std::move(*loaded);
                 clip = &*named;
             } else {
-                LOG_ERROR("AnimationPlayerComponent of node '{}': the clip '{}' cannot be read: {}", GetNode().GetName().ToStringView(), name.ToStringView(), Joined(loaded.error()));
+                LOG_ERROR("AnimationPlayerComponent of node '{}': the clip '{}' cannot be read: {}", GetNode().GetName().ToStringView(), name.ToStringView(), StringUtils::Join(loaded.error(), "; "));
             }
         }
         if (clip == nullptr) {

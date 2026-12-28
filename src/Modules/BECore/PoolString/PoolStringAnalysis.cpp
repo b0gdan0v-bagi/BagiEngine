@@ -1,19 +1,12 @@
 #include "PoolStringAnalysis.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
 namespace BECore::PoolStringAnalysis {
 
     namespace {
-
-        char ToLowerAscii(char c) {
-            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
-        bool ContainsIgnoringCase(StringView text, StringView part) {
-            return part.empty() || eastl::search(text.begin(), text.end(), part.begin(), part.end(), [](char left, char right) { return ToLowerAscii(left) == ToLowerAscii(right); }) != text.end();
-        }
 
         template <typename T>
         int Compare(const T& left, const T& right) {
@@ -100,7 +93,7 @@ namespace BECore::PoolStringAnalysis {
             if (!query.blockSource.empty() && BlockSourceOf(snapshot, row) != query.blockSource) {
                 continue;
             }
-            if (ContainsIgnoringCase(row.text.ToStringView(), query.text)) {
+            if (AsciiText::ContainsIgnoreCase(row.text.ToStringView(), query.text)) {
                 out.push_back(i);
             }
         }

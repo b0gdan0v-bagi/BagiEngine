@@ -25,7 +25,7 @@ namespace BECore {
     public:
         WebGpuRing(WGPUBufferUsage usage, uint32_t pageBytes) : _usage(usage), _pageBytes(pageBytes) {}
 
-        /// Every range starts at a multiple of @p alignment, itself a multiple of 4; a page is at most @p maxBufferBytes
+        /// Every range starts at a multiple of @p alignment, a power of two of at least 4; a page is at most @p maxBufferBytes
         void Initialize(WGPUDevice device, uint32_t alignment, uint64_t maxBufferBytes) {
             _device = device;
             _alignment = alignment;

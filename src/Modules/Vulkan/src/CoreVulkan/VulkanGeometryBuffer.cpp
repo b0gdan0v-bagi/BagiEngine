@@ -1,6 +1,7 @@
 #include "VulkanGeometryBuffer.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanGeometryPolicy.h>
 
@@ -10,10 +11,6 @@ namespace BECore {
 
         // What a 32-bit index and the components of a vertex ask of an offset
         constexpr VkDeviceSize kAlignment = 4;
-
-        VkDeviceSize AlignUp(VkDeviceSize value, VkDeviceSize alignment = kAlignment) {
-            return (value + alignment - 1) / alignment * alignment;
-        }
 
     }  // namespace
 
@@ -79,8 +76,8 @@ namespace BECore {
         ASSERT(frameIndex < _slots.size());
         FrameSlot& slot = _slots[frameIndex];
 
-        const VkDeviceSize vertexSize = AlignUp(vertexBytes);
-        const VkDeviceSize needed = vertexSize + AlignUp(indexBytes);
+        const VkDeviceSize vertexSize = AlignUp(vertexBytes, kAlignment);
+        const VkDeviceSize needed = vertexSize + AlignUp(indexBytes, kAlignment);
 
         // A power of two of at least kAlignment is a multiple of it
         const VkDeviceSize offsetAlignment = std::max(alignment, kAlignment);

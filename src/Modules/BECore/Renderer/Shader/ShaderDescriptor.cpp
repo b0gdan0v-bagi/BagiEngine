@@ -12,18 +12,6 @@ namespace BECore {
         constexpr StringView kRootName = "Shader";
         constexpr char kDefineValueSeparator = '=';
 
-        bool IsIdentifier(StringView text) {
-            if (text.empty() || AsciiText::IsDigit(text.front())) {
-                return false;
-            }
-            for (const char letter : text) {
-                if (!AsciiText::IsAlpha(letter) && !AsciiText::IsDigit(letter) && letter != '_') {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         /// A file name in `config/shaders/`: nothing that reaches another folder, and no blank that would split an argument
         bool IsPlainFileName(StringView text) {
             if (text.empty() || text == "." || text == "..") {
@@ -44,7 +32,7 @@ namespace BECore {
                 const StringView name = define.substr(0, separator);
                 const StringView value = separator == StringView::npos ? StringView() : define.substr(separator + 1);
                 const bool valueBad = separator != StringView::npos && (value.empty() || value.find_first_of(" \t\r\n") != StringView::npos);
-                if (!IsIdentifier(name) || valueBad) {
+                if (!AsciiText::IsIdentifier(name) || valueBad) {
                     findings.push_back(Format("{}[{}]: '{}' is not NAME or NAME=value", key, i, define));
                 }
             }
@@ -53,7 +41,7 @@ namespace BECore {
         void CheckParameters(const Vector<ShaderParameterDescriptor>& parameters, Vector<String>& findings) {
             for (size_t i = 0; i < parameters.size(); ++i) {
                 const ShaderParameterDescriptor& parameter = parameters[i];
-                if (!IsIdentifier(parameter.name)) {
+                if (!AsciiText::IsIdentifier(parameter.name)) {
                     findings.push_back(Format("parameters[{}]: '{}' is not a field name", i, parameter.name));
                 } else if (std::ranges::find(parameters.begin(), parameters.begin() + i, parameter.name, &ShaderParameterDescriptor::name) != parameters.begin() + i) {
                     findings.push_back(Format("parameters[{}]: '{}' is listed twice", i, parameter.name));
@@ -75,10 +63,10 @@ namespace BECore {
         }
         if (descriptor.vertexEntry.empty()) {
             findings.push_back(String("vertexEntry: is empty"));
-        } else if (!IsIdentifier(descriptor.vertexEntry)) {
+        } else if (!AsciiText::IsIdentifier(descriptor.vertexEntry)) {
             findings.push_back(Format("vertexEntry: '{}' is not an entry point name", descriptor.vertexEntry));
         }
-        if (!descriptor.fragmentEntry.empty() && !IsIdentifier(descriptor.fragmentEntry)) {
+        if (!descriptor.fragmentEntry.empty() && !AsciiText::IsIdentifier(descriptor.fragmentEntry)) {
             findings.push_back(Format("fragmentEntry: '{}' is not an entry point name", descriptor.fragmentEntry));
         }
         CheckDefines("defines", descriptor.defines, findings);

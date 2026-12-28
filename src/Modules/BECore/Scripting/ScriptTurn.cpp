@@ -8,7 +8,7 @@ namespace BECore {
     std::expected<Optional<Quat>, LeafRefusal> ReadScriptTurn(const ScriptValue& value) {
         constexpr StringView kNotFinite = "a turn takes finite degrees";
         if (const Vec3* angles = std::get_if<Vec3>(&value)) {
-            if (!std::isfinite(angles->x) || !std::isfinite(angles->y) || !std::isfinite(angles->z)) {
+            if (!angles->IsFinite()) {
                 return std::unexpected(LeafRefusal{PropertyErrorCode::out_of_range, String(kNotFinite)});
             }
             return QuatFromEulerDegrees(*angles);

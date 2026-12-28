@@ -4,6 +4,7 @@
 #include <BECore/Threading/ConditionVariable.h>
 #include <BECore/Threading/Mutex.h>
 #include <BECore/Threading/Thread.h>
+#include <BECore/Time/Backoff.h>
 #include <BECore/Types/Fifo.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -77,9 +78,9 @@ namespace BECore {
         void RunLookup(const RoomRecordRequest& request);
         /// From the first failed try of a match until it leaves: fails the lookups that wait, and Submit() fails the new ones
         void Block();
-        /// Waits for the time of the next try and moves @p delay on; false when the drain time ends before it. @p draining remembers that the delays
-        /// have started over for Stop()
-        [[nodiscard]] bool WaitForRetry(std::chrono::milliseconds& delay, bool& draining);
+        /// Waits for the time of the next try; false when the drain time ends before it. @p draining remembers that the delays have started over
+        /// for Stop()
+        [[nodiscard]] bool WaitForRetry(Backoff<std::chrono::milliseconds>& backoff, bool& draining);
         /// Hands over the result of the request that was running; @p lost says that it was a write Stop() could not make
         void Finish(RoomRecordResult result, bool lost);
         /// Answers the waiting reads, and with @p deletionsToo the waiting deletions, as failed; the rest keeps its order. With `_mutex` held

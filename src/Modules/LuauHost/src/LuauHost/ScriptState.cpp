@@ -15,6 +15,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scripting/ScriptHost.h>
+#include <BECore/Text/Utf8.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <LuauHost/LuauValues.h>
@@ -517,11 +518,7 @@ namespace BECore {
             StringView Cut(StringView text) {
                 const size_t room = kMaxAnswerTextBytes - std::min(_textBytes, kMaxAnswerTextBytes);
                 if (text.size() > room) {
-                    size_t end = room;
-                    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) {
-                        --end;
-                    }
-                    text = text.substr(0, end);
+                    text = Utf8::CutToBytes(text, room);
                     _truncated = true;
                 }
                 _textBytes += text.size();

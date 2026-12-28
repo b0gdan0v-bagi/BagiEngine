@@ -1,17 +1,11 @@
 #include "ProgramDomain.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Values/Programs/ExprFunctions.h>
 
 namespace BECore {
 
     namespace {
-
-        constexpr uint64_t kHashSeed = 0xcbf29ce484222325ULL;
-        constexpr uint64_t kHashPrime = 0x100000001b3ULL;
-
-        constexpr uint64_t Fold(uint64_t hash, uint64_t word) {
-            return (hash ^ word) * kHashPrime;
-        }
 
         /// Entries sit in chunks that are never moved or freed, and a chunk is published before any id in it is given out, so `Get` takes no lock (the model of `ProgramPool`)
         template <typename Entry, size_t ChunkSize, size_t MaxEntries>
@@ -78,19 +72,6 @@ namespace BECore {
             Mutex _mutex{BE_LOCK_SITE("ProgramDomain")};
         };
 
-        [[nodiscard]] bool IsIdentifier(StringView name) {
-            if (name.empty() || (std::isdigit(static_cast<unsigned char>(name[0])) != 0)) {
-                return false;
-            }
-            for (const char ch : name) {
-                const bool word = std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_';
-                if (!word) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         [[nodiscard]] bool IsEngineTypeName(StringView name) {
             for (const ProgramType type : EnumUtils<ProgramType>::Values()) {
                 if (ProgramTypeName(type) == name) {
@@ -113,11 +94,11 @@ namespace BECore {
         }
 
         [[nodiscard]] uint64_t FoldValueType(uint64_t hash, const DomainValueType& type) {
-            hash = Fold(hash, static_cast<uint64_t>(type.type));
-            hash = Fold(hash, type.domain);
+            hash = StringUtils::FoldHash(hash, static_cast<uint64_t>(type.type));
+            hash = StringUtils::FoldHash(hash, type.domain);
             if (type.enumType != nullptr) {
                 for (const StringView name : type.enumType->names) {
-                    hash = Fold(hash, StringUtils::GetHash(name));
+                    hash = StringUtils::FoldHash(hash, StringUtils::GetHash(name));
                 }
             }
             return hash;
@@ -126,7 +107,7 @@ namespace BECore {
     }  // namespace
 
     std::expected<DomainTypeId, String> ProgramDomain::RegisterTypeImpl(StringView name, const TypeDesc& descriptor, size_t size, DomainEquality equality, bool uniqueRepresentation) {
-        if (!IsIdentifier(name)) {
+        if (!AsciiText::IsIdentifier(name)) {
             return std::unexpected(Format("type name '{}' is not an identifier (letters, digits and '_', no digit first)", name));
         }
         if (IsEngineTypeName(name)) {
@@ -158,7 +139,7 @@ namespace BECore {
 
     std::expected<DomainOperationId, String> ProgramDomain::AddOperationImpl(StringView name, Span<const DomainValueType> parameters, const DomainValueType& result, bool takesContext, LevelMask reads,
                                                                              DomainOperationFn function) {
-        if (!IsIdentifier(name)) {
+        if (!AsciiText::IsIdentifier(name)) {
             return std::unexpected(Format("operation name '{}' is not an identifier (letters, digits and '_', no digit first)", name));
         }
         if (reads != 0 && !takesContext) {
@@ -250,26 +231,26 @@ namespace BECore {
 
     uint64_t ProgramDomain::Fingerprint() {
         const Registry& registry = Registry::Instance();
-        uint64_t hash = kHashSeed;
+        uint64_t hash = StringUtils::kHashOffset;
         const size_t typeCount = registry.types.Count();
         for (size_t i = 0; i < typeCount; ++i) {
             const DomainType& type = registry.types.Get(static_cast<DomainTypeId>(i));
-            hash = Fold(hash, StringUtils::GetHash(type.name.ToStringView()));
-            hash = Fold(hash, type.size);
-            hash = Fold(hash, static_cast<uint64_t>(type.equality));
-            hash = Fold(hash, type.descriptor->opaqueHash);
+            hash = StringUtils::FoldHash(hash, StringUtils::GetHash(type.name.ToStringView()));
+            hash = StringUtils::FoldHash(hash, type.size);
+            hash = StringUtils::FoldHash(hash, static_cast<uint64_t>(type.equality));
+            hash = StringUtils::FoldHash(hash, type.descriptor->opaqueHash);
         }
         const size_t operationCount = registry.operations.Count();
         for (size_t i = 0; i < operationCount; ++i) {
             const DomainOperation& operation = registry.operations.Get(static_cast<DomainOperationId>(i));
-            hash = Fold(hash, StringUtils::GetHash(operation.name.ToStringView()));
-            hash = Fold(hash, operation.parameterCount);
+            hash = StringUtils::FoldHash(hash, StringUtils::GetHash(operation.name.ToStringView()));
+            hash = StringUtils::FoldHash(hash, operation.parameterCount);
             for (size_t p = 0; p < operation.parameterCount; ++p) {
                 hash = FoldValueType(hash, operation.parameters[p]);
             }
             hash = FoldValueType(hash, operation.result);
-            hash = Fold(hash, operation.takesContext ? 1 : 0);
-            hash = Fold(hash, operation.reads);
+            hash = StringUtils::FoldHash(hash, operation.takesContext ? 1 : 0);
+            hash = StringUtils::FoldHash(hash, operation.reads);
         }
         return hash;
     }

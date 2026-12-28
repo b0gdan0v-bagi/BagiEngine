@@ -13,7 +13,7 @@ namespace BECore {
 
         /// True for a vector that points somewhere
         bool IsDirection(const Vec3& axis) {
-            return std::isfinite(axis.x) && std::isfinite(axis.y) && std::isfinite(axis.z) && (axis.x != 0.0f || axis.y != 0.0f || axis.z != 0.0f);
+            return axis.IsFinite() && (axis.x != 0.0f || axis.y != 0.0f || axis.z != 0.0f);
         }
 
         /// Takes the two bounds of a limit, each already in range, as the lower and the upper one

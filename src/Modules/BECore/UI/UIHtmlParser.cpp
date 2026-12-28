@@ -1,5 +1,6 @@
 #include "UIHtmlParser.h"
 
+#include <BECore/Text/Utf8.h>
 #include <BECore/UI/UIWebText.h>
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
@@ -9,13 +10,11 @@ namespace BECore {
     namespace {
 
         constexpr StringView kHtmlSource = "html";
-        constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";  // UTF-8
         constexpr StringView kCommentOpen = "<!--";
         constexpr StringView kCommentClose = "-->";
         constexpr int kHexBase = 16;
         constexpr int kDecimalBase = 10;
-        constexpr size_t kMaxEntityBytes = 11;  // from the `&` to the `;` inclusive: anything longer is plain text
-        constexpr uint32_t kMaxCodePoint = 0x10FFFF;
+        constexpr size_t kMaxEntityBytes = 11;        // from the `&` to the `;` inclusive: anything longer is plain text
         constexpr uint32_t kFirstSurrogate = 0xD800;  // not characters: UTF-8 has no form for them
         constexpr uint32_t kLastSurrogate = 0xDFFF;
 
@@ -35,22 +34,10 @@ namespace BECore {
         }
 
         void AppendCodePoint(String& out, uint32_t codePoint) {
-            if (codePoint == 0 || codePoint > kMaxCodePoint || (codePoint >= kFirstSurrogate && codePoint <= kLastSurrogate)) {
+            if (codePoint == 0 || codePoint > Utf8::kMaxCodePoint || (codePoint >= kFirstSurrogate && codePoint <= kLastSurrogate)) {
                 out.push_back('?');
-            } else if (codePoint < 0x80) {
-                out.push_back(static_cast<char>(codePoint));
-            } else if (codePoint < 0x800) {
-                out.push_back(static_cast<char>(0xC0 | (codePoint >> 6)));
-                out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
-            } else if (codePoint < 0x10000) {
-                out.push_back(static_cast<char>(0xE0 | (codePoint >> 12)));
-                out.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
-                out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
             } else {
-                out.push_back(static_cast<char>(0xF0 | (codePoint >> 18)));
-                out.push_back(static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F)));
-                out.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
-                out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+                Utf8::Append(out, static_cast<char32_t>(codePoint));
             }
         }
 
@@ -415,9 +402,7 @@ namespace BECore {
     UIHtmlDocument UIHtmlParser::Parse(StringView html, UIWebReport& report) {
         UIHtmlDocument document;
         // A byte order mark is how an editor wrote the file, not text of the page
-        if (html.substr(0, kByteOrderMark.size()) == kByteOrderMark) {
-            html.remove_prefix(kByteOrderMark.size());
-        }
+        html = Utf8::WithoutByteOrderMark(html);
         if (html.size() > kMaxDocumentBytes) {
             report.AddOnce(kHtmlSource, 1, Format("the document is longer than {} bytes: the rest is left out", kMaxDocumentBytes));
             report.broken = true;

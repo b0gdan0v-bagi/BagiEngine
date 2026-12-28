@@ -2,43 +2,16 @@
 #include <CoreWebGl/WebGlShaderTable.h>
 #include <WebGl/WebGlTestSupport.h>
 
-// Skinning on the WebGL backend, whose joint matrices come through a texture: the pictures of the other GPU backends
+// What the WebGL backend alone has of skinning, whose joint matrices come through a texture; the shared cases are in
+// Common/GpuCases/SkinningTest.cpp
 
 namespace BECore::Tests {
 
     using namespace GpuPass;
 
-    namespace {
-
-        void WithPassBackend(FunctionRef<void(WebGlRendererBackend& backend)> body) {
-            WithWebGlBackend(kWidth, kHeight, body);
-        }
-
-    }  // namespace
-
-    TEST(WebGlSkinningTest, SkinnedVerticesFollowTheirJoints) {
-        WithPassBackend([](WebGlRendererBackend& backend) { ExpectSkinnedVerticesToFollowTheirJoints(backend); });
-    }
-
-    TEST(WebGlSkinningTest, InstancesOfOneDrawTakeTheirOwnJoints) {
-        WithPassBackend([](WebGlRendererBackend& backend) { ExpectInstancesOfOneDrawToTakeTheirOwnJoints(backend); });
-    }
-
-    TEST(WebGlSkinningTest, EveryDrawReadsTheStorageBoundAtIt) {
-        WithPassBackend([](WebGlRendererBackend& backend) { ExpectEveryDrawToReadTheStorageBoundAtIt(backend); });
-    }
-
-    TEST(WebGlSkinningTest, ASkinnedMeshCastsAndReceivesTheShadowOfItsPose) {
-        WithPassBackend([](WebGlRendererBackend& backend) { ExpectASkinnedMeshToCastAndReceiveTheShadowOfItsPose(backend); });
-    }
-
-    TEST(WebGlSkinningTest, TheSampleModelIsDrawnInItsPose) {
-        WithPassBackend([](WebGlRendererBackend& backend) { ExpectTheSampleModelToBeDrawnInItsPose(backend, Path("/model/sample_rig.glb")); });
-    }
-
     // Short blocks come first, so the textures that held them are replaced by taller ones
     TEST(WebGlSkinningTest, APaletteLongerThanARowOfTheStorageTextureSkinsAsAShortOne) {
-        WithPassBackend([](WebGlRendererBackend& backend) {
+        WithWebGlBackend(kWidth, kHeight, [](WebGlRendererBackend& backend) {
             const SkinningPainter painter(backend);
             ASSERT_TRUE(painter.pipeline);
             const auto& device = static_cast<const WebGlDevice&>(*painter.device);

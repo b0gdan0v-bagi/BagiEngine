@@ -1,6 +1,7 @@
 #include "SdlGpuTexture.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/MipChain.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
@@ -131,8 +132,8 @@ namespace BECore {
         }
 
         bool CanTake(const uint8_t* pixels, uint32_t width, uint32_t height) {
-            if (!pixels || width == 0 || height == 0 || width > kSdlGpuMaxTextureSide || height > kSdlGpuMaxTextureSide) {
-                LOG_ERROR("SDL GPU: no texture of {} x {} can be made from these pixels", width, height);
+            if (const GpuValidation valid = ValidateTexturePixels(pixels, width, height, kSdlGpuMaxTextureSide); !valid) {
+                LOG_ERROR("SDL GPU: {}", valid.error());
                 return false;
             }
             return true;
@@ -178,6 +179,10 @@ namespace BECore {
             return {};
         }
         if (!CanTake(blocks.blocks.data(), blocks.width, blocks.height)) {
+            return {};
+        }
+        if (const std::expected<void, String> valid = ValidateBlockImage(blocks); !valid) {
+            LOG_ERROR("SDL GPU: {}", valid.error());
             return {};
         }
         const SdlGpuHandles handles =

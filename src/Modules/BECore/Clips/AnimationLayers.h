@@ -1,11 +1,11 @@
 #pragma once
 
 #include <BECore/Format/Format.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
-#include <cmath>
 #include <cstdint>
 
 namespace BECore {
@@ -50,10 +50,6 @@ namespace BECore {
     /// @p weight kept inside the range of the field, so a save of the scene loads again without a finding
     [[nodiscard]] inline float ClampLayerWeight(float weight) {
         return weight > 0.0f ? eastl::min(weight, 1.0f) : 0.0f;
-    }
-
-    [[nodiscard]] inline bool IsFiniteAndNotNegative(float value) {
-        return std::isfinite(value) && value >= 0.0f;
     }
 
     /**

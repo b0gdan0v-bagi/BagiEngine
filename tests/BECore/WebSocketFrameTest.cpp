@@ -297,6 +297,18 @@ namespace BECore::Tests {
         EXPECT_EQ(frame.size(), 2u + kMaxControlPayload);
     }
 
+    TEST(WebSocketFrameTest, ALongCloseReasonIsCutBetweenCharacters) {
+        String reason;
+        for (size_t i = 0; i < kMaxControlPayload; ++i) {
+            reason += "\xD0\xB6";
+        }
+        const Vector<uint8_t> payload = EncodeClosePayload(WebSocketCloseCode::kNormal, reason);
+        ASSERT_LE(payload.size(), kMaxControlPayload);
+        // Two bytes of the code, then whole two-byte letters
+        EXPECT_EQ(payload.size() % 2, 0u);
+        EXPECT_EQ(payload.back(), 0xB6);
+    }
+
     TEST(WebSocketFrameTest, UnmaskedClientFrameIsAProtocolError) {
         ExpectViolationOf(EncodeTextFrame("Hello"), WebSocketCloseCode::kProtocolError);
     }

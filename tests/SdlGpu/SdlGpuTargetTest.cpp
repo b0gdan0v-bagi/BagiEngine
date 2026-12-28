@@ -63,23 +63,6 @@ namespace BECore::Tests {
         });
     }
 
-    // What a floating ImGui window samples before a frame has drawn into the target
-    TEST(SdlGpuTargetTest, ATargetNothingWroteIsOpaqueBlack) {
-        ForEachTargetBackend([](SdlGpuRendererBackend& backend) {
-            const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
-            ASSERT_TRUE(target);
-            const PixelBuffer image = ReadSdlGpuTarget(backend, *target);
-            ExpectPixel(image, 0, 0, kBlack);
-            ExpectPixel(image, kTargetWidth - 1, kTargetHeight - 1, kBlack);
-        });
-    }
-
-    TEST(SdlGpuTargetTest, AnExplicitTargetIsDrawnWithoutBeingBoundAndKeepsItsContent) {
-        ForEachTargetBackend([](SdlGpuRendererBackend& backend) {
-            ExpectAnExplicitTargetToBeDrawnWithoutBeingBoundAndKeepItsContent(backend, [&backend](IRenderTarget& target) { return ReadSdlGpuTarget(backend, target); });
-        });
-    }
-
     // SDL would end the process on a pass begun inside a pass
     TEST(SdlGpuTargetTest, ATargetCallThatCannotBeServedChangesNothing) {
         ForEachTargetBackend([](SdlGpuRendererBackend& backend) {
@@ -115,10 +98,6 @@ namespace BECore::Tests {
             ExpectPixel(unbound, 8, 8, kBackground);
             ExpectPixel(ReadSdlGpuTarget(backend, *target), 8, 8, kPurple);
         });
-    }
-
-    TEST(SdlGpuTargetTest, ATargetCallInsideAPassIsSaidOnce) {
-        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { ExpectATargetCallInsideAPassToBeSaidOnce(backend); });
     }
 
     TEST(SdlGpuTargetTest, WhatOutlivesDestroyIsHarmlessAndTheBackendStartedAgainDraws3D) {
@@ -177,22 +156,6 @@ namespace BECore::Tests {
             renderer3D.Reset();
             // The locals are released while the backend is started again: those of the earlier start must not reach its device
         });
-    }
-
-    TEST(SdlGpuTargetTest, ATargetCaptureHoldsTheTargetAtItsOwnSize) {
-        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { GpuCapture::ExpectATargetCaptureToHoldTheTargetAtItsOwnSize(backend); });
-    }
-
-    TEST(SdlGpuTargetTest, ATargetAndABackBufferRequestReplaceEachOther) {
-        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { GpuCapture::ExpectATargetAndABackBufferRequestToReplaceEachOther(backend); });
-    }
-
-    TEST(SdlGpuTargetTest, ATargetThatCannotBeReadIsAnError) {
-        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { GpuCapture::ExpectATargetThatCannotBeReadToBeAnError(backend); });
-    }
-
-    TEST(SdlGpuTargetTest, DestroyAnswersAPendingTargetCapture) {
-        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { GpuCapture::ExpectDestroyToAnswerAPendingTargetCapture(backend); });
     }
 
 }  // namespace BECore::Tests

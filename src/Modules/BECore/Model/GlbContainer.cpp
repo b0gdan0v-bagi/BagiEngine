@@ -1,5 +1,6 @@
 #include "GlbContainer.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <bit>
 
 namespace BECore {
@@ -29,7 +30,7 @@ namespace BECore {
         }
 
         void AppendChunk(Vector<uint8_t>& out, uint32_t type, const void* data, size_t size, uint8_t padding) {
-            const size_t padded = (size + kWordSize - 1) / kWordSize * kWordSize;
+            const size_t padded = AlignUp(size, size_t{kWordSize});
             AppendWord(out, padded);
             AppendWord(out, type);
             const uint8_t* bytes = static_cast<const uint8_t*>(data);

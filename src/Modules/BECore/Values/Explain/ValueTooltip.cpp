@@ -1,5 +1,6 @@
 #include "ValueTooltip.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Values/Programs/ExprFunctions.h>
 
 namespace BECore {
@@ -70,14 +71,6 @@ namespace BECore {
             return type == ProgramType::Int32 || type == ProgramType::Int64 || type == ProgramType::Float || type == ProgramType::Double;
         }
 
-        [[nodiscard]] String Lowercase(StringView text) {
-            String lower;
-            for (const char ch : text) {
-                lower += (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch;
-            }
-            return lower;
-        }
-
         /// The name a formula calls @p operation by. A conversion and a pack are skipped: their rows of the table say nothing about an operation
         [[nodiscard]] String FunctionNameOf(ProgramOperation operation) {
             for (const ExprFunction& function : kExprFunctions) {
@@ -85,7 +78,7 @@ namespace BECore {
                     return String(function.name);
                 }
             }
-            return Lowercase(EnumUtils<ProgramOperation>::ToString(operation));
+            return AsciiText::ToLowerString(EnumUtils<ProgramOperation>::ToString(operation));
         }
 
         /// The name of the conversion function of the language that makes @p type
@@ -180,12 +173,8 @@ namespace BECore {
             }
 
             [[nodiscard]] Rendered Function(StringView name, Span<const uint32_t> arguments) {
-                String text = Format("{}(", name);
-                for (size_t i = 0; i < arguments.size(); ++i) {
-                    text += Format("{}{}", i == 0 ? "" : ", ", Render(arguments[i]).text);
-                }
-                text += ")";
-                return Rendered{std::move(text), kPrecedenceAtom};
+                const String rendered = StringUtils::Join(arguments, ", ", [this](uint32_t argument) { return Render(argument).text; });
+                return Rendered{Format("{}({})", name, rendered), kPrecedenceAtom};
             }
 
             [[nodiscard]] Rendered PerText(uint32_t number, uint32_t key) {
@@ -233,7 +222,7 @@ namespace BECore {
                     }
                 }
                 if (operation == ProgramOperation::Pack) {
-                    return Function(Lowercase(EnumUtils<ProgramType>::ToString(node.type)), children);
+                    return Function(AsciiText::ToLowerString(EnumUtils<ProgramType>::ToString(node.type)), children);
                 }
                 return Function(FunctionNameOf(operation), children);
             }

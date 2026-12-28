@@ -5,6 +5,7 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/MipChain.h>
@@ -245,8 +246,7 @@ namespace BECore {
             // The pass is gone, so the open batch is not submitted
             DiscardBatch();
             // While the device is there: each of these may be the last reference
-            _boundTarget = {};
-            _capture.target = {};
+            _output.ReleaseTargets();
 
             // A start that failed may have made only some of these
             for (const VkSemaphore semaphore : _imageAvailableSemaphores) {
@@ -314,8 +314,8 @@ namespace BECore {
         _surfaceLost = false;
         _lastSwapchainFailure = VK_SUCCESS;
 
-        // Last: the callback may call the renderer
-        _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));
+        // Last: a pending capture is answered, and its callback may call the renderer
+        _output.Reset();
     }
 
     bool VulkanRendererBackend::RecreateSwapchain(int pixelWidth, int pixelHeight) {
@@ -536,7 +536,7 @@ namespace BECore {
         // The part submitted here waits for no semaphore, so it may not touch the swapchain image: a frame that already wrote it is submitted
         // whole by Present(), and a floating window then shows what a target held before this frame (a new one its clear)
         const bool backBufferUntouched = !_inSwapchainPass && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED;
-        if (!_frameAcquired || !_recordedTargetPass || !backBufferUntouched || _boundTarget || IsGpuPassOpen()) {
+        if (!_frameAcquired || !_recordedTargetPass || !backBufferUntouched || GetBoundTarget() || IsGpuPassOpen()) {
             return;
         }
         BE_PROFILE_SCOPE("Vulkan::SubmitOffscreenPart");
@@ -580,8 +580,7 @@ namespace BECore {
         if (_offscreen) {
             AcquireFrame();  // no NewFrameEvent drives a backend without a window
         }
-        _frameClearColor = ToClearValue(clearColor);
-        _frameClear = clearColor;
+        _output.SetFrameColor(clearColor);
     }
 
     bool VulkanRendererBackend::EnsureDrawPass() {
@@ -592,14 +591,11 @@ namespace BECore {
             return false;
         }
         if (IsGpuPassOpen()) {
-            if (!_loggedDrawInGpuPass) {
-                _loggedDrawInGpuPass = true;
-                LOG_ERROR("VulkanRendererBackend: a 2D draw inside a pass of the GPU device is dropped (end the pass first)");
-            }
+            _output.ReportDrawInGpuPass();
             return false;
         }
         // A bound target whose pass could not be resumed: its draws do not go to the back buffer
-        if (_boundTarget) {
+        if (GetBoundTarget()) {
             return false;
         }
         OpenSwapchainPass();
@@ -615,8 +611,8 @@ namespace BECore {
 
         VkRenderPass renderPass = GetBackBufferRenderPass();
         if (_backBufferLayout != VK_IMAGE_LAYOUT_UNDEFINED) {
-            // Only a pass of the GPU device leaves the image written between two of these. The form that loads is compatible with the one
-            // that clears: the pipelines and the framebuffer serve both
+            // An earlier pass of this frame wrote the image and ended for a pass of the GPU device or a render target. The form that loads is
+            // compatible with the one that clears: the pipelines and the framebuffer serve both
             VulkanGpuPassKey key;
             key.colorFormat = GetBackBufferFormat();
             key.colorLoadOp = PassLoadOp::Load;
@@ -631,7 +627,7 @@ namespace BECore {
         }
 
         VkClearValue clearValue{};
-        clearValue.color = _frameClearColor;
+        clearValue.color = ToClearValue(_output.GetFrameColor());
 
         VkRenderPassBeginInfo rpBegin{};
         rpBegin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -667,10 +663,10 @@ namespace BECore {
             return target;
         }
 
-        VulkanRenderTarget* renderTarget = _boundTarget.Get();
+        VulkanRenderTarget* renderTarget = GetBoundTarget();
         if (desc.target != nullptr) {
             renderTarget = dynamic_cast<VulkanRenderTarget*>(desc.target);
-            if (renderTarget == nullptr || renderTarget->GetDevice() != _device.GetDevice()) {
+            if (!IsLiveTarget(renderTarget)) {
                 return std::unexpected(StringView("the target of the pass is no render target of this backend"));
             }
         }
@@ -698,16 +694,12 @@ namespace BECore {
         target.colorLoadOp = loads && content == VK_IMAGE_LAYOUT_UNDEFINED ? PassLoadOp::Clear : desc.colorLoadOp;
         target.initialLayout = target.colorLoadOp == PassLoadOp::Load ? content : VK_IMAGE_LAYOUT_UNDEFINED;
         // A load that finds nothing on the back buffer takes the colour the frame starts with; a render target has no such colour
-        target.clearColor = loads && renderTarget == nullptr ? _frameClearColor : ToClearValue(desc.clearColor);
+        target.clearColor = ToClearValue(loads && renderTarget == nullptr ? _output.GetFrameColor() : desc.clearColor);
         return target;
     }
 
     void VulkanRendererBackend::BeginGpuTarget(PassKey<VulkanGpuDevice>, const VulkanGpuTarget& target) {
-        if (_inSwapchainPass) {
-            EndSwapchainPass();
-        } else if (_inOffscreenPass) {
-            EndTargetPass();
-        }
+        EndDrawPass();
         // A depth-only pass has no colour view: it writes neither the back buffer nor a target
         _gpuPassOnBackBuffer = target.colorView != VK_NULL_HANDLE && target.renderTarget == nullptr;
         if (target.renderTarget != nullptr) {
@@ -723,7 +715,7 @@ namespace BECore {
         if (_gpuPassOnBackBuffer) {
             _backBufferLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         }
-        if (!_boundTarget) {
+        if (!GetBoundTarget()) {
             return;
         }
         VulkanGpuPassKey key;
@@ -748,7 +740,7 @@ namespace BECore {
 
         EndSwapchainPass();
         Optional<std::expected<CaptureOrder, StringView>> capture;
-        if (_capture.callback) {
+        if (_output.GetCapture().callback) {
             capture = RecordCapture(cmd);
         }
         _gpuTimer.EndFrame(cmd, frameIdx);
@@ -866,12 +858,15 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::Clear(const Color& color) {
-        _clearColor.Set(ToClearValue(color));
-        _pendingClear = color;
+        // A batch holds draws only while their pass is open, so this opens none
+        Flush();
+        _output.SetClearColor(color);
     }
 
-    Color VulkanRendererBackend::GetOutputClearColor() const {
-        return _boundTarget ? _boundClear : _frameClear;
+    void VulkanRendererBackend::NoteDeviceLoss() {
+        if (_deviceLost) {
+            _output.LoseDevice("the Vulkan device is lost, no frame is drawn any more");
+        }
     }
 
     void VulkanRendererBackend::Present() {
@@ -882,11 +877,7 @@ namespace BECore {
         }
         // A pass left open would keep the frame acquired for good: no swapchain pass opens, EndFrame() submits nothing and
         // every later AcquireFrame() returns early. Closing it lets the frame end as an ordinary one.
-        if (_boundTarget) {
-            if (!_loggedOpenPassAtPresent) {
-                _loggedOpenPassAtPresent = true;
-                LOG_ERROR("VulkanRendererBackend: Present() found an offscreen pass still open (SetRenderTarget() without UnsetRenderTarget()), it is closed");
-            }
+        if (_output.IsTargetLeftBound()) {
             UnsetRenderTarget();
         }
         // A frame that was acquired but nothing drew into the back buffer still owns a signaled semaphore: it is submitted with an empty pass,
@@ -902,6 +893,7 @@ namespace BECore {
         // A skipped frame (minimized, swapchain out of date) acquired no image and submitted nothing: there is
         // nothing to present, and the frame slot stays as it is
         if (!_frameSubmitted) {
+            NoteDeviceLoss();  // last: the callback may call the renderer
             return;
         }
         _frameSubmitted = false;
@@ -918,27 +910,24 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::RequestCapture(CaptureCallback callback) {
+        NoteDeviceLoss();
         // Refused at once, so that the caller has the reason together with its request. A window that has no swapchain yet
         // has no images to judge by: the request waits, and the frame that answers it judges then
         const bool noSwapchainYet = _started && !_offscreen && _swapchain.GetImageCount() == 0;
-        if (const std::expected<CaptureOrder, StringView> order = FindCaptureOrder(); !noSwapchainYet && !order) {
-            callback(std::unexpected(String(order.error())));
-            return;
+        const std::expected<CaptureOrder, StringView> order = FindCaptureOrder();
+        if (_output.RequestCapture(std::move(callback), order || noSwapchainYet ? StringView() : order.error())) {
+            _captureOutcome.reset();  // a copy recorded already is of the request replaced here
         }
-        _captureOutcome.reset();  // a copy recorded already is of the request replaced here
-        _capture.Replace(std::move(callback), {});
     }
 
     void VulkanRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
-        const auto* vkTarget = dynamic_cast<const VulkanRenderTarget*>(target.Get());
-        if (!_started || !vkTarget || vkTarget->GetDevice() != _device.GetDevice()) {
-            if (callback) {
-                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
-            }
-            return;
+        NoteDeviceLoss();
+        if (!IsLiveTarget(dynamic_cast<const VulkanRenderTarget*>(target.Get()))) {
+            target = {};
         }
-        _captureOutcome.reset();
-        _capture.Replace(std::move(callback), std::move(target));
+        if (_output.RequestTargetCapture(std::move(target), std::move(callback))) {
+            _captureOutcome.reset();
+        }
     }
 
     std::expected<CaptureOrder, StringView> VulkanRendererBackend::FindCaptureOrder() const {
@@ -950,9 +939,9 @@ namespace BECore {
     }
 
     std::expected<CaptureOrder, StringView> VulkanRendererBackend::RecordCapture(VkCommandBuffer cmd) {
-        const auto* target = static_cast<const VulkanRenderTarget*>(_capture.target.Get());
+        const auto* target = static_cast<const VulkanRenderTarget*>(_output.GetCapture().target.Get());
         if (target && !target->IsWritten(_writeEpoch)) {
-            return std::unexpected(StringView("nothing has drawn into the render target"));
+            return std::unexpected(GpuOutputState::kUnwrittenTarget);
         }
         // A target is made to be copied from, whatever the window surface allows. The back buffer is asked again: a swapchain rebuilt since
         // the request may not allow what the one before did
@@ -985,20 +974,21 @@ namespace BECore {
         BE_PROFILE_SCOPE("Vulkan::ServeCapture");
         const std::expected<CaptureOrder, StringView> outcome = *_captureOutcome;
         _captureOutcome.reset();
-        if (!_capture.callback) {
+        PendingCapture& pending = _output.GetCapture();
+        if (!pending.callback) {
             return;
         }
         if (!outcome) {
-            _capture.Answer(std::unexpected(String(outcome.error())));
+            pending.Answer(std::unexpected(String(outcome.error())));
             return;
         }
         if (!FrameCallSucceeded(vkWaitForFences(_device.GetDevice(), 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::FenceTimeoutNs(_offscreen)), "waiting for the captured frame")) {
-            _capture.Answer(std::unexpected(String("the GPU did not finish the captured frame")));
+            pending.Answer(std::unexpected(String("the GPU did not finish the captured frame")));
             return;
         }
         // What the alpha of a window's image holds is not on the screen: the compositor takes the image as opaque. A target keeps its own
-        const bool opaque = !_offscreen && !_capture.target;
-        _capture.Answer(_readback.ReadPixels(*outcome, opaque));
+        const bool opaque = !_offscreen && !pending.target;
+        pending.Answer(_readback.ReadPixels(*outcome, opaque));
     }
 
     VkCommandBuffer VulkanRendererBackend::GetCurrentCommandBuffer() const {
@@ -1129,7 +1119,9 @@ namespace BECore {
 
     IntrusivePtr<ITexture> VulkanRendererBackend::MakeMemoryTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) {
         BE_PROFILE_SCOPE("Vulkan::CreateTexture");
-        if (!rgba || width == 0 || height == 0) {
+        // Before the chain is built from them
+        if (const GpuValidation valid = ValidateTexturePixels(rgba, width, height, _device.GetMaxImageDimension2D()); !valid) {
+            LOG_ERROR("VulkanRendererBackend: {}", valid.error());
             return {};
         }
         const MipChain chain(rgba, width, height, mips, content);
@@ -1141,7 +1133,8 @@ namespace BECore {
     }
 
     IntrusivePtr<IRenderTarget> VulkanRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
-        if (!_gpuDevice) {
+        if (!_gpuDevice || !_device.TakesAttachment(width, height)) {
+            LOG_ERROR("VulkanRendererBackend: no render target of {} x {} can be made", width, height);
             return {};
         }
         auto target = New<VulkanRenderTarget>();
@@ -1154,7 +1147,11 @@ namespace BECore {
     }
 
     IntrusivePtr<IRenderTarget> VulkanRendererBackend::CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) {
-        if (width == 0 || height == 0 || !_gpuDevice || !_gpuDevice->SupportsColorFormat(format)) {
+        if (!_gpuDevice || !_device.TakesAttachment(width, height)) {
+            LOG_ERROR("VulkanRendererBackend: no render target of {} x {} can be made", width, height);
+            return {};
+        }
+        if (!_gpuDevice->SupportsColorFormat(format)) {
             return {};
         }
         auto target = New<VulkanRenderTarget>();
@@ -1169,29 +1166,23 @@ namespace BECore {
     void VulkanRendererBackend::SetRenderTarget(IRenderTarget* target) {
         BE_PROFILE_SCOPE("Vulkan::SetRenderTarget");
         Flush();  // into the pass it was drawn in
-        // The colour of a Clear() is for this pass even when it is skipped: it must not wait for a later pass of another target
-        const VkClearColorValue clearColor = _clearColor.Take();
-        _boundClear = _pendingClear;
-        _pendingClear = Color{0, 0, 0, 255};
+        auto* vkTarget = dynamic_cast<VulkanRenderTarget*>(target);
         // No open frame (minimized, swapchain out of date): the offscreen draws are skipped like everything else
-        if (!_frameAcquired) {
+        const Optional<Color> clearColor = _output.BindTarget(IsLiveTarget(vkTarget) ? vkTarget : nullptr, _frameAcquired, IsGpuPassOpen());
+        if (!clearColor) {
             return;
         }
-        if (IsGpuPassOpen()) {
-            if (!_loggedSetTargetInGpuPass) {
-                _loggedSetTargetInGpuPass = true;
-                LOG_ERROR("VulkanRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
-            }
-            return;
+        // The back buffer's pass is opened again when a draw needs it, in the form that loads
+        EndDrawPass();
+        BeginTargetPass(vkTarget->GetRenderPass(), ToClearValue(*clearColor));
+    }
+
+    void VulkanRendererBackend::EndDrawPass() {
+        if (_inSwapchainPass) {
+            EndSwapchainPass();
+        } else if (_inOffscreenPass) {
+            EndTargetPass();
         }
-        ASSERT(!_boundTarget && !_inSwapchainPass);
-        if (target->GetColorFormat() != ColorFormat::Output) {
-            // The 2D pipelines are made for the back buffer's format, and a pass of another one cannot draw them
-            LOG_ERROR("VulkanRendererBackend: SetRenderTarget() takes a target of CreateRenderTarget(), not one of another colour format; the call does nothing");
-            return;
-        }
-        _boundTarget = IntrusivePtr<VulkanRenderTarget>(static_cast<VulkanRenderTarget*>(target));
-        BeginTargetPass(_boundTarget->GetRenderPass(), clearColor);
     }
 
     void VulkanRendererBackend::BeginTargetPass(VkRenderPass renderPass, const VkClearColorValue& clearColor) {
@@ -1200,12 +1191,13 @@ namespace BECore {
         VkClearValue clearValue{};
         clearValue.color = clearColor;
 
-        const VkExtent2D ext = _boundTarget->GetExtent();
+        VulkanRenderTarget& target = *GetBoundTarget();
+        const VkExtent2D ext = target.GetExtent();
 
         VkRenderPassBeginInfo rpInfo{};
         rpInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         rpInfo.renderPass = renderPass;
-        rpInfo.framebuffer = _boundTarget->GetFramebuffer();
+        rpInfo.framebuffer = target.GetFramebuffer();
         rpInfo.renderArea = {{0, 0}, ext};
         rpInfo.clearValueCount = 1;
         rpInfo.pClearValues = &clearValue;
@@ -1215,7 +1207,7 @@ namespace BECore {
             vkCmdBeginRenderPass(cmd, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
         }
 
-        _boundTarget->MarkWritten(_writeEpoch);
+        target.MarkWritten(_writeEpoch);
         _recordedTargetPass = true;
         _currentExtent = ext;
         _inOffscreenPass = true;
@@ -1234,17 +1226,13 @@ namespace BECore {
     void VulkanRendererBackend::UnsetRenderTarget() {
         BE_PROFILE_SCOPE("Vulkan::UnsetRenderTarget");
         Flush();  // before the offscreen pass is closed
-        if (!_boundTarget) {
+        if (!GetBoundTarget()) {
             return;
-        }
-        if (IsGpuPassOpen() && !_loggedUnsetTargetInGpuPass) {
-            _loggedUnsetTargetInGpuPass = true;
-            LOG_ERROR("VulkanRendererBackend: UnsetRenderTarget() inside a pass of the GPU device (end the pass first); the target is unbound");
         }
         if (_inOffscreenPass) {
             EndTargetPass();
         }
-        _boundTarget = {};
+        _output.UnbindTarget(IsGpuPassOpen());
         _currentExtent = GetBackBufferExtent();  // the output size is the back buffer's again, also before its pass opens
     }
 
@@ -1310,9 +1298,8 @@ namespace BECore {
 
     void VulkanRendererBackend::OnImGuiShutdown() {
         // A target capture is of the editor's picture, and the editor ends with ImGui: the request ends here too, as on SdlGpu
-        if (_capture.target) {
+        if (_output.EndTargetCapture()) {
             _captureOutcome.reset();
-            _capture.Answer(std::unexpected(String("ImGui was shut down before the capture was taken")));
         }
         ImGui_ImplVulkan_Shutdown();
         if (ImGui::GetIO().BackendPlatformUserData) {
@@ -1336,7 +1323,7 @@ namespace BECore {
         }
         // The ImGui draw is the first thing into the back buffer in a frame with nothing else drawn. A skipped frame has no command buffer
         // to record into, and an open offscreen pass is not the back buffer.
-        if (_frameAcquired && !_inSwapchainPass && !_boundTarget && !IsGpuPassOpen()) {
+        if (_frameAcquired && !_inSwapchainPass && !GetBoundTarget() && !IsGpuPassOpen()) {
             OpenSwapchainPass();
         }
         if (!_inSwapchainPass) {

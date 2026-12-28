@@ -1,6 +1,6 @@
 #include "WriteTargets.h"
 
-#include <BECore/Values/Effects/ScriptIdentifier.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -14,7 +14,7 @@ namespace BECore {
                         return false;
                     }
                     segmentStart = true;
-                } else if (segmentStart ? IsScriptIdentifierStart(c) : IsScriptIdentifierPart(c)) {
+                } else if (segmentStart ? AsciiText::IsIdentifierStart(c) : AsciiText::IsIdentifierPart(c)) {
                     segmentStart = false;
                 } else {
                     return false;

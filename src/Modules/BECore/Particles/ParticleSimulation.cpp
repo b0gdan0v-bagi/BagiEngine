@@ -3,6 +3,7 @@
 #include <BECore/Animation/Easing.h>
 #include <BECore/Animation/Lerp.h>
 #include <BECore/Math/Angles.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Particles/ParticleRandom.h>
 #include <cmath>
 #include <numbers>
@@ -29,12 +30,8 @@ namespace BECore {
             return 2.0f * Unit(effect, serial, stream) - 1.0f;
         }
 
-        float FiniteOrZero(float value) {
-            return std::isfinite(value) ? value : 0.0f;
-        }
-
         Rect SanitizeArea(const Rect& area) {
-            return {FiniteOrZero(area.x), FiniteOrZero(area.y), FiniteOrZero(area.w), FiniteOrZero(area.h)};
+            return {FiniteOr(area.x, 0.0f), FiniteOr(area.y, 0.0f), FiniteOr(area.w, 0.0f), FiniteOr(area.h, 0.0f)};
         }
 
         unsigned char MultiplyChannel(unsigned char a, unsigned char b) {
@@ -119,7 +116,7 @@ namespace BECore {
 
         Vec3 FiniteColumn(const Mat4& matrix, size_t column) {
             const Vec4 value = matrix.Column(column);
-            return {FiniteOrZero(value.x), FiniteOrZero(value.y), FiniteOrZero(value.z)};
+            return {FiniteOr(value.x, 0.0f), FiniteOr(value.y, 0.0f), FiniteOr(value.z, 0.0f)};
         }
 
         /// The unit part of @p wanted that is square to the unit @p axis; zero when there is none
@@ -258,7 +255,7 @@ namespace BECore {
     void ParticleSimulation::Burst(const ParticleEffect& effect, Vec2 center, int32_t count, Color tint) {
         const ParticleEffect clean = effect.Sanitized();
         Reserve(clean.maxParticles);
-        const Rect point{FiniteOrZero(center.x), FiniteOrZero(center.y), 0.0f, 0.0f};
+        const Rect point{FiniteOr(center.x, 0.0f), FiniteOr(center.y, 0.0f), 0.0f, 0.0f};
         SpawnBurst(clean, [&](uint64_t serial, float speed, Particle& particle) { PlaceInArea(clean, point, serial, speed, particle); }, count, _time, tint);
     }
 
@@ -319,14 +316,14 @@ namespace BECore {
 
         int64_t frame = 0;
         if (flipbook.mode == ParticleFlipbookMode::Loop) {
-            const double ticks = std::floor(static_cast<double>(FiniteOrZero(age)) * static_cast<double>(FiniteOrZero(flipbook.fps)));
+            const double ticks = std::floor(static_cast<double>(FiniteOr(age, 0.0f)) * static_cast<double>(FiniteOr(flipbook.fps, 0.0f)));
             frame = static_cast<int64_t>(std::clamp(ticks, 0.0, kMaxFrameTicks));
         } else {
-            const double scaled = std::floor(static_cast<double>(FiniteOrZero(progress)) * static_cast<double>(count));
+            const double scaled = std::floor(static_cast<double>(FiniteOr(progress, 0.0f)) * static_cast<double>(count));
             frame = static_cast<int64_t>(std::clamp(scaled, 0.0, static_cast<double>(count - 1)));
         }
         if (flipbook.randomStart) {
-            const double seed = std::clamp(static_cast<double>(FiniteOrZero(frameSeed)), 0.0, 1.0);
+            const double seed = std::clamp(static_cast<double>(FiniteOr(frameSeed, 0.0f)), 0.0, 1.0);
             frame += std::min(static_cast<int64_t>(seed * static_cast<double>(count)), count - 1);
         }
         return static_cast<int32_t>(frame % count);

@@ -92,7 +92,8 @@ namespace BECore {
             return _directory;
         }
 
-        /// 1 to kMaxSlotNameLength characters of [A-Za-z0-9_-]: no dot, slash or space, so a name cannot leave the folder
+        /// 1 to kMaxSlotNameLength characters of [A-Za-z0-9_-]: no dot, slash or space, so a name cannot leave the folder. No device name of
+        /// Windows either (PathIsDeviceName), on every platform
         [[nodiscard]] static bool IsValidSlotName(StringView slot);
 
         /**

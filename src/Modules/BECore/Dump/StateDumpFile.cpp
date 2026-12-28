@@ -5,6 +5,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Reflection/StrictText.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <EASTL/algorithm.h>
 
@@ -132,12 +133,7 @@ namespace BECore {
     }  // namespace
 
     String QuoteStateDumpText(StringView text) {
-        String quoted(text.data(), eastl::min(text.size(), ReaderLimits::kMaxQuotedValueBytes));
-        eastl::replace_if(quoted.begin(), quoted.end(), [](char symbol) { return static_cast<unsigned char>(symbol) < ' '; }, '?');
-        if (quoted.size() < text.size()) {
-            quoted += "...";
-        }
-        return quoted;
+        return Utf8::QuotableText(text, ReaderLimits::kMaxQuotedValueBytes);
     }
 
     std::expected<void, StateDumpError> CheckStateDumpAttributes(pugi::xml_node element, Span<const StringView> names) {

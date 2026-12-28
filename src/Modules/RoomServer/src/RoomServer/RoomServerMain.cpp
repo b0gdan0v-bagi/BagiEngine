@@ -24,10 +24,7 @@ namespace BECore {
 
         /// The effective settings, for the log of the platform (nothing secret is in them)
         String DescribeSettings(const RoomServerArgs& args, uint16_t port) {
-            String origins;
-            for (const String& origin : args.origins) {
-                AppendFormat(origins, "{}{}", origins.empty() ? "" : ", ", origin);
-            }
+            const String origins = StringUtils::Join(args.origins, ", ");
             return Format("Room server settings: port {}, bind {}, origins {} [{}], max connections {} (+{} in the handshake), max per address {}, per-address rules {}, max rooms per address {}, "
                           "lobby timeout {} ms, trusted proxy hops {}, computer delay {} ms, reconnect grace {} ms, turn limit {} ms, host turn limit {}..{} ms, "
                           "ping interval {} ms, stats interval {} ms, shutdown grace {} ms, accounts {}, records {}",

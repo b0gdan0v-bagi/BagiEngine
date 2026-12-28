@@ -1,7 +1,7 @@
 #include <Common/GpuSamplingCases.h>
 #include <WebGl/WebGlTestSupport.h>
 
-// The sampling of IGpuDevice::SetTexture() on the WebGL backend: the pictures of the other GPU backends
+// What the sampler objects of the WebGL backend do to the state of GL; its pictures are with the cases of every backend
 
 namespace BECore::Tests {
 
@@ -12,22 +12,6 @@ namespace BECore::Tests {
         }
 
     }  // namespace
-
-    TEST(WebGlSamplingPixelTest, EachWrapModeShowsItsTexelsPastTheEdges) {
-        WithSamplingBackend([](WebGlRendererBackend& backend) { GpuSampling::ExpectEachWrapModeToShowItsTexelsPastTheEdges(backend); });
-    }
-
-    TEST(WebGlSamplingPixelTest, ASamplingEndsWithItsBinding) {
-        WithSamplingBackend([](WebGlRendererBackend& backend) { GpuSampling::ExpectASamplingToEndWithItsBinding(backend); });
-    }
-
-    TEST(WebGlSamplingPixelTest, ATargetTextureClampsInASlotThatRepeated) {
-        WithSamplingBackend([](WebGlRendererBackend& backend) { GpuSampling::ExpectATargetTextureToClampInASlotThatRepeated(backend); });
-    }
-
-    TEST(WebGlSamplingPixelTest, AnisotropyKeepsTheStripesOfASqueezedQuad) {
-        WithSamplingBackend([](WebGlRendererBackend& backend) { GpuSampling::ExpectAnisotropyToKeepTheStripesOfASqueezedQuad(backend); });
-    }
 
     // A sampler object overrides the parameters of whatever texture its unit holds next, one of ImGui or of the present included
     TEST(WebGlSamplingPixelTest, NoSamplerObjectStaysInAUnitAfterItsPass) {

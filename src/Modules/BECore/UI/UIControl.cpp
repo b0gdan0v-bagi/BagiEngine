@@ -953,7 +953,7 @@ namespace BECore {
         /// The optional `canvas` param; false when the call was failed
         bool ReadCanvasParam(ControlCall& call, Optional<PoolString>& onlyNode) {
             const JsonView params = call.Params();
-            if (!FindParam(params, "canvas")) {
+            if (!FindGivenParam(params, "canvas")) {
                 return true;
             }
             const auto nodeText = GetParamString(params, "canvas");
@@ -969,7 +969,7 @@ namespace BECore {
         /// The optional `index` param; false when the call was failed
         bool ReadIndexParam(ControlCall& call, Optional<uint32_t>& index) {
             const JsonView params = call.Params();
-            if (!FindParam(params, "index")) {
+            if (!FindGivenParam(params, "index")) {
                 return true;
             }
             const auto number = GetParamInt(params, "index");
@@ -1051,10 +1051,10 @@ namespace BECore {
         /// The params of a click on a tree node, none without `node`; false when the call was failed
         bool ReadNodeRequest(ControlCall& call, Optional<NodeRequest>& request) {
             const JsonView params = call.Params();
-            const bool expands = FindParam(params, "expand").has_value();
-            const bool selects = FindParam(params, "select").has_value();
-            const bool renames = FindParam(params, "rename").has_value();
-            if (!FindParam(params, "node")) {
+            const bool expands = FindGivenParam(params, "expand").has_value();
+            const bool selects = FindGivenParam(params, "select").has_value();
+            const bool renames = FindGivenParam(params, "rename").has_value();
+            if (!FindGivenParam(params, "node")) {
                 if (expands || selects || renames) {
                     call.Fail(ControlErrors::kInvalidParams, "'expand', 'select' and 'rename' need 'node', the key of a node of a tree view");
                     return false;
@@ -1066,19 +1066,18 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "'node' has to be the key of a node of a tree view");
                 return false;
             }
-            if (FindParam(params, "index")) {
+            if (FindGivenParam(params, "index")) {
                 call.Fail(ControlErrors::kInvalidParams, "'node' finds its row itself: 'index' does not go with it");
                 return false;
             }
             NodeRequest read;
             read.node = std::move(*node);
-            if (expands) {
-                read.expand = GetParamBool(params, "expand");
-                if (!read.expand) {
-                    call.Fail(ControlErrors::kInvalidParams, "'expand' has to be a boolean");
-                    return false;
-                }
+            const auto expand = ReadOptionalParam<bool>(params, "expand");
+            if (!expand) {
+                call.Fail(expand.error());
+                return false;
             }
+            read.expand = *expand;
             if (selects) {
                 const auto word = GetParamString(params, "select");
                 const auto* found =
@@ -1089,14 +1088,12 @@ namespace BECore {
                 }
                 read.choice = found->choice;
             }
-            if (renames) {
-                const auto rename = GetParamBool(params, "rename");
-                if (!rename) {
-                    call.Fail(ControlErrors::kInvalidParams, "'rename' has to be a boolean");
-                    return false;
-                }
-                read.rename = *rename;
+            const auto rename = ReadOptionalParam<bool>(params, "rename");
+            if (!rename) {
+                call.Fail(rename.error());
+                return false;
             }
+            read.rename = rename->value_or(false);
             if ((read.expand && (read.choice || read.rename)) || (read.choice && read.rename)) {
                 call.Fail(ControlErrors::kInvalidParams, "one of 'expand', 'select' and 'rename' at a time");
                 return false;
@@ -1238,7 +1235,7 @@ namespace BECore {
                 return;
             }
             float at = kDefaultAt;
-            if (FindParam(params, "at")) {
+            if (FindGivenParam(params, "at")) {
                 const auto atNumber = GetParamNumber(params, "at");
                 if (!atNumber || !(*atNumber >= 0.0 && *atNumber <= 1.0)) {
                     call.Fail(ControlErrors::kInvalidParams, "'at' has to be a number from 0 to 1 (the horizontal position inside the element)");
@@ -1355,7 +1352,7 @@ namespace BECore {
         /// Reads every param of `ui_type` before anything is done; false when the call was failed
         bool ReadTypeRequest(ControlCall& call, TypeRequest& request) {
             const JsonView params = call.Params();
-            if (FindParam(params, "name")) {
+            if (FindGivenParam(params, "name")) {
                 request.name = GetParamString(params, "name");
                 if (!request.name || request.name->empty()) {
                     call.Fail(ControlErrors::kInvalidParams, "'name' has to be the name of an element");
@@ -1369,23 +1366,21 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "'index' needs the 'name' of the field in that item");
                 return false;
             }
-            if (FindParam(params, "text")) {
-                auto text = GetParamString(params, "text");
-                if (!text) {
-                    call.Fail(ControlErrors::kInvalidParams, "'text' has to be a string");
-                    return false;
-                }
-                request.text = std::move(*text);
+            auto text = ReadOptionalParam<String>(params, "text");
+            if (!text) {
+                call.Fail(text.error());
+                return false;
             }
-            if (FindParam(params, "clear")) {
-                const auto clear = GetParamBool(params, "clear");
-                if (!clear) {
-                    call.Fail(ControlErrors::kInvalidParams, "'clear' has to be a boolean");
-                    return false;
-                }
-                request.clear = *clear;
+            if (text->has_value()) {
+                request.text = std::move(**text);
             }
-            const auto keys = FindParam(params, "keys");
+            const auto clear = ReadOptionalParam<bool>(params, "clear");
+            if (!clear) {
+                call.Fail(clear.error());
+                return false;
+            }
+            request.clear = clear->value_or(false);
+            const auto keys = FindGivenParam(params, "keys");
             if (!keys) {
                 return true;
             }

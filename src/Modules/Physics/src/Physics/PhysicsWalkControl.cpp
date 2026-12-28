@@ -224,7 +224,7 @@ namespace BECore {
 
         /// A member that may be left out, a number of 0 or more
         std::expected<float, ControlError> ReadAmount(JsonView params, PoolString key) {
-            if (!FindParam(params, key.ToStringView())) {
+            if (!FindGivenParam(params, key.ToStringView())) {
                 return 0.0f;
             }
             const Optional<double> value = GetParamNumber(params, key.ToStringView());
@@ -256,8 +256,8 @@ namespace BECore {
             }
             request.node = std::move(*node);
 
-            const Optional<JsonView> to = FindParam(params, WalkToNames::to.View());
-            if (FindParam(params, WalkToNames::target).has_value() == to.has_value()) {
+            const Optional<JsonView> to = FindGivenParam(params, WalkToNames::to.View());
+            if (FindGivenParam(params, WalkToNames::target).has_value() == to.has_value()) {
                 return RefuseInvalidParams("give either 'target', a node, or 'to', a point");
             }
             if (to) {
@@ -285,7 +285,7 @@ namespace BECore {
             request.options.speed = *speed;
             request.options.reach = *reach;
 
-            if (FindParam(params, WalkToNames::timeout.View())) {
+            if (FindGivenParam(params, WalkToNames::timeout.View())) {
                 const Optional<double> timeout = GetParamNumber(params, WalkToNames::timeout.View());
                 if (!timeout || *timeout <= 0.0 || *timeout > kMaxTimeoutSeconds) {
                     return RefuseInvalidParams(Format("'timeout' has to be seconds of game time, above 0 and at most {:.0f}", kMaxTimeoutSeconds));
