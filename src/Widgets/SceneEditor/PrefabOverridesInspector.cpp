@@ -288,10 +288,13 @@ namespace BECore {
         if (_undos.empty()) {
             return;
         }
-        _report = DescribeUndo(InstanceOverrides::UndoApplyToPrefab(scene, _undos.back(), CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync));
-        // A record that was used is empty, one that was refused no longer holds: neither can be tried again
-        _undos.pop_back();
-        ComposeUndoTooltip();
+        const PrefabUndoResult result = InstanceOverrides::UndoApplyToPrefab(scene, _undos.back(), CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync);
+        _report = DescribeUndo(result);
+        // A record that was used is empty, and one refused for good no longer holds: neither is tried again
+        if (!result.retryable) {
+            _undos.pop_back();
+            ComposeUndoTooltip();
+        }
     }
 
     Optional<PrefabApplyToast> PrefabOverridesInspector::TakeApplyReport() {

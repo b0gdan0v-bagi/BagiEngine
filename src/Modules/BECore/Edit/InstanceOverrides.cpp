@@ -322,6 +322,21 @@ namespace BECore {
         return key;
     }
 
+    Vector<EditKey> KeysLeavingWith(const InstanceOverride& item, Span<const InstanceOverride> list, FunctionRef<bool(const InstanceOverride&)> isGone) {
+        Vector<EditKey> keys;
+        const auto leaves = [&](const EditKey& key) {
+            const auto stays = [&](const InstanceOverride& other) { return other.MakeEditKey() == key && !isGone(other); };
+            if (eastl::none_of(list.begin(), list.end(), stays)) {
+                keys.push_back(key);
+            }
+        };
+        leaves(item.MakeEditKey());
+        if (item.kind == InstanceOverrideKind::WholeComponent) {
+            leaves(EditKey::OfElementList(item.node, item.componentType, item.componentOrdinal));
+        }
+        return keys;
+    }
+
     bool InstanceOverrides::IsEdited(const InstanceOverride& item, const EditJournal& journal) {
         if (item.IsRecordedRemoval()) {
             return item._removalOrdinal < journal.CountRemovals(item.MakeEditKey());

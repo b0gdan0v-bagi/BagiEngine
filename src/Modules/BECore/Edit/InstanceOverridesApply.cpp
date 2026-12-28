@@ -7,6 +7,7 @@
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/IComponent.h>
@@ -479,11 +480,17 @@ namespace BECore {
             _result.applied = applied;
             if (applied > 0) {
                 _result.replaced = _sync.Apply(&_result.notes);
+                // The saved scene still holds the overrides that have left it
+                CoreManager::GetSceneEditHistory().MarkChangedOutside();
+                const AuthoredView left(_scene);
                 PrefabApplyUndo& undo = _result.undo;
                 undo._scene = _scene.GetRootNode().GetRuntimeId();
                 undo._items = applied;
                 for (auto& instance : instances) {
                     if (eastl::find(appliedFrom.begin(), appliedFrom.end(), instance.id) != appliedFrom.end()) {
+                        if (const SceneNode* const base = FindNodeByRuntimeId(_scene.GetRootNode(), instance.id); base != nullptr && base->GetParent() != nullptr) {
+                            instance.left = NodeSnapshot::Of(*base);
+                        }
                         undo._instances.push_back(eastl::move(instance));
                     }
                 }
@@ -503,7 +510,7 @@ namespace BECore {
                 }
                 const SceneNode* const base = FindNodeByRuntimeId(_scene.GetRootNode(), target.base);
                 if (base != nullptr && base->GetParent() != nullptr) {
-                    instances.push_back({target.base, NodeSnapshot::Of(*base)});
+                    instances.push_back({target.base, NodeSnapshot::Of(*base), {}});
                 }
             }
             return instances;
@@ -834,23 +841,15 @@ namespace BECore {
             }
         }
 
-        /// Takes the key of an applied @p item out of the journal, unless an item that is left holds it too (a component moved is a removal and an addition of one key, the elements
-        /// of a canvas share one)
+        /// Takes the keys of an applied @p item out of the journal
         void ForgetEdit(const InstanceOverride& item) {
-            const auto forget = [this](const EditKey& key) {
-                const auto holds = [&key](const InstanceOverride& other) { return other.MakeEditKey() == key; };
-                for (const InstanceOverride& other : _all) {
-                    if (holds(other) && eastl::find_if(_targets.begin(), _targets.end(), [&other](const Target& target) { return target.done && target.item.SameTarget(other); }) == _targets.end()) {
-                        return;
-                    }
-                }
+            const auto isApplied = [this](const InstanceOverride& other) {
+                return eastl::any_of(_targets.begin(), _targets.end(), [&other](const Target& target) { return target.done && target.item.SameTarget(other); });
+            };
+            for (const EditKey& key : KeysLeavingWith(item, Span<const InstanceOverride>(_all.data(), _all.size()), isApplied)) {
                 if (const Optional<EditKey> left = _journal.ForgetRecord(key)) {
                     _forgotten.push_back(*left);
                 }
-            };
-            forget(item.MakeEditKey());
-            if (item.kind == InstanceOverrideKind::WholeComponent) {
-                forget(EditKey::OfElementList(item.node, item.componentType, item.componentOrdinal));
             }
         }
 

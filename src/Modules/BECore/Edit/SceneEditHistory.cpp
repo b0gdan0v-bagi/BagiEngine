@@ -22,6 +22,9 @@ namespace BECore {
         /// The serialized name of the node's own field that `SceneNodeLayerCommand` writes
         constexpr StringView kLayerField = "layer";
 
+        /// The serialized name of the field of a canvas element that the elements of the node file pair by
+        constexpr StringView kElementNameField = "name";
+
         /// The root counts too
         bool IsInScene(Scene& scene, const SceneNode& node) {
             return &node == &scene.GetRootNode() || node.IsDescendantOf(scene.GetRootNode());
@@ -144,6 +147,10 @@ namespace BECore {
                     }
                     if (element == nullptr) {
                         continue;
+                    }
+                    // To the node file a renamed element left its list and another came
+                    if (field.part.empty() && StringView(field.field->name) == kElementNameField) {
+                        keys.push_back(EditKey::OfElementList(node.GetRuntimeId(), type, ordinal));
                     }
                 }
                 keys.push_back(eastl::move(key));
@@ -567,7 +574,14 @@ namespace BECore {
             return false;
         }
         node.SetName(name);
-        Record("Rename to {}"_format(name.CStr()), MakeUnique<SceneNodeNameCommand>(node.GetRuntimeId(), before, name), mergeTarget);
+        // Children pair by name, so to the node file a rename is one child removed and one added. One that is new here already has no name of the file's to lose
+        Vector<EditKey> keys;
+        const uint64_t parent = node.GetParent()->GetRuntimeId();
+        if (const EditKey added = EditKey::OfChildAdded(parent, node.GetRuntimeId()); !_journal.Has(added)) {
+            keys.push_back(_journal.NextChildRemoval(parent, before));
+            keys.push_back(added);
+        }
+        Record("Rename to {}"_format(name.CStr()), MakeUnique<SceneNodeNameCommand>(node.GetRuntimeId(), before, name), mergeTarget, eastl::move(keys));
         return true;
     }
 
@@ -721,6 +735,22 @@ namespace BECore {
         _steps.MarkSaved();
         if (_setAside) {
             _setAside->savedInTrial = true;
+        }
+    }
+
+    void SceneEditHistory::CollectHeldSources(Vector<PoolString>& into) const {
+        const auto collect = [&into](const Vector<UniquePtr<IEditCommand>>& commands) {
+            for (const UniquePtr<IEditCommand>& command : commands) {
+                if (const auto* const held = dynamic_cast<const SceneEditCommand*>(command.get())) {
+                    held->AppendHeldSources(into);
+                }
+            }
+        };
+        for (size_t i = 0; i < _steps.GetStepCount(); ++i) {
+            collect(_steps.GetStep(i).commands);
+        }
+        if (_group) {
+            collect(_group->commands);
         }
     }
 

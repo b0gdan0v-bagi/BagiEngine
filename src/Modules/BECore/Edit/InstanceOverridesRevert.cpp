@@ -112,13 +112,12 @@ namespace BECore {
             return inserted;
         }
 
-        /// What @p item was is the prefab's again, so the journal must not call it an edit: an undo of the revert brings back what was there, edited or written by code,
-        /// and "Apply" must not take it for the person's. Answers @p reverted
-        bool Reverted(SceneEditHistory& history, const InstanceOverride& item, bool reverted) {
+        /// What an item was is the prefab's again, so the journal must not call it an edit: an undo of the revert brings back what was there, edited or written by
+        /// code, and "Apply" must not take it for the person's. @p keys are those of KeysLeavingWith() for the item. Answers @p reverted
+        bool Reverted(SceneEditHistory& history, const Vector<EditKey>& keys, bool reverted) {
             if (reverted) {
-                history.ForgetEdit(item.MakeEditKey());
-                if (item.kind == InstanceOverrideKind::WholeComponent) {
-                    history.ForgetEdit(EditKey::OfElementList(item.node, item.componentType, item.componentOrdinal));
+                for (const EditKey& key : keys) {
+                    history.ForgetEdit(key);
                 }
             }
             return reverted;
@@ -133,18 +132,20 @@ namespace BECore {
             return false;
         }
         const SceneEditHistory::JournalPause pause(history);
+        // Asked of the list as it is, ahead of the change
+        const Vector<EditKey> keys = KeysLeavingWith(item, Span<const InstanceOverride>(_items.data(), _items.size()), [&item](const InstanceOverride& other) { return other.SameTarget(item); });
         switch (item.kind) {
             case InstanceOverrideKind::NodeField:
-                return Reverted(history, item,
+                return Reverted(history, keys,
                                 item.field->name == kNameField ? history.RenameNode(scene, *node, item._prefabNode->GetName()) : history.SetNodeLayer(scene, *node, item._prefabNode->GetLayer()));
             case InstanceOverrideKind::ChildAdded: {
                 SceneNode* const child = FindNodeByRuntimeId(*node, item.child);
-                return Reverted(history, item, child != nullptr && history.RemoveNode(scene, *child));
+                return Reverted(history, keys, child != nullptr && history.RemoveNode(scene, *child));
             }
             case InstanceOverrideKind::ChildRemoved:
-                return Reverted(history, item, InsertNodeOf(scene, *node, *item._prefabNode, item._at, item.label));
+                return Reverted(history, keys, InsertNodeOf(scene, *node, *item._prefabNode, item._at, item.label));
             case InstanceOverrideKind::ComponentRemoved:
-                return Reverted(history, item, InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label));
+                return Reverted(history, keys, InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label));
             default:
                 break;
         }
@@ -158,25 +159,25 @@ namespace BECore {
         UICanvasComponent* const canvas = component->Cast<UICanvasComponent>();
         switch (item.kind) {
             case InstanceOverrideKind::ComponentField:
-                return Reverted(history, item, RevertField(scene, *component, nullptr, {}, *item.field, item.prefab, item.label));
+                return Reverted(history, keys, RevertField(scene, *component, nullptr, {}, *item.field, item.prefab, item.label));
             case InstanceOverrideKind::ElementField: {
                 UIElement* const element = canvas != nullptr ? FindAuthoredElement(*canvas, item._indices) : nullptr;
-                return Reverted(history, item, element != nullptr && RevertField(scene, *component, element, item.part, *item.field, item.prefab, item.label));
+                return Reverted(history, keys, element != nullptr && RevertField(scene, *component, element, item.part, *item.field, item.prefab, item.label));
             }
             case InstanceOverrideKind::ElementAdded:
-                return Reverted(history, item, history.RemoveListElement(scene, *component, ListPath(item._indices, kChildrenElementName), item._at).has_value());
+                return Reverted(history, keys, history.RemoveListElement(scene, *component, ListPath(item._indices, kChildrenElementName), item._at).has_value());
             case InstanceOverrideKind::PartAdded:
-                return Reverted(history, item, history.RemoveListElement(scene, *component, ListPath(item._indices, kPartsField), item._at).has_value());
+                return Reverted(history, keys, history.RemoveListElement(scene, *component, ListPath(item._indices, kPartsField), item._at).has_value());
             case InstanceOverrideKind::ElementRemoved:
-                return Reverted(history, item, InsertListItemOf(scene, *component, item._indices, kChildrenElementName, item._at, item._prefabOwner, item._prefabAt, item.label));
+                return Reverted(history, keys, InsertListItemOf(scene, *component, item._indices, kChildrenElementName, item._at, item._prefabOwner, item._prefabAt, item.label));
             case InstanceOverrideKind::PartRemoved:
-                return Reverted(history, item, InsertListItemOf(scene, *component, item._indices, kPartsField, item._at, item._prefabOwner, item._prefabAt, item.label));
+                return Reverted(history, keys, InsertListItemOf(scene, *component, item._indices, kPartsField, item._at, item._prefabOwner, item._prefabAt, item.label));
             case InstanceOverrideKind::ComponentAdded:
                 // The removal renumbers the keys of those behind it into the place of this one's: its own goes ahead of that
-                history.ForgetEdit(item.MakeEditKey());
+                Reverted(history, keys, true);
                 return history.RemoveComponent(scene, *node, *component);
             case InstanceOverrideKind::WholeComponent:
-                return Reverted(history, item, history.RemoveComponent(scene, *node, item.componentType) && InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label));
+                return Reverted(history, keys, history.RemoveComponent(scene, *node, item.componentType) && InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label));
             default:
                 return false;
         }
