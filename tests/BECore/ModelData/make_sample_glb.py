@@ -351,6 +351,32 @@ def lod() -> bytes:
     return glb.bytes()
 
 
+def shared_mesh() -> bytes:
+    """Many clips and many nodes naming one mesh, in few bytes: what is counted or sampled node by node and clip by clip is far more than the
+    file holds. Levels of detail and a collision part share that mesh too."""
+    glb = Glb()
+    glb.document["extensionsUsed"] = ["MSFT_lod"]
+    attributes = {
+        "POSITION": glb.accessor("VEC3", FLOAT, [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], ARRAY_BUFFER, bounds=True),
+        "JOINTS_0": glb.accessor("VEC4", UNSIGNED_BYTE, [(0, 0, 0, 0)] * 3, ARRAY_BUFFER),
+        "WEIGHTS_0": glb.accessor("VEC4", FLOAT, [(1.0, 0.0, 0.0, 0.0)] * 3, ARRAY_BUFFER),
+    }
+    mesh = glb.add("meshes", {"primitives": [{"attributes": attributes}]})
+    glb.add("nodes", {"name": "joint"})
+    glb.add("nodes", {"name": "levels", "mesh": mesh, "skin": 0, "extensions": {"MSFT_lod": {"ids": [2]}}})
+    glb.add("nodes", {"name": "far", "mesh": mesh, "skin": 0})
+    glb.add("nodes", {"name": "UCX_part", "mesh": mesh})
+    for _ in range(48):
+        glb.add("nodes", {"mesh": mesh, "skin": 0})
+    glb.add("skins", {"joints": [0]})
+    times = glb.accessor("SCALAR", FLOAT, [0.0, 1.0], bounds=True)
+    moves = glb.accessor("VEC3", FLOAT, [(0.0, 0.0, 0.0), (0.0, 1.0, 0.0)])
+    for _ in range(24):
+        samplers = [{"input": times, "output": moves}]
+        glb.add("animations", {"samplers": samplers, "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}]})
+    return glb.bytes()
+
+
 # (name, parent, place in the model at rest); a parent stands before its children
 FIGURE_JOINTS = [
     ("root", None, (0.0, 0.0, 0.0)),
@@ -555,6 +581,7 @@ SEEDS = {
     "materials": materials,
     "fix-extension-name": fix_extension_name,
     "lod": lod,
+    "shared-mesh": shared_mesh,
 }
 
 
