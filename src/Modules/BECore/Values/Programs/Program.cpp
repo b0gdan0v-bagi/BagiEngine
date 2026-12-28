@@ -11,9 +11,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr uint64_t kHashSeed = 0xcbf29ce484222325ULL;
-        constexpr uint64_t kHashPrime = 0x100000001b3ULL;
-
         /// The line of a list or loop instruction (jump targets are instruction indexes), nothing for any other; a descriptor constant that is not there reads as an empty one, `Finish` refused it
         Optional<String> DisassembleList(size_t i, const Instruction& ins, Span<const RegisterImage> constants) {
             const StringView name = EnumUtils<Opcode>::ToString(ins.op);
@@ -44,11 +41,6 @@ namespace BECore {
                 return Format("{}: {} r{} <- element r{} offset {}{}\n", i, name, ins.dst, ins.a, ins.imm, ins.op == Opcode::LoadElemEnum ? Format(" ({} bytes)", ins.b) : String());
             }
             return std::nullopt;
-        }
-
-        /// FNV-1a over a 64-bit word: the hash only buckets programs, equality is `SameCode`
-        constexpr uint64_t Fold(uint64_t hash, uint64_t word) {
-            return (hash ^ word) * kHashPrime;
         }
 
         /// A content load is a few hundred small programs; a larger one takes a chunk of its own
@@ -325,22 +317,23 @@ namespace BECore {
     }
 
     uint64_t Program::CodeHash() const {
-        uint64_t hash = Fold(kHashSeed, static_cast<uint64_t>(_resultType));
-        hash = Fold(hash, _resultRegister);
-        hash = Fold(hash, _registerCount);
-        hash = Fold(hash, _reads);
+        // The hash only buckets programs, equality is `SameCode`
+        uint64_t hash = StringUtils::FoldHash(StringUtils::kHashOffset, static_cast<uint64_t>(_resultType));
+        hash = StringUtils::FoldHash(hash, _resultRegister);
+        hash = StringUtils::FoldHash(hash, _registerCount);
+        hash = StringUtils::FoldHash(hash, _reads);
         for (const Instruction& ins : _code) {
-            hash = Fold(hash, static_cast<uint64_t>(ins.op));
-            hash = Fold(hash, static_cast<uint64_t>(ins.dst) | static_cast<uint64_t>(ins.a) << 8 | static_cast<uint64_t>(ins.b) << 16 | static_cast<uint64_t>(ins.c) << 24 |
-                                  static_cast<uint64_t>(ins.imm) << 32);
+            hash = StringUtils::FoldHash(hash, static_cast<uint64_t>(ins.op));
+            hash = StringUtils::FoldHash(hash, static_cast<uint64_t>(ins.dst) | static_cast<uint64_t>(ins.a) << 8 | static_cast<uint64_t>(ins.b) << 16 | static_cast<uint64_t>(ins.c) << 24 |
+                                                   static_cast<uint64_t>(ins.imm) << 32);
         }
         for (size_t i = 0; i < _constants.size(); ++i) {
             if (const Optional<PoolString> text = TextConstant(i)) {
-                hash = Fold(hash, text->HashValue());
+                hash = StringUtils::FoldHash(hash, text->HashValue());
                 continue;
             }
             for (const uint8_t byte : _constants[i].bytes) {
-                hash = Fold(hash, byte);
+                hash = StringUtils::FoldHash(hash, byte);
             }
         }
         return hash;

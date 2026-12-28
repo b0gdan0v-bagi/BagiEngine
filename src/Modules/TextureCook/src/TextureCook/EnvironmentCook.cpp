@@ -2,6 +2,7 @@
 
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <BECore/Renderer/Environment/EnvironmentBake.h>
 #include <BECore/Renderer/Environment/EnvironmentFile.h>
 #include <BECore/Renderer/Environment/RadianceImage.h>
@@ -53,23 +54,12 @@ namespace BECore {
             }
         };
 
-        /// A face path is relative to the skybox file and stays below it: a path that leaves the folder would not follow the content
-        bool IsPlainRelativePath(StringView path) {
-            if (path.empty() || PathIsAbsolute(path)) {
-                return false;
-            }
-            size_t begin = 0;
-            while (begin <= path.size()) {
-                size_t end = begin;
-                while (end < path.size() && !PathIsSeparator(path[end]) && path[end] != '\\') {
-                    ++end;
-                }
-                if (path.substr(begin, end - begin) == "..") {
-                    return false;
-                }
-                begin = end + 1;
-            }
-            return true;
+        /// A face path stays below the folder of its skybox file, or it would not follow the content. A backslash counts as a separator on
+        /// every system, so one skybox file cooks the same everywhere
+        bool IsFacePathConfined(StringView path) {
+            String slashed(path.data(), path.size());
+            eastl::replace(slashed.begin(), slashed.end(), '\\', '/');
+            return PathIsConfined(slashed);
         }
 
         std::expected<SourceFiles, String> ReadSourceFiles(const String& source, bool isSkybox) {
@@ -91,7 +81,7 @@ namespace BECore {
                 if (!name) {
                     return std::unexpected(Format("{}: the face '{}' is missing", source, attribute));
                 }
-                if (!IsPlainRelativePath(*name)) {
+                if (!IsFacePathConfined(*name)) {
                     return std::unexpected(Format("{}: the face '{}' names '{}': a path must be relative to the file and stay below it", source, attribute, *name));
                 }
                 if (auto added = files.Add(String((folder / *name).View())); !added) {

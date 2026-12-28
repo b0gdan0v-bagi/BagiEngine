@@ -7,18 +7,10 @@ namespace BECore {
 
     namespace {
 
-        Rect Intersect(const Rect& a, const Rect& b) {
-            const float left = std::max(a.x, b.x);
-            const float top = std::max(a.y, b.y);
-            const float right = std::min(a.x + a.w, b.x + b.w);
-            const float bottom = std::min(a.y + a.h, b.y + b.h);
-            return {left, top, std::max(right - left, 0.0f), std::max(bottom - top, 0.0f)};
-        }
-
         // The safe area of the context in output pixels: empty means the whole output
         Rect SafeAreaInOutput(const UILayoutContext& context) {
             const Rect output{0.0f, 0.0f, context.outputWidth, context.outputHeight};
-            return context.safeArea.IsEmpty() ? output : Intersect(context.safeArea, output);
+            return context.safeArea.IsEmpty() ? output : context.safeArea.Intersection(output);
         }
 
         Rect ToUnits(const Rect& outputRect, const ViewTransform& transform) {
@@ -75,7 +67,7 @@ namespace BECore {
                 const Rect view = hasView ? Rect{0.0f, 0.0f, context.sceneViewWidth, context.sceneViewHeight} : outputUnits;
                 resolved.bounds = params.extendToOutput ? outputUnits : view;
                 resolved.viewBounds = params.extendToOutput ? view : resolved.bounds;
-                resolved.safeBounds = Intersect(ToUnits(SafeAreaInOutput(context), fit), resolved.bounds);
+                resolved.safeBounds = ToUnits(SafeAreaInOutput(context), fit).Intersection(resolved.bounds);
             }
             Finish(resolved, params);
             return resolved;
@@ -125,7 +117,7 @@ namespace BECore {
         resolved.transform = {scale, 0.0f, 0.0f};
         resolved.bounds = UIBounds::Bound(Rect{0.0f, 0.0f, context.outputWidth / scale, context.outputHeight / scale});
         resolved.viewBounds = resolved.bounds;
-        resolved.safeBounds = Intersect(ToUnits(SafeAreaInOutput(context), resolved.transform), resolved.bounds);
+        resolved.safeBounds = ToUnits(SafeAreaInOutput(context), resolved.transform).Intersection(resolved.bounds);
         Finish(resolved, params);
         return resolved;
     }

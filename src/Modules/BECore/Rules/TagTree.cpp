@@ -1,5 +1,7 @@
 #include "TagTree.h"
 
+#include <BECore/Utils/AsciiText.h>
+
 namespace BECore {
 
     namespace {
@@ -8,10 +10,6 @@ namespace BECore {
         constexpr char kWildcard = '*';
         constexpr StringView kAnyText = "*";
         constexpr StringView kSubtreeSuffix = ".*";
-
-        bool IsSegmentCharacter(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-        }
 
         /// What is wrong with a path as a phrase that follows the path's name, empty when the path is a valid tag.
         String CheckPath(StringView path) {
@@ -30,7 +28,7 @@ namespace BECore {
                     return "the path has an empty segment";
                 }
                 for (size_t i = segmentStart; i < segmentEnd; ++i) {
-                    if (IsSegmentCharacter(path[i])) {
+                    if (AsciiText::IsIdentifierPart(path[i])) {
                         continue;
                     }
                     if (path[i] == kWildcard) {

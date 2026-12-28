@@ -1,28 +1,19 @@
 #pragma once
 
-#include <BECore/Types/Types.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
-    /// A word of a script or a command name: letters, digits and `_`, no digit first
-    [[nodiscard]] constexpr bool IsScriptIdentifierStart(char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+    [[deprecated("use AsciiText::IsIdentifierStart")]] [[nodiscard]] constexpr bool IsScriptIdentifierStart(char c) {
+        return AsciiText::IsIdentifierStart(c);
     }
 
-    [[nodiscard]] constexpr bool IsScriptIdentifierPart(char c) {
-        return IsScriptIdentifierStart(c) || (c >= '0' && c <= '9');
+    [[deprecated("use AsciiText::IsIdentifierPart")]] [[nodiscard]] constexpr bool IsScriptIdentifierPart(char c) {
+        return AsciiText::IsIdentifierPart(c);
     }
 
-    [[nodiscard]] constexpr bool IsScriptIdentifier(StringView text) {
-        if (text.empty() || !IsScriptIdentifierStart(text.front())) {
-            return false;
-        }
-        for (const char c : text) {
-            if (!IsScriptIdentifierPart(c)) {
-                return false;
-            }
-        }
-        return true;
+    [[deprecated("use AsciiText::IsIdentifier")]] [[nodiscard]] constexpr bool IsScriptIdentifier(StringView text) {
+        return AsciiText::IsIdentifier(text);
     }
 
 }  // namespace BECore

@@ -577,6 +577,12 @@ namespace BECore::Tests {
         EXPECT_EQ(calls, 0);
     }
 
+    TEST_F(SaveGameTest, AWindowsDeviceNameIsNoSlotName) {
+        for (const char* slot : {"nul", "COM1"}) {
+            ExpectFailure(Service().Save(slot, kSchema, [](ISerializer&) {}), SaveErrorKind::InvalidSlotName);
+        }
+    }
+
     TEST_F(SaveGameTest, CallbacksWriteAndReadTheStateObject) {
         const auto saved = Service().Save("slot", kSchema, [](ISerializer& serializer) { serializer.WriteAttribute("answer", int32_t{42}); });
         ASSERT_TRUE(saved.has_value());

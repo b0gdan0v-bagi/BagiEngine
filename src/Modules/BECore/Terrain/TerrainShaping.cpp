@@ -2,6 +2,7 @@
 
 #include <BECore/Random/SplitMix64.h>
 #include <BECore/Terrain/HeightField.h>
+#include <BECore/Utils/ByteStream.h>
 #include <cmath>
 
 namespace BECore {
@@ -151,7 +152,7 @@ namespace BECore {
         uint32_t highest = 0;
         for (size_t i = 0; i < heights.size(); ++i) {
             uint8_t* const sample = result.bytes.data() + i * kBytesPerSample;
-            uint32_t raw = uint32_t{sample[0]} | (uint32_t{sample[1]} << 8);
+            uint32_t raw = LoadU16(sample);
             // An untouched sample keeps its bytes: the way to metres and back need not return them in a range far from 0
             if (heights[i] != original[i]) {
                 if (heights[i] < minHeight || heights[i] > maxHeight) {

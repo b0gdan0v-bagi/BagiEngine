@@ -1,5 +1,7 @@
 #include "WebGpuReadback.h"
 
+#include <BECore/Math/NumberUtils.h>
+
 namespace BECore {
 
     namespace {
@@ -15,7 +17,7 @@ namespace BECore {
         IntrusivePtr<WebGpuReadback> readback = New<WebGpuReadback>();
         readback->_width = width;
         readback->_height = height;
-        readback->_rowBytes = (width * kBytesPerPixel + kCopyRowAlignment - 1) / kCopyRowAlignment * kCopyRowAlignment;
+        readback->_rowBytes = AlignUp(width * kBytesPerPixel, kCopyRowAlignment);
         readback->_opaque = opaque;
         readback->_callback = std::move(callback);
 

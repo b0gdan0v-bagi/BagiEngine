@@ -581,6 +581,17 @@ namespace BECore::Tests {
         EXPECT_EQ(raw.wheels, 1);
     }
 
+    TEST_F(TutorialOverlayTest, TheRightAndBottomEdgesOfTheTargetAreOutsideIt) {
+        ASSERT_NO_FATAL_FAILURE(Show("poke"));
+        const Rect gem{900.0f, 200.0f, 40.0f, 40.0f};
+        EXPECT_FALSE(Press({gem.x, gem.y}));
+        Release({gem.x, gem.y});
+        EXPECT_TRUE(Press({gem.x + gem.w, kOnGem.y}));
+        Release({gem.x + gem.w, kOnGem.y});
+        EXPECT_TRUE(Press({kOnGem.x, gem.y + gem.h}));
+        Release({kOnGem.x, gem.y + gem.h});
+    }
+
     TEST_F(TutorialOverlayTest, APressFromBeforeTheStepEndsWhereItBegan) {
         const ActionLog actions;
         const RawInput raw;

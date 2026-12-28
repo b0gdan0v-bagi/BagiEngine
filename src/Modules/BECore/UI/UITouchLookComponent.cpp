@@ -9,7 +9,7 @@ namespace BECore {
 
     Vec2 UITouchLookComponent::MovementOf(const Vec2& from, const Vec2& to, float sensitivity) {
         const Vec2 movement = (to - from) * sensitivity;
-        if (!std::isfinite(movement.x) || !std::isfinite(movement.y)) {
+        if (!movement.IsFinite()) {
             return {};
         }
         return movement;

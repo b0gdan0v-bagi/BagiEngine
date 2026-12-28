@@ -1,5 +1,6 @@
 #include "TelemetryCrashReport.h"
 
+#include <BECore/File/TextReader.h>
 #include <BECore/Telemetry/TelemetryScrubber.h>
 
 namespace BECore {
@@ -39,10 +40,9 @@ namespace BECore {
     Optional<TelemetryCrash> ParseTelemetryCrashReport(StringView text, StringView homeFolder) {
         TelemetryCrash crash;
         Vector<String>* lines = nullptr;  // of the section being read; the header has none
-        while (!text.empty()) {
-            const size_t end = std::min(text.find('\n'), text.size());
-            const StringView line = text.substr(0, end);
-            text.remove_prefix(std::min(end + 1, text.size()));
+        TextReader reader(text);
+        while (const Optional<StringView> next = reader.ReadLine()) {
+            const StringView line = *next;
             if (lines != &crash.log && line == TelemetryCrashFormat::kLog) {
                 lines = &crash.log;
             } else if (lines == nullptr && line == TelemetryCrashFormat::kStack) {

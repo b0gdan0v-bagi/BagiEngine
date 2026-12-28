@@ -132,7 +132,7 @@ namespace BECore {
     }
 
     bool IsUsablePush(const Vec3& push) {
-        return std::isfinite(push.x) && std::isfinite(push.y) && std::isfinite(push.z);
+        return push.IsFinite();
     }
 
     PhysicsPush CheckPush(const Vec3& push, double unitsPerPush, double changePerUnit, double most) {

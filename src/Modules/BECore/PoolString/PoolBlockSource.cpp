@@ -1,5 +1,7 @@
 #include "PoolBlockSource.h"
 
+#include <BECore/Math/NumberUtils.h>
+
 #if defined(PLATFORM_WINDOWS)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -22,8 +24,9 @@ namespace BECore {
         /// The least step a commit is rounded to; every page size in use divides it
         constexpr size_t kCommitGranularity = size_t{64} * 1024;
 
-        constexpr size_t AlignUp(size_t value, size_t alignment) {
-            return (value + alignment - 1) / alignment * alignment;
+        /// Not `AlignUp`, which takes powers of two alone: a commit chunk is any multiple of the granularity
+        constexpr size_t RoundUpToChunk(size_t value, size_t chunk) {
+            return (value + chunk - 1) / chunk * chunk;
         }
 
         class HeapBlockSource final : public IPoolBlockSource {
@@ -95,7 +98,7 @@ namespace BECore {
                 if (limit == 0 || limit > SIZE_MAX - chunk) {
                     return nullptr;
                 }
-                const size_t mapped = AlignUp(limit, chunk);
+                const size_t mapped = RoundUpToChunk(limit, chunk);
                 void* base = Reserve(mapped);
                 if (base == nullptr) {
                     return nullptr;
@@ -112,7 +115,7 @@ namespace BECore {
                 }
                 const size_t end = _used + bytes;
                 if (end > _committed) {
-                    const size_t newCommitted = std::min(AlignUp(end, _chunkBytes), _mapped);
+                    const size_t newCommitted = std::min(RoundUpToChunk(end, _chunkBytes), _mapped);
                     if (!Commit(_committed, newCommitted - _committed)) {
                         return {};
                     }

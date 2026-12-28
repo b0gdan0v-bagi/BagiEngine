@@ -2,8 +2,8 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
+#include <BECore/Utils/Environment.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_stdinc.h>
 
 namespace BECore {
 
@@ -16,8 +16,8 @@ namespace BECore {
 
     Path SystemTempFolder() {
         for (const char* name : {"TMPDIR", "TEMP", "TMP"}) {
-            if (const char* value = SDL_getenv(name); value != nullptr && value[0] != '\0') {
-                return Path(StringView(value));
+            if (const Optional<String> value = ReadEnvironmentVariable(name)) {
+                return Path(*value);
             }
         }
 #if defined(SDL_PLATFORM_WINDOWS)

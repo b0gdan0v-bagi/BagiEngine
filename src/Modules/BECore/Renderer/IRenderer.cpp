@@ -288,12 +288,7 @@ namespace BECore {
         Flush(BatchBreak::Clip);  // the batch was drawn under the clip that is about to change
         Rect clip = rect;
         if (!_clipStack.empty()) {
-            const Rect& outer = _clipStack.back();
-            const float left = std::max(clip.x, outer.x);
-            const float top = std::max(clip.y, outer.y);
-            const float right = std::min(clip.x + clip.w, outer.x + outer.w);
-            const float bottom = std::min(clip.y + clip.h, outer.y + outer.h);
-            clip = Rect{left, top, std::max(0.0f, right - left), std::max(0.0f, bottom - top)};
+            clip = clip.Intersection(_clipStack.back());
         } else if (clip.w < 0.0f || clip.h < 0.0f) {
             clip = Rect{clip.x, clip.y, std::max(0.0f, clip.w), std::max(0.0f, clip.h)};
         }

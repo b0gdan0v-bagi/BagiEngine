@@ -52,10 +52,6 @@ namespace BECore {
             return key(a) < key(b);
         }
 
-        bool IsFinite(const Vec3& v) {
-            return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-        }
-
         /// The rows of the inverse of the affine @p model, false for a box of no volume or of no finite place
         bool InvertBox(const Mat4& model, Array<Vec4, 3>& toLocal) {
             const Vec3 x = model.Column(0).XYZ();
@@ -70,7 +66,7 @@ namespace BECore {
             const Array<Vec3, 3> rows{Cross(y, z) / determinant, Cross(z, x) / determinant, Cross(x, y) / determinant};
             for (size_t i = 0; i < rows.size(); ++i) {
                 const float translation = -Dot(rows[i], place);
-                if (!IsFinite(rows[i]) || !std::isfinite(translation)) {
+                if (!rows[i].IsFinite() || !std::isfinite(translation)) {
                     return false;
                 }
                 toLocal[i] = Vec4(rows[i], translation);

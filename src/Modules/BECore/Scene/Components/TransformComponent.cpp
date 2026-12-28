@@ -14,7 +14,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kRadiansToDegrees = 180.0f / std::numbers::pi_v<float>;
         constexpr float kQuarterTurnDegrees = 90.0f;
         constexpr float kHalfTurnDegrees = 180.0f;
         constexpr float kShearNoise = 1e-5f;  // what composing turns and scales leaves of a right angle; far under a pixel of any box
@@ -69,7 +68,7 @@ namespace BECore {
             if (!parts) {
                 return {center, 0.0f, {}};
             }
-            TransformPlacement place{{}, parts->radians * kRadiansToDegrees, {parts->scale.x, std::abs(parts->scale.y)}};
+            TransformPlacement place{{}, parts->radians * kDegreesInOneRadian, {parts->scale.x, std::abs(parts->scale.y)}};
             if (parts->scale.y < 0.0f) {
                 // Of the two ways to say a mirror the one with the smaller turn: a box mirrored left to right is not one upside down and turned round
                 if (std::abs(place.rotationDegrees) > kQuarterTurnDegrees) {

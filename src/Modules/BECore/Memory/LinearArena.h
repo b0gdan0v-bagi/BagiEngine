@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Memory/ArenaStats.h>
 #include <cstddef>
 #include <cstdint>
@@ -92,7 +93,7 @@ namespace BECore {
             Chunk* next = nullptr;
         };
         /// The header of a heap chunk sits in front of its data, padded so that the data starts as aligned as `new` returns
-        static constexpr size_t kHeaderSize = (sizeof(Chunk) + kDefaultAlignment - 1) / kDefaultAlignment * kDefaultAlignment;
+        static constexpr size_t kHeaderSize = AlignUp(sizeof(Chunk), kDefaultAlignment);
 
         [[nodiscard]] void* AllocateArray(size_t count, size_t elementSize, size_t alignment);
         [[nodiscard]] void* Commit(Chunk& chunk, size_t from, size_t start, size_t size);

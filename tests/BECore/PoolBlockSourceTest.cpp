@@ -103,6 +103,12 @@ namespace BECore::Tests {
         EXPECT_EQ(PatternMismatches(larger, 3), 0u);
     }
 
+    TEST(PoolBlockSourceTest, VirtualCommitStepThatIsNoPowerOfTwoGrowsPastTheFirstChunk) {
+        UniquePtr<IPoolBlockSource> source = MakeVirtualBlockSource(size_t{16} * kChunk, 3 * kChunk);
+        ASSERT_NE(source, nullptr);
+        ExpectUsableRanges(*source, {2 * kChunk, 2 * kChunk, 4 * kChunk, 8});
+    }
+
     TEST(PoolBlockSourceTest, VirtualSourceIsExhaustedWithAnEmptyResultAndKeepsEarlierRanges) {
         UniquePtr<IPoolBlockSource> source = MakeVirtualBlockSource(kSmallChunks * kChunk, kChunk);
         ASSERT_NE(source, nullptr);

@@ -107,7 +107,7 @@ namespace BECore {
             }
             offset = inverse->TransformPoint(offset);
         }
-        if (!(std::isfinite(offset.x) && std::isfinite(offset.y) && std::isfinite(offset.z))) {
+        if (!offset.IsFinite()) {
             return {};
         }
         return offset;

@@ -1,6 +1,7 @@
 #include "WebGlFrameGeometry.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <CoreWebGl/WebGlStorage.h>
 #include <GLES3/gl3.h>
 
@@ -70,7 +71,7 @@ namespace BECore {
     }
 
     Optional<uint32_t> WebGlFrameGeometry::Append(Stream& stream, BufferUsage usage, Span<const std::byte> bytes, Vector<uint32_t>* outgrown) {
-        const uint64_t offset = (stream.used + kOffsetAlignment - 1) / kOffsetAlignment * kOffsetAlignment;
+        const uint64_t offset = AlignUp(uint64_t{stream.used}, kOffsetAlignment);
         const uint64_t end = offset + bytes.size();
         if (end > stream.capacity) {
             // Room for the whole frame, the sets in the buffer left behind included. GL keeps a deleted one for the draws already made of it

@@ -12,6 +12,7 @@
 #include <BECore/Telemetry/TelemetryLogTail.h>
 #include <BECore/Telemetry/TelemetryPiece.h>
 #include <BECore/Telemetry/TelemetrySpool.h>
+#include <BECore/Time/Backoff.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -206,7 +207,6 @@ namespace BECore {
         void SaveState();
         /// SaveState() of a dirty state; when that fails too, a file that says Granted while the answer does not is removed
         void RetryState();
-        [[nodiscard]] std::chrono::seconds NextRetryDelay(std::chrono::seconds last) const;
         /// Makes `_deletion` the request for the first id of `_forget`
         void MakeDeletion();
         void RecordSessionStart();
@@ -254,7 +254,7 @@ namespace BECore {
         bool _stateDirty = false;     // the answer, the id or the list is not the stored one
         // Of a dirty state, backed off: a write that fails can block for a second on Windows
         Clock::time_point _stateRetryAt{};
-        std::chrono::seconds _stateRetryDelay{0};
+        Backoff<std::chrono::seconds> _stateBackoff{TelemetryLimits::kDefaultFirstRetryDelay, TelemetryLimits::kDefaultMaxRetryDelay};  // Open() sets the limits
         TelemetryLimits _limits;
         MoveOnlyFunction<Clock::time_point()> _clock;
         String _app;
@@ -288,9 +288,9 @@ namespace BECore {
         UniquePtr<ITelemetryHost> _host;
         UniquePtr<ITelemetryTransport> _transport;
         TelemetryPost _post = TelemetryPost::None;
-        Clock::time_point _pollAt{};          // when a pending post is read again
-        Clock::time_point _retryAt{};         // no post starts before it
-        std::chrono::seconds _retryDelay{0};  // the last one, 0 after a final answer
+        Clock::time_point _pollAt{};                                // when a pending post is read again
+        Clock::time_point _retryAt{};                               // no post starts before it
+        Backoff<std::chrono::seconds> _postBackoff{_stateBackoff};  // starts over after a final answer
     };
 
 }  // namespace BECore

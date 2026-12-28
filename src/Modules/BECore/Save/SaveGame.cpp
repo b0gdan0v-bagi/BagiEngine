@@ -5,15 +5,12 @@
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Save/SaveStorage.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
 
     namespace {
-
-        bool IsSlotNameCharacter(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
-        }
 
         std::unexpected<SaveError> MakeError(SaveErrorKind kind, String detail) {
             return std::unexpected(SaveError{kind, std::move(detail)});
@@ -24,7 +21,8 @@ namespace BECore {
         }
 
         std::unexpected<SaveError> InvalidSlotNameError(StringView slot) {
-            return MakeError(SaveErrorKind::InvalidSlotName, Format("'{}' is not a slot name: use 1 to {} characters of A-Z, a-z, 0-9, '_' and '-'", slot, kMaxSlotNameLength));
+            return MakeError(SaveErrorKind::InvalidSlotName,
+                             Format("'{}' is not a slot name: use 1 to {} characters of A-Z, a-z, 0-9, '_' and '-', and no Windows device name such as nul or com1", slot, kMaxSlotNameLength));
         }
 
         // The names of the entries of the envelope (see SaveGameService::Save)
@@ -105,7 +103,7 @@ namespace BECore {
     }
 
     bool SaveGameService::IsValidSlotName(StringView slot) {
-        return !slot.empty() && slot.size() <= kMaxSlotNameLength && eastl::all_of(slot.begin(), slot.end(), IsSlotNameCharacter);
+        return !slot.empty() && slot.size() <= kMaxSlotNameLength && eastl::all_of(slot.begin(), slot.end(), AsciiText::IsNameCharacter) && !PathIsDeviceName(slot);
     }
 
     Path SaveGameService::MakePath(StringView slot, StringView suffix) const {
@@ -255,8 +253,7 @@ namespace BECore {
         if (path.Empty()) {
             return false;
         }
-        const Optional<FileInfo> info = GetFileInfo(path.View());
-        return info && info->kind == FileKind::File;
+        return IsRegularFile(path.View());
     }
 
     bool SaveGameService::Delete(StringView slot) {

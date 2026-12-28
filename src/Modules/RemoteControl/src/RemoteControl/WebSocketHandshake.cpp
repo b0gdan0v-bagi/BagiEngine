@@ -253,7 +253,7 @@ namespace BECore {
     String ComputeAcceptKey(StringView clientKey) {
         String joined(clientKey.data(), clientKey.size());
         joined.append(kWebSocketGuid.data(), kWebSocketGuid.size());
-        const Sha1Digest digest = Sha1(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(joined.data()), joined.size()));
+        const Sha1Digest digest = Sha1(StringUtils::AsBytes(joined));
         return Base64Encode(Span<const uint8_t>(digest.data(), digest.size()));
     }
 

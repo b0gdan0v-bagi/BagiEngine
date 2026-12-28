@@ -640,18 +640,16 @@ namespace BECore {
                 return Refuse(node.column, Format("'{}' is a type, not a value: a value of it is a field, read by a path (level.field)", name));
             }
             Vector<String> known;
-            String levels;
             for (const ContextLevel& level : _declaration.Levels()) {
                 known.push_back(level.name);
-                levels += levels.empty() ? "" : ", ";
-                levels += level.name;
             }
+            const String levels = StringUtils::Join(known, ", ");
             const Vector<String> formulaNames = FormulaNames();
             known.insert(known.end(), formulaNames.begin(), formulaNames.end());
-            const String formulas = formulaNames.empty() ? String() : Format("; the named formulas are: {}", JoinNames(formulaNames));
+            const String formulas = formulaNames.empty() ? String() : Format("; the named formulas are: {}", StringUtils::Join(formulaNames, ", "));
             const Vector<String> functionNames = FunctionNames();
             known.insert(known.end(), functionNames.begin(), functionNames.end());
-            const String functions = JoinNames(functionNames);
+            const String functions = StringUtils::Join(functionNames, ", ");
             const String hintText = IDeserializer::MakeDidYouMeanHint(name, {&known});
             return Refuse(node.column, Format("unknown name '{}'{}; the declared levels are: {}{}; the functions are: {}; an enumerator is a name too, but it needs an enum beside it", name, hintText,
                                               levels.empty() ? String("none") : levels, formulas, functions));
@@ -893,7 +891,7 @@ namespace BECore {
                 if (FindFormula(node.text).has_value()) {
                     return Refuse(node.column, Format("'{}' is a named formula, not a function: read it by its name alone", node.text));
                 }
-                return Refuse(node.column, Format("unknown function '{}'; the functions are: {}", node.text, JoinNames(FunctionNames())));
+                return Refuse(node.column, Format("unknown function '{}'; the functions are: {}", node.text, StringUtils::Join(FunctionNames(), ", ")));
             }
             if (node.argumentCount != function->arity) {
                 return Refuse(node.column, ArityMessage(node, function->arity));

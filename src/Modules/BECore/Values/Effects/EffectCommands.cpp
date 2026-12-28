@@ -1,6 +1,6 @@
 #include "EffectCommands.h"
 
-#include <BECore/Values/Effects/ScriptIdentifier.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -37,7 +37,7 @@ namespace BECore {
     }  // namespace
 
     std::expected<CommandId, String> EffectCommands::RegisterImpl(StringView name, Span<const DomainValueType> parameters) {
-        if (!IsScriptIdentifier(name)) {
+        if (!AsciiText::IsIdentifier(name)) {
             return std::unexpected(Format("command name '{}' is not an identifier (letters, digits and '_', no digit first)", name));
         }
         Registry& registry = Registry::Instance();

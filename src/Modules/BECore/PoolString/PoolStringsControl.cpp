@@ -25,50 +25,26 @@ namespace BECore {
             bool reset = false;
         };
 
-        /// An integer member from @p min to @p max, or @p fallback when absent
-        std::expected<int64_t, ControlError> ReadCount(JsonView params, StringView key, int64_t fallback, int64_t min, int64_t max) {
-            if (!FindParam(params, key)) {
-                return fallback;
-            }
-            const auto value = GetParamInt(params, key);
-            if (!value || *value < min || *value > max) {
-                return RefuseInvalidParams(Format("'{}' has to be an integer from {} to {}", key, min, max));
-            }
-            return *value;
-        }
-
-        /// A boolean member, nothing when absent
-        std::expected<Optional<bool>, ControlError> ReadFlag(JsonView params, StringView key) {
-            if (!FindParam(params, key)) {
-                return Optional<bool>();
-            }
-            const Optional<bool> value = GetParamBool(params, key);
-            if (!value) {
-                return RefuseInvalidParams(Format("'{}' has to be a boolean", key));
-            }
-            return value;
-        }
-
         std::expected<Request, ControlError> ReadRequest(JsonView params) {
             Request request;
-            const auto frames = ReadCount(params, "frames", kDefaultFrames, 1, static_cast<int64_t>(PoolStringMonitor::kFrameHistory));
+            const auto frames = ReadParamInt(params, "frames", kDefaultFrames, 1, static_cast<int64_t>(PoolStringMonitor::kFrameHistory));
             if (!frames) {
                 return std::unexpected(frames.error());
             }
             request.frames = *frames;
-            const auto limit = ReadCount(params, "limit", kDefaultLimit, 0, kMaxLimit);
+            const auto limit = ReadParamInt(params, "limit", kDefaultLimit, 0, kMaxLimit);
             if (!limit) {
                 return std::unexpected(limit.error());
             }
             request.limit = *limit;
-            if (FindParam(params, "query")) {
-                Optional<String> query = GetParamString(params, "query");
-                if (!query) {
-                    return RefuseInvalidParams("'query' has to be a string");
-                }
-                request.query = std::move(*query);
+            auto query = ReadOptionalParam<String>(params, "query");
+            if (!query) {
+                return std::unexpected(query.error());
             }
-            if (FindParam(params, "source")) {
+            if (query->has_value()) {
+                request.query = std::move(**query);
+            }
+            if (FindGivenParam(params, "source")) {
                 const Optional<String> source = GetParamString(params, "source");
                 for (const PoolStringOrigin origin : EnumUtils<PoolStringOrigin>::Values()) {
                     if (source && StringView(*source) == GetPoolStringOriginName(origin)) {
@@ -79,12 +55,12 @@ namespace BECore {
                     return RefuseInvalidParams("'source' has to be \"static\", \"runtime\" or \"adopted\"");
                 }
             }
-            const auto record = ReadFlag(params, "record");
+            const auto record = ReadOptionalParam<bool>(params, "record");
             if (!record) {
                 return std::unexpected(record.error());
             }
             request.record = *record;
-            const auto reset = ReadFlag(params, "reset");
+            const auto reset = ReadOptionalParam<bool>(params, "reset");
             if (!reset) {
                 return std::unexpected(reset.error());
             }

@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/Text/Utf8.h>
 #include <cmath>
 
 namespace BECore {
@@ -15,7 +16,7 @@ namespace BECore {
             if (text != nullptr && text->find('\0') != String::npos) {
                 return std::unexpected(PropertyError{PropertyErrorCode::out_of_range, "a text holds no NUL byte: a saved XML file would keep it only up to that byte"});
             }
-            const bool control = text != nullptr && HasControlCharacter(StringView(*text));
+            const bool control = text != nullptr && Utf8::HasControlCharacter(StringView(*text));
             const bool newAllowed = authoring && !control && text != nullptr && text->size() <= ReaderLimits::kMaxPoolStringBytes;
             const SetOptions options{.allowInterning = text != nullptr && (newAllowed || PoolString::Find(StringView(*text)).has_value())};
             std::expected<void, PropertyError> written = SetProperty(root, path, value, options);
@@ -34,20 +35,7 @@ namespace BECore {
     }  // namespace
 
     bool HasControlCharacter(StringView text) {
-        constexpr uint8_t kFirstPrintable = 0x20;
-        constexpr uint8_t kDelete = 0x7F;
-        constexpr uint8_t kC1Lead = 0xC2;
-        constexpr uint8_t kC1Last = 0x9F;
-        uint8_t previous = 0;
-        for (const char symbol : text) {
-            // The bytes of a UTF-8 sequence are negative where `char` is signed, so they are compared unsigned
-            const auto byte = static_cast<uint8_t>(symbol);
-            if (byte < kFirstPrintable || byte == kDelete || (previous == kC1Lead && byte <= kC1Last)) {
-                return true;
-            }
-            previous = byte;
-        }
-        return false;
+        return Utf8::HasControlCharacter(text);
     }
 
     Optional<PropertyValue> ScalarPropertyValue(JsonView value) {

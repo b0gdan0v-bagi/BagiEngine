@@ -1,10 +1,11 @@
 #include "GltfLayout.h"
 
-#include <BECore/Control/ControlProperty.h>
+#include <BECore/Math/Angles.h>
 #include <BECore/Model/GltfJson.h>
 #include <BECore/Model/GltfSkeleton.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/UI/UITidyMessage.h>
 
 namespace BECore {
@@ -12,7 +13,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kLightsExtension = "KHR_lights_punctual";
-        constexpr float kDegreesPerRadian = 180.0f / std::numbers::pi_v<float>;
         constexpr float kMaxOuterConeAngle = std::numbers::pi_v<float> / 2.0f;
 
         /// A camera or a light of the file, read once however many nodes name it: its value, or why the nodes go without it
@@ -52,7 +52,7 @@ namespace BECore {
                 }
             }
             LayoutCamera camera;
-            camera.fovYDegrees = *yfov * kDegreesPerRadian;
+            camera.fovYDegrees = *yfov * kDegreesInOneRadian;
             camera.nearPlane = *znear;
             if (numbers.Find("zfar")) {
                 camera.farPlane = *zfar;
@@ -196,7 +196,7 @@ namespace BECore {
             if (name.size() > ReaderLimits::kMaxPoolStringBytes) {
                 return std::unexpected(Format("its name is longer than {} bytes", ReaderLimits::kMaxPoolStringBytes));
             }
-            if (HasControlCharacter(name)) {
+            if (Utf8::HasControlCharacter(name)) {
                 return std::unexpected(String("its name has a control character"));
             }
             return name;

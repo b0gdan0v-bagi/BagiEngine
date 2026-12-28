@@ -82,7 +82,7 @@ namespace BECore {
         _plate = {};
         const Rect& plot = mapping.plot;
         const Vec2 at = *_pointer;
-        if (!(plot.w > 0.0f && plot.h > 0.0f && at.x >= plot.x && at.x <= plot.x + plot.w && at.y >= plot.y && at.y <= plot.y + plot.h)) {
+        if (!(plot.w > 0.0f && plot.h > 0.0f && plot.ContainsClosed(at))) {
             return false;
         }
         _mapping = mapping;

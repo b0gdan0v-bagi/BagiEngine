@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Dump/StateDumpFile.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -150,6 +151,17 @@ namespace BECore::Tests {
         ExpectRefused(ReadStateDump(other, kApp), StateDumpErrorKind::Invalid, ".state.xml");
         EXPECT_FALSE(IsStateDumpPath(folder.PathOf(".state.xml")));
         ExpectRefused(ReadStateDump(folder.PathOf("absent.state.xml"), kApp), StateDumpErrorKind::Disk, "absent.state.xml");
+    }
+
+    TEST(StateDumpFileTest, AQuotedTextIsCutBetweenCharactersAndOnOneLine) {
+        String cyrillic = "a";  // one byte in front, so an even byte limit falls inside a two-byte letter
+        for (size_t i = 0; i < ReaderLimits::kMaxQuotedValueBytes; ++i) {
+            cyrillic += "\xD0\xB6";
+        }
+        const String quoted = QuoteStateDumpText(cyrillic);
+        ASSERT_TRUE(StringView(quoted).ends_with("..."));
+        EXPECT_EQ((quoted.size() - 3) % 2, 1u) << quoted.c_str();
+        EXPECT_EQ(QuoteStateDumpText("first\nsecond\x7F"), "first?second?");
     }
 
 }  // namespace BECore::Tests

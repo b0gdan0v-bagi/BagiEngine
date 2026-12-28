@@ -1,5 +1,7 @@
 #include "ExprLexer.h"
 
+#include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Values/Programs/ExprAst.h>
 
 namespace BECore {
@@ -10,23 +12,6 @@ namespace BECore {
         constexpr unsigned char kDelete = 0x7F;
         constexpr unsigned char kAsciiLimit = 0x80;
 
-        constexpr unsigned char kContinuationMask = 0xC0;
-        constexpr unsigned char kContinuationTag = 0x80;
-        constexpr unsigned char kTwoByteMask = 0xE0;
-        constexpr unsigned char kTwoByteTag = 0xC0;
-        constexpr unsigned char kThreeByteMask = 0xF0;
-        constexpr unsigned char kThreeByteTag = 0xE0;
-        constexpr unsigned char kFourByteMask = 0xF8;
-        constexpr unsigned char kFourByteTag = 0xF0;
-        constexpr uint32_t kContinuationBits = 6;
-        constexpr uint32_t kContinuationValueMask = 0x3F;
-        constexpr uint32_t kMaxCodePoint = 0x10FFFF;
-        constexpr uint32_t kSurrogateFirst = 0xD800;
-        constexpr uint32_t kSurrogateLast = 0xDFFF;
-        constexpr uint32_t kTwoByteMinimum = 0x80;
-        constexpr uint32_t kThreeByteMinimum = 0x800;
-        constexpr uint32_t kFourByteMinimum = 0x10000;
-
         /// The first guess of the token count: a token of a real formula is about this many bytes. A text of one-byte tokens grows the list once or twice
         constexpr size_t kBytesPerToken = 3;
         constexpr size_t kTokenSlack = 2;
@@ -35,64 +20,21 @@ namespace BECore {
             return c >= '0' && c <= '9';
         }
 
-        bool IsNameStart(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-        }
-
-        bool IsNameChar(char c) {
-            return IsNameStart(c) || IsDigit(c);
-        }
-
         bool IsSpace(char c) {
             return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-        }
-
-        /// The length of the valid UTF-8 sequence that starts at @p at (overlong forms, surrogates and values beyond U+10FFFF are invalid); 0 when it is not one
-        size_t Utf8SequenceLength(StringView text, size_t at) {
-            const auto byte = [&](size_t i) { return static_cast<unsigned char>(text[i]); };
-            const unsigned char lead = byte(at);
-            size_t length = 0;
-            uint32_t value = 0;
-            uint32_t minimum = 0;
-            if ((lead & kTwoByteMask) == kTwoByteTag) {
-                length = 2;
-                value = lead & ~kTwoByteMask;
-                minimum = kTwoByteMinimum;
-            } else if ((lead & kThreeByteMask) == kThreeByteTag) {
-                length = 3;
-                value = lead & ~kThreeByteMask;
-                minimum = kThreeByteMinimum;
-            } else if ((lead & kFourByteMask) == kFourByteTag) {
-                length = 4;
-                value = lead & ~kFourByteMask;
-                minimum = kFourByteMinimum;
-            } else {
-                return 0;
-            }
-            if (at + length > text.size()) {
-                return 0;
-            }
-            for (size_t i = 1; i < length; ++i) {
-                if ((byte(at + i) & kContinuationMask) != kContinuationTag) {
-                    return 0;
-                }
-                value = (value << kContinuationBits) | (byte(at + i) & kContinuationValueMask);
-            }
-            if (value < minimum || value > kMaxCodePoint || (value >= kSurrogateFirst && value <= kSurrogateLast)) {
-                return 0;
-            }
-            return length;
         }
 
         /// The byte at @p at as a message says it; never copies an invalid byte into the text
         String DescribeByteAt(StringView text, size_t at) {
             const auto byte = static_cast<unsigned char>(text[at]);
             if (byte >= kAsciiLimit) {
-                const size_t length = Utf8SequenceLength(text, at);
-                if (length == 0) {
+                size_t end = at;
+                static_cast<void>(Utf8::DecodeNext(text, end));
+                // Every well-formed character past ASCII takes more than one byte, a malformed one consumes one
+                if (end - at == 1) {
                     return Format("the invalid UTF-8 byte 0x{:02x}", static_cast<unsigned>(byte));
                 }
-                return Format("the character '{}'", String(text.substr(at, length)));
+                return Format("the character '{}'", String(text.substr(at, end - at)));
             }
             if (byte < kFirstPrintable || byte == kDelete) {
                 return Format("the control character 0x{:02x}", static_cast<unsigned>(byte));
@@ -207,9 +149,9 @@ namespace BECore {
                 if (IsDigit(c) || (c == '.' && IsDigit(At(1)) && !EndsOperand())) {
                     return Number();
                 }
-                if (IsNameStart(c)) {
+                if (AsciiText::IsIdentifierStart(c)) {
                     const size_t start = _position;
-                    while (_position < _text.size() && IsNameChar(_text[_position])) {
+                    while (_position < _text.size() && AsciiText::IsIdentifierPart(_text[_position])) {
                         ++_position;
                     }
                     Push(ExprTokenKind::Name, start, _position - start);
@@ -320,7 +262,7 @@ namespace BECore {
                         ++_position;
                     }
                 }
-                if (IsNameChar(At(0))) {
+                if (AsciiText::IsIdentifierPart(At(0))) {
                     return FailHere(_position, Format("unexpected '{}' after the number (a number has no suffix)", At(0)));
                 }
                 Push(ExprTokenKind::Number, start, _position - start, isFloat);

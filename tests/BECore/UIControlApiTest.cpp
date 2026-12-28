@@ -2447,7 +2447,7 @@ namespace BECore::Tests {
         Show("Values");
         Recorder recorder;
 
-        for (const char* json : {"1.5", "-0.1", "\"0.5\"", "null", "true", "[0.5]", "2", "-1"}) {
+        for (const char* json : {"1.5", "-0.1", "\"0.5\"", "true", "[0.5]", "2", "-1"}) {
             const String params = Click("CVolume", Format(R"("at":{})", json));
             const ControlReply response = Call("ui_click", params);
 
@@ -2461,6 +2461,11 @@ namespace BECore::Tests {
 
         EXPECT_EQ(recorder.Total(), 0u);
         EXPECT_EQ(recorder.downs, 0);
+
+        const String left = Click("CVolume", R"("at":null)");
+        const ControlReply pressed = Call("ui_click", left);
+        ASSERT_TRUE(pressed.IsOk()) << pressed.ErrorMessage();
+        EXPECT_TRUE(BoolMember(pressed.Result(), "consumed"));
     }
 
     TEST_F(UIControlApiTest, AtLeavesTheLookupOfAButtonAndTheHitTestWhereThePressLands) {

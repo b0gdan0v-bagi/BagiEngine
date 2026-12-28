@@ -1,5 +1,6 @@
 #include "LinearArena.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Memory/ArenaPoison.h>
 
 namespace BECore {
@@ -9,7 +10,7 @@ namespace BECore {
         /// The offset in @p data at which an address aligned to @p alignment is, at or after @p offset
         size_t AlignedOffset(const std::byte* data, size_t offset, size_t alignment) {
             const auto base = reinterpret_cast<uintptr_t>(data);
-            const uintptr_t aligned = (base + offset + alignment - 1) & ~(static_cast<uintptr_t>(alignment) - 1);
+            const uintptr_t aligned = AlignUp(base + offset, static_cast<uintptr_t>(alignment));
             return static_cast<size_t>(aligned - base);
         }
 

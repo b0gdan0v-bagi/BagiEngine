@@ -1,5 +1,6 @@
 #include "ControlParams.h"
 
+#include <BECore/Text/Utf8.h>
 #include <cmath>
 
 namespace BECore {
@@ -94,12 +95,7 @@ namespace BECore {
     }
 
     String ShownClientText(StringView text) {
-        if (text.size() <= kMaxShownBytes) {
-            return String(text);
-        }
-        String shown(text.substr(0, kMaxShownBytes));
-        shown += "...";
-        return shown;
+        return Utf8::QuotableText(text, kMaxShownBytes);
     }
 
     Optional<ControlError> CheckParamNames(JsonView params, StringView method, Span<const StringView> names) {
@@ -111,11 +107,7 @@ namespace BECore {
                 known = known || key == name;
             }
             if (!known) {
-                String allowed;
-                for (const StringView name : names) {
-                    allowed.append(allowed.empty() ? "" : ", ");
-                    allowed.append(name.data(), name.size());
-                }
+                const String allowed = StringUtils::Join(names, ", ");
                 return MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is not a parameter of {}: it takes {}", ShownClientText(key), method, allowed));
             }
         }

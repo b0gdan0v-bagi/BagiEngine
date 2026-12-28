@@ -28,14 +28,10 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "'path' has to be a non-empty string");
                 return;
             }
-            String title;
-            if (FindParam(call.Params(), "title")) {
-                const auto requested = GetParamString(call.Params(), "title");
-                if (!requested) {
-                    call.Fail(ControlErrors::kInvalidParams, "'title' has to be a string");
-                    return;
-                }
-                title = *requested;
+            const auto title = ReadOptionalParam<String>(call.Params(), "title");
+            if (!title) {
+                call.Fail(title.error());
+                return;
             }
 
             IApp* app = AppManager::GetInstance().GetActive();
@@ -43,7 +39,7 @@ namespace BECore {
                 call.Fail(MakeNoActiveAppError());
                 return;
             }
-            if (auto started = SessionRecorder::GetInstance().Start(*path, *app, title); !started) {
+            if (auto started = SessionRecorder::GetInstance().Start(*path, *app, title->value_or(String())); !started) {
                 call.Fail(started.error());
                 return;
             }

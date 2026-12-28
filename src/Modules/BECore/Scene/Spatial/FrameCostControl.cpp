@@ -51,14 +51,12 @@ namespace BECore {
 
         std::expected<FrameCostQuery, ControlError> ReadQuery(JsonView params) {
             FrameCostQuery query;
-            if (FindParam(params, "limit")) {
-                const Optional<int64_t> limit = GetParamInt(params, "limit");
-                if (!limit || *limit < 1 || *limit > kMaxLimit) {
-                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'limit' has to be an integer from 1 to {}", kMaxLimit)));
-                }
-                query.limit = static_cast<size_t>(*limit);
+            const auto limit = ReadParamInt(params, "limit", static_cast<int64_t>(query.limit), 1, kMaxLimit);
+            if (!limit) {
+                return std::unexpected(limit.error());
             }
-            if (FindParam(params, "sort")) {
+            query.limit = static_cast<size_t>(*limit);
+            if (FindGivenParam(params, "sort")) {
                 const Optional<String> sort = GetParamString(params, "sort");
                 if (sort && StringView(*sort) == kSortByDrawCalls) {
                     query.sort = FrameCostSort::DrawCalls;

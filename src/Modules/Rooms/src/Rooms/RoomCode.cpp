@@ -1,5 +1,6 @@
 #include "RoomCode.h"
 
+#include <BECore/Utils/HexText.h>
 #include <Rooms/RoomLimits.h>
 
 namespace BECore {
@@ -11,14 +12,10 @@ namespace BECore {
         static_assert(RoomLimits::kRoomCodeAlphabet.size() == (size_t{1} << kBitsPerCodeChar), "5 bits pick one character exactly");
         static_assert(RoomLimits::kRoomCodeLength * kBitsPerCodeChar <= 64, "a code comes from one word");
 
-        constexpr StringView kHexDigits = "0123456789abcdef";
-        constexpr size_t kHexDigitsPerWord = 16;
-
+        /// The high half first
         void AppendHex(String& out, uint64_t word) {
-            for (size_t i = 0; i < kHexDigitsPerWord; ++i) {
-                const size_t shift = (kHexDigitsPerWord - 1 - i) * 4;
-                out.push_back(kHexDigits[static_cast<size_t>((word >> shift) & 0xF)]);
-            }
+            AppendHexWord(out, static_cast<uint32_t>(word >> 32U));
+            AppendHexWord(out, static_cast<uint32_t>(word));
         }
 
     }  // namespace
@@ -58,17 +55,7 @@ namespace BECore {
     }
 
     bool IsWellFormedToken(StringView text) {
-        if (text.size() != RoomLimits::kTokenLength) {
-            return false;
-        }
-        for (const char c : text) {
-            const bool digit = c >= '0' && c <= '9';
-            const bool lowerHex = c >= 'a' && c <= 'f';
-            if (!digit && !lowerHex) {
-                return false;
-            }
-        }
-        return true;
+        return IsLowerHex(text, RoomLimits::kTokenLength);
     }
 
 }  // namespace BECore

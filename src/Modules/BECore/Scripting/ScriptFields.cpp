@@ -104,10 +104,6 @@ namespace BECore {
             return result;
         }
 
-        bool IsFinite(const Vec3& value) {
-            return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-        }
-
         bool IsInside(const ScriptFieldDecl& field, double value) {
             return (!field.min || value >= *field.min) && (!field.max || value <= *field.max);
         }
@@ -485,7 +481,7 @@ namespace BECore {
                 break;
             case ScriptFieldType::Vector: {
                 Vec3 vector = std::get<Vec3>(Effective(field));
-                changed = PropVisit::Visit(v, vector, name) && IsFinite(vector);
+                changed = PropVisit::Visit(v, vector, name) && vector.IsFinite();
                 if (changed) {
                     Store(field, at, vector);
                 }

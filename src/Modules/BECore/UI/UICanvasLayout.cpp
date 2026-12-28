@@ -21,8 +21,7 @@ namespace BECore {
             if (!element.active.visible) {
                 return nullptr;
             }
-            const Rect& rect = element.rect;
-            const bool inside = x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
+            const bool inside = element.rect.Contains({x, y});
             if (!inside && element.ClipsChildren()) {
                 return nullptr;  // nothing under it shows here
             }
@@ -526,11 +525,8 @@ namespace BECore {
         if (!cut) {
             return rect;
         }
-        const float left = std::max(rect.x, cut->x);
-        const float top = std::max(rect.y, cut->y);
-        const float right = std::min(rect.x + rect.w, cut->x + cut->w);
-        const float bottom = std::min(rect.y + rect.h, cut->y + cut->h);
-        return right > left && bottom > top ? Rect{left, top, right - left, bottom - top} : Rect{};
+        const Rect part = rect.Intersection(*cut);
+        return part.w > 0.0f && part.h > 0.0f ? part : Rect{};
     }
 
     Optional<Rect> UICanvasLayout::CutBelow(const UIElement& element, const Optional<Rect>& cut) {

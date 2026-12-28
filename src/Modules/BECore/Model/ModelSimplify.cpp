@@ -36,10 +36,6 @@ namespace BECore {
             return std::bit_cast<uint32_t>(value == 0.0f ? 0.0f : value);
         }
 
-        bool IsFinite(const Vec3& point) {
-            return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
-        }
-
         /// The sum of weighted squared distances to planes, as the symmetric form v^T A v + 2 b v + c
         struct Quadric {
             double xx = 0.0;
@@ -625,7 +621,7 @@ namespace BECore {
             if (a >= count || b >= count || c >= count || result.places[a] == result.places[b] || result.places[b] == result.places[c] || result.places[c] == result.places[a]) {
                 continue;
             }
-            if (!IsFinite(mesh.positions[a]) || !IsFinite(mesh.positions[b]) || !IsFinite(mesh.positions[c])) {
+            if (!mesh.positions[a].IsFinite() || !mesh.positions[b].IsFinite() || !mesh.positions[c].IsFinite()) {
                 continue;
             }
             const Vec3d origin{mesh.positions[a]};

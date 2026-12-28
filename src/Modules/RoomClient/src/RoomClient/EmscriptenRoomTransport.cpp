@@ -2,6 +2,7 @@
 
 #if PLATFORM_WEB
 
+#include <BECore/Text/Utf8.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/AsciiText.h>
 
@@ -37,18 +38,6 @@ namespace BECore {
                 }
             }
             return {};
-        }
-
-        /// A reason of at most kMaxCloseReasonBytes bytes, cut so that no UTF-8 sequence is split (a longer one makes the browser throw)
-        [[nodiscard]] String ClipReason(StringView reason) {
-            size_t length = std::min(reason.size(), kMaxCloseReasonBytes);
-            if (length < reason.size()) {
-                // A continuation byte (10xxxxxx) at the cut belongs to a sequence that started before it
-                while (length > 0 && (static_cast<unsigned char>(reason[length]) & 0xC0) == 0x80) {
-                    --length;
-                }
-            }
-            return {reason.data(), length};
         }
 
         /// The code a script is allowed to close with: 1000 or the application range; anything else goes out as 1000
@@ -127,7 +116,7 @@ namespace BECore {
                 Abort();
                 return;
             case EmscriptenTransportPhase::Open: {
-                const String clipped = ClipReason(reason);
+                const String clipped(Utf8::CutToBytes(reason, kMaxCloseReasonBytes));  // a longer one makes the browser throw
                 _phase = EmscriptenTransportPhase::Closing;
                 // The browser's `close` follows when the server has answered; Closed carries what it reports
                 emscripten_websocket_close(_socket, ScriptCloseCode(code), clipped.c_str());

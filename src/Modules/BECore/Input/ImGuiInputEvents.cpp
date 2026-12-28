@@ -1,5 +1,6 @@
 #include "ImGuiInputEvents.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <SDL3/SDL_stdinc.h>
 #include <cmath>
 #include <imgui.h>
@@ -9,27 +10,11 @@ namespace BECore {
 
     namespace {
 
-        char LowerAscii(char c) {
-            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
-        bool EqualsIgnoreCase(StringView lhs, StringView rhs) {
-            if (lhs.size() != rhs.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < lhs.size(); ++i) {
-                if (LowerAscii(lhs[i]) != LowerAscii(rhs[i])) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         /// A keyboard key by its ImGui name. The mouse and gamepad entries of ImGui's key list are not keys of this request; a scan of
         /// ~140 names per key event is cheaper than a table that needs a lifetime
         Optional<ImGuiKey> FindKey(StringView name) {
             for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_GamepadStart; ++key) {
-                if (EqualsIgnoreCase(ImGui::GetKeyName(static_cast<ImGuiKey>(key)), name)) {
+                if (AsciiText::EqualsIgnoreCase(ImGui::GetKeyName(static_cast<ImGuiKey>(key)), name)) {
                     return static_cast<ImGuiKey>(key);
                 }
             }

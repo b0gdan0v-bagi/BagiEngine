@@ -7,7 +7,7 @@ A formula (`Programs/CLAUDE.md`) only reads. A **script** is the short list of s
 | File | Holds |
 |------|-------|
 | `WriteTargets.h/.cpp` | the paths of a context a script may write |
-| `ScriptIdentifier.h` | what an identifier is in a script and in a command name |
+| `ScriptIdentifier.h` | deprecated names of the identifier rule of `Utils/AsciiText.h`, kept for apps |
 | `EffectCommands.h/.cpp` | the registry of commands, `EmittedCommand`, `EmitBuffer`, `EmitBufferStorage` |
 | `EffectProgram.h/.cpp` | `EffectOperand`, `EffectStep`, the immutable `EffectProgram` |
 | `EffectProgramBuilder.h/.cpp` | assembles and checks a script (`Finish`) |

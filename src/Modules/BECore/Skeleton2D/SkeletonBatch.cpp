@@ -27,10 +27,6 @@ namespace BECore {
             return attachment.kind == SkeletonAttachmentKind::Region ? static_cast<uint32_t>(kRegionIndices.size()) : static_cast<uint32_t>(attachment.triangles.size());
         }
 
-        bool IsFinite(Vec2 point) {
-            return std::isfinite(point.x) && std::isfinite(point.y);
-        }
-
         Vec2 GetUv(const SkeletonAttachment& attachment, uint32_t vertex) {
             if (attachment.kind == SkeletonAttachmentKind::Region) {
                 return kRegionUvs[vertex];
@@ -123,7 +119,7 @@ namespace BECore {
         }
         for (Vec2& point : points) {
             point = placement.TransformPoint(point);
-            if (!IsFinite(point)) {
+            if (!point.IsFinite()) {
                 return;
             }
         }

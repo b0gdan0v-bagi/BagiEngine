@@ -78,7 +78,7 @@ namespace BECore {
         }
 
         bool Contains(const Rect& rect, Vec2 at, float reach = 0.0f) {
-            return !rect.IsEmpty() && at.x >= rect.x - reach && at.x <= rect.x + rect.w + reach && at.y >= rect.y - reach && at.y <= rect.y + rect.h + reach;
+            return !rect.IsEmpty() && rect.ContainsClosed(at, reach);
         }
 
         /// The part of a pixel an offset of the view moves the pixels by; 0 for one that is no number

@@ -39,11 +39,12 @@ namespace BECore {
                 return;
             }
             PlayPause* const pause = service.GetPause();
-            const Optional<bool> paused = GetParamBool(call.Params(), "paused");
-            if (!paused && FindParam(call.Params(), "paused")) {
-                call.Fail(ControlErrors::kInvalidParams, "'paused' has to be a boolean");
+            const auto given = ReadOptionalParam<bool>(call.Params(), "paused");
+            if (!given) {
+                call.Fail(given.error());
                 return;
             }
+            const Optional<bool> paused = *given;
             if (paused && pause == nullptr) {
                 call.Fail(ControlErrors::kInternalError, "this service has no pause to drive");
                 return;
