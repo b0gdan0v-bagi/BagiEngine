@@ -5,6 +5,7 @@
 #include <BECore/Widgets/PanelAssets/PanelAsset.h>
 #include <BECore/Widgets/PanelAssets/PanelBindingReader.h>
 #include <BECore/Widgets/PanelAssets/PanelBindingWriter.h>
+#include <BECore/Widgets/PanelAssets/PanelControlSurface.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <BECore/Widgets/PanelAssets/SingleFieldVisitor.h>
@@ -109,7 +110,7 @@ namespace BECore {
     class PanelInterpreter {
     public:
         /// The bytes a text field holds, the terminator included: room for the longest text a panel edits (the Sprite Library's list of names)
-        static constexpr size_t kInputBufferSize = 2048;
+        static constexpr size_t kInputBufferSize = kPanelInputMaxBytes + 1;
 
         PanelInterpreter();
 
