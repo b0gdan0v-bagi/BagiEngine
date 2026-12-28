@@ -34,6 +34,7 @@ namespace BECore {
             bool idleOnly = false;
             bool inMenu = false;
             Optional<KeyChord> extraChord = std::nullopt;
+            SceneGroupRule sceneGroup = SceneGroupRule::Nothing;
         };
 
         /// Marks a row the menu of its category lists by itself
@@ -44,6 +45,18 @@ namespace BECore {
 
         Row WithExtraChord(Row row, KeyChord chord) {
             row.extraChord = chord;
+            return row;
+        }
+
+        /// Marks a row that writes the scene or changes which scene is open (`EditorCommand::sceneGroup`)
+        Row WritesScene(Row row) {
+            row.sceneGroup = SceneGroupRule::Others;
+            return row;
+        }
+
+        /// Marks a row that saves or takes back
+        Row SavesOrTakesBack(Row row) {
+            row.sceneGroup = SceneGroupRule::Never;
             return row;
         }
 
@@ -63,7 +76,7 @@ namespace BECore {
             Vector<EditorCommand> table;
             table.reserve(rows.size());
             for (const Row& row : rows) {
-                table.push_back({row.id, GeneratedCategory(row.id), row.title, row.defaultChord, row.rebindable, row.repeats, row.idleOnly, row.inMenu, row.extraChord});
+                table.push_back({row.id, GeneratedCategory(row.id), row.title, row.defaultChord, row.rebindable, row.repeats, row.idleOnly, row.inMenu, row.extraChord, row.sceneGroup});
             }
             return table;
         }
@@ -116,10 +129,10 @@ namespace BECore {
                 {kWorkspaceProfiling, "Workspace: Profiling", std::nullopt, true},
                 {kWorkspaceAgents, "Workspace: Agents", std::nullopt, true},
                 {kWorkspaceChat, "Workspace: Chat", std::nullopt, true},
-                {kEditUndo, "Undo", kCtrlZ, false, true, true},
-                {kEditRedo, "Redo", kCtrlShiftZ, false, true, true},
-                InMenu({kSceneSave, "Save Scene", kCtrlS, true}),
-                {kFileSaveAll, "Save All", std::nullopt, true},
+                SavesOrTakesBack({kEditUndo, "Undo", kCtrlZ, false, true, true}),
+                SavesOrTakesBack({kEditRedo, "Redo", kCtrlShiftZ, false, true, true}),
+                SavesOrTakesBack(InMenu({kSceneSave, "Save Scene", kCtrlS, true})),
+                SavesOrTakesBack({kFileSaveAll, "Save All", std::nullopt, true}),
                 {kDocumentBrowse, "Open Document", std::nullopt, true},
                 {kDocumentBrowseClose, "Documents: Close Dialog", std::nullopt, false},
                 {kDocumentNew, "Document: New", std::nullopt, false},
@@ -134,12 +147,12 @@ namespace BECore {
                 {kDocumentUnsavedCancel, "Unsaved Document: Cancel", std::nullopt, false},
                 {kDocumentShowPanels, "Document: Show Panels", std::nullopt, false},
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
-                {kSceneEditorNewNodeFile, "New Node File", std::nullopt, false},
-                {kSceneEditorAddNodeFile, "Add Node File", std::nullopt, false},
+                SavesOrTakesBack({kSceneEditorNewNodeFile, "New Node File", std::nullopt, false}),
+                WritesScene({kSceneEditorAddNodeFile, "Add Node File", std::nullopt, false}),
                 {kSceneEditorSelectNode, "Select Node", std::nullopt, false},
-                {kSceneEditorRenameNode, "Apply Node Name", std::nullopt, false},
-                {kSceneEditorReloadFromDisk, "Scene: Reload From Disk", std::nullopt, false},
-                {kSceneEditorSaveOverDisk, "Scene: Save Over Disk", std::nullopt, false},
+                WritesScene({kSceneEditorRenameNode, "Apply Node Name", std::nullopt, false}),
+                SavesOrTakesBack({kSceneEditorReloadFromDisk, "Scene: Reload From Disk", std::nullopt, false}),
+                SavesOrTakesBack({kSceneEditorSaveOverDisk, "Scene: Save Over Disk", std::nullopt, false}),
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},
                 {kSceneEditorSelectionForward, "Selection Forward", kAltRight, true},
                 {kConfigSave, "Save Config", kCtrlShiftS, true},
@@ -210,7 +223,7 @@ namespace BECore {
                 {kArtGenSaveAsOpened, "Generate: Save Preset As Opened", std::nullopt, false},
                 {kArtGenReference, "Generate: Reference (useFile, clear, useSprite, useShape)", std::nullopt, false},
                 {kArtGenRun, "Generate: Run (generate, cancel)", std::nullopt, false},
-                {kArtGenAccept, "Generate: Accept (image, sound)", std::nullopt, false},
+                WritesScene({kArtGenAccept, "Generate: Accept (image, sound)", std::nullopt, false}),
                 {kArtGenListen, "Generate: Listen As Accepted", std::nullopt, false},
                 {kArtGenPasteToken, "Generate: Paste GPU Machine Token", std::nullopt, false},
                 {kArtGenSignOut, "Generate: Sign Out of My GPU Machine", std::nullopt, false},
@@ -222,7 +235,7 @@ namespace BECore {
                 {kArtInboxUnmark, "Art Inbox: Unmark Variant", std::nullopt, false},
                 {kArtInboxRejectOrder, "Art Inbox: Reject Order", std::nullopt, false},
                 {kArtInboxListen, "Art Inbox: Play or Stop Sound", std::nullopt, false},
-                {kArtInboxAccept, "Art Inbox: Accept Variant", std::nullopt, false},
+                WritesScene({kArtInboxAccept, "Art Inbox: Accept Variant", std::nullopt, false}),
                 {kArtSourcesRefresh, "Art Sources: Refresh", std::nullopt, false},
                 {kArtSourcesUse, "Art Sources: Use As The Default", std::nullopt, false},
                 {kFileChangesRescan, "File Changes: Rescan", std::nullopt, true},
@@ -270,10 +283,10 @@ namespace BECore {
                 {kActivityClear, "Activity: Clear", std::nullopt, false},
                 {kActivitySelectNode, "Activity: Select Node", std::nullopt, false},
                 {kViewHistory, "History", std::nullopt, true},
-                {kHistoryJump, "History: Jump To Step", std::nullopt, false},
+                SavesOrTakesBack({kHistoryJump, "History: Jump To Step", std::nullopt, false}),
                 {kHistoryRestore, "History: Restore Project Files", std::nullopt, false},
-                {kHistoryRestoreFile, "History: Restore One File", std::nullopt, false},
-                {kHistoryRestoreConfirm, "History: Restore All Listed Files", std::nullopt, false},
+                SavesOrTakesBack({kHistoryRestoreFile, "History: Restore One File", std::nullopt, false}),
+                SavesOrTakesBack({kHistoryRestoreConfirm, "History: Restore All Listed Files", std::nullopt, false}),
                 {kHistoryRestoreCancel, "History: Cancel Restore", std::nullopt, false},
                 InMenu({kViewPhysics, "Physics", std::nullopt, true}),
                 {kPhysicsPause, "Physics: Pause Or Resume", std::nullopt, false},
@@ -288,7 +301,7 @@ namespace BECore {
                 {kParticlesPause, "Particles: Pause Or Resume Preview", std::nullopt, false},
                 {kParticlesRestart, "Particles: Restart Preview", std::nullopt, false},
                 {kParticlesBurst, "Particles: Burst", std::nullopt, false},
-                {kParticlesApplyPreset, "Particles: Apply Preset", std::nullopt, false},
+                WritesScene({kParticlesApplyPreset, "Particles: Apply Preset", std::nullopt, false}),
                 {kParticlesSavePreset, "Particles: Save As Preset", std::nullopt, false},
                 InMenu({kViewFieldHelp, "Field Help", std::nullopt, true}),
                 {kFieldHelpSelect, "Field Help: Select Field", std::nullopt, false},
@@ -350,19 +363,19 @@ namespace BECore {
                 {kLayoutsSaveDialogSave, "Save Layout Dialog: Save", std::nullopt, false},
                 {kLayoutsSaveDialogEnter, "Save Layout Dialog: Enter", std::nullopt, false},
                 {kLayoutsSaveDialogCancel, "Save Layout Dialog: Cancel", std::nullopt, false},
-                {kSceneDialogsAddNode, "Add Node Dialog: OK", std::nullopt, false},
-                {kSceneDialogsAddComponent, "Add Component Dialog: Add", std::nullopt, false},
-                {kSceneDialogsNewNodeFile, "New Node File Dialog: OK", std::nullopt, false},
+                WritesScene({kSceneDialogsAddNode, "Add Node Dialog: OK", std::nullopt, false}),
+                WritesScene({kSceneDialogsAddComponent, "Add Component Dialog: Add", std::nullopt, false}),
+                SavesOrTakesBack({kSceneDialogsNewNodeFile, "New Node File Dialog: OK", std::nullopt, false}),
                 {kSceneDialogsCancel, "Scene Dialogs: Cancel", std::nullopt, false},
                 InMenu({kViewScenes, "Scenes", std::nullopt, false}),
                 {kSceneListOpened, "Scene: List Opened", std::nullopt, false},
-                {kSceneNew, "Scene: New", std::nullopt, false},
-                {kSceneOpen, "Scene: Open", std::nullopt, false},
-                {kSceneOpenSave, "Scene: Save And Open", std::nullopt, false},
-                {kSceneOpenDiscard, "Scene: Discard And Open", std::nullopt, false},
+                WritesScene({kSceneNew, "Scene: New", std::nullopt, false}),
+                WritesScene({kSceneOpen, "Scene: Open", std::nullopt, false}),
+                SavesOrTakesBack({kSceneOpenSave, "Scene: Save And Open", std::nullopt, false}),
+                SavesOrTakesBack({kSceneOpenDiscard, "Scene: Discard And Open", std::nullopt, false}),
                 {kSceneOpenCancel, "Scene: Cancel Open", std::nullopt, false},
                 {kSceneDelete, "Scene: Delete", std::nullopt, false},
-                {kSceneDeleteConfirm, "Scene: Confirm Delete", std::nullopt, false},
+                WritesScene({kSceneDeleteConfirm, "Scene: Confirm Delete", std::nullopt, false}),
                 {kSceneDeleteCancel, "Scene: Cancel Delete", std::nullopt, false},
                 InMenu({kViewPoolStrings, "Pool Strings", std::nullopt, true}),
                 {kPoolStringsRefresh, "Pool Strings: Refresh", std::nullopt, true},

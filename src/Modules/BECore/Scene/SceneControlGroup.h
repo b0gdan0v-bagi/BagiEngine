@@ -1,10 +1,17 @@
 #pragma once
 
+#include <BECore/Control/ControlTypes.h>
 #include <BECore/Scene/SceneControl.h>
+#include <BECore/Utils/EnumUtils.h>
 
 namespace BECore {
 
+    class ControlCall;
     class SceneEditHistory;
+
+    /// What an open group refuses of a call: nothing (`Nothing`), a call of anyone but the owner (`Others`: it writes the scene or changes which scene is
+    /// open), or everybody's (`Never`: it saves, or takes back what the group's commands address)
+    CORE_ENUM(SceneGroupRule, uint8_t, Nothing, Others, Never)
 
     namespace SceneControlErrors {
         /// Another client's group is open, or the call is one that no client may make while a group is open
@@ -27,11 +34,19 @@ namespace BECore {
      * `scene_save` and `doc_save` of all, the owner included, with `edit_open`. A group of another scene than the active one is stale: the next write drops it
      * (SceneEditHistory::Bind), so the gate lets everything through. Code that is no control call (the inspector) is never refused and joins the group.
      *
+     * `editor_command` is not judged here: the rule is the command row's, and the module that owns the table asks RefuseInOpenGroup().
+     *
      * A connection that ends inside its group rolls it back (a client end hook of @p service), a group of a scene that is no longer active is dropped instead.
      *
      * @p service must outlive any use of @p history, and so must @p history the handlers. Shapes and codes: `.claude/rules/control-scene-api.md`.
      * Registering twice replaces the handlers and the gate.
      */
     void RegisterSceneGroupControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history);
+
+    /**
+     * @brief The question the gate of RegisterSceneGroupControl() asks, for a call whose @p rule only the caller knows: the `edit_open` of @p call, or
+     * nothing. Nothing while no group of @p activeScene is open.
+     */
+    [[nodiscard]] Optional<ControlError> RefuseInOpenGroup(const SceneEditHistory& history, Scene* activeScene, const ControlCall& call, SceneGroupRule rule);
 
 }  // namespace BECore

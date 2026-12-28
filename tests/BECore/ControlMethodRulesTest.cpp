@@ -220,8 +220,8 @@ namespace BECore::Tests {
             Read("editor_selection", kReads),
             Read("editor_context", kReads),
             Read("editor_commands", kReads),
-            // Ungated by the group: entry edit-group-gate-win
-            Read("editor_command", kEditor, "edit-group-gate-win: a command of the editor, an undo or a save among them, runs under another's group"),
+            // The group's rule is the command row's, asked by the gate of `editor_command`: EditGroupCommandRulesTest.cpp
+            Read("editor_command", kEditor, "the rule is the command row's: EditGroupCommandRulesTest.cpp"),
             Read("editor_panels", kReads),
             Read("editor_panel_set", kEditor, kEditorState),
             Read("editor_changes", kReads),
@@ -362,7 +362,7 @@ namespace BECore::Tests {
             EXPECT_EQ(StringView(ofOwner.ErrorCode()), StringView(rule == GroupRule::Never ? "edit_open" : "")) << method.data() << " by the owner " << params.data();
         };
         for (const Row& row : kRows) {
-            // Ungated in the product: entry edit-group-gate-win
+            // The rule is the command row's, asked by the gate of `editor_command`, which this test registers none of: EditGroupCommandRulesTest.cpp
             if (row.method == "editor_command") {
                 continue;
             }
