@@ -21,22 +21,22 @@ namespace BECore {
             return c < kFirstPrintable || (c >= kFirstControlAfterAscii && c <= kLastC1Control) || c == kLineSeparator || c == kParagraphSeparator;
         }
 
-        void CleanInto(String& out, StringView path) {
-            out.clear();
-            for (size_t pos = 0; pos < path.size();) {
-                const char32_t c = Utf8::DecodeNext(path, pos);
-                Utf8::Append(out, IsControl(c) ? U' ' : c);
-            }
-        }
-
     }  // namespace
+
+    void CleanPastedText(String& out, StringView text) {
+        out.clear();
+        for (size_t pos = 0; pos < text.size();) {
+            const char32_t c = Utf8::DecodeNext(text, pos);
+            Utf8::Append(out, IsControl(c) ? U' ' : c);
+        }
+    }
 
     void AgentAttachment::ChooseNode(StringView path) {
         if (path.empty()) {
             _nodePath.clear();
             return;
         }
-        CleanInto(_scratch, path);
+        CleanPastedText(_scratch, path);
         if (_scratch != _nodePath) {
             _nodePath = _scratch;
             _current = &_nodePath;
@@ -44,7 +44,7 @@ namespace BECore {
     }
 
     void AgentAttachment::MoveNode(StringView path) {
-        CleanInto(_nodePath, path);
+        CleanPastedText(_nodePath, path);
     }
 
     void AgentAttachment::ChooseFile(StringView path) {
@@ -52,7 +52,7 @@ namespace BECore {
             _filePath.clear();
             return;
         }
-        CleanInto(_scratch, path);
+        CleanPastedText(_scratch, path);
         if (_scratch != _filePath) {
             _filePath = _scratch;
             _current = &_filePath;

@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/SceneEditorHostProbe.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -500,6 +501,29 @@ namespace BECore::Tests {
         EXPECT_EQ(Chat(id).kind, TerminalLauncherKind::Claude);
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "fix-the-board"); }));
         EXPECT_TRUE(ScreenHas(id, "ready"));
+    }
+
+    TEST_F(TerminalChatWindowTest, TheInsertButtonsAndTheStartAgentPasteSendNoLineBreakOfAName) {
+        ProbeSceneEditorHost host;
+        const SceneEditorHostHandle registered = SceneEditorHostRegistry::GetInstance().Register(host);
+        host.SelectOne("node");
+        host.selection.count = 1;
+        host.selection.nodes.emplace_back().path = "/one\ntwo\rthree";
+        // `-icrnl`: a CR that arrives is shown as `^M` and not turned into a new line
+        ASSERT_NO_FATAL_FAILURE(Start("stty -echo -icanon -icrnl; echo ready; exec cat -v", true));
+        const TerminalChatId first = AddByEvent(TerminalLauncherKind::Shell);
+        Settle();
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(first, "ready"); }));
+
+        ASSERT_NO_FATAL_FAILURE(ClickIcon("###chat1", "##insertNode"));
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(first, "three"); }));
+        EXPECT_TRUE(ScreenHas(first, "/one two three")) << ScreenText(Require(HostChats().GetSession(first)).GetView()).c_str();
+
+        TodoStartAgentRequestEvent::Emit(String("four\rfive"));
+        Settle();
+        const TerminalChatId second = _widget->GetChats().GetView(1).id;
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(second, "five"); }));
+        EXPECT_TRUE(ScreenHas(second, "four five")) << ScreenText(Require(HostChats().GetSession(second)).GetView()).c_str();
     }
 
     TEST_F(TerminalChatWindowTest, AStartAgentWithNoEntryIdIsAToastAndOpensNothing) {

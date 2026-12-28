@@ -275,6 +275,16 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(TerminalLaunchersTest, EveryAgentOnWindowsLooksForNoProgramInTheChatsFolderAndTheShellAsThePersonSetIt) {
+        const Vector<Pair<String, String>> environment = {{String("NoDefaultCurrentDirectoryInExePath"), String("1")}};
+        for (const StringView program : {StringView("C:\\npm\\agent.exe"), StringView("C:\\npm\\agent.cmd")}) {
+            for (const TerminalLauncherKind kind : {TerminalLauncherKind::Claude, TerminalLauncherKind::OpenCode, TerminalLauncherKind::Gemini}) {
+                EXPECT_EQ(WindowsLine(kind, program).environment, environment) << String(program).c_str();
+            }
+            EXPECT_TRUE(WindowsLine(TerminalLauncherKind::Shell, program).environment.empty());
+        }
+    }
+
     TEST(TerminalLaunchersTest, OpenCodesHelpIsAskedInTheSameCommandProcessorWhateverItsFileIs) {
         for (const StringView program : {StringView("C:\\a b\\opencode.exe"), StringView("C:\\a b\\opencode.cmd")}) {
             for (const TerminalAgentHint hint : kHints) {

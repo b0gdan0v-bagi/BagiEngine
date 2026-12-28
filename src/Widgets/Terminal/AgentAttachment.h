@@ -9,6 +9,9 @@ namespace BECore {
     /// How many characters, spaces aside, make an input a message: a key that answers a menu of the program is one
     inline constexpr uint32_t kAttachmentMinTyped = 2;
 
+    /// Sets @p out to @p text with a space for every control character and line separator: a text from data pasted so cannot press Enter or end the paste
+    void CleanPastedText(String& out, StringView text);
+
     /**
      * @brief What goes with the next message of one agent chat: the selected node's path or the file chosen last, and whether there is a message to go with
      *
