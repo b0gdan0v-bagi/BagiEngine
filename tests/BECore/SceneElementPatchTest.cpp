@@ -771,4 +771,271 @@ namespace BECore::Tests {
 </components></node>)"));
     }
 
+    namespace {
+
+        // Another writer gave the root a layer since the three children were read
+        constexpr const char* kChildrenFile = R"(<node name="F" layer="5"><children><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/></children></node>)";
+        constexpr const char* kChildrenLoaded = R"(<node name="F"><children><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/></children></node>)";
+
+        /// kChildrenFile after the three-way patch to a root whose children are @p children
+        String MergedChildren(const char* children) {
+            const String current = "<node name=\"F\"><children>{}</children></node>"_format(children);
+            return ExactNode(kChildrenFile, kChildrenLoaded, current.c_str(), kChildrenFile);
+        }
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, AMergeWritesNoChildOverAnotherWhenOneWasRemoved) {
+        EXPECT_EQ(MergedChildren(R"(<node name="B" layer="20"/><node name="C" layer="3"/>)"),
+                  Text(R"(<node name="F" layer="5"><children><node name="A" layer="1"/><node name="B" layer="20"/><node name="C" layer="3"/></children></node>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeWritesNoChildOverAnotherWhenOneWasInserted) {
+        EXPECT_EQ(MergedChildren(R"(<node name="N" layer="9"/><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/>)"),
+                  Text(R"(<node name="F" layer="5"><children><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/><node name="N" layer="9"/></children></node>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeWritesNoChildOverAnotherWhenOneWasMoved) {
+        EXPECT_EQ(MergedChildren(R"(<node name="C" layer="30"/><node name="A" layer="1"/><node name="B" layer="2"/>)"),
+                  Text(R"(<node name="F" layer="5"><children><node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="30"/></children></node>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeTellsAReferenceWrittenInlineByItsName) {
+        // R has the shape of the inline Box, which must take the place of the reference it was and not the element of R
+        const char* changedFile = R"(<node name="F" layer="5"><children><node ref="nodes/Box" name="Box"/><node name="R"><components><component type="Quad"/></components></node></children></node>)";
+        const char* loaded = R"(<node name="F"><children><node ref="nodes/Box" name="Box"/><node name="R"><components><component type="Quad"/></components></node></children></node>)";
+        const char* current = R"(<node name="F"><children><node name="Box"><components><component type="Quad"/></components></node></children></node>)";
+
+        EXPECT_EQ(
+            ExactNode(changedFile, loaded, current, changedFile),
+            Text(
+                R"(<node name="F" layer="5"><children><node name="Box"><components><component type="Quad"/></components></node><node name="R"><components><component type="Quad"/></components></node></children></node>)"));
+    }
+
+    namespace {
+
+        /// A `<node>` with @p attributes whose list @p list holds @p items
+        String NodeWith(const char* attributes, const char* list, const char* items) {
+            return "<node name=\"F\"{}><{}>{}</{}></node>"_format(attributes, list, items, list);
+        }
+
+        /**
+         * The text of a node after the three-way patch of its list @p list: the file holds @p file, to which another writer also gave the root a
+         * layer, and it was read as @p loaded. Every node of the file is written as it loads.
+         */
+        String MergedList(const char* list, const char* file, const char* loaded, const char* current) {
+            pugi::xml_document target;
+            pugi::xml_document base;
+            pugi::xml_document wanted;
+            Parse(target, NodeWith(" layer=\"5\"", list, file).c_str());
+            Parse(base, NodeWith("", list, loaded).c_str());
+            Parse(wanted, NodeWith("", list, current).c_str());
+            PatchNodeElement(target.document_element(), wanted.document_element(), base.document_element(), [](pugi::xml_node fileNode, pugi::xml_node out) {
+                out.append_copy(fileNode);
+                return true;
+            });
+            return XmlFieldDiff::CompactText(target.document_element());
+        }
+
+        String MergedListText(const char* list, const char* items) {
+            return Text(NodeWith(" layer=\"5\"", list, items).c_str());
+        }
+
+        // Three children of one name
+        constexpr const char* kNamesakes = R"(<node name="X" layer="1"/><node name="X" layer="2"/><node name="X" layer="3"/>)";
+
+        // Three scripts of one file
+        constexpr const char* kScripts =
+            R"(<component type="ScriptComponent" script="a" power="1"/><component type="ScriptComponent" script="a" power="2"/><component type="ScriptComponent" script="a" power="3"/>)";
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, AMergeEditsOneOfNamesakesWhereItIs) {
+        const char* current = R"(<node name="X" layer="1"/><node name="X" layer="20"/><node name="X" layer="3"/>)";
+        EXPECT_EQ(MergedList("children", kNamesakes, kNamesakes, current), MergedListText("children", current));
+
+        // Namesakes of one text: the other writer changed the second, the first is edited here
+        const char* twins = R"(<node name="X" layer="1"/><node name="X" layer="1"/>)";
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="1"/><node name="X" layer="7"/>)", twins, R"(<node name="X" layer="9"/><node name="X" layer="1"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="9"/><node name="X" layer="7"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeAddsAnEditedNamesakeThatItCannotTellFromTheRest) {
+        // The first one was removed, so the edited one may be either of the two that changed
+        EXPECT_EQ(MergedList("children", kNamesakes, kNamesakes, R"(<node name="X" layer="20"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="1"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="20"/>)"));
+
+        // A new node of the same shape does not even out the counts for a weaker match
+        EXPECT_EQ(MergedList("children", kNamesakes, kNamesakes, R"(<node name="X" layer="20"/><node name="X" layer="3"/><node name="N" layer="9"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="1"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="20"/><node name="N" layer="9"/>)"));
+
+        // Each took the value of the next: no element of a node that is gone is written over
+        EXPECT_EQ(MergedList("children", kNamesakes, kNamesakes, R"(<node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="4"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="1"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="4"/>)"));
+
+        // The other writer removed one and changed another, so the edited first one has no element that is surely its own
+        const char* file = R"(<node name="X" layer="22"/><node name="X" layer="3"/>)";
+        EXPECT_EQ(MergedList("children", file, kNamesakes, R"(<node name="X" layer="10"/><node name="X" layer="2"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="10"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeGivesNoElementOfARemovedChildToARenamedOne) {
+        const char* loaded = R"(<node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/>)";
+
+        EXPECT_EQ(MergedList("children", loaded, loaded, R"(<node name="B2" layer="2"/><node name="C" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/><node name="B2" layer="2"/>)"));
+
+        // A node inserted and another renamed, the other writer's change on the renamed one
+        const char* file = R"(<node name="A" layer="1" active="false"/><node name="B" layer="2"/><node name="C" layer="3"/>)";
+        EXPECT_EQ(MergedList("children", file, loaded, R"(<node name="N" layer="9"/><node name="A2" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="A" layer="1" active="false"/><node name="B" layer="2"/><node name="C" layer="3"/><node name="N" layer="9"/><node name="A2" layer="1"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeWritesNoScriptOverAnotherOfItsFile) {
+        const char* edited =
+            R"(<component type="ScriptComponent" script="a" power="1"/><component type="ScriptComponent" script="a" power="20"/><component type="ScriptComponent" script="a" power="3"/>)";
+        EXPECT_EQ(MergedList("components", kScripts, kScripts, edited), MergedListText("components", edited));
+
+        const char* withoutFirst = R"(<component type="ScriptComponent" script="a" power="20"/><component type="ScriptComponent" script="a" power="3"/>)";
+        EXPECT_EQ(
+            MergedList("components", kScripts, kScripts, withoutFirst),
+            MergedListText(
+                "components",
+                R"(<component type="ScriptComponent" script="a" power="1"/><component type="ScriptComponent" script="a" power="2"/><component type="ScriptComponent" script="a" power="3"/><component type="ScriptComponent" script="a" power="20"/>)"));
+
+        // The other writer removed the first and changed the second
+        const char* file = R"(<component type="ScriptComponent" script="a" power="22"/><component type="ScriptComponent" script="a" power="3"/>)";
+        const char* current =
+            R"(<component type="ScriptComponent" script="a" power="10"/><component type="ScriptComponent" script="a" power="2"/><component type="ScriptComponent" script="a" power="3"/>)";
+        EXPECT_EQ(MergedList("components", file, kScripts, current),
+                  MergedListText(
+                      "components",
+                      R"(<component type="ScriptComponent" script="a" power="22"/><component type="ScriptComponent" script="a" power="3"/><component type="ScriptComponent" script="a" power="10"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeGuessesNoPlaceWhenAnAdditionEvensOutARemoval) {
+        // The other writer removed the first, changed the second and added one: as many as before, and one of them still stands at a free place
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="9"/>)", kNamesakes,
+                             R"(<node name="X" layer="10"/><node name="X" layer="2"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="9"/><node name="X" layer="10"/>)"));
+
+        // The same done here, and the other writer changed the first
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/>)", kNamesakes,
+                             R"(<node name="X" layer="20"/><node name="X" layer="3"/><node name="X" layer="9"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="20"/><node name="X" layer="9"/>)"));
+
+        // Nodes of one shape under other names
+        const char* distinct = R"(<node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/>)";
+        EXPECT_EQ(MergedList("children", distinct, distinct, R"(<node name="B2" layer="2"/><node name="C" layer="3"/><node name="N" layer="9"/>)"),
+                  MergedListText("children", R"(<node name="A" layer="1"/><node name="B" layer="2"/><node name="C" layer="3"/><node name="B2" layer="2"/><node name="N" layer="9"/>)"));
+
+        const char* scripts =
+            R"(<component type="ScriptComponent" script="a" power="22"/><component type="ScriptComponent" script="a" power="3"/><component type="ScriptComponent" script="a" power="9"/>)";
+        const char* current =
+            R"(<component type="ScriptComponent" script="a" power="10"/><component type="ScriptComponent" script="a" power="2"/><component type="ScriptComponent" script="a" power="3"/>)";
+        EXPECT_EQ(
+            MergedList("components", scripts, kScripts, current),
+            MergedListText(
+                "components",
+                R"(<component type="ScriptComponent" script="a" power="22"/><component type="ScriptComponent" script="a" power="3"/><component type="ScriptComponent" script="a" power="9"/><component type="ScriptComponent" script="a" power="10"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeKeepsTheChangeOfANamesakeWhenASiblingIsAddedRemovedOrMovedHere) {
+        const char* firstChanged = R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/>)";
+
+        // Added: one in front, and the first edited
+        EXPECT_EQ(MergedList("children", firstChanged, kNamesakes, R"(<node name="X" layer="9"/><node name="X" layer="10"/><node name="X" layer="2"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="9"/><node name="X" layer="10"/>)"));
+
+        // Removed: the first, and the second edited
+        EXPECT_EQ(MergedList("children", firstChanged, kNamesakes, R"(<node name="X" layer="20"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="11"/><node name="X" layer="2"/><node name="X" layer="3"/><node name="X" layer="20"/>)"));
+
+        // Moved: the last to the front, and the other two edited
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="1"/><node name="X" layer="22"/><node name="X" layer="3"/>)", kNamesakes,
+                             R"(<node name="X" layer="3"/><node name="X" layer="10"/><node name="X" layer="20"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="1"/><node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="10"/><node name="X" layer="20"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeKeepsTheChangeOfANamesakeWhenTheOtherWriterAddedRemovedOrMovedASibling) {
+        const char* secondEdited = R"(<node name="X" layer="1"/><node name="X" layer="20"/><node name="X" layer="3"/>)";
+
+        // Added: one in front, and the second changed
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="9"/><node name="X" layer="1"/><node name="X" layer="22"/><node name="X" layer="3"/>)", kNamesakes, secondEdited),
+                  MergedListText("children", R"(<node name="X" layer="9"/><node name="X" layer="1"/><node name="X" layer="22"/><node name="X" layer="3"/><node name="X" layer="20"/>)"));
+
+        // Removed: the first, and the last changed
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="2"/><node name="X" layer="33"/>)", kNamesakes, R"(<node name="X" layer="10"/><node name="X" layer="2"/><node name="X" layer="3"/>)"),
+                  MergedListText("children", R"(<node name="X" layer="2"/><node name="X" layer="33"/><node name="X" layer="10"/>)"));
+
+        // Moved: the last to the front, and the other two changed
+        EXPECT_EQ(MergedList("children", R"(<node name="X" layer="3"/><node name="X" layer="11"/><node name="X" layer="22"/>)", kNamesakes, secondEdited),
+                  MergedListText("children", R"(<node name="X" layer="3"/><node name="X" layer="11"/><node name="X" layer="22"/><node name="X" layer="20"/>)"));
+    }
+
+    namespace {
+
+        constexpr const char* kQuad = R"(<component type="Quad"/>)";
+        constexpr const char* kText = R"(<component type="Text"/>)";
+        constexpr const char* kButton = R"(<component type="Button"/>)";
+        constexpr const char* kShadowedQuad = R"(<component type="Quad"/><component type="Shadow"/>)";
+
+        /// A child that only its components tell from its namesakes
+        String Shaped(int layer, const char* components) {
+            return "<node name=\"X\" layer=\"{}\"><components>{}</components></node>"_format(layer, components);
+        }
+
+        String Children(const String& first, const String& second) {
+            return "{}{}"_format(first, second);
+        }
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, AMergePairsNoNamesakeByPlaceWithOtherComponentsWhenItsOwnAreThereElsewhere) {
+        const String loaded = Children(Shaped(1, kQuad), Shaped(2, kText));
+
+        // The other writer swapped the two and edited both
+        const String swapped = Children(Shaped(22, kText), Shaped(11, kQuad));
+        EXPECT_EQ(MergedList("children", swapped.c_str(), loaded.c_str(), Children(Shaped(10, kQuad), Shaped(2, kText)).c_str()),
+                  MergedListText("children", Children(swapped, Shaped(10, kQuad)).c_str()));
+
+        // Here the Text node took the first place and a new one the second
+        const String edited = Children(Shaped(11, kQuad), Shaped(2, kText));
+        const String current = Children(Shaped(20, kText), Shaped(9, kButton));
+        EXPECT_EQ(MergedList("children", edited.c_str(), loaded.c_str(), current.c_str()), MergedListText("children", Children(edited, current).c_str()));
+    }
+
+    TEST(SceneElementPatchTest, AMergePatchesANamesakeThatGainedAComponentWhereItIs) {
+        const String loaded = Children(Shaped(1, kQuad), Shaped(2, kText));
+        const String file = Children(Shaped(1, kQuad), Shaped(22, kText));
+        const String current = Children(Shaped(1, kShadowedQuad), Shaped(2, kText));
+
+        EXPECT_EQ(MergedList("children", file.c_str(), loaded.c_str(), current.c_str()), MergedListText("children", Children(Shaped(1, kShadowedQuad), Shaped(22, kText)).c_str()));
+    }
+
+    namespace {
+
+        /// How many texts of elements a patch of a scene of @p count sibling nodes makes when every node of it changed
+        size_t TextsToPatch(size_t count) {
+            String loaded = "<scene name=\"Main\"><nodes>";
+            String current = loaded;
+            for (size_t i = 0; i < count; ++i) {
+                loaded += "<node name=\"{}\" layer=\"1\"/>"_format(i);
+                current += "<node name=\"{}\" layer=\"2\"/>"_format(i);
+            }
+            loaded += "</nodes></scene>";
+            current += "</nodes></scene>";
+
+            const size_t before = XmlFieldDiff::CompactTextCount();
+            Patched(loaded.c_str(), loaded.c_str(), current.c_str());
+            return XmlFieldDiff::CompactTextCount() - before;
+        }
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, TheTextsAPatchMakesGrowWithTheSiblingsAndNotWithTheirPairs) {
+        // A text per pair of siblings would make about four times as many for twice the nodes
+        EXPECT_LT(TextsToPatch(128), 3 * TextsToPatch(64));
+    }
+
 }  // namespace BECore::Tests
