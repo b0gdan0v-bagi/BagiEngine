@@ -105,7 +105,7 @@ namespace BECore {
     }
 
     void RoomStoreWorker::RunApply(const RoomRecordRequest& request) {
-        std::chrono::milliseconds delay = _settings.retryDelay;
+        Backoff backoff(_settings.retryDelay, _settings.maxRetryDelay);
         bool draining = false;
         for (int tries = 1;; ++tries) {
             RoomStoreRun run;
@@ -129,7 +129,7 @@ namespace BECore {
                 return;
             }
             Block();
-            if (!WaitForRetry(delay, draining)) {
+            if (!WaitForRetry(backoff, draining)) {
                 Finish(std::move(run.result), true);
                 return;
             }
@@ -164,26 +164,24 @@ namespace BECore {
         }
     }
 
-    bool RoomStoreWorker::WaitForRetry(std::chrono::milliseconds& delay, bool& draining) {
+    bool RoomStoreWorker::WaitForRetry(Backoff<std::chrono::milliseconds>& backoff, bool& draining) {
         UniqueLock lock(_mutex);
         if (!_stopping) {
-            if (!_changed.wait_for(lock, delay, [this] { return _stopping; })) {
-                delay = std::min(delay * 2, _settings.maxRetryDelay);
+            if (!_changed.wait_for(lock, backoff.Next(), [this] { return _stopping; })) {
                 return true;
             }
         }
         if (!draining) {
             // Stop() has come: the next try is at once, and a long delay that had built up does not eat the drain time
             draining = true;
-            delay = _settings.retryDelay;
+            backoff.Reset();
             return true;
         }
-        const auto next = std::chrono::steady_clock::now() + delay;
+        const auto next = std::chrono::steady_clock::now() + backoff.Next();
         if (next >= _drainEnd) {
             return false;
         }
         _changed.wait_until(lock, next, [] { return false; });
-        delay = std::min(delay * 2, _settings.maxRetryDelay);
         return true;
     }
 

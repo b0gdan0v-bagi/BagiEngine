@@ -66,6 +66,8 @@ namespace BECore {
         _app = std::move(options.app);
         _appVersion = std::move(options.appVersion);
         _limits = options.limits;
+        _stateBackoff = Backoff(_limits.firstRetryDelay, _limits.maxRetryDelay);
+        _postBackoff = _stateBackoff;
         _clock = std::move(options.clock);
         if (!_sessionStart) {
             _sessionStart = Now();
@@ -112,7 +114,7 @@ namespace BECore {
             RetryState();  // the last chance: the answer is forgotten below
         }
         _stateDirty = false;
-        _stateRetryDelay = {};
+        _stateBackoff.Reset();
         _stateRetryAt = {};
         _spool = {};
         _consent = TelemetryConsent::NotAsked;
@@ -141,7 +143,7 @@ namespace BECore {
                 _spool.RemovePieces();
                 if (_stateDirty) {
                     // The removed pieces may have made the room the write lacked
-                    _stateRetryDelay = {};
+                    _stateBackoff.Reset();
                     RetryState();
                 }
             }
@@ -176,12 +178,11 @@ namespace BECore {
         }
         _stateDirty = !_spool.SaveState(TelemetryState{.consent = _consent, .install = _install, .forget = _forget});
         if (_stateDirty) {
-            _stateRetryDelay = NextRetryDelay(_stateRetryDelay);
-            _stateRetryAt = Now() + _stateRetryDelay;
+            _stateRetryAt = Now() + _stateBackoff.Next();
             return;
         }
         _storedGranted = _consent == TelemetryConsent::Granted;
-        _stateRetryDelay = {};
+        _stateBackoff.Reset();
     }
 
     void Telemetry::RetryState() {
@@ -191,10 +192,6 @@ namespace BECore {
         if (_stateDirty && _storedGranted && _consent != TelemetryConsent::Granted && _spool.RemoveState()) {
             _storedGranted = false;
         }
-    }
-
-    std::chrono::seconds Telemetry::NextRetryDelay(std::chrono::seconds last) const {
-        return last.count() == 0 ? _limits.firstRetryDelay : std::min(last * 2, _limits.maxRetryDelay);
     }
 
     void Telemetry::MakeDeletion() {
@@ -544,7 +541,7 @@ namespace BECore {
         _transport = std::move(transport);
         _post = TelemetryPost::None;
         _retryAt = {};
-        _retryDelay = {};
+        _postBackoff.Reset();
     }
 
     void Telemetry::Update(Clock::time_point now) {
@@ -602,12 +599,11 @@ namespace BECore {
         }
         // A deletion request waits for a receiver that takes it, however often it is refused
         if (result == TelemetryPostResult::Retry || (ended == TelemetryPost::Deletion && result == TelemetryPostResult::Refused)) {
-            _retryDelay = NextRetryDelay(_retryDelay);
-            _retryAt = now + _retryDelay;
+            _retryAt = now + _postBackoff.Next();
             return;
         }
         _retryAt = {};
-        _retryDelay = {};
+        _postBackoff.Reset();
         if (ended == TelemetryPost::Deletion) {
             _forget.erase(_forget.begin());
             _deletion.bytes.clear();
@@ -690,7 +686,7 @@ namespace BECore {
             _post = TelemetryPost::Ignored;
         }
         _retryAt = {};
-        _retryDelay = {};
+        _postBackoff.Reset();
     }
 
 }  // namespace BECore

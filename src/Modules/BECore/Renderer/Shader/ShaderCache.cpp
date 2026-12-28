@@ -4,6 +4,7 @@
 #include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderSourceView.h>
 #include <BECore/Renderer/Shader/ShaderToolRun.h>
+#include <BECore/Utils/Environment.h>
 #include <BECore/Utils/Sha256.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -96,8 +97,8 @@ namespace BECore {
         if (!kIsDesktop) {
             return {};
         }
-        if (const char* overridden = SDL_getenv(String(kShaderCacheEnvironmentVariable).c_str()); overridden != nullptr && overridden[0] != '\0') {
-            return Path(StringView(overridden));
+        if (const Optional<String> overridden = ReadEnvironmentVariable(String(kShaderCacheEnvironmentVariable).c_str())) {
+            return Path(*overridden);
         }
         char* pref = SDL_GetPrefPath(kPrefOrganization, kPrefApplication);
         if (pref == nullptr) {
