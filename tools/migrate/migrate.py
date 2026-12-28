@@ -46,6 +46,7 @@ OTHER_PRESET = "linux-server-release"
 STEPS_REFUSED = ("migrate: there is no --steps: an app's own step is C++, a source added to its BagiMigrate target with a static "
                  "MigrationStepRegistrar (engine/src/Modules/BECore/Migrate/CLAUDE.md)")
 LINES_EXTENSION = ".jsonl"
+BACKUP_MARKER = ".bagi-migration-backup"  # `kMigrationBackupMarker`
 HEADER_MARKS = ("scenario", "replay")  # a header has one of them, its integer format version
 OLD_KEY, NEW_KEY = "game", "app"
 JSON_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]')  # the strings and brackets of a text that parsed
@@ -204,13 +205,33 @@ def _is_skipped(parent: Path, root: Path, name: str, in_config: bool) -> bool:
     return parent == root and name == ENGINE_SUBMODULE and any((parent / name / mark).exists() for mark in ENGINE_MARKS)
 
 
+def _is_marked_backup(folder: Path, in_config: bool) -> bool:
+    """Whether an earlier run keeps originals in `folder`. Below `config` the engine loads everything, marked or not."""
+    return not (in_config or folder.name == CONTENT_FOLDER) and (folder / BACKUP_MARKER).exists()
+
+
+def _backup_refused(root: Path, backup: Path) -> bool:
+    """Whether the program refused `backup` (`BackupToMark` of `MigrationRun.cpp`): a folder below the root that its scan would
+    search is refused when it lies in `config`, and one it takes has the marker before the first file is written."""
+    if root not in backup.parents:
+        return False
+    parent, in_config = root, root.name == CONTENT_FOLDER
+    for name in backup.relative_to(root).parts:
+        if _is_skipped(parent, root, name, in_config):
+            return False
+        in_config = in_config or name == CONTENT_FOLDER
+        parent /= name
+    return in_config or not (backup / BACKUP_MARKER).exists()
+
+
 def _lines_files(root: Path, backup: Optional[Path]) -> Iterator[Path]:
     """The `.jsonl` files below `root`; a linked folder is not entered and a linked file is not yielded, since writing it would put a file in the
-    link's place. The copies in `backup` are nobody's to rewrite."""
+    link's place. The copies in `backup` and in a marked folder of an earlier run are nobody's to rewrite."""
     for current, folders, files in os.walk(root):
         parent = Path(current)
         in_config = CONTENT_FOLDER in (root.name, *parent.relative_to(root).parts)
-        folders[:] = sorted(name for name in folders if parent / name != backup and not _is_skipped(parent, root, name, in_config))
+        folders[:] = sorted(name for name in folders if parent / name != backup and not _is_skipped(parent, root, name, in_config)
+                            and not _is_marked_backup(parent / name, in_config))
         for name in sorted(files):
             if name.endswith(LINES_EXTENSION) and (parent / name).is_file() and not (parent / name).is_symlink():
                 yield parent / name
@@ -372,6 +393,9 @@ def main(argv: Optional[Sequence[str]] = None, engine_root: Path = ENGINE_ROOT) 
     code = _run_with_diff(command, root) if args.diff else _exit_code(subprocess.run(command).returncode)
     # For another content version the program writes nothing, and the run as a whole does not
     if args.content_version is not None and args.content_version != content_version(engine_root):
+        return code
+    # A backup folder the program did not take gets no originals of this pass either
+    if backup and not (args.check or args.diff) and _backup_refused(root, backup):
         return code
     return max(code, migrate_headers(root, args.check, args.diff, backup))
 

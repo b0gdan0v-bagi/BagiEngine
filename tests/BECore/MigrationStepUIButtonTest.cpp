@@ -167,6 +167,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(Holds(run.text, "name=\"A&amp;BCaption\"")) << run.text.c_str();
     }
 
+    TEST(MigrationStepUIButtonTest, AWrappedValueReadsTheSameInTheComponent) {
+        for (const char* lineBreak : {"\n", "\r\n"}) {
+            const StepRun run = Apply(Format("<node>{0}  <components>{0}    <element type=\"UIButton\" name=\"B\" text=\"First{0}second\tthird&#10;fourth\""
+                                             " tooltip=\"one{0}two\" action=\"A\"/>{0}  </components>{0}</node>{0}",
+                                             lineBreak));
+            ASSERT_TRUE(run.failures.empty());
+            auto parsed = XmlTextDocument::Parse(run.text);
+            ASSERT_TRUE(parsed.has_value()) << run.text.c_str();
+            Vector<String> texts;
+            for (XmlTextElement* element : (*parsed)->Root().Descendants()) {
+                if (element->Has("text")) {
+                    texts.push_back(Require(element->Get("text")));
+                }
+            }
+            ASSERT_EQ(texts.size(), 2u) << run.text.c_str();
+            EXPECT_STREQ(texts[0].c_str(), "First second third\nfourth");
+            EXPECT_STREQ(texts[1].c_str(), "one two");
+        }
+    }
+
     TEST(MigrationStepUIButtonTest, AVariantMayKeepSettingTheLayoutAndAnotherCanvasIsNotLookedAt) {
         const StepRun run = Apply("<node><components>"
                                   "<component type=\"UICanvasComponent\"><elements><element type=\"UIButton\" name=\"Go\" text=\"Go\"/></elements>"

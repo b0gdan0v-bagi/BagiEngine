@@ -51,6 +51,11 @@ namespace BECore {
             return _textModeNote;
         }
 
+        /// Why no save writes the config: tools/tables generated it. Empty for any other; names the sheets
+        [[nodiscard]] const String& GetGeneratedNote() const {
+            return _generatedNote;
+        }
+
         /// The document element of the config as the manager holds it now; invalid for a config it does not hold as XML
         [[nodiscard]] XmlNode GetXmlRoot() const;
 
@@ -193,6 +198,7 @@ namespace BECore {
         CommandHistory _history;                      // of the one mode the config is edited in
         Optional<ReflectedConfigDocument> _document;  // holds node handles into the config's XML
         String _textModeNote;
+        String _generatedNote;
         Vector<String> _saveRefusal;
         uint64_t _refusalVersion = 0;  // of `_history` when `_saveRefusal` was made: a step moves it
         uint32_t _openCount = 0;

@@ -3,6 +3,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSession.h>
 #include <Widgets/ImGuiTextInput.h>
+#include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -30,6 +31,11 @@ namespace BECore {
             session.GetHistory().Seal();
         }
         Sync(session);
+        if (const String& note = session.GetGeneratedNote(); !note.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);
+            ImGui::TextWrapped("Not saved here: %s", note.c_str());
+            ImGui::PopStyleColor();
+        }
         if (ReflectedConfigDocument* const document = session.GetDocument()) {
             const uint64_t textCommits = GetTextCommitCount();
             _objects.Draw(*document);

@@ -264,8 +264,8 @@ namespace BECore {
         }
         const XmlNode root = Configs().GetConfig(ConfigNames::scene);
         for (const IntrusivePtr<Scene>& scene : manager->GetScenes()) {
-            // The history is the active scene's alone, and so are the rects that wait for a node file
-            const bool edited = scene.Get() == manager->GetActiveScene() && (History().IsDirty() || _uiFileSession.PendingCount() > 0);
+            // The rects that wait for a node file are the active scene's alone
+            const bool edited = History().IsDirty(*scene) || (scene.Get() == manager->GetActiveScene() && _uiFileSession.PendingCount() > 0);
             const PoolString name = scene->GetName();
             // A scene the file holds no longer stays as it is: there is nothing to load
             if (!edited && SceneSourceChanged(Configs(), *scene) && FindSceneElement(root.GetPugiNode(), name.ToStringView()) && ReloadSceneFromConfig(*manager, name)) {
@@ -313,8 +313,9 @@ namespace BECore {
             return RemoteSceneView::Inspect(*remote);
         }
         SceneInspectedNode inspected;
-        inspected.hasScene = FindActiveScene() != nullptr;
-        inspected.dirty = History().IsDirty();
+        Scene* const scene = FindActiveScene();
+        inspected.hasScene = scene != nullptr;
+        inspected.dirty = scene != nullptr && History().IsDirty(*scene);
         inspected.changedOnDisk = _changedOnDisk;
         inspected.saveBlocked = CoreManager::GetPlaySession().IsSaveBlocked();
         if (const SceneNode* const node = FindInspected()) {
@@ -357,18 +358,22 @@ namespace BECore {
     void SceneEditorWidget::AppendDocuments(Vector<EditorDocumentState>& out) {
         if (Scene* const scene = FindActiveScene()) {
             const size_t first = out.size();
-            AppendSceneDocuments(out, Configs(), *scene, History().IsDirty(), _uiFileSession);
+            AppendSceneDocuments(out, Configs(), *scene, History().IsDirty(*scene), _uiFileSession);
             // What SaveActiveScene() refuses
             const bool blocked = FindRemote() != nullptr || CoreManager::GetPlaySession().IsSaveBlocked();
             for (size_t i = first; i < out.size(); ++i) {
                 out[i].blocked = blocked;
+            }
+            if (const SceneManager* const manager = CoreManager::FindSceneManager()) {
+                AppendLeftSceneDocuments(out, Configs(), manager->GetScenes(), *scene, History());
             }
         }
     }
 
     void SceneEditorWidget::SaveDocument(StringView id) {
         // A dirty scene is written for its own row alone, which EditorDocuments may hold back; that save takes the pending elements with it
-        if (DocumentIdName(EditorDocumentKind::Scene, id) || (!History().IsDirty() && _uiFileSession.PendingCount() > 0)) {
+        Scene* const scene = FindActiveScene();
+        if (DocumentIdName(EditorDocumentKind::Scene, id) || (scene != nullptr && !History().IsDirty(*scene) && _uiFileSession.PendingCount() > 0)) {
             // False leaves the rows dirty, which is all the caller of SaveAll needs to know
             static_cast<void>(SaveActiveScene());
         }
@@ -388,7 +393,7 @@ namespace BECore {
             } else if (CoreManager::GetPlaySession().IsSaveBlocked()) {
                 // Told also with nothing unsaved: the chord would otherwise seem to have saved
                 EditorToastEvent::Emit(ToastLevel::Warning, kSaveBlockedText);
-            } else if (History().IsDirty()) {
+            } else if (Scene* const scene = FindActiveScene(); scene != nullptr && History().IsDirty(*scene)) {
                 SaveScene();
             }
         }
@@ -559,7 +564,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::NoteUnsavedRects(Scene& scene) {
-        if (!History().IsDirty()) {
+        if (!History().IsDirty(scene)) {
             _uiFileSession.Clear();
             return;
         }
@@ -697,6 +702,7 @@ namespace BECore {
         if (event.button != kLeftButton || !scene || FindRemote() != nullptr) {
             return;
         }
+        AdoptScene(scene);
         const ScenePick::Hit hit = FindClickTarget(*scene, event);
         ApplyClick(_selection, hit.node, event.modifiers);
         if (event.modifiers == 0) {
@@ -786,7 +792,11 @@ namespace BECore {
 
     void SceneEditorWidget::OnSelectUIElementRequest(const SelectUIElementRequestEvent& event) {
         Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
-        if (!scene || FindRemote() != nullptr || !HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
+        if (!scene || FindRemote() != nullptr) {
+            return;
+        }
+        AdoptScene(scene);
+        if (!HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
             return;
         }
         _focusRequested = true;
@@ -816,6 +826,7 @@ namespace BECore {
         if (!scene || FindRemote() != nullptr) {
             return;
         }
+        AdoptScene(scene);
         ScenePick::PickInRect(*scene, event.x0, event.y0, event.x1, event.y1, _boxHits);
         if (event.modifiers == 0) {
             _selection.Clear();
@@ -864,6 +875,7 @@ namespace BECore {
             return added;
         }
         History().RecordAddedNode(scene, **added);
+        AdoptScene(&scene);
         // The drag started in another panel, yet the step is the scene's: the chords take it back at once
         EditorUndoRegistry::GetInstance().FocusScene();
         if (HierarchyPanel::Reveal(scene, _hierarchy, &scene, *added)) {
@@ -967,6 +979,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::SelectReplacement(Scene& scene, const SceneNode& instance) {
+        AdoptScene(&scene);
         // The node that stood here is gone and a node made later may take its address: nothing kept of the tree is used again
         ForgetTreePointers();
         _selection.Clear();
@@ -1070,19 +1083,21 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnSceneEdited(const SceneEditedEvent& event) {
-        if (event.scene != nullptr && event.scene == CoreManager::GetSceneManager().GetActiveScene()) {
-            History().MarkChangedOutside();
+        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+        if (scene != nullptr && event.scene == scene) {
+            History().MarkChangedOutside(*scene);
         }
     }
 
     void SceneEditorWidget::OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event) {
-        if (event.scene == nullptr || event.scene != CoreManager::GetSceneManager().GetActiveScene()) {
+        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+        if (scene == nullptr || event.scene != scene) {
             return;
         }
         if (event.node != nullptr && event.node->IsGeneratedInTree()) {
             return;
         }
-        History().MarkChangedOutside();
+        History().MarkChangedOutside(*scene);
     }
 
     void SceneEditorWidget::OnSceneSaved(const SceneEvents::SceneSavedEvent& event) {
@@ -1091,14 +1106,14 @@ namespace BECore {
         // The pending rects of any other node are in the scene file that was just written
         if (scene != nullptr && event.scene == scene && _uiFileSession.PendingFiles(*scene).empty()) {
             _uiFileSession.Clear();
-            History().Bind(*scene);
-            History().MarkSaved();
+            History().MarkSaved(*scene);
         }
     }
 
     void SceneEditorWidget::OnNodeAdded(const SceneNodeAddedEvent& event) {
         Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
         if (scene != nullptr && event.scene == scene && FindRemote() == nullptr) {
+            AdoptScene(scene);
             SelectRevealed(*scene, event.node);
         }
     }
@@ -1595,8 +1610,7 @@ namespace BECore {
         const auto saved = SaveSceneToConfig(Configs(), *scene, mode);
         _recheckDisk = true;
         if (saved) {
-            History().Bind(*scene);
-            History().MarkSaved();
+            History().MarkSaved(*scene);
             if (nodeFiles.notes.size() > nodeFiles.overridesKept) {
                 EditorToastEvent::Emit(ToastLevel::Warning, kNodeFilesNotWrittenText);
             }

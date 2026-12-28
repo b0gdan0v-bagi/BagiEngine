@@ -138,12 +138,12 @@ namespace BECore {
 
         /// The state of the history after the call
         template <typename Answer>
-        void FillState(Answer& answer, const SceneEditHistory& history) {
+        void FillState(Answer& answer, const SceneEditHistory& history, Scene& scene) {
             const CommandHistory& steps = history.GetSteps();
             answer.canRedo = steps.CanRedo();
             answer.canUndo = steps.CanUndo();
             answer.count = steps.GetStepCount();
-            answer.dirty = history.IsDirty();
+            answer.dirty = history.IsDirty(scene);
             answer.position = steps.GetPosition();
         }
 
@@ -216,7 +216,7 @@ namespace BECore {
             answer.recorded = source.history.EndGroup();
             answer.label = TextView(StringView(label));
             answer.scene = TextView((*scene)->GetName().ToStringView());
-            FillState(answer, source.history);
+            FillState(answer, source.history, **scene);
             call.ReplyObject(answer);
         }
 
@@ -251,7 +251,7 @@ namespace BECore {
             answer.label = TextView(StringView(label));
             answer.restored = result != EditResult::NothingToDo;
             answer.scene = TextView((*scene)->GetName().ToStringView());
-            FillState(answer, source.history);
+            FillState(answer, source.history, **scene);
             call.ReplyObject(answer);
         }
 

@@ -350,6 +350,57 @@ namespace BECore::Tests {
         EXPECT_EQ(Save(), authored);
     }
 
+    TEST_F(DrawWriteLedgerTest, ARemovedComponentThatAnUndoBringsBackHoldsTheAuthoredValues) {
+        const String authored = Save();
+        DrawOnce([this] { WriteTheScreen(); });
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_TRUE(history.RemoveComponent(*_scene, Node("Screen"), Canvas()));
+        _scene->Draw();
+
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        _scene->Draw();
+
+        ExpectTheScreenAuthored();
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, AReplacedComponentThatAnUndoBringsBackHoldsTheAuthoredValues) {
+        const String authored = Save();
+        DrawDriverX(kDrawnX);
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_TRUE(history.AddComponent(*_scene, Node("Driver"), New<TransformComponent>()));
+        _scene->Draw();
+
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        _scene->Draw();
+
+        EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kAuthoredX);
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, ARemovedElementThatAnUndoBringsBackHoldsTheAuthoredValues) {
+        const String authored = Save();
+        DrawOnce([this] { WriteTheScreen(); });
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_TRUE(history.RemoveListElement(*_scene, Canvas(), "elements[0].children", 1).has_value());
+        _scene->Draw();
+
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        _scene->Draw();
+        EXPECT_EQ(Image().sprite, AuthoredSprite());
+        EXPECT_EQ(Save(), authored);
+
+        // A redo removes it through the command of the step
+        DrawOnce([this] { WriteTheScreen(); });
+        ASSERT_EQ(history.Redo(*_scene), EditResult::Applied);
+        _scene->Draw();
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        _scene->Draw();
+
+        EXPECT_EQ(Image().sprite, AuthoredSprite());
+        EXPECT_EQ(Save(), authored);
+    }
+
     TEST_F(DrawWriteLedgerTest, OutsideTheEditStateWhatADrawWroteIsSaved) {
         const String authored = Save();
         DrawOnce([this] { WriteTheScreen(); });

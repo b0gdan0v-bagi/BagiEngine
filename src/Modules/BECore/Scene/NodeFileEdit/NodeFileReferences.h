@@ -7,20 +7,20 @@
 #include <BECore/Types/Types.h>
 #include <expected>
 
-// The references that name a node which an instance of its own node file replaces (ReplaceNodeByNodeFile)
+// The references that an edit of the tree would take from their node: New Node File (ReplaceNodeByNodeFile) and a move
 namespace BECore {
 
     class Scene;
     class SceneEditHistory;
     class SceneNode;
 
-    /// A reference held outside the replaced node that names it or a node below it
+    /// A reference that has to be written anew to stay on its node
     struct FollowedReference {
-        SceneNode* holder = nullptr;         ///< outside the replaced subtree
+        SceneNode* holder = nullptr;
         IntrusivePtr<IComponent> component;  ///< of `holder`, the one with the field
         String field;                        ///< the property path below the component, `targets[2]`
-        PoolString text;                     ///< as written ahead of the replacement
-        SceneNode* target = nullptr;         ///< what it names: in the replaced subtree, after MapToInstance() in the instance
+        PoolString text;                     ///< as written ahead of the edit
+        SceneNode* target = nullptr;         ///< what it has to name; for a replacement, after MapToInstance() in the instance
     };
 
     /**
@@ -40,5 +40,16 @@ namespace BECore {
      * @return False, with no field written, when a target cannot be named; the group is then to be taken back
      */
     [[nodiscard]] bool RewriteReferences(SceneEditHistory& history, Scene& scene, const Vector<FollowedReference>& references);
+
+    /**
+     * @brief SceneEditHistory::MoveNode that keeps every reference of the scene on its node: an id is looked up in the scopes of where the holder and
+     * the target stand, so a move into or out of an instance, or of an instance, can leave a text naming nothing or another node
+     *
+     * Those texts are written anew in the step of the move, which joins an open group. References held inside the moved subtree count too.
+     *
+     * @return True when the node moved, false when it stays (refused by Scene::MoveNode, or at that place already). The reason when one reference
+     * cannot be written anew: tree, ids, history and journal are then as they were
+     */
+    [[nodiscard]] std::expected<bool, String> MoveNodeKeepingReferences(SceneEditHistory& history, Scene& scene, SceneNode& node, SceneNode* newParent, size_t index, NodeFileLoaderRef loader);
 
 }  // namespace BECore

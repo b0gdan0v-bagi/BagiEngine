@@ -37,9 +37,14 @@ namespace BECore {
             return _scenes ? _scenes() : Span<const IntrusivePtr<Scene>>();
         }
 
+        /// Another scene than the active one is unsaved when it was left so
+        [[nodiscard]] bool IsDirty(Scene& scene) const {
+            return _history.IsDirty(scene);
+        }
+
         [[nodiscard]] EditorDocumentState GetInfo() const override {
-            const Scene* const scene = FindScene();
-            return MakeState(scene != nullptr ? scene->GetName().ToStringView() : StringView(), _history.IsDirty());
+            Scene* const scene = FindScene();
+            return scene != nullptr ? MakeState(scene->GetName().ToStringView(), _history.IsDirty(*scene)) : MakeState({}, false);
         }
 
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override {
@@ -179,10 +184,9 @@ namespace BECore {
             return;
         }
         out.push_back(_document->GetInfo());
-        // The edit history is the active scene's alone: another scene has no unsaved edits of its own
         for (const IntrusivePtr<Scene>& scene : _document->ListScenes()) {
             if (scene.Get() != active) {
-                out.push_back(_document->MakeState(scene->GetName().ToStringView(), /*dirty=*/false));
+                out.push_back(_document->MakeState(scene->GetName().ToStringView(), _document->IsDirty(*scene)));
             }
         }
     }

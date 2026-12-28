@@ -26,6 +26,29 @@ namespace BECore {
         /// The serialized name of the field of a canvas element that the elements of the node file pair by
         constexpr StringView kElementNameField = "name";
 
+        bool Holds(const Vector<uint64_t>& roots, uint64_t root) {
+            return eastl::find(roots.begin(), roots.end(), root) != roots.end();
+        }
+
+        /// False when @p roots held it already
+        bool AddOnce(Vector<uint64_t>& roots, uint64_t root) {
+            if (Holds(roots, root)) {
+                return false;
+            }
+            roots.push_back(root);
+            return true;
+        }
+
+        /// False when @p roots did not hold it
+        bool Take(Vector<uint64_t>& roots, uint64_t root) {
+            const auto found = eastl::find(roots.begin(), roots.end(), root);
+            if (found == roots.end()) {
+                return false;
+            }
+            roots.erase(found);
+            return true;
+        }
+
         /// The root counts too
         bool IsInScene(Scene& scene, const SceneNode& node) {
             return &node == &scene.GetRootNode() || node.IsDescendantOf(scene.GetRootNode());
@@ -171,9 +194,16 @@ namespace BECore {
             return;
         }
         DiscardGroup();
-        if (IsDirty()) {
-            MarkChangedOutside();
+        const bool dirty = IsBoundDirty();
+        if (_scene == 0) {
+            _changedOutside = dirty;
+        } else {
+            if (dirty) {
+                AddOnce(_left, _scene);
+            }
+            _changedOutside = false;
         }
+        _changedOutside = Take(_left, root) || _changedOutside;
         _steps.Clear();
         _journal.Clear();
         _scene = root;
@@ -549,6 +579,10 @@ namespace BECore {
                     return std::unexpected(PropertyError{PropertyErrorCode::component_exists, "path '{}': the element holds a component of that class already"_format(path)});
                 }
             }
+            if (!insert) {
+                // As SceneComponentPresenceCommand: the element's snapshot holds authored values
+                CoreManager::GetDrawWriteLedger().Release(component);
+            }
             BinarySerializer removed;
             const auto result = apply(&removed);
             if (result) {
@@ -727,7 +761,55 @@ namespace BECore {
         }
     }
 
+    void SceneEditHistory::MarkChangedOutside(Scene& scene) {
+        const uint64_t root = scene.GetRootNode().GetRuntimeId();
+        if (root == _scene) {
+            MarkChangedOutside();
+        } else if (AddOnce(_left, root)) {
+            ++_versionOffset;
+        }
+    }
+
+    bool SceneEditHistory::IsDirty(Scene& scene) const {
+        const uint64_t root = scene.GetRootNode().GetRuntimeId();
+        if (Holds(_setAside ? _setAside->left : _left, root)) {
+            return true;
+        }
+        // A mark set while bound to no scene is for whichever is bound next
+        const uint64_t bound = _setAside ? _setAside->scene : _scene;
+        return (bound == 0 || bound == root) && (_setAside ? _setAside->boundDirty : IsBoundDirty());
+    }
+
     void SceneEditHistory::MarkSaved() {
+        MarkBoundSaved();
+        if (!_left.empty()) {
+            _left.clear();
+            ++_versionOffset;
+        }
+        if (_setAside) {
+            _setAside->savedInTrial = true;
+        }
+    }
+
+    void SceneEditHistory::MarkSaved(Scene& scene) {
+        const uint64_t root = scene.GetRootNode().GetRuntimeId();
+        if (root == _scene || _scene == 0) {
+            MarkBoundSaved();
+        }
+        if (Take(_left, root)) {
+            ++_versionOffset;
+        }
+        if (!_setAside) {
+            return;
+        }
+        if (_setAside->scene == 0 || _setAside->scene == root) {
+            _setAside->savedInTrial = true;
+        } else {
+            AddOnce(_setAside->leftSavedInTrial, root);
+        }
+    }
+
+    void SceneEditHistory::MarkBoundSaved() {
         if (_group && !_group->commands.empty()) {
             _group->savedWhileOpen = true;
         }
@@ -736,9 +818,6 @@ namespace BECore {
             ++_versionOffset;
         }
         _steps.MarkSaved();
-        if (_setAside) {
-            _setAside->savedInTrial = true;
-        }
     }
 
     void SceneEditHistory::CollectHeldSources(Vector<PoolString>& into) const {
@@ -760,13 +839,30 @@ namespace BECore {
     void SceneEditHistory::DropSteps() {
         DiscardGroup();
         const uint64_t version = Version();
-        const bool dirty = IsDirty();
+        const bool dirty = IsBoundDirty();
         _steps.Clear();
         _changedOutside = dirty;
         ContinueVersion(version);
     }
 
+    void SceneEditHistory::Forget(Scene& scene) {
+        const uint64_t root = scene.GetRootNode().GetRuntimeId();
+        if (root == _scene) {
+            ClearBound();
+        } else if (Take(_left, root)) {
+            ++_versionOffset;
+        }
+    }
+
     void SceneEditHistory::Clear() {
+        ClearBound();
+        if (!_left.empty()) {
+            _left.clear();
+            ++_versionOffset;
+        }
+    }
+
+    void SceneEditHistory::ClearBound() {
         if (_changedOutside) {
             _changedOutside = false;
             ++_versionOffset;
@@ -787,8 +883,16 @@ namespace BECore {
         EndWholeGroup();  // the scenes are captured and restored around the trial: no group can span it
         const uint64_t version = Version();
         const bool dirty = IsDirty();
-        _setAside.emplace(
-            SetAside{eastl::exchange(_steps, CommandHistory{}), eastl::exchange(_scene, uint64_t{0}), eastl::exchange(_changedOutside, false), dirty, false, eastl::exchange(_journal, EditJournal{})});
+        const bool boundDirty = IsBoundDirty();
+        _setAside.emplace(SetAside{eastl::exchange(_steps, CommandHistory{}),
+                                   eastl::exchange(_scene, uint64_t{0}),
+                                   eastl::exchange(_changedOutside, false),
+                                   dirty,
+                                   boundDirty,
+                                   false,
+                                   eastl::exchange(_journal, EditJournal{}),
+                                   eastl::exchange(_left, {}),
+                                   {}});
         ContinueVersion(version);
     }
 
@@ -802,6 +906,10 @@ namespace BECore {
         _scene = _setAside->scene;
         _changedOutside = _setAside->changedOutside;
         _journal = eastl::move(_setAside->journal);
+        _left = eastl::move(_setAside->left);
+        for (const uint64_t saved : _setAside->leftSavedInTrial) {
+            AddOnce(_left, saved);
+        }
         if (_setAside->savedInTrial) {
             _steps.ForgetSavedPoint();
             _changedOutside = true;

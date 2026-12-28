@@ -199,7 +199,8 @@ namespace BECore {
         /// Selects and reveals what is left of the noted selection (a node the game made is gone after a Stop) and notes the unsaved canvas rects again
         void OnScenesRestored();
 
-        /// Drops what was kept of another scene, once per replaced scene
+        /// Drops what was kept of another scene, once per replaced scene. Whatever selects from outside the draw calls it first: a window never drawn has adopted no
+        /// scene, and its first draw would drop the selection
         void AdoptScene(Scene* scene);
 
         /// Selects and reveals the node of the previous, or with @p forward the next, entry of `_selectionHistory`; nothing without such a live node

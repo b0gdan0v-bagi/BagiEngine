@@ -8,7 +8,7 @@ namespace BECore {
     /// The link of a RemoteSession in a sentence, for the panels that show it
     class RemoteLinkStatus {
     public:
-        /// Makes the sentence again when the state, the stall, the address or the reason of @p session changed; true when it did
+        /// Makes the sentence again when the state, the stall, the dropped edits, the address or the reason of @p session changed; true when it did
         bool Update(const RemoteSession& session);
 
         /// Forgets the sentence, so the next Update() makes it
@@ -16,12 +16,12 @@ namespace BECore {
             _state.reset();
         }
 
-        /// The state with the address and, for a lost link, the reason
+        /// The state with the address and, for a lost link, the reason; then that unsent edits were dropped, when they were
         [[nodiscard]] const String& GetText() const {
             return _text;
         }
 
-        /// The link is lost or the program does not answer: the sentence is a warning
+        /// The link is lost, the program does not answer or edits were dropped: the sentence is a warning
         [[nodiscard]] bool IsTroubled() const {
             return _troubled;
         }
@@ -32,6 +32,7 @@ namespace BECore {
         // What the sentence was made from; nullopt before the first one
         Optional<RemoteSessionState> _state;
         bool _stalled = false;
+        bool _dropped = false;
         String _address;
         String _reason;
     };

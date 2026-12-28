@@ -24,8 +24,9 @@ namespace BECore {
     /**
      * @brief Does or records the edits of a scene, takes them back and knows whether the scene is saved. `CoreManager::GetSceneEditHistory()`.
      *
-     * It is bound to one scene, named by the runtime id of its root node. A call that is given another scene binds it first (Bind). It holds data only, no
-     * object of a scene. The editor lock (EditorFlags::Locked) is not asked here: whoever starts an edit asks it. The contract: `CLAUDE.md` of this folder.
+     * It is bound to one scene, named by the runtime id of its root node. A call that is given another scene binds it first (Bind). The unsaved mark is kept
+     * for every scene that was left with one. It holds data only, no object of a scene. The editor lock (EditorFlags::Locked) is not asked here: whoever starts an edit asks it. The contract:
+     * `CLAUDE.md` of this folder.
      *
      * The edits answer false (an empty pointer), with nothing recorded, for a node that is not in the tree of the scene, for the root where the root cannot
      * take them, and when nothing would change.
@@ -52,7 +53,12 @@ namespace BECore {
             }
         };
 
-        /// Binds to @p scene: the steps of another one are dropped, and unsaved changes of it stay as a change outside the history
+        /**
+         * @brief Binds to @p scene: the steps of another one are dropped, and its unsaved changes are remembered as its own, a change outside the history
+         * from the next time it is bound
+         *
+         * A mark set while bound to no scene goes to the first one bound.
+         */
         void Bind(Scene& scene);
 
         /// Whether the history is bound to @p scene, so that a call about it would not drop the steps of another one (Bind)
@@ -198,24 +204,40 @@ namespace BECore {
         /// Undoes or redoes up to @p position of GetSteps()
         EditResult JumpTo(Scene& scene, size_t position);
 
-        /// Whether the scene differs from the saved one: changed outside the history, not at the saved point, or an open group holds a command. In a trial, what it was when the trial opened
+        /// Whether any scene differs from its saved one, the bound one or one that was left. In a trial, what it was when the trial opened
         [[nodiscard]] bool IsDirty() const {
-            return _setAside ? _setAside->dirty : _changedOutside || !_steps.IsAtSavedPoint() || (_group && !_group->commands.empty());
+            return _setAside ? _setAside->dirty : IsBoundDirty() || !_left.empty();
         }
 
-        /// The scene holds a change that no step takes back, until the next save
+        /**
+         * @brief Whether @p scene alone differs from the saved one: changed outside the history, not at the saved point, or an open group holds a command.
+         * In a trial, what it was when the trial opened
+         */
+        [[nodiscard]] bool IsDirty(Scene& scene) const;
+
+        /// The bound scene holds a change that no step takes back, until the next save
         void MarkChangedOutside();
 
+        /// The same for @p scene, bound or not: the steps of the bound one stay
+        void MarkChangedOutside(Scene& scene);
+
+        /// Every scene is saved
         void MarkSaved();
+
+        /// @p scene alone is saved, bound or not
+        void MarkSaved(Scene& scene);
+
+        /// Drops what is held of @p scene, which is being deleted: its mark, and the steps and the binding when it is the bound one
+        void Forget(Scene& scene);
 
         /// Drops the steps and nothing else, for objects of the scene made anew by what is no step: what was unsaved stays so, what was saved stays so
         void DropSteps();
 
-        /// Drops the steps, the binding and the unsaved mark; in a trial, those of the trial
+        /// Drops the steps, the binding and the unsaved marks of every scene; in a trial, those of the trial
         void Clear();
 
         /**
-         * @brief Sets the steps, the binding and the unsaved mark aside and goes on with an empty history, for edits of a scene that will be thrown away (a Play)
+         * @brief Sets the steps, the binding and the unsaved marks aside and goes on with an empty history, for edits of a scene that will be thrown away (a Play)
          *
          * DropTrial() ends it. Nothing while a trial is open.
          */
@@ -224,7 +246,7 @@ namespace BECore {
         /**
          * @brief Throws away what the trial holds and brings back what OpenTrial() set aside: the caller has put the scene back to its state of that time
          *
-         * After a MarkSaved() in the trial the file holds another state, so what comes back counts as changed outside. Nothing without a trial.
+         * A scene saved in the trial has another state in its file, so it comes back as changed outside. Nothing without a trial.
          */
         void DropTrial();
 
@@ -274,10 +296,23 @@ namespace BECore {
             CommandHistory steps;
             uint64_t scene = 0;
             bool changedOutside = false;
-            bool dirty = false;
+            bool dirty = false;       ///< IsDirty() when the trial opened
+            bool boundDirty = false;  ///< IsBoundDirty() then
             bool savedInTrial = false;
             EditJournal journal;
+            Vector<uint64_t> left;
+            Vector<uint64_t> leftSavedInTrial;  ///< other scenes a save of the trial wrote
         };
+
+        /// The unsaved state of the bound scene, or the mark that waits for one
+        [[nodiscard]] bool IsBoundDirty() const {
+            return _changedOutside || !_steps.IsAtSavedPoint() || (_group && !_group->commands.empty());
+        }
+
+        /// The part of MarkSaved() that is about the bound scene
+        void MarkBoundSaved();
+        /// The part of Clear() that is about the bound scene
+        void ClearBound();
 
         /// Inserts at @p at (the end when empty) a new element of @p type, or the one @p element holds when given; or removes there, which needs @p at
         std::expected<ListEditResult, PropertyError> EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type,
@@ -309,6 +344,7 @@ namespace BECore {
         Optional<SetAside> _setAside;  // holds a value while a trial is open
         Optional<OpenGroup> _group;    // holds a value while a group is open
         uint64_t _scene = 0;           // the runtime id of the root of the bound scene; 0 while bound to none
+        Vector<uint64_t> _left;        // the roots of the scenes, other than the bound one, that hold unsaved changes; each once
         uint64_t _versionOffset = 0;   // what Version() adds to the version of the steps
         bool _changedOutside = false;
         bool _journalPaused = false;  // a JournalPause is alive

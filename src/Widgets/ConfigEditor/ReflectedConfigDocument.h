@@ -167,6 +167,8 @@ namespace BECore {
 
         /// The element @p node as a new object of @p type
         static std::expected<Element, String> LoadElement(pugi::xml_node node, const TypeInfo& type);
+        /// `LoadElement`, and for an element of @p list that has no node (inserted or brought back, not saved since) what an empty one of @p type loads as
+        static std::expected<Element, String> LoadElementOrEmpty(const List& list, pugi::xml_node node, const TypeInfo& type);
 
         /// Gives the open `ValueLinkScope` the `<context>` and `<formulas>` the document holds now, by reading the root again
         [[nodiscard]] std::expected<void, String> DeclareContext() const;

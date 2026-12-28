@@ -355,6 +355,7 @@ namespace BECore {
         }
         if (!why.empty()) {
             scenes.SetActiveScene(previous->GetName());
+            CoreManager::GetSceneEditHistory().Forget(*made);
             scenes.RemoveScene(*made);
             Fail(why);
             return;
@@ -446,12 +447,12 @@ namespace BECore {
         if (!CanSwitch()) {
             return;
         }
-        const Scene* const scene = CheckDelete(argument);
+        Scene* const scene = CheckDelete(argument);
         if (scene == nullptr) {
             return;
         }
         _pendingDelete = scene->GetName();
-        const bool losesEdits = scene == CoreManager::GetSceneManager().GetActiveScene() && Host()->GetInspected().dirty;
+        const bool losesEdits = scene == CoreManager::GetSceneManager().GetActiveScene() ? Host()->GetInspected().dirty : CoreManager::GetSceneEditHistory().IsDirty(*scene);
         const String text = Format("Delete scene '{}'? It is removed from SceneConfig.xml and cannot be undone.{}", argument, losesEdits ? " Its unsaved changes are lost." : "");
         _view.deleteText.assign(text.data(), text.size());
         _view.deleteOpen = true;
@@ -478,9 +479,9 @@ namespace BECore {
         }
         SceneManager& scenes = CoreManager::GetSceneManager();
         const IntrusivePtr<Scene> held(scene);
+        // Its mark would stay for good: no save is of a scene that is gone
+        CoreManager::GetSceneEditHistory().Forget(*scene);
         if (scene == scenes.GetActiveScene()) {
-            // SceneEditHistory::Bind would carry the unsaved mark of the deleted scene to the next one
-            CoreManager::GetSceneEditHistory().Clear();
             scenes.SetActiveScene(FindSceneToShow(name));
         }
         scenes.RemoveScene(*held);

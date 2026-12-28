@@ -75,6 +75,7 @@ namespace BECore {
          * The other presets are those of the file as it is now, not as `Reload` read it, so another writer's stay; the library takes them in.
          * The file goes where `FileSystem::WriteTarget` puts it; one that is in no layer yet is made in the top layer of `config`. The library changes only
          * when the write succeeded. A name that fails `IsValidName`, a file that cannot be read, now or at the last `Reload`, and a failed write give the reason.
+         * So does, once, a file that held presets at the last read and was deleted since: the next call writes those held anew, with the new one.
          */
         [[nodiscard]] std::expected<void, String> SaveAs(StringView name, const ParticleEffect& effect);
 
@@ -88,6 +89,8 @@ namespace BECore {
             /// Sorted by name, one per name
             Vector<ParticlePresetEntry> entries;
             bool unreadable = false;
+            /// A save was refused because the file was deleted, so the next one writes `entries` anew
+            bool deletionTold = false;
         };
 
         [[nodiscard]] Table& TableOf(ParticlePresetOrigin origin) {

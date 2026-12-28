@@ -577,6 +577,22 @@ namespace BECore::Tests {
         EXPECT_EQ(deleted->GetRefCount(), 1);
     }
 
+    TEST_F(ScenesPanelModelTest, DeletingASceneThatWasLeftUnsavedSaysSoAndDropsItsMarkAlone) {
+        ASSERT_NO_FATAL_FAILURE(StartAt("Credits"));
+        ASSERT_NO_FATAL_FAILURE(EditActiveScene());
+        // A switch that asks nothing: the history follows at the next call about the scene now shown
+        _manager->SetActiveScene("Menu"_intern);
+        History().Bind(Active());
+        _host.inspected.dirty = false;
+
+        Command(EditorCommandIds::kSceneDelete, "Main");
+        EXPECT_NE(View().deleteText.find("unsaved"), String::npos);
+        Command(EditorCommandIds::kSceneDeleteConfirm);
+
+        EXPECT_FALSE(IsLoaded("Main"));
+        EXPECT_FALSE(History().IsDirty());
+    }
+
     TEST_F(ScenesPanelModelTest, AFileThatKeepsTheSceneLeavesEverythingAsItWas) {
         ASSERT_NO_FATAL_FAILURE(StartAt("Credits"));
         ASSERT_NO_FATAL_FAILURE(EditActiveScene());

@@ -12,3 +12,11 @@ A node of a scene becomes a node file (`config/<ref>.xml`, `../CLAUDE.md` "Node 
 - **References follow** (`NodeFileReferences.h`): the instance's ids are a scope of its own, so every reference held outside the node that names it or a node below it is written anew, in the same step, and the instance takes an `instanceId` only when one needs it. What is inside keeps its text. Refused before anything is written: a generated or locked holder, a field of a node itself (no history command writes one), a generated target, and a text that the node file of an instance around the holder holds, which is that file's to change and not the scene's (a text the scene wrote as an override is rewritten). Only what is in the tree is seen: not a node file that is not loaded, a canvas's `source` or an id a script spells.
 - **The file stays after an Undo**: the history holds scene edits only, and a file an undo deleted would break a Redo or another scene that placed it. The instance must hold the node's data (`HoldsSameData`), else nothing was changed: the group is taken back and the file removed again.
 - **A node file placed as a node** is `AddSceneNodeOfAsset` of kind `Node` (`Widgets/SceneEditor/SceneAssetDrop.h`), with `keepFilePosition` where no pointer says where.
+
+## A move (`MoveNodeKeepingReferences`)
+
+`scene_move_node` and the hierarchy's Move go through it, since a move into or out of an instance, or of an instance, changes the scope an id is looked up in. The other callers of `SceneEditHistory::MoveNode` rewrite nothing.
+
+- **Asked of the moved tree:** every reference of the scene that resolves, those held inside the moved subtree too, is looked up again with the node at its new place; one that answers another node or none is written anew in the step of the move. The step joins an open group, which New Node File refuses.
+- **Refused** as the replacement is (a generated or locked holder or target, a field of a node itself, a node file's text), and when no text reaches the target. All of it is decided ahead of the step, as `RollbackGroup` does nothing inside an open group.
+- **Whose text it is** for a holder that moves with the node: only the node files of the instances it takes along. A plain node that leaves an instance is written by the scene from then on, so its texts are the scene's to change.
