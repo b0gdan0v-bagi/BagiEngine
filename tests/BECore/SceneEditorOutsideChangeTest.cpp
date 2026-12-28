@@ -13,6 +13,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/WarningToastRecorder.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -24,23 +25,6 @@ namespace BECore::Tests {
         constexpr StringView kConflictText = "<<<<<<< ours\n<SceneManager/>\n=======\n<SceneManager/>\n>>>>>>> theirs\n";
         constexpr StringView kOutsideNode = R"(<node name="Outside"/>)";
         constexpr StringView kElsewhereNode = R"(<node name="Elsewhere"/>)";
-
-        /// The Warning toasts
-        class WarningToastRecorder : public SubscriptionHolder {
-        public:
-            WarningToastRecorder() {
-                Subscribe<EditorToastEvent, &WarningToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> warnings;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                if (event.level == ToastLevel::Warning) {
-                    warnings.push_back(event.text);
-                }
-            }
-        };
 
         /// The toasts that are no errors
         class InfoToastRecorder : public SubscriptionHolder {

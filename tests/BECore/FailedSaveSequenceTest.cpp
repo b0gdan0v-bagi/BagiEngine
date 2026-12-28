@@ -28,18 +28,20 @@ namespace BECore::Tests {
             const char* name;
             UniquePtr<OutsideWriteDocument> (*make)();
             uint8_t acts;  ///< The NextAct bits of what the kind has
+            /// The document reads its file before every step, so a step is refused while the file is blocked and UndoRedo waits for the file
+            bool stepsReadTheFile = false;
         };
 
         const Sequenced kSequenced[] = {
             {"reflectedConfig", &MakeReflectedConfigCase, kAll},
-            {"shapedConfig", &MakeShapedConfigCase, kClient},
+            {"shapedConfig", &MakeShapedConfigCase, kClient, true},
             {"contentRoot", &MakeContentRootCase, kClient},
-            {"projectManifest", &MakeProjectManifestCase, kClient},
+            {"projectManifest", &MakeProjectManifestCase, kClient, true},
             {"fieldHelp", &MakeFieldHelpCase, kForm | Bit(NextAct::SwitchAway)},
             {"scene", &MakeSceneCase, kAll},
-            {"nodeFile", &MakeNodeFileCase, kClient},
-            {"screen", &MakeScreenCase, kClient},
-            {"material", &MakeMaterialCase, kClient},
+            {"nodeFile", &MakeNodeFileCase, kClient, true},
+            {"screen", &MakeScreenCase, kClient, true},
+            {"material", &MakeMaterialCase, kClient, true},
             {"appDocument", &MakeAppDocumentCase, kAlways | Bit(NextAct::Discard) | Bit(NextAct::SwitchAway) | Bit(NextAct::UndoRedo)},
             {"spriteLibrary", &MakeSpriteLibraryCase, kForm | Bit(NextAct::SwitchAway)},  // an Add is in no history
             {"stringTable", &MakeStringTableCase, kForm},
@@ -83,11 +85,10 @@ namespace BECore::Tests {
                     ExpectKept(document);
                     break;
                 case NextAct::UndoRedo:
-                    if (document.Undo()) {
-                        EXPECT_NE(document.LiveHasEdit(), Optional<bool>(true));
-                        ExpectAgreement(document);
-                        EXPECT_TRUE(document.Redo());
-                    }
+                    ASSERT_TRUE(document.Undo()) << "there was no step to take back";
+                    EXPECT_NE(document.LiveHasEdit(), Optional<bool>(true));
+                    ExpectAgreement(document);
+                    ASSERT_TRUE(document.Redo()) << "there was no step to apply again";
                     ExpectKept(document);
                     break;
                 case NextAct::UnblockAndSave:
@@ -125,17 +126,29 @@ namespace BECore::Tests {
                 EXPECT_FALSE(document->Save()) << "a save that wrote nothing claims success";
                 ExpectKept(*document);
 
-                Do(*document, act);
+                const bool waitsForTheFile = act == NextAct::UndoRedo && GetParam().stepsReadTheFile;
+                if (waitsForTheFile) {
+                    EXPECT_FALSE(document->Undo()) << "a step was taken without the file";
+                    ExpectKept(*document);
+                } else {
+                    Do(*document, act);
+                }
                 ExpectAgreement(*document);
                 EXPECT_TRUE(IsFolder(file)) << "something wrote where the file cannot be";
 
                 RemoveDirectory(file);
                 WriteFile(file, original);
+                if (waitsForTheFile) {
+                    Do(*document, act);
+                }
+                // Only a discard was asked to take the edit away, so only after one may the live object be without it
                 const Optional<bool> live = document->LiveHasEdit();
                 EXPECT_TRUE(live.has_value());
+                const bool editExpected = act != NextAct::Discard || live.value_or(true);
+                EXPECT_EQ(live, Optional<bool>(editExpected)) << "the edit was dropped with nobody asking";
                 EXPECT_TRUE(document->Save());
                 EXPECT_FALSE(document->IsUnsaved());
-                EXPECT_EQ(Holds(ReadFile(file), document->EditMark()), live.value_or(true)) << "the file does not hold what the live object showed";
+                EXPECT_EQ(Holds(ReadFile(file), document->EditMark()), editExpected) << "the file does not hold the edit as the live object does";
                 ExpectAgreement(*document);
             }
             RemoveDirectory(folder);

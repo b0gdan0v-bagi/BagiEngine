@@ -146,7 +146,7 @@ namespace BECore::Tests {
                     const bool written = Holds(after, document->EditMark());
                     const bool merged = dirty && mergeable && written && Holds(after, document->OtherMark(write));
                     EXPECT_TRUE(after == theirs || merged) << "the other writer's state is lost, the file holds:\n" << (after ? after->c_str() : "(no file)");
-                    // A refused save is itself the telling of whatever became of the edit, so only a claimed success owes an account of it
+                    // A claimed success owes an account of the edit. A refusal says that nothing was written, not that the edit may go
                     if (claimed) {
                         EXPECT_FALSE(document->IsUnsaved()) << "the save claims success and the edit waits";
                         if (dirty) {
@@ -155,6 +155,10 @@ namespace BECore::Tests {
                         }
                     } else {
                         EXPECT_EQ(after, theirs) << "the save was refused and wrote";
+                        if (dirty) {
+                            EXPECT_TRUE(document->IsUnsaved()) << "the save was refused and the edit no longer waits";
+                            EXPECT_NE(document->LiveHasEdit(), Optional<bool>(false)) << "the save was refused and dropped the edit";
+                        }
                     }
                 }
             }

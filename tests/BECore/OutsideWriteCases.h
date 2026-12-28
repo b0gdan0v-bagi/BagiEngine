@@ -11,36 +11,27 @@
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ConfigReloadSupport.h>
-#include <Events/SubscriptionHolder.h>
+// Its editor header is what keeps every file that includes this one out of a build without the editor (tests/CMakeLists.txt)
+#include <Common/ErrorToastRecorder.h>
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
-// An editor header: it is what keeps every file that includes this one out of a build without the editor (tests/CMakeLists.txt)
-#include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore::Tests {
 
     /// What somebody else does to the file of an open document
     CORE_ENUM(OutsideWrite, uint8_t, ValidChange, BrokenText, FileGone, EngineStamp)
 
-    /// The error toasts shown while it lives: how a person is told that a save was refused
-    class ErrorToasts : public SubscriptionHolder {
-    public:
-        ErrorToasts() {
-            Subscribe<EditorToastEvent, &ErrorToasts::OnToast>(this);
+    /// @p text with its one @p from replaced by @p to
+    inline String Replaced(String text, StringView from, StringView to) {
+        const size_t found = text.find(from.data(), 0, from.size());
+        if (found == String::npos) {
+            ADD_FAILURE() << "no '" << String(from).c_str() << "' in the text";
+            return text;
         }
-
-        [[nodiscard]] size_t GetCount() const {
-            return _count;
-        }
-
-    private:
-        void OnToast(const EditorToastEvent& event) {
-            _count += event.level == ToastLevel::Error ? 1 : 0;
-        }
-
-        size_t _count = 0;
-    };
+        text.replace(found, from.size(), to.data(), to.size());
+        return text;
+    }
 
     /// A config manager that watches its files over a fake backend, so that a case says when the program notices a change
     class WatchedConfigs {

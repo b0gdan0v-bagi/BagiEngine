@@ -17,6 +17,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TestFiles.h>
+#include <Common/WarningToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ParticleEditor/ParticleEditorModel.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
@@ -27,36 +28,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        /// The warning toasts, by which a panel says that it dropped edits
-        class WarningToasts : public SubscriptionHolder {
-        public:
-            WarningToasts() {
-                Subscribe<EditorToastEvent, &WarningToasts::OnToast>(this);
-            }
-
-            [[nodiscard]] bool Any() const {
-                return _count > 0;
-            }
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                _count += event.level == ToastLevel::Warning ? 1 : 0;
-            }
-
-            size_t _count = 0;
-        };
-
-        /// @p text with its one @p from replaced by @p to
-        String WithReplaced(String text, StringView from, StringView to) {
-            const size_t found = text.find(from.data(), 0, from.size());
-            if (found == String::npos) {
-                ADD_FAILURE() << "no '" << String(from).c_str() << "' in the text";
-                return text;
-            }
-            text.replace(found, from.size(), to.data(), to.size());
-            return text;
-        }
 
         constexpr StringView kLibraryText = R"(<?xml version="1.0"?>
 <root>
@@ -91,10 +62,10 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _errors.GetCount();
+                const size_t before = _errors.errors.size();
                 EditorCommandEvent::Emit(EditorCommandIds::kTextureSave);
                 _model->Update();
-                return _errors.GetCount() == before;
+                return _errors.errors.size() == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -106,7 +77,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] String OtherText() const override {
-                return WithReplaced(String(kLibraryText), "assets/queen.png", "assets/outside.png");
+                return Replaced(String(kLibraryText), "assets/queen.png", "assets/outside.png");
             }
 
             [[nodiscard]] StringView EditMark() const override {
@@ -123,7 +94,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool ToldOfDrop() override {
-                return _warnings.Any();
+                return !_warnings.warnings.empty();
             }
 
             [[nodiscard]] Optional<bool> LiveHasEdit() override {
@@ -150,8 +121,8 @@ namespace BECore::Tests {
             UniquePtr<ScopedShippedConfig> _config;
             TextureLibrary _library;
             IntrusivePtr<SpriteLibraryPanelModel> _model;
-            ErrorToasts _errors;
-            WarningToasts _warnings;
+            ErrorToastRecorder _errors;
+            WarningToastRecorder _warnings;
             Path _file;
         };
 
@@ -188,10 +159,10 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _errors.GetCount();
+                const size_t before = _errors.errors.size();
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kStringTableSave).ToStringView(), {}));
                 _model->Update();
-                return _errors.GetCount() == before;
+                return _errors.errors.size() == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -203,7 +174,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] String OtherText() const override {
-                return WithReplaced(String(kStringsText), R"(text="Quit")", R"(text="ByOther")");
+                return Replaced(String(kStringsText), R"(text="Quit")", R"(text="ByOther")");
             }
 
             [[nodiscard]] StringView EditMark() const override {
@@ -239,7 +210,7 @@ namespace BECore::Tests {
             WatchedConfigs _configs;
             UIStrings _table;
             IntrusivePtr<StringTablePanelModel> _model;
-            ErrorToasts _errors;
+            ErrorToastRecorder _errors;
             Path _file;
         };
 
@@ -278,10 +249,10 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _errors.GetCount();
+                const size_t before = _errors.errors.size();
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kThemeEditorSave).ToStringView(), {}));
                 _model->Update();
-                return _errors.GetCount() == before;
+                return _errors.errors.size() == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -293,7 +264,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] String OtherText() const override {
-                return WithReplaced(String(kThemeText), "#e8e8e0", "#303030");
+                return Replaced(String(kThemeText), "#e8e8e0", "#303030");
             }
 
             [[nodiscard]] StringView EditMark() const override {
@@ -336,7 +307,7 @@ namespace BECore::Tests {
             WatchedConfigs _configs;
             UIThemes _table;
             IntrusivePtr<ThemeEditorPanelModel> _model;
-            ErrorToasts _errors;
+            ErrorToastRecorder _errors;
             Path _file;
         };
 
@@ -411,7 +382,7 @@ namespace BECore::Tests {
                 }
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kParticlesSavePreset).ToStringView(), {}));
                 // The status line is where the panel answers, a refusal included
-                _waiting = !View().presetStatus.find("Saved preset") == 0;
+                _waiting = View().presetStatus.find("Saved preset") != 0;
                 return !_waiting;
             }
 
@@ -424,7 +395,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] String OtherText() const override {
-                return WithReplaced(String(kPresetsText), R"(rate="10")", R"(rate="55")");
+                return Replaced(String(kPresetsText), R"(rate="10")", R"(rate="55")");
             }
 
             [[nodiscard]] StringView EditMark() const override {

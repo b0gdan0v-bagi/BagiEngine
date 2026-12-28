@@ -20,17 +20,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// @p text with its one @p from replaced by @p to
-        String Replaced(String text, StringView from, StringView to) {
-            const size_t found = text.find(from.data(), 0, from.size());
-            if (found == String::npos) {
-                ADD_FAILURE() << "no '" << String(from).c_str() << "' in the text";
-                return text;
-            }
-            text.replace(found, from.size(), to.data(), to.size());
-            return text;
-        }
-
         const PoolString kAudioConfig = "AudioConfig"_intern;
         constexpr StringView kAudioText = R"(<root voices="16">
   <master volume="1" muted="false" />
@@ -66,9 +55,9 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _toasts.GetCount();
+                const size_t before = _toasts.errors.size();
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kConfigSave).ToStringView(), {}));
-                return _toasts.GetCount() == before;
+                return _toasts.errors.size() == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -136,7 +125,7 @@ namespace BECore::Tests {
 
             WatchedConfigs _configs;
             IntrusivePtr<ConfigEditorPanelModel> _model;
-            ErrorToasts _toasts;
+            ErrorToastRecorder _toasts;
             Path _file;
         };
 
@@ -399,9 +388,9 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _toasts.GetCount();
+                const size_t before = _toasts.errors.size();
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kFieldHelpSave).ToStringView(), {}));
-                return _toasts.GetCount() == before;
+                return _toasts.errors.size() == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -453,7 +442,7 @@ namespace BECore::Tests {
         private:
             WatchedConfigs _configs;
             IntrusivePtr<FieldHelpPanelModel> _model;
-            ErrorToasts _toasts;
+            ErrorToastRecorder _toasts;
             Path _file;
         };
 
