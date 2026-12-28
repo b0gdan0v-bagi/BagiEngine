@@ -702,6 +702,7 @@ namespace BECore {
         if (event.button != kLeftButton || !scene || FindRemote() != nullptr) {
             return;
         }
+        AdoptScene(scene);
         const ScenePick::Hit hit = FindClickTarget(*scene, event);
         ApplyClick(_selection, hit.node, event.modifiers);
         if (event.modifiers == 0) {
@@ -791,7 +792,11 @@ namespace BECore {
 
     void SceneEditorWidget::OnSelectUIElementRequest(const SelectUIElementRequestEvent& event) {
         Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
-        if (!scene || FindRemote() != nullptr || !HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
+        if (!scene || FindRemote() != nullptr) {
+            return;
+        }
+        AdoptScene(scene);
+        if (!HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
             return;
         }
         _focusRequested = true;
@@ -821,6 +826,7 @@ namespace BECore {
         if (!scene || FindRemote() != nullptr) {
             return;
         }
+        AdoptScene(scene);
         ScenePick::PickInRect(*scene, event.x0, event.y0, event.x1, event.y1, _boxHits);
         if (event.modifiers == 0) {
             _selection.Clear();
@@ -869,6 +875,7 @@ namespace BECore {
             return added;
         }
         History().RecordAddedNode(scene, **added);
+        AdoptScene(&scene);
         // The drag started in another panel, yet the step is the scene's: the chords take it back at once
         EditorUndoRegistry::GetInstance().FocusScene();
         if (HierarchyPanel::Reveal(scene, _hierarchy, &scene, *added)) {
@@ -972,6 +979,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::SelectReplacement(Scene& scene, const SceneNode& instance) {
+        AdoptScene(&scene);
         // The node that stood here is gone and a node made later may take its address: nothing kept of the tree is used again
         ForgetTreePointers();
         _selection.Clear();
@@ -1105,6 +1113,7 @@ namespace BECore {
     void SceneEditorWidget::OnNodeAdded(const SceneNodeAddedEvent& event) {
         Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
         if (scene != nullptr && event.scene == scene && FindRemote() == nullptr) {
+            AdoptScene(scene);
             SelectRevealed(*scene, event.node);
         }
     }
