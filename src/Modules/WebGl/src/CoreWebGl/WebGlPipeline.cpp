@@ -10,29 +10,7 @@ namespace BECore {
 
     namespace {
 
-        // WebGL's limit of a vertex stride
-        constexpr uint32_t kMaxStride = 255;
         constexpr GLsizei kNameBytes = 128;
-
-        String Refusal(const PipelineDesc& desc, StringView reason) {
-            return Format("WebGL: pipeline '{}' of the shader '{}': {}", desc.debugName.ToStringView(), desc.shader.ToStringView(), reason);
-        }
-
-        // WebGL takes an offset and a stride that are multiples of the size of a component, and raises an error on others
-        GpuValidation ValidateLayout(const char* what, const VertexLayout& layout) {
-            for (uint32_t i = 0; i < layout.attributeCount; ++i) {
-                const VertexAttribute& attribute = layout.attributes[i];
-                const bool bytes = attribute.format == VertexFormat::Unorm8x4 || attribute.format == VertexFormat::Uint8x4;
-                const uint32_t component = bytes ? 1u : kFloatBytes;
-                if (attribute.offset % component != 0 || layout.stride % component != 0) {
-                    return std::unexpected(Format("the stride and the offsets of the {} layout must be multiples of the size of a component", what));
-                }
-            }
-            if (layout.stride > kMaxStride) {
-                return std::unexpected(Format("the stride of the {} layout is {} bytes, WebGL takes at most {}", what, layout.stride, kMaxStride));
-            }
-            return {};
-        }
 
         WebGlPipeline::Attributes FindReadAttributes(const VertexLayout& layout, const ShaderInterface& declared) {
             WebGlPipeline::Attributes read;
@@ -86,30 +64,24 @@ namespace BECore {
     std::expected<IntrusivePtr<WebGlPipeline>, String> WebGlPipeline::Create(WebGlObjects& objects, const PipelineDesc& desc) {
         BE_PROFILE_SCOPE("WebGlPipeline::Create");
         if (const GpuValidation valid = ValidatePipelineDesc(desc); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
+            return std::unexpected(PipelineRefusal("WebGL", desc, valid.error()));
         }
         const Optional<WebGlShader> shader = FindWebGlShader(desc.shader);
         if (!shader) {
-            return std::unexpected(Refusal(desc, "the shader library has no GlslEs program for it: no layer has the shader, or no cook made its GlslEs form"));
+            return std::unexpected(PipelineRefusal("WebGL", desc, "the shader library has no GlslEs program for it: no layer has the shader, or no cook made its GlslEs form"));
         }
         const ShaderInterface& declared = shader->declared;
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
-        }
-        if (const GpuValidation valid = ValidateLayout("vertex", desc.vertexLayout); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
-        }
-        if (const GpuValidation valid = ValidateLayout("instance", desc.instanceLayout); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
+            return std::unexpected(PipelineRefusal("WebGL", desc, valid.error()));
         }
 
         const std::expected<uint32_t, String> program = LinkWebGlProgram(shader->sources);
         if (!program) {
-            return std::unexpected(Refusal(desc, program.error()));
+            return std::unexpected(PipelineRefusal("WebGL", desc, program.error()));
         }
         if (const GpuValidation bound = BindBlocks(*program, desc); !bound) {
             glDeleteProgram(*program);
-            return std::unexpected(Refusal(desc, bound.error()));
+            return std::unexpected(PipelineRefusal("WebGL", desc, bound.error()));
         }
         BindSamplers(*program, shader->textureNames);
         WebGlHandles handles;

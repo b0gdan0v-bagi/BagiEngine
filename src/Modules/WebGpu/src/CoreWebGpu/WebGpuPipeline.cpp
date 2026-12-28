@@ -10,24 +10,6 @@ namespace BECore {
 
     namespace {
 
-        // A stride and an offset of a vertex buffer
-        constexpr uint32_t kLayoutAlignment = 4;
-
-        String Refusal(const PipelineDesc& desc, StringView reason) {
-            return Format("WebGPU: pipeline '{}' of the shader '{}': {}", desc.debugName.ToStringView(), desc.shader.ToStringView(), reason);
-        }
-
-        GpuValidation ValidateLayout(const char* what, const VertexLayout& layout) {
-            bool aligned = layout.stride % kLayoutAlignment == 0;
-            for (uint32_t i = 0; i < layout.attributeCount; ++i) {
-                aligned = aligned && layout.attributes[i].offset % kLayoutAlignment == 0;
-            }
-            if (!aligned) {
-                return std::unexpected(Format("the stride and the offsets of the {} layout must be multiples of {}", what, kLayoutAlignment));
-            }
-            return {};
-        }
-
         WGPUVertexFormat ToWebGpuVertexFormat(VertexFormat format) {
             switch (format) {
                 case VertexFormat::Float2:
@@ -127,6 +109,17 @@ namespace BECore {
             }
         };
 
+        VertexLayout ReadInputs(const VertexLayout& layout, Span<const uint32_t> vertexLocations) {
+            VertexLayout read;
+            read.stride = layout.stride;
+            for (const uint32_t location : vertexLocations) {
+                if (const VertexAttribute* attribute = layout.FindAttribute(location)) {
+                    read.AddAttribute(location, attribute->format, attribute->offset);
+                }
+            }
+            return read;
+        }
+
         WebGpuShaderModulePtr MakeModule(WGPUDevice device, StringView source, StringView label) {
             WGPUShaderSourceWGSL code = WGPU_SHADER_SOURCE_WGSL_INIT;
             code.code = ToWebGpu(source);
@@ -138,33 +131,32 @@ namespace BECore {
 
     }  // namespace
 
+    WebGpuPipeline::WebGpuPipeline(const PipelineDesc& desc, uint64_t deviceId, Span<const uint32_t> vertexLocations, uint32_t textureSlots, WebGpuShaderModulePtr vertex,
+                                   WebGpuShaderModulePtr fragment)
+        : _desc(desc), _vertexInputs(ReadInputs(desc.vertexLayout, vertexLocations)), _instanceInputs(ReadInputs(desc.instanceLayout, vertexLocations)), _deviceId(deviceId),
+          _textureSlots(textureSlots), _vertex(std::move(vertex)), _fragment(std::move(fragment)) {}
+
     std::expected<IntrusivePtr<WebGpuPipeline>, String> WebGpuPipeline::Create(WGPUDevice device, WebGpuBindings& bindings, uint64_t deviceId, const PipelineDesc& desc) {
         BE_PROFILE_SCOPE("WebGpuPipeline::Create");
         if (const GpuValidation valid = ValidatePipelineDesc(desc); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
+            return std::unexpected(PipelineRefusal("WebGPU", desc, valid.error()));
         }
         const Optional<WgslProgram> program = FindWgslProgram(CoreManager::GetShaderLibrary(), desc.shader);
         if (!program) {
-            return std::unexpected(Refusal(desc, "the shader library has no Wgsl program for it: no layer has the shader, or no cook made its Wgsl form"));
+            return std::unexpected(PipelineRefusal("WebGPU", desc, "the shader library has no Wgsl program for it: no layer has the shader, or no cook made its Wgsl form"));
         }
         const ShaderInterface& declared = program->declared;
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
-        }
-        if (const GpuValidation valid = ValidateLayout("vertex", desc.vertexLayout); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
-        }
-        if (const GpuValidation valid = ValidateLayout("instance", desc.instanceLayout); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
+            return std::unexpected(PipelineRefusal("WebGPU", desc, valid.error()));
         }
 
         const StringView label = desc.debugName.ToStringView();
         WebGpuShaderModulePtr vertex = MakeModule(device, program->vertex, label);
         WebGpuShaderModulePtr fragment = declared.fragmentStage ? MakeModule(device, program->fragment, label) : WebGpuShaderModulePtr{};
-        IntrusivePtr<WebGpuPipeline> pipeline = New<WebGpuPipeline>(desc, deviceId, declared.textureSlots, std::move(vertex), std::move(fragment));
+        IntrusivePtr<WebGpuPipeline> pipeline = New<WebGpuPipeline>(desc, deviceId, declared.vertexLocations, declared.textureSlots, std::move(vertex), std::move(fragment));
         // The one without a depth texture is made now: it is what most draws take, and a refusal of the device belongs to the creation
         if (pipeline->GetHandle(device, bindings, 0) == nullptr) {
-            return std::unexpected(Refusal(desc, "the device makes no pipeline"));
+            return std::unexpected(PipelineRefusal("WebGPU", desc, "the device makes no pipeline"));
         }
         return pipeline;
     }
@@ -191,12 +183,12 @@ namespace BECore {
         Array<BufferLayout, 2> attributes;
         Array<WGPUVertexBufferLayout, 2> buffers{};
         size_t bufferCount = 0;
-        if (_desc.vertexLayout.stride != 0) {
-            buffers[bufferCount] = attributes[bufferCount].Make(_desc.vertexLayout, WGPUVertexStepMode_Vertex);
+        if (_vertexInputs.stride != 0) {
+            buffers[bufferCount] = attributes[bufferCount].Make(_vertexInputs, WGPUVertexStepMode_Vertex);
             ++bufferCount;
         }
         if (_desc.IsInstanced()) {
-            buffers[bufferCount] = attributes[bufferCount].Make(_desc.instanceLayout, WGPUVertexStepMode_Instance);
+            buffers[bufferCount] = attributes[bufferCount].Make(_instanceInputs, WGPUVertexStepMode_Instance);
             ++bufferCount;
         }
 

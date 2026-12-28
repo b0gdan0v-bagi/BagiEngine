@@ -1,12 +1,14 @@
 #pragma once
 
 #include <BECore/Assert/AssertMacros.h>
+#include <BECore/Format/Format.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 
 namespace BECore {
 
@@ -61,6 +63,17 @@ namespace BECore {
         uint32_t levelCount = 0;
         Vector<uint8_t> blocks;
     };
+
+    /// Whether @p image can be a texture: sides of whole blocks above 0, from 1 level to the full chain of its size, and exactly the bytes of
+    /// its levels, so an upload reads no further. A device's limit is not looked at (ValidateTexturePixels()). The error is a line for a log
+    [[nodiscard]] inline std::expected<void, String> ValidateBlockImage(const BlockImage& image) {
+        const bool wholeBlocks = image.width != 0 && image.height != 0 && image.width % BlockImage::kBlockSide == 0 && image.height % BlockImage::kBlockSide == 0;
+        if (!wholeBlocks || image.levelCount == 0 || image.levelCount > MipChain::CountLevels(image.width, image.height, TextureMips::Full()) ||
+            image.blocks.size() != BlockImage::ChainBytes(image.width, image.height, image.levelCount)) {
+            return std::unexpected(Format("no block texture of {} x {} with {} levels can be made of {} bytes", image.width, image.height, image.levelCount, image.blocks.size()));
+        }
+        return {};
+    }
 
     /// The format a backend asks its cooked textures in: the first one it @p samples. None: it takes them as RGBA8
     [[nodiscard]] inline Optional<TextureBlockFormat> PickBlockFormat(FunctionRef<bool(TextureBlockFormat)> samples) {

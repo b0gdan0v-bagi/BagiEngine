@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
@@ -356,6 +357,76 @@ namespace BECore::Tests {
         EXPECT_NE(layout.FindAttribute(kInstanceLightsLocation), nullptr);
     }
 
+    TEST(GpuInterfacePipelineTest, ALayoutOffTheAlignmentOrOverTheLongestStrideIsRefused) {
+        constexpr uint32_t kLongestAlignedStride = 252;
+        constexpr uint32_t kFirstAlignedStrideOverTheLimit = 256;
+        RecordingGpuDevice device;
+        PipelineDesc longest = MakeInstancedDesc();
+        longest.vertexLayout.stride = kLongestAlignedStride;
+        longest.instanceLayout.stride = kLongestAlignedStride;
+        EXPECT_TRUE(device.CreatePipeline(longest).has_value());
+
+        for (const bool instance : {false, true}) {
+            SCOPED_TRACE(instance ? "instance" : "vertex");
+            const auto layoutOf = [instance](PipelineDesc& desc) -> VertexLayout& { return instance ? desc.instanceLayout : desc.vertexLayout; };
+            const char* const name = instance ? "the instance layout" : "the vertex layout";
+            PipelineDesc oddStride = MakeInstancedDesc();
+            layoutOf(oddStride).stride += 2;
+            PipelineDesc oddOffset = longest;
+            layoutOf(oddOffset).attributes[0].offset = 2;
+            PipelineDesc tooLong = longest;
+            layoutOf(tooLong).stride = kFirstAlignedStrideOverTheLimit;
+
+            for (const PipelineDesc& refused : {oddStride, oddOffset, tooLong}) {
+                const auto made = device.CreatePipeline(refused);
+                ASSERT_FALSE(made.has_value());
+                EXPECT_NE(made.error().find(name), String::npos) << made.error().c_str();
+            }
+        }
+    }
+
+    TEST(GpuInterfacePipelineTest, EveryLayoutOfTheEngineKeepsTheLimitsOfEveryBackend) {
+        for (const PipelineDesc& desc :
+             {GpuPainter2D::MakePipelineDesc(BlendMode::Alpha), GpuPainter2D::MakeSpritePipelineDesc("Draw2D"_intern, BlendMode::Alpha, 0), Renderer3D::MakeLitPipelineDesc(),
+              Renderer3D::MakeInstancedShadowedLitPipelineDesc(), Renderer3D::MakeSkinnedShadowedLitPipelineDesc(), Renderer3D::MakeBillboardPipelineDesc(BlendMode::Alpha, ColorFormat::Output),
+              Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output), MotionPass::MakeObjectPipelineDesc(true), MotionPass::MakeWindPipelineDesc(), MotionPass::MakeReactiveBillboardPipelineDesc(),
+              DecalPass::MakePipelineDesc(true, BlendMode::Alpha, ColorFormat::Output), ScreenReflectionPass::MakePipelineDesc(CullMode::Back), UpscalePass::MakePipelineDesc()}) {
+            const GpuValidation valid = ValidatePipelineDesc(desc);
+            EXPECT_TRUE(valid.has_value()) << desc.debugName.ToStringView().data() << ": " << valid.error_or(String()).c_str();
+        }
+    }
+
+    TEST(GpuInterfaceTextureTest, PixelsAreRefusedWithoutThemWithASideOfZeroAndOverTheLimit) {
+        constexpr uint32_t kLimit = 64;
+        const uint8_t pixel = 0;
+        EXPECT_TRUE(ValidateTexturePixels(&pixel, kLimit, 1, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(nullptr, 1, 1, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(&pixel, 0, 1, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(&pixel, 1, 0, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(&pixel, kLimit + 1, 1, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(&pixel, 1, kLimit + 1, kLimit).has_value());
+    }
+
+    TEST(GpuInterfaceTextureTest, ABlockImageHasWholeBlocksAndExactlyTheBytesOfItsLevels) {
+        BlockImage image{TextureBlockFormat::Bc7, 8, 4, 2, {}};
+        image.blocks.resize(BlockImage::ChainBytes(image.width, image.height, image.levelCount));
+        EXPECT_TRUE(ValidateBlockImage(image).has_value());
+
+        BlockImage cut = image;
+        cut.blocks.pop_back();
+        BlockImage partBlock = image;
+        partBlock.width = 6;
+        BlockImage noLevels = image;
+        noLevels.levelCount = 0;
+        noLevels.blocks.clear();
+        BlockImage tooManyLevels = image;
+        tooManyLevels.levelCount = 5;
+        tooManyLevels.blocks.resize(BlockImage::ChainBytes(tooManyLevels.width, tooManyLevels.height, tooManyLevels.levelCount));
+        for (const BlockImage* refused : {&cut, &partBlock, &noLevels, &tooManyLevels}) {
+            EXPECT_FALSE(ValidateBlockImage(*refused).has_value()) << refused->width << " x " << refused->height << ", " << refused->levelCount << " levels";
+        }
+    }
+
     TEST(GpuInterfacePipelineTest, AShaderInputMayComeFromEitherLayout) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
@@ -414,8 +485,7 @@ namespace BECore::Tests {
     }
 
     // The pass and draw state rules below (a call outside a pass, a draw without a pipeline, the constants a new pipeline drops, a buffer of the wrong
-    // usage, a texture slot past the limit) are checked by RecordingGpuDevice only: the Vulkan device shares the descriptor checks of GpuValidation.h
-    // and not these, so the cases are tests of the fake's contract until the state checks move into the engine
+    // usage, a texture slot past the limit) are those of GpuPassRecorder, which RecordingGpuDevice applies as the devices of the backends do
 
     TEST(GpuInterfacePassTest, APassWithDepthIsRecordedWithItsDescription) {
         Fixture f;

@@ -1,6 +1,7 @@
 #include "WebGlTexture.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/MipChain.h>
 #include <CoreWebGl/WebGlStorage.h>
@@ -12,8 +13,8 @@ namespace BECore {
 
         // GL would take such a call and raise an error
         bool CanTake(const uint8_t* pixels, uint32_t width, uint32_t height, uint32_t maxSide) {
-            if (!pixels || width == 0 || height == 0 || width > maxSide || height > maxSide) {
-                LOG_ERROR("WebGL: no texture of {} x {} can be made from these pixels", width, height);
+            if (const GpuValidation valid = ValidateTexturePixels(pixels, width, height, maxSide); !valid) {
+                LOG_ERROR("WebGL: {}", valid.error());
                 return false;
             }
             return true;
@@ -50,6 +51,10 @@ namespace BECore {
 
     Optional<WebGlTexture::Uploaded> WebGlTexture::Upload(IRenderer& renderer, uint32_t maxSide, const BlockImage& blocks) {
         if (!CanTake(blocks.blocks.data(), blocks.width, blocks.height, maxSide)) {
+            return {};
+        }
+        if (const std::expected<void, String> valid = ValidateBlockImage(blocks); !valid) {
+            LOG_ERROR("WebGL: {}", valid.error());
             return {};
         }
 
