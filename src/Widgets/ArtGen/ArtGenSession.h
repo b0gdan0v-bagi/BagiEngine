@@ -79,6 +79,13 @@ namespace BECore {
         int64_t size = 0;  // bytes to download
     };
 
+    /// The service that was handed a Running action, as its `artgen_poll` names itself (`instance`). One that names none is never taken to have
+    /// lost the action
+    struct ArtGenHolder {
+        String instance;
+        double seenSeconds = 0.0;  // the session's clock at its last poll
+    };
+
     /// One setup action (plan, install, start, stop of the generator) and what the service reported for it
     struct ArtGenSetup {
         uint32_t id = 0;
@@ -95,6 +102,7 @@ namespace BECore {
         String log;  // the last line the service said
         String error;
         bool cancelRequested = false;
+        ArtGenHolder holder;
 
         /// How far the step in work is, 0 to 1; none while the service reported no total
         [[nodiscard]] Optional<float> GetFraction() const {
@@ -143,6 +151,7 @@ namespace BECore {
         Optional<double> maxCost;             // USD: can only lower the service's limit of a run; a job of a set has none
         Optional<ArtGenRunCost> cost;         // none until the service reported money, so for good for a free run
         bool cancelRequested = false;
+        ArtGenHolder holder;  // of a run of the service
         ArtGenTarget target = ArtGenTarget::Service;
         Optional<int32_t> ahead;    // on the GPU machine: orders before this one in the queue
         Optional<int32_t> percent;  // on the GPU machine: how far the order is, 0 to 100
@@ -571,6 +580,8 @@ namespace BECore {
         void ReattachGpuOrder();
         /// Writes and submits the order of @p run; @p more marks a job's run for further variants
         std::expected<void, String> SubmitGpuRun(const ArtGenRun& run, bool more);
+        /// Fails the Running run and setup action of the service that the poll of @p instance, holding @p heldRun and @p heldSetup, shows to be lost
+        void EndLostActions(StringView instance, Optional<int64_t> heldRun, Optional<int64_t> heldSetup);
         /// Takes what moved in the order into the run, ends the run with it
         void SyncGpuRun();
         void TakeGpuVariant(const ArtGenVariant& variant);

@@ -1780,6 +1780,33 @@ namespace BECore::Tests {
         EXPECT_FALSE(progress.Collect().first);
     }
 
+    TEST_F(ArtGenPanelModelTest, CancelIsBackWhenTheServiceFallsSilent) {
+        Catalog();
+        Require(session.Request("wood", "queen", 1, Optional<int64_t>(1)));
+        Call("artgen_poll", kCatalogPoll);
+        session.Cancel();
+        EXPECT_TRUE(RunView().cancelRequested);
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_FALSE(RunView().cancelRequested);
+        EXPECT_TRUE(RunView().singleRunInWork);
+        session.Cancel();
+        EXPECT_EQ(RunView().state, ArtGenRunState::Cancelled);
+
+        // A setup action keeps a Cancel with no service, whatever it does
+        Call("artgen_poll", kCatalogPoll);
+        Require(session.RequestSetup(ArtGenSetupAction::Start));
+        Call("artgen_poll", kCatalogPoll);
+        session.CancelSetup();
+        EXPECT_TRUE(SetupView().cancelRequested);
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_TRUE(SetupView().busy);
+        EXPECT_TRUE(SetupView().cancelShown);
+        EXPECT_FALSE(SetupView().cancelRequested);
+        Run(EditorCommandIds::kArtGenSetup, ArtGenPanelArgs::kCancel);
+        EXPECT_FALSE(SetupView().busy);
+        EXPECT_EQ(session.GetSetup().state, ArtGenSetupState::Failed);
+    }
+
     TEST_F(ArtGenPanelModelTest, TheProgressSourceFollowsASetupAction) {
         EditorProgressRegistry& progress = EditorProgressRegistry::GetInstance();
         Call("artgen_poll", R"({"state":"not_installed"})");

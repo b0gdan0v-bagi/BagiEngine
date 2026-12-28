@@ -40,7 +40,7 @@
     <element type="PanelText" id="setupCurrent" bind="art.setup.current" wrap="true" visible="art.setup.busy and art.setup.hasCurrent"/>
     <element type="PanelProgress" id="setupProgress" bind="art.setup.progress" textBind="art.setup.progressText" visible="art.setup.busy and art.setup.hasProgress"/>
     <element type="PanelText" id="setupLog" bind="art.setup.log" style="Disabled" visible="art.setup.busy and art.setup.hasLog"/>
-    <element type="PanelButton" id="setupCancel" icon="x" text="Cancel" command="artgen.setup" argument="cancel" enableWhen="!art.setup.cancelRequested" visible="art.setup.busy and art.setup.cancelShown" tooltip="Stop the install; what is downloaded stays and the next install resumes"/>
+    <element type="PanelButton" id="setupCancel" icon="x" text="Cancel" command="artgen.setup" argument="cancel" enableWhen="!art.setup.cancelRequested" visible="art.setup.busy and art.setup.cancelShown" tooltip="Stop the action; what an install has downloaded stays and the next install resumes"/>
     <element type="PanelText" id="setupFailed" icon="circle-alert" bind="art.setup.error" style="Error" visible="art.setup.failed"/>
     <element type="PanelText" id="setupDone" bind="art.setup.doneLog" style="Disabled" visible="art.setup.hasDoneLog"/>
     <element type="PanelText" id="setupError" bind="art.setup.setupError" style="Error" visible="art.setup.hasSetupError"/>

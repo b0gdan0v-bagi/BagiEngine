@@ -430,9 +430,10 @@ namespace BECore {
             _gpu->client.Cancel();
             SyncGpuRun();
             AskGpuFrame();
-        } else if (_run.state == ArtGenRunState::Queued) {
-            // The service never saw it: nothing to stop there
+        } else if (_run.state == ArtGenRunState::Queued || (_run.state == ArtGenRunState::Running && !IsServiceConnected())) {
+            // Nobody to stop it through: the service never saw it, or is silent and its late reports are stale
             _run.state = ArtGenRunState::Cancelled;
+            _run.step = 0;
             ++_version;
             EndSetJob("cancelled");
             PumpSets();
@@ -610,9 +611,10 @@ namespace BECore {
     }
 
     void ArtGenSession::CancelSetup() {
-        if (_setup.state == ArtGenSetupState::Queued) {
+        if (_setup.state == ArtGenSetupState::Queued || (_setup.state == ArtGenSetupState::Running && !IsServiceConnected())) {
             _setup.state = ArtGenSetupState::Failed;
             _setup.error = ArtGenControl::kSetupCancelledText;
+            _setup.current.clear();
             ++_version;
         } else if (_setup.state == ArtGenSetupState::Running && !_setup.cancelRequested) {
             _setup.cancelRequested = true;
@@ -692,6 +694,34 @@ namespace BECore {
         return saved != nullptr ? saved->provider : String(kArtGenDefaultProvider);
     }
 
+    void ArtGenSession::EndLostActions(StringView instance, Optional<int64_t> heldRun, Optional<int64_t> heldSetup) {
+        // Lost: its holder polls without it, or another service polls and the holder has been silent too long (two live ones end nothing)
+        const auto isLost = [this, instance](ArtGenHolder& holder, uint32_t id, Optional<int64_t> held) {
+            if (instance.empty() || holder.instance.empty()) {
+                return false;
+            }
+            if (instance != StringView(holder.instance)) {
+                return _lastPollSeconds - holder.seenSeconds > kServiceTimeoutSeconds;
+            }
+            holder.seenSeconds = _lastPollSeconds;
+            return !held || *held != static_cast<int64_t>(id);
+        };
+        // Nothing is sent again: a paid call may have been made
+        if (_run.state == ArtGenRunState::Running && _run.target == ArtGenTarget::Service && isLost(_run.holder, _run.id, heldRun)) {
+            _run.state = ArtGenRunState::Failed;
+            _run.error = ArtGenControl::kRunLostText;
+            _run.step = 0;
+            ++_version;
+            EndSetJob({});
+        }
+        if (_setup.state == ArtGenSetupState::Running && isLost(_setup.holder, _setup.id, heldSetup)) {
+            _setup.state = ArtGenSetupState::Failed;
+            _setup.error = ArtGenControl::kSetupLostText;
+            _setup.current.clear();
+            ++_version;
+        }
+    }
+
     // By hand (ArtGenSession.h, `HandlePoll`): `request.preset` is a name or the text of an inline draft in the middle of the reply
     std::expected<String, ControlError> ArtGenSession::HandlePoll(JsonView params) {
         if (!params.IsObject()) {
@@ -721,8 +751,8 @@ namespace BECore {
         const bool shutdown = std::exchange(_stopService, false);
         bool sendRequest = false;
         bool sendSetup = false;
-        Optional<uint32_t> cancel;
-        Optional<uint32_t> setupCancel;
+        Optional<int64_t> cancel;
+        Optional<int64_t> setupCancel;
         if (shutdown) {
             // The service exits on this answer and reports nothing more: what it was doing ends here, and it is gone at once
             if (_run.state == ArtGenRunState::Running && _run.target == ArtGenTarget::Service) {
@@ -738,21 +768,36 @@ namespace BECore {
             _lastPollSeconds = -1.0;
             ++_version;
         } else {
+            const String instance = StringOr(params, "instance");
+            const Optional<int64_t> heldRun = GetParamInt(params, "run");
+            const Optional<int64_t> heldSetup = GetParamInt(params, "setup");
+            EndLostActions(instance, heldRun, heldSetup);
             PumpSets();
+            // A service that still holds an action drops a new one, which would then run for ever
+            const bool free = !heldRun && !heldSetup;
             const bool ours = _run.target == ArtGenTarget::Service;
-            if (ours && _run.state == ArtGenRunState::Queued) {
+            if (ours && _run.state == ArtGenRunState::Queued && free) {
                 sendRequest = true;
                 _run.state = ArtGenRunState::Running;
+                _run.holder = ArtGenHolder{instance, _lastPollSeconds};
                 ++_version;
             } else if (ours && _run.state == ArtGenRunState::Running && _run.cancelRequested) {
                 cancel = _run.id;
             }
-            if (_setup.state == ArtGenSetupState::Queued) {
+            if (_setup.state == ArtGenSetupState::Queued && free) {
                 sendSetup = true;
                 _setup.state = ArtGenSetupState::Running;
+                _setup.holder = ArtGenHolder{instance, _lastPollSeconds};
                 ++_version;
             } else if (_setup.state == ArtGenSetupState::Running && _setup.cancelRequested) {
                 setupCancel = _setup.id;
+            }
+            // What the editor no longer runs is stopped there too
+            if (heldRun && !(ours && _run.state == ArtGenRunState::Running && *heldRun == static_cast<int64_t>(_run.id))) {
+                cancel = heldRun;
+            }
+            if (heldSetup && !(_setup.state == ArtGenSetupState::Running && *heldSetup == static_cast<int64_t>(_setup.id))) {
+                setupCancel = heldSetup;
             }
         }
 

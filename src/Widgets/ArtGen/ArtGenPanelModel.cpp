@@ -401,8 +401,8 @@ namespace BECore {
         ArtGenSetupView& view = _view.setup;
         view = ArtGenSetupView{};
         view.canAct = !session.IsBusy();
-        // On "My GPU machine" there is nothing to set up, but an install that runs keeps its progress and Cancel
-        if (!_connected || (RunsOnGpu() && !session.IsSetupBusy())) {
+        // With no service, or on "My GPU machine", there is nothing to set up, but an action in work keeps its progress and Cancel
+        if (!session.IsSetupBusy() && (!_connected || RunsOnGpu())) {
             return;
         }
         const ArtGenSetup& setup = session.GetSetup();
@@ -420,8 +420,9 @@ namespace BECore {
             }
             view.log = setup.log;
             view.hasLog = !setup.log.empty();
-            view.cancelShown = setup.action == ArtGenSetupAction::Install;
-            view.cancelRequested = setup.cancelRequested;
+            // With no service any action can be cancelled: that only ends it here
+            view.cancelShown = setup.action == ArtGenSetupAction::Install || !_connected;
+            view.cancelRequested = setup.cancelRequested && _connected;
             return;
         }
         view.failed = setup.state == ArtGenSetupState::Failed;

@@ -551,6 +551,29 @@ namespace BECore::Tests {
         EXPECT_EQ(session.CancelSet("nothing"), ArtGenSetEdit::NoSet);
     }
 
+    TEST_F(ArtGenSetSessionTest, AJobTheServiceLostFailsAndTheSetGoesOn) {
+        ASSERT_TRUE(Enqueue("lost", "a\nb").has_value());
+        const ControlReply first = Call("artgen_poll", R"({"instance":"one","state":"ready"})");
+        ASSERT_TRUE(RequestOf(first).IsValid());
+
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        const ControlReply next = Call("artgen_poll", R"({"instance":"two","state":"ready"})");
+        const ArtGenSet disk = OnDisk("lost");
+        EXPECT_EQ(StateOf(disk, 0), ArtGenSetJobState::Failed);
+        EXPECT_EQ(disk.jobs[0].error, "the service lost the run");
+        ASSERT_TRUE(RequestOf(next).IsValid());
+        EXPECT_EQ(StringOf(RequestOf(next), "name"), "b");
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetOfASilentServiceIsCancelledAtOnce) {
+        ASSERT_TRUE(Enqueue("silent", "a\nb").has_value());
+        ASSERT_TRUE(RequestOf(Poll()).IsValid());
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_EQ(session.CancelSet("silent"), ArtGenSetEdit::Ok);
+        EXPECT_EQ(StateOf(OnDisk("silent"), 0), ArtGenSetJobState::Cancelled);
+        EXPECT_FALSE(session.IsBusy());
+    }
+
     TEST_F(ArtGenSetSessionTest, CancellingARunNobodyPolledYetNeedsNoService) {
         ASSERT_TRUE(Enqueue("queued", "a\nb\nc").has_value());
         Finish(RequestOf(Poll()), "ok");

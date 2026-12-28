@@ -385,6 +385,24 @@ def test_a_generator_that_is_not_ready_is_reported_and_its_run_fails(game):
     assert "not_running" in editor.run["error"]
 
 
+def test_a_poll_says_what_the_bridge_holds_until_its_end_is_reported(game):
+    editor = FakeEditor(game)
+    bridge = artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None)
+    bridge.tick()
+    assert "run" not in editor.polls[0] and "setup" not in editor.polls[0]
+    editor.request("wood", "knight", count=1)
+    run_until(bridge, editor, lambda: editor.run["state"] == "Done")
+    bridge.tick()
+    methods = [method for method, _ in editor.calls]
+    handed = methods.index("artgen_poll", 1)  # the poll that was answered with the request
+    done = methods.index("artgen_done")
+    held = [params.get("run") for method, params in editor.calls[handed + 1:done] if method == "artgen_poll"]
+    assert held == [editor.run["id"]] * len(held)
+    assert "run" not in editor.polls[-1]
+    assert {poll["instance"] for poll in editor.polls} == {bridge.instance}
+    assert artgen_bridge.Bridge(editor, FakeGenerator()).instance != bridge.instance
+
+
 def test_stop_cancels_a_run_in_work(game):
     editor = FakeEditor(game)
     seen_cancel = threading.Event()
@@ -482,6 +500,19 @@ def test_a_cancel_stops_an_install_and_its_end_says_why(game):
     run_until(bridge, editor, lambda: editor.setup["state"] == "Failed")
     assert editor.setup["events"][-1]["error"].startswith("cancelled")
     assert not bridge.busy
+
+
+def test_a_poll_names_the_setup_action_until_its_end_is_reported(game):
+    editor = FakeSetupEditor(game)
+    bridge = artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None, setup=FakeSetup())
+    editor.ask_setup("Install")
+    run_until(bridge, editor, lambda: any(e["event"] == "progress" for e in editor.setup["events"]))
+    bridge.tick()
+    assert editor.polls[-1]["setup"] == editor.setup["id"]
+    editor.setup_cancel = True
+    run_until(bridge, editor, lambda: editor.setup["state"] == "Failed")
+    bridge.tick()
+    assert "setup" not in editor.polls[-1]
 
 
 def test_a_bridge_without_a_local_generator_refuses_setup(game):

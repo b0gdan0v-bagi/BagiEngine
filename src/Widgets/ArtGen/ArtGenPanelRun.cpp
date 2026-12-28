@@ -169,6 +169,9 @@ namespace BECore {
         view.setRunning = busy && !session.IsSingleRunInWork();
         view.setWaiting = view.setRunning && !session.IsRunInWork();
         view.canGenerate = !busy && !_form.IsEmpty() && HasRunInput() && !view.gated;
+        // Nor this one: a silent service answers no Cancel, so the button is back, and it ends the run itself
+        const ArtGenRun& run = session.GetRun();
+        view.cancelRequested = run.cancelRequested && (run.target == ArtGenTarget::Gpu || session.IsServiceConnected());
         if (!view.takesReference) {
             _referencePanel.DropThumbnail();
         }
@@ -178,7 +181,6 @@ namespace BECore {
             RefreshRef();
         }
         UpdatePrice();
-        const ArtGenRun& run = session.GetRun();
         if (run.setName.empty()) {
             SyncThumbnails(run);
         } else {
@@ -254,7 +256,6 @@ namespace BECore {
         const ArtGenRun& run = session.GetRun();
         ArtGenRunView& view = _view.run;
         view.singleRunInWork = session.IsSingleRunInWork();
-        view.cancelRequested = run.cancelRequested;
         RefreshRunCost();
         view.requestError = _requestError;
         view.hasRequestError = !_requestError.empty();

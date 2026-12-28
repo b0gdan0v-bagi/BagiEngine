@@ -594,6 +594,108 @@ namespace BECore::Tests {
         EXPECT_EQ(session.GetRun().image, 1);
     }
 
+    namespace {
+
+        /// A poll of the service @p instance that holds @p held (`,"run":1`, `,"setup":2`)
+        String PollOf(StringView instance, StringView held = {}) {
+            return Format(R"({{"instance":"{}","state":"ready"{}}})", instance, held);
+        }
+
+        String HoldingRun(StringView instance, uint32_t id) {
+            return PollOf(instance, Format(R"(,"run":{})", id));
+        }
+
+        String HoldingSetup(StringView instance, uint32_t id) {
+            return PollOf(instance, Format(R"(,"setup":{})", id));
+        }
+
+        constexpr double kSilence = ArtGenSession::kServiceTimeoutSeconds + 1.0;
+
+    }  // namespace
+
+    TEST_F(ArtGenSessionTest, ARunItsServicePollsWithoutHasFailedAndIsNotSentAgain) {
+        const uint32_t id = Require(session.Request("wood", "a", 1, 1));
+        Call("artgen_poll", PollOf("one"));
+        Call("artgen_poll", HoldingRun("one", id));
+        Call("artgen_poll", kReadyPoll);  // a service that names no instance ends nothing
+        ASSERT_EQ(session.GetRun().state, ArtGenRunState::Running);
+
+        const ControlReply poll = Call("artgen_poll", PollOf("one"));
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Failed);
+        EXPECT_EQ(session.GetRun().error, "the service lost the run");
+        EXPECT_FALSE(poll.Result().Find("request").has_value()) << "a paid call may have been made";
+        EXPECT_TRUE(session.Request("wood", "b", 1, 1).has_value());
+    }
+
+    TEST_F(ArtGenSessionTest, AnotherServiceEndsARunOnlyAfterItsHolderFellSilent) {
+        const uint32_t id = Require(session.Request("wood", "a", 1, 1));
+        Call("artgen_poll", PollOf("one"));
+        Call("artgen_poll", PollOf("two"));
+        ASSERT_EQ(session.GetRun().state, ArtGenRunState::Running);
+
+        // Each poll of the holder starts its silence anew
+        now += ArtGenSession::kServiceTimeoutSeconds - 0.5;
+        Call("artgen_poll", HoldingRun("one", id));
+        now += ArtGenSession::kServiceTimeoutSeconds - 0.5;
+        Call("artgen_poll", PollOf("two"));
+        ASSERT_EQ(session.GetRun().state, ArtGenRunState::Running);
+
+        now += kSilence;
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Running) << "silence alone ends nothing";
+        Call("artgen_poll", PollOf("two"));
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Failed);
+    }
+
+    TEST_F(ArtGenSessionTest, ASetupItsServiceLostFails) {
+        const uint32_t first = Require(session.RequestSetup(ArtGenSetupAction::Start));
+        Call("artgen_poll", PollOf("one"));
+        Call("artgen_poll", HoldingSetup("one", first));
+        ASSERT_EQ(session.GetSetup().state, ArtGenSetupState::Running);
+        Call("artgen_poll", PollOf("one"));
+        EXPECT_EQ(session.GetSetup().state, ArtGenSetupState::Failed);
+        EXPECT_EQ(session.GetSetup().error, "the service lost the setup action");
+
+        Require(session.RequestSetup(ArtGenSetupAction::Start));
+        Call("artgen_poll", PollOf("one"));
+        now += kSilence;
+        Call("artgen_poll", PollOf("two"));
+        EXPECT_EQ(session.GetSetup().state, ArtGenSetupState::Failed);
+    }
+
+    TEST_F(ArtGenSessionTest, CancelOfASilentServiceEndsAtOnceAndItsReturnIsToldToStop) {
+        const uint32_t id = Require(session.Request("wood", "a", 1, 1));
+        Call("artgen_poll", PollOf("one"));
+        session.Cancel();
+        ASSERT_EQ(session.GetRun().state, ArtGenRunState::Running);
+        now += kSilence;
+        session.Cancel();
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Cancelled);
+
+        const uint32_t next = Require(session.Request("wood", "b", 1, 1));
+        const ControlReply held = Call("artgen_poll", HoldingRun("one", id));
+        EXPECT_EQ(IntOf(held.Result(), "cancel"), Optional<int64_t>(id));
+        EXPECT_FALSE(held.Result().Find("request").has_value()) << "a service that still holds a run would drop it";
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Queued);
+        EXPECT_EQ(BoolOf(Call("artgen_done", Report(id, R"("status":"ok")")).Result(), "stale"), Optional<bool>(true));
+
+        const ControlReply free = Call("artgen_poll", PollOf("one"));
+        EXPECT_EQ(IntOf(MemberOf(free.Result(), "request"), "id"), Optional<int64_t>(next));
+    }
+
+    TEST_F(ArtGenSessionTest, CancelOfASetupOfASilentServiceEndsItAtOnce) {
+        const uint32_t id = Require(session.RequestSetup(ArtGenSetupAction::Install));
+        Call("artgen_poll", PollOf("one"));
+        now += kSilence;
+        session.CancelSetup();
+        EXPECT_EQ(session.GetSetup().state, ArtGenSetupState::Failed);
+        EXPECT_EQ(session.GetSetup().error, "cancelled");
+
+        ASSERT_TRUE(session.Request("wood", "a", 1, 1).has_value());
+        const ControlReply held = Call("artgen_poll", HoldingSetup("one", id));
+        EXPECT_EQ(IntOf(held.Result(), "setupCancel"), Optional<int64_t>(id));
+        EXPECT_FALSE(held.Result().Find("request").has_value()) << "a service that installs would drop it";
+    }
+
     TEST_F(ArtGenSessionTest, ASetupActionIsHandedOverOnceAndItsReportsFillIt) {
         const auto id = IntOf(Call("artgen_setup", R"({"action":"Plan"})").Result(), "id");
         ASSERT_TRUE(id.has_value());
