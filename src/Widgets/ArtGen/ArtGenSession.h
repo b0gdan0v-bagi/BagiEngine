@@ -212,6 +212,9 @@ namespace BECore {
         using FrameMeasurer = std::expected<ArtGenImageFrame, String> (*)(const Vector<String>& pngFiles, const ArtGenImageSettings& settings);
         /// Writes into the game's provenance file of @p name (a sprite or a clip, by @p kind) that the choice with @p seed was kept on @p date
         using Keeper = std::expected<void, ControlError> (*)(StringView kind, StringView name, int64_t seed, StringView date);
+        /// Whether the game's file of @p name still is the variant whose record is @p variantProvenance (a real path); none when either record is
+        /// not there to read
+        using InstalledCheck = Optional<bool> (*)(StringView kind, StringView name, StringView variantProvenance);
         /// Packs the atlas group @p group once, after the rows of an Accept all that were written without packing and before the batch
         /// ends; the answer is the `atlas` of `artgen_accept_set` (`PackAtlasForControl` in the editor, a fake in the tests)
         using AtlasPacker = std::expected<ArtGenAtlasAnswer, ControlError> (*)(StringView group);
@@ -339,6 +342,11 @@ namespace BECore {
         void SetKeeper(Keeper keeper) {
             _keeper = keeper;
         }
+        /// What Keep and a pick of a live row's own seed ask before they trust the row's pick (ArtGenAccept.h in the editor; a fake in the
+        /// tests). With none installed the app is taken to hold it
+        void SetInstalledCheck(InstalledCheck check) {
+            _installedCheck = check;
+        }
         /// What an Accept all of a set with an atlas group packs it with, once after the rows. With none installed each row packs through its
         /// own acceptor and the answer's `atlas` stays absent
         void SetAtlasPacker(AtlasPacker packer) {
@@ -456,7 +464,8 @@ namespace BECore {
         std::expected<ArtGenMoreAnswer, ControlError> MoreVariants(StringView set, int32_t count, Optional<int64_t> seed = {}, const Vector<String>& jobs = {});
         /// Picks the variant @p seed of a job (saved in the manifest). On a **live** row (accepted, not kept) it switches: the variant is
         /// written into the game under the name the row was accepted as, and only then are the pick and the date changed; a failed write
-        /// (also a row that another set replaced, FindNewerOwner) is `WriteFailed` and changes nothing. A kept row takes no other pick
+        /// (also a row that another set replaced, FindNewerOwner) is `WriteFailed` and changes nothing. The row's own pick is written again
+        /// only when the InstalledCheck says the game's file is another one, and never on a replaced row. A kept row takes no other pick
         /// (`NoVariant`). @p write gets what the write answered
         ArtGenSetEdit PickVariant(StringView set, StringView job, int64_t seed, ArtGenSwitch* write = nullptr);
         /// Accepts one image variant of a set row as the sprite @p sprite, through the acceptor of Accept (a drop of the variant, ArtGenDrag.h):
@@ -475,9 +484,9 @@ namespace BECore {
         /// group is not packed, and calling again finishes it
         std::expected<ArtGenAcceptSetAnswer, ControlError> AcceptSet(StringView name);
         /// Fixes the choice of every live row of a set, or of @p job only: the Keeper writes the kept seed into the game first, then the row is
-        /// kept (its other variants leave the manifest) and the manifest written. Final; nothing live to keep is `invalid_params`, and so is a named
-        /// row that another set replaced (the whole-set call skips such rows and lists them). The answer
-        /// names the rows kept; a failure halfway names the row and the rows done
+        /// kept (its other variants leave the manifest) and the manifest written. A row the InstalledCheck finds replaced in the game fails as a
+        /// failed Keeper does. Final; nothing live to keep is `invalid_params`, and so is a named row that another set replaced (the whole-set
+        /// call skips such rows and lists them). The answer names the rows kept; a failure halfway names the row and the rows done
         std::expected<ArtGenKeepAnswer, ControlError> KeepSet(StringView name, StringView job = {});
         /// The other set that accepted a row under the same name and kind of @p job later, so the game's file is its variant now (null when
         /// @p job owns it, or was never accepted). A new accept's date is strictly later than the others' (`NewAcceptDate`), so a tie
@@ -580,6 +589,8 @@ namespace BECore {
         /// The `accepted.date` of an accept of @p name by @p set now: strictly later than the date of every row of the other sets of its kind
         /// that holds the name (live or kept), so `FindNewerOwner` never meets a tie of two accepts within one second
         [[nodiscard]] String NewAcceptDate(const ArtGenSet& set, StringView name) const;
+        /// Whether the InstalledCheck says the game's file of the row is not its pick; a row or a variant with nothing to compare is not
+        [[nodiscard]] bool IsAnotherFileInApp(const ArtGenSet& set, const ArtGenSetJob& job) const;
         void SaveSet(const ArtGenSet& set);
         /// The row's pick is @p seed now, so the inbox shows and sends no other
         void NoteInboxPick(StringView set, StringView job, int64_t seed);
@@ -622,6 +633,7 @@ namespace BECore {
         SoundAcceptor _soundAcceptor = nullptr;
         ModelAcceptor _modelAcceptor = nullptr;
         Keeper _keeper = nullptr;
+        InstalledCheck _installedCheck = nullptr;
         FrameMeasurer _frameMeasurer = nullptr;
         AtlasPacker _atlasPacker = nullptr;
         BatchBegin _batchBegin = nullptr;

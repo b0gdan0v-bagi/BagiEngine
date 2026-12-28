@@ -123,6 +123,14 @@ namespace BECore::Tests {
             return {};
         }
 
+        Optional<bool> gInstalled;  // what the fake installed check answers; none is what a row with nothing to compare gets
+        Vector<String> gInstalledAsked;
+
+        Optional<bool> FakeInstalledCheck(StringView kind, StringView name, StringView variantProvenance) {
+            gInstalledAsked.push_back(Format("{} {} {}", kind, name, variantProvenance));
+            return gInstalled;
+        }
+
         /// The plan of each call of the fake image acceptor that succeeded, in order, beside gAccepted
         Vector<ArtGenImagePlan> gPlans;
 
@@ -197,6 +205,9 @@ namespace BECore::Tests {
             session.SetSoundAcceptor(&FakeSoundAcceptor);
             session.SetModelAcceptor(&FakeModelAcceptor);
             session.SetKeeper(&FakeKeeper);
+            session.SetInstalledCheck(&FakeInstalledCheck);
+            gInstalled.reset();
+            gInstalledAsked.clear();
             session.SetFrameMeasurer(&FakeMeasurer);
             session.SetAtlasPacker(&FakePacker);
             gPacks.clear();
@@ -1776,6 +1787,43 @@ namespace BECore::Tests {
         const JsonView again = againReply.Result();
         EXPECT_EQ(MemberOf(again, "kept").Size(), 2u);
         EXPECT_EQ(CountKept(OnDisk("kfail")), 3);
+    }
+
+    TEST_F(ArtGenSetSessionTest, ARowTheAppNoLongerHoldsIsNotKeptAndAPickOfItsOwnSeedWritesItAgain) {
+        ASSERT_TRUE(Enqueue("gone", "a").has_value());
+        RunAndPickAll("gone");
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("gone"));
+        ASSERT_EQ(AcceptAllCall("gone").ErrorCode(), "");
+        gAccepted.clear();
+
+        gInstalled = false;
+        String params = R"({"set":"gone"})";
+        const ControlReply refused = Call("artgen_keep", params);
+        ASSERT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        EXPECT_NE(refused.ErrorMessage().find("another file"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_TRUE(gKept.empty()) << "no kept seed reached the app's record";
+        EXPECT_TRUE(IsLive(OnDisk("gone").jobs[0]));
+        ASSERT_EQ(OnDisk("gone").jobs[0].variants.size(), 2u);
+        const Path record = AbsoluteInSet(_root, "gone", OnDisk("gone").jobs[0].variants[1].provenance);
+        EXPECT_EQ(Back(gInstalledAsked), Format("image a {}", record.View())) << "the record of the row's pick";
+
+        ASSERT_EQ(session.PickVariant("gone", "a", kSetSeed + 1), ArtGenSetEdit::Ok);
+        ASSERT_EQ(gAccepted.size(), 1u) << "the pick the row has already is written again";
+        EXPECT_EQ(gAccepted[0].seed, kSetSeed + 1);
+
+        gInstalled = true;
+        ASSERT_EQ(session.PickVariant("gone", "a", kSetSeed + 1), ArtGenSetEdit::Ok);
+        EXPECT_EQ(gAccepted.size(), 1u);
+        EXPECT_EQ(Call("artgen_keep", params).ErrorCode(), "");
+        EXPECT_EQ(gKept.size(), 1u);
+    }
+
+    TEST_F(ArtGenSetSessionTest, APickOfItsOwnSeedOnAReplacedRowStillWritesNothing) {
+        ASSERT_NO_FATAL_FAILURE(AcceptTwoSetsOfOneName());
+        gInstalled = false;  // the newer set's file is there
+
+        ASSERT_EQ(session.PickVariant("first", "a", kSetSeed + 1), ArtGenSetEdit::Ok);
+        EXPECT_TRUE(gAccepted.empty());
     }
 
     TEST_F(ArtGenSetSessionTest, AKeptSoundRowAsksTheKeeperForAClip) {

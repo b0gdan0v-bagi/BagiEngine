@@ -111,8 +111,12 @@ namespace BECore {
             return std::unexpected(Format("'{}': {}", sourceFile.View(), model.error()));
         }
 
-        JsonMemberMap record = ReadArtGenProvenance(provenance);
-        const auto attribution = AttributionOf(record);
+        // A record that does not read may be the only place the licence of the file is in, so no error here reads as "no attribution"
+        auto record = LoadArtGenProvenance(provenance);
+        if (!record) {
+            return std::unexpected(record.error());
+        }
+        const auto attribution = AttributionOf(*record);
         if (!attribution) {
             return std::unexpected(attribution.error());
         }
@@ -145,8 +149,8 @@ namespace BECore {
             }
         }
 
-        record.SetWith("accepted", [&](JsonWriter& writer) { WriteAccepted(writer, sourceFile, written); });
-        if (auto result = WriteArtGenProvenance(written.provenanceFile, record); !result) {
+        record->SetWith("accepted", [&](JsonWriter& writer) { WriteAccepted(writer, sourceFile, written); });
+        if (auto result = WriteArtGenProvenance(written.provenanceFile, *record); !result) {
             return std::unexpected(result.error());
         }
         return written;

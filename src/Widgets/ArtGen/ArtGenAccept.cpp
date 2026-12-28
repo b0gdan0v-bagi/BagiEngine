@@ -43,6 +43,24 @@ namespace BECore {
             return {};
         }
 
+        /// The record an image or a sound accept merges into: a variant may have no provenance file, but one that is there has to read
+        std::expected<JsonMemberMap, String> LoadRecordIfThere(const Path& provenance) {
+            if (provenance.Empty() || !GetFileInfo(provenance)) {
+                return JsonMemberMap();
+            }
+            return LoadArtGenProvenance(provenance);
+        }
+
+        /// What the generation put into @p record, as one text
+        String GenerationText(JsonMemberMap record) {
+            record.Erase("accepted");
+            record.Erase("kept");
+            String text;
+            JsonWriter writer(text);
+            record.Write(writer);
+            return text;
+        }
+
         constexpr StringView kWavExtension = ".wav";
         constexpr StringView kAssetsPrefix = "assets/";
         constexpr int kProvenanceIndent = 2;
@@ -146,20 +164,37 @@ namespace BECore {
         return WriteFileAtomically(file, text);
     }
 
-    JsonMemberMap ReadArtGenProvenance(const Path& file) {
+    std::expected<JsonMemberMap, String> LoadArtGenProvenance(const Path& file) {
         JsonMemberMap record;
         if (file.Empty()) {
             return record;
         }
         const auto text = ReadTextFile(file);
         if (!text) {
-            return record;
+            return std::unexpected(Format("cannot read '{}': {}", file.View(), text.error()));
         }
         JsonTape tape;
-        if (tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size())))) {
-            record.Assign(JsonView(tape, 0), {});
+        if (!tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
+            return std::unexpected(Format("'{}' is not a JSON object", file.View()));
         }
+        record.Assign(JsonView(tape, 0), {});
         return record;
+    }
+
+    JsonMemberMap ReadArtGenProvenance(const Path& file) {
+        return LoadArtGenProvenance(file).value_or(JsonMemberMap());
+    }
+
+    Optional<bool> IsSameArtGenGeneration(const Path& appRecord, const Path& variantRecord) {
+        if (appRecord.Empty() || variantRecord.Empty()) {
+            return std::nullopt;
+        }
+        auto app = LoadArtGenProvenance(appRecord);
+        auto variant = LoadArtGenProvenance(variantRecord);
+        if (!app || !variant) {
+            return std::nullopt;
+        }
+        return GenerationText(std::move(*app)) == GenerationText(std::move(*variant));
     }
 
     void WriteArtGenStep(IComponent& component, StringView label, FunctionRef<void()> write) {
@@ -275,6 +310,10 @@ namespace BECore {
         if (auto spelled = CheckFileCase(written.wavFile, written.provenanceFile); !spelled) {
             return std::unexpected(spelled.error());
         }
+        auto record = LoadRecordIfThere(provenance);
+        if (!record) {
+            return std::unexpected(record.error());
+        }
         const Path wavFolder = written.wavFile.Parent();
         if (const auto made = CreateDirectories(wavFolder); !made) {
             return std::unexpected(Format("cannot create '{}': {}", wavFolder.View(), made.error()));
@@ -285,9 +324,8 @@ namespace BECore {
         }
 
         // The generation's record, and what Accept did to the sound, so the clip can be made again
-        JsonMemberMap record = ReadArtGenProvenance(provenance);
         // A float is written as a double: the records on disk hold its double digits, and `Value(float)` would print the shortest float form
-        record.SetWith("accepted", [&](JsonWriter& writer) {
+        record->SetWith("accepted", [&](JsonWriter& writer) {
             writer.BeginObject();
             writer.Member("channels", written.format.channels);
             writer.Member("clip", clipPath);
@@ -300,7 +338,7 @@ namespace BECore {
             writer.Member("source", sourceFile.View());
             writer.EndObject();
         });
-        if (auto result = WriteArtGenProvenance(written.provenanceFile, record); !result) {
+        if (auto result = WriteArtGenProvenance(written.provenanceFile, *record); !result) {
             return std::unexpected(result.error());
         }
         return written;
@@ -379,8 +417,7 @@ namespace BECore {
         }
 
         /// The generation's record, and what Accept did to the picture, so the sprite can be made again
-        std::expected<void, String> WriteImageProvenance(const Path& source, const Path& provenance, StringView sprite, const ArtGenCopied& copied) {
-            JsonMemberMap record = ReadArtGenProvenance(provenance);
+        std::expected<void, String> WriteImageProvenance(const Path& source, JsonMemberMap record, StringView sprite, const ArtGenCopied& copied) {
             const Optional<int64_t> seed = SeedOf(record);
             JsonMemberMap accepted;
             WritePlacement(accepted, copied);
@@ -431,6 +468,7 @@ namespace BECore {
         }
 
         Optional<ArtGenPixels> processed;
+        JsonMemberMap record;  // of a processed picture: what `accepted` is merged into
         if (plan.settings.IsIdentity()) {
             const auto size = ReadPngSize(png);
             if (!size) {
@@ -470,6 +508,11 @@ namespace BECore {
             copied.height = processed->height;
             copied.crop = frame.Crop();
             copied.scale = static_cast<double>(frame.outWidth) / frame.w;
+            auto loaded = LoadRecordIfThere(provenance);
+            if (!loaded) {
+                return std::unexpected(loaded.error());
+            }
+            record = std::move(*loaded);
         }
 
         if (const auto made = CreateDirectories(folder); !made) {
@@ -479,7 +522,7 @@ namespace BECore {
             if (auto result = WriteArtGenPng(copied.pngFile, *processed); !result) {
                 return std::unexpected(result.error());
             }
-            if (auto result = WriteImageProvenance(png, provenance, sprite, copied); !result) {
+            if (auto result = WriteImageProvenance(png, std::move(record), sprite, copied); !result) {
                 return std::unexpected(result.error());
             }
             return copied;
@@ -819,6 +862,16 @@ namespace BECore {
             return std::unexpected(String("nothing drawn in any of the pictures: they are empty"));
         }
         return MakeArtGenFrame(Span<const ArtGenIntRect>(bounds.data(), bounds.size()), width, height, settings);
+    }
+
+    Optional<bool> IsInstalledForControl(StringView kind, StringView name, StringView variantProvenance) {
+        const Optional<StringView> extension = GameExtensionOf(kind);
+        const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
+        if (!extension || !IsValidSpriteName(name) || assetsDir.Empty()) {
+            return std::nullopt;
+        }
+        const Path media = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, *extension);
+        return IsSameArtGenGeneration(ProvenanceFileOf(media), Path(variantProvenance));
     }
 
     std::expected<void, ControlError> KeepForControl(StringView kind, StringView name, int64_t seed, StringView date) {

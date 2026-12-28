@@ -56,6 +56,8 @@ namespace BECore {
      * the frame over this image's own drawn box), and the provenance is the generation's record plus `accepted`. A picture with nothing drawn,
      * or one the plan's frame would cut, is an error and nothing is written.
      *
+     * Any other plan merges into the generation's record, so one that is there and does not read is an error and nothing is written.
+     *
      * A variant with no provenance file (@p provenance empty or missing) leaves none of an earlier accept of the name: the identity plan
      * removes it (a missing file is fine, a failed removal is an error), the other plans write a record with `accepted` only.
      */
@@ -271,8 +273,16 @@ namespace BECore {
      */
     std::expected<ArtGenImageFrame, String> MeasureFrameForControl(const Vector<String>& pngFiles, const ArtGenImageSettings& settings);
 
-    /// The members of the object in the record file @p file; a missing, unreadable or non-object file is an empty record, and so is an empty path
-    [[nodiscard]] JsonMemberMap ReadArtGenProvenance(const Path& file);
+    /// The members of the object in the record file @p file; an empty path is an empty record, a file that is missing, cannot be read or holds no
+    /// JSON object is an error that names it
+    [[nodiscard]] std::expected<JsonMemberMap, String> LoadArtGenProvenance(const Path& file);
+
+    /// LoadArtGenProvenance with every error read as an empty record
+    [[deprecated("use LoadArtGenProvenance")]] [[nodiscard]] JsonMemberMap ReadArtGenProvenance(const Path& file);
+
+    /// Whether the two record files are of one generation: every member but `accepted` and `kept`, which an accept and a Keep add, is equal.
+    /// None when either file is not there to read
+    [[nodiscard]] Optional<bool> IsSameArtGenGeneration(const Path& appRecord, const Path& variantRecord);
 
     /// Writes @p record as a provenance file, atomically, with its keys sorted. The service writes the `.artgen.json` record and Accept merges
     /// `accepted` and `kept` into it, so every other key is a payload of another program that no struct of the engine types
@@ -294,5 +304,11 @@ namespace BECore {
      * `audio` or `model`) under the top `assets` layer. A failure is `artgen_accept_failed` with the reason.
      */
     std::expected<void, ControlError> KeepForControl(StringView kind, StringView name, int64_t seed, StringView date);
+
+    /**
+     * @brief The editor's ArtGenSession::InstalledCheck: IsSameArtGenGeneration of the record beside the game's file of @p name (@p kind and the
+     * folder as KeepForControl's) and of the record @p variantProvenance (a real path). None too for a name or a kind that names no file.
+     */
+    [[nodiscard]] Optional<bool> IsInstalledForControl(StringView kind, StringView name, StringView variantProvenance);
 
 }  // namespace BECore

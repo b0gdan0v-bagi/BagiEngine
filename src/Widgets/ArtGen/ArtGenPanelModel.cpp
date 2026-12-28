@@ -131,6 +131,7 @@ namespace BECore {
         session.SetSoundAcceptor(&AcceptSoundForControl);
         session.SetModelAcceptor(&AcceptModelForControl);
         session.SetKeeper(&KeepForControl);
+        session.SetInstalledCheck(&IsInstalledForControl);
         session.SetAtlasPacker(&PackAtlasForControl);
         session.SetFrameMeasurer(&MeasureFrameForControl);
         session.SetAcceptBatch(&BeginAcceptBatch, &EndAcceptBatch);

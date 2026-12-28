@@ -141,6 +141,29 @@ namespace BECore::Tests {
         EXPECT_FALSE(PathExists(folder / "THIRD_PARTY_NOTICES.md"));
     }
 
+    TEST_F(ArtGenModelAcceptTest, ARecordThatDoesNotReadStopsTheAcceptAndKeepsTheFilesRow) {
+        WriteFile(provenance, StockRecord("CC-BY-4.0"));
+        const auto first = WriteModelIntoAssets(source, provenance, folder / "assets", "rook");
+        ASSERT_TRUE(first.has_value()) << first.error().c_str();
+        const String notices = ReadFile(folder / kArtGenNoticesFile);
+        const Vector<uint8_t> model = ReadFileBytes(first->modelFile);
+        const String record = ReadFile(first->provenanceFile);
+        WriteFile(source, MakeTriangleModelBytes(5));
+
+        const auto expectRefused = [&](const char* what) {
+            const auto again = WriteModelIntoAssets(source, provenance, folder / "assets", "rook");
+            ASSERT_FALSE(again.has_value()) << what;
+            EXPECT_NE(again.error().find("rook_7.artgen.json"), String::npos) << again.error().c_str();
+            EXPECT_EQ(ReadFileBytes(first->modelFile), model) << what;
+            EXPECT_EQ(ReadFile(folder / kArtGenNoticesFile), notices) << what;
+            EXPECT_EQ(ReadFile(first->provenanceFile), record) << what;
+        };
+        WriteFile(provenance, R"({"seed": 0, "attribution": )");
+        expectRefused("broken");
+        RemoveFileIfPresent(provenance);
+        expectRefused("gone");
+    }
+
     TEST(ArtGenNoticesTest, ARowIsAddedReplacedAndRemovedAndAllOtherTextStays) {
         constexpr StringView kOwn = "# Notices\r\n\r\n## Models\r\n\r\n| Path | Component | Version | Licence | Licence file | In a game |\r\n|---|---|---|---|---|---|\r\n"
                                     "| `assets/a.glb` | A | - | L | F | ships |\r\n\r\nA note.\r\n\r\n## Fonts\r\n\r\n| `assets/f.ttf` | F | 1 | OFL | `f.txt` | ships |\r\n";
@@ -263,6 +286,20 @@ namespace BECore::Tests {
         const JsonDoc record(ReadFile(folder / "assets" / "artgen" / "rook.artgen.json"));
         EXPECT_TRUE(record.Root().Find("kept").has_value());
         EXPECT_TRUE(record.Root().Find("accepted").has_value());
+    }
+
+    TEST_F(ArtGenModelEditorTest, TheAppsFileIsTheVariantUntilAnotherRecordOfTheNameReplacesIt) {
+        ASSERT_TRUE(AcceptModelForControl(variant, "rook", nullptr).has_value());
+        const Optional<bool> accepted = IsInstalledForControl("model", "rook", provenance.View());
+        ASSERT_TRUE(accepted.has_value());
+        EXPECT_TRUE(*accepted);
+        EXPECT_FALSE(IsInstalledForControl("model", "knight", provenance.View()).has_value()) << "no file of the name";
+
+        const Path other = folder / "out" / "other_7.artgen.json";
+        WriteFile(other, R"({"seed": 7, "subject": "tower"})");
+        const Optional<bool> replaced = IsInstalledForControl("model", "rook", other.View());
+        ASSERT_TRUE(replaced.has_value());
+        EXPECT_FALSE(*replaced);
     }
 
 }  // namespace BECore::Tests
