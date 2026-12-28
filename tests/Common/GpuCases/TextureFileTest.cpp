@@ -77,6 +77,7 @@ namespace BECore::Tests {
                 EXPECT_EQ(single->GetMipLevelCount(), 1u);
 
                 EXPECT_EQ(absent->GetState(), ResourceState::Failed);
+                EXPECT_EQ(absent->GetPath(), PoolString::Intern(missing));
                 EXPECT_EQ(absent->GetNativeHandle(), nullptr);
                 EXPECT_EQ(absent->GetMemoryUsage(), 0u);
                 renderer.TakeRenderCounters();
