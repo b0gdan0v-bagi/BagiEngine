@@ -4,8 +4,10 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/ControlTestSupport.h>
@@ -214,6 +216,25 @@ namespace BECore::Tests {
 
         private:
             Path _root;
+        };
+
+        /// A folder as the app's `assets` layer, where an accept would write; the layers before come back with the object
+        class AppAssets {
+        public:
+            explicit AppAssets(const Path& folder) : _layers(CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets)) {
+                EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, folder));
+            }
+            ~AppAssets() {
+                CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+                for (const Path& layer : _layers) {
+                    EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, layer));
+                }
+            }
+            AppAssets(const AppAssets&) = delete;
+            AppAssets& operator=(const AppAssets&) = delete;
+
+        private:
+            Vector<Path> _layers;
         };
 
         /// A game folder mounted under a virtual path, so the resource manager loads the sound variants from it as the editor does from the service's
@@ -1270,6 +1291,69 @@ namespace BECore::Tests {
         model.EndUpdate();
         EXPECT_FALSE(RunView().randomSeed);
         EXPECT_EQ(RunView().seed, 2);
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheNameFollowsTheSubjectUntilAPersonTypesOne) {
+        const TempGame game;
+        Catalog();
+        RunOne("White Knight", game.SavePng("a.png", true), 1, false);
+        Pick(1);
+        EXPECT_EQ(Accept().sprite, "white_knight");
+
+        RunOne("Black Rook", game.SavePng("b.png", true), 2, false);
+        EXPECT_EQ(Accept().sprite, "black_rook") << "another run";
+        Pick(2);
+        EXPECT_EQ(Accept().sprite, "black_rook");
+
+        model.GetMutableView().accept.sprite = "castle";
+        RunOne("Pawn", game.SavePng("c.png", true), 3, false);
+        Pick(3);
+        EXPECT_EQ(Accept().sprite, "castle") << "a typed name stays";
+
+        model.GetMutableView().accept.sprite.clear();
+        RunOne("Bishop", game.SavePng("d.png", true), 4, false);
+        EXPECT_EQ(Accept().sprite, "bishop") << "a cleared field is the panel's again";
+    }
+
+    TEST_F(ArtGenPanelModelTest, ANameTheAppHoldsForTheKindOfThePickSaysWhatAcceptReplaces) {
+        const TempGame game;
+        const TestTempFolder assets("artgen_panel_assets");
+        MakeDirectory(assets.Root() / "artgen");
+        for (const char* file : {"artgen/hero.png", "artgen/crate.glb", "artgen/gong.wav"}) {
+            WriteFile(assets.Root() / file, "x");
+        }
+        const AppAssets mounted(assets.Root());
+        TextureLibrary& library = CoreManager::GetTextureLibrary();
+        SpriteEntry entry;
+        entry.name = "artgen_notice_sprite"_intern;
+        library.AddOrUpdate(entry);
+
+        const auto notice = [this](StringView name) {
+            model.GetMutableView().accept.sprite = String(name);
+            const ArtGenAcceptView& view = Accept();
+            EXPECT_EQ(view.replaces, !view.replacesText.empty());
+            return view.replacesText;
+        };
+        Catalog();
+        RunOne("Knight", game.SavePng("a.png", true), 1, false);
+        Pick(1);
+        EXPECT_FALSE(Accept().replaces) << "a free name";
+        EXPECT_EQ(notice("hero"), "Accept replaces assets/artgen/hero.png");
+        EXPECT_EQ(notice("artgen_notice_sprite"), "Accept replaces the sprite 'artgen_notice_sprite'");
+        EXPECT_EQ(notice("crate"), "") << "a model of the name is no picture";
+        library.Remove(entry.name);
+        EXPECT_EQ(notice("artgen_notice_sprite"), "");
+
+        RunOne("Box", game.SavePng("box.glb", true), 2, false, "model");
+        Pick(2);
+        EXPECT_EQ(notice("crate"), "Accept replaces assets/artgen/crate.glb");
+        EXPECT_EQ(notice("hero"), "");
+
+        const SoundFolder sounds;
+        RunOne("Bell", sounds.Save("bell.wav"), 3, false, "audio");
+        Pick(3);
+        EXPECT_EQ(notice("gong"), "Accept replaces assets/artgen/gong.wav");
+        EXPECT_EQ(notice("crate"), "");
     }
 
     TEST_F(ArtGenPanelModelTest, AcceptWritesTheMessageAndTheSpriteBecomesAReference) {

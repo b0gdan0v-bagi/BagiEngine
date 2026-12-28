@@ -400,7 +400,7 @@ namespace BECore {
         BE_REFLECT_FIELD String summary;
         BE_REFLECT_FIELD PanelTextStyle summaryStyle = PanelTextStyle::Disabled;
         BE_REFLECT_FIELD bool hasSummary = false;
-        /// The sprite (or, for a sound, the clip) name; filled from the subject at the first pick
+        /// The sprite (or, for a sound, the clip) name. It follows the subject of the run until the person types one of their own
         BE_REFLECT_FIELD String sprite;
         BE_REFLECT_FIELD bool spriteValid = false;
         /// A name is typed and is not valid
@@ -416,6 +416,9 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasAccepted = false;
         /// What Accept of an image writes, with the path the acceptor builds
         BE_REFLECT_FIELD String note;
+        /// What the app holds under `sprite` for the picked variant's kind, which Accept would replace; empty and false for a free name
+        BE_REFLECT_FIELD String replacesText;
+        BE_REFLECT_FIELD bool replaces = false;
     };
 
     /// What Accept does to a sound (`ArtGenSoundSettings`): a change stops the processed preview and drops it, since it is no longer what Accept writes
@@ -708,6 +711,11 @@ namespace BECore {
         void NoteImageAccepted(StringView sprite, const std::expected<ArtGenAcceptAnswer, ControlError>& result);
         /// Reads the picked image's drawn box when the pick changes and makes the summary line again when that or a setting changed
         void RefreshAcceptSummary(const ArtGenVariant& variant);
+        /// Fills the name field from the subject of the run while it is empty or still holds what the panel put there
+        void FollowSubject();
+        /// Makes the notice of what Accept would replace again when the name, the kind of the picked @p variant (null: none), the session, the
+        /// sprite library or an accept moved
+        void RefreshReplaceNotice(const ArtGenVariant* variant);
         void SyncThumbnails(const ArtGenRun& run);
         void DropThumbnails();
         /// The clicks the variants and sounds slots noted while they drew
@@ -824,6 +832,14 @@ namespace BECore {
         String _acceptedSprite;  // the sprite the last successful Accept wrote: Use as reference takes it
         bool _acceptStale = true;
         Optional<int64_t> _acceptShownSeed;
+        String _autoName;         // what the panel last put into the name field itself
+        uint32_t _nameRunId = 0;  // the run the field last followed
+        // What the notice of a replacement was made of: the app is looked at again only when one of them moved
+        String _noticeName;
+        String _noticeKind;
+        uint64_t _noticeVersion = 0;
+        uint32_t _noticeRevision = 0;
+        bool _noticeStale = true;
 
         // What Accept would make of the picked image. The file is decoded once per pick (a slider drag must not decode it per frame), the line is made
         // again only when the box or a setting changes

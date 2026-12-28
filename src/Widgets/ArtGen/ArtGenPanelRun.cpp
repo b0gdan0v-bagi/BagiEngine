@@ -295,6 +295,11 @@ namespace BECore {
         const ArtGenVariant* variant = _selectedSeed ? session.FindVariant(*_selectedSeed) : nullptr;
         const bool haveNode = session.GetSelectedNodeIfAlive() != nullptr;
         view.haveNode = haveNode;
+        // A set's job run is not of this tab, so its subject names nothing here
+        if (const ArtGenRun& run = session.GetRun(); run.setName.empty() && run.id != _nameRunId) {
+            _nameRunId = run.id;
+            FollowSubject();
+        }
         const StringView nodeTip = !haveNode ? kSelectANodeTip : (variant != nullptr && variant->IsModel() ? kModelUseOnSelectedTip : kUseOnSelectedTip);
         if (StringView(view.useOnSelectedTip) != nodeTip) {
             view.useOnSelectedTip = String(nodeTip);
@@ -307,6 +312,7 @@ namespace BECore {
         view.hasPick = variant != nullptr;
         view.hasAccepted = !_acceptedSprite.empty() && _view.run.images;
         if (_acceptStale || _acceptShownSeed != _selectedSeed) {
+            _noticeStale = _noticeStale || _acceptStale;
             _acceptStale = false;
             _acceptShownSeed = _selectedSeed;
             view.seedText = _selectedSeed ? Format("seed {}", *_selectedSeed) : String();
@@ -317,6 +323,17 @@ namespace BECore {
         if (variant != nullptr && !variant->IsAudio() && !variant->IsModel()) {
             RefreshAcceptSummary(*variant);
         }
+        RefreshReplaceNotice(variant);
+    }
+
+    void ArtGenPanelModel::FollowSubject() {
+        String& name = _view.accept.sprite;
+        if (!name.empty() && name != _autoName) {
+            return;  // typed by the person
+        }
+        // "White Knight!" -> "white_knight"
+        _autoName = ArtGenNameFromSubject(StringView(GetSession().GetRun().subject));
+        name = _autoName;
     }
 
     void ArtGenPanelModel::RefreshAcceptSummary(const ArtGenVariant& variant) {
@@ -440,10 +457,7 @@ namespace BECore {
                 _soundAcceptStale = true;
             }
             _selectedSeed = picked;
-            if (_view.accept.sprite.empty()) {
-                // The name field filled from the subject of the run ("White Knight!" -> "white_knight"); the user edits it before Accept
-                _view.accept.sprite = ArtGenNameFromSubject(StringView(session.GetRun().subject));
-            }
+            FollowSubject();
         }
         if (const Optional<int64_t> dice = std::exchange(_diceSeed, Optional<int64_t>())) {
             _view.run.randomSeed = false;

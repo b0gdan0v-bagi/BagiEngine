@@ -2,8 +2,11 @@
 
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Utils/EngineTools.h>
@@ -21,6 +24,7 @@
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <chrono>
 
 namespace BECore {
@@ -169,6 +173,37 @@ namespace BECore {
             progress.fraction = run.GetFraction();
         }
         return progress;
+    }
+
+    void ArtGenPanelModel::RefreshReplaceNotice(const ArtGenVariant* variant) {
+        ArtGenAcceptView& view = _view.accept;
+        const StringView kind = variant != nullptr ? StringView(variant->kind) : StringView();
+        const uint64_t version = GetSession().Version();
+        const uint32_t revision = CoreManager::GetTextureLibrary().GetRevision();
+        if (!_noticeStale && view.sprite == _noticeName && kind == StringView(_noticeKind) && version == _noticeVersion && revision == _noticeRevision) {
+            return;
+        }
+        _noticeStale = false;
+        _noticeName = view.sprite;
+        _noticeKind = String(kind);
+        _noticeVersion = version;
+        _noticeRevision = revision;
+        view.replacesText.clear();
+        if (variant != nullptr && view.spriteValid) {
+            const StringView name(view.sprite);
+            // Find, not Intern: a half-typed name stays out of the pool
+            const Optional<PoolString> id = PoolString::Find(name);
+            const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
+            const String gameFile = ArtGenGameFile(name, kind);
+            const Path file = assetsDir / kArtGenAssetsFolder / PathFilename(StringView(gameFile));
+            if (kind == kKindImage && id && CoreManager::GetTextureLibrary().GetSprite(*id) != nullptr) {
+                view.replacesText = Format("Accept replaces the sprite '{}'", name);
+            } else if (!assetsDir.Empty() && GetFileInfo(file) && !FindFileOfOtherCase(file)) {
+                // A file of the name in other letters is not replaced: Accept refuses it and says so
+                view.replacesText = Format("Accept replaces {}", gameFile);
+            }
+        }
+        view.replaces = !view.replacesText.empty();
     }
 
     TypedRef ArtGenPanelModel::GetObject() {
