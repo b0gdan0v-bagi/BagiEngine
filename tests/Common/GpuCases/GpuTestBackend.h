@@ -3,6 +3,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Shader/CompiledShader.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/FrameCapture.h>
 #include <cstdint>
@@ -37,5 +38,14 @@ namespace BECore::Tests::GpuBackend {
 
     /// Whether the backend logs a target call inside a pass of the device once, not at every call
     bool SaysATargetCallInsideAPassOnce();
+
+    /// Whether the executable can compile a shader a case writes while it runs. A page cannot: it has no shader tool
+    bool CompilesShaders();
+
+    /// Why a case that writes a shader is skipped where CompilesShaders() is false
+    inline constexpr const char* kNoShaderCompilerMessage = "No shader compiler in this executable: the case writes a shader at run time";
+
+    /// The shader @p name of a case as a cook would give it, for an executable that compiles none. Empty where the case compiles its own source
+    Optional<CompiledShader> CookedShader(StringView name);
 
 }  // namespace BECore::Tests::GpuBackend

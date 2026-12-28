@@ -38,4 +38,8 @@ namespace BECore::Tests::GpuBackend {
         return Path("/model/sample_rig.glb");
     }
 
+    bool CompilesShaders() {
+        return false;
+    }
+
 }  // namespace BECore::Tests::GpuBackend

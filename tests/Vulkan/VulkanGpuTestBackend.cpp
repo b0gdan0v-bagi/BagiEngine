@@ -33,4 +33,12 @@ namespace BECore::Tests::GpuBackend {
         return GpuPass::SampleModelSourceFile();
     }
 
+    bool CompilesShaders() {
+        return true;
+    }
+
+    Optional<CompiledShader> CookedShader(StringView /*name*/) {
+        return {};
+    }
+
 }  // namespace BECore::Tests::GpuBackend
