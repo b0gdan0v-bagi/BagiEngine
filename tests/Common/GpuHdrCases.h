@@ -278,6 +278,20 @@ float4 fsMain(VertexOutput input) : SV_Target {
         ExpectPixel(image, kWidth / 2, kHeight / 2, Color{0, 0, 0, 255});
     }
 
+    /// The 2D pipelines have the format of the back buffer, so a float target is refused as theirs
+    inline void ExpectAFloatTargetNotToBeBoundForTheTwoDDraws(IRenderer& backend) {
+        const IntrusivePtr<IRenderTarget> target = backend.CreateColorTarget(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        ASSERT_TRUE(target);
+        const LogRecorder log;
+        backend.BeginFrame(kBackground);
+        backend.SetRenderTarget(target.Get());
+        // Still the back buffer
+        EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kWidth));
+        backend.Present();
+        LogEvent::Flush();
+        EXPECT_NE(log.Find(LogLevel::Error, {"SetRenderTarget", "colour format"}), nullptr);
+    }
+
     /// A target no pass wrote is not sampled: the call is dropped and logged. It needs no shader, so a backend that cannot compile one (a page)
     /// runs it too
     inline void ExpectATargetNothingWroteNotToBeSampled(IRenderer& backend) {

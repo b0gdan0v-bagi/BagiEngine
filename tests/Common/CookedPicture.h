@@ -63,19 +63,18 @@ namespace BECore::Tests {
         return path;
     }
 
-    /// ExpectBlockFormatsDraw() over pictures cooked here
-    inline void ExpectBlockFormatsDraw(const BlockBackend& backend) {
+    /// The pictures of ExpectBlockFormatsDraw(), cooked into @p folder
+    inline BlockPictures CookBlockPictures(const TestTempFolder& folder) {
         // Its last levels are 2 x 2 and 1 x 1
         constexpr uint32_t kSmallSide = 8;
         constexpr Color kFlat{200, 60, 120, 255};
 
-        const TestTempFolder folder("cooked_blocks");
         const String file = WriteCookedPicture(folder, "picture.png", MakeCookPicture(kBlockFrameSide, kBlockFrameSide));
         RgbaImage flat{kSmallSide, kSmallSide, {}};
         for (uint32_t pixel = 0; pixel < kSmallSide * kSmallSide; ++pixel) {
             flat.pixels.insert(flat.pixels.end(), {kFlat.r, kFlat.g, kFlat.b, kFlat.a});
         }
-        ExpectBlockFormatsDraw(backend, file, WriteCookedPicture(folder, "flat.png", flat));
+        return {file, WriteCookedPicture(folder, "flat.png", flat)};
     }
 
 }  // namespace BECore::Tests

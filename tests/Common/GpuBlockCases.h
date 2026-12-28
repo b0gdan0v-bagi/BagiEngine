@@ -24,6 +24,12 @@ namespace BECore::Tests {
         FunctionRef<PixelBuffer(ITexture&, float)> draw;
     };
 
+    /// Pictures with their cooked files beside them: what ExpectBlockFormatsDraw() takes
+    struct BlockPictures {
+        String picture;
+        String flat;
+    };
+
     /// The side of the frame ExpectBlockFormatsDraw() draws into
     inline constexpr uint32_t kBlockFrameSide = 64;
 

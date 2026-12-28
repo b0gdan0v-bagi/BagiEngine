@@ -1,21 +1,7 @@
 #include <Common/GpuInstancingCases.h>
-#include <CoreSdlGpu/SdlGpuDevice.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
 namespace BECore::Tests {
-
-    TEST(SdlGpuInstancingTest, InstancedDrawsCountOneSubmissionAndKeepTheirBlocks) {
-        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
-            GpuPass::ExpectInstancedDrawsToCountOneSubmissionAndKeepTheirBlocks(backend, SdlGpuRendererBackend::kMaxFramesInFlight,
-                                                                                [&backend] { return static_cast<SdlGpuDevice&>(*backend.GetGpuDevice()).GetFrameGeometryCapacity(); });
-        });
-    }
-
-    TEST(SdlGpuInstancingTest, InstancesHaveTheirOwnPlaceTintAndPartOfTheAtlas) {
-        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
-            GpuPass::ExpectInstancesToHaveTheirOwnPlaceTintAndPartOfTheAtlas(backend, SdlGpuRendererBackend::kMaxFramesInFlight);
-        });
-    }
 
     TEST(SdlGpuInstancingTest, AnInstancedDrawHasItsVertexBufferThoughTheCallerReleasedIt) {
         ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
@@ -48,18 +34,6 @@ namespace BECore::Tests {
             ExpectPixel(image, GpuPass::kWidth / 4, GpuPass::kHeight / 2, GpuPass::kOrange);
             ExpectPixel(image, GpuPass::kWidth * 3 / 4, GpuPass::kHeight / 2, GpuPass::kBackground);
             backend.WaitIdle();
-        });
-    }
-
-    TEST(SdlGpuInstancingTest, AnInstanceBufferDrawsFromAnyFirstInstanceInAnyFrame) {
-        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
-            GpuPass::ExpectAnInstanceBufferToDrawFromAnyFirstInstanceInAnyFrame(backend, SdlGpuRendererBackend::kMaxFramesInFlight);
-        });
-    }
-
-    TEST(SdlGpuInstancingTest, AnInstancedDepthPassShadowsWhatTheSameBlockDraws) {
-        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
-            GpuPass::ExpectAnInstancedDepthPassToShadowWhatTheSameBlockDraws(backend, SdlGpuRendererBackend::kMaxFramesInFlight);
         });
     }
 

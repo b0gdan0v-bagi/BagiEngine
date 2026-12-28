@@ -21,6 +21,8 @@ be_add_app_tests(BagiSdlGpuTests
         RESOURCE_LOCK bagi_gpu
         ENVIRONMENT_MODIFICATION "SDL_ASSERT=set:abort"
 )
+include(${BAGI_ENGINE_DIR}/tests/Common/GpuCases/GpuCases.cmake)
+be_add_gpu_cases(BagiSdlGpuTests SdlGpu)
 # SDL's Vulkan driver is pointed at the loader next to the executable
 be_deploy_vulkan_loader(BagiSdlGpuTests)
 

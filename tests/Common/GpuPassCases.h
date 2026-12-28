@@ -760,4 +760,24 @@ namespace BECore::Tests::GpuPass {
         }
     }
 
+    inline void ExpectABoundBufferToOutliveItsOwner(IRenderer& backend) {
+        const Painter painter(backend, false);
+        ASSERT_TRUE(painter.device);
+
+        const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+            painter.device->BeginPass(LoadingPass(nullptr));
+            painter.Bind(kOrange);
+            {
+                const IntrusivePtr<Mesh> leftHalf = painter.Quad(-1.0f, -1.0f, 0.0f, 1.0f);
+                ASSERT_TRUE(leftHalf);
+                painter.device->SetVertexBuffer(leftHalf->GetVertexBuffer());
+                painter.device->SetIndexBuffer(leftHalf->GetIndexBuffer(), Mesh::GetIndexType());
+            }
+            painter.device->DrawIndexed(kQuadIndexCount, 0, 0);
+            painter.device->EndPass();
+        });
+        ExpectPixel(image, 16, 24, kOrange);
+        ExpectPixel(image, 48, 24, kBackground);
+    }
+
 }  // namespace BECore::Tests::GpuPass
