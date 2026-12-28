@@ -20,6 +20,10 @@ from typing import NamedTuple
 GUIDE_DIR = "docs/guide"
 INDEX = "README.md"
 MANIFEST = "tools/docs/guide_shots.json"
+COMPATIBILITY = "compatibility.md"
+CORE_DIR = "src/Modules/BECore"
+# The sentence that introduces the table of the core's folders.
+CORE_TABLE_INTRO = f"The folders of `{CORE_DIR}/`"
 # Names that are not part of the tree a reader gets by cloning: a command or a path under them is not checked.
 NOT_IN_TREE = {"build", ".venv"}
 PLACEHOLDER_MARKS = ("<", "*", "{", "...", "$")
@@ -269,6 +273,62 @@ def manifest_names(root: Path) -> tuple[set[str], str | None]:
         return set(), f"{MANIFEST} is not a {{\"shots\": [{{\"name\": ...}}]}} manifest ({error})"
 
 
+def core_folders(core: Path) -> set[str]:
+    """The folders of the core that hold a file that is not hidden: a checkout may keep an empty leftover one."""
+    return {
+        folder.name
+        for folder in core.iterdir()
+        if folder.is_dir()
+        and not folder.name.startswith(".")
+        and any(
+            path.is_file() and not any(part.startswith(".") for part in path.relative_to(folder).parts)
+            for path in folder.rglob("*")
+        )
+    }
+
+
+def table_rows(lines: list[str], intro: str) -> tuple[int, list[tuple[int, str]]]:
+    """The line of the sentence that starts with `intro` and (line, first cell) of each row of the table under it.
+
+    Line numbers are 1-based; 0 when there is no such sentence, no rows when no table follows it.
+    """
+    start = next((index for index, line in enumerate(lines) if line.startswith(intro)), None)
+    if start is None:
+        return 0, []
+    index = start + 1
+    while index < len(lines) and not lines[index].strip():
+        index += 1
+    table: list[tuple[int, str]] = []
+    while index < len(lines) and lines[index].startswith("|"):
+        table.append((index + 1, lines[index].split("|")[1].strip()))
+        index += 1
+    return start + 1, table[2:]  # without the header and the separator
+
+
+def check_core_table(root: Path, guide: Path) -> list[Finding]:
+    """The compatibility page gives every folder of the core a level, and names no folder that is not there."""
+    compatibility = guide / COMPATIBILITY
+    core = root / CORE_DIR
+    if not compatibility.is_file() or not core.is_dir():
+        return []
+    page = f"{GUIDE_DIR}/{COMPATIBILITY}"
+    intro_line, rows = table_rows(compatibility.read_text(encoding="utf-8").splitlines(), CORE_TABLE_INTRO)
+    if not rows:
+        return [Finding(page, intro_line or 1, f"no table under a line that starts with {CORE_TABLE_INTRO!r}")]
+    folders = core_folders(core)
+    listed = {cell.strip("`").rstrip("/") for _, cell in rows}
+    findings = [
+        Finding(page, intro_line, f"the table has no row for the folder {CORE_DIR}/{name}/")
+        for name in sorted(folders - listed)
+    ]
+    findings.extend(
+        Finding(page, line, f"the row {cell} names no folder of {CORE_DIR}/")
+        for line, cell in rows
+        if cell.strip("`").rstrip("/") not in folders
+    )
+    return findings
+
+
 def check_tree(root: Path, guide: Path, pages: list[Path]) -> list[Finding]:
     findings: list[Finding] = []
     index = guide / INDEX
@@ -298,6 +358,8 @@ def check_tree(root: Path, guide: Path, pages: list[Path]) -> list[Finding]:
                 findings.append(
                     Finding(picture.relative_to(root).as_posix(), 1, f"a picture that cannot be taken again: {reason}")
                 )
+
+    findings.extend(check_core_table(root, guide))
 
     for stray in sorted(guide.rglob("CLAUDE.md")):
         findings.append(

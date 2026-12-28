@@ -83,9 +83,12 @@ The folders of `src/Modules/BECore/`:
 | `Resource/` | stable |
 | `Rules/` | experimental |
 | `Save/` | stable |
+| `Scenario/` | experimental |
 | `Scene/` | stable |
 | `Scripting/` | experimental |
 | `Skeleton2D/` | experimental |
+| `Telemetry/` | experimental |
+| `Terrain/` | experimental |
 | `Tests/` | internal |
 | `Text/` | stable |
 | `Threading/` | stable |
