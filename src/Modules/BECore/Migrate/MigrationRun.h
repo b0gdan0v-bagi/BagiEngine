@@ -15,6 +15,9 @@ namespace BECore::Migrate {
     /// A file that cannot be migrated or written, or a run that could not start
     inline constexpr int kMigrationExitError = 2;
 
+    /// In a backup folder below the root: the scan of a later run does not enter a folder that holds it
+    inline constexpr StringView kMigrationBackupMarker = ".bagi-migration-backup";
+
     struct MigrationRunOptions {
         /// Writes no source file and says which files need a step
         bool check = false;
@@ -37,7 +40,10 @@ namespace BECore::Migrate {
      * A content file is an `*.xml` with a `config` folder in its path whose root element IsContentRoot() takes; a document is
      * one there with a root a step rewrites that carries no version. Outside `config`
      * the scan leaves out build folders, what belongs to other tools, the originals a migration kept and, at the root, an engine
-     * submodule. Every file is processed in memory before one is written; a file is written only when every step of it
+     * submodule; nor the backup and output folders of the run, nor, outside `config`, a folder that holds kMigrationBackupMarker.
+     * A run that writes, with a backup folder below the root that the scan would search, marks that folder before the first write, and
+     * is refused (kMigrationExitError, nothing written) when the folder is in a `config` folder or holds files and no marker.
+     * Every file is processed in memory before one is written; a file is written only when every step of it
      * succeeded, a manifest only when the content files and documents below it did. A renamed document is written under its new name
      * and the old file removed, unless that name is taken.
      */

@@ -23,7 +23,7 @@ python3 engine/tools/migrate/migrate.py [FOLDER | --root DIR] [--check] [--diff]
 - Output: `path: 1 to 2 (step-name): N elements` and one indented note per element, problems on stderr as `path:line: step: reason`, one summary line.
 - `--diff` prints a unified diff of each file after the report and writes nothing (exit 0); a renamed file shows as new under its new name. `--check` writes nothing and exits 1 when a file needs a step (what CI or an app's test runs). Exit 2 for an error (not well-formed, a bad version, a failed step, a bad registry, no program), also when other files were written.
 - Run it twice: the second run changes nothing.
-- `--backup DIR` copies each file to `DIR/<path below the root>` before it rewrites it, and leaves a file it cannot copy. Nothing in `DIR` is written over (`<name>.2`, ...): a user's project may be in no version control.
+- `--backup DIR` copies each file to `DIR/<path below the root>` before it rewrites it, and leaves a file it cannot copy. Nothing in `DIR` is written over (`<name>.2`, ...): a user's project may be in no version control. A `DIR` below the root that the scan would search gets the marker `.bagi-migration-backup`, so later runs do not enter it; the run is refused (exit 2) when `DIR` is in a `config` folder, or holds files and no marker. The `.jsonl` pass leaves `DIR` out in the run that names it only.
 - `--content-version N` fails without writing unless the steps end at N.
 
 ## Scenario and replay headers
