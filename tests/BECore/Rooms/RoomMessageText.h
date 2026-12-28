@@ -3,6 +3,7 @@
 // The messages of the room protocol as returned Strings, and their type names, for tests, benches and the fuzz targets (no gtest here)
 
 #include <BECore/Memory/ScratchArena.h>
+#include <BECore/Utils/Overload.h>
 #include <Common/JsonDoc.h>
 #include <Rooms/RoomProtocol.h>
 #include <Rooms/RoomWire.h>
