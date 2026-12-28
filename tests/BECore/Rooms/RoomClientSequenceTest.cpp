@@ -3,6 +3,7 @@
 // message it takes, and to what the hub holds once it has taken them all.
 
 #include <BECore/Rooms/HubTransport.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <Common/Printers.h>
 #include <Common/SeededSequence.h>
 #include <RoomClient/RoomClient.h>
@@ -233,7 +234,7 @@ namespace BECore::Tests {
                     if (_hubLobbies.find(lobby->room) == _hubLobbies.end()) {
                         _rooms.push_back(lobby->room);
                     }
-                    _hubLobbies[lobby->room] = MakeLobbyMessage(*lobby);
+                    _hubLobbies[lobby->room] = LobbyText(*lobby);
                 }
             }
 
@@ -413,7 +414,7 @@ namespace BECore::Tests {
                     if (state == RoomClientState::InRoom && checked.CountWaiting() == 0) {
                         // Every request is answered and every change delivered, so this is the hub's state
                         EXPECT_EQ(client.GetSeat(), told.seat);
-                        EXPECT_EQ(MakeLobbyMessage(client.GetLobby()), _hubLobbies[client.GetRoom()]);
+                        EXPECT_EQ(LobbyText(client.GetLobby()), _hubLobbies[client.GetRoom()]);
                         if (client.IsHost()) {
                             EXPECT_EQ(std::ranges::find(hostedRooms, client.GetRoom()), hostedRooms.end()) << "two hosts of " << client.GetRoom().c_str();
                             hostedRooms.push_back(client.GetRoom());

@@ -6,6 +6,7 @@
 
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/JsonReadBenchTypes.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <Common/AllocCheck.h>
 #include <Generated/JsonReadBenchTypes.gen.hpp>
 #include <Rooms/RoomProtocol.h>
@@ -95,8 +96,8 @@ namespace BECore::Tests {
     }
 
     TEST(JsonReadBenchTest, DISABLED_RoomMessages) {
-        const String lobby = MakeLobbyMessage(MakeBenchLobby());
-        const String rooms = MakeRoomListMessage(MakeBenchRoomList());
+        const String lobby = LobbyText(MakeBenchLobby());
+        const String rooms = RoomListText(MakeBenchRoomList());
         Compare<ReadBenchLobby>("room-lobby", lobby);
         Compare<ReadBenchRoomList>("room-list", rooms);
     }
