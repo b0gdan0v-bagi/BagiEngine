@@ -109,7 +109,7 @@ An app adds workspaces in `config/EditorWorkspaces.xml`; the engine ships none. 
 
 ## The check for a newer release
 
-- `config/ReleaseConfig.xml` (`<root url="..." build="..."/>`, `url` `https://` or `file://`), which only a package made for releases has, turns it on; `build`, optional, is the package's own build number, written by `tools/export`. The address is asked once a run, when the main menu's model first updates, by `curl` as a child process.
+- `config/ReleaseConfig.xml` (`<root url="..." build="..."/>`, `url` `https://` or `file://`), which only a package made for releases has, turns it on; `build`, optional, is the package's own build number, written by `tools/export`. A project's file is ignored. The address is asked once a run, when the main menu's model first updates, by `curl` as a child process.
 - The answer is `{"version": "MAJOR.MINOR.PATCH", "url": "https://...", "build": <n>}`, `build` optional. When the answer and the package both name a build, only a higher one offers the link (`help.openRelease`), whatever the versions: the published builds of one engine version differ. Else a version above `kEngineVersion` does, so a hand-hosted file of two texts works. A failure is only a log line.
 - `ReleaseCheck` belongs to the process, not to a model: two bars hold a model each and a mode switch makes them again.
 - The macOS app can put that release in its own place (`help.updateApp`, `help.cancelUpdate`): `AppUpdate/CLAUDE.md`.

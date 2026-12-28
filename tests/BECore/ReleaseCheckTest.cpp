@@ -237,6 +237,33 @@ namespace BECore::Tests {
         EXPECT_EQ(withBuild->build, 3502u);
     }
 
+    // A project may come from somebody else and must not point the update link
+    TEST_F(ReleaseCheckTest, TheReleaseConfigOfAProjectIsNotTaken) {
+        const auto read = [](bool shipped) {
+            const TestTempFolder folder("release_config_project");
+            const Path program = folder.Root() / "engine";
+            const Path project = folder.Root() / "project";
+            MakeDirectory(program / "config");
+            if (shipped) {
+                WriteFile(program / "config" / "ReleaseConfig.xml", Format(R"(<root url="{}"/>)", kAddress));
+            }
+            WriteFile(project / "config" / "ReleaseConfig.xml", R"(<root url="https://project.example/latest.json" build="9"/>)");
+            FileSystem files;
+            files.AddContentRoot(program);
+            EXPECT_TRUE(files.SetProjectFolder(project).has_value());
+            files.Initialize();
+            ConfigManager configs{files};
+            configs.Initialize();
+            return ReadReleaseSettings(configs);
+        };
+
+        const Optional<ReleaseSettings> overShipped = read(true);
+        ASSERT_TRUE(overShipped.has_value());
+        EXPECT_EQ(StringView(overShipped->url), kAddress);
+        EXPECT_EQ(overShipped->build, 0u);
+        EXPECT_FALSE(read(false).has_value());
+    }
+
     /// The arguments the real `curl` gets, over a file: no test reaches the network
     TEST_F(ReleaseCheckTest, TheDesktopServicesReadAFileAddressThroughCurl) {
 #if defined(_WIN32)

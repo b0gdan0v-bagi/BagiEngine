@@ -34,7 +34,7 @@ namespace BECore {
     /// when both builds are known they decide, else the version does
     [[nodiscard]] std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text, uint64_t ownBuild);
 
-    /// `ReleaseConfig.xml`; none without that config
+    /// `ReleaseConfig.xml`; none without that config. A project's own file is not taken: the program's below it is read (OpenProgramConfig)
     [[nodiscard]] Optional<ReleaseSettings> ReadReleaseSettings(const ConfigManager& configs);
 
     /// What the check asks of the outside world; a test stands in for it, so that no test reaches the network or opens a browser
