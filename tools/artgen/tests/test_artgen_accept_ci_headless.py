@@ -96,7 +96,7 @@ def check_sprites(names):
     library = (STRESS / headless_check.LIBRARY_FILE).read_text(encoding="utf-8")
     for name in names:
         png = STRESS / headless_check.SPRITES_FOLDER / f"{name}.png"
-        record = STRESS / headless_check.SPRITES_FOLDER / f"{name}.artgen.json"
+        record = STRESS / headless_check.SPRITES_FOLDER / f"{name}.png.artgen.json"
         assert png.is_file() and png.stat().st_size > 0, f"no picture for {name}"
         assert record.is_file() and record.stat().st_size > 0, f"no provenance for {name}"
         assert re.search(rf'<sprite\s+name="{re.escape(name)}"', library), f"{name} is not in the library"
@@ -122,7 +122,7 @@ def test_a_marked_picture_of_a_model_puts_the_model_into_the_game(accept):
     assert code == artgen.EXIT_OK, output
     assert "accepted zz_ci_chair: " in output and "triangles" in output
     model = STRESS / headless_check.SPRITES_FOLDER / "zz_ci_chair.glb"
-    record = json.loads(model.with_suffix(".artgen.json").read_text(encoding="utf-8"))
+    record = json.loads(model.with_name(model.name + ".artgen.json").read_text(encoding="utf-8"))
     assert model.read_bytes()[:4] == b"glTF" and record["subject"] == "a wooden chair" and record["kind"] == "model"
 
 

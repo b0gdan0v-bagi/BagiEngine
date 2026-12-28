@@ -168,7 +168,7 @@ def generate(server, preset, subject):
 
 
 def record_of(project, name):
-    return json.loads((project.folder / "assets" / "artgen" / f"{name}.artgen.json").read_text(encoding="utf-8"))
+    return json.loads((project.folder / "assets" / "artgen" / f"{name}.glb.artgen.json").read_text(encoding="utf-8"))
 
 
 def test_the_editor_orders_every_kind_from_the_service_and_accepts_it(project, service):

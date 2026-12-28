@@ -138,6 +138,13 @@ def test_the_object_is_the_provenances_name_else_the_stem_without_its_seed(tmp_p
     assert model_scene.object_name(model) == expected
 
 
+def test_the_record_an_accept_wrote_beside_the_model_names_the_object(tmp_path):
+    (model,) = write_models(tmp_path, "teapot_1003.glb")
+    provenance(model, '{"name": "vase"}')
+    (tmp_path / "teapot_1003.glb.artgen.json").write_text('{"name": "kettle"}', encoding="utf-8")
+    assert model_scene.object_name(model) == "kettle"
+
+
 def test_rows_go_by_name_and_variants_by_their_numbers(tmp_path):
     paths = write_models(tmp_path, "vase_2.glb", "teapot_1000.glb", "teapot_999.glb", "x_1.glb")
     provenance(paths[3], '{"name": "cup"}')
