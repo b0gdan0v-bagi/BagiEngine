@@ -31,11 +31,11 @@ namespace BECore::Tests {
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
             {"name":"put","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":true,"endsGroup":false},
             {"name":"save","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":true}],
-            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
+            "guide":{},"scriptGuide":"","hints":{}})";
 
         constexpr const char* kPromptTable = R"({"server":"test","instructions":"",
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
-            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[],
+            "guide":{},"scriptGuide":"","hints":{},
             "recipes":[{"topic":"tools","recipe":"undo","title":"Undo","keywords":[],"text":"## Undo\n"}],
             "prompts":[{"name":"p","title":"T","description":"D","argument":{"name":"request","description":"R"},"intro":"I","reads":[{"topic":"tools","recipe":"undo"}]}]})";
 
@@ -43,7 +43,7 @@ namespace BECore::Tests {
         constexpr const char* kJobTable = R"({"server":"test","instructions":"",
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
                      {"name":"job_status","description":"","inputSchema":{"type":"object","properties":{"id":{},"wait":{}}},"run":"call","renames":{},"writes":false,"endsGroup":false}],
-            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
+            "guide":{},"scriptGuide":"","hints":{}})";
 
         /// A job kind the test ends by hand
         class HandKind : public IControlJobKind {

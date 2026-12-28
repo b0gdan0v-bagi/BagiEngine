@@ -122,11 +122,6 @@ namespace BECore {
             return _instructions;
         }
 
-        /// The tools of the agent's own program that an agent of the editor is not given
-        [[nodiscard]] const Vector<String>& GetDeniedBuiltIns() const {
-            return _deniedBuiltIns;
-        }
-
         /// The text of a guide topic, null for a topic that is none
         [[nodiscard]] const String* FindTopic(StringView topic) const;
 
@@ -180,7 +175,6 @@ namespace BECore {
         Vector<Text> _hints;
         Vector<McpRecipe> _recipes;
         Vector<McpPrompt> _prompts;
-        Vector<String> _deniedBuiltIns;
         Vector<String> _topics;
         String _toolsList;
         String _promptsList;
