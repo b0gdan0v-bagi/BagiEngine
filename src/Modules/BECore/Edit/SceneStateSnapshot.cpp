@@ -23,7 +23,6 @@ namespace BECore {
             const IntrusivePtr<SceneNode> node = root.GetChildren().back();
             root.RemoveChild(node.Get());
         }
-        scene.PrepareForSave();  // the scene lets go of the authored nodes too
     }
 
     SceneStateSnapshot::KeptScene SceneStateSnapshot::Keep(Scene& scene) {

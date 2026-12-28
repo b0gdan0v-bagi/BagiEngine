@@ -61,7 +61,6 @@ namespace BECore {
             SceneNode* const parent = live->GetParent();
             const NodePlace place = BECore::PlaceOf(*live);
             parent->RemoveChild(live);
-            scene.PrepareForSave();
             if (snapshot.At(place).Restore(scene) == nullptr) {
                 static_cast<void>(scene.InsertNode(old, parent, place.index));
                 notes.push_back(Format("the instance '{}' could not be made again", old->GetName().ToStringView()));

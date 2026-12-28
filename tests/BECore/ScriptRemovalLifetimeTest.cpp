@@ -1,5 +1,5 @@
-// A node taken out of a running scene, by each way there is: only holders known here keep it, its end destroys its components once, and nothing hears for it.
-// Not here: the removal of a loaded top-level node, which the scene itself still holds (scene-lifetime-win)
+// A node taken out of a running scene, by each way there is, one read from the scene file among them: only holders known here keep it, its end destroys
+// its components once, and nothing hears for it
 
 #include "ScriptRemovalLifetimeTest.h"
 
@@ -30,8 +30,9 @@ namespace BECore::Tests {
 
         struct Row {
             const char* name;
-            /// The path the node is spawned under; null for an authored node `Holder/Victim`
+            /// The path the node is spawned under; null for an authored node `Holder/Victim`, or `Victim` with @p topLevel
             const char* spawnUnder = nullptr;
+            bool topLevel = false;
             bool probeBelow = false;
             /// The action that makes a script remove the node; null for @p remove
             const char* action = nullptr;
@@ -49,6 +50,12 @@ namespace BECore::Tests {
             {.name = "SceneNode::RemoveChild", .remove = [](SceneEditHistory&, SceneNode& node) { Require(node.GetParent()).RemoveChild(&node); }},
             {.name = "Scene::RemoveNodeLater", .remove = [](SceneEditHistory&, SceneNode& node) { Require(node.TryGetScene()).RemoveNodeLater(node); }},
             {.name = "a removal of the scene history", .remove = [](SceneEditHistory& history, SceneNode& node) { EXPECT_TRUE(history.RemoveNode(Require(node.TryGetScene()), node)); }},
+            {.name = "SceneNode::RemoveChild of a loaded top-level node", .topLevel = true, .remove = [](SceneEditHistory&, SceneNode& node) { Require(node.GetParent()).RemoveChild(&node); }},
+            {.name = "Scene::RemoveNodeLater of a loaded top-level node", .topLevel = true, .remove = [](SceneEditHistory&, SceneNode& node) { Require(node.TryGetScene()).RemoveNodeLater(node); }},
+            {.name = "node:remove() of a loaded top-level node", .topLevel = true, .action = "Remove", .heldByScripts = 1},
+            {.name = "a removal of the scene history of a loaded top-level node",
+             .topLevel = true,
+             .remove = [](SceneEditHistory& history, SceneNode& node) { EXPECT_TRUE(history.RemoveNode(Require(node.TryGetScene()), node)); }},
         };
 
         class ScriptRemovalLifetimeTest : public ScriptNodeFilesTest {
@@ -98,9 +105,10 @@ end)",
             const bool spawned = row.spawnUnder != nullptr;
             WriteNodeFile("LifetimeVictim", VictimBody(row.probeBelow));
             const String authored = spawned ? String() : Format(R"(<node name="Victim">{}</node>)", VictimBody(row.probeBelow));
-            Load(Format(R"(<node name="Holder"><children>{}</children></node><node name="Bin"/>{})", authored, ScriptNode("Remover", "remover.luau")));
+            Load(Format(R"(<node name="Holder"><children>{}</children></node>{}<node name="Bin"/>{})", row.topLevel ? String() : authored, row.topLevel ? authored : String(),
+                        ScriptNode("Remover", "remover.luau")));
             Frame();
-            String path("Holder/Victim");
+            String path(row.topLevel ? "Victim" : "Holder/Victim");
             if (spawned) {
                 Act("Spawn", row.spawnUnder);
                 path = *row.spawnUnder != '\0' ? Format("{}/LifetimeVictim", row.spawnUnder) : String("LifetimeVictim");
@@ -146,6 +154,26 @@ end)",
             EXPECT_EQ(TakeNotes(), "");
             EXPECT_EQ(ended, 1);
             _history.Clear();
+        }
+    }
+
+    TEST_F(ScriptRemovalLifetimeTest, ALoadedTopLevelNodeThatNobodyHoldsDiesAtItsRemoval) {
+        const String node = Format(R"(<node name="Victim"><components>{}</components></node>)", kProbe);
+        for (const bool movedBelow : {false, true}) {
+            SCOPED_TRACE(movedBelow ? "removed with the node it was moved under" : "removed itself");
+            Load(Format(R"(<node name="Holder"/>{})", node));
+            Frame();
+            int ended = 0;
+            SceneNode& victim = Node("Victim");
+            Require(victim.GetComponent<LifetimeProbeComponent>()).end.emplace(ended);
+            SceneNode& removed = movedBelow ? Node("Holder") : victim;
+            if (movedBelow) {
+                ASSERT_TRUE(Require(victim.TryGetScene()).MoveNode(victim, &removed));
+            }
+
+            Require(removed.GetParent()).RemoveChild(&removed);
+
+            EXPECT_EQ(ended, 1);
         }
     }
 

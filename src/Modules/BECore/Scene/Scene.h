@@ -521,6 +521,8 @@ namespace BECore {
         BE_REFLECT_FIELD float _viewWidth = 0.0f;
         BE_REFLECT_FIELD float _viewHeight = 0.0f;
         BE_REFLECT_FIELD Vector<SceneViewVariant> _viewVariants;
+        // The top-level nodes as a load or PrepareForSave() left them. It never holds a node the tree let go, so the tree alone decides a lifetime;
+        // it is complete only after PrepareForSave()
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) Vector<IntrusivePtr<SceneNode>> _nodes;
         IntrusivePtr<SceneNode> _rootNode;
         ViewTransform _viewTransform;    // camera, then the fit of the view to the output; set by Draw(), read by ScreenToScene*

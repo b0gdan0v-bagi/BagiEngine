@@ -49,8 +49,11 @@ namespace BECore {
         _rootNode->_scene = this;
         _ids.Invalidate();
 
+        // A copy: an OnAttached() that removes a node takes it out of _nodes under these loops
+        const Vector<IntrusivePtr<SceneNode>> loaded = _nodes;
+
         // The whole tree stands while it is checked, so a reference reaches a node that stands after its owner
-        for (auto& node : _nodes) {
+        for (auto& node : loaded) {
             node->_parent = _rootNode.Get();
             node->LinkSubtree();
             _rootNode->_children.push_back(node);
@@ -60,10 +63,10 @@ namespace BECore {
         // Then the nodes join one at a time, which is how their components see the children of the root; references find all of them
         _rootNode->_children.clear();
         _rootNode->MarkChildrenChanged();
-        for (auto& node : _nodes) {
+        for (auto& node : loaded) {
             _ids.Join(*node);
         }
-        for (auto& node : _nodes) {
+        for (auto& node : loaded) {
             node->AttachSubtree(this, _rootNode.Get());
             _rootNode->_children.push_back(node);
             _rootNode->MarkChildrenChanged();
@@ -762,8 +765,10 @@ namespace BECore {
         InvalidateDrawOrder();
         _ids.SubtreeChanged(node);
         ReleaseSubtree(node);
+        const auto leaves = [&node](const IntrusivePtr<SceneNode>& held) { return held.Get() == &node || held->IsDescendantOf(node); };
+        eastl::erase_if(_nodes, leaves);
         // Nothing removed is checked, and a hold that lasts would keep it alive
-        eastl::erase_if(_uncheckedNodes, [&node](const IntrusivePtr<SceneNode>& unchecked) { return unchecked.Get() == &node || unchecked->IsDescendantOf(node); });
+        eastl::erase_if(_uncheckedNodes, leaves);
     }
 
     void Scene::AddUpdater(SceneUpdateKind kind, IComponent& component, SceneUpdateInvoker invoke, PassKey<IComponent>) {
