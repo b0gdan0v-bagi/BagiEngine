@@ -86,6 +86,14 @@ namespace BECore::Tests {
         EXPECT_EQ(FindLeakedCardIds(R"({"type":"error","message":"c2_0"})", 0), (Vector<String>{"c2_0"}));
     }
 
+    TEST_F(RoomServerScenarioTest, TheJudgeDoesNotTakeAPlayersNameForACard) {
+        EXPECT_TRUE(FindLeakedCardIds(R"({"type":"lobby","seats":[{"seat":0,"kind":"human","name":"c2_2"},{"seat":1,"kind":"empty"}]})", 0).empty());
+        EXPECT_TRUE(FindLeakedCardIds(R"({"type":"rooms","rooms":[{"room":"ABCD","host":"c2_2"}]})", -1).empty());
+
+        EXPECT_EQ(FindLeakedCardIds(R"({"type":"lobby","seats":[{"seat":0,"name":"c2_2"}],"options":{"card":"c2_2"}})", 0), (Vector<String>{"c2_2"}));
+        EXPECT_EQ(FindLeakedCardIds(R"({"type":"view","view":{"name":"c2_2","table":[]}})", 0), (Vector<String>{"c2_2"}));
+    }
+
     // ---- the scenarios over real sockets -----------------------------------------------------------------------------------------
 
     TEST_F(RoomServerScenarioTest, TwoHumansAndTwoComputersPlayAHandAndNobodyPeeks) {
@@ -385,6 +393,28 @@ namespace BECore::Tests {
                 EXPECT_EQ(message.text.find(closed->roomCode), String::npos) << "the code of a private room reached another room: " << message.text.c_str();
             }
         }
+        ExpectCleanWire(playing);
+    }
+
+    TEST_F(RoomServerScenarioTest, PlayersNamedLikeCardsPlayAHandOnACleanWire) {
+        const uint16_t port = StartServer();
+        auto host = RoomSocketClient::Connect(port);
+        ASSERT_TRUE(host.has_value());
+        host->Send(CreateRoomMessage{"cards", "c2_2", String(), true});
+        ASSERT_TRUE(host->WaitFor(RoomMessageTypes::kLobby).has_value());
+
+        auto guest = RoomSocketClient::Connect(port);
+        ASSERT_TRUE(guest.has_value());
+        guest->Send(ListRoomsMessage{"cards"});
+        ASSERT_TRUE(guest->WaitFor(RoomMessageTypes::kRooms).has_value());
+        guest->JoinByName(host->roomCode, "c3_3");
+        ASSERT_TRUE(guest->WaitFor(RoomMessageTypes::kLobby).has_value());
+
+        host->Start();
+        Clients playing;
+        playing.push_back(MakeUnique<RoomSocketClient>(std::move(*host)));
+        playing.push_back(MakeUnique<RoomSocketClient>(std::move(*guest)));
+        ASSERT_TRUE(PlayToTheEnd(playing));
         ExpectCleanWire(playing);
     }
 
