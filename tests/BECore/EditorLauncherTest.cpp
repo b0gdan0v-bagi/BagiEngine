@@ -3,6 +3,9 @@
 #include <Common/TestFiles.h>
 #include <Widgets/Console/EditorLauncher.h>
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #undef RemoveDirectory  // the macro of the header would rename the engine's function
 #endif
