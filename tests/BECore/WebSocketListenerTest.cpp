@@ -13,6 +13,9 @@ namespace BECore::Tests {
 
         constexpr std::chrono::milliseconds kShortWait{300};
 
+        /// A frame of this size to a client that does not read keeps the writer busy, so that what is queued after it stays queued
+        constexpr size_t kMoreThanTheSocketBuffersHold = 32 * 1024 * 1024;
+
         /// Everything the handler of the test saw, in the order it happened, safe to read from the test thread
         class Recorder {
         public:
@@ -479,7 +482,6 @@ namespace BECore::Tests {
     }
 
     TEST_F(WebSocketListenerTest, AClientThatDoesNotTakeItsCloseFrameIsCutAfterTheCloseTimeout) {
-        constexpr size_t kMoreThanTheSocketBuffersHold = 32 * 1024 * 1024;
         WebSocketListenerSettings settings;
         settings.closeTimeout = 200ms;
         settings.maxOutboxBytes = 2 * kMoreThanTheSocketBuffersHold;
@@ -493,6 +495,82 @@ namespace BECore::Tests {
         ASSERT_TRUE(connection->QueueClose(WebSocketCloseCode::kNormal, "bye"));
 
         EXPECT_TRUE(WaitUntil({}, [&] { return recorder.CountPrefix("closed:") == 1; })) << "the connection keeps its threads and its slot";
+    }
+
+    TEST_F(WebSocketListenerTest, AFloodOfPingsFromAClientThatDoesNotReadKeepsOnePongWithTheLatestPayload) {
+        constexpr int kPings = 10'000;
+        WebSocketListenerSettings settings;
+        // Room for the big frame and a few small ones: a pong of its own per ping would pass it
+        settings.maxOutboxBytes = kMoreThanTheSocketBuffersHold + 64 * 1024;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        ASSERT_TRUE(WaitForEvents("open:", 1));
+        const WebSocketHandler::ConnectionPtr connection = recorder.ConnectionAt(0);
+        ASSERT_TRUE(connection->QueueText(String(kMoreThanTheSocketBuffersHold, 'x')));
+
+        const Vector<uint8_t> ping = EncodeFrame(WebSocketOpcode::kPing, {}, kClientMask);
+        Vector<uint8_t> flood;
+        for (int i = 0; i < kPings; ++i) {
+            flood.insert(flood.end(), ping.begin(), ping.end());
+        }
+        client->Send(AsBytes(flood));
+        client->Send(AsBytes(EncodeFrame(WebSocketOpcode::kPing, AsBytes(String("latest")), kClientMask)));
+        client->SendText("done");
+        ASSERT_TRUE(WaitForEvents("text:1:done", 1));
+        EXPECT_TRUE(connection->IsOpen());
+
+        const auto big = client->WaitForFrame();
+        ASSERT_TRUE(big.has_value());
+        EXPECT_EQ(big->payload.size(), kMoreThanTheSocketBuffersHold);
+        const auto pong = client->WaitForFrame();
+        ASSERT_TRUE(pong.has_value());
+        EXPECT_EQ(pong->opcode, WebSocketOpcode::kPong);
+        EXPECT_EQ(pong->payload, "latest");
+        const auto echo = client->WaitForFrame();
+        ASSERT_TRUE(echo.has_value());
+        EXPECT_EQ(echo->payload, "done") << "more than one pong waited";
+
+        client->Send(AsBytes(EncodeFrame(WebSocketOpcode::kPing, AsBytes(String("again")), kClientMask)));
+        const auto next = client->WaitForFrame();
+        ASSERT_TRUE(next.has_value());
+        EXPECT_EQ(next->opcode, WebSocketOpcode::kPong);
+        EXPECT_EQ(next->payload, "again");
+    }
+
+    TEST_F(WebSocketListenerTest, TinyMessagesToAClientThatDoesNotReadHitTheCapByTheirCount) {
+        WebSocketListenerSettings settings;
+        settings.maxOutboxBytes = kMoreThanTheSocketBuffersHold + 1024 * 1024;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        ASSERT_TRUE(WaitForEvents("open:", 1));
+        const WebSocketHandler::ConnectionPtr connection = recorder.ConnectionAt(0);
+        ASSERT_TRUE(connection->QueueText(String(kMoreThanTheSocketBuffersHold, 'x')));
+
+        // Their bytes alone would let many times more in
+        const size_t mostThatFit = settings.maxOutboxBytes / WebSocketConnection::kQueuedFrameCostBytes;
+        size_t accepted = 0;
+        while (accepted <= mostThatFit && connection->QueueText("x")) {
+            ++accepted;
+        }
+        EXPECT_LE(accepted, mostThatFit);
+        EXPECT_TRUE(WaitForEvents("closed:", 1));
+    }
+
+    TEST_F(WebSocketListenerTest, ASentFrameNoLongerCountsAgainstTheCap) {
+        constexpr int kRounds = 16;
+        WebSocketListenerSettings settings;
+        settings.maxOutboxBytes = 4 * WebSocketConnection::kQueuedFrameCostBytes;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        for (int i = 0; i < kRounds; ++i) {
+            client->SendText("hello");
+            const auto echo = client->WaitForFrame();
+            ASSERT_TRUE(echo.has_value()) << "round " << i;
+            EXPECT_EQ(echo->payload, "hello");
+        }
     }
 
     TEST_F(WebSocketListenerTest, ARefusedClientThatSaysNothingStillGetsItsAnswer) {

@@ -394,12 +394,11 @@ namespace BECore {
                     ++nameEnd;
                 }
                 const String name = AsciiText::ToLowerString(_text.substr(pos + 1, nameEnd - pos - 1));
-                const size_t semicolon = _text.find(';', nameEnd);
-                const size_t open = _text.find('{', nameEnd);
-                const bool hasBlock = open != StringView::npos && open < end && (semicolon == StringView::npos || open < semicolon);
-                if (!hasBlock) {
+                // One scan for both: a search for each alone runs to the end of the sheet from every at-rule that has none of it
+                const size_t open = _text.substr(0, end).find_first_of(";{", nameEnd);
+                if (open == StringView::npos || _text[open] == ';') {
                     Report(pos, Format("@{} is not supported", name.c_str()));
-                    return semicolon == StringView::npos || semicolon >= end ? end : semicolon + 1;
+                    return open == StringView::npos ? end : open + 1;
                 }
                 const size_t close = std::min(CloseOfBlock(open, pos), end);
                 if (name != "media") {

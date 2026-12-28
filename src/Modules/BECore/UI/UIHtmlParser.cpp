@@ -13,6 +13,7 @@ namespace BECore {
         constexpr StringView kCommentClose = "-->";
         constexpr int kHexBase = 16;
         constexpr int kDecimalBase = 10;
+        constexpr size_t kMaxEntityBytes = 11;  // from the `&` to the `;` inclusive: anything longer is plain text
         constexpr uint32_t kMaxCodePoint = 0x10FFFF;
         constexpr uint32_t kFirstSurrogate = 0xD800;  // not characters: UTF-8 has no form for them
         constexpr uint32_t kLastSurrogate = 0xDFFF;
@@ -74,11 +75,13 @@ namespace BECore {
                     out.push_back(text[i]);
                     continue;
                 }
-                const size_t end = text.find(';', i);
-                if (end == StringView::npos || end - i > 10) {
+                // Bounded: a text of `&` with no `;` would otherwise be scanned to its end from every one of them
+                const size_t length = text.substr(i, kMaxEntityBytes).find(';');
+                if (length == StringView::npos) {
                     out.push_back('&');
                     continue;
                 }
+                const size_t end = i + length;
                 const StringView entity = text.substr(i + 1, end - i - 1);
                 bool known = true;
                 if (entity == "amp") {

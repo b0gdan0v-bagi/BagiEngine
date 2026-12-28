@@ -1730,6 +1730,8 @@ namespace BECore {
             [[nodiscard]] Vector<DeclarationList> Cascade(int media, CascadeState state, const UIWebStateSet* on = nullptr) {
                 _onStates = on != nullptr ? &on->names : nullptr;
                 Vector<DeclarationList> styles(_document.nodes.size());
+                // What each element hands to its children: kept short, or every child would copy all the declarations of all its ancestors
+                Vector<DeclarationList> handedDown(_document.nodes.size());
                 for (size_t i = 1; i < _document.nodes.size(); ++i) {
                     const UIHtmlNode& node = _document.nodes[i];
                     if (!node.IsElement()) {
@@ -1737,10 +1739,10 @@ namespace BECore {
                     }
                     DeclarationList& list = styles[i];
                     if (node.parent != UIHtmlDocument::kRootIndex) {
-                        for (const UICssDeclaration* inherited : styles[node.parent]) {
+                        for (const UICssDeclaration* inherited : handedDown[node.parent]) {
                             // A button keeps its own text alignment and wrapping, like a browser's default style sheet, so these two do not reach it
                             const bool buttonKeeps = node.tag == "button" && (inherited->property == "text-align" || inherited->property == "white-space");
-                            if (IsInherited(inherited->property) && !buttonKeeps) {
+                            if (!buttonKeeps) {
                                 list.push_back(inherited);
                             }
                         }
@@ -1784,6 +1786,9 @@ namespace BECore {
                     std::sort(matches.begin(), matches.end());
                     for (const Match& match : matches) {
                         list.push_back(match.declaration);
+                    }
+                    if (!node.children.empty()) {
+                        handedDown[i] = LastInherited(list);
                     }
                 }
                 return styles;
@@ -2297,13 +2302,17 @@ namespace BECore {
                 }
             }
 
-            /// The declaration of each inherited property that wins in @p list: what an element inside takes unless it says otherwise
+            /// The declaration of each inherited property that wins in @p list, a value that is not understood winning nothing: what an element inside takes unless it says otherwise
             [[nodiscard]] static DeclarationList LastInherited(const DeclarationList& list) {
                 DeclarationList last;
                 for (auto it = list.rbegin(); it != list.rend(); ++it) {
                     const UICssDeclaration* declaration = *it;
                     const bool later = std::any_of(last.begin(), last.end(), [declaration](const UICssDeclaration* kept) { return kept->property == declaration->property; });
-                    if (!later && IsInherited(declaration->property)) {
+                    if (later || !IsInherited(declaration->property)) {
+                        continue;
+                    }
+                    Resolved scratch;
+                    if (ApplyDeclaration(scratch, *declaration) == ApplyResult::Applied) {
                         last.push_back(declaration);
                     }
                 }

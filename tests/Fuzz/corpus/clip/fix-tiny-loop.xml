@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<Clip loop="true">
+  <tracks>
+    <item path="component/TransformComponent/x" kind="Float">
+      <keys>
+        <item time="0" value="0" />
+        <item time="1e-20" value="1" />
+      </keys>
+    </item>
+  </tracks>
+  <events>
+    <item name="Tick" time="1e-20" value="0" />
+  </events>
+  <subTracks />
+</Clip>
