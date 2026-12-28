@@ -204,6 +204,22 @@ namespace BECore {
         return {};
     }
 
+    std::expected<void, String> CheckNewSpritePicture(const TextureLibrary& library, StringView sprite, StringView texturePath) {
+        if (const SpriteEntry* const other = library.FindOtherCase(sprite)) {
+            return std::unexpected(OtherCaseError(sprite, other->name.ToStringView()));
+        }
+        for (const SpriteEntry& entry : library.GetAll()) {
+            const PoolString source = entry.atlas && entry.atlas->source ? entry.atlas->source->texturePath : PoolString{};
+            for (const PoolString held : {entry.texturePath, source}) {
+                const StringView path = held.ToStringView();
+                if (path != texturePath && AsciiText::EqualsIgnoreCase(path, texturePath)) {
+                    return std::unexpected(Format("'{}' draws {}, which differs from {} only in case: one file on Windows and macOS", entry.name.ToStringView(), path, texturePath));
+                }
+            }
+        }
+        return {};
+    }
+
     Optional<String> FindFileOfOtherCase(const Path& file) {
         const StringView name = PathFilename(file.View());
         Optional<String> other;

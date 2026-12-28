@@ -641,6 +641,10 @@ namespace BECore::Tests {
         EXPECT_EQ(View().dropTakenText, "Taken: it will be added as 'queen_2'");
         EXPECT_FALSE(View().dropRefused);
 
+        View().dropName = "Queen";
+        _model->Update();
+        EXPECT_EQ(View().dropTakenText, "'queen' differs only in case: it will be added as 'Queen_2'");
+
         View().dropName = "bad name";
         _model->Update();
         EXPECT_TRUE(View().dropRefused);

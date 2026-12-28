@@ -19,6 +19,7 @@
 #include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
+#include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteTextureCache.h>
 #include <gtest/gtest.h>
@@ -687,6 +688,40 @@ namespace BECore::Tests {
         EXPECT_EQ(Rook(library).srcRect.y, rookSaved.srcRect.y);
     }
 
+    TEST(ArtGenNewPictureTest, ANameOrAFileTheLibraryHasInOtherLettersIsRefused) {
+        TextureLibrary library;
+        library.AddOrUpdate(LibraryEntry("Knight", "assets/artgen/Hero.png", Rect(0, 0, 4, 4)));
+        library.AddOrUpdate(GroupedEntry("rook", "assets/atlases/ui.png", Rect(0, 0, 4, 4), "ui", false, "assets/artgen/Tower.png"));
+
+        const auto name = CheckNewSpritePicture(library, "knight", "assets/artgen/knight.png");
+        const auto file = CheckNewSpritePicture(library, "hero", "assets/artgen/hero.png");
+        const auto source = CheckNewSpritePicture(library, "tower", "assets/artgen/tower.png");
+
+        ASSERT_FALSE(name.has_value());
+        EXPECT_NE(name.error().find("'Knight'"), String::npos) << name.error().c_str();
+        ASSERT_FALSE(file.has_value());
+        EXPECT_NE(file.error().find("'Knight' draws assets/artgen/Hero.png"), String::npos) << file.error().c_str();
+        ASSERT_FALSE(source.has_value());
+        EXPECT_NE(source.error().find("'rook'"), String::npos) << source.error().c_str();
+        EXPECT_TRUE(CheckNewSpritePicture(library, "Knight", "assets/artgen/Knight.png").has_value());
+        EXPECT_TRUE(CheckNewSpritePicture(library, "Hero", "assets/artgen/Hero.png").has_value());
+    }
+
+    TEST(ArtGenNewPictureTest, AnAcceptAsksBeforeItWritesAnything) {
+        EngineEnvironment::EnsureCoreServices();
+        TextureLibrary& library = CoreManager::GetTextureLibrary();
+        library.AddOrUpdate(LibraryEntry("AcceptCaseProbe", "assets/probe.png", Rect(0, 0, 4, 4)));
+        // No such file, so an accept that goes on stops at reading it and the engine's assets stay as they are
+        ArtGenVariant variant;
+        variant.path = String(TestTempPath("accept_case_probe.png").View());
+
+        const auto accepted = AcceptVariant(variant, "acceptcaseprobe", kIdentity);
+        library.Remove("AcceptCaseProbe"_intern);
+
+        ASSERT_FALSE(accepted.has_value());
+        EXPECT_NE(accepted.error().find("'AcceptCaseProbe'"), String::npos) << accepted.error().c_str();
+    }
+
     TEST(ArtGenSpriteNameTest, OnlyPlainNamesAreSpriteNames) {
         EXPECT_TRUE(IsValidSpriteName("white_knight"));
         EXPECT_TRUE(IsValidSpriteName("Gem-Red-2"));
@@ -733,6 +768,48 @@ namespace BECore::Tests {
         EXPECT_FALSE(CopyVariantIntoAssets(png, provenance, folder / "assets", "../escape", kIdentity).has_value());
         EXPECT_FALSE(CopyVariantIntoAssets(provenance, provenance, folder / "assets", "queen", kIdentity).has_value());
         EXPECT_FALSE(PathExists(folder / "assets" / "artgen"));
+    }
+
+    // `Hero.png` and `hero.png` are one file on Windows and macOS: the second accept would take the first sprite's picture
+    TEST_F(ArtGenAcceptTest, APictureInOtherLettersIsNotWrittenBesideOrOverTheFile) {
+        const Path assets = folder / "assets";
+        ASSERT_TRUE(CopyVariantIntoAssets(png, provenance, assets, "Hero", kIdentity).has_value());
+        const Path other = folder / "out" / "queen_8.png";
+        WritePngHeader(other, 512, 512);
+        WriteFile(provenance, "{\"seed\": 8}");
+
+        const auto refused = CopyVariantIntoAssets(other, provenance, assets, "hero", kIdentity);
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'Hero.png'"), String::npos) << refused.error().c_str();
+        EXPECT_EQ(Require(ReadPngSize(assets / "artgen" / "Hero.png")).first, 1024u);
+        EXPECT_EQ(ReadFile(assets / "artgen" / "Hero.artgen.json"), "{\"seed\": 7}");
+        EXPECT_TRUE(CopyVariantIntoAssets(other, provenance, assets, "Hero", kIdentity).has_value());
+    }
+
+    TEST_F(ArtGenAcceptTest, ASoundInOtherLettersIsNotWrittenBesideOrOverTheFile) {
+        const Path assets = folder / "assets";
+        const Path source = folder / "out" / "knock.wav";
+        const auto wav = EncodeWav(Vector<float>(2000, 0.25f), AudioFormat{22050, 1}, WavSampleFormat::Pcm16);
+        ASSERT_TRUE(wav.has_value());
+        WriteFile(source, StringView(reinterpret_cast<const char*>(wav->data()), wav->size()));
+        ArtGenSoundTarget target;
+        target.name = "Knock";
+        ASSERT_TRUE(WriteSoundIntoAssets(source, provenance, assets, target, ArtGenSoundSettings{}).has_value());
+        const Vector<uint8_t> bytes = ReadFileBytes(assets / "artgen" / "Knock.wav");
+
+        target.name = "knock";
+        const auto byName = WriteSoundIntoAssets(source, provenance, assets, target, ArtGenSoundSettings{});
+        ArtGenSoundTarget clip;
+        clip.clip = "assets/artgen/KNOCK.wav";
+        const auto byClip = WriteSoundIntoAssets(source, provenance, assets, clip, ArtGenSoundSettings{});
+
+        ASSERT_FALSE(byName.has_value());
+        EXPECT_NE(byName.error().find("'Knock.wav'"), String::npos) << byName.error().c_str();
+        EXPECT_FALSE(byClip.has_value());
+        EXPECT_EQ(ReadFileBytes(assets / "artgen" / "Knock.wav"), bytes);
+        target.name = "Knock";
+        EXPECT_TRUE(WriteSoundIntoAssets(source, provenance, assets, target, ArtGenSoundSettings{}).has_value());
     }
 
     TEST_F(ArtGenAcceptTest, AVariantWithoutProvenanceIsStillAccepted) {
@@ -1337,6 +1414,13 @@ namespace BECore::Tests {
         const ArtGenDropPlan taken = PlanArtGenDrop(Image("queen"), "", library);
         EXPECT_EQ(taken.mode, ArtGenDropMode::New);
         EXPECT_EQ(taken.sprite, "queen_3");
+    }
+
+    TEST_F(ArtGenDropPlanTest, ANameTakenInOtherLettersGetsASuffix) {
+        const ArtGenDropPlan plan = PlanArtGenDrop(Image("Queen"), "", library);
+
+        EXPECT_EQ(plan.mode, ArtGenDropMode::New);
+        EXPECT_EQ(plan.sprite, "Queen_2");
     }
 
     TEST_F(ArtGenDropPlanTest, ATakenNameOfTheLongestLengthStaysAValidName) {

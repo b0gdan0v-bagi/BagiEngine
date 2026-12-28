@@ -30,6 +30,13 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, String> CheckAtlasCase(const TextureLibrary& library, StringView atlasName, PoolString except = {});
 
+    /**
+     * @brief Whether a new picture for the sprite @p sprite may be written at @p texturePath.
+     *
+     * Refused when a sprite is named so in other letters, or draws, or was packed from, that file spelled otherwise: its picture would be replaced.
+     */
+    [[nodiscard]] std::expected<void, String> CheckNewSpritePicture(const TextureLibrary& library, StringView sprite, StringView texturePath);
+
     /// The name the folder of @p file holds it under when that differs from @p file's in case only; empty when the folder has the exact name or no such file
     [[nodiscard]] Optional<String> FindFileOfOtherCase(const Path& file);
 

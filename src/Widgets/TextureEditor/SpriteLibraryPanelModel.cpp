@@ -651,7 +651,13 @@ namespace BECore {
         _view.dropRefused = _dropPlan.mode == ArtGenDropMode::Refused;
         _view.dropReason = _view.dropRefused ? _dropPlan.reason : String{};
         _view.dropTaken = !_view.dropRefused && StringView(_dropPlan.sprite) != StringView(_view.dropName);
-        _view.dropTakenText = _view.dropTaken ? Format("Taken: it will be added as '{}'", _dropPlan.sprite) : String{};
+        _view.dropTakenText.clear();
+        if (!_view.dropTaken) {
+            return;
+        }
+        const SpriteEntry* const other = Library().FindOtherCase(_view.dropName);
+        _view.dropTakenText = other != nullptr ? Format("'{}' differs only in case: it will be added as '{}'", other->name.ToStringView(), _dropPlan.sprite)
+                                               : Format("Taken: it will be added as '{}'", _dropPlan.sprite);
     }
 
     void SpriteLibraryPanelModel::CloseDropDialog() {
