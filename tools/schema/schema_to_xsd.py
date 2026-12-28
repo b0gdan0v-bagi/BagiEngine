@@ -82,7 +82,7 @@ XMLLINT_SUMMARY_ENDINGS = ("validates", "fails to validate")  # the closing line
 XMLLINT_ERROR_LIMIT = 5  # lines of xmllint's report that go into a failure message
 # (type, field) whose class writes its members as attributes of the owner's element. The schema only says `opaque` of them and
 # should say this itself; until it does, a type added in C++ with such a field is named here.
-FLAT_FIELDS = frozenset({("UIElement", "style"), ("UIElement", "box")})
+FLAT_FIELDS = frozenset({("UIElement", "style"), ("UIElement", "box"), ("UITextComponent", "textEffects")})
 
 
 @dataclass(frozen=True)

@@ -81,6 +81,16 @@ def test_an_element_without_a_flat_field_stays_closed():
     assert not takes_any_attribute(types["root_Canvas"])
 
 
+def test_a_factory_takes_any_attribute_when_only_a_derived_type_has_the_flat_field():
+    label = entry("UITextComponent", [field("textEffects", OPAQUE)])
+    owner = entry("Holder", [field("components", {"kind": "list", "element": {"kind": "pointer", "object": "UIComponent"}})])
+    factory = {"base": "UIComponent", "elementName": "component", "derived": ["UITextComponent"]}
+    schema = {"version": SCHEMA_VERSION, "types": [entry("UIComponent", []), label, owner], "factories": [factory]}
+    root = ET.fromstring(xsd.build_xsd(schema, "Holder", "root"))
+    types = {node.get("name"): node for node in root.iter(f"{{{XS_NAMESPACE}}}complexType")}
+    assert takes_any_attribute(types["factory_UIComponent"])
+
+
 @needs_xmllint
 def test_a_ui_element_with_the_attributes_the_reader_takes_is_valid(tmp_path: Path):
     target = tmp_path / "Canvas.xsd"
