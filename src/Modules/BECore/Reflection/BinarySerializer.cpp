@@ -1,6 +1,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Reflection/BinaryFormat.h>
 #include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <EASTL/numeric.h>
 #include <EASTL/sort.h>
 
@@ -15,8 +16,27 @@ namespace BECore {
     }  // namespace
 
     bool BinarySerializer::SaveToFile(const Path& path) const {
+        if (!GetLimitError().empty()) {
+            return false;
+        }
         const Vector<uint8_t>& image = GetData();
         return WriteFileAtomically(path, Span<const uint8_t>(image.data(), image.size())).has_value();
+    }
+
+    StringView BinarySerializer::GetLimitError() const {
+        if (!_limitError.empty()) {
+            return _limitError;
+        }
+        if (GetData().size() > ReaderLimits::kMaxBinaryStreamBytes) {
+            return "the stream is larger than a reader takes";
+        }
+        return {};
+    }
+
+    void BinarySerializer::NoteLimit(StringView limit) {
+        if (_limitError.empty()) {
+            _limitError = limit;
+        }
     }
 
     BinarySerializer::PoolSectionSize BinarySerializer::PoolSectionStats() const {
@@ -245,6 +265,7 @@ namespace BECore {
     void BinarySerializer::WritePoolString(StringView name, const PoolString& value) {
         const StringView text = value.ToStringView();
         if (text.size() > ReaderLimits::kMaxPoolStringBytes) {
+            NoteLimit("a PoolString is longer than a reader takes");
             WriteString(name, text);
             return;
         }
@@ -371,6 +392,9 @@ namespace BECore {
         scope.sizeOffset = _buffer.size();
         scope.isArray = isArray;
         _scopes.push_back(scope);
+        if (!isArray && ++_depth > BinaryFormat::MaxDepth) {
+            NoteLimit("objects are nested deeper than a reader takes");
+        }
 
         AppendValue<uint32_t>(0);  // size, patched in CloseScope
         if (isArray) {
@@ -386,6 +410,9 @@ namespace BECore {
 
         const Scope scope = _scopes.back();
         _scopes.pop_back();
+        if (!isArray) {
+            --_depth;
+        }
 
         PatchSizeField(scope.sizeOffset, _buffer.size() - (scope.sizeOffset + sizeof(uint32_t)));
         if (isArray) {
@@ -421,7 +448,9 @@ namespace BECore {
         if (_scopes.empty() || !_scopes.back().isArray) {
             return false;
         }
-        ++_scopes.back().elementCount;
+        if (++_scopes.back().elementCount > ReaderLimits::kMaxArrayElements) {
+            NoteLimit("an array has more elements than a reader takes");
+        }
         OpenScope(false);
         return true;
     }

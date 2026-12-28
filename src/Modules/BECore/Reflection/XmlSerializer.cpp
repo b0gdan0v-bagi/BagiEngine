@@ -49,12 +49,7 @@ namespace BECore {
     }
 
     bool XmlSerializer::SaveToFile(const Path& path) const {
-        // In place like pugi::save_file did; the path goes in as UTF-8, which save_file(const char*) is not on Windows
-        auto file = File::Open(path, FileMode::Write);
-        if (!file || !file->Write(SaveToString())) {
-            return false;
-        }
-        return file->Close().has_value();
+        return WriteFileAtomicallyThroughLink(path.View(), SaveToString()).has_value();
     }
 
     String XmlSerializer::SaveToString() const {

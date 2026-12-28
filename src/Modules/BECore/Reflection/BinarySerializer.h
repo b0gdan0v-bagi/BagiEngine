@@ -40,11 +40,15 @@ namespace BECore {
         /**
          * @brief The stream: header, name table, pool section and entries, as written so far
          *
-         * Loadable by BinaryDeserializer once every Begin* has its matching End*. The image is built here, on the first
+         * Loadable by BinaryDeserializer once every Begin* has its matching End* and GetLimitError() is empty. The image is built here, on the first
          * call after a write (the tables are final only then), and kept until the next write. The reference is valid until
          * the next write or the destruction of the serializer.
          */
         const Vector<uint8_t>& GetData() const;
+
+        /// Empty while a reader takes the stream; else the first limit of ReaderLimits (or BinaryFormat::MaxDepth) that the writes
+        /// passed, then the size of the whole image. It builds the image, as GetData() does, and the text is a literal.
+        [[nodiscard]] StringView GetLimitError() const;
 
         /// What the pool section of the stream holds as written so far: the number of entries and the bytes they take (the
         /// section's `bytes`, without its head)
@@ -59,7 +63,7 @@ namespace BECore {
         void ForEachPoolText(FunctionRef<void(StringView)> visit) const;
 
         /// Writes the bytes to a file through WriteFileAtomically: the folder is made and a reader sees the old file or the whole new one,
-        /// never a half file. False if it cannot be written.
+        /// never a half file. False if it cannot be written, and also, with nothing written, when GetLimitError() is not empty.
         bool SaveToFile(const Path& path) const;
 
         using ISerializer::Write;
@@ -137,6 +141,9 @@ namespace BECore {
         /// Start a size-prefixed scope (object or array element) after the entry header
         void OpenScope(bool isArray);
 
+        /// Keeps @p limit (a literal) unless an earlier one is kept
+        void NoteLimit(StringView limit);
+
         /// Patch the size of the innermost scope and pop it
         void CloseScope(bool isArray);
 
@@ -173,6 +180,10 @@ namespace BECore {
         /// Offsets in _buffer of every u32 that holds a name index or a pool index, patched to the sorted index in the image
         ArenaVector<size_t> _nameOffsets;
         ArenaVector<size_t> _poolOffsets;
+
+        /// Open objects and array elements: what the reader counts as depth (an array adds none)
+        size_t _depth = 0;
+        StringView _limitError;
 
         mutable Vector<uint8_t> _image;
         mutable bool _imageIsStale = true;

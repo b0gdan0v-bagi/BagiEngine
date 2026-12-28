@@ -26,7 +26,8 @@ namespace BECore {
         XmlSerializer(XmlSerializer&&) = default;
         XmlSerializer& operator=(XmlSerializer&&) = default;
 
-        /// Writes the document to a file; true on success.
+        /// Writes the document to a file through WriteFileAtomicallyThroughLink: the folder is made, a link stays a link, and a failed
+        /// write leaves the old file. True on success.
         bool SaveToFile(const Path& path) const;
 
         String SaveToString() const;
