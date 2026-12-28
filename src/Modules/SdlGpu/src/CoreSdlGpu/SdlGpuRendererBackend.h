@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/Gpu/GpuOutputState.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -98,8 +99,10 @@ namespace BECore {
         /// A target of @p format for the passes of the device (no SetRenderTarget(), no capture, no ImGui); empty for a format the device does not draw into
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override;
         /// The colour of BeginFrame() for the back buffer; for a target bound by SetRenderTarget() the colour of the Clear() before it
-        [[nodiscard]] Color GetOutputClearColor() const override;
-        /// Binds @p target in an open frame, cleared. Dropped (logged): inside a pass of the device, and a target that is not of this backend
+        [[nodiscard]] Color GetOutputClearColor() const override {
+            return _output.GetOutputColor();
+        }
+        /// Binds @p target in an open frame, cleared at once in a pass of its own
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
 
@@ -111,10 +114,10 @@ namespace BECore {
         }
 
         float GetOutputWidth() const override {
-            return static_cast<float>(_boundTarget ? _boundTarget->GetWidth() : _width);
+            return static_cast<float>(_output.GetTarget() ? _output.GetTarget()->GetWidth() : _width);
         }
         float GetOutputHeight() const override {
-            return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
+            return static_cast<float>(_output.GetTarget() ? _output.GetTarget()->GetHeight() : _height);
         }
 
         /// SDL's name of @p driver
@@ -184,6 +187,9 @@ namespace BECore {
         // Fills @p texture with @p linearColor in a pass of its own
         [[nodiscard]] bool ClearColorTexture(SDL_GPUTexture* texture, const Vec4& linearColor);
         [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
+        [[nodiscard]] SdlGpuRenderTarget* GetBoundTarget() const {
+            return static_cast<SdlGpuRenderTarget*>(_output.GetTarget());
+        }
         // True with the 2D pass of the output open: it is opened here, unless the frame has no command buffer or the device records a pass
         [[nodiscard]] bool EnsureDrawPass();
         void EndDrawPass();
@@ -246,31 +252,16 @@ namespace BECore {
         uint32_t _currentFrame = 0;
         uint32_t _width = 0;
         uint32_t _height = 0;
-        // The colour of BeginFrame(), linear: the back buffer encodes on write
-        Vec4 _frameClearColor;
         // Something of the open frame wrote the back buffer
         bool _backBufferWritten = false;
         // The command buffer of the open frame has a pass on a render target
         bool _recordedTargetPass = false;
-        // Bound by SetRenderTarget(), null for the back buffer
-        IntrusivePtr<SdlGpuRenderTarget> _boundTarget;
-        // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
-        Optional<Vec4> _targetClearColor;
-        // The colours as the engine gave them, for GetOutputClearColor(): of BeginFrame(), of the Clear() the bound target was bound with, and of
-        // a Clear() no SetRenderTarget() has taken yet
-        Color _frameClear{0, 0, 0, 255};
-        Color _boundClear{0, 0, 0, 255};
-        Color _pendingClear{0, 0, 0, 255};
-        bool _loggedBoundAtPresent = false;
+        // Its targets are SdlGpuRenderTargets of this start
+        GpuOutputState _output{"SdlGpuRendererBackend"};
         bool _holdsVideo = false;
-        bool _loggedDrawInGpuPass = false;
-        bool _loggedSetTargetInGpuPass = false;
-        bool _loggedUnsetTargetInGpuPass = false;
         bool _loggedAcquireFailure = false;
         SdlGpuFailureStreak _frameFailures;
         bool _uncapped = false;
-        // The capture request not yet served; its target is an SdlGpuRenderTarget of this start
-        PendingCapture _capture;
         // The SDL_GPUPresentMode of _window
         uint32_t _presentMode = 0;
         // ImGui's renderer is started in the ImGui context of the application
