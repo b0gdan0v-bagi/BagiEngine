@@ -3,19 +3,18 @@
 #include <BECore/Config/StringXmlWriter.h>
 #include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UIChartComponent.h>
-#include <BECore/UI/UIColor.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
 #include <BECore/UI/UIImageComponent.h>
-#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISwitchComponent.h>
 #include <BECore/UI/UITextEdit.h>
-#include <BECore/UI/UITextPainter.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIVariantCondition.h>
+#include <BECore/UI/UIWebAttributes.h>
 #include <BECore/UI/UIWebProperties.h>
 #include <BECore/UI/UIWebStates.h>
 #include <BECore/UI/UIWebText.h>
+#include <BECore/UI/UIWebTree.h>
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/hash_set.h>
 
@@ -26,7 +25,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kHtmlSource = "html";
-        constexpr StringView kCssSource = "css";
         constexpr StringView kWidgetAttribute = "data-widget";
         constexpr char kLineBreakMarker = '\x01';  // a `<br>` while the text of a label is gathered; the white space of the source is never this
 
@@ -38,21 +36,9 @@ namespace BECore {
         // The fields of the `UITransitionComponent` a `transition` makes (written as attributes of the node, moved into the component by the writers)
         constexpr StringView kTransitionKeys[] = {"fade", "scaleFrom", "slideX", "slideY", "duration", "ease", "inputDuringTransition"};
         constexpr StringView kImageKeys[] = {"sprite", "stretch"};  // of the `UIImageComponent` of an `img`
-        // What `data-badge` and `data-counter` become. Among the attributes of a node the keys have names of their own (`bind` and `color` are the element's), and the writers move
-        // them into the component; the first key of each is what makes the component
-        struct ComponentKey {
-            StringView attribute;
-            StringView field;
-        };
         constexpr ComponentKey kBadgeKeys[] = {{"badgeBind", "bind"}, {"badgeKind", "kind"}, {"badgeColor", "color"}};
         constexpr ComponentKey kCounterKeys[] = {{"counterBind", "bind"}, {"counterDuration", "duration"}};
-        constexpr ComponentKey kWindowButtonKeys[] = {{"windowOpen", "open"}, {"windowClose", "close"}};  // `data-open` and `data-close`; either one makes the component
-        constexpr const char* kWindowButtonAttributes[] = {"data-open", "data-close"};
-        constexpr ComponentKey kStatesKeys[] = {{"statesBind", "bind"}};  // of `data-state`, the states a variable turns on
-        // What a header cell and the row template of a table become. The column component is made by its marker, with no field of its own too; the clicker of a row by its action
-        constexpr StringView kColumnKey = "column";
-        constexpr ComponentKey kColumnFields[] = {{"columnSortKey", "sortKey"}, {"columnResizable", "resizable"}};
-        constexpr ComponentKey kRowClickerKeys[] = {{"rowAction", "action"}, {"rowValue", "value"}, {"rowDisabled", "disabled"}};
+        constexpr ComponentKey kStatesKeys[] = {{"statesBind", "bind"}};                     // of `data-state`, the states a variable turns on
         constexpr StringView kColumnSizeKeys[] = {"width", "flex", "minWidth", "maxWidth"};  // of the header cell, and of no cell of a row
         constexpr StringView kIconKeys[] = {"icon", "iconTint", "tint"};                     // `tint` is the one the icon child ends with, which only a variant writes by that name
         constexpr StringView kStackKeys[] = {"layout", "direction", "spacing", "padding", "crossAlign", "wrapChildren"};
@@ -77,39 +63,14 @@ namespace BECore {
         // The component of an `<input>` and the values of its `data-filter`
         constexpr StringView kFieldKeys[] = {"bind",       "action",     "placeholder", "maxLength",        "filter",         "allowed",    "font",
                                              "fontFamily", "fontWeight", "textColor",   "placeholderColor", "selectionColor", "caretColor", "focusColor"};
-        struct FilterName {
-            StringView name;
-            UITextFilter filter;
-        };
-        constexpr FilterName kFilterNames[] = {{"digits", UITextFilter::Digits}, {"latin", UITextFilter::Latin}, {"latin-digits", UITextFilter::LatinDigits}};
 
         // The fields of the `UIChartComponent` of a chart, in the order they are written, and the `data-*` attributes of the element that give them
         constexpr StringView kChartKeys[] = {"xMin",   "xMax",      "yMin",    "yMax", "grid",    "axisColor", "gridColor", "xTitle",   "yTitle",
                                              "legend", "textColor", "readout", "zoom", "heatmap", "lowColor",  "highColor", "valueMin", "valueMax"};
-        struct ChartAttribute {
-            const char* attribute;
-            const char* field;
-        };
-        constexpr ChartAttribute kChartNumbers[] = {{"data-x-min", "xMin"}, {"data-x-max", "xMax"},         {"data-y-min", "yMin"},
-                                                    {"data-y-max", "yMax"}, {"data-value-min", "valueMin"}, {"data-value-max", "valueMax"}};
-        constexpr ChartAttribute kChartSwitches[] = {{"data-grid", "grid"}, {"data-legend", "legend"}, {"data-readout", "readout"}};
-        constexpr ChartAttribute kChartTexts[] = {{"data-x-title", "xTitle"}, {"data-y-title", "yTitle"}, {"data-heatmap", "heatmap"}};
-        constexpr const char* kChartZoomAttribute = "data-zoom";
         // The children of a chart are its series: what they are made from, and the key among the attributes of the chart's node under which the colour of each is (so a variant
         // or a state that changes it is reported as any other change)
         constexpr const char* kSeriesAttribute = "data-series";
         constexpr const char* kSeriesOnlyAttributes[] = {kSeriesAttribute, "data-label", "data-mode", "data-width"};
-        constexpr StringView kSeriesColorKey = "series background ";
-        struct ZoomName {
-            StringView name;
-            UIChartZoom zoom;
-        };
-        constexpr ZoomName kZoomNames[] = {{"none", UIChartZoom::None}, {"x", UIChartZoom::X}, {"y", UIChartZoom::Y}, {"both", UIChartZoom::Both}};
-        struct ModeName {
-            StringView name;
-            UIChartMode mode;
-        };
-        constexpr ModeName kModeNames[] = {{"line", UIChartMode::Line}, {"points", UIChartMode::Points}, {"both", UIChartMode::Both}};
 
         // Every `data-*` name the compile reads, so another one is a typo or a wish
         constexpr StringView kDataAttributes[] = {
@@ -137,45 +98,6 @@ namespace BECore {
             }
             return IsKeyOf(kTransitionKeys, key) || std::any_of(std::begin(kBadgeKeys), std::end(kBadgeKeys), matches) || std::any_of(std::begin(kCounterKeys), std::end(kCounterKeys), matches) ||
                    std::any_of(std::begin(kWindowButtonKeys), std::end(kWindowButtonKeys), matches) || std::any_of(std::begin(kStatesKeys), std::end(kStatesKeys), matches);
-        }
-
-        // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Table, Tree, Windows, Toggle, Slider, Progress, Input, Chart)
-
-        // The part of a `data-widget="table"` an element is, by its place: the two children of the table and their children
-        CORE_ENUM(TableRole, uint8_t, None, Header, Row, HeaderCell, RowCell)
-
-        const char* TypeName(WebKind kind) {
-            switch (kind) {
-                case WebKind::Panel:
-                    return "UIPanel";
-                case WebKind::Scroll:
-                    return "UIScrollView";
-                case WebKind::Segmented:
-                    return "UISegmented";
-                case WebKind::Pages:
-                    return "UIPages";
-                case WebKind::List:
-                    return "UIListView";
-                case WebKind::Table:
-                    return "UITable";
-                case WebKind::Tree:
-                    return "UITreeView";
-                case WebKind::Windows:
-                    return "UIWindowLayer";
-                case WebKind::Progress:
-                    return "UIProgressBar";
-                case WebKind::Group:
-                case WebKind::Label:   // a `UIElement` with a `UITextComponent`
-                case WebKind::Image:   // a `UIElement` with a `UIImageComponent`
-                case WebKind::Button:  // written by `WriteButton`, a composed `UIElement`
-                case WebKind::Toggle:  // by `WriteToggle`
-                case WebKind::Slider:  // by `WriteSlider`
-                case WebKind::Input:   // by `WriteInput`
-                case WebKind::Chart:   // by `WriteChart`
-                    break;
-            }
-            return "UIElement";
         }
 
         /// A kind whose caption is its text (a toggle's is the text of its caption child)
@@ -244,51 +166,6 @@ namespace BECore {
             return IsOneOf(property, {"color", "font-size", "font-family", "font-weight", "text-shadow", "-be-text-outline", "text-align", "line-height", "white-space"});
         }
 
-        // ---- the attributes of an element --------------------------------------------------------------------------------
-
-        /// The attributes of one `<element>` in the order they are written; setting a key again replaces its value in place
-        class Attrs {
-        public:
-            void Set(StringView key, String value) {
-                for (auto& entry : _entries) {
-                    if (entry.first == key) {
-                        entry.second = std::move(value);
-                        return;
-                    }
-                }
-                _entries.emplace_back(String(key), std::move(value));
-            }
-
-            [[nodiscard]] const String* Find(StringView key) const {
-                for (const auto& entry : _entries) {
-                    if (entry.first == key) {
-                        return &entry.second;
-                    }
-                }
-                return nullptr;
-            }
-
-            void Remove(StringView key) {
-                eastl::erase_if(_entries, [key](const Pair<String, String>& entry) { return entry.first == key; });
-            }
-
-            [[nodiscard]] const Vector<Pair<String, String>>& Entries() const {
-                return _entries;
-            }
-
-        private:
-            Vector<Pair<String, String>> _entries;
-        };
-
-        String Number(float value) {
-            return Format("{}", value + 0.0f);  // + 0 turns -0 into 0
-        }
-
-        // A share of the parent as a percent length. Rounded to a hundredth of a percent: the float product of a share and 100 is not exact (0.6 would be written 60.000004%)
-        String Percent(float share) {
-            return Format("{}%", std::round(share * 10000.0f) / 100.0f);
-        }
-
         // What a variant can change, and the value an absent attribute stands for
         struct OverridableKey {
             StringView name;
@@ -333,19 +210,6 @@ namespace BECore {
             }
             return nullptr;
         }
-
-        // ---- the tree the compile writes ---------------------------------------------------------------------------------
-
-        struct WebNode {
-            int html = UIHtmlNode::kNoNode;
-            WebKind kind = WebKind::Group;
-            TableRole role = TableRole::None;
-            String name;
-            int parent = -1;
-            Vector<int> children;
-            String text;
-            Vector<int> series;  ///< of a chart: the HTML nodes of its series
-        };
 
         CORE_ENUM(CascadeState, uint8_t, None, Hover, Active, Disabled, Checked)
 
@@ -855,42 +719,6 @@ namespace BECore {
                 return WidgetKindOf(*widget);
             }
 
-            /// A number in an attribute: nothing when there is no attribute or it is not a number that is at least @p minimum
-            [[nodiscard]] static Optional<float> ReadNumber(const UIHtmlNode& html, StringView attribute, float minimum = -FLT_MAX) {
-                const String* text = html.FindAttribute(attribute);
-                if (text == nullptr) {
-                    return std::nullopt;
-                }
-                const auto number = UIText::ParseFiniteFloat(*text);
-                return number && *number >= minimum ? number : std::nullopt;
-            }
-
-            /// A number that keeps the precision of a double (a time, a large count), as the ends of a chart's axes are
-            [[nodiscard]] static Optional<double> ReadDouble(const UIHtmlNode& html, StringView attribute) {
-                const String* text = html.FindAttribute(attribute);
-                return text == nullptr ? std::nullopt : UIText::ParseFiniteDouble(*text);
-            }
-
-            [[nodiscard]] static Optional<UIChartZoom> ZoomOf(const String& name) {
-                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(name));
-                for (const ZoomName& entry : kZoomNames) {
-                    if (lower == entry.name) {
-                        return entry.zoom;
-                    }
-                }
-                return std::nullopt;
-            }
-
-            [[nodiscard]] static Optional<UIChartMode> ModeOf(const String& name) {
-                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(name));
-                for (const ModeName& entry : kModeNames) {
-                    if (lower == entry.name) {
-                        return entry.mode;
-                    }
-                }
-                return std::nullopt;
-            }
-
             [[nodiscard]] static Optional<float> ReadSeriesWidth(const UIHtmlNode& html) {
                 const auto width = ReadNumber(html, "data-width", 0.0f);
                 return width && *width <= UIChartComponent::kMaxWidth ? width : std::nullopt;
@@ -1082,35 +910,6 @@ namespace BECore {
                 if (const String* filter = html.FindAttribute("data-filter"); filter != nullptr && !FilterOf(*filter)) {
                     report(Format("data-filter=\"{}\" is not supported (\"digits\", \"latin\" or \"latin-digits\"): every character is let in", filter->c_str()));
                 }
-            }
-
-            [[nodiscard]] static Optional<float> ReadMaxLength(const UIHtmlNode& html) {
-                const auto number = ReadNumber(html, "maxlength", 1.0f);
-                if (!number || *number > static_cast<float>(UITextEdit::kMaxBytes) || std::floor(*number) != *number) {
-                    return std::nullopt;
-                }
-                return number;
-            }
-
-            [[nodiscard]] static Optional<UITextFilter> FilterOf(const String& name) {
-                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(name));
-                for (const FilterName& entry : kFilterNames) {
-                    if (lower == entry.name) {
-                        return entry.filter;
-                    }
-                }
-                return std::nullopt;
-            }
-
-            [[nodiscard]] static Optional<UIBadgeKind> BadgeKindOf(const String& kind) {
-                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(kind));
-                if (lower == "dot") {
-                    return UIBadgeKind::Dot;
-                }
-                if (lower == "count") {
-                    return UIBadgeKind::Count;
-                }
-                return std::nullopt;
             }
 
             /// `data-badge` goes on any element, `data-counter` on one that has a text component
@@ -1739,149 +1538,6 @@ namespace BECore {
                 }
             }
 
-            /// `opacity` and `transition`: the opacity and the state duration of the element, and the fields of the `UITransitionComponent` the writers make of the transition keys
-            static void AddTransition(Attrs& attrs, const Resolved& r, UIWebReport* report) {
-                if (r.opacity && *r.opacity != 1.0f) {
-                    attrs.Set("opacity", Number(*r.opacity));
-                }
-                const TransitionValue* transition = r.transition ? &*r.transition : nullptr;
-                const bool slides = transition != nullptr && transition->transform;
-                if (!slides && (r.transitionScale || r.transitionSlide)) {
-                    Note(report, "-be-transition-scale and -be-transition-slide only apply with `transform` in transition");
-                }
-                if (transition == nullptr || (!transition->fade && !slides)) {
-                    if (r.transitionInput) {
-                        Note(report, "-be-transition-input only applies with `opacity` or `transform` in transition");
-                    }
-                }
-                if (transition == nullptr) {
-                    return;
-                }
-                if (transition->state && *transition->state > 0.0f) {
-                    attrs.Set("stateDuration", Number(*transition->state));
-                }
-                if (slides && !r.transitionScale && !r.transitionSlide) {
-                    Note(report, "a `transform` transition needs -be-transition-scale or -be-transition-slide to say where it starts");
-                }
-                const float fade = transition->fade.value_or(0.0f);
-                const float transform = slides && (r.transitionScale || r.transitionSlide) ? *transition->transform : 0.0f;
-                const float duration = fade > 0.0f && !(transform > 0.0f && transition->transformFirst) ? fade : transform;
-                if (duration <= 0.0f) {
-                    return;
-                }
-                attrs.Set("duration", Number(duration));
-                if (fade <= 0.0f) {
-                    attrs.Set("fade", "false");
-                }
-                if (transform > 0.0f) {
-                    if (r.transitionScale) {
-                        attrs.Set("scaleFrom", Number(*r.transitionScale));
-                    }
-                    if (r.transitionSlide) {
-                        attrs.Set("slideX", Number(r.transitionSlide->first));
-                        attrs.Set("slideY", Number(r.transitionSlide->second));
-                    }
-                }
-                if (transition->ease != EaseType::QuadOut) {
-                    attrs.Set("ease", Format("{}", transition->ease));
-                }
-                if (r.transitionInput.value_or(false)) {
-                    attrs.Set("inputDuringTransition", "true");
-                }
-            }
-
-            static void AddBadge(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
-                const String* bind = html.FindAttribute("data-badge");
-                if (bind == nullptr || bind->empty()) {
-                    if (r.badgeColor) {
-                        Note(report, "-be-badge-color applies to an element with data-badge only");
-                    }
-                    return;
-                }
-                attrs.Set("badgeBind", *bind);
-                if (const String* text = html.FindAttribute("data-badge-kind")) {
-                    if (const auto kind = BadgeKindOf(*text); kind && *kind != UIBadgeKind::Dot) {
-                        attrs.Set("badgeKind", Format("{}", *kind));
-                    }
-                }
-                if (r.badgeColor) {
-                    attrs.Set("badgeColor", UIText::FormatColorRef(*r.badgeColor));
-                }
-            }
-
-            /// On a kind that may not have it the attribute was reported when the node was added
-            static void AddWindowButton(Attrs& attrs, const UIHtmlNode& html, WebKind kind) {
-                if (kind != WebKind::Button && kind != WebKind::Group && kind != WebKind::Panel && kind != WebKind::Label && kind != WebKind::Image) {
-                    return;
-                }
-                for (size_t i = 0; i < std::size(kWindowButtonAttributes); ++i) {
-                    if (const String* window = html.FindAttribute(kWindowButtonAttributes[i]); window != nullptr && !window->empty()) {
-                        attrs.Set(kWindowButtonKeys[i].attribute, *window);
-                    }
-                }
-            }
-
-            static void AddCounter(Attrs& attrs, const UIHtmlNode& html) {
-                if (const String* bind = html.FindAttribute("data-counter"); bind != nullptr && !bind->empty()) {
-                    attrs.Set("counterBind", *bind);
-                    AddNumber(attrs, html, "data-counter-time", "counterDuration", 0.0f);
-                }
-            }
-
-            static void AddBind(Attrs& attrs, const UIHtmlNode& html) {
-                if (const String* bind = html.FindAttribute("data-bind")) {
-                    attrs.Set("bind", *bind);
-                }
-            }
-
-            /// A list places its items itself: of the stack of `display: flex` only `spacing`, `padding` and `wrapChildren` (a grid) are its own
-            static void DropListStack(Attrs& attrs, UIWebReport* report) {
-                if (const String* align = attrs.Find("crossAlign"); align != nullptr && *align != "Stretch") {
-                    Note(report, "align-items does not apply to data-widget=\"list\": its items start at the padding, and one with no size across fills the view");
-                }
-                for (const StringView key : {"layout", "direction", "crossAlign"}) {
-                    attrs.Remove(key);
-                }
-            }
-
-            /// The fields of a tree. `color` is what CSS paints a disclosure marker with; the rows are one column, so of the stack of `display: flex` only `spacing` and `padding` are its own
-            static void AddTree(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
-                AddAttribute(attrs, html, "data-select", "selectionBind");
-                AddAttribute(attrs, html, "data-select-action", "selectAction");
-                AddAttribute(attrs, html, "data-rename-action", "renameAction");
-                if (const String* multi = html.FindAttribute("data-multi"); multi != nullptr && *multi != "false") {
-                    attrs.Set("multiSelect", "true");
-                }
-                AddNumber(attrs, html, "data-indent", "indent", 0.0f);
-                if (r.textColor) {
-                    attrs.Set("arrowColor", UIText::FormatColorRef(*r.textColor));
-                }
-                const String* align = attrs.Find("crossAlign");
-                if ((align != nullptr && *align != "Stretch") || attrs.Find("wrapChildren") != nullptr || (r.flex && r.flexDirection == "Horizontal")) {
-                    Note(report, "align-items, flex-wrap and flex-direction: row do not apply to data-widget=\"tree\": its rows are one column, and one with no width fills the view");
-                }
-                for (const StringView key : {"layout", "direction", "crossAlign", "wrapChildren"}) {
-                    attrs.Remove(key);
-                }
-            }
-
-            static void AddAttribute(Attrs& attrs, const UIHtmlNode& html, StringView attribute, StringView key) {
-                if (const String* text = html.FindAttribute(attribute)) {
-                    attrs.Set(key, *text);
-                }
-            }
-
-            /// A table and its two rows place their direct children themselves: of the stack of `display: flex` only `spacing` stays (the table's between rows, the header row's between columns)
-            static void DropTableStack(Attrs& attrs, UIWebReport* report) {
-                const String* align = attrs.Find("crossAlign");
-                if ((align != nullptr && *align != "Stretch") || attrs.Find("padding") != nullptr || attrs.Find("wrapChildren") != nullptr) {
-                    Note(report, "align-items, padding and flex-wrap do not apply to data-widget=\"table\", its header row or its row template: the table places their elements in its columns");
-                }
-                for (const StringView key : {"layout", "direction", "crossAlign", "padding", "wrapChildren"}) {
-                    attrs.Remove(key);
-                }
-            }
-
             /// What the place of an element in a table adds to it or takes from it
             void AddTablePart(int index, const Vector<DeclarationList>& styles, Attrs& attrs, UIWebReport* report) const {
                 const WebNode& node = _nodes[index];
@@ -1938,223 +1594,6 @@ namespace BECore {
                 }
             }
 
-            /// `data-action` and `data-value` of a row template: what picks a row (`value="$index"`)
-            static void AddRowClicker(Attrs& attrs, const UIHtmlNode& html) {
-                const String* action = html.FindAttribute("data-action");
-                if (action == nullptr) {
-                    action = html.FindAttribute("action");
-                }
-                if (action == nullptr) {
-                    return;
-                }
-                attrs.Set(kRowClickerKeys[0].attribute, *action);
-                AddAttribute(attrs, html, "data-value", kRowClickerKeys[1].attribute);
-                if (html.HasAttribute("disabled")) {
-                    attrs.Set(kRowClickerKeys[2].attribute, "true");
-                }
-            }
-
-            /// `data-action`, or `action` as on a button
-            static void AddAction(Attrs& attrs, const UIHtmlNode& html) {
-                const String* action = html.FindAttribute("data-action");
-                if (action == nullptr) {
-                    action = html.FindAttribute("action");
-                }
-                if (action != nullptr) {
-                    attrs.Set("action", *action);
-                }
-            }
-
-            static void AddDisabled(Attrs& attrs, const UIHtmlNode& html) {
-                if (html.HasAttribute("disabled")) {
-                    attrs.Set("disabled", "true");
-                }
-            }
-
-            /// A number attribute written as a number (`1.0` and `1` both give `1`); one that is not a number (or is below @p minimum) is left out and was reported when the node was added
-            static void AddNumber(Attrs& attrs, const UIHtmlNode& html, StringView attribute, StringView key, float minimum = -FLT_MAX) {
-                if (const auto number = ReadNumber(html, attribute, minimum)) {
-                    attrs.Set(key, Number(*number));
-                }
-            }
-
-            /// The box attributes: corners, border, gradient, shadow, glow, highlight and the shape of the parts; each only when set
-            static void AddBox(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
-                if (r.cornerRadius && !r.cornerRadius->IsZero()) {
-                    attrs.Set("cornerRadius", UIText::FormatCorners(*r.cornerRadius));
-                }
-                const bool borderWanted = !r.borderHidden && r.borderWidth && *r.borderWidth > 0.0f;
-                if (borderWanted && r.borderColor) {
-                    attrs.Set("borderWidth", Number(*r.borderWidth));
-                    attrs.Set("borderColor", UIText::FormatColorRef(*r.borderColor));
-                } else if (borderWanted) {
-                    Note(report, "a border needs a color: `border: 1px solid <color>` or `border-color`");
-                }
-                if (r.gradient) {
-                    attrs.Set("gradientDirection", r.gradient->direction == UIGradientDirection::Horizontal ? "Horizontal" : "Vertical");
-                    attrs.Set("gradientColor", UIText::FormatColorRef(r.gradient->end));
-                }
-                if (r.shadows && r.shadows->count > 0) {
-                    // CSS paints the first layer on top, the engine paints the glow over the shadow
-                    if (r.shadows->count == 1) {
-                        attrs.Set("shadow", UIText::FormatShadow(r.shadows->layers[0], r.shadows->tokens[0]));
-                    } else {
-                        attrs.Set("glow", UIText::FormatShadow(r.shadows->layers[0], r.shadows->tokens[0]));
-                        attrs.Set("shadow", UIText::FormatShadow(r.shadows->layers[1], r.shadows->tokens[1]));
-                    }
-                }
-                if (r.highlight) {
-                    attrs.Set("highlight", UIText::FormatColorRef(*r.highlight));
-                }
-                if (r.partShape) {
-                    if (kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress) {
-                        if (*r.partShape == UIPartShape::Round) {
-                            attrs.Set("partShape", "Round");
-                        }
-                    } else {
-                        Note(report, "-be-shape applies to a toggle, slider or progress bar only");
-                    }
-                }
-            }
-
-            /// The engine-only colors of the parts of the widgets and of the thumb of a scroll view; on any other element they are reported
-            static void AddWidgetColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
-                const bool track = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress;
-                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll || kind == WebKind::List || kind == WebKind::Table || kind == WebKind::Tree;
-                if (r.trackColor) {
-                    if (track) {
-                        attrs.Set("trackColor", UIText::FormatColorRef(*r.trackColor));
-                    } else {
-                        Note(report, "-be-track-color applies to a toggle, slider or progress bar only");
-                    }
-                }
-                if (r.fillColor) {
-                    if (track) {
-                        attrs.Set("fillColor", UIText::FormatColorRef(*r.fillColor));
-                    } else {
-                        Note(report, "-be-fill-color applies to a toggle, slider or progress bar only");
-                    }
-                }
-                if (r.dimColor) {
-                    if (kind == WebKind::Windows) {
-                        attrs.Set("dimColor", UIText::FormatColorRef(*r.dimColor));
-                    } else {
-                        Note(report, "-be-dim-color applies to an element with data-widget=\"windows\" only");
-                    }
-                }
-                if (r.iconColor && kind != WebKind::Button) {
-                    Note(report, "-be-icon-color applies to a button only");
-                }
-                if (r.thumbColor) {
-                    if (thumb) {
-                        attrs.Set("thumbColor", UIText::FormatColorRef(*r.thumbColor));
-                    } else {
-                        Note(report, "-be-thumb-color applies to a toggle, slider or scroll view only (a progress bar has no thumb)");
-                    }
-                }
-            }
-
-            /// The off track and the thumb of a toggle followed the colour of its own text; the switch is a child that cannot see the caption, so the colours are written when the text
-            /// is not white (step 3 of the content migration does the same). A colour the author gave stays; a theme token cannot be given an alpha, so it is the thumb only
-            static void AddDerivedSwitchColors(Attrs& attrs, const Resolved& r, UIWebReport* report) {
-                if (!r.textColor) {
-                    return;
-                }
-                const auto given = [](const Optional<UIColor>& color) { return color && color->IsVisible(); };
-                if (r.textColor->HasToken()) {
-                    if (!given(r.trackColor)) {
-                        Note(report, "a toggle whose text color is a theme token needs -be-track-color: its off track cannot be derived from a token");
-                    }
-                    if (!given(r.thumbColor)) {
-                        attrs.Set("thumbColor", UIText::FormatColorRef(*r.textColor));
-                    }
-                    return;
-                }
-                if (ColorsEqual(*r.textColor, kWhite)) {  // the caption colour the switch component's own fallbacks assume
-                    return;
-                }
-                if (!given(r.trackColor)) {
-                    attrs.Set("trackColor", UIText::FormatColor(WithAlpha(*r.textColor, UISwitchComponent::kOffTrackAlpha)));
-                }
-                if (!given(r.thumbColor)) {
-                    attrs.Set("thumbColor", UIText::FormatColorRef(*r.textColor));
-                }
-            }
-
-            /// The four colors a text field alone has; on any other element they are reported
-            static void AddFieldColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
-                const auto add = [&](const Optional<UIColor>& color, const char* key, const char* property) {
-                    if (!color) {
-                        return;
-                    }
-                    if (kind == WebKind::Input) {
-                        attrs.Set(key, UIText::FormatColorRef(*color));
-                    } else {
-                        Note(report, Format("{} applies to an <input> only", property));
-                    }
-                };
-                add(r.placeholderColor, "placeholderColor", "-be-placeholder-color");
-                add(r.selectionColor, "selectionColor", "-be-selection-color");
-                add(r.caretColor, "caretColor", "caret-color");
-                add(r.focusColor, "focusColor", "-be-focus-color");
-            }
-
-            /// The colors of a chart: of the parts it alone has (reported anywhere else) and its text, which is the CSS `color`
-            static void AddChartColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
-                const auto add = [&](const Optional<UIColor>& color, const char* key, const char* property) {
-                    if (!color) {
-                        return;
-                    }
-                    if (kind == WebKind::Chart) {
-                        attrs.Set(key, UIText::FormatColorRef(*color));
-                    } else {
-                        Note(report, Format("{} applies to an element with data-widget=\"chart\" only", property));
-                    }
-                };
-                add(r.axisColor, "axisColor", "-be-axis-color");
-                add(r.gridColor, "gridColor", "-be-grid-color");
-                add(r.lowColor, "lowColor", "-be-low-color");
-                add(r.highColor, "highColor", "-be-high-color");
-                if (kind == WebKind::Chart && r.textColor) {
-                    attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
-                }
-            }
-
-            /// The fields of the chart component that the `data-*` attributes and `pointer-events` give; a value that is not understood was reported when the node was added
-            static void AddChart(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
-                for (const ChartAttribute& entry : kChartNumbers) {
-                    if (const auto number = ReadDouble(html, entry.attribute)) {
-                        attrs.Set(entry.field, Format("{}", *number + 0.0));
-                    }
-                }
-                for (const ChartAttribute& entry : kChartSwitches) {
-                    if (const String* text = html.FindAttribute(entry.attribute); text != nullptr && (*text == "true" || *text == "false")) {
-                        attrs.Set(entry.field, *text);
-                    }
-                }
-                for (const ChartAttribute& entry : kChartTexts) {
-                    if (const String* text = html.FindAttribute(entry.attribute); text != nullptr && !text->empty()) {
-                        attrs.Set(entry.field, *text);
-                    }
-                }
-                Optional<UIChartZoom> zoom;
-                if (const String* text = html.FindAttribute(kChartZoomAttribute)) {
-                    zoom = ZoomOf(*text);
-                }
-                if (zoom) {
-                    attrs.Set("zoom", Format("{}", *zoom));
-                }
-                if (r.pointerEvents && !*r.pointerEvents) {
-                    if (const String* readout = attrs.Find("readout"); readout != nullptr && *readout == "true") {
-                        Note(report, "data-readout=\"true\" has no effect with pointer-events: none");
-                    }
-                    attrs.Set("readout", "false");
-                    if (zoom && *zoom != UIChartZoom::None) {
-                        Note(report, "pointer-events: none does not keep the pointer off a chart with data-zoom: it takes the wheel and a drag");
-                    }
-                }
-            }
-
             /// The colour of a series is its own `background` (never inherited); without one the chart takes its palette
             void AddSeriesColors(Attrs& attrs, const WebNode& node, const Vector<DeclarationList>& styles) const {
                 for (size_t i = 0; i < node.series.size(); ++i) {
@@ -2162,323 +1601,6 @@ namespace BECore {
                     if (!style.gradient && style.background && style.background->IsVisible()) {
                         attrs.Set(Format("{}{}", kSeriesColorKey, i + 1), UIText::FormatColorRef(*style.background));
                     }
-                }
-            }
-
-            /// What the component of an `<input>` takes from the markup and the text properties; what a line under edit cannot show is reported
-            static void AddField(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
-                if (const String* placeholder = html.FindAttribute("placeholder"); placeholder != nullptr && !placeholder->empty()) {
-                    attrs.Set("placeholder", *placeholder);
-                }
-                if (const auto limit = ReadMaxLength(html)) {
-                    attrs.Set("maxLength", Number(*limit));
-                }
-                if (const String* name = html.FindAttribute("data-filter")) {
-                    if (const auto filter = FilterOf(*name)) {
-                        attrs.Set("filter", Format("{}", *filter));
-                    }
-                }
-                if (const String* allowed = html.FindAttribute("data-allowed"); allowed != nullptr && !allowed->empty()) {
-                    attrs.Set("allowed", *allowed);
-                }
-                AddFont(attrs, r);
-                if (r.textColor) {
-                    attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
-                }
-                if ((!r.textAlign.empty() && r.textAlign != "Left") || (!r.verticalAlign.empty() && r.verticalAlign != "Center")) {
-                    Note(report, "text-align and vertical-align do not apply to an <input>: its line is left aligned and centred in the height");
-                }
-                if (r.textShadow || (r.textOutline && r.textOutline->width > 0.0f)) {
-                    Note(report, "text-shadow and -be-text-outline do not apply to an <input>");
-                }
-                if (r.textOverflow == "Ellipsis" || r.textFit.value_or(false) || r.minFontSize) {
-                    Note(report, "text-overflow, -be-text-fit and -be-min-font-size do not apply to an <input>: its line scrolls");
-                }
-            }
-
-            static void AddFont(Attrs& attrs, const Resolved& r) {
-                if (!r.fontPath.empty()) {
-                    attrs.Set("font", r.fontPath);
-                } else if (!r.fontFamily.empty()) {
-                    attrs.Set("fontFamily", r.fontFamily);
-                }
-                if (r.fontWeight && *r.fontWeight != kFontWeightNormal) {
-                    attrs.Set("fontWeight", Number(static_cast<float>(*r.fontWeight)));
-                }
-            }
-
-            static void AddSprite(Attrs& attrs, const Resolved& r, StringView key) {
-                if (!r.sprite.empty()) {
-                    attrs.Set(key, r.sprite);
-                }
-            }
-
-            static void Note(UIWebReport* report, String message) {
-                if (report != nullptr) {
-                    report->AddOnce(kCssSource, 0, std::move(message));
-                }
-            }
-
-            static void AddPosition(Attrs& attrs, const Resolved& r, UIWebReport* report) {
-                const bool explicitAnchor = !r.anchor.empty();
-                // Without an anchor each axis is read alone: both sides and no size stretch it, both sides and a size keep the first side
-                const bool pairX = r.left && r.right;
-                const bool pairY = r.top && r.bottom;
-                const bool stretchX = !explicitAnchor && pairX && !r.width;
-                const bool stretchY = !explicitAnchor && pairY && !r.height;
-                const bool toRight = r.right && !r.left;
-                const bool toBottom = r.bottom && !r.top;
-                String anchor = r.anchor;
-                if (!explicitAnchor) {
-                    anchor = stretchX && stretchY ? "Stretch" : toBottom ? (toRight ? "BottomRight" : "BottomLeft") : (toRight ? "TopRight" : "TopLeft");
-                    if (pairX && r.width) {
-                        Note(report, "right is ignored: the element has a width, so left places it");
-                    }
-                    if (pairY && r.height) {
-                        Note(report, "bottom is ignored: the element has a height, so top places it");
-                    }
-                } else if (anchor != "Stretch" && ((pairX && !r.width) || (pairY && !r.height))) {
-                    Note(report, "two opposite sides do not stretch an element with an explicit anchor: give it a size, leave the anchor out or use anchor: stretch");
-                }
-                if (anchor != "TopLeft" && (anchor == "Stretch" || (!stretchX && !stretchY))) {
-                    attrs.Set("anchor", anchor);
-                }
-                const UIEdges margin = r.margin.value_or(UIEdges{});
-                // The distance to each edge of the parent along a stretched axis: the offsets of an inset plus the margin
-                const bool fillX = anchor == "Stretch" || stretchX;
-                const bool fillY = anchor == "Stretch" || stretchY;
-                UIEdges edges;
-                if (fillX) {
-                    edges.left = r.left.value_or(0.0f) + margin.left;
-                    edges.right = r.right.value_or(0.0f) + margin.right;
-                }
-                if (fillY) {
-                    edges.top = r.top.value_or(0.0f) + margin.top;
-                    edges.bottom = r.bottom.value_or(0.0f) + margin.bottom;
-                }
-                if (!(edges == UIEdges{})) {
-                    attrs.Set("margin", UIText::FormatEdges(edges));
-                }
-                if ((!fillX && (margin.left != 0.0f || margin.right != 0.0f)) || (!fillY && (margin.top != 0.0f || margin.bottom != 0.0f))) {
-                    Note(report, "margin only applies to an element that fills its parent (inset on all sides, or anchor: stretch); use left, top, right, bottom or gap");
-                }
-                if (anchor == "Stretch") {
-                    return;
-                }
-                if (stretchX || stretchY) {
-                    const float pointX = toRight ? 1.0f : 0.0f;
-                    const float pointY = toBottom ? 1.0f : 0.0f;
-                    attrs.Set("anchorMin", UIText::FormatFraction2({stretchX ? 0.0f : pointX, stretchY ? 0.0f : pointY}));
-                    attrs.Set("anchorMax", UIText::FormatFraction2({stretchX ? 1.0f : pointX, stretchY ? 1.0f : pointY}));
-                    attrs.Set("pivot", UIText::FormatFraction2({stretchX ? 0.5f : pointX, stretchY ? 0.5f : pointY}));
-                }
-                // With an explicit anchor the two sides add up; without one the first of a pair wins
-                const float x = explicitAnchor ? r.left.value_or(0.0f) - r.right.value_or(0.0f) : r.left ? *r.left : -r.right.value_or(0.0f);
-                const float y = explicitAnchor ? r.top.value_or(0.0f) - r.bottom.value_or(0.0f) : r.top ? *r.top : -r.bottom.value_or(0.0f);
-                if (!stretchX && x != 0.0f) {
-                    attrs.Set("x", Number(x));
-                }
-                if (!stretchY && y != 0.0f) {
-                    attrs.Set("y", Number(y));
-                }
-            }
-
-            static void AddSize(Attrs& attrs, const Resolved& r, WebKind kind) {
-                if (r.width) {
-                    attrs.Set("width", UIText::FormatLength(*r.width));
-                }
-                if (r.height) {
-                    attrs.Set("height", UIText::FormatLength(*r.height));
-                }
-                if (r.minWidth) {
-                    attrs.Set("minWidth", UIText::FormatLength(*r.minWidth));
-                }
-                if (r.maxWidth) {
-                    attrs.Set("maxWidth", UIText::FormatLength(*r.maxWidth));
-                }
-                if (r.minHeight) {
-                    attrs.Set("minHeight", UIText::FormatLength(*r.minHeight));
-                }
-                if (r.maxHeight) {
-                    attrs.Set("maxHeight", UIText::FormatLength(*r.maxHeight));
-                }
-                if (r.aspectRatio) {
-                    attrs.Set("aspectRatio", Number(*r.aspectRatio));
-                    if (r.objectFit == "cover" && kind != WebKind::Image) {
-                        attrs.Set("aspectMode", "Fill");
-                    }
-                }
-            }
-
-            static void AddImageFit(Attrs& attrs, const Resolved& r, UIWebReport* report) {
-                if (r.objectFit == "fill") {
-                    attrs.Set("stretch", "true");
-                } else if (r.objectFit == "cover") {
-                    Note(report, "object-fit: cover is not supported on an <img>: it keeps its proportions inside the box (contain) or fills it (fill)");
-                }
-            }
-
-            /// The axis `overflow` makes an element scroll along; nothing when neither axis says `auto` or `scroll`. A view has one axis, so where both are asked for it is the one the content
-            /// runs along
-            [[nodiscard]] static Optional<UIScrollAxis> ScrollAxisOf(const Resolved& r) {
-                const bool alongX = r.overflowX.value_or(r.overflow) == OverflowMode::Scroll;
-                const bool alongY = r.overflowY.value_or(r.overflow) == OverflowMode::Scroll;
-                if (alongX != alongY) {
-                    return alongX ? UIScrollAxis::Horizontal : UIScrollAxis::Vertical;
-                }
-                if (!alongX) {
-                    return std::nullopt;
-                }
-                return ContentAxisOf(r);
-            }
-
-            /// The axis the content runs along: the direction of the flex row or column, crossed when it wraps, and downwards without `display: flex`
-            [[nodiscard]] static UIScrollAxis ContentAxisOf(const Resolved& r) {
-                const bool sideways = r.flex && (r.flexDirection != "Vertical") != r.wrapChildren.value_or(false);
-                return sideways ? UIScrollAxis::Horizontal : UIScrollAxis::Vertical;
-            }
-
-            /// `overflow` and the `-be-scroll-*` properties. `scrollAxis` is set whatever the element became, so that a `@media` or a state rule that starts or stops the scrolling shows in the
-            /// difference of the attributes and is reported; `Run` drops it from everything but a scroll view and a list before the output is written
-            static void AddScroll(Attrs& attrs, const Resolved& r, WebKind kind, const String& tag, UIWebReport* report) {
-                if (kind == WebKind::Table) {
-                    AddTableScroll(attrs, r, report);
-                    return;
-                }
-                const OverflowMode x = r.overflowX.value_or(r.overflow);
-                const OverflowMode y = r.overflowY.value_or(r.overflow);
-                const bool tree = kind == WebKind::Tree;
-                const bool list = kind == WebKind::List || tree;
-                Optional<UIScrollAxis> axis = ScrollAxisOf(r);
-                if (tree) {
-                    if (x == OverflowMode::Scroll && y != OverflowMode::Scroll) {
-                        Note(report, "data-widget=\"tree\" scrolls down only: overflow-x is left out");
-                    }
-                    axis = UIScrollAxis::Vertical;
-                } else if (list && !axis) {
-                    axis = ContentAxisOf(r);  // a list scrolls whether the page says so or not
-                }
-                if (axis) {
-                    attrs.Set("scrollAxis", Format("{}", *axis));
-                } else if (x == OverflowMode::Hidden || y == OverflowMode::Hidden) {
-                    Note(report, "overflow: hidden is not supported: only a scrolling element (overflow: auto or scroll) cuts its content");
-                }
-                if ((r.overflowX || r.overflowY) && x == OverflowMode::Scroll && y == OverflowMode::Scroll) {
-                    Note(report, "a scroll view moves along one axis, not both: the one its content runs along is taken");
-                }
-                if (kind != WebKind::Scroll && !list) {
-                    if (axis) {
-                        Note(report, Format("overflow is left out on a <{}>: a button, a widget, an image, an input or a text does not scroll (put it in a <div> that does)", tag.c_str()));
-                    }
-                    if (r.scrollSnap || r.scrollBar) {
-                        Note(report, "-be-scroll-snap and -be-scroll-bar apply to a scroll view only (overflow: auto or scroll)");
-                    }
-                    return;
-                }
-                if (r.scrollSnap && *r.scrollSnap != UIScrollSnap::None) {
-                    attrs.Set("snap", Format("{}", *r.scrollSnap));
-                }
-                if (r.scrollBar && *r.scrollBar != UIScrollBarMode::Auto) {
-                    attrs.Set("scrollBar", Format("{}", *r.scrollBar));
-                }
-            }
-
-            /// A table scrolls its columns and its rows by itself, so `overflow` says nothing to it; of the `-be-scroll-*` properties it has the bar
-            static void AddTableScroll(Attrs& attrs, const Resolved& r, UIWebReport* report) {
-                if (r.scrollSnap) {
-                    Note(report, "-be-scroll-snap does not apply to data-widget=\"table\": it does not snap");
-                }
-                if (r.scrollBar && *r.scrollBar != UIScrollBarMode::Auto) {
-                    attrs.Set("scrollBar", Format("{}", *r.scrollBar));
-                }
-            }
-
-            static void AddStack(Attrs& attrs, const Resolved& r, UIWebReport* report) {
-                if (!r.flex) {
-                    // A zero is what there is anyway: a universal reset says it of every element
-                    const bool padded = r.padding && !(*r.padding == UIEdges{});
-                    if (r.gap || padded || !r.flexDirection.empty() || r.wrapChildren || !r.alignItems.empty()) {
-                        Note(report, "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex");
-                    }
-                    return;
-                }
-                // CSS lays a flex container out as a row unless it says otherwise; the stack is a column unless it says otherwise
-                const String direction = r.flexDirection.empty() ? String("Horizontal") : r.flexDirection;
-                if (direction != "Vertical") {
-                    attrs.Set("direction", direction);
-                }
-                if (r.gap && *r.gap != 0.0f) {
-                    attrs.Set("spacing", Number(*r.gap));
-                }
-                if (r.padding && !(*r.padding == UIEdges{})) {
-                    attrs.Set("padding", UIText::FormatEdges(*r.padding));
-                }
-                if (r.wrapChildren.value_or(false)) {
-                    attrs.Set("wrapChildren", "true");
-                }
-                if (!r.alignItems.empty() && r.alignItems != "Start") {
-                    attrs.Set("crossAlign", r.alignItems);
-                }
-            }
-
-            static void AddText(Attrs& attrs, const Resolved& r, const WebNode& node, const UIHtmlNode& html, UIWebReport* report) {
-                attrs.Set("text", node.text);
-                AddFont(attrs, r);
-                if (r.textOutline && r.textOutline->width > 0.0f) {
-                    attrs.Set("textOutline", UIText::FormatTextOutline(r.textOutline->width, r.textOutline->color, r.textOutline->color.token));
-                }
-                if (r.textShadow) {
-                    attrs.Set("textShadow", UIText::FormatTextShadow(r.textShadow->offsetX, r.textShadow->offsetY, r.textShadow->color, r.textShadow->color.token));
-                }
-                if (r.textColor) {
-                    attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
-                }
-                if (!r.textAlign.empty()) {
-                    attrs.Set("align", r.textAlign);
-                }
-                if (!r.verticalAlign.empty()) {
-                    attrs.Set("verticalAlign", r.verticalAlign);
-                }
-                if (r.textFit.value_or(false)) {
-                    attrs.Set("overflow", "AutoFit");
-                } else if (!r.textOverflow.empty()) {
-                    attrs.Set("overflow", r.textOverflow);
-                }
-                if (r.minFontSize) {
-                    attrs.Set("minFontSize", Number(*r.minFontSize));
-                }
-                if (r.wrapText) {
-                    attrs.Set("wrap", *r.wrapText ? "true" : "false");
-                }
-                if (r.lineHeightRatio) {
-                    attrs.Set("lineSpacing", Number(*r.lineHeightRatio));
-                } else if (r.lineHeightPixels) {
-                    attrs.Set("lineSpacing", Number(*r.lineHeightPixels / r.fontSize.value_or(UITextPainter::kDefaultFontSize)));
-                }
-                if (node.kind == WebKind::Button) {
-                    AddAction(attrs, html);
-                    if (const String* value = html.FindAttribute("data-value")) {
-                        attrs.Set("value", *value);
-                    }
-                    AddDisabled(attrs, html);
-                    AddIcon(attrs, r, html, report);
-                }
-            }
-
-            /// The icon, its placement and its colour, and the tooltip of a button; each only when set (a bad placement was reported when the node was added; a colour without an icon is reported
-            /// here). A button has no placement: its icon is always left of the caption
-            static void AddIcon(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
-                const String* icon = html.FindAttribute("data-icon");
-                if (icon != nullptr && !icon->empty()) {
-                    attrs.Set("icon", *icon);
-                    if (r.iconColor) {
-                        attrs.Set("iconTint", UIText::FormatColorRef(*r.iconColor));
-                    }
-                } else if (r.iconColor) {
-                    Note(report, "-be-icon-color has no effect on a button without data-icon");
-                }
-                if (const String* tooltip = html.FindAttribute("title"); tooltip != nullptr && !tooltip->empty()) {
-                    attrs.Set("tooltip", *tooltip);
                 }
             }
 
