@@ -57,6 +57,15 @@ namespace BECore {
             return {forward, right, Cross(right, forward)};
         }
 
+        /// What the groups of the instance sets are culled, faded and boxed by, before it is known what looks
+        InstanceSetDraws::View MakeSetView(const Scene3D& scene, bool shadowed, const WindConstants& wind) {
+            return {.cameraPosition = scene.camera.position, .tanHalfFovY = std::tan(scene.camera.fovYRadians * 0.5f), .shadow = shadowed, .windFactor = MaxWindFactor(wind)};
+        }
+
+        SceneDepth SceneDepthOf(IGpuDepthTexture* depth, const Camera3D& camera, float aspect) {
+            return {depth, camera.nearPlane, camera.farPlane, std::tan(camera.fovYRadians * 0.5f), aspect};
+        }
+
         PipelineDesc MakeInstanced(PipelineDesc desc, ShaderId shader) {
             desc.shader = shader;
             desc.instanceLayout = MakeInstanceDataLayout();
@@ -200,6 +209,43 @@ namespace BECore {
         }
 
     }  // namespace
+
+    struct Renderer3D::FramePlan {
+        Span<const InstanceSet> sets;
+        bool hasMeshes = false;
+        bool hasSets = false;
+        Optional<DirectionalShadow> shadow;  ///< none too when there is nothing to cast or take one
+        uint32_t outputWidth = 0;
+        uint32_t outputHeight = 0;
+        float aspect = 1.0f;  ///< of the output, whatever size the picture is drawn at
+        RenderSize size;
+
+        WindConstants wind;
+        CulledCounts culled;
+        Span<const uint8_t> visibility;  ///< per instance; empty when every pass draws every instance
+        bool choosesLights = false;
+        CameraBasis camera;
+
+        bool tonemapped = false;
+        ColorFormat format = ColorFormat::Output;  ///< of the lit pass
+        bool decalled = false;
+        bool occluded = false;
+        bool reflected = false;
+        const Environment3D* skyEnvironment = nullptr;  ///< with skyPipeline
+        IGpuPipeline* skyPipeline = nullptr;            ///< null: no sky
+        const Environment3D* environment = nullptr;     ///< what lights the picture, null for the flat ambient
+        ITexture* environmentTexture = nullptr;         ///< its texture, else the white one
+
+        bool moves = false;   ///< the picture gets motion vectors
+        bool blends = false;  ///< and is anti-aliased with the history
+        Vec2 jitter;
+        MotionGeometry redrawn;  ///< what the motion pass draws again
+
+        GpuFrameInstances instances;
+        GpuFrameStorage joints;
+        GpuFrameInstances billboardInstances;
+        GpuFrameInstances decalInstances;
+    };
 
     PipelineDesc Renderer3D::MakeLitPipelineDesc() {
         PipelineDesc desc;
@@ -1001,7 +1047,288 @@ namespace BECore {
         DrawDepth(device, instances, joints, sets, camera.position, {JitteredProjection(ViewProjection(camera, aspect), jitter), wind.wind, wind.windPhase},
                   {_occluderDraws.data(), _occluderDraws.size()}, {_occluderSetDraws.data(), _occluderSetDraws.size()}, nullptr);
         device.EndPass();
-        _ambientOcclusion.Record(device, SceneDepth{&_ambientOcclusion.Depth(), camera.nearPlane, camera.farPlane, std::tan(camera.fovYRadians * 0.5f), aspect});
+        _ambientOcclusion.Record(device, SceneDepthOf(&_ambientOcclusion.Depth(), camera, aspect));
+    }
+
+    void Renderer3D::CullFrame(const Scene3D& scene, FramePlan& plan) {
+        // The fit of the cascades and the culling both take the boxes of the instances
+        const bool cascaded = plan.shadow && plan.shadow->cascades > 0;
+        if (_cullingEnabled || cascaded) {
+            MeasureBounds(scene);
+        }
+        plan.wind = MakeWindConstants(scene.wind);
+        _cascades = cascaded ? FitCascades(scene, plan.aspect, MakeSetView(scene, plan.shadow.has_value(), plan.wind)) : ShadowCascades{};
+        const bool culls = _cullingEnabled && plan.hasMeshes;
+        if (culls) {
+            plan.culled = Cull(scene, plan.aspect);
+        }
+        const bool faded = ApplyFades({scene.instances.data(), scene.instances.size()}, culls, plan.shadow.has_value());
+        // Else every instance has both bits (with no light the shadow-map bit copies the picture bit, see Cull), the case the build has a shorter path for
+        if (faded || plan.culled.picture != 0 || plan.culled.shadowMap != 0) {
+            plan.visibility = {_visibility.data(), _visibility.size()};
+        }
+    }
+
+    void Renderer3D::BatchFrame(const Scene3D& scene, FramePlan& plan) {
+        const bool hasLitBillboards = std::any_of(scene.billboardGroups.begin(), scene.billboardGroups.end(), [](const BillboardGroup& group) { return group.lit && !group.billboards.empty(); });
+        // A decal with nothing to lie on is not looked at
+        const Span<const Decal> decals = plan.hasMeshes || plan.hasSets ? Span<const Decal>{scene.decals.data(), scene.decals.size()} : Span<const Decal>{};
+        plan.choosesLights = (plan.hasMeshes || hasLitBillboards || !decals.empty()) && !scene.localLights.empty();
+        _objectLights.clear();
+        if (plan.choosesLights) {
+            ChooseLights(scene, plan.aspect);
+        }
+        Optional<Frustum> decalView;
+        if (_cullingEnabled && !decals.empty()) {
+            decalView = Frustum::FromViewProjection(ViewProjection(scene.camera, plan.aspect));
+        }
+        _decals.Build(decals, decalView, scene.camera.position, plan.choosesLights ? &_lightSelection : nullptr);
+        // Only a picture with a decal in view draws what takes none apart
+        _batches.Build({scene.instances.data(), scene.instances.size()}, plan.visibility, {_objectLights.data(), _objectLights.size()}, !_decals.Draws().empty());
+        InstanceSetDraws::View setView = MakeSetView(scene, plan.shadow.has_value(), plan.wind);
+        Array<Frustum, kMaxShadowCascades> lightFrustums{};
+        if (_cullingEnabled && plan.hasSets) {
+            setView.camera = Frustum::FromViewProjection(ViewProjection(scene.camera, plan.aspect));
+            setView.light = {lightFrustums.data(), LightFrustums(scene, lightFrustums)};
+        }
+        _setDraws.Build(plan.sets, setView);
+        plan.camera = BasisOf(scene.camera);
+        _billboards.Build({scene.billboardGroups.data(), scene.billboardGroups.size()}, scene.camera.position, plan.camera.forward);
+    }
+
+    std::expected<void, String> Renderer3D::PrepareFrame(IRenderer& renderer, IGpuDevice& device, const Scene3D& scene, FramePlan& plan) {
+        plan.tonemapped = PrepareTonemap(renderer, device, plan.size.width, plan.size.height, scene.post);
+        plan.format = plan.tonemapped ? ColorFormat::Rgba16Float : ColorFormat::Output;
+        if (std::expected<void, String> made = PreparePipelines(device, plan.sets, plan.shadow.has_value(), plan.format); !made) {
+            return made;
+        }
+        if (std::expected<void, String> made = PrepareBillboards(device, plan.format); !made) {
+            return made;
+        }
+        const uint32_t translucentBegin = _batches.TranslucentBegin();
+        const auto setTakesDecals = [&plan](const InstanceSetDraw& draw) { return TakesDecals(plan.sets[draw.set]); };
+        const auto batchTakesDecals = [translucentBegin](const InstanceBatch& draw) { return TakesDecals(draw, translucentBegin); };
+        const bool decalsSeen = !_decals.Draws().empty() && (std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setTakesDecals) ||
+                                                             std::any_of(_batches.LitDraws().begin(), _batches.LitDraws().end(), batchTakesDecals));
+        plan.decalled = PrepareDecals(device, decalsSeen, plan.shadow.has_value(), plan.format);
+        // Without a mesh or a set there is nothing that occludes or is occluded
+        plan.occluded = PrepareAmbientOcclusion(renderer, device, plan.sets, plan.size, plan.hasMeshes || plan.hasSets ? scene.ambientOcclusion : AmbientOcclusionSettings{});
+        // They read the lit picture from the chain's float target, and a view in the picture's place shows none
+        const bool reflects = plan.tonemapped && _post.View() == PostView::Picture && IsScreenReflectionOn(scene.screenReflections);
+        plan.reflected = PrepareReflections(renderer, device, plan.size, scene.screenReflections.maxRoughness, reflects);
+        plan.skyEnvironment = FindSkyEnvironment(scene);
+        plan.skyPipeline = PrepareSky(device, plan.format, plan.skyEnvironment != nullptr);
+        plan.environment = FindUsableEnvironment(scene);
+        plan.environmentTexture = plan.environment != nullptr ? plan.environment->specular.Get() : _white.Get();
+        if (plan.shadow) {
+            return PrepareShadowMap(device, plan.shadow->resolution);
+        }
+        return {};
+    }
+
+    void Renderer3D::PrepareMoment(IRenderer& renderer, IGpuDevice& device, const Scene3D& scene, FramePlan& plan) {
+        // A view replaces the anti-aliasing with the rest of the chain, which then makes none of it
+        const bool antiAliases = PreparePreviousDepth(device, plan.size, plan.tonemapped && _post.TemporalActive());
+        // The blur asks for the motion alone: no jitter and no previous depth
+        const bool blurAsked = plan.tonemapped && _post.MotionBlurActive();
+        const bool wantsMotion = plan.tonemapped && (_post.View() == PostView::Motion || antiAliases || blurAsked);
+        // What the motion pass draws again of the lit pass; its blocks of the frame are filled in once they are added
+        plan.redrawn = {.sets = plan.sets,
+                        .setDraws = _setDraws.LitDraws(),
+                        .setBindings = _setDraws.Bindings(),
+                        .wind = plan.wind,
+                        .litDraws = _batches.LitDraws(),
+                        .translucentBegin = _batches.TranslucentBegin(),
+                        .billboards = _billboards.Draws(),
+                        .billboardCorners = _billboardCorners.Get(),
+                        .billboardIndices = _billboardIndices.Get(),
+                        .cameraRight = plan.camera.right,
+                        .cameraUp = plan.camera.up,
+                        .white = _white.Get()};
+        plan.moves = PrepareMotion(renderer, device, plan.size, scene, plan.aspect, plan.visibility, wantsMotion, plan.redrawn);
+        // Without motion vectors there is nothing to follow the history by, and a camera that jitters with nothing to blend it away would shake
+        plan.blends = antiAliases && plan.moves;
+        const bool changed = plan.moves && (!SameView(_temporal.Current(), _temporal.Previous()) || !_motionBatches.Draws().empty());
+        _blurredMovement = blurAsked && changed;
+        if (!plan.blends) {
+            _post.DropTemporal();
+            return;
+        }
+        const Vec2 offset = JitterOfKey(_temporalKey);
+        plan.jitter = Vec2{offset.x / static_cast<float>(plan.size.width), offset.y / static_cast<float>(plan.size.height)};
+        if (_post.AdvanceTemporal(_temporalStep, plan.jitter, changed)) {
+            std::swap(_depth, _previousDepth);
+        }
+    }
+
+    void Renderer3D::CountFrame(IRenderer& renderer, const FramePlan& plan) const {
+        renderer.CountCulled(plan.culled.picture + _setDraws.CulledInstances(), plan.culled.shadowMap + _setDraws.CulledShadowInstances());
+        renderer.CountGrouped(_setDraws.DrawnInstances());
+        if (plan.choosesLights) {
+            renderer.CountLights(static_cast<uint32_t>(_lightSelection.PictureLights().size()), _lightSelection.DroppedLights(), _lightSelection.LimitedObjects());
+        }
+    }
+
+    void Renderer3D::UploadFrame(IGpuDevice& device, FramePlan& plan) {
+        BE_PROFILE_SCOPE("Renderer3D::Upload");
+        // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
+        if (const Span<const InstanceData> data = _batches.Instances(); !data.empty()) {
+            plan.instances = device.AddFrameInstances(AsByteSpan(data), sizeof(InstanceData));
+        }
+        if (const Span<const Mat4> poses = _batches.Joints(); !poses.empty()) {
+            plan.joints = device.AddFrameStorage(AsByteSpan(poses), kJointStorageStride);
+        }
+        if (const Span<const BillboardInstance> data = _billboards.Instances(); !data.empty()) {
+            plan.billboardInstances = device.AddFrameInstances(AsByteSpan(data), sizeof(BillboardInstance));
+        }
+        if (plan.decalled) {
+            plan.decalInstances = device.AddFrameInstances(AsByteSpan(_decals.Instances()), sizeof(DecalInstanceData));
+            plan.decalled = !plan.decalInstances.Empty();
+        }
+        plan.redrawn.instances = plan.instances;
+        plan.redrawn.joints = plan.joints;
+        plan.redrawn.billboardInstances = plan.billboardInstances;
+    }
+
+    LitFrameConstants Renderer3D::MakeLitFrame(const Scene3D& scene, const FramePlan& plan) const {
+        LitFrameConstants frame;
+        if (plan.choosesLights) {
+            const Span<const LocalLightData> lights = _lightSelection.PictureLights();
+            std::copy(lights.begin(), lights.end(), frame.localLights.begin());
+        }
+        ShadowedFrameConstants& shadowed = frame.shadowed;
+        shadowed.lit = MakeFrameConstants(scene, plan.aspect);
+        shadowed.lit.viewProjection = JitteredProjection(shadowed.lit.viewProjection, plan.jitter);
+        frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
+        frame.wind = plan.wind.wind;
+        frame.windPhase = plan.wind.windPhase;
+        frame.ambientOcclusion = Vec4{1.0f / static_cast<float>(plan.size.width), 1.0f / static_cast<float>(plan.size.height), plan.occluded ? 1.0f : 0.0f, 0.0f};
+        FillEnvironmentConstants(plan.environment, scene.fog, frame);
+        if (plan.shadow) {
+            const float texel = 1.0f / static_cast<float>(plan.shadow->resolution);
+            if (plan.shadow->cascades > 0) {
+                shadowed.lightViewProjection = _cascades.base;
+                shadowed.shadowParams = Vec4(texel, 0.0f, static_cast<float>(_cascades.count), 0.0f);
+                frame.cascades = _cascades.sampling;
+            } else {
+                shadowed.lightViewProjection = LightViewProjection(scene.light, *plan.shadow);
+                shadowed.shadowParams = Vec4(texel, plan.shadow->bias / (2.0f * plan.shadow->radius), 0.0f, 0.0f);
+            }
+        }
+        return frame;
+    }
+
+    void Renderer3D::DrawPicture(IGpuDevice& device, const Scene3D& scene, const FramePlan& plan, const PassDesc& pass, const LitFrameConstants& frame, FrameCosts* costs) {
+        const auto setIsSeeThrough = [&plan](const InstanceSetDraw& draw) { return !InstanceBatches::IsOpaque(plan.sets[draw.set].material); };
+        // Reflections lie on the opaque picture, so with them what is see-through is drawn over them in a pass of its own
+        const bool seeThroughLater =
+            plan.reflected && (!_batches.TranslucentInstances().empty() || !plan.billboardInstances.Empty() || std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setIsSeeThrough));
+        LitPass lit(LitPassInput{.device = device,
+                                 .pass = pass,
+                                 .frame = frame,
+                                 .split = {.decalled = plan.decalled, .seeThroughLater = seeThroughLater, .translucentBegin = _batches.TranslucentBegin()},
+                                 .sets = plan.sets,
+                                 .setDraws = _setDraws,
+                                 .setBindings = {_setBindings.data(), _setBindings.size()},
+                                 .batches = _batches,
+                                 .batchBindings = {_litBindings.data(), _litBindings.size()},
+                                 .instances = plan.instances,
+                                 .joints = plan.joints,
+                                 .billboards = _billboards,
+                                 .billboardInstances = plan.billboardInstances,
+                                 .billboardPipelines = _billboardPipelines[FormatIndex(plan.format)],
+                                 .billboardCorners = _billboardCorners.Get(),
+                                 .billboardIndices = _billboardIndices.Get(),
+                                 .pictureLights = plan.choosesLights ? static_cast<float>(_lightSelection.PictureLights().size()) : 0.0f,
+                                 .white = *_white,
+                                 .environment = *plan.environmentTexture,
+                                 .shadowMap = plan.shadow ? _shadowMap.Get() : nullptr,
+                                 .occlusion = plan.occluded ? &_ambientOcclusion.Result() : nullptr,
+                                 .anisotropy = _anisotropy,
+                                 .cameraPosition = scene.camera.position,
+                                 .cameraRight = plan.camera.right,
+                                 .cameraUp = plan.camera.up,
+                                 .skyPipeline = plan.skyPipeline,
+                                 .skyTexture = plan.skyPipeline != nullptr ? plan.skyEnvironment->specular.Get() : nullptr,
+                                 .sky = plan.skyPipeline != nullptr ? MakeSkyConstants(scene, plan.aspect, plan.jitter) : SkyConstants{},
+                                 .width = plan.size.width,
+                                 .height = plan.size.height,
+                                 .costs = costs});
+        const auto depthOf = [this, &scene, &plan](uint32_t listIndex) {
+            const MeshInstance& instance = scene.instances[listIndex];
+            const Optional<Aabb> box = _cullingEnabled ? MeasuredBounds(listIndex) : WorldBounds(instance);
+            const Vec3 center = box ? CenterExtentsOf(*box).center : instance.model.TransformPoint({});
+            return Dot(center - scene.camera.position, plan.camera.forward);
+        };
+        lit.Begin();
+        if (plan.decalled) {
+            lit.Draw(LitPhase::UnderDecals, depthOf);
+            device.EndPass();
+            RecordDecals(device, scene, plan, pass, frame, costs);
+            lit.Continue();
+        }
+        lit.Draw(LitPhase::Main, depthOf);
+        device.EndPass();
+        if (plan.reflected) {
+            RecordReflections(device, scene, plan, pass, frame);
+        }
+        if (seeThroughLater) {
+            lit.Continue();
+            lit.Draw(LitPhase::SeeThrough, depthOf);
+            device.EndPass();
+        }
+    }
+
+    void Renderer3D::RecordDecals(IGpuDevice& device, const Scene3D& scene, const FramePlan& plan, const PassDesc& pass, const LitFrameConstants& frame, FrameCosts* costs) {
+        DecalPassInput input;
+        input.pass = pass;
+        input.depth = _depth.Get();
+        input.shadowMap = plan.shadow ? _shadowMap.Get() : nullptr;
+        input.occlusion = plan.occluded ? &_ambientOcclusion.Result() : nullptr;
+        input.environment = plan.environmentTexture;
+        input.white = _white.Get();
+        input.frame = &frame;
+        input.constants.camera = MakeSceneDepthConstants(SceneDepthOf(_depth.Get(), scene.camera, plan.aspect), plan.size.width, plan.size.height);
+        input.constants.right = Vec4(plan.camera.right, plan.jitter.x);
+        input.constants.up = Vec4(plan.camera.up, plan.jitter.y);
+        input.constants.forward = Vec4(plan.camera.forward, 0.0f);
+        input.anisotropy = _anisotropy;
+        input.format = plan.format;
+        _decalPass.Record(device, input, _decals.Draws(), plan.decalInstances);
+        if (costs != nullptr) {
+            for (const DecalDraw& draw : _decals.Draws()) {
+                costs->CountOther(FrameCostPass::Main, uint64_t{DecalPass::kBoxTriangles} * draw.instanceCount);
+            }
+        }
+    }
+
+    void Renderer3D::RecordReflections(IGpuDevice& device, const Scene3D& scene, const FramePlan& plan, const PassDesc& pass, const LitFrameConstants& frame) {
+        ScreenReflectionInput input;
+        input.color = pass.target;
+        input.depth = _depth.Get();
+        input.occlusion = plan.occluded ? &_ambientOcclusion.Result() : nullptr;
+        input.environment = plan.environmentTexture;
+        input.white = _white.Get();
+        input.frame = &frame;
+        input.settings = scene.screenReflections;
+        input.nearPlane = scene.camera.nearPlane;
+        input.farPlane = scene.camera.farPlane;
+        input.tanHalfFovY = std::tan(scene.camera.fovYRadians * 0.5f);
+        input.anisotropy = _anisotropy;
+        _reflections.Record(device, input, plan.instances);
+    }
+
+    void Renderer3D::ResolvePicture(IGpuDevice& device, const Scene3D& scene, const FramePlan& plan, const PassDesc& output) {
+        const SceneDepth depth = SceneDepthOf(_depth.Get(), scene.camera, plan.aspect);
+        if (plan.moves) {
+            _motion.Record(device, depth, _temporal.Current(), _temporal.Previous(), _motionBatches, plan.redrawn, plan.jitter);
+        }
+        TemporalInput history;
+        if (plan.blends) {
+            const Camera3D& previous = _temporal.Previous().camera;
+            history = {_previousDepth.Get(), PreviousFromView(_temporal.Current(), _temporal.Previous()), previous.nearPlane, previous.farPlane};
+        }
+        _post.Resolve(device, output, &depth, plan.moves ? &_motion.Target() : nullptr, plan.blends ? &history : nullptr, _temporal.Interval());
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
@@ -1009,11 +1336,12 @@ namespace BECore {
         const IntrusivePtr<FrameCosts> costs = std::move(_frameCosts);
         // Only a picture that gets as far as its moment says whether it holds a streak
         _blurredMovement = false;
-        const bool hasMeshes = std::any_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; });
-        const Span<const InstanceSet> sets{scene.instanceSets.data(), scene.instanceSets.size()};
-        const bool hasSets = std::any_of(sets.begin(), sets.end(), InstanceSetDraws::IsDrawable);
+        FramePlan plan;
+        plan.sets = {scene.instanceSets.data(), scene.instanceSets.size()};
+        plan.hasMeshes = std::any_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; });
+        plan.hasSets = std::any_of(plan.sets.begin(), plan.sets.end(), InstanceSetDraws::IsDrawable);
         const bool hasBillboards = std::any_of(scene.billboardGroups.begin(), scene.billboardGroups.end(), [](const BillboardGroup& group) { return !group.billboards.empty(); });
-        if (!hasMeshes && !hasSets && !hasBillboards) {
+        if (!plan.hasMeshes && !plan.hasSets && !hasBillboards) {
             _temporal.Drop();
             _post.DropTemporal();
             if (costs) {
@@ -1022,9 +1350,9 @@ namespace BECore {
             return {};
         }
         // Without a mesh or a set nothing casts a shadow or takes one
-        const Optional<DirectionalShadow> shadow = hasMeshes || hasSets ? scene.light.shadow : Optional<DirectionalShadow>{};
-        if (shadow) {
-            if (std::expected<void, String> checked = CheckShadow(scene.light, *shadow, scene.camera); !checked) {
+        plan.shadow = plan.hasMeshes || plan.hasSets ? scene.light.shadow : Optional<DirectionalShadow>{};
+        if (plan.shadow) {
+            if (std::expected<void, String> checked = CheckShadow(scene.light, *plan.shadow, scene.camera); !checked) {
                 return checked;
             }
         }
@@ -1042,306 +1370,61 @@ namespace BECore {
             return std::unexpected(String("Renderer3D: the target has no size"));
         }
         IGpuDevice& gpu = **device;
-        const uint32_t outputWidth = static_cast<uint32_t>(width);
-        const uint32_t outputHeight = static_cast<uint32_t>(height);
-        // The size the picture is drawn at counts pixels alone: every aspect below stays that of the output
-        const std::expected<RenderSize, String> size = Prepare(renderer, gpu, outputWidth, outputHeight, scene.renderScale);
+        plan.outputWidth = static_cast<uint32_t>(width);
+        plan.outputHeight = static_cast<uint32_t>(height);
+        // The size the picture is drawn at counts pixels alone: every aspect stays that of the output
+        plan.aspect = width / height;
+        const std::expected<RenderSize, String> size = Prepare(renderer, gpu, plan.outputWidth, plan.outputHeight, scene.renderScale);
         if (!size) {
             return std::unexpected(size.error());
         }
+        plan.size = *size;
         FollowShaderReplacements(gpu);
         _anisotropy = ClampAnisotropy(scene.anisotropy, gpu.GetMaxAnisotropy());
-        // The fit of the cascades and the culling both take the boxes of the instances
-        const bool cascaded = shadow && shadow->cascades > 0;
-        if (_cullingEnabled || cascaded) {
-            MeasureBounds(scene);
-        }
-        const WindConstants wind = MakeWindConstants(scene.wind);
-        InstanceSetDraws::View setView{
-            .cameraPosition = scene.camera.position, .tanHalfFovY = std::tan(scene.camera.fovYRadians * 0.5f), .shadow = shadow.has_value(), .windFactor = MaxWindFactor(wind)};
-        _cascades = cascaded ? FitCascades(scene, width / height, setView) : ShadowCascades{};
-        CulledCounts culled;
-        Span<const uint8_t> visibility;
-        const bool culls = _cullingEnabled && hasMeshes;
-        if (culls) {
-            culled = Cull(scene, width / height);
-        }
-        const bool faded = ApplyFades({scene.instances.data(), scene.instances.size()}, culls, shadow.has_value());
-        // Else every instance has both bits (with no light the shadow-map bit copies the picture bit, see Cull), the case the build has a shorter path for
-        if (faded || culled.picture != 0 || culled.shadowMap != 0) {
-            visibility = {_visibility.data(), _visibility.size()};
-        }
-        const bool hasLitBillboards = std::any_of(scene.billboardGroups.begin(), scene.billboardGroups.end(), [](const BillboardGroup& group) { return group.lit && !group.billboards.empty(); });
-        // A decal with nothing to lie on is not looked at
-        const Span<const Decal> decals = hasMeshes || hasSets ? Span<const Decal>{scene.decals.data(), scene.decals.size()} : Span<const Decal>{};
-        const bool choosesLights = (hasMeshes || hasLitBillboards || !decals.empty()) && !scene.localLights.empty();
-        _objectLights.clear();
-        if (choosesLights) {
-            ChooseLights(scene, width / height);
-        }
-        Optional<Frustum> decalView;
-        if (_cullingEnabled && !decals.empty()) {
-            decalView = Frustum::FromViewProjection(ViewProjection(scene.camera, width / height));
-        }
-        _decals.Build(decals, decalView, scene.camera.position, choosesLights ? &_lightSelection : nullptr);
-        // Only a picture with a decal in view draws what takes none apart
-        _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()}, !_decals.Draws().empty());
-        Array<Frustum, kMaxShadowCascades> lightFrustums{};
-        if (_cullingEnabled && hasSets) {
-            setView.camera = Frustum::FromViewProjection(ViewProjection(scene.camera, width / height));
-            setView.light = {lightFrustums.data(), LightFrustums(scene, lightFrustums)};
-        }
-        _setDraws.Build(sets, setView);
-        const CameraBasis camera = BasisOf(scene.camera);
-        _billboards.Build({scene.billboardGroups.data(), scene.billboardGroups.size()}, scene.camera.position, camera.forward);
+
+        CullFrame(scene, plan);
+        BatchFrame(scene, plan);
         // Everything is made before anything is recorded, so that a failure records nothing
-        const bool tonemapped = PrepareTonemap(renderer, gpu, size->width, size->height, scene.post);
-        const ColorFormat format = tonemapped ? ColorFormat::Rgba16Float : ColorFormat::Output;
-        if (std::expected<void, String> made = PreparePipelines(gpu, sets, shadow.has_value(), format); !made) {
+        if (std::expected<void, String> made = PrepareFrame(renderer, gpu, scene, plan); !made) {
             return made;
         }
-        if (std::expected<void, String> made = PrepareBillboards(gpu, format); !made) {
-            return made;
-        }
-        const uint32_t translucentBegin = _batches.TranslucentBegin();
-        const auto setTakesDecals = [sets](const InstanceSetDraw& draw) { return TakesDecals(sets[draw.set]); };
-        const auto batchTakesDecals = [translucentBegin](const InstanceBatch& draw) { return TakesDecals(draw, translucentBegin); };
-        const bool decalsSeen = !_decals.Draws().empty() && (std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setTakesDecals) ||
-                                                             std::any_of(_batches.LitDraws().begin(), _batches.LitDraws().end(), batchTakesDecals));
-        bool decalled = PrepareDecals(gpu, decalsSeen, shadow.has_value(), format);
-        // Without a mesh or a set there is nothing that occludes or is occluded
-        const bool occluded = PrepareAmbientOcclusion(renderer, gpu, sets, *size, hasMeshes || hasSets ? scene.ambientOcclusion : AmbientOcclusionSettings{});
-        // They read the lit picture from the chain's float target, and a view in the picture's place shows none
-        const bool reflected =
-            PrepareReflections(renderer, gpu, *size, scene.screenReflections.maxRoughness, tonemapped && _post.View() == PostView::Picture && IsScreenReflectionOn(scene.screenReflections));
-        const Environment3D* const skyEnvironment = FindSkyEnvironment(scene);
-        IGpuPipeline* const skyPipeline = PrepareSky(gpu, format, skyEnvironment != nullptr);
-        if (shadow) {
-            if (std::expected<void, String> made = PrepareShadowMap(gpu, shadow->resolution); !made) {
-                return made;
-            }
-        }
+        PrepareMoment(renderer, gpu, scene, plan);
 
-        // A view replaces the anti-aliasing with the rest of the chain, which then makes none of it
-        const bool antiAliases = PreparePreviousDepth(gpu, *size, tonemapped && _post.TemporalActive());
-        // The blur asks for the motion alone: no jitter and no previous depth
-        const bool blurAsked = tonemapped && _post.MotionBlurActive();
-        const bool wantsMotion = tonemapped && (_post.View() == PostView::Motion || antiAliases || blurAsked);
-        // What the motion pass draws again of the lit pass; its blocks of the frame are filled in once they are added
-        MotionGeometry redrawn{.sets = sets,
-                               .setDraws = _setDraws.LitDraws(),
-                               .setBindings = _setDraws.Bindings(),
-                               .wind = wind,
-                               .litDraws = _batches.LitDraws(),
-                               .translucentBegin = _batches.TranslucentBegin(),
-                               .billboards = _billboards.Draws(),
-                               .billboardCorners = _billboardCorners.Get(),
-                               .billboardIndices = _billboardIndices.Get(),
-                               .cameraRight = camera.right,
-                               .cameraUp = camera.up,
-                               .white = _white.Get()};
-        const bool moves = PrepareMotion(renderer, gpu, *size, scene, width / height, visibility, wantsMotion, redrawn);
-        // Without motion vectors there is nothing to follow the history by, and a camera that jitters with nothing to blend it away would shake
-        const bool blends = antiAliases && moves;
-        const bool changed = moves && (!SameView(_temporal.Current(), _temporal.Previous()) || !_motionBatches.Draws().empty());
-        _blurredMovement = blurAsked && changed;
-        Vec2 jitter;
-        if (blends) {
-            const Vec2 offset = JitterOfKey(_temporalKey);
-            jitter = Vec2{offset.x / static_cast<float>(size->width), offset.y / static_cast<float>(size->height)};
-            if (_post.AdvanceTemporal(_temporalStep, jitter, changed)) {
-                std::swap(_depth, _previousDepth);
-            }
-        } else {
-            _post.DropTemporal();
-        }
-
-        renderer.CountCulled(culled.picture + _setDraws.CulledInstances(), culled.shadowMap + _setDraws.CulledShadowInstances());
-        renderer.CountGrouped(_setDraws.DrawnInstances());
-        if (choosesLights) {
-            renderer.CountLights(static_cast<uint32_t>(_lightSelection.PictureLights().size()), _lightSelection.DroppedLights(), _lightSelection.LimitedObjects());
-        }
-        // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
-        GpuFrameInstances instances;
-        GpuFrameStorage joints;
-        GpuFrameInstances billboards;
-        GpuFrameInstances decalInstances;
-        {
-            BE_PROFILE_SCOPE("Renderer3D::Upload");
-            if (const Span<const InstanceData> data = _batches.Instances(); !data.empty()) {
-                instances = gpu.AddFrameInstances(AsByteSpan(data), sizeof(InstanceData));
-            }
-            if (const Span<const Mat4> poses = _batches.Joints(); !poses.empty()) {
-                joints = gpu.AddFrameStorage(AsByteSpan(poses), kJointStorageStride);
-            }
-            if (const Span<const BillboardInstance> data = _billboards.Instances(); !data.empty()) {
-                billboards = gpu.AddFrameInstances(AsByteSpan(data), sizeof(BillboardInstance));
-            }
-            if (decalled) {
-                decalInstances = gpu.AddFrameInstances(AsByteSpan(_decals.Instances()), sizeof(DecalInstanceData));
-                decalled = !decalInstances.Empty();
-            }
-        }
-        redrawn.instances = instances;
-        redrawn.joints = joints;
-        redrawn.billboardInstances = billboards;
+        CountFrame(renderer, plan);
+        UploadFrame(gpu, plan);
         if (costs) {
-            costs->ReadBatches(_batches, visibility);
+            costs->ReadBatches(_batches, plan.visibility);
         }
-
-        LitFrameConstants frame;
-        if (choosesLights) {
-            const Span<const LocalLightData> lights = _lightSelection.PictureLights();
-            std::copy(lights.begin(), lights.end(), frame.localLights.begin());
+        const LitFrameConstants frame = MakeLitFrame(scene, plan);
+        if (plan.shadow) {
+            DrawShadowMap(gpu, plan.instances, plan.joints, plan.sets, scene.camera.position, frame.shadowed.lightViewProjection, plan.wind, plan.shadow->resolution, costs.Get());
         }
-        ShadowedFrameConstants& shadowed = frame.shadowed;
-        shadowed.lit = MakeFrameConstants(scene, width / height);
-        shadowed.lit.viewProjection = JitteredProjection(shadowed.lit.viewProjection, jitter);
-        frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
-        frame.wind = wind.wind;
-        frame.windPhase = wind.windPhase;
-        frame.ambientOcclusion = Vec4{1.0f / static_cast<float>(size->width), 1.0f / static_cast<float>(size->height), occluded ? 1.0f : 0.0f, 0.0f};
-        const Environment3D* const environment = FindUsableEnvironment(scene);
-        FillEnvironmentConstants(environment, scene.fog, frame);
-        ITexture& environmentTexture = environment != nullptr ? *environment->specular : *_white;
-        if (shadow) {
-            const float texel = 1.0f / static_cast<float>(shadow->resolution);
-            if (cascaded) {
-                shadowed.lightViewProjection = _cascades.base;
-                shadowed.shadowParams = Vec4(texel, 0.0f, static_cast<float>(_cascades.count), 0.0f);
-                frame.cascades = _cascades.sampling;
-            } else {
-                shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
-                shadowed.shadowParams = Vec4(texel, shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
-            }
-            DrawShadowMap(gpu, instances, joints, sets, scene.camera.position, shadowed.lightViewProjection, wind, shadow->resolution, costs.Get());
-        }
-        if (occluded) {
-            DrawAmbientOcclusion(gpu, instances, joints, sets, scene.camera, width / height, wind, jitter);
+        if (plan.occluded) {
+            DrawAmbientOcclusion(gpu, plan.instances, plan.joints, plan.sets, scene.camera, plan.aspect, plan.wind, plan.jitter);
         }
 
         // Where the finished picture goes: the caller's target, or that of the upscale, which is stretched over it at the end
         PassDesc output = base;
-        if (size->scaled) {
+        if (plan.size.scaled) {
             output.target = &_upscale.ColorTarget();
         }
         PassDesc pass = output;
-        if (tonemapped) {
+        if (plan.tonemapped) {
             pass.target = &_post.ColorTarget();
         }
-        if (tonemapped || size->scaled) {
+        if (plan.tonemapped || plan.size.scaled) {
             // A target of the renderer's own starts as the output would have: with the caller's clear colour, else with what the frame starts with
             pass.colorLoadOp = PassLoadOp::Clear;
             pass.clearColor = base.colorLoadOp == PassLoadOp::Clear ? base.clearColor : renderer.GetOutputClearColor();
         }
         pass.depth = PassDepth{_depth.Get(), PassLoadOp::Clear, 1.0f};
-        const auto setIsSeeThrough = [sets](const InstanceSetDraw& draw) { return !InstanceBatches::IsOpaque(sets[draw.set].material); };
-        // Reflections lie on the opaque picture, so with them what is see-through is drawn over them in a pass of its own
-        const bool seeThroughLater =
-            reflected && (!_batches.TranslucentInstances().empty() || !billboards.Empty() || std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setIsSeeThrough));
-        LitPass lit(LitPassInput{.device = gpu,
-                                 .pass = pass,
-                                 .frame = frame,
-                                 .split = {.decalled = decalled, .seeThroughLater = seeThroughLater, .translucentBegin = translucentBegin},
-                                 .sets = sets,
-                                 .setDraws = _setDraws,
-                                 .setBindings = {_setBindings.data(), _setBindings.size()},
-                                 .batches = _batches,
-                                 .batchBindings = {_litBindings.data(), _litBindings.size()},
-                                 .instances = instances,
-                                 .joints = joints,
-                                 .billboards = _billboards,
-                                 .billboardInstances = billboards,
-                                 .billboardPipelines = _billboardPipelines[FormatIndex(format)],
-                                 .billboardCorners = _billboardCorners.Get(),
-                                 .billboardIndices = _billboardIndices.Get(),
-                                 .pictureLights = choosesLights ? static_cast<float>(_lightSelection.PictureLights().size()) : 0.0f,
-                                 .white = *_white,
-                                 .environment = environmentTexture,
-                                 .shadowMap = shadow ? _shadowMap.Get() : nullptr,
-                                 .occlusion = occluded ? &_ambientOcclusion.Result() : nullptr,
-                                 .anisotropy = _anisotropy,
-                                 .cameraPosition = scene.camera.position,
-                                 .cameraRight = camera.right,
-                                 .cameraUp = camera.up,
-                                 .skyPipeline = skyPipeline,
-                                 .skyTexture = skyPipeline != nullptr ? skyEnvironment->specular.Get() : nullptr,
-                                 .sky = skyPipeline != nullptr ? MakeSkyConstants(scene, width / height, jitter) : SkyConstants{},
-                                 .width = size->width,
-                                 .height = size->height,
-                                 .costs = costs.Get()});
-        const auto depthOf = [&](uint32_t listIndex) {
-            const MeshInstance& instance = scene.instances[listIndex];
-            const Optional<Aabb> box = _cullingEnabled ? MeasuredBounds(listIndex) : WorldBounds(instance);
-            const Vec3 center = box ? CenterExtentsOf(*box).center : instance.model.TransformPoint({});
-            return Dot(center - scene.camera.position, camera.forward);
-        };
-        lit.Begin();
-        if (decalled) {
-            lit.Draw(LitPhase::UnderDecals, depthOf);
-            gpu.EndPass();
+        DrawPicture(gpu, scene, plan, pass, frame, costs.Get());
 
-            DecalPassInput input;
-            input.pass = pass;
-            input.depth = _depth.Get();
-            input.shadowMap = shadow ? _shadowMap.Get() : nullptr;
-            input.occlusion = occluded ? &_ambientOcclusion.Result() : nullptr;
-            input.environment = &environmentTexture;
-            input.white = _white.Get();
-            input.frame = &frame;
-            const SceneDepth decalDepth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
-            input.constants.camera = MakeSceneDepthConstants(decalDepth, size->width, size->height);
-            input.constants.right = Vec4(camera.right, jitter.x);
-            input.constants.up = Vec4(camera.up, jitter.y);
-            input.constants.forward = Vec4(camera.forward, 0.0f);
-            input.anisotropy = _anisotropy;
-            input.format = format;
-            _decalPass.Record(gpu, input, _decals.Draws(), decalInstances);
-            if (costs) {
-                for (const DecalDraw& draw : _decals.Draws()) {
-                    costs->CountOther(FrameCostPass::Main, uint64_t{DecalPass::kBoxTriangles} * draw.instanceCount);
-                }
-            }
-
-            lit.Continue();
+        if (plan.tonemapped) {
+            ResolvePicture(gpu, scene, plan, output);
         }
-        lit.Draw(LitPhase::Main, depthOf);
-        gpu.EndPass();
-
-        if (reflected) {
-            ScreenReflectionInput input;
-            input.color = pass.target;
-            input.depth = _depth.Get();
-            input.occlusion = occluded ? &_ambientOcclusion.Result() : nullptr;
-            input.environment = &environmentTexture;
-            input.white = _white.Get();
-            input.frame = &frame;
-            input.settings = scene.screenReflections;
-            input.nearPlane = scene.camera.nearPlane;
-            input.farPlane = scene.camera.farPlane;
-            input.tanHalfFovY = std::tan(scene.camera.fovYRadians * 0.5f);
-            input.anisotropy = _anisotropy;
-            _reflections.Record(gpu, input, instances);
-        }
-        if (seeThroughLater) {
-            lit.Continue();
-            lit.Draw(LitPhase::SeeThrough, depthOf);
-            gpu.EndPass();
-        }
-        if (tonemapped) {
-            const SceneDepth depth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
-            if (moves) {
-                _motion.Record(gpu, depth, _temporal.Current(), _temporal.Previous(), _motionBatches, redrawn, jitter);
-            }
-            TemporalInput history;
-            if (blends) {
-                const Camera3D& previous = _temporal.Previous().camera;
-                history = {_previousDepth.Get(), PreviousFromView(_temporal.Current(), _temporal.Previous()), previous.nearPlane, previous.farPlane};
-            }
-            _post.Resolve(gpu, output, &depth, moves ? &_motion.Target() : nullptr, blends ? &history : nullptr, _temporal.Interval());
-        }
-        if (size->scaled) {
-            _upscale.Record(gpu, base, outputWidth, outputHeight);
+        if (plan.size.scaled) {
+            _upscale.Record(gpu, base, plan.outputWidth, plan.outputHeight);
         }
         if (costs) {
             costs->Finish();

@@ -300,6 +300,33 @@ namespace BECore {
             uint32_t shadowMap = 0;
         };
 
+        /// What one Render() has decided and prepared: filled before anything is recorded, then what the passes are recorded by
+        struct FramePlan;
+
+        /// Measures, fits the cascades and culls: _cascades, and in @p plan the wind and the passes each instance of @p scene is drawn in
+        void CullFrame(const Scene3D& scene, FramePlan& plan);
+        /// Chooses the lights and builds the decals, the batches, the set draws and the billboards. After CullFrame()
+        void BatchFrame(const Scene3D& scene, FramePlan& plan);
+        /// Makes what the passes of the built draws need and says in @p plan which of the optional ones run. An error: nothing is to be recorded
+        std::expected<void, String> PrepareFrame(IRenderer& renderer, IGpuDevice& device, const Scene3D& scene, FramePlan& plan);
+        /// Takes the picture as a moment of the temporal steps: the previous depth, the motion vectors, the jitter and the history. Nothing
+        /// after it may fail
+        void PrepareMoment(IRenderer& renderer, IGpuDevice& device, const Scene3D& scene, FramePlan& plan);
+        /// Adds to the counters of @p renderer what the picture leaves out, groups and lights
+        void CountFrame(IRenderer& renderer, const FramePlan& plan) const;
+        /// Copies the blocks of the frame to the device
+        void UploadFrame(IGpuDevice& device, FramePlan& plan);
+        /// The Frame block of the lit pass
+        [[nodiscard]] LitFrameConstants MakeLitFrame(const Scene3D& scene, const FramePlan& plan) const;
+        /// The lit pass into @p pass, with the decals, the reflections and what is drawn behind them
+        void DrawPicture(IGpuDevice& device, const Scene3D& scene, const FramePlan& plan, const PassDesc& pass, const LitFrameConstants& frame, FrameCosts* costs);
+        /// The decal pass over what @p pass has drawn so far
+        void RecordDecals(IGpuDevice& device, const Scene3D& scene, const FramePlan& plan, const PassDesc& pass, const LitFrameConstants& frame, FrameCosts* costs);
+        /// The reflections of the picture that @p pass has drawn
+        void RecordReflections(IGpuDevice& device, const Scene3D& scene, const FramePlan& plan, const PassDesc& pass, const LitFrameConstants& frame);
+        /// The motion vectors and the post chain, from the lit picture into @p output
+        void ResolvePicture(IGpuDevice& device, const Scene3D& scene, const FramePlan& plan, const PassDesc& output);
+
         /// Writes into _bounds and _boxed the box of each instance of @p scene, and into _chunkBounds the box around the boxes of each chunk
         void MeasureBounds(const Scene3D& scene);
         /// The box MeasureBounds() found for instance @p index, the WorldBounds() of it
