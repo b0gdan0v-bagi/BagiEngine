@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
@@ -392,6 +393,37 @@ namespace BECore::Tests {
               DecalPass::MakePipelineDesc(true, BlendMode::Alpha, ColorFormat::Output), ScreenReflectionPass::MakePipelineDesc(CullMode::Back), UpscalePass::MakePipelineDesc()}) {
             const GpuValidation valid = ValidatePipelineDesc(desc);
             EXPECT_TRUE(valid.has_value()) << desc.debugName.ToStringView().data() << ": " << valid.error_or(String()).c_str();
+        }
+    }
+
+    TEST(GpuInterfaceTextureTest, PixelsAreRefusedWithoutThemWithASideOfZeroAndOverTheLimit) {
+        constexpr uint32_t kLimit = 64;
+        const uint8_t pixel = 0;
+        EXPECT_TRUE(ValidateTexturePixels(&pixel, kLimit, 1, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(nullptr, 1, 1, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(&pixel, 0, 1, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(&pixel, 1, 0, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(&pixel, kLimit + 1, 1, kLimit).has_value());
+        EXPECT_FALSE(ValidateTexturePixels(&pixel, 1, kLimit + 1, kLimit).has_value());
+    }
+
+    TEST(GpuInterfaceTextureTest, ABlockImageHasWholeBlocksAndExactlyTheBytesOfItsLevels) {
+        BlockImage image{TextureBlockFormat::Bc7, 8, 4, 2, {}};
+        image.blocks.resize(BlockImage::ChainBytes(image.width, image.height, image.levelCount));
+        EXPECT_TRUE(ValidateBlockImage(image).has_value());
+
+        BlockImage cut = image;
+        cut.blocks.pop_back();
+        BlockImage partBlock = image;
+        partBlock.width = 6;
+        BlockImage noLevels = image;
+        noLevels.levelCount = 0;
+        noLevels.blocks.clear();
+        BlockImage tooManyLevels = image;
+        tooManyLevels.levelCount = 5;
+        tooManyLevels.blocks.resize(BlockImage::ChainBytes(tooManyLevels.width, tooManyLevels.height, tooManyLevels.levelCount));
+        for (const BlockImage* refused : {&cut, &partBlock, &noLevels, &tooManyLevels}) {
+            EXPECT_FALSE(ValidateBlockImage(*refused).has_value()) << refused->width << " x " << refused->height << ", " << refused->levelCount << " levels";
         }
     }
 

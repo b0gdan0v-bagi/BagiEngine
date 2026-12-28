@@ -132,6 +132,13 @@ namespace BECore {
         return {};
     }
 
+    GpuValidation ValidateTexturePixels(const void* pixels, uint32_t width, uint32_t height, uint32_t maxSide) {
+        if (!pixels || width == 0 || height == 0 || width > maxSide || height > maxSide) {
+            return std::unexpected(Format("no texture of {} x {} can be made from these pixels (a side is 1 to {})", width, height, maxSide));
+        }
+        return {};
+    }
+
     GpuValidation ValidatePipelineInPass(const PipelineDesc& desc, bool passHasColor, bool passHasDepth, ColorFormat passFormat) {
         if (passHasDepth != (desc.depthFormat != DepthFormat::None)) {
             return std::unexpected(String("the pipeline and the pass disagree about the depth attachment"));

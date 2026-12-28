@@ -1,6 +1,7 @@
 #include "WebGpuTexture.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/MipChain.h>
 
@@ -12,8 +13,8 @@ namespace BECore {
 
         // The device would report such a call as an error, later
         bool CanTake(const uint8_t* pixels, uint32_t width, uint32_t height, uint32_t maxSide) {
-            if (!pixels || width == 0 || height == 0 || width > maxSide || height > maxSide) {
-                LOG_ERROR("WebGPU: no texture of {} x {} can be made from these pixels", width, height);
+            if (const GpuValidation valid = ValidateTexturePixels(pixels, width, height, maxSide); !valid) {
+                LOG_ERROR("WebGPU: {}", valid.error());
                 return false;
             }
             return true;
@@ -79,10 +80,8 @@ namespace BECore {
         if (!CanTake(blocks.blocks.data(), blocks.width, blocks.height, context.maxSide)) {
             return {};
         }
-        if (blocks.width % BlockImage::kBlockSide != 0 || blocks.height % BlockImage::kBlockSide != 0 || blocks.levelCount == 0 ||
-            blocks.levelCount > MipChain::CountLevels(blocks.width, blocks.height, TextureMips::Full()) ||
-            blocks.blocks.size() != BlockImage::ChainBytes(blocks.width, blocks.height, blocks.levelCount)) {
-            LOG_ERROR("WebGPU: no block texture of {} x {} with {} levels can be made of {} bytes", blocks.width, blocks.height, blocks.levelCount, blocks.blocks.size());
+        if (const std::expected<void, String> valid = ValidateBlockImage(blocks); !valid) {
+            LOG_ERROR("WebGPU: {}", valid.error());
             return {};
         }
 

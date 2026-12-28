@@ -5,6 +5,7 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/MipChain.h>
@@ -1129,7 +1130,9 @@ namespace BECore {
 
     IntrusivePtr<ITexture> VulkanRendererBackend::MakeMemoryTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) {
         BE_PROFILE_SCOPE("Vulkan::CreateTexture");
-        if (!rgba || width == 0 || height == 0) {
+        // Before the chain is built from them
+        if (const GpuValidation valid = ValidateTexturePixels(rgba, width, height, _device.GetMaxImageDimension2D()); !valid) {
+            LOG_ERROR("VulkanRendererBackend: {}", valid.error());
             return {};
         }
         const MipChain chain(rgba, width, height, mips, content);
@@ -1141,7 +1144,8 @@ namespace BECore {
     }
 
     IntrusivePtr<IRenderTarget> VulkanRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
-        if (!_gpuDevice) {
+        if (!_gpuDevice || !_device.TakesAttachment(width, height)) {
+            LOG_ERROR("VulkanRendererBackend: no render target of {} x {} can be made", width, height);
             return {};
         }
         auto target = New<VulkanRenderTarget>();
@@ -1154,7 +1158,11 @@ namespace BECore {
     }
 
     IntrusivePtr<IRenderTarget> VulkanRendererBackend::CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) {
-        if (width == 0 || height == 0 || !_gpuDevice || !_gpuDevice->SupportsColorFormat(format)) {
+        if (!_gpuDevice || !_device.TakesAttachment(width, height)) {
+            LOG_ERROR("VulkanRendererBackend: no render target of {} x {} can be made", width, height);
+            return {};
+        }
+        if (!_gpuDevice->SupportsColorFormat(format)) {
             return {};
         }
         auto target = New<VulkanRenderTarget>();

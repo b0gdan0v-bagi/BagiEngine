@@ -76,6 +76,10 @@ namespace BECore {
     /// The indices a draw reads lie in an index buffer of @p capacity indices
     [[nodiscard]] GpuValidation ValidateIndexRange(uint32_t indexCount, uint32_t firstIndex, uint32_t capacity);
 
+    /// What IRenderer asks of the pixels of a texture and of its size, before a backend calls its API: pixels, and both sides from 1 to
+    /// @p maxSide, the device's limit (0 where there is no device)
+    [[nodiscard]] GpuValidation ValidateTexturePixels(const void* pixels, uint32_t width, uint32_t height, uint32_t maxSide);
+
     /// Whole pixels of a target
     struct GpuPixelRect {
         uint32_t x = 0;
