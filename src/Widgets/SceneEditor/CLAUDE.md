@@ -65,7 +65,7 @@ A typed name is applied when committed (Enter, or the field is left), never per 
 
 ## Nodes a save does not write
 
-While the scenes are edited the editor takes no edit of a generated node or of what is below one (`SceneNode::IsGeneratedInTree`): a save writes neither, so the edit would be lost. In a Play the Stop discards every edit, so such a node is edited as any other. The one check of the editor's doors is `HierarchyModel::EditRefusal` (generated, then locked), with the reason the person is shown; `ComponentRefusal` adds the root, and `IsRefusedAsGenerated` is the generated half alone, for a door that treats a lock its own way. A drag another panel made of a refused node is no step. The history does not refuse generated nodes: app code edits what it made.
+While the scenes are edited the editor takes no edit of a generated node or of what is below one (`SceneNode::IsGeneratedInTree`): a save writes neither, so the edit would be lost. In a Play the Stop discards every edit, so such a node is edited as any other. The one check of the editor's doors is `HierarchyModel::EditRefusal` (generated, then locked), with the reason the person is shown; `ComponentRefusal` adds the root (`UnsavedComponentRefusal`: the same without the lock), and `IsRefusedAsGenerated` is the generated half alone, for a door that treats a lock its own way. A drag another panel made of a refused node is no step. The history does not refuse generated nodes: app code edits what it made.
 
 ## Play and Stop
 

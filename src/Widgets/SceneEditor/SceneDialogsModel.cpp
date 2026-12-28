@@ -61,7 +61,7 @@ namespace BECore {
             return;
         }
         SceneNode* const parent = event.parent != nullptr ? event.parent : &root;
-        if (!HierarchyModel::EditRefusal(*parent).empty()) {
+        if (HierarchyModel::IsRefusedAsGenerated(*parent)) {
             return;
         }
         _scene = active;
@@ -168,7 +168,7 @@ namespace BECore {
             return;
         }
         SceneNode& parent = *_node;
-        if (!HierarchyModel::EditRefusal(parent).empty()) {
+        if (HierarchyModel::IsRefusedAsGenerated(parent)) {
             Close();
             return;
         }

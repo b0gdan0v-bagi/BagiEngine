@@ -53,7 +53,11 @@ namespace BECore::HierarchyModel {
     /// Why the editor takes no edit of @p node, as the person is told (IsRefusedAsGenerated, or the node's lock); empty when it takes them
     [[nodiscard]] StringView EditRefusal(const SceneNode& node);
 
-    /// Why the editor adds no component to @p node and edits none it has; empty when it does. What EditRefusal() says, and, while the scenes are edited, the scene root
+    /// Why a save drops a component written to @p node: IsRefusedAsGenerated, or the scene root while the scenes are edited; empty when it keeps it. Says nothing
+    /// of the lock, so it is the check of a door that writes to a locked node
+    [[nodiscard]] StringView UnsavedComponentRefusal(const SceneNode& node);
+
+    /// Why the editor adds no component to @p node and edits none it has; empty when it does. What EditRefusal() says, else what UnsavedComponentRefusal() does
     [[nodiscard]] StringView ComponentRefusal(const SceneNode& node);
 
     /**

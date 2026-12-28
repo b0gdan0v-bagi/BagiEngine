@@ -525,6 +525,32 @@ namespace BECore::Tests {
         EXPECT_EQ(sprite(), "q"_intern);
     }
 
+    TEST_F(ArtGenSessionTouchTest, UseOnSelectedTakesALockedNodeWhileTheScenesAreEdited) {
+        RunWithImages({5});
+        session.SetAcceptor(&NodeWritingAcceptor);
+        hero->SetEditorFlags(EditorFlags::Locked);
+        CoreManager::GetPlaySession().BeginEditing();
+
+        const ControlReply accepted = Call("artgen_accept", R"({"seed":5,"sprite":"q","useOnSelected":true})");
+
+        EXPECT_TRUE(accepted.IsOk()) << accepted.ErrorMessage().c_str();
+        EXPECT_EQ(Require(hero->GetComponent<SpriteRendererComponent>())._spriteId, "q"_intern);
+    }
+
+    TEST_F(ArtGenSessionTouchTest, UseOnSelectedOfTheSceneRootIsRefusedWhileTheScenesAreEdited) {
+        RunWithImages({5});
+        SceneNode& root = Require(hero->GetParent());
+        root.SetEditorFlags(EditorFlags::Locked);  // the reason stays the root's: unlocking it would not help
+        session.SetSelectedNode(IntrusivePtr<SceneNode>(&root));
+        CoreManager::GetPlaySession().BeginEditing();
+
+        const ControlReply refused = Call("artgen_accept", R"({"seed":5,"sprite":"q","useOnSelected":true})");
+
+        EXPECT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        EXPECT_NE(refused.ErrorMessage().find("not saved"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_EQ(gAccepted.calls, 0) << "the acceptor writes the files";
+    }
+
     TEST_F(ArtGenSessionTest, ARunCanKeepTheVariantsOfTheLastOne) {
         RunWithImages({1, 2});
         RunWithImages({10}, true);

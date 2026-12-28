@@ -106,10 +106,17 @@ namespace BECore::HierarchyModel {
         return node.HasEditorFlag(EditorFlags::Locked) ? kLockedRefusal : StringView{};
     }
 
+    StringView UnsavedComponentRefusal(const SceneNode& node) {
+        if (IsRefusedAsGenerated(node)) {
+            return kGeneratedRefusal;
+        }
+        const bool unsavedRoot = node.GetParent() == nullptr && CoreManager::GetPlaySession().IsEditing();
+        return unsavedRoot ? kRootComponentRefusal : StringView{};
+    }
+
     StringView ComponentRefusal(const SceneNode& node) {
         const StringView refusal = EditRefusal(node);
-        const bool unsavedRoot = node.GetParent() == nullptr && CoreManager::GetPlaySession().IsEditing();
-        return refusal.empty() && unsavedRoot ? kRootComponentRefusal : refusal;
+        return refusal.empty() ? UnsavedComponentRefusal(node) : refusal;
     }
 
     SceneNode* FindNode(SceneNode& root, const SceneNode* wanted) {
