@@ -55,6 +55,18 @@ namespace BECore {
             return found != files.end() && StringView(found->path) == path ? &*found : nullptr;
         }
 
+        /// Whether @p path is one of @p leftOut or lies below one; ignores ASCII case, as the file system of the project may
+        bool IsCovered(const Vector<String>& leftOut, StringView path) {
+            return std::any_of(leftOut.begin(), leftOut.end(),
+                               [path](const String& entry) { return AsciiText::StartsWithIgnoreCase(path, entry) && (path.size() == entry.size() || path[entry.size()] == '/'); });
+        }
+
+        /// Whether one of @p leftOut lies below the folder @p folder
+        bool HasBelow(const Vector<String>& leftOut, StringView folder) {
+            return std::any_of(leftOut.begin(), leftOut.end(),
+                               [folder](const String& entry) { return entry.size() > folder.size() && entry[folder.size()] == '/' && AsciiText::StartsWithIgnoreCase(entry, folder); });
+        }
+
         /// Reads @p file in pieces into @p sink; the digest and size are of what was read
         std::expected<Content, String> ReadPieces(const Path& file, Vector<uint8_t>& piece, PieceSink sink) {
             auto opened = File::Open(file.View(), FileMode::Read);
@@ -97,19 +109,36 @@ namespace BECore {
             return content && content->digest == digest;
         }
 
-        /// Copies the content of @p source into the objects, unless a sound copy is there
-        std::expected<Content, String> StoreObject(const Path& history, const Path& source, Vector<uint8_t>& piece) {
+        /// Copies the content of @p source into the objects, unless a sound copy is there. Nothing when @p source cannot be read; an error is a
+        /// failure of the store
+        std::expected<Optional<Content>, String> StoreObject(const Path& history, const Path& source, Vector<uint8_t>& piece) {
+            const auto unread = [](StringView why) {
+                LOG_WARNING("[ProjectHistory] Left out of the point: {}", why);
+                return Optional<Content>();
+            };
             auto seen = HashFile(source, piece);
-            if (!seen || (HasObject(history, seen->digest, seen->size) && IsSoundObject(history, seen->digest, piece))) {
-                return seen;
+            if (!seen) {
+                return unread(seen.error());
+            }
+            if (HasObject(history, seen->digest, seen->size) && IsSoundObject(history, seen->digest, piece)) {
+                return Optional<Content>(std::move(*seen));
             }
             const Path incoming = history / kObjectsFolder / kIncomingObject;
             auto out = File::Open(incoming.View(), FileMode::Write);
             if (!out) {
                 return std::unexpected(std::move(out.error()));
             }
-            auto copied = ReadPieces(source, piece, [&out](Span<const uint8_t> bytes) { return out->Write(bytes.data(), bytes.size()); });
+            bool storeFailed = false;
+            auto copied = ReadPieces(source, piece, [&out, &storeFailed](Span<const uint8_t> bytes) {
+                auto written = out->Write(bytes.data(), bytes.size());
+                storeFailed = !written.has_value();
+                return written;
+            });
             auto closed = out->Close();
+            if (!copied && !storeFailed) {
+                static_cast<void>(RemoveFile(incoming.View()));
+                return unread(copied.error());
+            }
             std::expected<void, String> kept;
             if (!copied) {
                 kept = std::unexpected(copied.error());
@@ -123,7 +152,7 @@ namespace BECore {
                 static_cast<void>(RemoveFile(incoming.View()));
                 return std::unexpected(Format("'{}' cannot be copied into the history: {}", source.View(), kept.error()));
             }
-            return copied;
+            return Optional<Content>(std::move(*copied));
         }
 
         std::expected<void, String> PrepareStore(const Path& history) {
@@ -205,17 +234,26 @@ namespace BECore {
                     LOG_WARNING("[ProjectHistory] {}", record.error().message);
                 }
             }
-            const auto listed = ListProjectFiles(folder);
+            Vector<String> unreadable;
+            const auto listed = ListProjectFiles(folder, nullptr, &unreadable);
             if (!listed) {
                 return std::unexpected(listed.error());
+            }
+            const auto refuseName = [](StringView path) { return std::unexpected(Format("'{}' has a name the history cannot keep", path)); };
+            for (const String& path : unreadable) {
+                if (!IsRecordPath(path)) {
+                    return refuseName(path);
+                }
+                LOG_WARNING("[ProjectHistory] Left out of the point: '{}' cannot be read", path);
             }
 
             Captured captured;
             HistoryRecord& current = captured.current;
+            current.leftOut = std::move(unreadable);
             Vector<uint8_t> piece;
             for (const ProjectFileEntry& entry : *listed) {
                 if (!IsRecordPath(entry.path)) {
-                    return std::unexpected(Format("'{}' has a name the history cannot keep", entry.path));
+                    return refuseName(entry.path);
                 }
                 const HistoryFile* old = newest ? FindFile(newest->files, entry.path) : nullptr;
                 const String* restored = nullptr;
@@ -237,25 +275,36 @@ namespace BECore {
                     if (!content) {
                         return std::unexpected(std::move(content.error()));
                     }
-                    file.digest = std::move(content->digest);
-                    file.size = content->size;
+                    if (!*content) {
+                        current.leftOut.push_back(entry.path);
+                        continue;
+                    }
+                    file.digest = std::move((*content)->digest);
+                    file.size = (*content)->size;
                     same = old != nullptr && old->digest == file.digest;
                 }
 
                 if (same) {
                     file.author = old->author;
                 } else {
-                    file.author = restored != nullptr ? *restored : String(request.author);
+                    // What was left out and reads now may have been anyone's work: never that of who happens to call
+                    const bool cameBack = old == nullptr && newest && IsCovered(newest->leftOut, entry.path);
+                    if (restored != nullptr) {
+                        file.author = *restored;
+                    } else if (!cameBack) {
+                        file.author = String(request.author);
+                    }
                     if (newest) {
                         (old != nullptr ? current.changed : current.added).push_back(file.path);
                     }
                 }
                 current.files.push_back(std::move(file));
             }
+            std::sort(current.leftOut.begin(), current.leftOut.end());
 
             if (newest) {
                 for (const HistoryFile& old : newest->files) {
-                    if (FindFile(current.files, old.path) != nullptr) {
+                    if (FindFile(current.files, old.path) != nullptr || IsCovered(current.leftOut, old.path)) {
                         continue;
                     }
                     current.removed.push_back(old.path);
@@ -264,12 +313,12 @@ namespace BECore {
                         continue;
                     }
                     for (HistoryFile& file : current.files) {
-                        if (!old.digest.empty() && file.digest == old.digest && FindFile(newest->files, file.path) == nullptr) {
+                        if (!old.digest.empty() && file.digest == old.digest && FindFile(newest->files, file.path) == nullptr && !IsCovered(newest->leftOut, file.path)) {
                             file.author = old.author;
                         }
                     }
                 }
-                if (current.added.empty() && current.changed.empty() && current.removed.empty()) {
+                if (current.added.empty() && current.changed.empty() && current.removed.empty() && current.leftOut == newest->leftOut) {
                     current.number = newest->number;
                     return captured;
                 }
@@ -300,6 +349,11 @@ namespace BECore {
         RestorePlan PlanRestore(const HistoryRecord& target, const HistoryRecord& current, const Vector<String>& paths) {
             RestorePlan plan;
             for (const String& path : paths) {
+                // Neither written nor removed: a state with no copy has no way back
+                if (IsCovered(target.leftOut, path) || IsCovered(current.leftOut, path)) {
+                    plan.left.push_back(path);
+                    continue;
+                }
                 const HistoryFile* then = FindFile(target.files, path);
                 const HistoryFile* now = FindFile(current.files, path);
                 if (then != nullptr && now != nullptr) {
@@ -329,9 +383,10 @@ namespace BECore {
             return plan;
         }
 
-        /// Every file either of the two records names, sorted, each once
+        /// Every file either of the two records names, and what either left out, sorted, each once
         Vector<String> FilesOf(const HistoryRecord& target, const HistoryRecord& current) {
-            Vector<String> paths;
+            Vector<String> paths = target.leftOut;
+            paths.insert(paths.end(), current.leftOut.begin(), current.leftOut.end());
             for (const Vector<HistoryFile>* files : {&target.files, &current.files}) {
                 for (const HistoryFile& file : *files) {
                     paths.push_back(file.path);
@@ -381,7 +436,7 @@ namespace BECore {
                 if (IsThroughLink(folder, target) || IsSymbolicLink((folder / temp).View())) {
                     return linked(file.path);
                 }
-                if (FindFile(current.files, temp) != nullptr && removes.find(temp) == removes.end()) {
+                if (IsCovered(current.leftOut, temp) || (FindFile(current.files, temp) != nullptr && removes.find(temp) == removes.end())) {
                     return blocked(file.path, "the file of its name with .tmp");
                 }
                 const auto content = HashFile(history / kObjectsFolder / file.digest, piece);
@@ -397,6 +452,10 @@ namespace BECore {
                 }
                 const Optional<FileInfo> info = GetFileInfo(target.View());
                 if (info && info->kind == FileKind::Directory) {
+                    // IsEmptiedBy() passes over what it cannot list, and the removal of the folder would take it
+                    if (HasBelow(current.leftOut, file.path)) {
+                        return blocked(file.path, "a folder with entries that cannot be read");
+                    }
                     if (!IsEmptiedBy(folder, file.path, removes)) {
                         return blocked(file.path, "a folder with files");
                     }
@@ -449,10 +508,12 @@ namespace BECore {
     }
 
     std::expected<Optional<uint64_t>, String> ProjectHistory::Capture(StringView author, StringView label) {
-        const auto captured = CapturePoint(_folder, _limits, {author, label}, *_index);
+        auto captured = CapturePoint(_folder, _limits, {author, label}, *_index);
         if (!captured) {
-            return std::unexpected(captured.error());
+            _leftOut.clear();
+            return std::unexpected(std::move(captured.error()));
         }
+        _leftOut = std::move(captured->current.leftOut);
         // Once for an instance, at its first capture, so that no later one has to read the whole store
         if (!_index->IsSynced()) {
             if (const auto synced = _index->Sync(); !synced) {
@@ -500,13 +561,15 @@ namespace BECore {
         const String beforeLabel = Format("Before restoring point {}", number);
         const auto before = CapturePoint(_folder, _limits, {.author = {}, .label = beforeLabel, .readAll = true, .prune = false}, *_index);
         if (!before) {
+            _leftOut.clear();
             return refuse(before.error());
         }
         const HistoryRecord& current = before->current;
+        _leftOut = current.leftOut;
 
         Vector<String> chosen(paths.begin(), paths.end());
         for (const String& path : chosen) {
-            if (FindFile(target->files, path) == nullptr && FindFile(current.files, path) == nullptr) {
+            if (FindFile(target->files, path) == nullptr && FindFile(current.files, path) == nullptr && !IsCovered(target->leftOut, path) && !IsCovered(current.leftOut, path)) {
                 return refuse(Format("'{}' is a file neither of the point nor of the project now", path));
             }
         }
@@ -530,7 +593,9 @@ namespace BECore {
             restored.written.push_back(file.path);
             makers[file.path] = file.author;
         }
-        if (const auto after = CapturePoint(_folder, _limits, {.author = author, .label = label, .restored = &makers}, *_index); !after) {
+        if (auto after = CapturePoint(_folder, _limits, {.author = author, .label = label, .restored = &makers}, *_index)) {
+            _leftOut = std::move(after->current.leftOut);
+        } else {
             LOG_WARNING("[ProjectHistory] The restore is done, its point is not made: {}", after.error());
         }
         return restored;

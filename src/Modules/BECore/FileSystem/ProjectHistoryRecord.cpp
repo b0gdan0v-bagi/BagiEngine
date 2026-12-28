@@ -16,6 +16,8 @@ namespace BECore::ProjectHistoryDetail {
 
         constexpr StringView kPointExtension = ".json";
         constexpr int64_t kRecordVersion = 1;
+        /// Of a record that left something out: an editor that does not know of that would remove it at a restore, so it refuses the record
+        constexpr int64_t kLeftOutRecordVersion = 2;
 
         bool ReadPaths(JsonView root, StringView key, Vector<String>& out) {
             const Optional<JsonView> list = root.Find(key);
@@ -109,7 +111,8 @@ namespace BECore::ProjectHistoryDetail {
             return refuse("its record is damaged");
         }
         const JsonView root(tape, 0);
-        if (GetParamInt(root, "version") != Optional<int64_t>(kRecordVersion)) {
+        const Optional<int64_t> version = GetParamInt(root, "version");
+        if (!version || (*version != kRecordVersion && *version != kLeftOutRecordVersion)) {
             return refuse("its record is of another version");
         }
         const Optional<int64_t> time = GetParamInt(root, "time");
@@ -118,7 +121,7 @@ namespace BECore::ProjectHistoryDetail {
         HistoryRecord record;
         record.number = number;
         if (!time || !author || !label || !ReadFiles(root, record.files) || !ReadPaths(root, "added", record.added) || !ReadPaths(root, "changed", record.changed) ||
-            !ReadPaths(root, "removed", record.removed)) {
+            !ReadPaths(root, "removed", record.removed) || (*version == kLeftOutRecordVersion && !ReadPaths(root, "leftOut", record.leftOut))) {
             return refuse("its record lacks a member, or names a path that is not a file of the project");
         }
         record.timeMs = *time;
@@ -131,7 +134,7 @@ namespace BECore::ProjectHistoryDetail {
         String text;
         JsonWriter writer(text);
         writer.BeginObject();
-        writer.Member("version", kRecordVersion);
+        writer.Member("version", record.leftOut.empty() ? kRecordVersion : kLeftOutRecordVersion);
         writer.Member("time", record.timeMs);
         writer.Member("author", record.author);
         writer.Member("label", record.label);
@@ -160,6 +163,9 @@ namespace BECore::ProjectHistoryDetail {
         list("added", record.added);
         list("changed", record.changed);
         list("removed", record.removed);
+        if (!record.leftOut.empty()) {
+            list("leftOut", record.leftOut);
+        }
         writer.EndObject();
         // No disk sync: a point is made around every call of a client, and a record a power loss damaged is refused when read
         return WriteFileAtomically(RecordPath(history, record.number).View(), text, WriteDurability::Flushed);

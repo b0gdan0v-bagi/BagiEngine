@@ -32,6 +32,8 @@ namespace BECore::ProjectHistoryDetail {
         Vector<String> added;
         Vector<String> changed;
         Vector<String> removed;
+        /// What could not be read and so is not in files: a file, or a folder, which stands for all below it. Sorted
+        Vector<String> leftOut;
     };
 
     struct RecordError {

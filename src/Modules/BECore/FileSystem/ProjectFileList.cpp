@@ -44,7 +44,7 @@ namespace BECore {
         return true;
     }
 
-    std::expected<Vector<ProjectFileEntry>, String> ListProjectFiles(const Path& folder, const std::atomic<bool>* cancel) {
+    std::expected<Vector<ProjectFileEntry>, String> ListProjectFiles(const Path& folder, const std::atomic<bool>* cancel, Vector<String>* unreadable) {
         Vector<ProjectFileEntry> files;
         Vector<PendingFolder> pending;
         pending.push_back({});
@@ -57,6 +57,9 @@ namespace BECore {
             const PendingFolder current = std::move(pending.back());
             pending.pop_back();
             const Path listed = current.path.empty() ? folder : folder / current.path;
+            const size_t filesBefore = files.size();
+            const size_t pendingBefore = pending.size();
+            const size_t unreadableBefore = unreadable != nullptr ? unreadable->size() : 0;
             // One folder at a time: the walk of a whole tree does not enter a linked folder
             const auto walked = WalkDirectory(listed.View(), WalkMode::Folder, [&](StringView name, FileKind kind) {
                 if (IsLeftOut(name, current.path.empty())) {
@@ -69,16 +72,25 @@ namespace BECore {
                     pending.push_back({std::move(path), current.depth + 1});
                 } else if (const Optional<FileInfo> info = GetFileInfo((folder / path).View()); info && info->kind == FileKind::File) {
                     files.push_back({std::move(path), info->size, info->modifyTimeNs});
+                } else if (unreadable != nullptr) {
+                    unreadable->push_back(std::move(path));
                 } else {
                     error = Format("'{}' of '{}' cannot be read as a file", path, folder.View());
                 }
                 return error.empty();
             });
-            if (!walked) {
-                return std::unexpected(walked.error());
-            }
             if (!error.empty()) {
                 return std::unexpected(std::move(error));
+            }
+            if (!walked) {
+                if (unreadable == nullptr || current.path.empty()) {
+                    return std::unexpected(walked.error());
+                }
+                // A part of a folder is not the folder
+                files.resize(filesBefore);
+                pending.resize(pendingBefore);
+                unreadable->resize(unreadableBefore);
+                unreadable->push_back(current.path);
             }
         }
         std::sort(files.begin(), files.end(), [](const ProjectFileEntry& left, const ProjectFileEntry& right) { return left.path < right.path; });

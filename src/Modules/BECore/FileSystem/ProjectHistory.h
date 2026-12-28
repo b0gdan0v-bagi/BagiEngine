@@ -37,6 +37,8 @@ namespace BECore {
         Vector<String> removed;
         /// The files of the point that are too large to be copied
         Vector<String> notKept;
+        /// What could not be read, so that the point does not hold it: files, and folders, which stand for all below them
+        Vector<String> leftOut;
     };
 
     /// The copy a point holds of a file as it is now
@@ -50,7 +52,10 @@ namespace BECore {
         /// Rewritten or made again
         Vector<String> written;
         Vector<String> removed;
-        /// Differ from the point and were not touched: the point has no copy of them, or what is there now is too large to be copied first
+        /**
+         * Not touched: what differs from the point, where the point has no copy or what is there now is too large to be copied first; and what
+         * the point left out or cannot be read now, whether or not it differs
+         */
         Vector<String> left;
         /// The point that holds the files as they were before this restore
         uint64_t before = 0;
@@ -73,11 +78,17 @@ namespace BECore {
         /**
          * @brief Makes a point when the files differ from the newest one
          *
-         * A file with the size and write time the newest point has is not read.
+         * A file with the size and write time the newest point has is not read. An entry that cannot be read is left out of the point, which
+         * names it (LeftOut()); a failure to write the store fails the point.
          *
          * @return the number of the new point, nothing when there was nothing new
          */
         [[nodiscard]] std::expected<Optional<uint64_t>, String> Capture(StringView author, StringView label);
+
+        /// What the last capture of this instance, one of Restore() included, left out, also when it made no point; empty when it failed
+        [[nodiscard]] const Vector<String>& LeftOut() const {
+            return _leftOut;
+        }
 
         /// The points, newest first; one whose record does not read is left out with a warning
         [[nodiscard]] std::expected<Vector<ProjectPoint>, String> Points() const;
@@ -119,6 +130,7 @@ namespace BECore {
     private:
         Path _folder;
         ProjectHistoryLimits _limits;
+        Vector<String> _leftOut;
         UniquePtr<ProjectHistoryDetail::ProjectHistoryIndex> _index;
     };
 

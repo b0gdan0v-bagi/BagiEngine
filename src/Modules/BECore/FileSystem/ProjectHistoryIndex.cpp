@@ -5,7 +5,15 @@
 namespace BECore::ProjectHistoryDetail {
 
     ProjectPoint ToPoint(HistoryRecord&& record) {
-        ProjectPoint point{record.number, record.timeMs, std::move(record.author), std::move(record.label), std::move(record.added), std::move(record.changed), std::move(record.removed), {}};
+        ProjectPoint point{record.number,
+                           record.timeMs,
+                           std::move(record.author),
+                           std::move(record.label),
+                           std::move(record.added),
+                           std::move(record.changed),
+                           std::move(record.removed),
+                           {},
+                           std::move(record.leftOut)};
         for (HistoryFile& file : record.files) {
             if (file.digest.empty()) {
                 point.notKept.push_back(std::move(file.path));
