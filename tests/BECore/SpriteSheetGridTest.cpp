@@ -253,6 +253,55 @@ namespace BECore::Tests {
         EXPECT_EQ(plan->skipped, 0u);
     }
 
+    TEST(SpriteSheetGridTest, OverwriteKeepsTheOptOutsAndTheGroupWithItsPackRecord) {
+        TextureLibrary library;
+        SpriteEntry old = MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f));
+        old.mipmaps = false;
+        old.compress = false;
+        SpriteAtlasLink link;
+        link.name = "pieces"_intern;
+        link.pack = AtlasPackRecord{};
+        old.atlas = link;
+        library.AddOrUpdate(old);
+
+        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
+        ASSERT_TRUE(plan.has_value());
+        ApplyGridSlice(library, *plan);
+
+        const SpriteEntry* sliced = library.GetSprite("p_0"_intern);
+        ASSERT_NE(sliced, nullptr);
+        EXPECT_EQ(sliced->texturePath.ToStringView(), "assets/s.png");
+        EXPECT_EQ(sliced->mipmaps, Optional<bool>(false));
+        EXPECT_EQ(sliced->compress, Optional<bool>(false));
+        ASSERT_TRUE(sliced->atlas.has_value());
+        EXPECT_EQ(sliced->atlas->name.ToStringView(), "pieces");
+        EXPECT_TRUE(sliced->atlas->pack.has_value());
+    }
+
+    TEST(SpriteSheetGridTest, OverwriteLeavesAPackedSpriteAsItIsAndCountsIt) {
+        TextureLibrary library;
+        SpriteEntry packed = MakeEntry("p_0", "assets/atlases/pieces.png", Rect(1.0f, 2.0f, 3.0f, 4.0f));
+        SpriteAtlasLink link;
+        link.name = "pieces"_intern;
+        link.source = SpriteSource{};
+        link.source->texturePath = "assets/old.png"_intern;
+        packed.atlas = link;
+        library.AddOrUpdate(packed);
+
+        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
+        ASSERT_TRUE(plan.has_value());
+        ASSERT_EQ(plan->entries.size(), 1u);
+        EXPECT_TRUE(plan->replaced.empty());
+        EXPECT_EQ(plan->keptPacked, 1u);
+        ApplyGridSlice(library, *plan);
+
+        const SpriteEntry* kept = library.GetSprite("p_0"_intern);
+        ASSERT_NE(kept, nullptr);
+        EXPECT_EQ(kept->texturePath.ToStringView(), "assets/atlases/pieces.png");
+        ExpectRect(kept->srcRect, Rect(1.0f, 2.0f, 3.0f, 4.0f));
+        ASSERT_TRUE(kept->atlas.has_value() && kept->atlas->source.has_value());
+    }
+
     TEST(SpriteSheetGridTest, SkipCountsTheExistingNamesAndLeavesThemOut) {
         TextureLibrary library;
         library.AddOrUpdate(MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));

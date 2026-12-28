@@ -125,6 +125,19 @@ namespace BECore::Tests {
             EXPECT_EQ(*cached, "{#hud.caption}: {{#hud.title} {score}");
         }
 
+        TEST_F(StringReferencesTest, AScriptsReferenceIsListedAndARenameNeverWritesTheScript) {
+            // Markup in a string must not make the script pass for a node file
+            constexpr StringView kScript = "local xml = \"<node>\"\nlabel.text = \"{#hud.title}\"\nlocal tail = \"</node>\"\n";
+            WriteFile(Game("assets/hud.luau"), kScript);
+            Mount();
+
+            EXPECT_NE(Use(FindStringUses(_files, "hud.title"), "assets/hud.luau", StringUseMark::Listed), nullptr);
+            const Vector<StringUse> uses = Rename({{"hud.title", "hud.caption"}});
+
+            EXPECT_NE(Use(uses, "assets/hud.luau", StringUseMark::Listed), nullptr);
+            EXPECT_EQ(ReadFile(Game("assets/hud.luau")), kScript);
+        }
+
         TEST_F(StringReferencesTest, TwoKeysThatSwapNamesSwapTheirReferences) {
             Mount();
 

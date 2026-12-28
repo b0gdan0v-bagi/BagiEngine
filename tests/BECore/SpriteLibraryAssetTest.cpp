@@ -461,6 +461,17 @@ namespace BECore::Tests {
         EXPECT_NE(Find(ICON_LC_SCAN_SEARCH " Find islands"), nullptr);
     }
 
+    TEST_F(SpriteLibraryAssetTest, APictureThatWasMissingShowsInThePreviewAfterARescan) {
+        Select("rook");
+        ASSERT_FALSE(View().slice.canSlice);
+
+        SheetTextureLoader::enabled = true;
+        ASSERT_TRUE(Model().RunCommand(PoolString(EditorCommandIds::kSpriteLibraryRescan).ToStringView(), {}));
+        Settle();
+
+        EXPECT_TRUE(View().slice.canSlice);
+    }
+
     /// The asset repeats the ranges and steps of the old form, which `Sync` clamps to: a field the asset lets go past them would jump back
     TEST_F(SpriteLibraryAssetTest, TheNumberFieldsHaveTheRangesAndStepsOfTheCode) {
         struct Expected {

@@ -508,12 +508,7 @@ namespace BECore {
             return entry;
         }
         // The author's opt-outs stay with the sprite: new pixels are still the same kind of picture
-        entry.mipmaps = existing->mipmaps;
-        entry.compress = existing->compress;
-        if (!existing->atlas.has_value()) {
-            return entry;
-        }
-        entry.atlas = existing->atlas;
+        KeepSpriteChoices(*existing, entry);
         if (IsPackedSprite(*existing)) {
             // The sprite stays in its atlas until the repack moves it; only the pixels it is cut from change
             entry.texturePath = existing->texturePath;

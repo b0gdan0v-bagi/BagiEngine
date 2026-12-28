@@ -1,7 +1,5 @@
 #include "SpriteLibrarySlots.h"
 
-#include <BECore/GameManager/CoreManager.h>
-#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/ImGuiTheme.h>
@@ -72,21 +70,20 @@ namespace BECore {
             _model.NoteSheet({}, 0, 0);
             return;
         }
-        // A file rewritten on disk is evicted from the cache (the Generate panel's Accept and switch do): the handle held here is the old picture
-        ResourceManager& resources = CoreManager::GetResourceManager();
-        const bool evicted = IsEvictedHandle(resources.GetCache(), _previewLoadedPath, _previewTexture.Get());
-        if (entry->texturePath != _previewLoadedPath || evicted) {
-            _previewTexture = resources.Load<ITexture>(entry->texturePath.ToStringView());
-            _previewLoadedPath = entry->texturePath;
+        const ITexture* const texture = _model.GetTextureCache().Get(entry->texturePath);
+        // A drag is in the pixels of one picture: another path, or the same file loaded again, ends it
+        if (entry->texturePath != _previewPath || texture != _previewPicture) {
+            _previewPath = entry->texturePath;
+            _previewPicture = texture;
             _drag.Cancel();
         }
-        if (!_previewTexture || _previewTexture->GetState() != ResourceState::Loaded) {
+        if (texture == nullptr) {
             _model.NoteSheet({}, 0, 0);
             return;
         }
 
-        const float textureWidth = _previewTexture->GetWidth();
-        const float textureHeight = _previewTexture->GetHeight();
+        const float textureWidth = texture->GetWidth();
+        const float textureHeight = texture->GetHeight();
         const float room = eastl::max(1.0f, eastl::min(kPreviewMaxSize, ImGui::GetContentRegionAvail().x));
         const FitSize fit = FitInside(textureWidth, textureHeight, room, kPreviewMaxSize, false);
         if (fit.w <= 0.0f || fit.h <= 0.0f) {
@@ -107,7 +104,7 @@ namespace BECore {
         const ImVec2 imageMax(_imageOrigin.x + displayWidth, _imageOrigin.y + displayHeight);
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        const ImTextureID textureId = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(_previewTexture->GetNativeHandle()));
+        const ImTextureID textureId = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
         drawList->AddImage(textureId, _imageOrigin, imageMax, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f));
         if (!packed && _model.GetView().slice.open) {
             _model.GetSlicePanel().DrawOverlay(drawList, entry->texturePath, _imageOrigin, _imageScaleX, _imageScaleY);

@@ -242,6 +242,54 @@ namespace BECore {
             return false;
         }
 
+        /// The entry of @p directory that is the folder @p part: the part itself where a layer has it, else another spelling of the highest layer that has one
+        Optional<String> FindFolderSpelling(Span<const Path> layers, StringView directory, StringView part) {
+            Optional<String> otherSpelling;
+            bool exact = false;
+            // Lowest layer first, so a later one decides the spelling; a layer without the directory has no say
+            for (const Path& layer : layers) {
+                const Path folder = directory.empty() ? layer : layer / directory;
+                static_cast<void>(WalkDirectory(folder.View(), WalkMode::Folder, [&](StringView entry, FileKind kind) {
+                    if (kind == FileKind::Directory && AsciiText::EqualsIgnoreCase(entry, part)) {
+                        exact = exact || entry == part;
+                        otherSpelling = String(entry);
+                    }
+                    return !exact;
+                }));
+                if (exact) {
+                    return String(part);
+                }
+            }
+            return otherSpelling;
+        }
+
+        /// @p folder, `assets` or below it, with every part the content has spelled as the disk does: a path that differs in case alone is
+        /// one folder on macOS and Windows and two elsewhere
+        String FolderAsOnDisk(const FileSystem& fileSystem, StringView folder) {
+            if (folder.size() <= kAssetsMount.size()) {
+                return String(folder);
+            }
+            const Vector<Path> layers = fileSystem.GetMountLayers(MountPoints::assets.ToPoolString());
+            String below;
+            StringView rest = folder.substr(kAssetsMount.size() + 1);
+            while (!rest.empty()) {
+                const size_t slash = rest.find('/');
+                const Optional<String> found = FindFolderSpelling({layers.data(), layers.size()}, below, rest.substr(0, slash));
+                if (!found) {
+                    break;
+                }
+                below += below.empty() ? "" : "/";
+                below += *found;
+                rest = slash == StringView::npos ? StringView() : rest.substr(slash + 1);
+            }
+            // The parts no layer has, and those after them, keep the caller's spelling
+            if (!below.empty() && !rest.empty()) {
+                below += "/";
+            }
+            below.append(rest.data(), rest.size());
+            return Format("{}/{}", kAssetsMount, below);
+        }
+
     }  // namespace
 
     StringView DefaultImportFolder(AssetKind kind) {
@@ -319,6 +367,7 @@ namespace BECore {
     }
 
     std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library, bool replace) {
+        names.folder = FolderAsOnDisk(fileSystem, names.folder);
         String path = Format("{}/{}", names.folder, names.fileName);
         const Optional<String> listed = replace ? FindListedAsset(fileSystem, path) : Optional<String>();
         if (listed && *listed != path) {

@@ -235,7 +235,7 @@ namespace BECore {
     }
 
     void AssetInspectorWidget::DrawReferences(AssetInspectorWindow& window) const {
-        if (IconTextButton(ICON_LC_REFRESH_CW, "Check again", "Look through the saved content files for users of this file again")) {
+        if (IconTextButton(ICON_LC_REFRESH_CW, "Check again", "Look through the saved content files and scripts for users of this file again")) {
             _host.CheckReferences(window);
         }
         const AssetReferences& references = window.references;
@@ -249,7 +249,7 @@ namespace BECore {
             }
             ImGui::PopStyleColor();
         } else if (references.uses.empty()) {
-            ImGui::TextDisabled("No saved content file names it");
+            ImGui::TextDisabled("No saved content file or script names it");
         }
     }
 

@@ -28,7 +28,7 @@ A suffix whose extension the Files panel does not list (`.deck`) adds it to the 
 `AssetInspectorHost` owns the windows, at most one per asset.
 
 - **`Open`** takes exactly a path the asset catalog lists, which is made again on the call, or the path of an open window whose file is gone, so that one is still raised: a text from a client is compared with those and never interned before it matched a listed file. It answers opened, raised, a scene file (no window: the one scene file holds every scene, so the caller shows the Scene Editor) or a refusal with a sentence.
-- **The common part** (the real file and the users of `FindAssetReferences`) is read on open, after a change of the file ("Following the disk") and by `CheckReferences`, never per frame, because it reads every content source.
+- **The common part** (the real file and the users of `FindAssetUsers`) is read on open, after a change of the file ("Following the disk") and by `CheckReferences`, never per frame, because it reads every content source.
 - **`Close` only marks.** `ApplyPending`, between two frames, destroys: the draw data of the frame in which a window closed still names the textures of its inspector. An `Open` before that brings the window back with its inspector.
 
 ## Following the disk

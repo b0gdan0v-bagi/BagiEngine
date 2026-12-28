@@ -35,6 +35,9 @@ namespace BECore {
         return entry.atlas.has_value() && entry.atlas->source.has_value();
     }
 
+    /// The choices that stay with a sprite when its picture is written anew under the same name: the opt-outs `mipmaps` and `compress`, and the atlas link
+    void KeepSpriteChoices(const SpriteEntry& from, SpriteEntry& to);
+
     /// The settings the group was last packed with (the record of its first member by name that has one); the defaults for none or a field out of range
     [[nodiscard]] PackSettings PackSettingsOf(const TextureLibrary& library, StringView atlasName);
 
@@ -129,7 +132,8 @@ namespace BECore {
      *
      * The order is the contract: on any error the library and the old atlas file are as they were. A picture at the atlas path (under
      * `assetsDir`, else what `resolve` finds) is not replaced when it is the file of such a source under another spelling or a link, or when
-     * it is not known as this atlas's: no sprite is packed on it, the group has no pack record and its pixels are not those to be written.
+     * it is not known as this atlas's: no sprite is packed on it, the group has no pack record (or a sprite that is not packed draws the file)
+     * and its pixels are not those to be written.
      */
     [[nodiscard]] std::expected<AtlasWritten, String> WriteAtlas(TextureLibrary& library, StringView atlasName, const PackSettings& settings, const AtlasIo& io);
 

@@ -87,6 +87,10 @@ namespace BECore {
                 const TerrainFileCode code = plan.error().code == AssetImportCode::AssetExists ? TerrainFileCode::AssetExists : TerrainFileCode::SaveFailed;
                 return Refuse(code, std::move(plan.error().message));
             }
+            // A paint answers and evicts the path it was asked for, so it writes no other one
+            if (StringView(plan->path) != path && AsciiText::EqualsIgnoreCase(plan->path, path)) {
+                return Refuse(TerrainFileCode::InvalidParams, Format("The content has '{}' as '{}': write that spelling", ShownClientText(path), plan->path));
+            }
             if (StringView(plan->path) != path) {
                 return Refuse(TerrainFileCode::InvalidParams, Format("The weight map '{}' is not a virtual path such as assets/terrain/weights.png", ShownClientText(path)));
             }

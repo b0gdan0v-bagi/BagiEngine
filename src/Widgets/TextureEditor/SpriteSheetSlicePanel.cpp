@@ -6,6 +6,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <Generated/SpriteSheetSlicePanel.gen.hpp>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
 
@@ -14,11 +15,12 @@ namespace BECore {
         constexpr float kOverlayThickness = 1.0f;
         const char* const kPressFindIslands = "Press Find islands";
 
-        /// Which names the library holds, order included: the plan depends on them, and nothing else in the library
+        /// Which names the library holds, order included, and which of them are packed: what the plan's counts depend on
         uint64_t NamesFingerprint(const TextureLibrary& library) {
             uint64_t print = library.GetAll().size();
             for (const SpriteEntry& entry : library.GetAll()) {
                 HashCombine(print, entry.name.HashValue());
+                HashCombine(print, IsPackedSprite(entry) ? 1u : 0u);
             }
             return print;
         }
@@ -111,12 +113,17 @@ namespace BECore {
     }
 
     PoolString SpriteSheetSlicePanel::AddPlanned(TextureLibrary& library) {
+        if (!_hasPlan) {
+            return {};
+        }
+        // The plan copies each replaced entry's choices, and they may have changed since it was made
+        MakePlan(library);
+        _inputsChanged = true;
         if (!_hasPlan || _plan.entries.empty()) {
             return {};
         }
         const PoolString firstAdded = _plan.entries.front().name;
         ApplyGridSlice(library, _plan);
-        _inputsChanged = true;
         return firstAdded;
     }
 
@@ -205,7 +212,12 @@ namespace BECore {
         _hasPlan = true;
         const char* const noun = _mode == SheetSliceMode::Grid ? "cells" : "islands";
         const String summary = Format("{} {}: {} to add, {} to replace, {} skipped", _cells.size(), noun, _plan.entries.size() - _plan.replaced.size(), _plan.replaced.size(), _plan.skipped);
-        SetStatus(StringView(summary), false);
+        if (_plan.keptPacked == 0) {
+            SetStatus(StringView(summary), false);
+            return;
+        }
+        const String withPacked = Format("{}, {} packed kept", summary, _plan.keptPacked);
+        SetStatus(StringView(withPacked), false);
     }
 
 }  // namespace BECore
