@@ -6,7 +6,6 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
-#include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/ControlWindow.h>
 #include <BECore/Control/ControlWindowStatus.h>
@@ -15,6 +14,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Values/Explain/ValueExplainControl.h>
@@ -59,7 +59,7 @@ namespace BECore {
     namespace {
 
         bool IsClientName(StringView name) {
-            return !name.empty() && name.size() <= kMaxControlClientNameBytes && !HasControlCharacter(name);
+            return !name.empty() && name.size() <= kMaxControlClientNameBytes && !Utf8::HasControlCharacter(name);
         }
 
         void HandleClientHello(ControlCall& call, ControlService& service) {
