@@ -31,6 +31,9 @@ namespace BECore {
             return std::unexpected(Format("'{}' is packed in atlas '{}'; Unpack it under TextureLibrary.xml in Files first, then accept it into '{}'", sprite.ToStringView(),
                                           existing->atlas->name.ToStringView(), group));
         }
+        if (auto spelled = CheckAtlasCase(library, group, sprite); !spelled) {
+            return std::unexpected(spelled.error());
+        }
         SpriteEntry entry;
         entry.name = sprite;
         entry.texturePath = texturePath;

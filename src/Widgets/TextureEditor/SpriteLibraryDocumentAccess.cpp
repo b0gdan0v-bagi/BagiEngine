@@ -202,7 +202,7 @@ namespace BECore {
          * The rules of a leaf write for an entry that was replaced whole or in a part: what `RequireWritable` refuses by path is read off the result. A group that
          * changed is `SetSpriteAtlas`'s: a bare link, the settings of the old group dropped
          */
-        std::expected<void, ControlError> CheckResult(const SpriteEntry& before, SpriteEntry& after) {
+        std::expected<void, ControlError> CheckResult(const TextureLibrary& library, const SpriteEntry& before, SpriteEntry& after) {
             if (IsPackedSprite(before)) {
                 SpriteEntry probe = after;
                 probe.name = before.name;
@@ -226,6 +226,9 @@ namespace BECore {
                 auto link = LinkTo(GroupOf(after));
                 if (!link) {
                     return std::unexpected(link.error());
+                }
+                if (const auto spelled = CheckAtlasCase(library, GroupOf(after).ToStringView(), before.name); !spelled) {
+                    return Refuse(PropertyErrorCode::out_of_range, spelled.error());
                 }
                 after.atlas = std::move(*link);
             }
@@ -367,7 +370,7 @@ namespace BECore {
             }
         }
 
-        if (const auto allowed = CheckResult(change.before, change.after); !allowed) {
+        if (const auto allowed = CheckResult(library, change.before, change.after); !allowed) {
             return std::unexpected(allowed.error());
         }
         if (SameSprite(change.before, change.after)) {
@@ -404,7 +407,7 @@ namespace BECore {
         }
         // Nothing of the library is before it: a new sprite owns no part of a pack
         SpriteEntry nothing;
-        if (const auto allowed = CheckResult(nothing, entry); !allowed) {
+        if (const auto allowed = CheckResult(library, nothing, entry); !allowed) {
             return std::unexpected(allowed.error());
         }
         if (const auto free = CheckNewName(library, entry, PoolString{}); !free) {

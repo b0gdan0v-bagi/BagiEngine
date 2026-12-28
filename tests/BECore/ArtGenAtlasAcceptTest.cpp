@@ -138,6 +138,16 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFileBytes(game.Resolve(kUiAtlas)), atlasBefore);
     }
 
+    TEST(ArtGenAtlasAcceptTest, AGroupThatDiffersOnlyInCaseIsNotJoined) {
+        TextureLibrary library;
+        library.AddOrUpdate(EntryInGroup("rook", kRookPng, Rect(0, 0, 2, 2), "UI"));
+
+        const auto refused = AcceptedSpriteEntryInGroup(library, "queen"_intern, PoolString::Intern(kQueenPng), 6, 2, "ui");
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'UI'"), String::npos) << refused.error().c_str();
+    }
+
     TEST(ArtGenAtlasAcceptTest, AMemberOfTheSameGroupKeepsItsPackRecordWhileUnpacked) {
         TextureLibrary library;
         SpriteEntry old = EntryInGroup("queen", kQueenPng, Rect(0, 0, 8, 8), "pieces");

@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Utils/AsciiText.h>
+#include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <cmath>
@@ -49,24 +50,32 @@ namespace BECore {
             return Format("'{}' takes its picture from {}: use another atlas name or move the picture", spriteName.ToStringView(), atlasPath.ToStringView());
         }
 
+        bool IsPackedOn(const TextureLibrary& library, PoolString atlasPath) {
+            const Vector<SpriteEntry>& all = library.GetAll();
+            return eastl::any_of(all.begin(), all.end(), [atlasPath](const SpriteEntry& entry) { return IsPackedSprite(entry) && entry.texturePath == atlasPath; });
+        }
+
         /// The check of the file system, before @p built replaces a picture: `WriteAtlas` calls it while the library is still unchanged
         std::expected<void, String> CheckReplacedPicture(const TextureLibrary& library, StringView atlasName, const RgbaImage& built, const Path& target, const AtlasIo& io) {
             const PoolString atlasPath = AtlasTexturePath(atlasName);
+            // Exact, unlike the sources: a group whose name differs only in case does not make a file this one's
+            const bool packedOnIt = IsPackedOn(library, atlasPath);
+            if (const Optional<String> other = FindFileOfOtherCase(target); other && !packedOnIt) {
+                return std::unexpected(Format("assets/{}/{} differs from {} only in case, one file on Windows and macOS: rename or remove it, or use another atlas name", kAtlasAssetsFolder, *other,
+                                              atlasPath.ToStringView()));
+            }
             // A lower layer's picture counts too: the new file would shadow it
             const Path picture = GetFileInfo(target) ? target : io.resolve(atlasPath.ToStringView());
             if (!GetFileInfo(picture)) {
                 return {};
             }
 
-            bool packedOnIt = false;
             bool drawnUnpacked = false;
             for (const SpriteEntry& entry : library.GetAll()) {
                 // Another spelling or a link of a source; an error says one of the two files is missing, so they are not the same
                 if (IsReadByAPack(entry, atlasName) && IsSameFile(io.resolve(SourceOf(entry).texturePath.ToStringView()), picture).value_or(false)) {
                     return std::unexpected(SourceIsOutputError(entry.name, atlasPath));
                 }
-                // Exact, unlike the sources: a group whose name differs only in case does not make the file this one's
-                packedOnIt = packedOnIt || (IsPackedSprite(entry) && entry.texturePath == atlasPath);
                 drawnUnpacked = drawnUnpacked || (!IsPackedSprite(entry) && IsSameFile(io.resolve(entry.texturePath.ToStringView()), picture).value_or(false));
             }
             // A pack record outlives Unpack, and by then the file may hold a picture somebody else put there and draws
@@ -175,6 +184,41 @@ namespace BECore {
         return Format("'{}' differs only in case from '{}': one file on Windows and macOS", name, held);
     }
 
+    std::expected<void, String> CheckAtlasCase(const TextureLibrary& library, StringView atlasName, PoolString except) {
+        const SpriteEntry* other = nullptr;
+        for (const SpriteEntry& entry : library.GetAll()) {
+            if (entry.name == except || !entry.atlas.has_value()) {
+                continue;
+            }
+            const StringView group = entry.atlas->name.ToStringView();
+            if (group == atlasName) {
+                return {};
+            }
+            if (other == nullptr && AsciiText::EqualsIgnoreCase(group, atlasName)) {
+                other = &entry;
+            }
+        }
+        if (other != nullptr) {
+            return std::unexpected(OtherCaseError(atlasName, other->atlas->name.ToStringView()));
+        }
+        return {};
+    }
+
+    Optional<String> FindFileOfOtherCase(const Path& file) {
+        const StringView name = PathFilename(file.View());
+        Optional<String> other;
+        bool exact = false;
+        // A folder that cannot be listed has nothing to refuse: the write itself says what is wrong with it
+        static_cast<void>(WalkDirectory(file.Parent().View(), WalkMode::Folder, [&](StringView entry, FileKind) {
+            exact = entry == name;
+            if (!exact && !other && AsciiText::EqualsIgnoreCase(entry, name)) {
+                other = String(entry);
+            }
+            return !exact;
+        }));
+        return exact ? Optional<String>() : other;
+    }
+
     void KeepSpriteChoices(const SpriteEntry& from, SpriteEntry& to) {
         to.mipmaps = from.mipmaps;
         to.compress = from.compress;
@@ -198,6 +242,11 @@ namespace BECore {
         const bool inGroup = found->atlas.has_value();
         if (atlasName.empty() ? !inGroup : IsInGroup(*found, atlasName)) {
             return false;
+        }
+        if (!atlasName.empty()) {
+            if (auto spelled = CheckAtlasCase(library, atlasName, spriteName); !spelled) {
+                return std::unexpected(spelled.error());
+            }
         }
 
         SpriteEntry changed = *found;
@@ -265,6 +314,17 @@ namespace BECore {
         const Vector<PoolString> names = AtlasMembers(library, atlasName);
         if (names.empty()) {
             return std::unexpected(Format("no sprite belongs to the atlas '{}'", atlasName));
+        }
+
+        for (const SpriteEntry& entry : library.GetAll()) {
+            if (!entry.atlas.has_value() || (!entry.atlas->source.has_value() && !entry.atlas->pack.has_value())) {
+                continue;
+            }
+            const StringView group = entry.atlas->name.ToStringView();
+            if (group != atlasName && AsciiText::EqualsIgnoreCase(group, atlasName)) {
+                return std::unexpected(
+                    Format("atlas '{}' differs only in case and has a pack of its own, one file on Windows and macOS: give one of them another name (Unpack first if packed)", group));
+            }
         }
 
         // Ignoring case: the file systems of Windows and macOS do

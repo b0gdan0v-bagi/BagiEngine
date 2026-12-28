@@ -23,10 +23,21 @@ namespace BECore {
     [[nodiscard]] String OtherCaseError(StringView name, StringView held);
 
     /**
+     * @brief Whether a sprite may join the group @p atlasName, whose name is its file's too.
+     *
+     * Ok when a sprite other than @p except is in a group of exactly that name, so a library that holds both spellings takes members of either;
+     * else the error names a group of another sprite that differs only in case.
+     */
+    [[nodiscard]] std::expected<void, String> CheckAtlasCase(const TextureLibrary& library, StringView atlasName, PoolString except = {});
+
+    /// The name the folder of @p file holds it under when that differs from @p file's in case only; empty when the folder has the exact name or no such file
+    [[nodiscard]] Optional<String> FindFileOfOtherCase(const Path& file);
+
+    /**
      * @brief Puts the unpacked sprite @p spriteName into the atlas group @p atlasName; an empty name takes it out of its group.
      *
-     * The group name must pass `IsValidSpriteName` (it is also the file name). A packed sprite, an unknown sprite and a bad name are
-     * errors with a text for the status line and change nothing. @return false when the sprite already was as asked.
+     * The group name must pass `IsValidSpriteName` (it is also the file name) and `CheckAtlasCase`. A packed sprite, an unknown sprite and a bad
+     * name are errors with a text for the status line and change nothing. @return false when the sprite already was as asked.
      */
     [[nodiscard]] std::expected<bool, String> SetSpriteAtlas(TextureLibrary& library, PoolString spriteName, StringView atlasName);
 
@@ -88,8 +99,8 @@ namespace BECore {
      * @brief The layout `BuildAtlas` writes, from the sources' sizes alone: no pixel is read and nothing changes.
      *
      * It is the one planning step of Pack and of the editor's preview, so a preview is never another layout than the file. Refused, before
-     * any size is asked for, when the atlas file is the source of a member or of any packed sprite (the path compared ignoring ASCII case).
-     * Every error names the sprite.
+     * any size is asked for, when the atlas file is the source of a member or of any packed sprite (the path compared ignoring ASCII case), or
+     * when a group that differs only in case was packed, since the file is that one's. An error about a sprite names it.
      */
     [[nodiscard]] std::expected<PlannedAtlas, String> PlanAtlas(const TextureLibrary& library, StringView atlasName, const PackSettings& settings, AtlasSizeLookup sizeOf);
 
@@ -136,7 +147,8 @@ namespace BECore {
      * The order is the contract: on any error the library and the old atlas file are as they were. A picture at the atlas path (under
      * `assetsDir`, else what `resolve` finds) is not replaced when it is the file of such a source under another spelling or a link, or when
      * it is not known as this atlas's: no sprite is packed on it, the group has no pack record (or a sprite that is not packed draws the file)
-     * and its pixels are not those to be written.
+     * and its pixels are not those to be written. Nor is anything written beside a file whose name differs only in case, unless a sprite is
+     * packed on exactly the atlas path.
      */
     [[nodiscard]] std::expected<AtlasWritten, String> WriteAtlas(TextureLibrary& library, StringView atlasName, const PackSettings& settings, const AtlasIo& io);
 

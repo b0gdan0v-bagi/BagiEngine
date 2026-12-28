@@ -602,6 +602,21 @@ namespace BECore::Tests {
         EXPECT_EQ(SetCode("sprites[0].name", "\"Queen\""), "ok") << "its own name in other letters";
     }
 
+    TEST_F(SpriteLibraryDocumentTest, AWriteAPutAndAnInsertRefuseAGroupInOtherLetters) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        // `rook` is in the group `pieces`
+        const ControlReply set = Set("sprites[0].atlas.name", "\"Pieces\"");
+        EXPECT_EQ(set.ErrorCode(), "out_of_range");
+        EXPECT_NE(String(set.ErrorMessage()).find("'pieces'"), String::npos) << String(set.ErrorMessage()).c_str();
+        EXPECT_EQ(Call("doc_put", R"({"document":"library:sprites","path":"sprites[0]","value":{"name":"queen","atlas":{"name":"Pieces"}}})").ErrorCode(), "out_of_range");
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":"pawn","atlas":{"name":"Pieces"}})"), "out_of_range");
+
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "rook"}));
+        EXPECT_FALSE(Entry(kQueen).atlas.has_value());
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 0u);
+    }
+
     TEST_F(SpriteLibraryDocumentTest, ALibraryThatHoldsBothSpellingsTakesWritesAndUndoesThem) {
         ASSERT_NO_FATAL_FAILURE(Start());
         SpriteEntry pair;
