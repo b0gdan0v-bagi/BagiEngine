@@ -128,9 +128,6 @@ namespace BECore {
             return {};
         }
         const String text = WithForwardSlashes(file);
-        if (PathIsAbsolute(text) || text.front() == '/') {
-            return Path(text);
-        }
         for (size_t begin = 0; begin <= text.size();) {
             size_t end = text.find('/', begin);
             if (end == String::npos) {
@@ -141,6 +138,16 @@ namespace BECore {
             }
             begin = end + 1;
         }
+        if (PathIsAbsolute(text) || text.front() == '/') {
+            Path path(text);
+            return path.IsUnder(appRoot) ? path : Path{};
+        }
+#ifdef _WIN32
+        // A drive-relative "C:x" joined to a folder replaces it
+        if (text.find(':') != String::npos) {
+            return {};
+        }
+#endif
         return SetFolder(appRoot, set) / text;
     }
 

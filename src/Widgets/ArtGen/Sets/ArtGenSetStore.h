@@ -40,8 +40,10 @@ namespace BECore {
     /// a path outside the folder, or the folder itself, is kept as given, with `/`
     [[nodiscard]] String RelativeToSet(const Path& setFolder, StringView realPath);
 
-    /// The real path of a file of the manifest: relative to the set's folder, or as it is when the manifest holds an absolute path (a file the
-    /// service wrote outside the folder). Empty when the file is empty or climbs out of the folder with `..`; a `\` separates folders
+    /// The real path of a file of the manifest: relative to the set's folder, or as it is when the manifest holds an absolute path below
+    /// @p appRoot (a file the service wrote outside the folder). A manifest may come from somebody else, so the result is empty, without
+    /// asking the disk, when the file is empty, holds a `..`, is absolute or rooted outside @p appRoot, or on Windows holds a `:` in a
+    /// relative path; a `\` separates folders
     [[nodiscard]] Path AbsoluteInSet(const Path& appRoot, StringView set, StringView file);
 
 }  // namespace BECore

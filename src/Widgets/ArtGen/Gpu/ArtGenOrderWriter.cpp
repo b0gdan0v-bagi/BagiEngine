@@ -431,7 +431,7 @@ namespace BECore {
         std::expected<ArtGenReference, String> NamedFromProject(const Folders& folders, ArtGenReference reference) {
             const auto rename = [&folders](String& image) -> std::expected<void, String> {
                 // Refused before the disk is asked: a network path would make Windows connect to the host it names
-                if (const StringView text = image; text.starts_with("//") || text.starts_with("\\\\")) {
+                if (PathIsNetwork(image)) {
                     return std::unexpected(Format("the reference picture '{}' is a network or device path", image));
                 }
                 if (!Path(image).IsAbsolute()) {
