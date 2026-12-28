@@ -1,5 +1,7 @@
-#include <Common/GpuCases/GpuTestBackend.h>
+#include <BECore/Renderer/MipChain.h>
+#include <Common/GpuPageCases/GpuPageTestBackend.h>
 #include <CoreWebGpu/WebGpuDevice.h>
+#include <CoreWebGpu/WebGpuTexture.h>
 #include <WebGpu/WebGpuTestSupport.h>
 
 namespace BECore::Tests::GpuBackend {
@@ -24,6 +26,12 @@ namespace BECore::Tests::GpuBackend {
         return ReadWebGpuTarget(static_cast<WebGpuRendererBackend&>(renderer), target);
     }
 
+    PixelBuffer ReadTextureLevel(IRenderer& renderer, const ITexture& texture, uint32_t level) {
+        const uint32_t width = MipChain::LevelSide(static_cast<uint32_t>(texture.GetWidth()), level);
+        const uint32_t height = MipChain::LevelSide(static_cast<uint32_t>(texture.GetHeight()), level);
+        return ReadWebGpuPixels(static_cast<WebGpuRendererBackend&>(renderer), static_cast<const WebGpuTexture&>(texture).GetTexture(), level, width, height);
+    }
+
     uint64_t FrameGeometryCapacity(IRenderer& renderer) {
         return static_cast<WebGpuDevice*>(renderer.GetGpuDevice())->GetFrameGeometryCapacity();
     }
@@ -34,6 +42,22 @@ namespace BECore::Tests::GpuBackend {
 
     bool StartsTargetsOpaqueBlack() {
         return false;
+    }
+
+    bool ShowsOffscreenTargetsToImGui() {
+        return true;
+    }
+
+    bool RefusesImpossibleSizes() {
+        return true;
+    }
+
+    bool SurvivesWhatOutlivesDestroy() {
+        return true;
+    }
+
+    StringView UnknownShaderReason() {
+        return "no Wgsl program";
     }
 
     Path SampleModelFile() {

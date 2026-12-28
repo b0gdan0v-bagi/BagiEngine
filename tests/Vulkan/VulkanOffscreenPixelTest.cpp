@@ -1,5 +1,3 @@
-#include <BECore/Renderer/ITexture.h>
-#include <BECore/Renderer/MipChain.h>
 #include <Common/Gpu2DCases.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
@@ -17,24 +15,6 @@ namespace BECore::Tests {
             EXPECT_EQ(image.rgba.size(), size_t{kWidth} * kHeight * kPixelChannels);
             ExpectPixel(image, 0, 0, kBackground);
             ExpectPixel(image, kWidth - 1, kHeight - 1, kBackground);
-        });
-    }
-
-    TEST(VulkanOffscreenPixelTest, ATextureHasItsWholeMipChainUnlessItAsksForNone) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            const Vector<uint8_t> pixels(size_t{kLargeSide} * kLargeSide * kPixelChannels, 255);
-            backend.TakeRenderCounters();
-            const IntrusivePtr<ITexture> full = backend.CreateTexture(pixels.data(), kLargeSide, kLargeSide);
-            const IntrusivePtr<ITexture> single = backend.CreateTexture(pixels.data(), kLargeSide, kLargeSide, TextureMips::None());
-            ASSERT_TRUE(full);
-            ASSERT_TRUE(single);
-
-            EXPECT_EQ(full->GetMipLevelCount(), 7u);
-            EXPECT_EQ(single->GetMipLevelCount(), 1u);
-            const uint64_t fullBytes = MipChain::ChainBytes(kLargeSide, kLargeSide, 7);
-            EXPECT_EQ(full->GetMemoryUsage(), fullBytes);
-            EXPECT_EQ(single->GetMemoryUsage(), pixels.size());
-            EXPECT_EQ(backend.TakeRenderCounters().textureUploadBytes, fullBytes + pixels.size());
         });
     }
 

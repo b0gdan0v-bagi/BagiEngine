@@ -1,5 +1,7 @@
-#include <Common/GpuCases/GpuTestBackend.h>
+#include <BECore/Renderer/MipChain.h>
+#include <Common/GpuPageCases/GpuPageTestBackend.h>
 #include <CoreWebGl/WebGlDevice.h>
+#include <CoreWebGl/WebGlTexture.h>
 #include <WebGl/WebGlTestSupport.h>
 #include <emscripten/html5.h>
 
@@ -29,6 +31,20 @@ namespace BECore::Tests::GpuBackend {
         return ReadWebGlTarget(target);
     }
 
+    PixelBuffer ReadTextureLevel(IRenderer& /*renderer*/, const ITexture& texture, uint32_t level) {
+        const auto name = static_cast<const WebGlTexture&>(texture).GetGlTexture();
+        const uint32_t width = MipChain::LevelSide(static_cast<uint32_t>(texture.GetWidth()), level);
+        const uint32_t height = MipChain::LevelSide(static_cast<uint32_t>(texture.GetHeight()), level);
+        GLuint framebuffer = 0;
+        glGenFramebuffers(1, &framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, name, static_cast<GLint>(level));
+        PixelBuffer image = ReadBoundFramebuffer(width, height);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &framebuffer);
+        return image;
+    }
+
     uint64_t FrameGeometryCapacity(IRenderer& renderer) {
         return static_cast<WebGlDevice*>(renderer.GetGpuDevice())->GetFrameGeometryCapacity();
     }
@@ -39,6 +55,22 @@ namespace BECore::Tests::GpuBackend {
 
     bool StartsTargetsOpaqueBlack() {
         return false;
+    }
+
+    bool ShowsOffscreenTargetsToImGui() {
+        return true;
+    }
+
+    bool RefusesImpossibleSizes() {
+        return true;
+    }
+
+    bool SurvivesWhatOutlivesDestroy() {
+        return true;
+    }
+
+    StringView UnknownShaderReason() {
+        return "no GlslEs program";
     }
 
     Path SampleModelFile() {

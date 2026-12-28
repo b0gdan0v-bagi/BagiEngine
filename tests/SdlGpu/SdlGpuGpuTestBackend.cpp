@@ -39,6 +39,22 @@ namespace BECore::Tests::GpuBackend {
         return true;
     }
 
+    bool ShowsOffscreenTargetsToImGui() {
+        return true;
+    }
+
+    bool RefusesImpossibleSizes() {
+        return true;
+    }
+
+    bool SurvivesWhatOutlivesDestroy() {
+        return true;
+    }
+
+    StringView UnknownShaderReason() {
+        return "no such shader";
+    }
+
     Path SampleModelFile() {
         return GpuPass::SampleModelSourceFile();
     }

@@ -1,6 +1,8 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
-#include <WebGl/WebGlTestSupport.h>
+#include <Common/GpuCases/GpuTestBackend.h>
+
+// The pipelines of the shaders the renderer itself draws with
 
 namespace BECore::Tests {
 
@@ -10,10 +12,10 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    // A shader that spirv-cross translated into something the browser does not compile or link shows only here
-    TEST(WebGlShaderTest, EveryShaderOfTheBuildGetsAPipeline) {
-        WithWebGlBackend(kSide, kSide, [](WebGlRendererBackend& backend) {
-            IGpuDevice* device = backend.GetGpuDevice();
+    // A shader the driver or the browser takes may still not compile, link or match the layout its pipeline is made with: that shows only here
+    TEST(BE_GPU_SUITE(ShaderTest), EveryShaderOfTheRendererGetsAPipeline) {
+        GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
+            IGpuDevice* device = renderer.GetGpuDevice();
             ASSERT_NE(device, nullptr);
             for (const PipelineDesc& desc :
                  {GpuPainter2D::MakePipelineDesc(BlendMode::Alpha), Renderer3D::MakeLitPipelineDesc(), Renderer3D::MakeShadowedLitPipelineDesc(), Renderer3D::MakeShadowDepthPipelineDesc(),
@@ -29,10 +31,10 @@ namespace BECore::Tests {
         });
     }
 
-    // A page without a cook, or a game that names a shader no layer has, gets a refusal that names the missing form, not a crash in GL
-    TEST(WebGlShaderTest, AShaderNoLayerHasIsRefusedAndNamed) {
-        WithWebGlBackend(kSide, kSide, [](WebGlRendererBackend& backend) {
-            IGpuDevice* device = backend.GetGpuDevice();
+    // A build without a cook, or a game that names a shader no layer has, gets a refusal that names what is missing, not a crash in the driver
+    TEST(BE_GPU_SUITE(ShaderTest), AShaderNoLayerHasIsRefusedAndNamed) {
+        GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
+            IGpuDevice* device = renderer.GetGpuDevice();
             ASSERT_NE(device, nullptr);
             PipelineDesc desc = GpuPainter2D::MakePipelineDesc(BlendMode::Alpha);
             desc.shader = "NoLayerHasThis"_intern;
@@ -41,7 +43,7 @@ namespace BECore::Tests {
 
             ASSERT_FALSE(pipeline.has_value());
             EXPECT_NE(pipeline.error().find("'NoLayerHasThis'"), String::npos) << pipeline.error().c_str();
-            EXPECT_NE(pipeline.error().find("no GlslEs program"), String::npos) << pipeline.error().c_str();
+            EXPECT_NE(pipeline.error().find(GpuBackend::UnknownShaderReason().data()), String::npos) << pipeline.error().c_str();
         });
     }
 

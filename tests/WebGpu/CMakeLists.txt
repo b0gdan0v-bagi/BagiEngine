@@ -5,6 +5,7 @@ include(${BAGI_ENGINE_DIR}/tests/Common/WebTestPage.cmake)
 be_add_web_test_page(BagiWebGpuTests WebGpuModule)
 include(${BAGI_ENGINE_DIR}/tests/Common/GpuCases/GpuCases.cmake)
 be_add_gpu_cases(BagiWebGpuTests WebGpu)
+be_add_gpu_page_cases(BagiWebGpuTests)
 
 # The browser answers a read-back from its own loop: with Asyncify a case sleeps until it did (IRenderer::WaitIdle()). The device is
 # asked for before main(), as in every page
