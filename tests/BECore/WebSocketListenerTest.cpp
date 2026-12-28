@@ -446,15 +446,19 @@ namespace BECore::Tests {
 
     TEST_F(WebSocketListenerTest, AFloodOfPingsFromAClientThatDoesNotReadKeepsOnePongWithTheLatestPayload) {
         constexpr int kPings = 10'000;
+        // Windows takes the first two whole however large they are: the writer is held by a later one, and more of them change nothing
+        constexpr int kBigFrames = 4;
         WebSocketListenerSettings settings;
-        // Room for the big frame and a few small ones: a pong of its own per ping would pass it
-        settings.maxOutboxBytes = kMoreThanTheSocketBuffersHold + 64 * 1024;
+        // Room for the big frames and a few small ones
+        settings.maxOutboxBytes = kBigFrames * kMoreThanTheSocketBuffersHold + 64 * 1024;
         const uint16_t port = Start(settings);
         auto client = Connect(port);
         ASSERT_TRUE(client.has_value());
         ASSERT_TRUE(WaitForEvents("open:", 1));
         const WebSocketHandler::ConnectionPtr connection = recorder.ConnectionAt(0);
-        ASSERT_TRUE(connection->QueueText(String(kMoreThanTheSocketBuffersHold, 'x')));
+        for (int i = 0; i < kBigFrames; ++i) {
+            ASSERT_TRUE(connection->QueueText(String(kMoreThanTheSocketBuffersHold, 'x')));
+        }
 
         const Vector<uint8_t> ping = EncodeFrame(WebSocketOpcode::kPing, {}, kClientMask);
         Vector<uint8_t> flood;
@@ -467,9 +471,11 @@ namespace BECore::Tests {
         ASSERT_TRUE(WaitForEvents("text:1:done", 1));
         EXPECT_TRUE(connection->IsOpen());
 
-        const auto big = client->WaitForFrame();
-        ASSERT_TRUE(big.has_value());
-        EXPECT_EQ(big->payload.size(), kMoreThanTheSocketBuffersHold);
+        for (int i = 0; i < kBigFrames; ++i) {
+            const auto big = client->WaitForFrame();
+            ASSERT_TRUE(big.has_value());
+            EXPECT_EQ(big->payload.size(), kMoreThanTheSocketBuffersHold);
+        }
         const auto pong = client->WaitForFrame();
         ASSERT_TRUE(pong.has_value());
         EXPECT_EQ(pong->opcode, WebSocketOpcode::kPong);
