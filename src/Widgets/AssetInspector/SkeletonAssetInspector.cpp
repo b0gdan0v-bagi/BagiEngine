@@ -6,9 +6,9 @@
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/AssetInspector/ClipPlayback.h>
+#include <Widgets/AssetInspector/PreviewPicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -20,7 +20,6 @@ namespace BECore {
         constexpr float kEventsHeightLines = 4.0f;
         /// The picture keeps this much height in a window whose rest leaves it less
         constexpr float kPictureHeightEm = 18.0f;
-        constexpr float kHalf = 0.5f;
 
     }  // namespace
 
@@ -122,13 +121,11 @@ namespace BECore {
             DrawAssetWarning(_preview.GetProblem().empty() ? StringView("The picture needs a renderer") : _preview.GetProblem());
             return;
         }
-        const float width = ImGui::GetContentRegionAvail().x;
         const float height = eastl::max(ImGui::GetContentRegionAvail().y, ImGui::GetFontSize() * kPictureHeightEm);
-        const FitSize fit = FitInside(static_cast<float>(target->GetWidth()), static_cast<float>(target->GetHeight()), width, height, false);
-        if (fit.w <= 0.0f || fit.h <= 0.0f) {
+        const FitSize fit = PlaceCentredPicture(static_cast<float>(target->GetWidth()), static_cast<float>(target->GetHeight()), height, false);
+        if (fit.w <= 0.0f) {
             return;
         }
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - fit.w) * kHalf);
         const ImVec2 corner = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(fit.w, fit.h));
         ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(target->GetImGuiTextureId())), corner, ImVec2(corner.x + fit.w, corner.y + fit.h));

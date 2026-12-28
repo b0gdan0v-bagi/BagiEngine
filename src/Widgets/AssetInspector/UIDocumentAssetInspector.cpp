@@ -5,7 +5,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
-#include <Widgets/TextureEditor/SpriteLibraryView.h>
+#include <Widgets/AssetInspector/PreviewPicture.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -14,7 +14,6 @@ namespace BECore {
 
         /// The screen keeps this much height in a window whose common part leaves it less
         constexpr float kScreenHeightEm = 18.0f;
-        constexpr float kHalf = 0.5f;
 
     }  // namespace
 
@@ -51,13 +50,11 @@ namespace BECore {
     }
 
     void UIDocumentAssetInspector::DrawTarget(const IRenderTarget& target) {
-        const float width = ImGui::GetContentRegionAvail().x;
         const float height = eastl::max(ImGui::GetContentRegionAvail().y, ImGui::GetFontSize() * kScreenHeightEm);
-        const FitSize fit = FitInside(static_cast<float>(target.GetWidth()), static_cast<float>(target.GetHeight()), width, height, false);
-        if (fit.w <= 0.0f || fit.h <= 0.0f) {
+        const FitSize fit = PlaceCentredPicture(static_cast<float>(target.GetWidth()), static_cast<float>(target.GetHeight()), height, false);
+        if (fit.w <= 0.0f) {
             return;
         }
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - fit.w) * kHalf);
         ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(target.GetImGuiTextureId())), ImVec2(fit.w, fit.h));
     }
 

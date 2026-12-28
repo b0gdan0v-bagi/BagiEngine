@@ -5,6 +5,7 @@
 #include <BECore/Model/ModelPickBounds.h>
 #include <BECore/Model/ModelPose.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/WaitForRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <EASTL/algorithm.h>
 #include <cmath>
@@ -277,10 +278,7 @@ namespace BECore {
         _scene.instances.clear();  // they hold the textures of their materials
         if (_renderData) {
             // A frame in flight may still draw from it
-            const IntrusivePtr<IRenderer>& current = CoreManager::GetRenderer();
-            if (current && current->GetId() == _rendererId) {
-                current->WaitIdle();
-            }
+            WaitForRenderer(_rendererId);
         }
         _renderData.Reset();
         _renderer3D.Reset();

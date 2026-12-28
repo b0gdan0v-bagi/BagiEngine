@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/WaitForRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Skeleton2D/SkeletonAnimator.h>
@@ -277,10 +278,7 @@ namespace BECore {
     void SkeletonPreview::ReleaseGpu() {
         if (_skeleton && _isBound) {
             // A frame in flight may still draw from the textures
-            const IntrusivePtr<IRenderer>& current = CoreManager::GetRenderer();
-            if (current && current->GetId() == _rendererId) {
-                current->WaitIdle();
-            }
+            WaitForRenderer(_rendererId);
             _skeleton->sprites.Release();
         }
         _isBound = false;
