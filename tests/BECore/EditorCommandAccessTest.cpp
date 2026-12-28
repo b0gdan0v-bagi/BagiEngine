@@ -43,13 +43,13 @@ namespace BECore::Tests {
         for (const AgentDenial& denial : GetAgentDenials()) {
             entries.emplace_back(denial.entry);
         }
-        EXPECT_EQ(entries, (Vector<String>{"mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "terminal.", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate",
-                                           "artgen.pasteToken", "artgen.signOut", "project.lists.folder", "project.lists.openLocal", "project.lists.openBuild"}));
+        EXPECT_EQ(entries, (Vector<String>{"mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "terminal.", "todo.signIn", "todo.discard", "todo.entries.startAgent", "help.updateApp",
+                                           "help.cancelUpdate", "artgen.pasteToken", "artgen.signOut", "project.lists.folder", "project.lists.openLocal", "project.lists.openBuild"}));
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
-        for (const StringView id : {"terminal.insertNode", "terminal.begin", "mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "todo.signIn", "todo.entries.startAgent", "help.updateApp",
-                                    "help.cancelUpdate"}) {
+        for (const StringView id : {"terminal.insertNode", "terminal.begin", "mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "todo.signIn", "todo.discard", "todo.entries.startAgent",
+                                    "help.updateApp", "help.cancelUpdate"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
             ASSERT_TRUE(reason.has_value()) << String(id).c_str();
