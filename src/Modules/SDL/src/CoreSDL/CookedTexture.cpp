@@ -54,25 +54,13 @@ namespace BECore {
             return std::nullopt;
         }
 
-        String HexDigest(Span<const uint8_t> data) {
-            constexpr StringView kDigits = "0123456789abcdef";
-            const Sha256Digest digest = Sha256(data);
-            String hex;
-            hex.reserve(digest.size() * 2);
-            for (const uint8_t byte : digest) {
-                hex.push_back(kDigits[byte >> 4]);
-                hex.push_back(kDigits[byte & 0x0F]);
-            }
-            return hex;
-        }
-
         /// The digest of @p file with the characters of @p value, where the digest is kept, taken as zeros; the file gets them back
         String DigestAround(Span<uint8_t> file, ValueRange value) {
             Array<uint8_t, kCookedDigestLength> kept{};
             const Span<uint8_t> place = file.subspan(value.offset, value.size);
             std::copy(place.begin(), place.end(), kept.begin());
             std::fill(place.begin(), place.end(), static_cast<uint8_t>('0'));
-            String digest = HexDigest({file.data(), file.size()});
+            String digest = Sha256Hex(Sha256({file.data(), file.size()}));
             std::copy(kept.begin(), kept.end(), place.begin());
             return digest;
         }
@@ -119,7 +107,7 @@ namespace BECore {
     }
 
     String CookedSourceKey(Span<const uint8_t> source, TextureMips mips) {
-        return Format("cook {} mips {} size {} sha256 {}", kTextureCookVersion, mips.GetMaxLevels(), source.size(), HexDigest(source));
+        return Format("cook {} mips {} size {} sha256 {}", kTextureCookVersion, mips.GetMaxLevels(), source.size(), Sha256Hex(Sha256(source)));
     }
 
     bool HasCookedSourceKey(Span<const uint8_t> file) {

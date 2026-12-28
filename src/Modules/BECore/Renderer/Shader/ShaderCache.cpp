@@ -18,7 +18,6 @@ namespace BECore {
         constexpr const char* kPrefApplication = "shader-cache";
         constexpr StringView kSpirvCrossVersionArgument = "--revision";
         constexpr StringView kPartExtension = ".part";
-        constexpr uint32_t kHexDigitsPerByte = 2;
 
 #if defined(SDL_PLATFORM_EMSCRIPTEN) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
         constexpr bool kIsDesktop = false;
@@ -45,15 +44,7 @@ namespace BECore {
             }
 
             [[nodiscard]] String Hex() const {
-                const Sha256Digest digest = Sha256(Span<const uint8_t>(_bytes.data(), _bytes.size()));
-                constexpr StringView kDigits = "0123456789abcdef";
-                String hex;
-                hex.reserve(digest.size() * kHexDigitsPerByte);
-                for (const uint8_t byte : digest) {
-                    hex.push_back(kDigits[byte >> 4]);
-                    hex.push_back(kDigits[byte & 0x0F]);
-                }
-                return hex;
+                return Sha256Hex(Sha256(Span<const uint8_t>(_bytes.data(), _bytes.size())));
             }
 
         private:

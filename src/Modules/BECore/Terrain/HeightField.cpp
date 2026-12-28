@@ -1,5 +1,6 @@
 #include "HeightField.h"
 
+#include <BECore/Utils/ByteStream.h>
 #include <bit>
 #include <cmath>
 
@@ -35,7 +36,7 @@ namespace BECore {
         const float range = maxHeight - minHeight;
         Vector<float> samples(count);
         for (size_t i = 0; i < count; ++i) {
-            const uint32_t raw = uint32_t{bytes[i * kBytesPerSample]} | (uint32_t{bytes[i * kBytesPerSample + 1]} << 8);
+            const uint32_t raw = LoadU16(bytes.data() + i * kBytesPerSample);
             samples[i] = minHeight + static_cast<float>(raw) / kMaxRawHeightSample * range;
         }
         return FromSamples(std::move(samples), side, size);
