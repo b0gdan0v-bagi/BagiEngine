@@ -27,6 +27,8 @@ namespace BECore {
 
     namespace {
 
+        constexpr std::chrono::milliseconds kAcceptPollInterval{50};  // one wait of RunAcceptLoop()
+
         constexpr int kLoopbackListenBacklog = 8;
         constexpr int kPublicListenBacklog = 128;
         constexpr std::chrono::milliseconds kLoopbackConnectTimeout{10'000};
@@ -228,10 +230,6 @@ namespace BECore {
         /// Waits until @p handle can be read (a connection to accept) for at most @p timeout; false on timeout or on an error
         bool WaitReadable(NativeSocket handle, std::chrono::milliseconds timeout) {
             return WaitFor(handle, POLLIN, timeout);
-        }
-
-        std::chrono::milliseconds TimeLeft(std::chrono::steady_clock::time_point deadline) {
-            return std::max(std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()), std::chrono::milliseconds::zero());
         }
 
         /// Limited in rate: a lack of descriptors gives the same error every Socket::kWakeInterval for as long as it lasts
@@ -444,7 +442,7 @@ namespace BECore {
             }
             // Closing or shutting down a listening socket does not wake accept() on every system, so the wait is a poll
             // that the caller repeats; a shut down socket makes poll() report it readable and accept() fail
-            if (!WaitReadable(ToNative(_handle), TimeLeft(deadline))) {
+            if (!WaitReadable(ToNative(_handle), TimeLeftUntil(deadline))) {
                 return std::unexpected(SocketError::TimedOut);
             }
 
@@ -482,8 +480,8 @@ namespace BECore {
             }
             WarnAcceptFailure(_nextAcceptWarning, "accept()", error);
             // The connection may stay in the queue, so poll() would report it again at once
-            SDL_Delay(static_cast<uint32_t>(std::min(kWakeInterval, TimeLeft(deadline)).count()));
-            if (TimeLeft(deadline) == std::chrono::milliseconds::zero()) {
+            SDL_Delay(static_cast<uint32_t>(std::min(kWakeInterval, TimeLeftUntil(deadline)).count()));
+            if (TimeLeftUntil(deadline) == std::chrono::milliseconds::zero()) {
                 return std::unexpected(_shutDown ? SocketError::Failed : SocketError::TimedOut);
             }
         }
@@ -658,6 +656,22 @@ namespace BECore {
             return 0;
         }
         return ntohs(address.sin_port);
+    }
+
+    void RunAcceptLoop(Socket& listener, const std::atomic<bool>& stopping, StringView logName, FunctionRef<void()> onTick, FunctionRef<void(Socket, String)> onAccepted) {
+        while (!stopping) {
+            String peerAddress;
+            auto accepted = listener.Accept(kAcceptPollInterval, &peerAddress);
+            onTick();
+            if (accepted) {
+                onAccepted(std::move(*accepted), std::move(peerAddress));
+            } else if (accepted.error() == SocketError::Failed) {
+                if (!stopping) {
+                    LOG_ERROR("{}: accepting connections failed, no new client can connect", logName);
+                }
+                return;
+            }
+        }
     }
 
 }  // namespace BECore

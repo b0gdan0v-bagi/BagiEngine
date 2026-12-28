@@ -15,6 +15,7 @@ namespace BECore {
         constexpr size_t kCloseCodeSize = 2;
         constexpr size_t kMaxHeaderSize = 1 + 1 + 8 + kMaskSize;  // flags, length marker, 64-bit length, masking key
         constexpr uint8_t kFirstControlOpcode = 0x8;
+        constexpr size_t kReadChunkSize = 16 * 1024;  // one receive of ReadWebSocketMessages()
 
         bool IsControlOpcode(uint8_t opcode) {
             return opcode >= kFirstControlOpcode;
@@ -313,6 +314,43 @@ namespace BECore {
                     message.payload = payload.subspan(kCloseCodeSize);
                 }
                 return Optional<WebSocketMessageView>(message);
+        }
+    }
+
+    void ReadWebSocketMessages(WebSocketFrameParser& parser, Span<const uint8_t> pending, FunctionRef<Optional<size_t>(Span<uint8_t>)> receive, FunctionRef<bool(WebSocketMessageView)> onMessage,
+                               FunctionRef<void(const WebSocketProtocolError&)> onProtocolError) {
+        // The zone ends before a callback runs, so the parse is not counted with the dispatch; the blocking receive is outside it
+        const auto feed = [&parser](Span<const uint8_t> bytes) {
+            BE_PROFILE_SCOPE("WS read");
+            parser.Feed(bytes);
+        };
+        const auto pop = [&parser] {
+            BE_PROFILE_SCOPE("WS read");
+            return parser.PopView();
+        };
+        feed(pending);
+
+        Array<uint8_t, kReadChunkSize> chunk;
+        for (;;) {
+            for (;;) {
+                const auto popped = pop();
+                if (!popped) {
+                    onProtocolError(popped.error());
+                    return;
+                }
+                if (!popped->has_value()) {
+                    break;
+                }
+                if (!onMessage(**popped)) {
+                    return;
+                }
+            }
+
+            const Optional<size_t> received = receive(Span<uint8_t>(chunk.data(), chunk.size()));
+            if (!received) {
+                return;
+            }
+            feed(Span<const uint8_t>(chunk.data(), *received));
         }
     }
 

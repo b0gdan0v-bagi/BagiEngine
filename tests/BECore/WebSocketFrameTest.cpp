@@ -707,4 +707,28 @@ namespace BECore::Tests {
         }
     }
 
+    // What a peer sends in one packet with its handshake is in the caller's buffer already, and nothing may ever follow it
+    TEST(WebSocketFrameTest, TheReadLoopHandsOverWhatCameWithTheHandshakeBeforeItReceives) {
+        const Vector<uint8_t> pending = EncodeTextFrame("early", WebSocketMask{1, 2, 3, 4});
+        WebSocketFrameParser parser;
+        Vector<String> texts;
+        size_t textsAtFirstReceive = 0;
+
+        ReadWebSocketMessages(
+            parser, Span<const uint8_t>(pending.data(), pending.size()),
+            [&](Span<uint8_t>) -> Optional<size_t> {
+                textsAtFirstReceive = texts.size();
+                return std::nullopt;
+            },
+            [&](WebSocketMessageView message) {
+                texts.emplace_back(message.GetText().data(), message.GetText().size());
+                return true;
+            },
+            [](const WebSocketProtocolError& error) { ADD_FAILURE() << error.reason.c_str(); });
+
+        EXPECT_EQ(textsAtFirstReceive, 1u);
+        ASSERT_EQ(texts.size(), 1u);
+        EXPECT_EQ(texts[0], "early");
+    }
+
 }  // namespace BECore::Tests

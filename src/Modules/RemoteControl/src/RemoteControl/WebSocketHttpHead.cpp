@@ -15,9 +15,8 @@ namespace BECore {
                                 FunctionRef<std::expected<size_t, SocketError>(Span<uint8_t>)> receive, Vector<uint8_t>& received) {
         Array<uint8_t, kChunkSize> chunk;
         for (;;) {
-            // Zero would mean "wait for ever" to the socket, so a deadline that is (nearly) reached ends the read
-            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-            if (left <= std::chrono::milliseconds::zero()) {
+            const auto left = TimeLeftUntil(deadline);
+            if (left == std::chrono::milliseconds::zero()) {
                 return {HttpHeadOutcome::DeadlinePassed};
             }
             setReceiveTimeout(left);

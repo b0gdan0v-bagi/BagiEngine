@@ -7,12 +7,12 @@
 
 namespace BECore {
 
-    /// A `ws://` or `wss://` address split into what a client needs to connect
+    /// A `ws://` or `wss://` address split into what a client needs to connect; HttpClient's HttpUrl is the same for `http(s)://`
     struct WebSocketUrl {
-        bool secure = false;  // wss
-        String host;          // lower case, a name or an IPv4 literal
-        uint16_t port = 0;    // written, or the default of the scheme
-        String pathAndQuery;  // starts with '/', the query is kept
+        bool secure = false;        // wss, https
+        String host;                // lower case, a name or an IPv4 literal
+        uint16_t port = 0;          // written, or the default of the scheme
+        String pathAndQuery = "/";  // starts with '/', the query is kept
     };
 
     /// Longest URL text ParseWebSocketUrl() takes

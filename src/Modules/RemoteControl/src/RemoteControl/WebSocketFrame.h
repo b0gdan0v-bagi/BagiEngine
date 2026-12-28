@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -168,5 +169,16 @@ namespace BECore {
         Vector<uint8_t> _fragments;
         bool _fragmentsDelivered = false;  // _fragments holds the message PopView() returned last; the next call empties it
     };
+
+    /**
+     * @brief The read loop of a connection: feeds @p parser with @p pending (what came behind the handshake) and then with what
+     * @p receive reads, and hands every message to @p onMessage.
+     *
+     * @p receive fills the buffer it gets and returns the byte count, or no value to end the loop. The loop also ends when
+     * @p onMessage returns false, and on a protocol violation after @p onProtocolError ran. The view a message holds is valid
+     * during the call only.
+     */
+    void ReadWebSocketMessages(WebSocketFrameParser& parser, Span<const uint8_t> pending, FunctionRef<Optional<size_t>(Span<uint8_t>)> receive, FunctionRef<bool(WebSocketMessageView)> onMessage,
+                               FunctionRef<void(const WebSocketProtocolError&)> onProtocolError);
 
 }  // namespace BECore

@@ -4,6 +4,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <RemoteControl/HttpClientMessage.h>
 #include <RemoteControl/Tls/TlsStream.h>
+#include <RemoteControl/WebSocketUrl.h>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -12,13 +13,8 @@
 
 namespace BECore {
 
-    /// An `http://` or `https://` address split into what a client needs to connect
-    struct HttpUrl {
-        bool secure = false;        // https
-        String host;                // lower case, a name or an IPv4 literal
-        uint16_t port = 0;          // written, or the default of the scheme
-        String pathAndQuery = "/";  // starts with '/', the query is kept
-    };
+    /// An `http://` or `https://` address: the two pairs of schemes split into the same parts (`secure` is https)
+    using HttpUrl = WebSocketUrl;
 
     /**
      * @brief Parses `http://host[:port][/path][?query]` (the scheme `https` too; any case).
@@ -27,9 +23,6 @@ namespace BECore {
      * fragment, no blank or non-ASCII byte. The port defaults to 80 (443 for https). The error is a message for the log.
      */
     [[nodiscard]] std::expected<HttpUrl, String> ParseHttpUrl(StringView text);
-
-    /// The `Host` header value for a request to @p url: the port is left out when it is the default of the scheme
-    [[nodiscard]] String GetHostHeader(const HttpUrl& url);
 
     /// True for the addresses of this machine that a bearer token may cross in clear text: `localhost` and `127.0.0.1`
     [[nodiscard]] bool IsLoopbackHost(StringView host);
