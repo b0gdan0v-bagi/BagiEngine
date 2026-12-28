@@ -1,7 +1,9 @@
 #include "DecalPass.h"
 
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/Render3D/EnvironmentBinding.h>
+#include <BECore/Renderer/Render3D/MeshMapBinding.h>
 
 namespace BECore {
 
@@ -26,11 +28,6 @@ namespace BECore {
         constexpr uint32_t kMetallicRoughnessSlot = 3;
         constexpr uint32_t kFirstLightingSlot = 4;
 
-        template <typename T>
-        Span<const std::byte> BytesOf(const T& value) {
-            return {reinterpret_cast<const std::byte*>(&value), sizeof(T)};
-        }
-
     }  // namespace
 
     PipelineDesc DecalPass::MakePipelineDesc(bool shadowed, BlendMode blend, ColorFormat format) {
@@ -52,27 +49,20 @@ namespace BECore {
 
     std::expected<void, String> DecalPass::Prepare(IGpuDevice& device, Span<const DecalDraw> draws, bool shadowed, ColorFormat format) {
         if (!_corners) {
-            const Span<const std::byte> bytes = BytesOf(kBoxCorners);
+            const Span<const std::byte> bytes = ByteSpanOf(kBoxCorners);
             _corners = device.CreateBuffer({BufferUsage::Vertex, static_cast<uint32_t>(bytes.size()), ShaderIds::decal3D}, bytes);
         }
         if (!_indices) {
-            const Span<const std::byte> bytes = BytesOf(kBoxIndices);
+            const Span<const std::byte> bytes = ByteSpanOf(kBoxIndices);
             _indices = device.CreateBuffer({BufferUsage::Index, static_cast<uint32_t>(bytes.size()), ShaderIds::decal3D}, bytes);
         }
         if (!_corners || !_indices) {
             return std::unexpected(String("DecalPass: no buffer for the box of the decals"));
         }
         for (const DecalDraw& draw : draws) {
-            IntrusivePtr<IGpuPipeline>& pipeline = PipelineOf(format, shadowed, draw.blend);
-            if (pipeline) {
-                continue;
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(shadowed, draw.blend, format), PipelineOf(format, shadowed, draw.blend), "DecalPass"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(shadowed, draw.blend, format);
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("DecalPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         return {};
     }
@@ -85,13 +75,6 @@ namespace BECore {
         pass.debugName = ShaderIds::decal3D;
         device.BeginPass(pass);
 
-        const auto bindMap = [&](uint32_t slot, ITexture* texture, const TextureWrapping& wrap) {
-            if (texture == nullptr) {
-                device.SetTexture(slot, *input.white);
-                return;
-            }
-            device.SetTexture(slot, *texture, TextureSampling{.wrap = wrap, .anisotropy = input.anisotropy});
-        };
         const IGpuPipeline* bound = nullptr;
         for (const DecalDraw& draw : draws) {
             IGpuPipeline& pipeline = *PipelineOf(input.format, shadowed, draw.blend);
@@ -99,25 +82,21 @@ namespace BECore {
                 bound = &pipeline;
                 device.SetPipeline(pipeline);
                 // A change of pipeline drops the constants
-                device.SetConstants(ConstantsSlot::Frame, BytesOf(*input.frame));
+                device.SetConstants(ConstantsSlot::Frame, ByteSpanOf(*input.frame));
                 device.SetDepthTexture(kDepthSlot, *input.depth);
                 uint32_t slot = kFirstLightingSlot;
                 if (shadowed) {
                     device.SetDepthTexture(slot++, *input.shadowMap);
                 }
                 BindEnvironment(device, slot++, *input.environment);
-                if (input.occlusion != nullptr) {
-                    device.SetTargetTexture(slot, *input.occlusion);
-                } else {
-                    device.SetTexture(slot, *input.white);
-                }
+                BindTargetOrWhite(device, slot, input.occlusion, *input.white);
             }
             DecalDrawConstants constants = input.constants;
             constants.blending = Vec4{draw.blend == BlendMode::Alpha ? 1.0f : 0.0f, draw.blend == BlendMode::Multiply ? 1.0f : 0.0f, 0.0f, 0.0f};
-            device.SetConstants(ConstantsSlot::Draw, BytesOf(constants));
-            bindMap(kBaseColorSlot, draw.texture, draw.wraps.baseColor);
-            bindMap(kNormalSlot, draw.normalMap, draw.wraps.normal);
-            bindMap(kMetallicRoughnessSlot, draw.metallicRoughnessMap, draw.wraps.metallicRoughness);
+            device.SetConstants(ConstantsSlot::Draw, ByteSpanOf(constants));
+            BindMeshMap(device, kBaseColorSlot, draw.texture, draw.wraps.baseColor, *input.white, input.anisotropy);
+            BindMeshMap(device, kNormalSlot, draw.normalMap, draw.wraps.normal, *input.white, input.anisotropy);
+            BindMeshMap(device, kMetallicRoughnessSlot, draw.metallicRoughnessMap, draw.wraps.metallicRoughness, *input.white, input.anisotropy);
             device.SetVertexBuffer(*_corners);
             device.SetIndexBuffer(*_indices, IndexType::Uint16);
             device.SetFrameInstances(instances, draw.firstInstance);
@@ -129,9 +108,7 @@ namespace BECore {
     void DecalPass::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
         for (Array<Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount>, 2>& byFormat : _pipelines) {
             for (Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount>& pipelines : byFormat) {
-                for (IntrusivePtr<IGpuPipeline>& pipeline : pipelines) {
-                    RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-                }
+                RemakeIfShaderReplaced(device, library, seenRevision, pipelines);
             }
         }
     }

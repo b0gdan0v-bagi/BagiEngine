@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 
@@ -11,10 +12,6 @@ namespace BECore {
 
         // What the atlas and a level clear to: the draws replace every texel of a tile, the rest of the atlas is never read
         constexpr Color kClearColor{0, 0, 0, 0};
-
-        uint32_t LevelSide(uint32_t pictureSide, uint32_t level) {
-            return std::max(1u, pictureSide >> level);
-        }
 
     }  // namespace
 
@@ -29,15 +26,15 @@ namespace BECore {
     Rect ScreenReflectionSource::GetTile(uint32_t width, uint32_t height, uint32_t level) {
         uint32_t top = 0;
         for (uint32_t above = 1; above < level; ++above) {
-            top += LevelSide(height, above);
+            top += MipChain::LevelSide(height, above);
         }
-        return Rect(static_cast<float>(level == 0 ? 0 : width), static_cast<float>(top), static_cast<float>(LevelSide(width, level)), static_cast<float>(LevelSide(height, level)));
+        return Rect(static_cast<float>(level == 0 ? 0 : width), static_cast<float>(top), static_cast<float>(MipChain::LevelSide(width, level)), static_cast<float>(MipChain::LevelSide(height, level)));
     }
 
     Rect ScreenReflectionSource::GetAtlasRect(uint32_t width, uint32_t height) {
         // The column is higher than the picture only where a level of a tiny picture cannot shrink below a texel
         const Rect last = GetTile(width, height, kScreenReflectionBlurLevels);
-        return Rect(0.0f, 0.0f, static_cast<float>(width + LevelSide(width, 1)), std::max(static_cast<float>(height), last.y + last.h));
+        return Rect(0.0f, 0.0f, static_cast<float>(width + MipChain::LevelSide(width, 1)), std::max(static_cast<float>(height), last.y + last.h));
     }
 
     std::expected<void, String> ScreenReflectionSource::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
@@ -47,21 +44,10 @@ namespace BECore {
         if (!device.SupportsColorFormat(ColorFormat::Rgba16Float)) {
             return std::unexpected(String("ScreenReflectionSource: the device has no float color target"));
         }
-        const auto make = [&device](IntrusivePtr<IGpuPipeline>& pipeline, const PipelineDesc& desc) -> std::expected<void, String> {
-            if (pipeline) {
-                return {};
-            }
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("ScreenReflectionSource: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
-            return {};
-        };
-        if (auto made = make(_copy, MakeCopyPipelineDesc()); !made) {
+        if (auto made = MakePipelineOnce(device, MakeCopyPipelineDesc(), _copy, "ScreenReflectionSource"); !made) {
             return made;
         }
-        if (auto made = make(_downsample, MakeDownsamplePipelineDesc()); !made) {
+        if (auto made = MakePipelineOnce(device, MakeDownsamplePipelineDesc(), _downsample, "ScreenReflectionSource"); !made) {
             return made;
         }
         if (_width == width && _height == height) {

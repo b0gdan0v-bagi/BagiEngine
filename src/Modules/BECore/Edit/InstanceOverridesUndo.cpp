@@ -179,7 +179,7 @@ namespace BECore {
             history.DropSteps();
             if (result.restored > 0) {
                 // A scene saved since the apply holds no override that has just come back
-                history.MarkChangedOutside();
+                history.MarkChangedOutside(scene);
             }
             ScenesRestoredEvent::Emit();
         }

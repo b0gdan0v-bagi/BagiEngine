@@ -37,6 +37,20 @@ namespace BECore {
             Optional<PropertyValue> value;
         };
 
+        /// Whether @p value is in the range of `float`, so that it may be narrowed to one
+        [[nodiscard]] bool FitsFloat(double value) {
+            return std::abs(value) <= std::numeric_limits<float>::max();
+        }
+
+        /// A `float` field is read as the `double` of its value, which a decimal such as 0.1 does not equal: a held value that a `float` gives back
+        /// is compared with the wanted number narrowed as well
+        [[nodiscard]] bool RealsEqual(double held, double wanted) {
+            if (held == wanted) {
+                return true;
+            }
+            return FitsFloat(held) && FitsFloat(wanted) && static_cast<float>(held) == held && static_cast<float>(held) == static_cast<float>(wanted);
+        }
+
         /// Whole numbers compare exactly (a `uint64_t` above the `int64_t` range is never an `int64_t`), anything else through `double`; no coercion between a
         /// number, a text and a bool
         [[nodiscard]] bool ValuesEqual(const PropertyValue& held, const PropertyValue& wanted) {
@@ -46,7 +60,9 @@ namespace BECore {
                     using Right = std::decay_t<decltype(right)>;
                     constexpr bool leftIsNumber = std::is_arithmetic_v<Left> && !std::is_same_v<Left, bool>;
                     constexpr bool rightIsNumber = std::is_arithmetic_v<Right> && !std::is_same_v<Right, bool>;
-                    if constexpr (std::is_same_v<Left, Right>) {
+                    if constexpr (std::is_same_v<Left, double> && std::is_same_v<Right, double>) {
+                        return RealsEqual(left, right);
+                    } else if constexpr (std::is_same_v<Left, Right>) {
                         return left == right;
                     } else if constexpr (!leftIsNumber || !rightIsNumber) {
                         return false;

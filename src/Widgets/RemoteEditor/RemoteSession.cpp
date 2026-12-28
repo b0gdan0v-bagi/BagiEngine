@@ -204,6 +204,8 @@ namespace BECore {
         if (_saveStatus.state == RemoteSaveState::Pending) {
             _saveStatus.state = RemoteSaveState::Unconfirmed;
         }
+        // The program may have taken a write whose answer is lost with the link, and only a save makes that safe
+        _acceptedWrites += _sentWrites.size();
         _sentWrites.clear();
         _schemaDueAt.reset();
         _treeDueAt.reset();
@@ -238,7 +240,7 @@ namespace BECore {
     void RemoteSession::HandleOpened() {
         _open = true;
         // The edits made for the last connection are not for what answers now
-        _writes.Clear();
+        _writes.DropForNewConnection();
         _picture.ClearError();
         _pickError.Clear();
         _statusRequest = SendRequest(kStatus, [](JsonWriter&) {});

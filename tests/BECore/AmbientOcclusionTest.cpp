@@ -426,7 +426,7 @@ namespace BECore::Tests {
 
         f.TurnOn();
         f.Render();
-        EXPECT_EQ(f.device->pipelinesCreated, pipelines + 2);  // the depth pipeline is the shadow map's and stays
+        EXPECT_EQ(f.device->pipelinesCreated, pipelines);
         EXPECT_EQ(f.device->depthTexturesCreated, depthTextures + 1);
         EXPECT_EQ(f.renderer.colorTargetsMade, 2 * targets);
     }

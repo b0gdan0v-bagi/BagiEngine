@@ -194,6 +194,23 @@ namespace BECore {
         return element;
     }
 
+    std::expected<ReflectedConfigDocument::Element, String> ReflectedConfigDocument::LoadElementOrEmpty(const List& list, pugi::xml_node node, const TypeInfo& type) {
+        if (node) {
+            return LoadElement(node, type);
+        }
+        // What an empty node of the type loads as is what a save measures the element against
+        pugi::xml_document empty;
+        const String elementName(list.elementName);
+        pugi::xml_node made = empty.append_child(elementName.c_str());
+        SetAttribute(made, kTypeAttribute, type.Name());
+        std::expected<Element, String> element = LoadElement(made, type);
+        if (element) {
+            element->node = {};
+            element->writtenType = nullptr;
+        }
+        return element;
+    }
+
     std::expected<ReflectedConfigDocument, String> ReflectedConfigDocument::Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry, const ContentRootRegistry& roots,
                                                                                  const EditableConfigRegistry& editable) {
         StringView rootTypeName;
@@ -399,7 +416,7 @@ namespace BECore {
         if (auto declared = DeclareContext(); !declared) {
             return declared;
         }
-        std::expected<Element, String> next = LoadElement(old.node, type);
+        std::expected<Element, String> next = LoadElementOrEmpty(owner, old.node, type);
         if (!next) {
             return std::unexpected(next.error());
         }
@@ -491,7 +508,7 @@ namespace BECore {
             return false;
         }
         // Read from the DOM as it is now, which a save may have changed: `Apply` writes what differs from that
-        std::expected<Element, String> next = LoadElement(element->node, *wanted.type);
+        std::expected<Element, String> next = LoadElementOrEmpty(_lists[*command.GetAddress().list], element->node, *wanted.type);
         if (!next) {
             LOG_WARNING("[ReflectedConfigDocument] {} cannot become {}: {}", NameOf(command.GetAddress()), wanted.type->Name(), next.error());
             return false;
@@ -557,17 +574,10 @@ namespace BECore {
         if (auto declared = DeclareContext(); !declared) {
             return std::unexpected(declared.error());
         }
-        // What an empty node of the type loads as is what a save measures the element against
-        pugi::xml_document empty;
-        const String elementName(list.elementName);
-        pugi::xml_node node = empty.append_child(elementName.c_str());
-        SetAttribute(node, kTypeAttribute, type.Name());
-        std::expected<Element, String> element = LoadElement(node, type);
+        std::expected<Element, String> element = LoadElementOrEmpty(list, {}, type);
         if (!element) {
             return element;
         }
-        element->node = {};
-        element->writtenType = nullptr;
         if (data != nullptr) {
             StringView named;
             data->ReadAttributeView(kTypeAttribute, named);

@@ -18,6 +18,7 @@ namespace BECore {
         ArtGenModelSlot::Row ReadRow(const ArtGenVariant& variant) {
             ArtGenModelSlot::Row row;
             row.path = variant.path;
+            row.revision = variant.revision;
             const auto model = ReadArtGenModelFile(StringView(variant.path));
             if (!model) {
                 row.error = model.error();
@@ -45,10 +46,11 @@ namespace BECore {
         // A run that kept its variants appends to them
         bool same = _rows.size() <= run.variants.size();
         for (size_t i = 0; same && i < _rows.size(); ++i) {
-            same = _rows[i].path == run.variants[i].path;
+            same = _rows[i].path == run.variants[i].path && _rows[i].revision == run.variants[i].revision;
         }
         if (!same) {
-            _rows.clear();
+            // The preview goes too: the view does not read the path it shows again
+            Drop();
         }
         while (_rows.size() < run.variants.size()) {
             _rows.push_back(ReadRow(run.variants[_rows.size()]));

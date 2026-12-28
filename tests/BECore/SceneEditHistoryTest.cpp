@@ -10,6 +10,7 @@
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/SceneEditHistoryTest.h>
@@ -20,8 +21,11 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Events/SceneEvents.h>
 #include <Generated/SceneEditHistoryTest.gen.hpp>
 #include <LuauHost/ScriptComponent.h>
+#include <Widgets/EditorLayout/PageLeaveGuard.h>
+#include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -85,6 +89,9 @@ namespace BECore::Tests {
 
         void TearDown() override {
             CoreManager::GetPlaySession().Reset();
+            // What a test of the widget or of the catalog leaves in the engine's own
+            CoreManager::GetSceneEditHistory().Clear();
+            EngineEnvironment::UseSceneManager({});
             _manager.Reset();
         }
 
@@ -352,6 +359,98 @@ namespace BECore::Tests {
         EXPECT_EQ(Node("Edited").GetName(), "Edited"_intern);
         _history.MarkSaved();
         EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, SavingOneSceneLeavesTheOneThatWasLeftUnsavedAndNamedByALeave) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        EngineEnvironment::UseSceneManager(_manager);
+        _manager->SetActiveScene("Main"_intern);
+        const IntrusivePtr<SceneEditorWidget> editor = New<SceneEditorWidget>();
+        XmlDeserializer config;
+        ASSERT_TRUE(editor->Initialize(config));
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        ASSERT_TRUE(history.RenameNode(*_scene, Node("A"), "Edited"_intern));
+
+        // A switch that asks nothing, then a write of the scene now shown ahead of any call that binds the history to it
+        _manager->SetActiveScene("Other"_intern);
+        SceneEvents::SceneNodeEditedEvent::Emit(&other, &Require(FindNodeBelow(other.GetRootNode(), "Foreign")));
+        EXPECT_TRUE(editor->GetInspected().dirty);
+        SceneEvents::SceneSavedEvent::Emit(&other);
+
+        EXPECT_FALSE(editor->GetInspected().dirty);
+        EXPECT_TRUE(history.IsDirty());
+        const Vector<String> asked = GetUnsavedEditIds(CoreManager::GetEditorDocuments(), history.IsDirty());
+        ASSERT_EQ(asked.size(), 1u);
+        EXPECT_EQ(asked[0], "scene:Main");
+        const EditorUnsavedDocuments unsaved = CoreManager::GetEditorDocuments().CollectUnsaved();
+        EXPECT_TRUE(unsaved.saveable.empty()) << "only the scene that is shown is saved";
+        EXPECT_EQ(unsaved.blocked.size(), 1u);
+        history.Bind(*_scene);
+        EXPECT_TRUE(history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, ReadingOneSceneBackClearsItsMarkAlone) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        const SceneStateSnapshot main = SceneStateSnapshot::CaptureScene(*_manager, "Main"_intern);
+        const SceneStateSnapshot second = SceneStateSnapshot::CaptureScene(*_manager, "Other"_intern);
+        ASSERT_TRUE(history.RenameNode(*_scene, Node("A"), "Edited"_intern));
+        ASSERT_TRUE(history.AddNode(other, "Added"_intern));
+
+        ASSERT_TRUE(ReplaceSceneNodes(*_manager, "Other"_intern, second));
+        EXPECT_TRUE(history.IsDirty()) << "the scene that was left is still unsaved";
+
+        ASSERT_TRUE(ReplaceSceneNodes(*_manager, "Main"_intern, main));
+        EXPECT_FALSE(history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, EachSceneThatWasLeftKeepsItsOwnUnsavedMark) {
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Edited"_intern));
+        _history.Bind(other);
+        EXPECT_TRUE(_history.IsDirty(*_scene));
+        EXPECT_FALSE(_history.IsDirty(other));
+
+        ASSERT_TRUE(_history.AddNode(other, "Added"_intern));
+        const uint64_t version = _history.Version();
+        _history.MarkSaved(*_scene);
+
+        EXPECT_FALSE(_history.IsDirty(*_scene));
+        EXPECT_TRUE(_history.IsDirty(other)) << "the steps of the bound scene are not saved by that";
+        EXPECT_NE(_history.Version(), version);
+
+        _history.MarkChangedOutside(*_scene);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u) << "a mark of another scene drops no step";
+        _history.Forget(*_scene);
+        EXPECT_FALSE(_history.IsDirty(*_scene));
+        EXPECT_TRUE(_history.IsDirty(other));
+        _history.Forget(other);
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, ATrialKeepsTheMarksOfTheScenesThatWereLeft) {
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Edited"_intern));
+        _history.Bind(other);
+
+        _history.OpenTrial();
+        ASSERT_TRUE(_history.AddNode(other, "Tried"_intern));
+        EXPECT_TRUE(_history.IsDirty(*_scene));
+        EXPECT_FALSE(_history.IsDirty(other)) << "what it was when the trial opened";
+        _history.DropTrial();
+
+        EXPECT_TRUE(_history.IsDirty(*_scene));
+        EXPECT_FALSE(_history.IsDirty(other));
+
+        // A save of the trial writes what the restore takes back
+        _history.OpenTrial();
+        _history.MarkSaved(*_scene);
+        _history.MarkSaved(other);
+        _history.DropTrial();
+        EXPECT_TRUE(_history.IsDirty(*_scene));
+        EXPECT_TRUE(_history.IsDirty(other));
     }
 
     TEST_F(SceneEditHistoryTest, AnEditOpenAcrossASceneSwitchIsDropped) {

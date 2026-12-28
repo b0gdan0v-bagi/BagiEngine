@@ -202,6 +202,13 @@ namespace BECore {
                 return std::unexpected<String>(read.error());
             }
             entries = SortedUnique(eastl::move(*read));
+        } else if (!table.entries.empty()) {
+            // Written onto nothing, the other presets would be gone from the file and the library alike
+            if (!table.deletionTold) {
+                table.deletionTold = true;
+                return std::unexpected<String>(Format("'{}' was deleted: save again to write it anew", fileName));
+            }
+            entries = table.entries;
         }
         const auto place = PlaceOf(entries, name);
         if (IsAt(entries, place, name)) {
@@ -231,6 +238,7 @@ namespace BECore {
         }
         NoteProjectFileWritten(Files(), target);
         table.entries = eastl::move(entries);
+        table.deletionTold = false;
         RebuildListing();
         ++_version;
         return {};

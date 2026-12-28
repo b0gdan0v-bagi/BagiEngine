@@ -30,7 +30,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 
 ## The scene history
 
-`SceneEditHistory` (`CoreManager::GetSceneEditHistory()`) does the edits of a scene and records them, so one undo takes back whatever went through it, whoever made it. It holds **one scene at a time**; a call for another drops the steps, and unsaved changes stay as a change outside.
+`SceneEditHistory` (`CoreManager::GetSceneEditHistory()`) does the edits of a scene and records them, so one undo takes back whatever went through it, whoever made it. It holds **the steps of one scene at a time**; a call for another drops them, and unsaved changes stay with their scene as a change outside.
 
 - **Field edits** go `BeginEdit` on the caller's `SceneEditCapture`, the writes, `CommitEdit`. Edits that overlap in time must not share a capture.
 - **A group** (`BeginGroup` / `EndGroup`, `RollbackGroup`; `SceneEditHistory.h`) makes one step of every edit inside. A step addresses what it changed as it was at that edit, so fields are committed ahead of an edit of the same group that moves their component or element.
@@ -41,7 +41,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 - **A reference** (`Scene/CLAUDE.md`, "Object references") is made inside a field edit: `MakeReference` gives the node ids its text needs and `CommitEdit` puts them into the field's step, so one undo takes back both.
 - **Components of a class that allows several** (`IComponent::AllowsSeveral()`) are added beside the others, and each is removed (`RemoveComponent` by the component) and moved (`MoveComponent`) alone.
 - **A list element** insert or removal is one step. In a canvas's element tree the step holds saved data and brings back a new object; any other list is a change of the field that holds it.
-- **Unsaved** (`IsDirty`): away from the saved point, a group holding a command, or `MarkChangedOutside` since the last `MarkSaved` (a write that is no step).
+- **Unsaved** (`IsDirty`): away from the saved point, a group holding a command, or `MarkChangedOutside` (a write that is no step) since the last `MarkSaved`. Ask and save a scene by name (`IsDirty(scene)`, `MarkSaved(scene)`); `IsDirty()` is for whoever leaves or reloads everything. A deleted scene needs `Forget`, or no save ever clears its mark.
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, hence `CollectUnsavedRects`.
 
 ## What a draw writes
@@ -51,7 +51,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **Only while edited**, and only in authored nodes. A Play and the Play mode save what the objects hold.
 - **Every other write is an edit**, also one a component makes when attached, updated or sent an event: nothing tells it from a tool's, and losing a real edit is worse than keeping an extra value. Canvas elements a draw adds, removes or moves stay too: no field write takes that back.
 - **A record** keeps the authored and the drawn value of one field. A draw over the drawn value keeps the authored one; over another value, that one is the authored; a draw that writes the authored value back ends it. Another value seen outside a draw supersedes the record; only an undo, redo or jump that brings the drawn one back revives it.
-- **It follows its target** (also to a new object at the same path and name). A component or element gone from its node takes its records; a node out of the scene keeps them, and a Play does too; whoever makes nodes anew from authored data calls `Forget`, but not in a Play: those nodes are thrown away at Stop, and the records are of the scenes that come back.
+- **It follows its target** (also to a new object at the same path and name). A component or element gone from its node takes its records, so a removal gives the authored values back (`Release`) ahead of its snapshot, else an undo would restore the drawn ones as authored; a node out of the scene keeps them, and a Play does too; whoever makes nodes anew from authored data calls `Forget`, but not in a Play: those nodes are thrown away at Stop, and the records are of the scenes that come back.
 - Whoever saves or copies the live objects holds an `AuthoredView`.
 
 ## The edit journal

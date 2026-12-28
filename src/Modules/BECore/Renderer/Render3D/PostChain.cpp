@@ -43,119 +43,33 @@ namespace BECore {
             return;
         }
         IntrusivePtr<IGpuPipeline>& pipeline = _viewPipelines[ViewIndex(view)];
-        if (!pipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(MakeViewPipelineDesc(view));
-            if (!made) {
-                if (!_viewFailureReported) {
-                    _viewFailureReported = true;
-                    LOG_WARNING("PostChain: the view {} is not drawn, the picture is: {}", EnumUtils<PostView>::ToString(view), made.error());
-                }
-                return;
+        if (const std::expected<void, String> made = MakePipelineOnce(device, MakeViewPipelineDesc(view), pipeline, "PostChain"); !made) {
+            if (!_viewFailureReported) {
+                _viewFailureReported = true;
+                LOG_WARNING("PostChain: the view {} is not drawn, the picture is: {}", EnumUtils<PostView>::ToString(view), made.error());
             }
-            pipeline = std::move(*made);
+            return;
         }
         _viewFailureReported = false;
         _view = view;
     }
 
-    void PostChain::PrepareBloom(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const BloomSettings& settings) {
-        _bloomActive = false;
-        if (!(settings.strength > 0.0f)) {
-            _bloom.Release();
-            _bloomFailureReported = false;
-            return;
-        }
-        const std::expected<void, String> prepared = _bloom.Prepare(renderer, device, width, height, settings);
-        if (prepared) {
-            _bloomActive = true;
-            _bloomFailureReported = false;
-            return;
-        }
-        _bloom.Release();
-        if (!_bloomFailureReported) {
-            _bloomFailureReported = true;
-            LOG_WARNING("PostChain: the bloom is not drawn, the picture has none: {}", prepared.error());
-        }
-    }
-
-    void PostChain::PrepareLdr(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const LdrSettings& settings) {
-        _ldrActive = false;
-        if (!LdrChain::AnyStepOn(settings)) {
-            _ldr.Release();
-            _ldrFailureReported = false;
-            return;
-        }
-        const std::expected<void, String> prepared = _ldr.Prepare(renderer, device, width, height, settings);
-        if (prepared) {
-            _ldrActive = true;
-            _ldrFailureReported = false;
-            return;
-        }
-        _ldr.Release();
-        if (!_ldrFailureReported) {
-            _ldrFailureReported = true;
-            LOG_WARNING("PostChain: the LDR steps are not drawn, the picture has none: {}", prepared.error());
-        }
-    }
-
-    void PostChain::PrepareDepthOfField(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const DepthOfFieldSettings& settings) {
-        _depthOfFieldActive = false;
-        if (!IsDepthOfFieldOn(settings)) {
-            _depthOfField.Reset();
-            _depthOfFieldFailureReported = false;
-            return;
-        }
-        const std::expected<void, String> prepared = _depthOfField.Prepare(renderer, device, width, height, settings);
-        if (prepared) {
-            _depthOfFieldActive = true;
-            _depthOfFieldFailureReported = false;
-            return;
-        }
-        _depthOfField.Release();
-        if (!_depthOfFieldFailureReported) {
-            _depthOfFieldFailureReported = true;
-            LOG_WARNING("PostChain: the depth of field is not drawn, the picture is sharp: {}", prepared.error());
-        }
-    }
-
-    void PostChain::PrepareMotionBlur(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const MotionBlurSettings& settings) {
-        _motionBlurActive = false;
-        if (!IsMotionBlurOn(settings)) {
-            _motionBlur.Reset();
-            _motionBlurFailureReported = false;
-            return;
-        }
-        const std::expected<void, String> prepared = _motionBlur.Prepare(renderer, device, width, height, settings);
-        if (prepared) {
-            _motionBlurActive = true;
-            _motionBlurFailureReported = false;
-            return;
-        }
-        _motionBlur.Release();
-        if (!_motionBlurFailureReported) {
-            _motionBlurFailureReported = true;
-            LOG_WARNING("PostChain: the motion blur is not drawn, the picture is sharp: {}", prepared.error());
-        }
-    }
-
-    void PostChain::PrepareTemporal(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const TemporalAaSettings& settings) {
-        _temporalActive = false;
-        if (!settings.enabled) {
-            _temporal.Reset();
-            _temporalFailureReported = false;
-            return;
-        }
-        const std::expected<void, String> prepared = _temporal.Prepare(renderer, device, width, height, settings);
-        if (prepared) {
-            _temporalActive = true;
-            _temporalFailureReported = false;
-            return;
-        }
-        _temporal.Release();
-        if (!_temporalFailureReported) {
-            _temporalFailureReported = true;
-            LOG_WARNING("PostChain: the temporal anti-aliasing is not drawn, the picture has none: {}", prepared.error());
-        }
+    void PostChain::PrepareSteps(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
+        _bloomStep.Prepare(
+            settings.bloom.strength > 0.0f, [&] { return _bloom.Prepare(renderer, device, width, height, settings.bloom); }, [this] { _bloom.Release(); },
+            "PostChain: the bloom is not drawn, the picture has none");
+        _ldrStep.Prepare(
+            LdrChain::AnyStepOn(settings.ldr), [&] { return _ldr.Prepare(renderer, device, width, height, settings.ldr); }, [this] { _ldr.Release(); },
+            "PostChain: the LDR steps are not drawn, the picture has none");
+        _depthOfFieldStep.Prepare(
+            IsDepthOfFieldOn(settings.depthOfField), [&] { return _depthOfField.Prepare(renderer, device, width, height, settings.depthOfField); }, [this] { _depthOfField.Release(); },
+            "PostChain: the depth of field is not drawn, the picture is sharp");
+        _motionBlurStep.Prepare(
+            IsMotionBlurOn(settings.motionBlur), [&] { return _motionBlur.Prepare(renderer, device, width, height, settings.motionBlur); }, [this] { _motionBlur.Release(); },
+            "PostChain: the motion blur is not drawn, the picture is sharp");
+        _taaStep.Prepare(
+            settings.taa.enabled, [&] { return _temporal.Prepare(renderer, device, width, height, settings.taa); }, [this] { _temporal.Release(); },
+            "PostChain: the temporal anti-aliasing is not drawn, the picture has none");
     }
 
     std::expected<void, String> PostChain::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
@@ -171,13 +85,8 @@ namespace BECore {
         if (!device.SupportsColorFormat(ColorFormat::Rgba16Float)) {
             return std::unexpected(String("PostChain: the device has no float color target"));
         }
-        IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[OperatorIndex(settings.tonemap)];
-        if (!pipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(MakeTonemapPipelineDesc(settings.tonemap));
-            if (!made) {
-                return std::unexpected(Format("PostChain: the pipeline {} was refused: {}", MakeTonemapPipelineDesc(settings.tonemap).shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakeTonemapPipelineDesc(settings.tonemap), _pipelines[OperatorIndex(settings.tonemap)], "PostChain"); !made) {
+            return made;
         }
         if (!_target || _target->GetWidth() != width || _target->GetHeight() != height) {
             _target = renderer.CreateColorTarget(width, height, ColorFormat::Rgba16Float);
@@ -189,12 +98,7 @@ namespace BECore {
         _exposure = settings.exposure;
         PrepareView(device, settings.view);
         const PostSettings off;  // a view replaces the picture, so no step of it is made
-        const PostSettings& steps = _view == PostView::Picture ? settings : off;
-        PrepareBloom(renderer, device, width, height, steps.bloom);
-        PrepareLdr(renderer, device, width, height, steps.ldr);
-        PrepareDepthOfField(renderer, device, width, height, steps.depthOfField);
-        PrepareMotionBlur(renderer, device, width, height, steps.motionBlur);
-        PrepareTemporal(renderer, device, width, height, steps.taa);
+        PrepareSteps(renderer, device, width, height, _view == PostView::Picture ? settings : off);
         return {};
     }
 
@@ -212,8 +116,7 @@ namespace BECore {
             SetFrameConstants(device, MotionViewConstants{kMotionViewScale, {}});
         } else {
             device.SetDepthTexture(0, *depth->texture);
-            const Vec2 texelSize{1.0f / static_cast<float>(depth->texture->GetWidth()), 1.0f / static_cast<float>(depth->texture->GetHeight())};
-            SetFrameConstants(device, SceneDepthConstants{depth->nearPlane, depth->farPlane, depth->tanHalfFovY, depth->aspect, texelSize, {}});
+            SetFrameConstants(device, MakeSceneDepthConstants(*depth, depth->texture->GetWidth(), depth->texture->GetHeight()));
         }
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();
@@ -225,27 +128,27 @@ namespace BECore {
             DrawView(device, outputPass, depth, motion);
             return;
         }
-        if (_temporalActive && temporal != nullptr && depth != nullptr && motion != nullptr) {
+        if (_taaStep.IsActive() && temporal != nullptr && depth != nullptr && motion != nullptr) {
             _temporal.Record(device, *_target, *depth, *motion, *temporal);
         }
-        if (_depthOfFieldActive && depth != nullptr) {
+        if (_depthOfFieldStep.IsActive() && depth != nullptr) {
             _depthOfField.Record(device, *_target, *depth);
         }
         // What the bloom and the tonemap read
         IRenderTarget* picture = _target.Get();
-        if (_motionBlurActive && depth != nullptr && motion != nullptr) {
+        if (_motionBlurStep.IsActive() && depth != nullptr && motion != nullptr) {
             picture = &_motionBlur.Record(device, *_target, *depth, *motion, interval);
         }
-        if (_bloomActive) {
+        if (_bloomStep.IsActive()) {
             _bloom.Record(device, *picture);
         }
         IGpuPipeline& pipeline = *_pipelines[OperatorIndex(_tonemap)];
-        IRenderTarget* const target = _ldrActive ? &_ldr.FirstTarget() : outputPass.target;
-        BeginFullScreenPass(device, pipeline, target, *picture, PassLoadOp::Clear, _ldrActive ? kIntermediateClear : outputPass.clearColor);
+        IRenderTarget* const target = _ldrStep.IsActive() ? &_ldr.FirstTarget() : outputPass.target;
+        BeginFullScreenPass(device, pipeline, target, *picture, PassLoadOp::Clear, _ldrStep.IsActive() ? kIntermediateClear : outputPass.clearColor);
         SetFrameConstants(device, TonemapConstants{_exposure, {}});
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();
-        if (_ldrActive) {
+        if (_ldrStep.IsActive()) {
             _ldr.Record(device, outputPass);
         }
     }
@@ -256,26 +159,22 @@ namespace BECore {
         _depthOfField.FollowShaderReplacements(device, library, seenRevision);
         _motionBlur.FollowShaderReplacements(device, library, seenRevision);
         _temporal.FollowShaderReplacements(device, library, seenRevision);
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _viewPipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
+        RemakeIfShaderReplaced(device, library, seenRevision, _viewPipelines);
     }
 
     void PostChain::ReleaseTargets() {
         _target = {};
         _bloom.Release();
-        _bloomActive = false;
+        _bloomStep.Deactivate();
         _ldr.Release();
-        _ldrActive = false;
+        _ldrStep.Deactivate();
         _depthOfField.Release();
-        _depthOfFieldActive = false;
+        _depthOfFieldStep.Deactivate();
         _motionBlur.Release();
-        _motionBlurActive = false;
+        _motionBlurStep.Deactivate();
         _temporal.Release();
-        _temporalActive = false;
+        _taaStep.Deactivate();
     }
 
     void PostChain::Reset() {
@@ -285,20 +184,15 @@ namespace BECore {
         _view = PostView::Picture;
         _viewFailureReported = false;
         _bloom.Reset();
-        _bloomActive = false;
-        _bloomFailureReported = false;
+        _bloomStep.Reset();
         _ldr.Reset();
-        _ldrActive = false;
-        _ldrFailureReported = false;
+        _ldrStep.Reset();
         _depthOfField.Reset();
-        _depthOfFieldActive = false;
-        _depthOfFieldFailureReported = false;
+        _depthOfFieldStep.Reset();
         _motionBlur.Reset();
-        _motionBlurActive = false;
-        _motionBlurFailureReported = false;
+        _motionBlurStep.Reset();
         _temporal.Reset();
-        _temporalActive = false;
-        _temporalFailureReported = false;
+        _taaStep.Reset();
         _tonemap = Tonemap::None;
     }
 

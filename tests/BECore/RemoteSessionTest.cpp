@@ -12,6 +12,7 @@
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
+#include <Widgets/RemoteEditor/RemoteLinkStatus.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
 #include <gtest/gtest.h>
 
@@ -462,6 +463,60 @@ namespace BECore::Tests {
         const size_t connections = _endpoint->GetConnectionCount();
         PollAfter(Timing::kFirstRetry);
         EXPECT_EQ(_endpoint->GetConnectionCount(), connections + 1);
+    }
+
+    TEST_F(RemoteSessionTest, AWriteWhoseAnswerWasLostWithTheLinkStaysUnsaved) {
+        ServeSave();
+        ASSERT_NO_FATAL_FAILURE(AttachAndSelect("Board"));
+        EditLayer(5);
+        Poll();
+        ASSERT_EQ(CountSent("scene_set_node"), 1u);
+
+        _endpoint->Drop();
+        Poll();
+        PollAfter(Timing::kFirstRetry);
+        Exchange();
+        ASSERT_EQ(_session->GetState(), RemoteSessionState::Attached);
+
+        EXPECT_TRUE(_session->HasUnsavedWrites()) << "the program may have taken it";
+        RemoteLinkStatus status;
+        status.Update(*_session);
+        EXPECT_EQ(status.GetText().find("dropped"), String::npos) << "it was sent: " << status.GetText().c_str();
+        _session->RequestSave();
+        Exchange();
+        EXPECT_FALSE(_session->HasUnsavedWrites());
+    }
+
+    TEST_F(RemoteSessionTest, AnEditThatWasNeverSentAndIsDroppedIsSaidUntilTheNextEdit) {
+        ASSERT_NO_FATAL_FAILURE(AttachAndSelect("Board"));
+        RemoteLinkStatus status;
+        status.Update(*_session);
+        // A held text: typed, and not sent while its field is active
+        EditLayer(5, RemoteEditKind::Text);
+
+        _endpoint->Drop();
+        Poll();
+        PollAfter(Timing::kFirstRetry);
+        Exchange();
+        ASSERT_EQ(_session->GetState(), RemoteSessionState::Attached);
+
+        EXPECT_FALSE(_session->HasUnsavedWrites());
+        EXPECT_TRUE(status.Update(*_session));
+        EXPECT_NE(status.GetText().find("dropped"), String::npos) << status.GetText().c_str();
+        EXPECT_TRUE(status.IsTroubled());
+
+        // A second loss with nothing pending does not take the word back
+        _endpoint->Drop();
+        Poll();
+        PollAfter(Timing::kFirstRetry);
+        Exchange();
+        status.Update(*_session);
+        EXPECT_NE(status.GetText().find("dropped"), String::npos) << status.GetText().c_str();
+
+        EditLayer(6);
+        EXPECT_TRUE(status.Update(*_session));
+        EXPECT_EQ(status.GetText().find("dropped"), String::npos) << status.GetText().c_str();
+        EXPECT_FALSE(status.IsTroubled());
     }
 
     TEST_F(RemoteSessionTest, ARefusedSendEndsTheConnection) {

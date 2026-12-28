@@ -6,6 +6,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/Render3D/JointBounds.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
@@ -27,7 +28,7 @@ namespace BECore {
 
         /// Uploads @p data through @p device; empty when @p data has no triangles or a buffer could not be made
         [[nodiscard]] static IntrusivePtr<Mesh> Create(IGpuDevice& device, const MeshData& data, PoolString debugName = {}) {
-            IntrusivePtr<Mesh> mesh = Upload(device, AsBytes(Span<const Vertex3D>{data.vertices.data(), data.vertices.size()}), {data.indices.data(), data.indices.size()}, 0, debugName);
+            IntrusivePtr<Mesh> mesh = Upload(device, AsByteSpan(Span<const Vertex3D>{data.vertices.data(), data.vertices.size()}), {data.indices.data(), data.indices.size()}, 0, debugName);
             if (mesh) {
                 Aabb bounds{data.vertices.front().position, data.vertices.front().position};
                 for (const Vertex3D& vertex : data.vertices) {
@@ -53,7 +54,7 @@ namespace BECore {
                     }
                 }
             }
-            IntrusivePtr<Mesh> mesh = Upload(device, AsBytes(vertices), indices, jointCount, debugName);
+            IntrusivePtr<Mesh> mesh = Upload(device, AsByteSpan(vertices), indices, jointCount, debugName);
             if (mesh) {
                 mesh->_jointBounds = std::move(jointBounds);
             }
@@ -105,16 +106,11 @@ namespace BECore {
         }
 
     private:
-        template <typename T>
-        [[nodiscard]] static Span<const std::byte> AsBytes(Span<const T> values) {
-            return {reinterpret_cast<const std::byte*>(values.data()), values.size() * sizeof(T)};
-        }
-
         [[nodiscard]] static IntrusivePtr<Mesh> Upload(IGpuDevice& device, Span<const std::byte> vertexBytes, Span<const uint32_t> indices, uint32_t jointCount, PoolString debugName) {
             if (vertexBytes.empty() || indices.empty()) {
                 return {};
             }
-            const Span<const std::byte> indexBytes = AsBytes(indices);
+            const Span<const std::byte> indexBytes = AsByteSpan(indices);
             IntrusivePtr<IGpuBuffer> vertexBuffer = device.CreateBuffer(BufferDesc{BufferUsage::Vertex, static_cast<uint32_t>(vertexBytes.size()), debugName}, vertexBytes);
             IntrusivePtr<IGpuBuffer> indexBuffer = device.CreateBuffer(BufferDesc{BufferUsage::Index, static_cast<uint32_t>(indexBytes.size()), debugName}, indexBytes);
             if (!vertexBuffer || !indexBuffer) {

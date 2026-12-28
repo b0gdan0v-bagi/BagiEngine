@@ -106,12 +106,14 @@ namespace BECore {
     }
 
     /// The UV of the picture (u right, v down from the top) of the clip position @p clip, whose w is above 0
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline Vec2 UvOfClip(const Vec4& clip) {
         return Vec2{clip.x / clip.w * 0.5f + 0.5f, 0.5f - clip.y / clip.w * 0.5f};
     }
 
     /// The motion vector of what is at @p uv now and was at @p previousClip: the UV now minus the UV before. `MotionFrom()` of
     /// `config/shaders/Motion.slangh` is the same
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline Vec2 MotionFrom(const Vec2& uv, const Vec4& previousClip) {
         if (!(previousClip.w > 0.0f)) {
             return Vec2{kOffPictureMotion, kOffPictureMotion};
@@ -121,11 +123,13 @@ namespace BECore {
 
     /// The motion vector of a point of the world that is at @p point and was at @p previousPoint, each seen by its camera; @p point is in
     /// front of the current one
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline Vec2 PointMotion(const CameraView& current, const CameraView& previous, const Vec3& point, const Vec3& previousPoint) {
         return MotionFrom(UvOfClip(current.ViewProjection() * Vec4(point, 1.0f)), previous.ViewProjection() * Vec4(previousPoint, 1.0f));
     }
 
     /// The motion vector of the sky in the world direction @p direction, which is in front of the current camera
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline Vec2 SkyMotion(const CameraView& current, const CameraView& previous, const Vec3& direction) {
         return MotionFrom(UvOfClip(current.ViewProjection() * Vec4(direction, 0.0f)), previous.ViewProjection() * Vec4(direction, 0.0f));
     }

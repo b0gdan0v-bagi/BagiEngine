@@ -22,6 +22,7 @@ namespace BECore {
 
     void RemotePendingWrites::Edit(const RemoteWriteTarget& target, PropertyValue value, RemoteEditKind kind) {
         _refusal.reset();
+        _droppedUnsent = false;
         auto write = eastl::find_if(_writes.begin(), _writes.end(), [&target](const RemoteWrite& other) { return IsUnsent(other) && IsOf(other, target); });
         if (write == _writes.end()) {
             RemoteWrite& added = _writes.emplace_back();
@@ -106,6 +107,13 @@ namespace BECore {
     void RemotePendingWrites::Clear() {
         _writes.clear();
         _refusal.reset();
+        _droppedUnsent = false;
+    }
+
+    void RemotePendingWrites::DropForNewConnection() {
+        const bool dropped = _droppedUnsent || eastl::any_of(_writes.begin(), _writes.end(), IsUnsent);
+        Clear();
+        _droppedUnsent = dropped;
     }
 
     RemoteWrite* RemotePendingWrites::FindById(uint64_t writeId) {

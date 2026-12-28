@@ -86,13 +86,19 @@ def load_target_config(target: str, project_root: Path):
     return targets_config[target]
 
 
-def is_under(path: Path, directory: Path) -> bool:
-    """True if *path* lies inside *directory* (both resolved)."""
-    try:
-        path.resolve().relative_to(directory.resolve())
-        return True
-    except ValueError:
-        return False
+def find_owned_files(cache: MetadataCache, owned_dirs: List[Path]) -> Set[str]:
+    """The cached paths that lie inside one of *owned_dirs*, links and `..` resolved on both sides.
+
+    `resolve()` asks the file system, which is what makes a configure with nothing changed slow:
+    call this once per run and hand the set on, never resolve inside a loop over files and directories.
+    """
+    roots = [d.resolve() for d in owned_dirs]
+    owned: Set[str] = set()
+    for cached_path in cache.files:
+        resolved = Path(cached_path).resolve()
+        if any(resolved.is_relative_to(root) for root in roots):
+            owned.add(cached_path)
+    return owned
 
 
 def collect_generated_includes(search_dirs: List[Path]) -> Set[str]:
@@ -102,7 +108,7 @@ def collect_generated_includes(search_dirs: List[Path]) -> Set[str]:
     `.cpp` changes the answer for a header that did not change.
     """
     roots = sorted({d.resolve() for d in search_dirs if d.exists()})
-    roots = [d for d in roots if not any(other != d and is_under(d, other) for other in roots)]
+    roots = [d for d in roots if not any(other != d and d.is_relative_to(other) for other in roots)]
     included: Set[str] = set()
     for root in roots:
         for ext in SOURCE_EXTENSIONS:
@@ -116,9 +122,9 @@ def collect_generated_includes(search_dirs: List[Path]) -> Set[str]:
     return included
 
 
-def collect_warning_lines(cache: MetadataCache, owned_dirs: List[Path], known_enums: Set[str],
+def collect_warning_lines(cache: MetadataCache, owned: Set[str], known_enums: Set[str],
                           generated_includes: Set[str]) -> List[str]:
-    """`path:line: warning: reflection: ...` for the cached files under *owned_dirs*, sorted by path and line.
+    """`path:line: warning: reflection: ...` for the *owned* cached files, sorted by path and line.
 
     Besides the warnings the parser stored, a `FACTORY_BASE` whose generated enum
     (`compute_enum_type_name`) has the name of an enum found in the sources by the pre-scan is
@@ -128,7 +134,7 @@ def collect_warning_lines(cache: MetadataCache, owned_dirs: List[Path], known_en
     """
     entries = []
     for cached_path, meta in cache.files.items():
-        if not any(is_under(Path(cached_path), d) for d in owned_dirs):
+        if cached_path not in owned:
             continue
         for w in meta.warnings:
             entries.append((cached_path, w.line, w.message))
@@ -148,7 +154,7 @@ def collect_warning_lines(cache: MetadataCache, owned_dirs: List[Path], known_en
     return [f"{path}:{line}: warning: reflection: {message}" for path, line, message in entries]
 
 
-def collect_purpose_errors(cache: MetadataCache, owned_dirs: List[Path]) -> List[str]:
+def collect_purpose_errors(cache: MetadataCache, owned: Set[str]) -> List[str]:
     """`path:line: error: reflection: ...` for each field whose type names a class of a conflicting purpose.
 
     A class of purpose P conflicts with a class of purpose Q when Q is not `common` and either Q differs
@@ -166,7 +172,7 @@ def collect_purpose_errors(cache: MetadataCache, owned_dirs: List[Path]) -> List
 
     entries = set()
     for cached_path, meta in cache.files.items():
-        if not any(is_under(Path(cached_path), d) for d in owned_dirs):
+        if cached_path not in owned:
             continue
         for cls in meta.classes:
             for fld in cls.fields:
@@ -180,18 +186,18 @@ def collect_purpose_errors(cache: MetadataCache, owned_dirs: List[Path]) -> List
     return [f"{path}:{line}: error: reflection: {message}" for path, line, message in sorted(entries)]
 
 
-def collect_command_errors(cache: MetadataCache, owned_dirs: List[Path]) -> List[str]:
-    """`path:line: error: reflection: ...` for the BE_EDITOR_COMMAND markers under *owned_dirs*.
+def collect_command_errors(cache: MetadataCache, owned: Set[str]) -> List[str]:
+    """`path:line: error: reflection: ...` for the BE_EDITOR_COMMAND markers of the *owned* files.
 
-    A marker the parser could not read (its `error`), an id declared twice in the owned dirs and a
+    A marker the parser could not read (its `error`), an id declared twice in the owned files and a
     constant name declared twice in one file. A duplicate is reported at the later declaration. Works on
     the cached data, so a file that was not parsed again is checked too.
     """
-    owned = [(cached_path, meta) for cached_path, meta in sorted(cache.files.items())
-             if meta.commands and any(is_under(Path(cached_path), d) for d in owned_dirs)]
+    declaring = [(cached_path, meta) for cached_path, meta in sorted(cache.files.items())
+                 if meta.commands and cached_path in owned]
     entries = set()
     first_of_id = {}
-    for cached_path, meta in owned:
+    for cached_path, meta in declaring:
         names = set()
         for command in meta.commands:
             if command.error:
@@ -433,9 +439,10 @@ Examples:
     attempted: Set[Path] = set()
 
     for file_path in files_to_process:
-        if file_path.resolve() in attempted:
+        resolved = file_path.resolve()
+        if resolved in attempted:
             continue
-        attempted.add(file_path.resolve())
+        attempted.add(resolved)
         verbose_log(f"  Parsing: {file_path.name}")
         try:
             classes, enums = cpp_parser.parse_file(file_path)
@@ -470,10 +477,11 @@ Examples:
         scan_headers_list = scan_headers(scan_dirs)
         for file_path in scan_headers_list:
             # Decided as for source_dirs; --force covers the scan-only folders too.
-            if file_path.resolve() in attempted:
+            resolved = file_path.resolve()
+            if resolved in attempted:
                 continue
             if args.force or needs_processing(file_path):
-                attempted.add(file_path.resolve())
+                attempted.add(resolved)
                 verbose_log(f"  Parsing: {file_path.name}")
                 try:
                     classes, enums = cpp_parser.parse_file(file_path)
@@ -511,12 +519,14 @@ Examples:
     scanned_dirs = source_dirs + scan_dirs + reference_dirs
     existing_files_in_scanned_dirs = set(scan_headers(scanned_dirs))
 
+    resolved_scanned_dirs = [scan_dir.resolve() for scan_dir in scanned_dirs]
+
     to_remove = []
     for cached_path in cache.files.keys():
         cached_path_obj = Path(cached_path)
-        for scan_dir in scanned_dirs:
+        for scan_dir in resolved_scanned_dirs:
             try:
-                cached_path_obj.relative_to(scan_dir.resolve())
+                cached_path_obj.relative_to(scan_dir)
                 if cached_path_obj not in existing_files_in_scanned_dirs and \
                    Path(cached_path) not in existing_files_in_scanned_dirs:
                     to_remove.append(cached_path)
@@ -533,37 +543,38 @@ Examples:
     # Warnings: every marker the parser skipped, from the cache too (an unchanged file is not
     # parsed again, but its warnings stay). Reference dirs belong to another target's run.
     owned_dirs = source_dirs + scan_dirs
+    owned = find_owned_files(cache, owned_dirs)
     # The `.cpp` that defines a class's Serialize / Deserialize may sit beside the header or in a
     # folder the target's headers are reached through (its include dirs): a test target includes
     # the .gen.hpp of a probe header from its own folder. A `.cpp` anywhere else does not count.
     generated_includes = collect_generated_includes(owned_dirs + [Path(d) for d in include_dirs])
-    warning_lines = collect_warning_lines(cache, owned_dirs, known_enums, generated_includes)
+    warning_lines = collect_warning_lines(cache, owned, known_enums, generated_includes)
     if not args.quiet:
         for line in warning_lines:
             print(line, file=sys.stderr)
 
     # A field of a type of another part: an error of the class, from the cache like the warnings.
-    purpose_errors = collect_purpose_errors(cache, owned_dirs)
+    purpose_errors = collect_purpose_errors(cache, owned)
     for line in purpose_errors:
         print(line, file=sys.stderr)
 
     # A command marker the generator cannot use: an error, as for the purposes (the configure stops)
-    command_errors = collect_command_errors(cache, owned_dirs)
+    command_errors = collect_command_errors(cache, owned)
     for line in command_errors:
         print(line, file=sys.stderr)
 
     # Manifest: every .gen.hpp this run owns, including files that were up to date
     if args.manifest:
-        owned = set()
+        outputs = set()
         for cached_path, meta in cache.files.items():
             if not (meta.classes or meta.enums or meta.commands):
                 continue
-            if any(is_under(Path(cached_path), d) for d in owned_dirs):
-                owned.add(str(output_dir / (Path(cached_path).stem + ".gen.hpp")))
+            if cached_path in owned:
+                outputs.add(str(output_dir / (Path(cached_path).stem + ".gen.hpp")))
         manifest_path = Path(args.manifest)
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        manifest_path.write_text("\n".join(sorted(owned)) + "\n", encoding="utf-8")
-        verbose_log(f"Manifest: {len(owned)} files -> {manifest_path}")
+        manifest_path.write_text("\n".join(sorted(outputs)) + "\n", encoding="utf-8")
+        verbose_log(f"Manifest: {len(outputs)} files -> {manifest_path}")
 
     # Save cache
     t0_save = time.perf_counter()

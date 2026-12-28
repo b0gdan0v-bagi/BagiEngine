@@ -1,5 +1,7 @@
 #include "SceneEditCommands.h"
 
+#include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/PropertyAccess.h>
@@ -89,6 +91,8 @@ namespace BECore {
             if (component == nullptr) {
                 return false;
             }
+            // What a draw wrote is no data for an undo to bring back: its record goes with the component
+            CoreManager::GetDrawWriteLedger().Release(*component);
             _snapshot = ComponentSnapshot::Of(*component);
             component->GetNode().RemoveComponent(*component);
         }
@@ -199,6 +203,7 @@ namespace BECore {
                 return false;
             }
         } else {
+            CoreManager::GetDrawWriteLedger().Release(*component);
             BinarySerializer removed;
             if (!RemoveListElement(TypedRef::Of(*component), path, _at, &removed)) {
                 return false;

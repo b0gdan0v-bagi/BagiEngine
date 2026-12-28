@@ -7,15 +7,6 @@ namespace BECore {
 
     namespace {
 
-        /// Whether the nearest point of @p box is within @p distance of @p from; never for a distance of 0 or less, a NaN or a box with one
-        bool IsWithin(const Aabb& box, const Vec3& from, float distance) {
-            if (!(distance > 0.0f)) {
-                return false;
-            }
-            const Vec3 nearest{std::clamp(from.x, box.min.x, box.max.x), std::clamp(from.y, box.min.y, box.max.y), std::clamp(from.z, box.min.z, box.max.z)};
-            return (nearest - from).LengthSquared() <= distance * distance;
-        }
-
         /// Whether a shader of the material's own draws @p set: neither the wind nor a fade reaches it
         bool HasOwnShader(const InstanceSet& set) {
             return set.material.asset != nullptr && !set.material.asset->GetShader().Empty();
@@ -72,7 +63,7 @@ namespace BECore {
             const Optional<LodFadeBorders> borders = BordersOf(set, view.tanHalfFovY);
             for (const InstanceGroup& group : set.groups) {
                 const Aabb bounds = SwayedBounds(group, view.windFactor);
-                if (DrawnCount(group, set.density) != 0 && IsInRange(group, view.cameraPosition, borders) && IsWithin(bounds, view.cameraPosition, set.shadowDistance)) {
+                if (DrawnCount(group, set.density) != 0 && IsInRange(group, view.cameraPosition, borders) && set.shadowDistance > 0.0f && IsWithin(bounds, view.cameraPosition, set.shadowDistance)) {
                     casters.push_back(bounds);
                 }
             }
@@ -120,7 +111,7 @@ namespace BECore {
                 if (!view.shadow) {
                     continue;
                 }
-                if (IsWithin(bounds, view.cameraPosition, set.shadowDistance) && isInLight(bounds)) {
+                if (set.shadowDistance > 0.0f && IsWithin(bounds, view.cameraPosition, set.shadowDistance) && isInLight(bounds)) {
                     _shadow.push_back(draw);
                 } else {
                     _culledShadow += count;

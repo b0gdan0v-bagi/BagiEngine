@@ -53,15 +53,16 @@ namespace BECore {
      * instance sets the wind moves are drawn over it, then the see-through instances and the billboards add their coverage to b. What is drawn
      * again drops the faces its draw says (InstanceBatches::CullOf()), whatever the Make...PipelineDesc() functions name.
      *
-     * Knows no scene: Renderer3D says which two cameras, what moved and what else to draw. Owns the target and the pipelines; both are made only when missing or when the size
-     * changed. Main thread, with the device of Prepare(); call Reset() before the renderer is destroyed.
+     * Knows no scene: Renderer3D says which two cameras, what moved and what else to draw. It records the pass with a tonemap and `post.taa`
+     * or `post.motionBlur` on or the view PostView::Motion. Owns the target and the pipelines; both are made only when missing or when the
+     * size changed.
      */
     class MotionPass {
     public:
         /**
          * @brief Makes or keeps the pipeline and the target of @p width x @p height
          *
-         * @return why the pass cannot run: a pipeline or a target the device refuses. Nothing is recorded by it either way.
+         * @return why the pass cannot run: a pipeline or a target the device refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
 
@@ -81,15 +82,12 @@ namespace BECore {
         void Record(IGpuDevice& device, const SceneDepth& depth, const CameraView& current, const CameraView& previous, const MotionBatches& moved, const MotionGeometry& geometry,
                     const Vec2& jitter = {});
 
-        /// Lets go of the target, keeps the pipelines
         void Release() {
             _target = {};
         }
 
-        /// Makes the pipelines of a shader replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the target and the pipelines
         void Reset() {
             _target = {};
             _cameraPipeline = {};

@@ -1,8 +1,11 @@
 // Every structural command, its undo, its redo and a save with reload keep each reference on the node it named.
 
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
+#include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/SceneReferencesFixture.h>
 #include <Common/Printers.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 
 namespace BECore::Tests {
 
@@ -13,7 +16,16 @@ namespace BECore::Tests {
 
         struct Row;
 
-        class SceneStructureReferencesTest : public SceneReferencesFixture, public ::testing::WithParamInterface<Row> {
+        /// The fixture with the methods that edit the node tree, `scene_move_node` among them
+        class SceneStructureControlFixture : public SceneReferencesFixture {
+        public:
+            void SetUp() override {
+                SceneReferencesFixture::SetUp();
+                RegisterSceneStructureControl(_service, [this] { return _scene; }, [] { return true; }, History());
+            }
+        };
+
+        class SceneStructureReferencesTest : public SceneStructureControlFixture, public ::testing::WithParamInterface<Row> {
         public:
             static Expectation Unchanged() {
                 return [](ResolvedReferences before) { return before; };
@@ -226,8 +238,25 @@ namespace BECore::Tests {
                      return before;
                  });
              }},
-            // New Node File is left out: it breaks the references to the node it replaces (new-node-file-breaks-refs).
-            // A move into or out of an instance is left out: the ids change their scope, the references drop with no message and no document says so
+            {"MoveIntoAnInstance", nullptr,
+             [](Test& test) {
+                 const ControlReply reply = test.Call("scene_move_node", R"({"node":"Group","parent":"First"})");
+                 EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+                 return test.Unchanged();
+             }},
+            {"MoveOutOfAnInstance", nullptr,
+             [](Test& test) {
+                 const ControlReply reply = test.Call("scene_move_node", R"({"node":"First/A","parent":null})");
+                 EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+                 return test.Unchanged();
+             }},
+            {"MoveAnInstanceIntoAnother", nullptr,
+             [](Test& test) {
+                 const ControlReply reply = test.Call("scene_move_node", R"({"node":"First","parent":"Second"})");
+                 EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+                 return test.Unchanged();
+             }},
+            // New Node File is left out: it breaks the references to the node it replaces (new-node-file-breaks-refs)
         };
 
         TEST_P(SceneStructureReferencesTest, EveryReferenceStaysOnTheNodeItNamed) {
@@ -275,6 +304,100 @@ namespace BECore::Tests {
 
         INSTANTIATE_TEST_SUITE_P(Commands, SceneStructureReferencesTest, ::testing::ValuesIn(kRows),
                                  [](const ::testing::TestParamInfo<Row>& info) { return std::string(info.param.name); });  //-NoStd: gtest names a case by a std::string
+
+        class SceneStructureReferencesMoveTest : public SceneStructureControlFixture {
+        public:
+            /// The `refId` and `instanceId` of every node, in the order of the tree
+            String Ids() const {
+                String ids;
+                const auto walk = [&ids](const auto& self, const SceneNode& node) -> void {
+                    ids += Format("{}:{}:{} ", node.GetName().CStr(), node.GetRefId().CStr(), node.GetInstanceId().CStr()).c_str();
+                    for (const auto& child : node.GetChildren()) {
+                        self(self, *child);
+                    }
+                };
+                walk(walk, _scene->GetRootNode());
+                return ids;
+            }
+
+            /// scene_move_node is refused, naming @p holder, and leaves no trace
+            void ExpectMoveRefused(StringView params, StringView holder) {
+                const HashMap<String, String> places = Places();
+                const ResolvedReferences references = References();
+                const String ids = Ids();
+                const ControlReply reply = Call("scene_move_node", params);
+                EXPECT_EQ(reply.ErrorCode(), "invalid_params");
+                EXPECT_NE(reply.ErrorMessage().find(Format("of the node '{}'", holder).c_str()), String::npos) << reply.ErrorMessage().c_str();
+                EXPECT_EQ(Places(), places);
+                EXPECT_EQ(References(), references);
+                EXPECT_EQ(Ids(), ids);
+                EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+                EXPECT_FALSE(History().IsDirty());
+            }
+        };
+
+        TEST_F(SceneStructureReferencesMoveTest, ALockedHolderRefusesTheMove) {
+            Node("Other").SetEditorFlags(EditorFlags::Locked);
+            ExpectMoveRefused(R"({"node":"Group/Item/Twig","parent":"First"})", "Other");
+        }
+
+        // The id the new instance is given for the first reference is taken back when a later one is refused
+        TEST_F(SceneStructureReferencesMoveTest, ALockedTargetRefusesTheMoveAndNoIdStays) {
+            pugi::xml_document document;
+            document.append_child("node").append_attribute("ref").set_value("nodes/Chip");
+            const IntrusivePtr<SceneNode> added = _scene->InstantiateNode(document.document_element(), _images.MakeLoader());
+            Require(added).SetGenerated(false);
+            Node("Group/Item/Twig").SetEditorFlags(EditorFlags::Locked);
+            ExpectMoveRefused(R"({"node":"Group/Item","parent":"Chip"})", "Other");
+        }
+
+        TEST_F(SceneStructureReferencesMoveTest, TheHierarchysMoveRewritesInItsStep) {
+            const ResolvedReferences before = References();
+            const HierarchyModel::OperationResult result = HierarchyModel::ApplyOperation(*_scene, {HierarchyModel::OperationKind::Move, &Node("Group"), &Node("First"), Scene::kAppend}, &History());
+            EXPECT_TRUE(result.changed);
+            EXPECT_EQ(References(), before);
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 1u);
+        }
+
+        TEST_F(SceneStructureReferencesMoveTest, TheHierarchysRefusedMoveChangesNothing) {
+            Node("Other").SetEditorFlags(EditorFlags::Locked);
+            SceneNode& twig = Node("Group/Item/Twig");
+            const HierarchyModel::OperationResult result = HierarchyModel::ApplyOperation(*_scene, {HierarchyModel::OperationKind::Move, &twig, &Node("First"), Scene::kAppend}, &History());
+            EXPECT_FALSE(result.changed);
+            EXPECT_EQ(&Node("Group/Item/Twig"), &twig);
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        }
+
+        TEST_F(SceneStructureReferencesMoveTest, AMoveThatChangesNoScopeIsTheStepOfAPlainMove) {
+            ASSERT_TRUE(Call("scene_move_node", R"({"node":"Group/Item","parent":"Other"})").IsOk());
+            ASSERT_TRUE(History().MoveNode(*_scene, Node("Other/Item"), &Node("Group")));
+            ASSERT_EQ(History().GetSteps().GetStepCount(), 2u);
+            const EditStep& asked = History().GetSteps().GetStep(0);
+            const EditStep& plain = History().GetSteps().GetStep(1);
+            EXPECT_EQ(asked.label, plain.label);
+            EXPECT_EQ(asked.commands.size(), plain.commands.size());
+        }
+
+        // `First/A` holds `hud` by the text of its node file, which the scene does not write over
+        TEST_F(SceneStructureReferencesMoveTest, ATextOfANodeFileRefusesTheMove) {
+            const auto moved = MoveNodeKeepingReferences(History(), *_scene, Node("Hud"), &Node("First"), Scene::kAppend, _images.MakeLoader());
+            ASSERT_FALSE(moved.has_value());
+            EXPECT_NE(moved.error().find("node file 'nodes/Card'"), String::npos) << moved.error().c_str();
+            EXPECT_EQ(Node("Hud").GetParent(), &_scene->GetRootNode());
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        }
+
+        // A moved instance takes its file along: under `Second`, which has a `hud` of its own, `First/A` would name that one
+        TEST_F(SceneStructureReferencesMoveTest, ATextOfAMovedInstancesFileRefusesTheMove) {
+            const IntrusivePtr<SceneNode> shadow = _scene->CreateNode("Shadow"_intern, &Node("Second"));
+            Require(shadow).SetGenerated(false);
+            shadow->SetRefId("hud"_intern);
+            const auto moved = MoveNodeKeepingReferences(History(), *_scene, Node("First"), &Node("Second"), Scene::kAppend, _images.MakeLoader());
+            ASSERT_FALSE(moved.has_value());
+            EXPECT_NE(moved.error().find("node file 'nodes/Card'"), String::npos) << moved.error().c_str();
+            EXPECT_EQ(Node("First").GetParent(), &_scene->GetRootNode());
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        }
 
     }  // namespace
 
