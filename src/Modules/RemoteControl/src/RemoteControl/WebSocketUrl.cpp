@@ -1,6 +1,7 @@
 #include "WebSocketUrl.h"
 
 #include <BECore/Utils/AsciiText.h>
+#include <RemoteControl/HostAddress.h>
 #include <RemoteControl/WebSocketHandshake.h>
 
 namespace BECore {
@@ -58,17 +59,12 @@ namespace BECore {
             return Refuse("IPv6 is not supported");
         }
 
-        StringView host = authority;
-        url.port = url.secure ? kDefaultSecureWebSocketPort : kDefaultWebSocketPort;
-        const size_t colon = authority.find(':');
-        if (colon != StringView::npos) {
-            host = authority.substr(0, colon);
-            const Optional<uint16_t> port = AsciiText::ParsePort(authority.substr(colon + 1));
-            if (!port) {
-                return Refuse("the port has to be a number from 1 to 65535");
-            }
-            url.port = *port;
+        const Optional<HostPort> split = SplitHostPort(authority);
+        if (!split) {
+            return Refuse("the port has to be a number from 1 to 65535");  // brackets are refused above, so only the port can fail
         }
+        url.port = split->port.value_or(url.secure ? kDefaultSecureWebSocketPort : kDefaultWebSocketPort);
+        const StringView host = split->host;
         if (host.empty()) {
             return Refuse("the URL has no host");
         }

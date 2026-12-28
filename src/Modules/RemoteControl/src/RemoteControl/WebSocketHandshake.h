@@ -22,8 +22,8 @@ namespace BECore {
     /// True when the comma-separated list @p value has the token @p token (any case)
     [[nodiscard]] bool HeaderHasToken(StringView value, StringView token);
 
-    /// Whether @p authority (the form of a `Host` header and of an Origin authority) names this machine: `127.0.0.1`, `localhost` or
-    /// `[::1]`, each optionally followed by `:port`. A server of the loopback asks it of `Host`, which defeats DNS rebinding
+    /// Whether @p authority (the form of a `Host` header and of an Origin authority) names this machine: a `host[:port]` whose
+    /// host IsLoopbackHost() takes. A server of the loopback asks it of `Host`, which defeats DNS rebinding
     [[nodiscard]] bool IsLoopbackAuthority(StringView authority);
 
     /// Whether @p origin (an `Origin` header) is an `http(s)://` page of this machine, by IsLoopbackAuthority(). The `null`

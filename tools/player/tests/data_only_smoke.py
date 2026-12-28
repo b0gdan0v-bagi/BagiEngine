@@ -899,7 +899,7 @@ def main(argv: list[str] | None = None) -> int:
 
     checkout = None if args.sealed else player_smoke.checkout_files()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-        work = Path(temp_dir).resolve()  # the editor answers with resolved paths, and /tmp of macOS is a link
+        work = player_smoke.smoke_work_folder(temp_dir)
         try:
             if args.sealed:
                 release = work / "latest.json"

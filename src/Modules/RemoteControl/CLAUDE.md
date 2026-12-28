@@ -17,7 +17,7 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); witho
 The control API can play, reset and quit the app, so the default `HandshakePolicy::loopbackOnly` admits only the person at this machine:
 
 - Binds `127.0.0.1` only. No token: any local process can connect (accepted: off by default).
-- `Host` must be `127.0.0.1`, `localhost` or `[::1]` (port allowed): defeats DNS rebinding (403).
+- `Host` must name this machine, port allowed: defeats DNS rebinding (403). What names it is `IsLoopbackHost()` (`HostAddress.h`), the one rule of the module, for `Origin` and the HTTP client's token too.
 - `Origin`, when present, must be an `http(s)://` loopback page. Browsers always send it, programs do not: a web page cannot connect, a script can. The `null` origin (`file://`) is refused.
 - At most `WebSocketServer::kMaxConnections`, handshakes included (503 beyond). `kHandshakeTimeout` is one deadline for the whole handshake; `kMaxHandshakeBytes` caps the request head.
 - **Public mode (`loopbackOnly = false`), for the room server:** its secret is the room token, no cookies. The fields are those of `HandshakePolicy`, how an `Origin` matches the allow list is told at `IsOriginAllowed()` (`WebSocketHandshake.h`). **`Origin` guards against pages only**: a program sends none, or any it likes. A refusal quotes the origin (`QuoteForMessage()`). `healthPath` answers a plain `GET` before those checks, with no `onOpen`.
@@ -48,7 +48,7 @@ For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the 
 `HttpClient::Send()` is one connection, one request, one answer (the editor's Todo tab asks the todo store). An answer is a stranger's, read as strictly as a request and within the `kMaxHttpResponse*` limits (the body limit is its owner's). A `404` or a `422` is a returned `HttpClientResponse`; only what gave no answer is an `HttpClientError`.
 
 - **Blocking, no thread of its own:** a main thread never calls it.
-- **The token** is `HttpClientRequest::bearerToken` only, so no log line that quotes headers holds it. `Send()` refuses it over `http://` to any host but `localhost` and `127.0.0.1` before it connects; no error text holds the token, the request or the server's text.
+- **The token** is `HttpClientRequest::bearerToken` only, so no log line that quotes headers holds it. `Send()` refuses it over `http://` to a host that `IsLoopbackHost()` does not take before it connects; no error text holds the token, the request or the server's text.
 - **No redirect, decompression, keep-alive or proxy.**
 - **`https://` needs a TLS backend** (macOS, Windows; on Linux `Tls` with `tls_unsupported`). The certificate check is the backend's and never off (`Tls/CLAUDE.md`); tests pass `HttpClientSettings::tls.factory` with the fake backend.
 

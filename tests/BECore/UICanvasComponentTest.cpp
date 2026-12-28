@@ -1,5 +1,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
@@ -260,6 +261,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(hud->_visible);
         EXPECT_TRUE(hud->_inputEnabled);
         EXPECT_FALSE(hud->_modal);
+    }
+
+    TEST_F(UICanvasComponentTest, AnElementTheInspectorAddsToTheListReachesTheLayout) {
+        auto hud = Canvas("Main", "Hud");
+        const size_t shown = hud->GetRoot().GetShownChildren().size();
+
+        // As the inspector's generic list editor writes: a component that does not ask to be told hears nothing
+        ASSERT_TRUE(InsertListElement(TypedRef::Of(*hud), "elements", {}, "UIElement").has_value());
+        if (hud->WantsInspectorWrites()) {
+            hud->OnPropertyWritten({});
+        }
+
+        EXPECT_EQ(hud->GetRoot().GetShownChildren().size(), shown + 1);
     }
 
     // ---- drawing ----------------------------------------------------------------------------------------------------------
