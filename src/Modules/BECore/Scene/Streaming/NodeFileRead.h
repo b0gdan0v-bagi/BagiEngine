@@ -23,7 +23,7 @@ namespace BECore {
      */
     class NodeFileRead final : public RefCountedAtomic {
     public:
-        /// Starts the read of the node file of @p ref. Main thread; @p fs must outlive the task pool and nothing may mount or unmount on it
+        /// Starts the read of the node file of @p ref. Main thread; @p fs must outlive the task pool
         [[nodiscard]] static IntrusivePtr<NodeFileRead> Start(const FileSystem& fs, StringView ref);
 
         /// Start() that reads on the calling thread, for who cannot wait: the request is done when it returns
