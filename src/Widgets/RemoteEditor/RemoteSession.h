@@ -155,9 +155,15 @@ namespace BECore {
             return _saveStatus;
         }
 
-        /// The program accepted a write of this session that no save is known to hold. Kept over a reconnect and forgotten with the link
+        /// The program accepted a write of this session, or may have (the link ended before the answer), that no save is known to hold. Kept over a
+        /// reconnect and forgotten with the link
         [[nodiscard]] bool HasUnsavedWrites() const {
             return _acceptedWrites > _savedWrites;
+        }
+
+        /// A new connection dropped edits that were never sent, and no edit was made since. Forgotten with the link
+        [[nodiscard]] bool HasDroppedEdits() const {
+            return _writes.HasDroppedUnsent();
         }
 
         /// The components of the selected node in its order, as last read: empty until the first read; one the program did not give is not loaded
