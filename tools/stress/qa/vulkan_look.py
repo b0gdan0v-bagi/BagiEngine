@@ -44,7 +44,6 @@ DEFAULT_STEPS = 40
 DEFAULT_SHOT_FRAMES = "30"  # a frame below the steps, so the layer has seen it before `quit`
 STARTUP_TIMEOUT = 60.0  # a window and a Vulkan device come up slower than the headless game
 SHUTDOWN_TIMEOUT = 20.0
-PORT_TAKEN_RETRIES = 1
 # A message of the validation layer starts with "Validation Error: [ VUID-... ]"; the spec text of one may follow on the same line
 VALIDATION_LINE = re.compile(r"Validation (?:Error|Warning|Performance Warning)|VUID-|UNASSIGNED-")
 PPM_MAGIC = b"P6"
@@ -186,7 +185,7 @@ def main() -> int:
     log_copy = out / "game.log"
     if process.log_path.is_file():
         shutil.copyfile(process.log_path, log_copy)
-    lines = log_copy.read_text(errors="replace").splitlines() if log_copy.is_file() else []
+    lines = log_copy.read_text(encoding="utf-8", errors="replace").splitlines() if log_copy.is_file() else []
     findings = validation_lines(lines)
     pictures = written_pictures(shot_dir)
 

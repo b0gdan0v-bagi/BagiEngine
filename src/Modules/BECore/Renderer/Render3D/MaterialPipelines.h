@@ -50,7 +50,7 @@ namespace BECore {
          * @p shadowed pass whose shadow is @p cascaded, a member that reads `shadowMap` but does not declare LitFrameConstants up to the
          * cascades at least is passed over, so the unshadowed one draws.
          */
-        [[nodiscard]] LitBinding FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool cascaded, bool doubleSided, ColorFormat format);
+        [[nodiscard]] LitBinding FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool cascaded, CullMode cull, ColorFormat format);
 
         /**
          * @brief The surface pipeline @p desc (the lit variant @p variant) in the state of @p material
@@ -58,7 +58,7 @@ namespace BECore {
          * Null when the renderer's own pipeline serves: the state is what @p desc has already, or the device refused it. The pipeline has the
          * colour format of @p desc.
          */
-        [[nodiscard]] IGpuPipeline* FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, bool doubleSided);
+        [[nodiscard]] IGpuPipeline* FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, CullMode cull);
 
         void Clear() {
             _entries.clear();

@@ -74,7 +74,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 - A quad or sprite whose box cannot reach the render output is culled; `OnDraw()` is never culled.
 - A lower layer is drawn first (negative = background). On one layer: scene order, parent before children, later siblings on top. A child does not inherit its parent's layer.
 - **Draw groups** (`SortingGroupComponent`): the subtree is one block at the node's own layer and scene order. In it: the node, then those below by layer (a negative one is a shadow pass under its layer 0), `SetDrawKey()` of the group's child they hang from, scene order. Groups nest.
-- **Run-time node state**, never saved or copied: `SetDrawKey()` and `SetVisible(false)`: the subtree is not drawn, takes no pointer input and is not picked; it keeps its ranks and still updates. The editor flag `Hidden` draws the same way.
+- **Run-time node state**, never saved or copied: `SetDrawKey()` and `SetVisible(false)`: the subtree is not drawn, takes no pointer input and is not picked; it keeps its ranks and still updates. The editor flag `Hidden` draws the same way, and so does a streamed piece that is not whole, apart from the flag (`IsDrawn()`).
 - **Override `OnDraw()`, never subscribe to draw.** Only the active scene draws. `OnDraw()` only reads state and issues renderer calls: it must not add or remove nodes or components, call `SetLayer()`, `SetDrawKey()` or `SetVisible()`, or change the editor flags: the list holds raw pointers and is stale after such a change (Debug asserts).
 - **A node's layer changes only through `SceneNode::SetLayer()`**: a write to the reflected `_layer` shows only after a rebuild that nothing triggers.
 - The input order of 2D targets comes from this order (`GetInputOrder()`, `Input/CLAUDE.md`), and only a node that drew takes input.
@@ -135,6 +135,7 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 2. Subscribe in `OnAttached()` ("Component lifecycle"). `SubscribeInScene` in `Initialize()` joins the list when added at runtime but takes the channel path when read from a file.
 3. A component that loads an asset as it attaches names it in `CollectAssets()`, so that a streamed piece loads it first (`Streaming/CLAUDE.md`, "Assets").
 4. A public method is `BE_FUNCTION` (open to scripts) or `BE_CPP_ONLY("reason")` (ctest `BagiComponentApi`).
+5. What is made from a field and not read on use: `WantsInspectorWrites()` with `OnPropertyWritten()`. Run-time state outside the fields: `SaveRunState()`. Else a row in `CI/scripts/check_component_rules.py` says why not (ctest `BagiComponentRules`).
 
 ## Gotchas
 

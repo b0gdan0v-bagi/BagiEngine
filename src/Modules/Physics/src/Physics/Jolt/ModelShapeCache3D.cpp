@@ -10,6 +10,8 @@
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 // clang-format on
+#include <BECore/Model/GltfCollision.h>
+#include <BECore/Model/GltfImport.h>
 #include <BECore/UI/UITidyMessage.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/JoltRuntime.h>
@@ -158,8 +160,19 @@ namespace BECore {
                 }
                 return error.empty();
             };
+            // Before anything is copied: many nodes may name one large mesh
+            const ModelPlacedGeometry placed = CountPlacedGeometry(model);
             if (kind == ModelShapeKind3D::Mesh) {
+                if (placed.drawn.vertices > kMaxPlacedVertices || placed.drawn.indices > kMaxPlacedIndices) {
+                    error = Format("the model places more than {} vertices or {} indices, too many for a mesh", kMaxPlacedVertices, kMaxPlacedIndices);
+                    return leaves;
+                }
                 add(CookMesh(model, metresPerUnit, error));
+                return leaves;
+            }
+            const PlacedGeometry& hulled = placed.collisionParts > 0 ? placed.collision : placed.drawn;
+            if (hulled.vertices > kMaxPlacedVertices) {
+                error = Format("the model places more than {} vertices, too many for a hull", kMaxPlacedVertices);
                 return leaves;
             }
             const Vector<ModelPart3D> parts = CollectModelParts3D(model);

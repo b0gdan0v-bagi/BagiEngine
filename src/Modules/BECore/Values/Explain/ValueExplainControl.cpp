@@ -2,7 +2,7 @@
 
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
-#include <BECore/Control/ControlRoots.h>
+#include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Control/ReflectionControl.h>
@@ -14,18 +14,7 @@ namespace BECore {
 
     namespace {
 
-        /// Bytes of a client's name that an error message quotes
-        constexpr size_t kMaxShownBytes = 64;
         constexpr StringView kNoContextWhy = "no context was named and none is registered as 'default'";
-
-        String Shown(StringView text) {
-            if (text.size() <= kMaxShownBytes) {
-                return String(text);
-            }
-            String shown(text.substr(0, kMaxShownBytes));
-            shown += "...";
-            return shown;
-        }
 
         String Joined(const Vector<String>& names) {
             String joined;
@@ -38,21 +27,6 @@ namespace BECore {
             return joined.empty() ? String("none") : joined;
         }
 
-        /// A mistake of the request: a name that is not text
-        std::expected<String, ControlError> ReadText(JsonView params, StringView key) {
-            Optional<String> text = GetParamString(params, key);
-            if (!text.has_value()) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a string", key)));
-            }
-            return std::move(*text);
-        }
-
-        /// The wire code of a refused path, as the by-name methods give it
-        ControlError FromPropertyError(const PropertyError& error) {
-            const PropertyErrorCode code = error.code == PropertyErrorCode::too_long ? PropertyErrorCode::invalid_path : error.code;
-            return MakeControlError(EnumUtils<PropertyErrorCode>::ToString(code), error.message);
-        }
-
         /// The `Value<T>` the request names: its address and what explains it
         struct ValueTarget {
             const void* value = nullptr;
@@ -60,25 +34,22 @@ namespace BECore {
         };
 
         std::expected<ValueTarget, ControlError> FindValue(const ControlService& service, StringView rootName, StringView path) {
-            const ControlRoot* root = service.Roots().Find(rootName);
-            if (root == nullptr) {
-                return std::unexpected(MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", Shown(rootName))));
+            const auto target = ResolveRoot(service, rootName);
+            if (!target) {
+                return std::unexpected(target.error());
             }
-            const TypedRef object = root->resolve ? root->resolve() : TypedRef{};
-            if (!object) {
-                return std::unexpected(MakeControlError(ReflectionControlErrors::kNoObject, Format("The root '{}' has no object now", Shown(rootName))));
-            }
+            const TypedRef object = target->object;
             const auto compiled = CompilePath(*object.type, path);
             if (!compiled) {
-                return std::unexpected(FromPropertyError(compiled.error()));
+                return std::unexpected(MakePropertyControlError(compiled.error()));
             }
             if (!compiled->IsFixed()) {
                 return std::unexpected(
-                    MakeControlError(ValueExplainControlErrors::kNotFixed, Format("'{}' goes through an element or a pointee: explain_value needs a field at a fixed place", Shown(path))));
+                    MakeControlError(ValueExplainControlErrors::kNotFixed, Format("'{}' goes through an element or a pointee: explain_value needs a field at a fixed place", ShownClientText(path))));
             }
             const ValueExplainFn explain = compiled->type != nullptr && compiled->type->opaqueHash != 0 ? ValueExplainers::GetInstance().Find(compiled->type->opaqueHash) : nullptr;
             if (explain == nullptr) {
-                return std::unexpected(MakeControlError(ValueExplainControlErrors::kNotAValue, Format("'{}' is not a Value of a type this build can explain; the types are: {}", Shown(path),
+                return std::unexpected(MakeControlError(ValueExplainControlErrors::kNotAValue, Format("'{}' is not a Value of a type this build can explain; the types are: {}", ShownClientText(path),
                                                                                                       Joined(ValueExplainers::GetInstance().Names()))));
             }
             return ValueTarget{static_cast<const char*>(object.ConstAddress()) + compiled->offset, explain};
@@ -158,19 +129,19 @@ namespace BECore {
 
         void HandleExplainValue(ControlCall& call, const ControlService& service) {
             const JsonView params = call.Params();
-            const auto rootName = ReadText(params, "root");
+            const auto rootName = RequireParamString(params, "root");
             if (!rootName) {
                 call.Fail(rootName.error());
                 return;
             }
-            const auto path = ReadText(params, "path");
+            const auto path = RequireParamString(params, "path");
             if (!path) {
                 call.Fail(path.error());
                 return;
             }
             Optional<String> contextName;
             if (FindParam(params, "context")) {
-                const auto named = ReadText(params, "context");
+                const auto named = RequireParamString(params, "context");
                 if (!named) {
                     call.Fail(named.error());
                     return;
@@ -186,7 +157,8 @@ namespace BECore {
             const ValueContextRegistry& contexts = ValueContextRegistry::GetInstance();
             const ExplainContextProvider* provider = contexts.Find(contextName.has_value() ? StringView(*contextName) : kDefaultContextName);
             if (provider == nullptr && contextName.has_value()) {
-                call.Fail(MakeControlError(ValueExplainControlErrors::kUnknownContext, Format("There is no context '{}'; the contexts are: {}", Shown(*contextName), Joined(contexts.Names()))));
+                call.Fail(
+                    MakeControlError(ValueExplainControlErrors::kUnknownContext, Format("There is no context '{}'; the contexts are: {}", ShownClientText(*contextName), Joined(contexts.Names()))));
                 return;
             }
             Optional<ExplainContext> context;

@@ -6,13 +6,15 @@ namespace BECore {
 
     namespace {
 
-        constexpr int kHeaderTooLarge = 431;
-        constexpr int kServiceUnavailable = 503;
-
         /// How long a client that keeps sending after the close frame holds its connection
         constexpr std::chrono::milliseconds kCloseLinger{1000};
 
     }  // namespace
+
+    void SendFinalAnswer(Socket& socket, StringView answer) {
+        (void)socket.SendAll(AsBytes(answer));
+        socket.FinishSending(kAnswerDrainLimit);
+    }
 
     WebSocketConnection::WebSocketConnection(WebSocketConnectionId id, Socket socket, String peerAddress, WebSocketConnectionSettings settings)
         : _id(id), _peerAddress(std::move(peerAddress)), _settings(std::move(settings)), _socket(std::move(socket)) {}
@@ -54,8 +56,7 @@ namespace BECore {
             std::chrono::steady_clock::now() + timeout, [this](std::chrono::milliseconds left) { _socket.SetReceiveTimeout(left); }, [this](Span<uint8_t> buffer) { return Receive(buffer); },
             received);
         if (read.outcome == HttpHeadOutcome::TooLong) {
-            const String response = BuildRejectResponse(HandshakeError{kHeaderTooLarge, "the request head is too long"});
-            (void)_socket.SendAll(AsBytes(response));
+            SendFinalAnswer(_socket, BuildRejectResponse(HandshakeError{HttpStatus::kHeadersTooLarge, "the request head is too long"}));
             return false;
         }
         if (read.outcome != HttpHeadOutcome::Complete) {
@@ -66,15 +67,14 @@ namespace BECore {
         const StringView head(reinterpret_cast<const char*>(received.data()), headSize);
         if (IsHealthCheckRequest(head, policy)) {
             // A probe of the hosting platform: answered and closed, the handler never hears of it and nothing is logged per check
-            (void)_socket.SendAll(AsBytes(BuildHealthResponse()));
+            SendFinalAnswer(_socket, BuildHealthResponse());
             return false;
         }
 
         const auto key = ParseHandshakeRequest(head, policy);
         if (!key) {
             LOG_WARNING("{}: a connection was refused: {}", _settings.logName, key.error().message);
-            const String response = BuildRejectResponse(key.error());
-            (void)_socket.SendAll(AsBytes(response));
+            SendFinalAnswer(_socket, BuildRejectResponse(key.error()));
             return false;
         }
 
@@ -86,7 +86,7 @@ namespace BECore {
             if (!admit) {
                 SetClientAddress(std::move(clientAddress));
             } else if (!(*admit)(clientAddress)) {
-                (void)_socket.SendAll(AsBytes(BuildRejectResponse(HandshakeError{kServiceUnavailable, _settings.busyMessage})));
+                SendFinalAnswer(_socket, BuildRejectResponse(HandshakeError{HttpStatus::kServiceUnavailable, _settings.busyMessage}));
                 return false;
             }
         }
@@ -128,6 +128,7 @@ namespace BECore {
             _aborted = true;
             _outbox.clear();
             _outboxBytes = 0;
+            _pongFrame.clear();
         }
         _socket.ShutdownBoth();
         _wake.notify_all();
@@ -168,15 +169,39 @@ namespace BECore {
         return Enqueue(OutgoingFrame{{}, frame, false});
     }
 
+    bool WebSocketConnection::QueuePong(Span<const uint8_t> payload) {
+        BE_MEM_TAG(Network);
+        BE_PROFILE_SCOPE("WS encode");
+        Vector<uint8_t> bytes = EncodeFrame(WebSocketOpcode::kPong, payload);
+        {
+            LockGuard lock(_mutex);
+            if (!_open || _closing || _aborted) {
+                return false;
+            }
+            const bool hasPlace = !_pongFrame.empty();
+            _pongFrame = std::move(bytes);
+            if (hasPlace) {
+                return true;
+            }
+            _outbox.push_back(OutgoingFrame{.isPong = true});
+        }
+        _wake.notify_one();
+        return true;
+    }
+
     bool WebSocketConnection::Enqueue(OutgoingFrame frame) {
-        const size_t size = frame.Bytes().size();
+        const size_t size = GetQueuedCost(frame.Bytes().size());
+        // A close frame that never fits drops the connection instead: whoever queued it wants the connection ended
+        const bool tooLarge = !frame.isClose && size > _settings.maxOutboxBytes;
         bool overflow = false;
         {
             LockGuard lock(_mutex);
             if (!_open || _closing || _aborted) {
                 return false;
             }
-            if (_outboxBytes + size > _settings.maxOutboxBytes) {
+            if (tooLarge) {
+                // Nothing is wrong with the client: logged outside the lock, and the connection stays
+            } else if (_outboxBytes + size > _settings.maxOutboxBytes) {
                 overflow = true;
             } else {
                 _outboxBytes += size;
@@ -186,6 +211,10 @@ namespace BECore {
                 }
                 _outbox.push_back(std::move(frame));
             }
+        }
+        if (tooLarge) {
+            LOG_WARNING("{}: a message of {} bytes is too large for a send queue of {} bytes and is not sent", _settings.logName, frame.Bytes().size(), _settings.maxOutboxBytes);
+            return false;
         }
         if (overflow) {
             LOG_WARNING("{}: a client does not read its messages, the connection is dropped", _settings.logName);
@@ -208,7 +237,11 @@ namespace BECore {
                 }
                 frame = std::move(_outbox.front());
                 _outbox.pop_front();
-                _outboxBytes -= frame.Bytes().size();
+                if (frame.isPong) {
+                    frame.own.swap(_pongFrame);  // frees the slot: the next ping takes a new place behind what is queued by then
+                } else {
+                    _outboxBytes -= GetQueuedCost(frame.Bytes().size());
+                }
                 _sending = true;
             }
 

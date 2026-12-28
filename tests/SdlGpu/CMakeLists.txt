@@ -18,6 +18,7 @@ be_add_app_tests(BagiSdlGpuTests
     PROPERTIES
         SKIP_REGULAR_EXPRESSION "No SDL GPU device on this machine"
         FAIL_REGULAR_EXPRESSION "Validation Error"
+        RESOURCE_LOCK bagi_gpu
         ENVIRONMENT_MODIFICATION "SDL_ASSERT=set:abort"
 )
 # SDL's Vulkan driver is pointed at the loader next to the executable

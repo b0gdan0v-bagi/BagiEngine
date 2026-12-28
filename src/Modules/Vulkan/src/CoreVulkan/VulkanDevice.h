@@ -67,6 +67,9 @@ namespace BECore {
             return _queueFamilies;
         }
 
+        /// Whether the present queue picked by InitializeDevice() can present to @p surface, a later one of the same window
+        [[nodiscard]] bool CanPresentTo(VkSurfaceKHR surface) const;
+
         /// Whether the device samples textures of @p format, with linear filtering. False before there is a device
         [[nodiscard]] bool SamplesBlockFormat(TextureBlockFormat format) const;
         /// Whether the device samples `R16G16B16A16_SFLOAT` textures with linear filtering (what `IRenderer::CreateHdrTexture()` makes). False before there is a device
@@ -99,9 +102,10 @@ namespace BECore {
         [[nodiscard]] bool EndSingleTimeCommands(VkCommandPool pool, VkCommandBuffer cmd) const;
 
     private:
-        VkResult CreateInstance(Span<const char* const> extensions, VkInstanceCreateFlags flags);
+        // Both add to `required` what the portability rules ask for, so the windowed and the headless start do the same
+        VkResult CreateInstance(Span<const char* const> required);
         bool PickPhysicalDevice(VkSurfaceKHR surface);
-        bool CreateLogicalDevice(Span<const char* const> extensions);
+        bool CreateLogicalDevice(Span<const char* const> required);
 
         VulkanQueueFamilyIndices FindQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface) const;
         bool IsDeviceSuitable(VkPhysicalDevice device, VkSurfaceKHR surface) const;

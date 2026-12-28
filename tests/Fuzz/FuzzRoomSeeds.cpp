@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <BECore/Rooms/RoomTestTickets.h>
 #include <Common/JsonDoc.h>
 #include <Fuzz/FuzzJsonText.h>
@@ -98,8 +99,8 @@ namespace BECore::Fuzz {
             client("client-delete-account.bin", DeleteAccountMessage{ticket});
             client("client-delete-account-no-ticket.bin", DeleteAccountMessage{});
 
-            server("server-joined.bin", MakeJoinedMessage("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false));
-            server("server-joined-account.bin", MakeJoinedMessage("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false, true));
+            server("server-joined.bin", Tests::JoinedText("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false));
+            server("server-joined-account.bin", Tests::JoinedText("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false, true));
             LobbySnapshot lobby;
             lobby.room = "ABCDE";
             lobby.game = kGame;
@@ -107,33 +108,33 @@ namespace BECore::Fuzz {
             lobby.hostSeat = 0;
             lobby.seats = {LobbySeat{0, SeatKind::Human, "Ann", true}, LobbySeat{1, SeatKind::Human, "Bob", false}, LobbySeat{2, SeatKind::Computer, {}, false},
                            LobbySeat{3, SeatKind::Empty, {}, false}};
-            server("server-lobby.bin", MakeLobbyMessage(lobby));
+            server("server-lobby.bin", Tests::LobbyText(lobby));
             lobby.turnLimit = kRoomTurnLimit;
-            server("server-lobby-turn-limit.bin", MakeLobbyMessage(lobby));
+            server("server-lobby-turn-limit.bin", Tests::LobbyText(lobby));
             lobby.seats[0].account = true;
-            server("server-lobby-account.bin", MakeLobbyMessage(lobby));
+            server("server-lobby-account.bin", Tests::LobbyText(lobby));
             lobby.seats[0].number = 1500;
-            server("server-lobby-number.bin", MakeLobbyMessage(lobby));
-            server("server-record.bin", MakeRecordMessage(kGame, SeatedRecord{R"({"matches":3})", 3}));
-            server("server-record-empty.bin", MakeRecordMessage(kGame, SeatedRecord{}));
-            server("server-account-deleted.bin", MakeAccountDeletedMessage());
+            server("server-lobby-number.bin", Tests::LobbyText(lobby));
+            server("server-record.bin", Tests::RecordText(kGame, SeatedRecord{R"({"matches":3})", 3}));
+            server("server-record-empty.bin", Tests::RecordText(kGame, SeatedRecord{}));
+            server("server-account-deleted.bin", Tests::AccountDeletedText());
             constexpr StringView view = R"({"hand":["c1_0","c1_1"],"turn":1})";
             const String actions = Format("[{}]", card);
-            server("server-view.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions));
-            server("server-view-small-limit.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions), 1);
-            server("server-view-time-left.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions, std::chrono::milliseconds(15000)));
-            server("server-error.bin", MakeErrorMessage(RoomErrors::kNotYourTurn, "it is not your turn", RoomMessageTypes::kAction));
-            server("server-left.bin", MakeLeftMessage("closed"));
-            server("server-pong.bin", MakePongMessage());
+            server("server-view.bin", Tests::ViewText("ABCDE", 1, 7, false, String(view), actions));
+            server("server-view-small-limit.bin", Tests::ViewText("ABCDE", 1, 7, false, String(view), actions), 1);
+            server("server-view-time-left.bin", Tests::ViewText("ABCDE", 1, 7, false, String(view), actions, std::chrono::milliseconds(15000)));
+            server("server-error.bin", Tests::ErrorText(RoomErrors::kNotYourTurn, "it is not your turn", RoomMessageTypes::kAction));
+            server("server-left.bin", Tests::LeftText("closed"));
+            server("server-pong.bin", Tests::PongText());
             RoomListMessage list;
             list.game = kGame;
             list.rooms = {RoomListing{"ABCDE", "Ann", 1, DemoCardGame::kSeatCount, false, R"({"firstSeat":2})"}, RoomListing{"FGHJK", "Bob", 3, DemoCardGame::kSeatCount, false, String()}};
-            server("server-rooms.bin", MakeRoomListMessage(list));
+            server("server-rooms.bin", Tests::RoomListText(list));
             list.rooms[0].turnLimit = kRoomTurnLimit;
-            server("server-rooms-turn-limit.bin", MakeRoomListMessage(list));
+            server("server-rooms-turn-limit.bin", Tests::RoomListText(list));
             list.rooms.clear();
             list.more = true;
-            server("server-rooms-empty.bin", MakeRoomListMessage(list));
+            server("server-rooms-empty.bin", Tests::RoomListText(list));
         }
 
         // =============================================================================

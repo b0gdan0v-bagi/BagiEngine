@@ -3,6 +3,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/JointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <box2d/box2d.h>
@@ -11,15 +12,10 @@ namespace BECore {
 
     namespace {
 
-        /// No joint at this step: because of @p refusal, which is logged as it appears, or None where the fault is not the joint's
+        /// No joint at this step: because of @p refusal, or None where the fault is not the joint's
         void Withhold(PhysicsJointRecord& record, PhysicsJointRefusal refusal) {
             DestroyPhysicsJoint(record);
-            if (refusal != record.refused && refusal != PhysicsJointRefusal::None) {
-                ComponentProblems problems;
-                ReportPhysicsJointRefusal(refusal, *record.component, problems);
-                LogPhysicsProblems(*record.component, problems);
-            }
-            record.refused = refusal;
+            NoteJointRefusal(record, refusal);
         }
 
         void CheckValues(PhysicsJointRecord& record, float unitsPerMeter) {
@@ -64,11 +60,6 @@ namespace BECore {
                 moved = true;
             }
             return moved;
-        }
-
-        /// The length a distance joint holds its anchors at
-        float RestLength(const PhysicsJointRecord& record) {
-            return record.values.length > 0.0f ? record.values.length : record.measuredLength;
         }
 
         /// Calls @p set when the joint holds another value than @p wanted; true when it did
@@ -153,7 +144,7 @@ namespace BECore {
                     changed |= ApplyPrismatic(joint, values);
                     break;
                 case PhysicsJointKind::Distance:
-                    changed |= ApplyDistance(joint, values, RestLength(record));
+                    changed |= ApplyDistance(joint, values, JointRestLength(record));
                     break;
                 case PhysicsJointKind::Weld:
                     changed |= ApplyWeld(joint, values);
@@ -170,11 +161,16 @@ namespace BECore {
             base.collideConnected = record.component->CollidesConnected();
         }
 
-        void MakeJoint(PhysicsWorld2DState& state, PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, const JointPlacement& placement) {
-            // How the two are turned against each other now is the zero of the joint, and how far apart the anchors are the length of one that was given none
+        /// How the two are turned against each other now is the zero of the joint, and how far apart the anchors are the length of one that was given none
+        void Measure(PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, const JointPlacement& placement) {
+            record.bodyA = bodyA;
+            record.bodyB = bodyB;
             record.reference = b2InvMulRot(b2Body_GetRotation(bodyB), b2Body_GetRotation(bodyA));
             const float apart = b2Length(b2SubPos(b2Body_GetWorldPoint(bodyB, placement.anchorB), b2Body_GetWorldPoint(bodyA, placement.anchorA)));
             record.measuredLength = eastl::clamp(apart, B2_LINEAR_SLOP, PhysicsLimits::kMaxMetres);
+        }
+
+        void MakeJoint(PhysicsWorld2DState& state, PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, const JointPlacement& placement) {
             const JointFrames frames = MakeFrames(record, placement);
             const PhysicsJointValues& values = record.values;
             switch (values.kind) {
@@ -213,7 +209,7 @@ namespace BECore {
                 case PhysicsJointKind::Distance: {
                     b2DistanceJointDef definition = b2DefaultDistanceJointDef();
                     FillBase(definition.base, record, bodyA, bodyB, frames);
-                    definition.length = RestLength(record);
+                    definition.length = JointRestLength(record);
                     definition.enableLimit = values.enableLimit;
                     definition.minLength = values.lower;
                     definition.maxLength = values.upper;
@@ -247,7 +243,7 @@ namespace BECore {
                 return;
             }
             const PhysicsJointTargets& targets = record.targets;
-            const PhysicsJointRefusal missed = targets.refusalA != PhysicsJointRefusal::None ? targets.refusalA : targets.refusalB;
+            const PhysicsJointRefusal missed = FirstMissedTarget(targets);
             if (missed != PhysicsJointRefusal::None) {
                 Withhold(record, missed);
                 return;
@@ -275,10 +271,11 @@ namespace BECore {
                 return;
             }
             record.refused = PhysicsJointRefusal::None;
-            if (b2Joint_IsValid(record.joint) && !(B2_ID_EQUALS(b2Joint_GetBodyA(record.joint), bodyA.body) && B2_ID_EQUALS(b2Joint_GetBodyB(record.joint), bodyB.body))) {
-                DestroyPhysicsJoint(record);
-            }
             const JointPlacement placement{*anchorA, *anchorB, *axis};
+            if (!B2_ID_EQUALS(record.bodyA, bodyA.body) || !B2_ID_EQUALS(record.bodyB, bodyB.body)) {
+                DestroyPhysicsJoint(record);
+                Measure(record, bodyA.body, bodyB.body, placement);
+            }
             if (!b2Joint_IsValid(record.joint)) {
                 MakeJoint(state, record, bodyA.body, bodyB.body, placement);
                 return;

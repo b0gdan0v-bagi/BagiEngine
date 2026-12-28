@@ -4,6 +4,7 @@
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIChoice.h>
+#include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
@@ -44,9 +45,10 @@ namespace BECore {
         PopupPlacement placement;
         float width = header.w;
         float height = 0.0f;
+        // Sizes are authored numbers: bounded at each step, so a sum of a few of them stays finite
         for (const OptionSize& option : options) {
-            width = std::max(width, option.width);
-            height += option.height;
+            width = std::max(width, UIBounds::Bound(option.width));
+            height = UIBounds::Bound(height + UIBounds::Bound(option.height));
         }
         width = std::min(width, bounds.w);
 
@@ -67,8 +69,9 @@ namespace BECore {
         placement.list = {x, y, width, height};
         float top = y;
         for (size_t i = 0; i < options.size(); ++i) {
-            optionRects[i] = {x, top, width, options[i].height};
-            top += options[i].height;
+            const float optionSize = UIBounds::Bound(options[i].height);
+            optionRects[i] = {x, top, width, optionSize};
+            top = UIBounds::Bound(top + optionSize);
         }
         return placement;
     }

@@ -163,7 +163,7 @@ namespace BECore::Tests::GpuEnvironment {
     }
 
     /// The baked sky, as a texture of the backend and as numbers: the CPU reads the levels the way the sampler does (bilinear inside a level,
-    /// clamped at its edges, linear between two levels), so a case judges the pixels without a tolerance wider than the sampler's own
+    /// wrapping in x and clamped in y, linear between two levels), so a case judges the pixels without a tolerance wider than the sampler's own
     struct Sky {
         explicit Sky(IRenderer& backend, bool withDisc = true) : Sky(backend, MakeSkySource(withDisc)) {}
 
@@ -195,7 +195,8 @@ namespace BECore::Tests::GpuEnvironment {
             }
             const auto width = static_cast<int>(HdrImageLevelSide(data.width, level));
             const auto height = static_cast<int>(HdrImageLevelSide(data.height, level));
-            const size_t index = first + static_cast<size_t>(std::clamp(y, 0, height - 1) * width + std::clamp(x, 0, width - 1));
+            const int column = (x % width + width) % width;
+            const size_t index = first + static_cast<size_t>(std::clamp(y, 0, height - 1) * width + column);
             const uint16_t* texel = data.texels.data() + index * 4;
             return {HalfToFloat(texel[0]), HalfToFloat(texel[1]), HalfToFloat(texel[2])};
         }
@@ -840,6 +841,49 @@ namespace BECore::Tests::GpuEnvironment {
         }
         EXPECT_TRUE(GpuPbr::Differ(aheadAbove[0], aheadAbove[1])) << "the case cannot tell a turned sky from one that stays";
         EXPECT_TRUE(GpuPbr::Differ(aheadAbove[1], aheadAbove[2])) << "the case cannot tell the two ways of turning apart";
+        backend.WaitIdle();
+    }
+
+    /// A sky whose left half, up to u 0.5, has one colour and the right half another, so that its first and last columns differ
+    inline EnvironmentSource MakeSeamSource() {
+        EnvironmentSource source{kSkyWidth, kSkyHeight, {}};
+        for (uint32_t y = 0; y < kSkyHeight; ++y) {
+            for (uint32_t x = 0; x < kSkyWidth; ++x) {
+                source.texels.push_back(x < kSkyWidth / 2 ? kSkyAbove : kSkyBelow);
+            }
+        }
+        return source;
+    }
+
+    /// The first and the last column of the sky are neighbours at +Z: the background and a mirror that look there show their mix, not one
+    /// of them
+    inline void ExpectTheFirstAndTheLastColumnOfTheSkyToBlendAtTheSeam(IRenderer& backend) {
+        const Sky sky(backend, MakeSeamSource());
+        ASSERT_TRUE(sky.texture);
+        GpuLight::Stage stage(backend);
+        // Toward +Z, with the quad behind the camera
+        Look(stage.scene, Vec3{0.0f, 0.0f, 8.0f}, Vec3{0.0f, 0.0f, 9.0f});
+        stage.AddQuad({0.0f, 0.0f}, {1.0f, 1.0f});
+        stage.scene.environment = sky.Describe(1.0f);
+
+        const Color atTheSeam = GpuPbr::ToColor(SkyAt(stage.scene, sky, 128, 96));
+        ASSERT_TRUE(GpuPbr::Differ(atTheSeam, GpuPbr::ToColor(kSkyAbove))) << "the case cannot tell the mix from the first column";
+        ASSERT_TRUE(GpuPbr::Differ(atTheSeam, GpuPbr::ToColor(kSkyBelow))) << "the case cannot tell the mix from the last column";
+        const PixelBuffer image = stage.Capture(backend);
+        for (const uint32_t x : {16u, 122u, 126u, 127u, 128u, 129u, 133u, 240u}) {
+            ExpectTheSkyAt(image, stage.scene, sky, x, 96);
+        }
+
+        // A floor mirror seen from -Z reflects toward +Z
+        const Material metal = MakeSurface(Color{235, 235, 235, 255}, 1.0f, 0.0f);
+        stage.scene.instances.clear();
+        AddPlane(stage, Vec3{}, {6.0f, 6.0f}, true, metal);
+        stage.scene.environment = sky.Describe(kSpecularIntensity);
+        Look(stage.scene, Vec3{0.0f, 1.0f, -8.0f}, Vec3{});
+        const PixelBuffer mirror = stage.Capture(backend);
+        for (const Vec3& point : {Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.1f, 0.0f, 0.0f}, Vec3{-0.1f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}}) {
+            ExpectOn(stage, &sky, mirror, metal, point);
+        }
         backend.WaitIdle();
     }
 

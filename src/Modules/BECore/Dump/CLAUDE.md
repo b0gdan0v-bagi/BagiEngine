@@ -21,7 +21,7 @@ Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h
 
 | Code | When |
 |------|------|
-| `invalid_params` | no `path`, or one that names no dump file; `state_load` while a recording runs, whose entries follow from each other |
+| `invalid_params` | no `path`, or one that names no dump file; `state_load` while a session or a scenario is recorded, whose entries follow from each other |
 | `not_playing` | the scenes are edited: a dump is of a running app |
 | `no_active_app` | no app is active |
 | `dump_version` | `VersionMismatch` ("One build reads it") |
@@ -67,7 +67,8 @@ A component writes it in `SaveRunState()`; the file has it as `<runState><compon
 - **Applied on the live one** (`ApplyRunState()`) once every node of every dumped scene stands, so it finds the nodes it made among those of the dump and can take them back.
 - What a component cannot write it names in `RunStateNotes`: a row of `<unsaved>` with the scene, the node path and the type.
 - **Animation player:** each layer's name, weight and time. The layers are started again, then sought, so no clip event, sound or callback before the time fires; a looping clip resumes to the precision of a `float` time. A weight fade is not held (a row).
-- **Skeleton:** the time of each track, applied when the player exists (the first update at the latest). A cross-fade between two clips in progress is not held: the track goes on in its new clip alone.
+- **Bindings:** the state and counts of each started machine, resumed with no enter action (`Bindings/CLAUDE.md`, "The component").
+- **Skeleton and 3D animator:** the time of each track or layer, applied when the player exists (the first update at the latest); a `Play()` or `Stop()` before that wins over it. A cross-fade in progress is not held (a row): the layer goes on in its new clip alone.
 - **Scripts:** whether the instance runs or an error stopped it, what `save` gave (`LuauHost`, `src/LuauHost/CLAUDE.md`, "State as data") and the state of `math.random`. A load calls `start` as the nodes are matched and `restore` in `ApplyRunState()`, outside the budgets of a frame, so what `start` does happens again: sounds, tweens, writes to `bagi.store`, the nodes it spawns (which take the dumped ones). Several scripts of a node get each its own state back, and start and update in their order on it. Rows name by script and node: no `save` and `restore`, a `save` that failed, a value left out, a script an error stopped.
 - **World streaming:** which pieces are shown; a load makes them again at once (`Scene/Streaming/CLAUDE.md`, "State dumps").
 - **Canvas with a `source`:** no run state, only a row: the elements come from the file again.

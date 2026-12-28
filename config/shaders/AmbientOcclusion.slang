@@ -8,13 +8,13 @@
 
 #include "ShaderBindings.slangh"
 #include "SceneDepth.slangh"
+#include "MathConstants.slangh"
 #include "AmbientOcclusion.slangh"
 
 static const float kMaxReachShare = 0.15;  // of the picture's height: the farthest tap, so that a near point scatters no taps over the screen
 static const float kSpiralTurns = 3.0;
 static const float kAngleBias = 0.1;  // of the sine above the tangent plane: what rounding lifts off a flat surface occludes nothing
 static const float kIntensity = 4.0;  // a corner hides only about a quarter of a hemisphere from the taps; high, so that a contact reads and strength only turns it down
-static const float kTwoPi = 6.283185307;
 
 uint Bayer2(uint2 cell) {
     return (2u * cell.x + 3u * cell.y) & 3u;
@@ -47,7 +47,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
         float occlusion = 0.0;
         for (int i = 0; i < taps; ++i) {
             const float along = (float(i) + shift) / float(taps);
-            const float angle = kTwoPi * (along * kSpiralTurns + turn);
+            const float angle = kBagiTwoPi * (along * kSpiralTurns + turn);
             // At least a texel out, so that no tap is the point itself
             const float2 offset = float2(cos(angle), sin(angle)) * (1.0 + along * max(reach - 1.0, 0.0));
             const float2 tapUv = (floor(uv / texel + offset) + 0.5) * texel;

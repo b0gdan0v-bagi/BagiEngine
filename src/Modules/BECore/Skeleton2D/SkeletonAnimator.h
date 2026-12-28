@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Clips/ClipTrack.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Skeleton2D/SkeletonData.h>
 #include <BECore/Skeleton2D/SkeletonPose.h>
@@ -87,23 +88,6 @@ namespace BECore {
         void Evaluate();
 
     private:
-        struct Playing {
-            Optional<uint32_t> clip;
-            float time = 0.0f;
-            float speed = 1.0f;
-            bool loop = true;
-            bool isAtStart = false;  // played and not stepped yet: an event at its very time is still to come
-        };
-
-        /// What one step did to a track's clip, in seconds of the clip
-        struct ClipStep {
-            float from = 0.0f;
-            float to = 0.0f;
-            double length = 0.0;  // played, past the ends too
-            double wraps = 0.0;   // how often a looping clip passed its end
-            bool includesFrom = false;
-        };
-
         /// What a track puts over what is below: the values and how much of each channel they cover
         struct Content {
             explicit Content(const SkeletonData& data) : pose(data), shares(data) {}
@@ -115,20 +99,17 @@ namespace BECore {
         struct Track {
             explicit Track(const SkeletonData& data) : frozen(data) {}
 
-            Playing current;
-            Playing outgoing;   // what a fade comes from while it goes on playing
+            ClipFadeTrack playing;
             Content frozen;     // what a fade comes from when it interrupted another one
             Vector<bool> mask;  // empty: every bone
             float weight = 1.0f;
-            float fadeDuration = 0.0f;  // 0: no fade
-            float fadeElapsed = 0.0f;
-            bool isFromFrozen = false;
         };
 
-        ClipStep AdvanceClip(Playing& playing, float seconds) const;
+        [[nodiscard]] float DurationOf(const ClipHead& head) const;
         void AppendPassed(uint32_t track, uint32_t clip, const ClipStep& step);
-        void BeginFade(Track& track, float fade);
-        void SampleContent(const Playing& playing, const Track& track, Content& content) const;
+        /// Keeps what the track shows now, for the fade that interrupts the running one
+        void Freeze(Track& track);
+        void SampleContent(const ClipHead& head, const Track& track, Content& content) const;
         void ComputeContent(const Track& track);
 
         SkeletonPose* _pose;

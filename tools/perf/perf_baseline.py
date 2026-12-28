@@ -26,7 +26,7 @@ LOCAL_HINT = "--baseline-file F uses a local baseline file instead"
 
 def _run(command: list[str]) -> str:
     try:
-        return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+        return subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return ""
 
@@ -112,7 +112,7 @@ def _todo(env_file: str | None, *args: str, text: str | None = None) -> subproce
     """One call of the todo CLI. Raises StoreError when it cannot be started or does not end in time."""
     command = [sys.executable, str(TODO_CLI), *(["--env-file", env_file] if env_file else []), *args]
     try:
-        return subprocess.run(command, input=text, capture_output=True, text=True, timeout=STORE_TIMEOUT_S)
+        return subprocess.run(command, input=text, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=STORE_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         raise _unusable(f"todo.py {' '.join(args)}: no answer within {STORE_TIMEOUT_S} s") from None
     except OSError as error:

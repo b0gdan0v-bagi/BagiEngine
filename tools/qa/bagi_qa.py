@@ -135,7 +135,7 @@ def _editor_environment(folder: Path) -> Iterator[None]:
 
 def _git_toplevel(folder: Path) -> Path | None:
     try:
-        done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+        done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return None
     return Path(done.stdout.strip()).resolve() if done.returncode == 0 and done.stdout.strip() else None
@@ -584,7 +584,7 @@ class QaSession:
         target = self.out_dir / APP_LOG_FILE
         try:
             shutil.copyfile(app.log_path, target)
-            self._add(checks.check_sanitizer_log(target.read_text(errors="replace")), self.calls)
+            self._add(checks.check_sanitizer_log(target.read_text(encoding="utf-8", errors="replace")), self.calls)
         except OSError as error:
             self.session_errors.append(f"cannot keep the app log as {target}: {error}")
         self._add(checks.check_app_end(app.exit_code, app.killed_after), self.calls)

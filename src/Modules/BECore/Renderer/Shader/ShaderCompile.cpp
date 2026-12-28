@@ -57,16 +57,16 @@ namespace BECore {
             std::expected<Vector<uint8_t>, String> Compile(ShaderForm form, ShaderStage stage, const String& entry) {
                 const String finalPath = WorkFile(form, stage, Extension(form));
                 if (form != ShaderForm::GlslEs) {
-                    if (auto step = ShaderToolRun::Run(ShaderToolRun::SlangArguments(_request, form, stage, entry, finalPath)); !step) {
+                    if (auto step = ShaderToolRun::Run(ShaderToolRun::SlangArguments(_request, form, stage, entry, finalPath), _request.toolDidNotRun); !step) {
                         return std::unexpected(std::move(step.error()));
                     }
                     return Read(finalPath);
                 }
                 const String spirvPath = WorkFile(form, stage, "spv");
-                if (auto step = ShaderToolRun::Run(ShaderToolRun::SlangArguments(_request, form, stage, entry, spirvPath)); !step) {
+                if (auto step = ShaderToolRun::Run(ShaderToolRun::SlangArguments(_request, form, stage, entry, spirvPath), _request.toolDidNotRun); !step) {
                     return std::unexpected(std::move(step.error()));
                 }
-                if (auto step = ShaderToolRun::Run(SpirvCrossArguments(_request, stage, spirvPath, finalPath)); !step) {
+                if (auto step = ShaderToolRun::Run(SpirvCrossArguments(_request, stage, spirvPath, finalPath), _request.toolDidNotRun); !step) {
                     return std::unexpected(std::move(step.error()));
                 }
                 return Read(finalPath);

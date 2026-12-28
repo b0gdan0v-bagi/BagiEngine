@@ -29,40 +29,23 @@ namespace BECore {
     class Scene;
     class UIDocumentHotReload;
 
+    namespace SceneEvents {
+        struct SceneUpdateEvent;
+    }  // namespace SceneEvents
+
     /// Where a canvas shows: everywhere, or on a touch device alone (`UIEnvironment::IsTouchDevice`) and while the scenes are edited
     CORE_ENUM(CanvasShowOn, uint8_t, Always, Touch)
 
     /**
      * @brief A canvas of in-game UI on a scene node: the unit that owns a coordinate space, a scale and an input order. A scene may have many.
      *
+     * Its input, popups, tooltips, held controls and show / hide: `UI/CLAUDE.md`, "Canvases" (windows: `ui-windows.md`, the text field: `ui-text-field.md`, scrolling: `ui-scroll.md`).
+     *
      * The reflected fields choose the space and the scaler (UICanvasScaler); the element tree, the variants and the cached layout are a UICanvasLayout, which
      * the component feeds with the context of each frame (output size, window metrics, the scene's view size, the node's box for a World canvas).
      * `OnDraw()` runs in the scene's draw order (node layer, then scene order), sets the canvas's own view transform for its elements and restores the scene's afterwards.
      * It draws from a flat list of the visible elements (`UIDrawList`), made again when the layout ran since: **after an edit of the tree or of the `components` of an element, call
      * `Invalidate()`** (an edit with no call leaves the old list, which draws a removed element once more but never a dangling one). `OnDraw()` itself adds or removes no nodes or components.
-     * A theme switch and `UIElement::ResetTheme()` need no call: the draw reads the theme version once and resolves an element whose stamp is behind it.
-     *
-     * **Input** (the rules: `UI/CLAUDE.md`, "Canvases"). The canvas registers as a UIInput handler, with the draw rank of its node as the order, uses the layout of its
-     * last draw, and follows a press that it consumed to the release. The press of an element that `IsInteractive()` and the motion while it is held reach the element
-     * through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`. An element that `HoldsPointer()` takes its pointer apart from all of that
-     * (UICanvasHolds).
-     *
-     * **Scrolling.** The press, the motion and the wheel go through a UIScrollGesture to the scroll views under the pointer: a press that becomes a drag of a view is taken from its element (no
-     * click). The hit element is asked about a wheel turn before the views (`UIElement::OnWheel`). The draw moves the views by the game time of the frame and asks the loop for the next one while one
-     * moves.
-     *
-     * **Popups** (`UIElement::HasPopupChildren`, a dropdown's list). The children of an open popup are drawn after the whole tree and hit-tested before it. A click that ends inside an
-     * open popup goes to `UIElement::OnPopupChoice` of the popup instead of the child's `OnClick`. The canvas invalidates its layout when the set of open popups changed (the layout
-     * cache does not see element edits), at the latest on the next draw.
-     *
-     * **Tooltips.** The rules are `UITooltip::Tracker`, the time is `CoreManager::GetTime()`. The plate is drawn last, over the popups, by a text element the canvas owns: it is no element of
-     * the tree, so it takes no input, is never hit, and the layout, `ui_tree` and the validator do not see it.
-     *
-     * **Windows.** What a `UIWindowLayer` covers with its dim loses its press, hover, popup, text focus and scroll gesture at the next draw (`DropCovered`).
-     *
-     * **Text.** A click on a field (`UITextFieldComponent`) gives it the keyboard through UICanvasTextFocus.
-     *
-     * **Regions.** The game publishes named rectangles with SetRegion() and an element places itself in one with `region="name"` (UIRectSpec::region).
      */
     class UICanvasComponent : public IComponent, public IUIInputHandler {
         BE_CLASS(UICanvasComponent, ICON = layout - dashboard, CATEGORY = ui)
@@ -113,6 +96,9 @@ namespace BECore {
         void CollectAssets(Vector<PoolString>& assets) const override;
         void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
         void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
         void OnDraw() override;
 
         bool OnMouseButtonDown(const SDL_MouseButtonEvent& event) override;
@@ -122,7 +108,7 @@ namespace BECore {
         /// Closes the topmost window that this canvas shows, while it takes input; during its show transition the Back is consumed and closes nothing
         bool OnBack() override;
         [[nodiscard]] bool BlocksBack() const override;
-        /// Also ends the hold of @p which: a pointer that left is one the canvas cannot follow
+        /// Also ends the hold of @p which, and the press and scroll of a finger: a pointer that left is one the canvas cannot follow
         void OnPointerLeave(uint32_t which) override;
 
         /// The layout: the tree (`root`), the variants and the result of the last draw. After editing the tree or the variants call Invalidate()
@@ -206,6 +192,14 @@ namespace BECore {
             return _windowVersion;
         }
 
+        /// Events that land on this canvas are consumed and none is delivered: it is showing with `_transitionInput` off
+        BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool IsInputLockedByTransition() const;
+
+        /// Whether the last left press given to this canvas reached @p element: pressed it or took its hold. Not so for a press that a lock, a scroll view in flight or an open list swallowed
+        BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool LastPressReached(const UIElement& element) const {
+            return _reachedByPress == &element;
+        }
+
         /// The place in the input order that this canvas has registered with (Scene::GetInputOrder(), see UIInput::Register)
         BE_CPP_ONLY("engine: the input order of the canvases") [[nodiscard]] int GetInputOrder() const {
             return _input.GetOrder();
@@ -225,7 +219,7 @@ namespace BECore {
             return _textFocus.GetFocused();
         }
 
-        /// True between a mouse press that this canvas took and its release: the canvas keeps consuming the motion in between. The press of a held control is not counted
+        /// True between a press that this canvas took, of any pointer, and its release: the canvas keeps consuming that pointer's motion in between. The press of a held control is not counted
         BE_CPP_ONLY("tools and tests: whether a press is held") [[nodiscard]] bool HoldsPress() const {
             return _input.HoldsAnyButton();
         }
@@ -263,6 +257,8 @@ namespace BECore {
 
     private:
         void SyncParams();
+        /// A hidden node gets no OnDraw() and a resting finger sends no event, so only the update can end what a pointer holds on it
+        void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
         void AdoptDocument();
@@ -277,8 +273,6 @@ namespace BECore {
         [[nodiscard]] UITransitionSpec MakeTransitionSpec() const;
         /// The canvas is hidden but still drawn by its hide, and `_transitionInput` keeps its input
         [[nodiscard]] bool IsLeavingWithInput() const;
-        /// Events that land on this canvas are consumed and none is delivered: it is showing with `_transitionInput` off
-        [[nodiscard]] bool IsInputLockedByTransition() const;
 
         /// The element under a point in output pixels, by the layout of the last draw
         [[nodiscard]] UIElement* HitTestOutput(float outputX, float outputY) const;
@@ -302,8 +296,16 @@ namespace BECore {
         /// itself up, `UICanvasTextFocus`). @return true when a popup was closed, so the canvas is to be laid out again
         [[nodiscard]] bool DropCovered();
 
-        /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`): neither a drag nor a click is for that one
-        void DropRecycledPress();
+        /// Lets the press go with no click
+        void LetPressGo();
+        /// At the draw, with the draw list of the tree as it is: lets go of the press whose element is no longer drawn
+        void DropHiddenPress();
+        /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`), or InputMap released every pointer: neither a drag nor a click is for it
+        void DropStalePress();
+        /// Another pointer has the press of an element or a scroll view: what @p which does is consumed where it hits and does nothing
+        [[nodiscard]] bool IsAnotherPointer(uint32_t which) const {
+            return _scroll.Ignores(which) || (_pressed && which != _pressPointer);
+        }
 
         /// The open popups changed since the last look (opened, closed, a second one opened): keeps the newest, closes the others, invalidates the layout. @return true on a change
         bool SyncPopups();
@@ -341,6 +343,9 @@ namespace BECore {
         IntrusivePtr<UIElement> _hovered;                // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
         IntrusivePtr<UIElement> _pressed;                // the interactive element the left button went down on and is not up yet
         uint32_t _pressedStamp = 0;                      // `recycleStamp` of `_pressed` at the press
+        uint32_t _pressPointer = 0;                      // the pointer of `_pressed`, the only one that drives and ends the press
+        uint32_t _pressReleaseCount = 0;                 // `InputMap::GetPointerReleaseCount()` at the press
+        const UIElement* _reachedByPress = nullptr;      // LastPressReached(): compared by address only, it may be gone
         UICanvasHolds _holds;                            // the pointers of held elements
         uint32_t _hoverPointer = 0;                      // the pointer that `_hovered` and `_pointerOver` follow
         IntrusivePtr<UIElement> _popup;                  // the open popup the last SyncPopups() saw

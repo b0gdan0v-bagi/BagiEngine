@@ -6,7 +6,7 @@ namespace BECore {
 
     /// The least contrast ratio WCAG 2.x asks of body text (level AA) and of large text (level AA)
     inline constexpr float kWcagAa = 4.5f;
-    inline constexpr float kWcagAaLarge = 3.0f;
+    [[deprecated("unused by the engine, removed in the next major release")]] inline constexpr float kWcagAaLarge = 3.0f;
 
     /// The WCAG 2.x relative luminance of the channels of @p color, 0 (black) to 1 (white). The alpha is not read: a translucent colour is composited by WcagContrastRatio()
     [[nodiscard]] float RelativeLuminance(const Color& color);

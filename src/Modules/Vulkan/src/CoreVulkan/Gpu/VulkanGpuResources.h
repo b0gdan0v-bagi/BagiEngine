@@ -75,6 +75,9 @@ namespace BECore {
         [[nodiscard]] VulkanGpuFramebuffers& GetFramebuffers() {
             return _framebuffers;
         }
+        [[nodiscard]] VulkanRetireQueue& GetRetireQueue() {
+            return _retireQueue;
+        }
         [[nodiscard]] const VulkanRetireQueue& GetRetireQueue() const {
             return _retireQueue;
         }

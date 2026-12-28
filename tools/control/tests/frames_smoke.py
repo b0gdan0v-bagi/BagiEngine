@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
-from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
+from app_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 SCENE_FLAGS = ["--play", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
@@ -30,7 +30,6 @@ SETTLE_TIMEOUT = 60.0  # ends a hung program only
 SETTLE_PROBE_SECONDS = 1.0
 # What two `status` requests and one wake of the longest sleep can cause (`FrameDemand`); a loop that never sleeps runs far more
 QUIET_FRAMES = 8
-SHUTDOWN_TIMEOUT = 30.0
 EXIT_TIMEOUT = 60.0
 POLL_SECONDS = 0.1
 
@@ -62,7 +61,7 @@ def play(exe: Path) -> None:
                 client.call("quit")
             finally:
                 client.close()
-            code = process.stop(SHUTDOWN_TIMEOUT)
+            code = process.stop(DEFAULT_SHUTDOWN_TIMEOUT)
             check(code == 0, f"the program exited with code {code} after quit")
             problems = process.log_problems()
             check(not problems, "the log has problems:\n" + "\n".join(problems))

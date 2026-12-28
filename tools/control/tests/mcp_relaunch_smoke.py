@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
+from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, launch_app  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 TOKEN_FILE = "mcp-token"
@@ -74,17 +74,24 @@ def wait_until_closed(port: int) -> None:
 
 
 def check_relaunch(exe: Path, folder: Path) -> None:
-    mcp_port = free_port()
-    url = f"http://127.0.0.1:{mcp_port}/mcp"
+    mcp_ports: list[int] = []
     token_file = folder / TOKEN_FILE
-    extra = ["--editor", "--mcp", f"--mcp-port={mcp_port}", f"--content-overlay={folder / 'overlay'}", f"--idle-exit={IDLE_EXIT_SECONDS}"]
-    command = build_app_command(exe, free_port(), headless=True, manual_clock=False, extra=extra)
+
+    def command() -> list[str]:
+        mcp_ports.append(free_port())
+        extra = ["--editor", "--mcp", f"--mcp-port={mcp_ports[-1]}", f"--content-overlay={folder / 'overlay'}", f"--idle-exit={IDLE_EXIT_SECONDS}"]
+        return build_app_command(exe, free_port(), headless=True, manual_clock=False, extra=extra)
+
+    def address() -> str:
+        return f"http://127.0.0.1:{mcp_ports[-1]}/mcp"
+
     handover = {"token": "0" * 64, "lastIssued": 1, "clients": [{"name": "agent-1", "token": ISSUED_TOKEN}]}
     environment = dict(os.environ, **{HANDOVER_VARIABLE: json.dumps(handover)})
-    token = ""
+    token = url = ""
     try:
-        with AppProcess(command, cwd=exe.parent, env=environment) as process:
-            wait_for_server(url, ISSUED_TOKEN, process)
+        process, _ = launch_app(command, lambda app: wait_for_server(address(), ISSUED_TOKEN, app), cwd=exe.parent, env=environment)
+        url = address()
+        try:
             token = token_file.read_text().strip()
             call(url, token, "scene_add_node", {"name": NODE_NAME})
 
@@ -95,6 +102,8 @@ def check_relaunch(exe: Path, folder: Path) -> None:
             check(process.stop(EXIT_TIMEOUT) == 0, f"the program did not end cleanly: {process.exit_code}\n{process.log_tail()}")
             log = process.log_path.read_text(errors="replace")
             check(token not in log and ISSUED_TOKEN not in log, "a token is in the log")
+        finally:
+            process.stop()
 
         wait_for_server(url, token)
         check(token_file.read_text().strip() == token, "the token of the editor folder changed")
@@ -102,8 +111,8 @@ def check_relaunch(exe: Path, folder: Path) -> None:
         check(NODE_NAME not in call(url, token, "scene_tree"), "the discarded node is in the restarted editor")
 
         answer = json.loads(call(url, ISSUED_TOKEN, "editor_command", {"id": "file.quit"}))
-        check(f"--mcp --mcp-port={mcp_port}" in answer.get("reconnect", ""), f"the answer gives no command line to start again: {answer}")
-        wait_until_closed(mcp_port)
+        check(f"--mcp --mcp-port={mcp_ports[-1]}" in answer.get("reconnect", ""), f"the answer gives no command line to start again: {answer}")
+        wait_until_closed(mcp_ports[-1])
     finally:
         if token:
             try:

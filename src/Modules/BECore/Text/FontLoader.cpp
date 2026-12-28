@@ -35,12 +35,15 @@ namespace BECore {
             return Font::CreateFromMemory(path, {});
         }
 
-        auto font = Font::CreateFromMemory(path, std::move(*bytes));
-        if (font->GetState() != ResourceState::Loaded) {
-            LOG_ERROR("FontLoader: '{}' is not a font file that stb_truetype can read", path.ToStringView());
-            return font;
+        if (bytes->empty()) {
+            LOG_ERROR("FontLoader: '{}' is empty", path.ToStringView());
         }
-        LOG_INFO("FontLoader: loaded font '{}'", path.ToStringView());
+
+        // Font says why it refuses a file
+        auto font = Font::CreateFromMemory(path, std::move(*bytes));
+        if (font->GetState() == ResourceState::Loaded) {
+            LOG_INFO("FontLoader: loaded font '{}'", path.ToStringView());
+        }
         return font;
     }
 

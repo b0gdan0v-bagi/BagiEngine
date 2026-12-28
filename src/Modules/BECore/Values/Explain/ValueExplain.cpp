@@ -1,5 +1,6 @@
 #include "ValueExplain.h"
 
+#include <BECore/Values/Explain/FieldResolver.h>
 #include <BECore/Values/Programs/Opcode.h>
 
 namespace BECore {
@@ -9,6 +10,16 @@ namespace BECore {
         String FormatOpaqueBytes(const TypeDesc& type, const void* bytes, size_t size) {
             const StringView name = type.opaqueName.empty() ? StringView("value") : type.opaqueName;
             return Format("<{} {} bytes: {}>", name, size, FormatHexBytes(bytes, size));
+        }
+
+        bool IsSlotOf(const ContextDecl& declaration, StringView path, SlotRef slot, const TypeDesc& type) {
+            if (const auto field = LinkField(declaration, path)) {
+                return field->slot.level == slot.level && field->slot.offset == slot.offset && SameType(*field->type, type);
+            }
+            // No path links a component: a formula makes its slot, and only the reverse walk names it
+            const ProgramType readAs = SameType(type, DescribeType<int32_t>()) ? ProgramType::Int32 : ProgramType::Float;
+            const Optional<ResolvedField> component = ResolveField(declaration, slot.level, slot.offset, readAs);
+            return component.has_value() && component->path == path && SameType(*component->type, type);
         }
 
         String MissingLevelText(const ContextDecl& declaration, LevelIndex level) {

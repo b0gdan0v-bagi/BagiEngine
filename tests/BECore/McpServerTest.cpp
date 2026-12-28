@@ -31,11 +31,11 @@ namespace BECore::Tests {
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
             {"name":"put","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":true,"endsGroup":false},
             {"name":"save","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":true}],
-            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
+            "guide":{},"scriptGuide":"","hints":{}})";
 
         constexpr const char* kPromptTable = R"({"server":"test","instructions":"",
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
-            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[],
+            "guide":{},"scriptGuide":"","hints":{},
             "recipes":[{"topic":"tools","recipe":"undo","title":"Undo","keywords":[],"text":"## Undo\n"}],
             "prompts":[{"name":"p","title":"T","description":"D","argument":{"name":"request","description":"R"},"intro":"I","reads":[{"topic":"tools","recipe":"undo"}]}]})";
 
@@ -43,7 +43,7 @@ namespace BECore::Tests {
         constexpr const char* kJobTable = R"({"server":"test","instructions":"",
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
                      {"name":"job_status","description":"","inputSchema":{"type":"object","properties":{"id":{},"wait":{}}},"run":"call","renames":{},"writes":false,"endsGroup":false}],
-            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
+            "guide":{},"scriptGuide":"","hints":{}})";
 
         /// A job kind the test ends by hand
         class HandKind : public IControlJobKind {
@@ -366,7 +366,7 @@ namespace BECore::Tests {
         EXPECT_NE(text.find(R"("error":)"), String::npos) << text.c_str();
     }
 
-    // The edit group of an issued client and of a turn: the fakes log what the main thread ran, `edit_begin` and `edit_commit` as the client that posted them
+    // The edit group of an issued client: the fakes log what the main thread ran, `edit_begin` and `edit_commit` as the client that posted them
 
     TEST_F(McpServerTest, TwoWritesOfOneIssuedClientAreOneGroupAuthoredByIt) {
         McpServer server(_service, _table, Settings());
@@ -514,53 +514,6 @@ namespace BECore::Tests {
         _service.Drain();
 
         EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1", "edit_commit:terminal-1"}));
-    }
-
-    TEST_F(McpServerTest, ATurnBeginsAtItsFirstWriteAndCommitsAtItsEnd) {
-        McpServer server(_service, _table, Settings());
-        const uint16_t port = Start(server);
-
-        const String token = server.BeginTurn("agentchat", "Chat turn");
-        Post(port, kPoke, token);
-        EXPECT_EQ(_log, Vector<String>{});
-        Post(port, kPut, token);
-        Post(port, kPut, token);
-        server.EndTurn();
-        _service.Drain();
-
-        EXPECT_EQ(_log, (Vector<String>{"edit_begin:agentchat", "put:agentchat", "put:agentchat", "edit_commit:agentchat"}));
-        EXPECT_EQ(_label, "Chat turn");
-        EXPECT_TRUE(HasHttpStatus(Post(port, kPut, token), HttpStatus::kUnauthorized));
-    }
-
-    TEST_F(McpServerTest, TheEndOfATurnWithNoWriteLeavesTheGroupOfAnIssuedClient) {
-        McpServer server(_service, _table, Settings());
-        const uint16_t port = Start(server);
-        const auto client = server.IssueClient("terminal");
-        Post(port, kPut, client.token);
-
-        static_cast<void>(server.BeginTurn("agentchat", "Chat turn"));
-        server.EndTurn();
-        _service.Drain();
-
-        EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1"}));
-    }
-
-    TEST_F(McpServerTest, AnIssuedClientNeverCommitsTheGroupOfATurn) {
-        McpServer server(_service, _table, Settings());
-        const uint16_t port = Start(server);
-        const auto client = server.IssueClient("terminal");
-        const String token = server.BeginTurn("agentchat", "Chat turn");
-        Post(port, kPut, token);
-        _log.clear();
-
-        // The gate refuses this write while the turn's group is open; the server does not take the group away from the chat
-        Post(port, kPut, client.token);
-        EXPECT_EQ(_log, Vector<String>{"put:terminal-1"});
-
-        server.EndTurn();
-        _service.Drain();
-        EXPECT_EQ(_log, (Vector<String>{"put:terminal-1", "edit_commit:agentchat"}));
     }
 
     TEST(McpSetupTextTest, IsThreeLinesOfShell) {

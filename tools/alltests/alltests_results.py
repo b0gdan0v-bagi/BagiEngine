@@ -4,24 +4,28 @@ The deploy scripts (`tools/web/build_and_deploy.py`, `tools/rooms/build_and_depl
 standard library only and knows nothing of the run itself. The file is JSON, one per repository:
 
     {"format": 1, "repo": "<name>", "results": {"<sha>": {"status": "green" | "red", "preset": ..., "base": ..., "finished": ...,
-     "presets": [...], "failed": [...], "failedIn": {"<test>": [...]}, "flaky": [...], "skipped": [...], "entries": [...]}},
+     "presets": [...], "failed": [...], "failedIn": {"<test>": [...]}, "flaky": [...], "flakyWhy": {"<test>": {"<preset>": "<reason>"}},
+     "skipped": [...], "entries": [...], "profile": "none"}},
      "failing": {"<test>": {"since": "<sha>", "entry": "alltests-..."}},
      "suites": {"<suite>": {"results": {...}, "failing": {...}}}}
 
 The top level `results` and `failing` are the ledger of the full run. `presets` lists the test presets a full run ran, `preset`
-being the main one; a record without it does not count as a full run (`answering`). A run of a smaller suite (`--suite`) keeps its own pair under
+being the main one; `profile` is written only when the commit declares no profile preset. A record that has neither a profile
+preset in `presets` nor that mark does not count as a full run (`is_full_record`). A run of a smaller suite (`--suite`) keeps its own pair under
 `suites`, its records naming it in `"suite"`: a checkout of an older engine reads the same file and must never find a suite's green
 among the full ones, and a raised format would make it refuse the file.
 """
 
 import json
 import os
-import subprocess
 import sys
-import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import write_atomic  # noqa: E402
+from bagi_git import GitError, common_dir, git  # noqa: E402
 
 FORMAT = 1
 HOME_VARIABLE = "BAGI_ALLTESTS_HOME"
@@ -33,19 +37,12 @@ RED = "red"
 MAX_RESULTS = 200
 # The uncommitted paths a refusal names; the rest is counted
 CHANGES_SHOWN = 5
+# The `profile` of a full record whose commit declares no profile preset
+NO_PROFILE = "none"
+# What tells the test preset of a profile build by its name, the apps' own presets included
+PROFILE_MARK = "-profile"
 # The script a person runs, relative to the engine folder (`<engine>`: `.` in the engine, `engine` in a game)
 SCRIPT = Path("tools") / "alltests" / "alltests.py"
-
-
-class GitError(Exception):
-    """A git command failed; the message is git's."""
-
-
-def git(repo: Path, *args: str, strip: bool = True) -> str:
-    completed = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
-    if completed.returncode != 0:
-        raise GitError(completed.stderr.strip() or f"git {' '.join(args)} failed with exit code {completed.returncode}")
-    return completed.stdout.strip() if strip else completed.stdout
 
 
 def home() -> Path:
@@ -55,7 +52,7 @@ def home() -> Path:
 
 def repo_key(repo: Path) -> str:
     """The name the results of `repo` are kept under: the folder of its main checkout, the same for every worktree of it."""
-    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    common = common_dir(repo)
     # A submodule keeps its repository in <super>/.git/modules/<name>, a bare one in <name>.git
     return common.parent.name if common.name == ".git" else common.name
 
@@ -96,14 +93,20 @@ def ledger(data: dict, suite: str = "") -> dict:
     return data.setdefault("suites", {}).setdefault(suite, {"results": {}, "failing": {}})
 
 
+def is_full_record(record: dict) -> bool:
+    """Whether a record of the full ledger covered what a full run covers: it names a profile preset among its `presets`, or says
+    that its commit declares none."""
+    return record.get("profile") == NO_PROFILE or any(PROFILE_MARK in name for name in record.get("presets", []))
+
+
 def answering(data: dict, commit: str, suite: str = "") -> dict | None:
-    """The record that answers for `commit` and `suite`. For the full run only a record that names its `presets`: one without may
-    have left the profile preset out. A green full record holds every suite's tests, so it answers for each, with or without
-    `presets`; a red one answers for none, since it may be red only in tests a suite leaves out. A suite's record never answers for
-    the full run."""
+    """The record that answers for `commit` and `suite`. For the full run only a full record (`is_full_record`): another may
+    have left the allocation checks out. A green record of the full ledger holds every suite's tests, so it answers for each,
+    full record or not; a red one answers for none, since it may be red only in tests a suite leaves out. A suite's record never
+    answers for the full run."""
     full = data.get("results", {}).get(commit)
     if not suite:
-        return full if full is not None and "presets" in full else None
+        return full if full is not None and is_full_record(full) else None
     if full is not None and full.get("status") == GREEN:
         return full
     return data.get("suites", {}).get(suite, {}).get("results", {}).get(commit)
@@ -117,12 +120,7 @@ def save(path: Path, data: dict) -> None:
             oldest = sorted(results, key=lambda sha: results[sha].get("finished", ""))
             for sha in oldest[: len(results) - MAX_RESULTS]:
                 del results[sha]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
-    with os.fdopen(handle, "w", encoding="utf-8") as stream:
-        json.dump(data, stream, indent=1, sort_keys=True)
-        stream.write("\n")
-    os.replace(temp, path)
+    write_atomic(path, json.dumps(data, indent=1, sort_keys=True) + "\n")
 
 
 class Verdict(NamedTuple):
@@ -177,7 +175,9 @@ def check(source_dir: Path, results_file: Path | None = None, ignored: Sequence[
         return Verdict(False, commit, f"cannot read the alltests results {results_file}: {error}; {how}")
     result = answering(data, commit, suite)
     if result is None and not suite and commit in data["results"]:
-        return Verdict(False, commit, f"the alltests result of commit {short} in {results_file} is not taken: it does not say which presets ran "
+        ran = data["results"][commit].get("presets")
+        missing = f"it ran {', '.join(ran)} and no profile preset" if ran else "it does not say which presets ran"
+        return Verdict(False, commit, f"the alltests result of commit {short} in {results_file} is not taken: {missing} "
                                       f"(recorded before the full run covered the profile preset, or by an older engine, which has to be updated first); {how}")
     if result is None:
         return Verdict(False, commit, f"commit {short} has no alltests result in {results_file}; {how}")
@@ -194,7 +194,8 @@ def check(source_dir: Path, results_file: Path | None = None, ignored: Sequence[
         return Verdict(False, commit, f"alltests is green for commit {short}, but {source_dir} has uncommitted changes ({'; '.join(changed[:CHANGES_SHOWN])}{more}), "
                                       f"and the deploy builds the working tree: commit them, then run {wanted} on that commit")
     presets = ", ".join(result.get("presets") or [result.get("preset", "?")])
-    return Verdict(True, commit, f"alltests is green for commit {short} ({presets}, {result.get('finished', '?')})")
+    flaky = f"; flaky there: {', '.join(result['flaky'])}" if result.get("flaky") else ""
+    return Verdict(True, commit, f"alltests is green for commit {short} ({presets}, {result.get('finished', '?')}){flaky}")
 
 
 def allows_deploy(verdict: Verdict, skip: bool, dry_run: bool) -> bool:

@@ -214,6 +214,7 @@ namespace BECore::Tests {
         EXPECT_EQ(reflected.pipeline->GetDesc().blend, BlendMode::Add);
         EXPECT_EQ(reflected.depthTextures[4], lit.depth->texture);
         EXPECT_EQ(reflected.targetTextures[5], passes[5]->pass.target) << "the atlas";
+        EXPECT_EQ(reflected.samplings[6].wrap, (TextureWrapping{TextureWrap::Repeat, TextureWrap::Clamp})) << "the environment";
         const auto constants = reflected.ConstantsAs<ScreenReflectionConstants>(ConstantsSlot::Draw);
         EXPECT_EQ(constants.size.x, static_cast<float>(kOutputWidth));
         EXPECT_EQ(constants.size.y, static_cast<float>(kOutputHeight));

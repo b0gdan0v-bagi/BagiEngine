@@ -21,27 +21,15 @@ namespace BECore {
      * @brief The layout of one canvas as pure code: scale and bounds, variants, the laid-out tree, a hit test and the validator. No scene, window or renderer.
      *
      * UICanvasComponent owns one and feeds it the context of the frame. It is separate so that the layout is built, run and validated in a test over a matrix of
-     * sizes without a scene. The fields are public: change them and call Invalidate() (the settings in `params` are noticed by themselves).
+     * sizes without a scene. The fields are public: change them and call Invalidate() (`params` and `regions` are noticed by themselves).
      *
-     * Update() works in this order: resolve the scale and bounds (UICanvasScaler), choose the variants of the bounds (UIVariants::Apply, only when
-     * the bounds changed or after Invalidate()), lay the tree out in the content bounds (UITreeLayout), an element that names a published region in that
-     * region. It does nothing when neither the context, the params, the `regions` nor the tree changed. A change of `regions` lays the tree out again and
-     * does not choose the variants again: they depend on the bounds and the named states only.
+     * Update() works in this order: resolve the scale and bounds (UICanvasScaler); choose the variants of the bounds (UIVariants::Apply); hide the pages that are not shown (UIPages) and
+     * arrange the windows (UIWindowLayer); run the transitions (`ui-transitions.md`); lay the tree out in the content bounds (UITreeLayout), then give the dim of a window layer the canvas
+     * bounds. It does nothing while the context, the params and the `regions` are as before, the tree was not invalidated and nothing below asks for the variants again.
      *
-     * **Lists.** Update() asks each `UIListView` of the last layout whether its items are others now (`UIListView::Poll`): another count or source lays the canvas out again, another
-     * version binds the shown items in place. Each `UITable` is asked too (`UITable::Poll`): a column of another width places its header row and rows again, with no layout of the canvas.
-     *
-     * **Named states.** While a variant of these bounds has a `state:` part, Update() looks at which of those states are on in the tree, only after a state or a UI variable changed, and when it is
-     * another set chooses the variants and lays out again, with no Invalidate().
-     *
-     * **Pages.** Right after the variants each `UIPages` hides every child but the one it shows. Update() looks at the variables they are bound to and, when another page
-     * is to be shown, chooses the variants and lays out again as after Invalidate(): that is what gives the page that comes back its authored `active`.
-     *
-     * **Windows.** Right after the variants each `UIWindowLayer` hides the windows that are not open and orders the others. Update() looks at `UIWindows::GetVersion()` (and at whether the
-     * scenes are edited, for the preview) and, when it moved, chooses the variants and lays out again. After the tree layout the dim of a layer takes the canvas bounds.
-     *
-     * **Transitions.** After the variants (and on every layout) a pass `Sync`s the run of each `UITransitionComponent` with the element's authored `active.visible`, makes a leaving element visible
-     * again so it keeps its rect and is drawn, and sets `UIElement::inputLocked` on the subtree of a transitioning element whose input is off. The authored state is the target.
+     * The variants are chosen again only when the bounds changed, after Invalidate(), when another page, another set of windows or another set of named states (`state:`) is to be shown (that is
+     * what gives a page that comes back its authored `active`), or when a list (`UIListView`) has another item count or source (another data version only binds the shown items in place).
+     * A change of `regions` lays the tree out without choosing them again.
      */
     class UICanvasLayout {
     public:
@@ -55,7 +43,7 @@ namespace BECore {
         class Probe {
         public:
             struct SavedTransition {
-                UITransitionComponent* component = nullptr;  ///< into the tree of the canvas
+                IntrusivePtr<UITransitionComponent> component;  ///< held: a probed layout may make the items of a list anew and free the old ones
                 UITransitionRun run;
                 bool held = false;
             };

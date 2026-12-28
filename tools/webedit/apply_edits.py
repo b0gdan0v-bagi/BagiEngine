@@ -11,7 +11,6 @@ import argparse
 import difflib
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +19,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import write_atomic  # noqa: E402
 from edits_package import Package, PackageError, read_package
 
 # A game's CMake file is found by this call; the other files of a checkout are not looked at
@@ -358,23 +359,8 @@ def plan_changes(package: Package, app_root: AppRoot, git: GitRunner = run_git, 
 
 
 def write_atomically(target: Path, data: bytes) -> None:
-    """The file appears whole or not at all: a temporary file in the same folder, renamed over the target."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(dir=target.parent, prefix=target.name + ".", suffix=".tmp")
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(data)
-        if target.exists():
-            shutil.copymode(target, temporary)
-        else:
-            os.chmod(temporary, NEW_FILE_MODE)
-        os.replace(temporary, target)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    """The file appears whole or not at all, and a new one has the mode of a checkout's file whatever the umask."""
+    write_atomic(target, data, mode=None if target.exists() else NEW_FILE_MODE)
 
 
 def apply_plan(plan: Plan, dry_run: bool = False) -> list[Change]:

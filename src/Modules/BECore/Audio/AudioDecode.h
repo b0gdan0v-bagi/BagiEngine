@@ -33,17 +33,23 @@ namespace BECore {
     /// fixture reports 148080 + 7209 bytes; a clip that needs more is opened again on the heap, so this is a speed bound and not a limit
     inline constexpr size_t kOggDecoderScratchBytes = size_t{160} * 1024;
 
-    /// Decodes an Ogg Vorbis file with the vendored stb_vorbis, which trusts its input: only for the assets of the engine and the games.
-    /// The decoder works in @p decoderScratchBytes of the thread's scratch arena (a test passes less to take the heap path)
-    [[nodiscard]] AudioDecodeResult DecodeOgg(Span<const uint8_t> bytes, size_t decoderScratchBytes = kOggDecoderScratchBytes);
+    /// The most memory the decoder of a clip or a stream may take; a file whose setup asks for more is refused
+    inline constexpr size_t kMaxOggDecoderBytes = kOggDecoderScratchBytes * 64;
 
-    /// The longest sound DecodeFlac() makes by default: ten minutes at 48 kHz. A FLAC frame of a few bytes can stand for 65535 samples, so a
-    /// whole decode is bounded by this and not by the size of the file; longer music is streamed (OpenAudioStream())
-    inline constexpr size_t kMaxFlacClipFrames = size_t{48000} * 60 * 10;
+    /// The longest sound a compressed file is decoded whole to by default: ten minutes at 48 kHz. A few bytes of FLAC or Ogg can stand for
+    /// thousands of samples, so a whole decode is bounded by this and not by the size of the file; longer music is streamed (OpenAudioStream())
+    inline constexpr size_t kMaxDecodedClipFrames = size_t{48000} * 60 * 10;
+
+    [[deprecated("use kMaxDecodedClipFrames")]] inline constexpr size_t kMaxFlacClipFrames = kMaxDecodedClipFrames;
+
+    /// Decodes an Ogg Vorbis file with the vendored stb_vorbis in bounded memory. Fuzzed (`AudioOgg`), so it may also read foreign files.
+    /// The decoder works in @p decoderScratchBytes of the thread's scratch arena (a test passes less to take the heap path); refuses a sound
+    /// longer than @p maxFrames
+    [[nodiscard]] AudioDecodeResult DecodeOgg(Span<const uint8_t> bytes, size_t decoderScratchBytes = kOggDecoderScratchBytes, size_t maxFrames = kMaxDecodedClipFrames);
 
     /// Decodes a native FLAC file (what ComfyUI saves) with the vendored dr_flac; refuses one longer than @p maxFrames. Fuzzed (`AudioFlac`),
     /// so it may also read generated files
-    [[nodiscard]] AudioDecodeResult DecodeFlac(Span<const uint8_t> bytes, size_t maxFrames = kMaxFlacClipFrames);
+    [[nodiscard]] AudioDecodeResult DecodeFlac(Span<const uint8_t> bytes, size_t maxFrames = kMaxDecodedClipFrames);
 
     /// DecodeWav(), DecodeOgg() or DecodeFlac() by the magic of the first bytes (`RIFF....WAVE`, `OggS`, `fLaC`)
     [[nodiscard]] AudioDecodeResult DecodeAudio(Span<const uint8_t> bytes);
@@ -82,7 +88,7 @@ namespace BECore {
      * @brief A source over the bytes of a file, which it keeps: Ogg Vorbis and FLAC are decoded while they are read (the decoder's state,
      * not the whole track), a WAVE file is decoded whole by DecodeWav() at once.
      *
-     * The same limits as a clip (channels, rate); the Ogg side trusts its input as DecodeOgg() does.
+     * The same limits as a clip (channels, rate, the decoder's memory), but none on the length; a sample that is not finite reads as 0.
      */
     [[nodiscard]] AudioSampleSourceResult OpenAudioStream(Vector<uint8_t> bytes);
 

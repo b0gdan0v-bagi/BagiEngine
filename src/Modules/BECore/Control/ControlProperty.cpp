@@ -8,14 +8,13 @@ namespace BECore {
 
     namespace {
 
-        std::unexpected<ControlError> InvalidValue(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         /// Both forms of a path, so that each keeps the errors of SetProperty for its own
         template <typename TPath>
         std::expected<void, PropertyError> SetAsClient(TypedRef root, const TPath& path, const PropertyValue& value, bool authoring) {
             const String* const text = std::get_if<String>(&value);
+            if (text != nullptr && text->find('\0') != String::npos) {
+                return std::unexpected(PropertyError{PropertyErrorCode::out_of_range, "a text holds no NUL byte: a saved XML file would keep it only up to that byte"});
+            }
             const bool control = text != nullptr && HasControlCharacter(StringView(*text));
             const bool newAllowed = authoring && !control && text != nullptr && text->size() <= ReaderLimits::kMaxPoolStringBytes;
             const SetOptions options{.allowInterning = text != nullptr && (newAllowed || PoolString::Find(StringView(*text)).has_value())};
@@ -87,15 +86,15 @@ namespace BECore {
     std::expected<PropertyValue, ControlError> ReadPropertyValue(JsonView params) {
         const Optional<JsonView> value = FindParam(params, "value");
         if (!value) {
-            return InvalidValue("'value' is missing");
+            return RefuseInvalidParams("'value' is missing");
         }
         if (Optional<PropertyValue> scalar = ScalarPropertyValue(*value)) {
             return std::move(*scalar);
         }
         if (value->Kind() == JsonKind::Integer || value->Kind() == JsonKind::Number) {
-            return InvalidValue("'value' has to be a finite number");
+            return RefuseInvalidParams("'value' has to be a finite number");
         }
-        return InvalidValue("'value' has to be a boolean, a number or a string");
+        return RefuseInvalidParams("'value' has to be a boolean, a number or a string");
     }
 
     void WritePropertyValue(JsonWriter& writer, const PropertyValue& value) {
@@ -122,6 +121,10 @@ namespace BECore {
     ControlError MakePropertyControlError(const PropertyError& error) {
         const PropertyErrorCode code = error.code == PropertyErrorCode::too_long ? PropertyErrorCode::invalid_path : error.code;
         return MakeControlError(EnumUtils<PropertyErrorCode>::ToString(code), error.message);
+    }
+
+    std::unexpected<ControlError> RefuseProperty(PropertyErrorCode code, String message) {
+        return std::unexpected(MakePropertyControlError({code, std::move(message)}));
     }
 
 }  // namespace BECore

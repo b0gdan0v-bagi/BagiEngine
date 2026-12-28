@@ -164,6 +164,12 @@ namespace BECore {
         }
 
         void HandleBegin(ControlCall& call, GroupSource& source) {
+            // A held request can run after its connection's end hook, which does not run again: the group would have no owner to end it
+            const ControlClient* const client = call.GetClient();
+            if (client != nullptr && !client->IsLocal() && !client->IsConnected()) {
+                call.Fail(ControlErrors::kNoClient, "the connection of this client has closed");
+                return;
+            }
             auto label = ReadLabel(call.Params());
             if (!label) {
                 call.Fail(label.error());

@@ -79,7 +79,7 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 if (!kHasMacTools) {
-                    GTEST_SKIP();
+                    GTEST_SKIP() << "needs the tools of macOS";
                 }
                 ASSERT_TRUE(SaveAppSession(SessionFile(), kOrigin, "session=the-token").has_value());
                 ASSERT_TRUE(CreateDirectories(Staging().View()).has_value());

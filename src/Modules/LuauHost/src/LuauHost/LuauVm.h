@@ -1,6 +1,6 @@
 #pragma once
 
-#include <BECore/Scripting/IScriptHost.h>
+#include <BECore/Scripting/ScriptHost.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -94,7 +94,7 @@ namespace BECore {
      */
     class LuauVm {
     public:
-        explicit LuauVm(IScriptHost& host, ILuauInstanceHost* instances = nullptr, const LuauLimits& limits = {});
+        explicit LuauVm(ScriptHost& host, ILuauInstanceHost* instances = nullptr, const LuauLimits& limits = {});
         ~LuauVm();
 
         LuauVm(const LuauVm&) = delete;

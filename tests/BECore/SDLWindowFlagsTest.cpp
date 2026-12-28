@@ -54,6 +54,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(Has(flags, SDL_WINDOW_VULKAN));
     }
 
+    TEST(SDLWindowFlagsTest, AHiddenOrHeadlessWindowIsNeverFullScreenOrMinimized) {
+        constexpr SDL_WindowFlags kAsked = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED;
+        for (const WindowStartOptions& options : {WindowStartOptions{.hidden = true}, WindowStartOptions{.headless = true}}) {
+            const SDL_WindowFlags flags = SDLUtils::ApplyStartOptions(kShippedFlags | kAsked, options);
+            EXPECT_FALSE(Has(flags, kAsked)) << "hidden " << options.hidden << ", headless " << options.headless;
+        }
+        EXPECT_EQ(SDLUtils::ApplyStartOptions(kShippedFlags | kAsked, {}), kShippedFlags | kAsked);
+    }
+
     TEST(SDLWindowFlagsTest, TheSdlGpuBackendDropsVulkanAndTheVulkanBackendAddsIt) {
         EXPECT_FALSE(Has(SDLUtils::ApplyStartOptions(kShippedFlags, {.backend = RenderBackendChoice::SdlGpu}), SDL_WINDOW_VULKAN));
         EXPECT_TRUE(Has(SDLUtils::ApplyStartOptions(SDL_WINDOW_RESIZABLE, {.backend = RenderBackendChoice::Vulkan}), SDL_WINDOW_VULKAN));

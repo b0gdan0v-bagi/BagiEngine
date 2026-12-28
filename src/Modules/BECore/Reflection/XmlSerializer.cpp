@@ -49,6 +49,10 @@ namespace BECore {
     }
 
     bool XmlSerializer::SaveToFile(const Path& path) const {
+        // A file that would not load back as the object keeps what it holds
+        if (_cutText) {
+            return false;
+        }
         // In place like pugi::save_file did; the path goes in as UTF-8, which save_file(const char*) is not on Windows
         auto file = File::Open(path, FileMode::Write);
         if (!file || !file->Write(SaveToString())) {
@@ -61,6 +65,14 @@ namespace BECore {
         StringXmlWriter writer;
         _document.save(writer, "  ");
         return eastl::move(writer.text);
+    }
+
+    void XmlSerializer::NoteText(StringView name, StringView text) {
+        // Once a document: one line says which field to look at
+        if (!_cutText && text.find('\0') != StringView::npos) {
+            _cutText = true;
+            LOG_WARNING("XmlSerializer: the text of '{}' holds a NUL byte, XML keeps it only up to that byte", name);
+        }
     }
 
     pugi::xml_node XmlSerializer::GetOrCreateChild(StringView name) {
@@ -153,10 +165,12 @@ namespace BECore {
     }
 
     void XmlSerializer::Write(StringView name, StringView value) {
+        NoteText(name, value);
         WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, const PoolString& value) {
+        NoteText(name, value.ToStringView());
         WriteValue(name, value);
     }
 
@@ -209,10 +223,12 @@ namespace BECore {
     }
 
     void XmlSerializer::WriteAttribute(StringView name, StringView value) {
+        NoteText(name, value);
         WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, const PoolString& value) {
+        NoteText(name, value.ToStringView());
         WriteAttributeValue(name, value);
     }
 

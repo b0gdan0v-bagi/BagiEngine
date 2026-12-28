@@ -641,6 +641,65 @@ namespace BECore::Tests {
         EXPECT_TRUE(Beta("scene_set_node", R"({"node":"Thing","layer":6})").IsOk()) << "another client writes at once";
     }
 
+    TEST_F(SceneControlGroupTest, AnEditBeginPostedBeforeItsConnectionClosedOpensNoGroup) {
+        const IntrusivePtr<ControlClient> connection = _service.OpenConnectionClient();
+        _service.Drain();
+
+        ControlReply begin;
+        _service.Post(MakeRequestText(1, "edit_begin", R"({"label":"Too late"})"), [&begin](const String& text) { begin = ControlReply(StringView(text)); }, connection);
+        _service.CloseConnectionClient(connection);
+        _service.Drain();
+
+        EXPECT_EQ(begin.ErrorCode(), "no_client");
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_TRUE(Beta("scene_set_node", R"({"node":"Thing","layer":6})").IsOk());
+    }
+
+    TEST_F(SceneControlGroupTest, AnEditBeginHeldByTheBarrierWhileItsConnectionClosedOpensNoGroup) {
+        RegisterControlBuiltins(_service);
+        const IntrusivePtr<ControlClient> connection = _service.OpenConnectionClient();
+        _service.Drain();
+
+        ControlReply stepped;
+        ControlReply begin;
+        _service.Post(MakeRequestText(1, "step"), [&stepped](const String& text) { stepped = ControlReply(StringView(text)); }, _beta);
+        _service.Post(MakeRequestText(2, "edit_begin", R"({"label":"Held"})"), [&begin](const String& text) { begin = ControlReply(StringView(text)); }, connection);
+        _service.Drain();
+        _service.CloseConnectionClient(connection);
+        _service.Drain();
+        _service.EndFrame();
+        _service.Drain();
+
+        EXPECT_TRUE(stepped.IsOk()) << stepped.ErrorMessage().c_str();
+        EXPECT_EQ(begin.ErrorCode(), "no_client");
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+        EXPECT_TRUE(Beta("scene_set_node", R"({"node":"Thing","layer":6})").IsOk());
+    }
+
+    TEST_F(SceneControlGroupTest, ABatchOfAClosedConnectionStopsAtEditBegin) {
+        RegisterControlBuiltins(_service);
+        const IntrusivePtr<ControlClient> connection = _service.OpenConnectionClient();
+        _service.Drain();
+        const auto layer = Node("Thing").GetLayer();
+
+        ControlReply reply;
+        _service.Post(
+            MakeRequestText(1, "batch", R"({"calls":[{"method":"step"},
+            {"method":"edit_begin","params":{"label":"Nested"}},
+            {"method":"scene_set_node","params":{"node":"Thing","layer":3}}]})"),
+            [&reply](const String& text) { reply = ControlReply(StringView(text)); }, connection);
+        _service.Drain();
+        _service.CloseConnectionClient(connection);
+        _service.Drain();
+        _service.EndFrame();
+        _service.Drain();
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "stopped"), "1");
+        EXPECT_EQ(Node("Thing").GetLayer(), layer);
+        EXPECT_EQ(_history.GetOpenGroup(), nullptr);
+    }
+
     TEST_F(SceneControlGroupTest, ConnectionsThatOwnNoGroupChangeNothingWhenTheyEndAndALocalOwnerKeepsItsGroup) {
         const IntrusivePtr<ControlClient> bystander = _service.OpenConnectionClient();
         _service.Drain();

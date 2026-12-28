@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Input/InputPointerHold.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
@@ -58,12 +59,10 @@ namespace BECore {
         void ApplyTheme(UIThemes& themes) override;
 
     private:
-        void Release();
         void WarnOfBadAxis(const UIElement& owner);
 
         Vec2 _offset;
-        Optional<uint32_t> _which;   ///< the pointer whose values are in the map
-        uint32_t _releaseCount = 0;  ///< of InputMap when it fed: a later release of all pointers took the values already
+        InputPointerHold _hold;
         bool _warned = false;
     };
 

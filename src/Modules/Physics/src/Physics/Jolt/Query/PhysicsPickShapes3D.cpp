@@ -58,7 +58,7 @@ namespace BECore {
         }
         PhysicsWorld3DState& state = *_state;
         ComponentProblems ignored;  // the world component reports its own
-        const float unitsPerMeter = state.world.IsBuilt() ? state.built.unitsPerMeter : CheckWorld3DValues(*state.worlds.front(), ignored).unitsPerMeter;
+        const float unitsPerMeter = state.world.IsBuilt() ? state.built.unitsPerMeter : CheckWorld3DValues(*state.worlds.GetRunner(), ignored).unitsPerMeter;
         const Optional<PhysicsPlacedShape3D> placed = PlaceColliderShape3D(state, state.colliders.Get(*collider), unitsPerMeter);
         if (!placed) {
             return {};

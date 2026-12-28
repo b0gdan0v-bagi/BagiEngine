@@ -75,4 +75,16 @@ namespace BECore::Tests {
         ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectInstancesWithDifferentMapsToShowTheirOwn(backend); });
     }
 
+    TEST(SdlGpuPbrPixelTest, ASharpHighlightAboveTheHalfRangeStaysWhite) {
+        ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectASharpHighlightAboveTheHalfRangeToStayWhite(backend); });
+    }
+
+    TEST(SdlGpuPbrPixelTest, WhatPassesTheHalfRangeStaysWhiteUnderBloom) {
+        ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectWhatPassesTheHalfRangeToStayWhiteUnderBloom(backend); });
+    }
+
+    TEST(SdlGpuPbrPixelTest, AFlattenedMeshShowsTheAmbientLight) {
+        ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectAFlattenedMeshToShowTheAmbientLight(backend); });
+    }
+
 }  // namespace BECore::Tests

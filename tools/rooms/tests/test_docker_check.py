@@ -163,7 +163,7 @@ class PureTest(unittest.TestCase):
         self.assertTrue(docker_check.container_name().startswith("bagi-room-check-"))
 
     def test_a_free_port_is_a_valid_port(self):
-        self.assertTrue(0 < docker_check.pick_free_port() < 65536)
+        self.assertTrue(0 < docker_check.free_port() < 65536)
 
     def test_the_arguments_default_to_the_engine_dockerfile(self):
         arguments = docker_check.parse_arguments([])

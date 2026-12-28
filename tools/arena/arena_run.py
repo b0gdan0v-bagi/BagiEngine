@@ -39,7 +39,8 @@ REGISTER_DIR = "register"
 LIBRARY_PATTERNS = ("*.dll", "*.dylib", "*.so")
 NOT_COPIED_DIRS = {"tests", "__pycache__"}
 # What the runner's copy needs of the engine's other tools.
-TOOL_NEIGHBOURS = (Path("alltests") / "alltests_host.py",)
+TOOL_NEIGHBOURS = (Path("alltests") / "alltests_host.py", Path("common") / "bagi_files.py",
+                   Path("common") / "bagi_process.py")
 # The engine of the runner that makes a run, which is not always a folder of the game's checkout.
 ENGINE_DIR = arena_project.ARENA_DIR.parent.parent
 GIT_SECONDS = 5
@@ -156,7 +157,7 @@ def _new_folder(home: Path, task: str, now: float | None) -> Path:
 def _git(folder: Path, run, *arguments: str) -> str | None:
     """The output of `git -C folder ...`, or None for anything that is not a plain answer."""
     try:
-        done = run(["git", "-C", str(folder), *arguments], capture_output=True, text=True, timeout=GIT_SECONDS, stdin=subprocess.DEVNULL)
+        done = run(["git", "-C", str(folder), *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_SECONDS, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None

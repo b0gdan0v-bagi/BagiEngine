@@ -3,6 +3,7 @@
 #include <BECore/Threading/Mutex.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
+#include <atomic>
 
 namespace BECore {
 
@@ -27,6 +28,19 @@ namespace BECore {
             void Remove(TaskHandleBase* handle);
 
             /**
+             * The pool is about to be joined: wakes the waiters of every task, and until the mark is cleared a Wait() of a pool worker that finds
+             * its task unfinished cancels it and returns. Other threads keep waiting. Call it once nothing new is scheduled, before the join.
+             */
+            void MarkPoolStopping();
+
+            /** Lifts the mark of MarkPoolStopping. AbandonAll does it too. */
+            void ClearPoolStopping();
+
+            [[nodiscard]] bool IsPoolStopping() const {
+                return _poolStopping.load(std::memory_order_acquire);
+            }
+
+            /**
              * Cancels every task that has not finished (waiters return, GetResult() reports Cancelled) and drops the
              * self-reference of the ones that were started, so their frames are freed with the last handle.
              * Call it only when nothing resumes coroutines any more (scheduler stopped, pool joined): a task that is
@@ -41,6 +55,7 @@ namespace BECore {
             // AbandonAll takes the completion lock of a handle under this one, so no single order holds on every path
             Mutex _mutex{BE_LOCK_SITE("Live tasks")};
             TaskHandleBase* _head = nullptr;
+            std::atomic<bool> _poolStopping{false};
         };
 
         /**

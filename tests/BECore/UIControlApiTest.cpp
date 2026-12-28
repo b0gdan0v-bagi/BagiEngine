@@ -800,6 +800,26 @@ namespace BECore::Tests {
       </component>
     </components></node>
   </nodes></scene>
+  <scene type="Scene" name="Coast"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIScrollView" name="Sheet" x="100" y="100" width="300" height="200" layout="Stack" direction="Vertical">
+            <children>
+              <element type="UIElement" name="Item" width="300" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiItem"/></components></element>
+              <element type="UIElement" name="Level" width="300" height="60" color="40,90,60,255">
+                <components>
+                  <component type="UIInputClicker" stateLook="false"/>
+                  <component type="UISliderComponent" bind="uiApiLevel" action="UIControlApiLevel"/>
+                </components>
+              </element>
+              <element type="UIElement" width="300" height="300"/>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
 </scenes></SceneManager>)";
 
         /// Counts the actions the buttons emit and the mouse events that reach game code
@@ -3620,6 +3640,56 @@ namespace BECore::Tests {
     }
 
     // ---- scroll views -----------------------------------------------------------------------------------------------------
+
+    TEST_F(UIControlApiTest, AClickDuringAShowTransitionIsRefusedUntilItEnds) {
+        CoreManager::GetTime().Reset();
+        const auto canvas = Canvas("Coast", "Hud");
+        ASSERT_TRUE(canvas);
+        canvas->_transitionDuration = 0.2f;
+        canvas->_visible = false;
+        Show("Coast");
+        canvas->_visible = true;
+        Show("Coast");
+        const Recorder recorder;
+
+        const ControlReply early = Call("ui_click", Click("Item"));
+        EXPECT_EQ(early.ErrorCode(), "not_clickable");
+        EXPECT_NE(early.ErrorMessage().find("transition"), String::npos) << early.ErrorMessage().c_str();
+
+        CoreManager::GetTime().Advance(0.3f);
+        Show("Coast");
+        const ControlReply later = Call("ui_click", Click("Item"));
+        ASSERT_TRUE(later.IsOk()) << later.ErrorMessage();
+        EXPECT_EQ(StringMember(later.Result(), "action"), "UIControlApiItem");
+        EXPECT_EQ(recorder.Count("UIControlApiItem"), 1);
+        CoreManager::GetTime().Reset();
+    }
+
+    // A press that only stops a view in flight emits nothing, and the answer must not say the action of the element or the value of an earlier press
+    TEST_F(UIControlApiTest, AClickThatStopsACoastingViewAnswersNothing) {
+        Show("Coast");
+        ASSERT_TRUE(Call("ui_click", Click("Level")).IsOk());
+        Show("Coast");
+        const Recorder recorder;
+        const auto fling = [this] {
+            UIInput& input = CoreManager::GetUIInput();
+            input.DispatchMouseButtonDown(Button(250.0f, 130.0f, true));
+            input.DispatchMouseMotion(Motion(250.0f, 230.0f, SDL_BUTTON_LMASK));
+            Show("Coast");
+            input.DispatchMouseButtonUp(Button(250.0f, 230.0f, false));
+        };
+
+        for (const char* name : {"Item", "Level"}) {
+            fling();
+            const ControlReply response = Call("ui_click", Click(name));
+            ASSERT_TRUE(response.IsOk()) << response.ErrorMessage();
+            EXPECT_TRUE(BoolMember(response.Result(), "consumed")) << name;
+            EXPECT_EQ(StringMember(response.Result(), "action"), "") << name;
+            EXPECT_EQ(StringMember(response.Result(), "value"), "") << name;
+        }
+        EXPECT_EQ(recorder.Count("UIControlApiItem"), 0);
+        EXPECT_EQ(recorder.Count("UIControlApiLevel"), 0);
+    }
 
     TEST_F(UIControlApiTest, ATreeSaysTheStateOfAScrollViewAndWhatItCutsAway) {
         Show("Scroll");

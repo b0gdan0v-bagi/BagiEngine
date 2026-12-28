@@ -20,6 +20,9 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+import bagi_process  # noqa: E402
+
 MAX_COMMAND = 1000
 MAX_ITEM_NAME = 500
 MAX_ITEMS = 50000
@@ -45,6 +48,8 @@ def _git(cwd, *args):
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=GIT_TIMEOUT_S,
         )
     except (OSError, subprocess.SubprocessError):
@@ -168,15 +173,6 @@ def make_run(kind, command, started, seconds, result, counts, items, context):
     return run
 
 
-def _detach_options():
-    if os.name == "nt":
-        # A console of its own with no window, not DETACHED_PROCESS (no console at all): the venv's python.exe is a launcher that starts the
-        # real interpreter as its child, and a console program started with no console to inherit gets a new, visible window
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        return {"creationflags": flags}
-    return {"start_new_session": True}
-
-
 def send(run, cwd, spawn=None, environ=None):
     """Hand the run to the detached helper and return at once; the result is one short word for the caller's line."""
     environ = os.environ if environ is None else environ
@@ -198,7 +194,7 @@ def send(run, cwd, spawn=None, environ=None):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             close_fds=True,
-            **_detach_options(),
+            **bagi_process.detached_options(),
         )
         return "queued"
     except Exception as error:  # the recorder never changes the caller's exit code

@@ -2,6 +2,7 @@
 #include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/Printers.h>
+#include <SDL3/SDL_platform_defines.h>
 #include <atomic>
 #include <thread>
 
@@ -305,6 +306,38 @@ namespace BECore::Tests {
         ASSERT_TRUE(cache.GetOrCompile(kName, "other", compile));
         EXPECT_EQ(compiles, 2);
     }
+
+#if !defined(SDL_PLATFORM_WINDOWS)
+    TEST(ShaderCacheTest, ASourceRewrittenDuringTheCompileLeavesNoEntry) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        CookTestTree tree;
+        CacheFolder folder;
+        tree.Write(0, "shaders/Tiny.slang", TinySource(false));
+        WriteTinyBindings(tree, 0);
+        ShaderCompileEnvironment environment = MakeEnvironment(tree);
+        const Path source = tree.SourceConfig(0) / "shaders/Tiny.slang";
+        // A compiler that saves the source again at every run but the one that asks its version
+        const Path editing = tree.Root() / "slangc";
+        WriteFile(editing, Format("#!/bin/sh\n[ \"$1\" = -version ] || printf '\\n// saved\\n' >> \"{}\"\nexec \"{}\" \"$@\"\n", source.View(), environment.tools.slangc));
+        MakeExecutable(editing);
+        const String real = environment.tools.slangc;
+        environment.tools.slangc = String(editing.View());
+        const auto request = MakeShaderCompileRequest(tree.Sources(), {}, kTinyDescriptor, environment);
+        ASSERT_TRUE(request.has_value());
+        ShaderCache cache(folder.Get());
+
+        const auto edited = CompileShaderCached(&cache, kName, kTinyDescriptor, *request);
+        const size_t entriesWhileEdited = CountFiles(folder.Get());
+        ShaderCompileRequest still = *request;
+        still.tools.slangc = real;
+        const auto settled = CompileShaderCached(&cache, kName, kTinyDescriptor, still);
+
+        ASSERT_TRUE(edited.has_value()) << edited.error().c_str();
+        ASSERT_TRUE(settled.has_value()) << settled.error().c_str();
+        EXPECT_EQ(entriesWhileEdited, 0u);
+        EXPECT_EQ(CountFiles(folder.Get()), 1u);
+    }
+#endif
 
     TEST(ShaderCacheTest, ACacheWithNoFolderOrNoKeyCompilesEveryTime) {
         CacheFolder folder;

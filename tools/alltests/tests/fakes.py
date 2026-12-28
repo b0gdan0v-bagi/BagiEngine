@@ -1,13 +1,18 @@
 """Stand-ins for cmake, ctest and the todo CLI, run as programs by alltests.py (`python3 fakes.py <tool> ...`).
 
-A name of FAKE_FAIL_STEP, FAKE_TESTS, FAKE_FAILING, FAKE_FLAKY and FAKE_SKIPPED written `<name>@<preset>` holds for that preset only
-(the configure preset for a step, the test preset for a test).
+A name of the variables that list names (all but the store's) written `<name>@<preset>` holds for that preset only (the configure
+preset for a step, the test preset for a test).
+
+A test `<Exe>.Shard<k>` with cases in FAKE_CASES (`<Exe>.Shard<k>=<Suite.Case>` for each) writes gtest output; a case is then named
+`<Exe>:<Suite.Case>` in the other variables. The shard's own name there fails it with every case passing, as a crash at exit does.
 
 The environment steers them: FAKE_CALLS (a file every call appends its arguments to, one JSON list per line), FAKE_FAIL_STEP
 (`configure` or `build`: cmake fails there), FAKE_TESTS (the test names), FAKE_FAILING (fail in both runs), FAKE_FLAKY (fail only
-in the first run), FAKE_SKIPPED (skip, as exit 77 does), FAKE_SMOKE (labelled `smoke`), FAKE_STORE (the JSON file the fake todo CLI
+in the first run), FAKE_LATE (cases that fail only in the second run), FAKE_CRASH and FAKE_TIMEOUT (a test or a case that
+ends its process, or runs out of time, in the first run; a shard's own name there does so after its cases),
+FAKE_SKIPPED (skip, as exit 77 does), FAKE_SKIPPED_AGAIN (skip in the second run only), FAKE_SMOKE (labelled `smoke`), FAKE_STORE (the JSON file the fake todo CLI
 keeps its entries in), FAKE_TODO_DOWN (set: the todo CLI cannot use its store), FAKE_TODO_REFUSED (entry ids whose write the store
-refuses)."""
+refuses), FAKE_NON_ASCII (set: the output of a failing test holds NON_ASCII_NOTE)."""
 
 import json
 import os
@@ -17,6 +22,8 @@ from pathlib import Path
 
 CTEST_FAILED_EXIT = 8
 STORE_REFUSED_EXIT = 2
+# A replacement character, which cp1251 lacks, and a letter whose UTF-8 form holds a byte that cp1251 cannot decode
+NON_ASCII_NOTE = "\ufffd Итог"
 
 
 def names(variable: str, preset: str = "") -> list[str]:
@@ -38,28 +45,71 @@ def cmake(args: list[str]) -> int:
     return 0
 
 
+def gtest_shard(shard: str, cases: list[str], failing: set, ending: dict, skipped: set, run: str) -> tuple[str, str, str]:
+    """`(ctest's status, its failure message, the output)` of a shard."""
+    exe = shard.partition(".")[0]
+    message = "Failed" if shard in failing else ""
+    lines = [f"[==========] Running {len(cases)} tests from 1 test suite."]
+    for case in cases:
+        name = f"{exe}:{case}"
+        lines.append(f"[ RUN      ] {case}")
+        if name in ending:
+            lines.append(f"{case} never returns ({run})")
+            message = ending[name]
+            break
+        if name in skipped:
+            lines += ["/src/Test.cpp:7: Skipped", "no GPU", "", f"[  SKIPPED ] {case} (0 ms)"]
+        elif name in failing:
+            lines += [f"Expected: {case} ({run})", f"[  FAILED  ] {case} (1 ms)"]
+            message = message or "Failed"
+        else:
+            lines.append(f"[       OK ] {case} (1 ms)")
+    else:
+        message = ending.get(shard, message)
+    return "fail" if message else "run", message, "\n".join(lines) + "\n"
+
+
 def ctest(args: list[str]) -> int:
     junit = Path(args[args.index("--output-junit") + 1])
     rerun = "--rerun-failed" in args
     preset = option(args, "--preset")
-    always, once = set(names("FAKE_FAILING", preset)), set(names("FAKE_FLAKY", preset))
-    failing = always if rerun else always | once
+    always, once, late = (set(names(variable, preset)) for variable in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_LATE"))
+    ends = {**dict.fromkeys(names("FAKE_CRASH", preset), "SEGFAULT"), **dict.fromkeys(names("FAKE_TIMEOUT", preset), "Timeout")}
+    failing = always | late if rerun else always | once
+    ending = {} if rerun else ends
+    skipped = set(names("FAKE_SKIPPED", preset)) | (set(names("FAKE_SKIPPED_AGAIN", preset)) if rerun else set())
+    shards = {}
+    for item in names("FAKE_CASES", preset):
+        shard, _, case = item.partition("=")
+        shards.setdefault(shard, []).append(case)
     tests = names("FAKE_TESTS", preset)
     if rerun:
-        tests = [name for name in tests if name in always | once]
-    cases = []
+        first = always | once | set(ends)
+        tests = [name for name in tests
+                 if name in first or any(f"{name.partition('.')[0]}:{case}" in first for case in shards.get(name, []))]
+    cases, failed = [], False
     for name in tests:
         labels = '<properties><property name="cmake_labels" value="smoke"/></properties>' if name in names("FAKE_SMOKE") else "<properties/>"
-        if name in names("FAKE_SKIPPED", preset):
+        if name in skipped:
             cases.append(f'<testcase name="{escape(name)}" status="notrun"><skipped message="SKIP_RETURN_CODE=77"/>{labels}'
                          f'<system-out>no executable</system-out></testcase>')
+            continue
+        run = "rerun" if rerun else "first run"
+        if name in shards:
+            status, message, output = gtest_shard(name, shards[name], failing, ending, skipped, run)
+        elif name in ending:
+            status, message, output = "fail", ending[name], f"{name} never returns ({run})\n"
         elif name in failing:
-            output = escape(f"[ RUN      ] {name}\nExpected: 1\n  Actual: 2 {'(rerun)' if rerun else '(first run)'}\n")
-            cases.append(f'<testcase name="{escape(name)}" status="fail"><failure message="Failed"/><system-out>{output}</system-out></testcase>')
+            note = NON_ASCII_NOTE + "\n" if os.environ.get("FAKE_NON_ASCII") else ""
+            sys.stdout.buffer.write(note.encode("utf-8"))
+            status, message, output = "fail", "Failed", f"[ RUN      ] {name}\nExpected: 1\n  Actual: 2 ({run})\n{note}[  FAILED  ] {name} (1 ms)\n"
         else:
-            cases.append(f'<testcase name="{escape(name)}" status="run"><system-out>ok</system-out></testcase>')
+            status, message, output = "run", "", "ok"
+        failed = failed or status == "fail"
+        failure = f'<failure message="{message}"/>' if message else ""
+        cases.append(f'<testcase name="{escape(name)}" status="{status}">{failure}<system-out>{escape(output)}</system-out></testcase>')
     junit.write_text(f'<?xml version="1.0"?>\n<testsuite tests="{len(tests)}">{"".join(cases)}</testsuite>\n', encoding="utf-8")
-    return CTEST_FAILED_EXIT if any(name in failing for name in tests) else 0
+    return CTEST_FAILED_EXIT if failed else 0
 
 
 def option(args: list[str], name: str) -> str | None:
@@ -70,6 +120,9 @@ def todo(args: list[str]) -> int:
     if args[:1] == ["--actor"]:
         args = args[2:]
     command, entry, rest = args[0], args[1], args[2:]
+    # As the real CLI does, whatever the locale says
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     if os.environ.get("FAKE_TODO_DOWN"):
         print("todo loader: the service did not answer; running the last copy", file=sys.stderr)
         print("todo: the todo service does not answer", file=sys.stderr)
@@ -83,7 +136,7 @@ def todo(args: list[str]) -> int:
         if entry not in store:
             print(f"404: no entry {entry}", file=sys.stderr)
             return STORE_REFUSED_EXIT
-        print(json.dumps({"id": entry, **store[entry]}))
+        print(json.dumps({"id": entry, **store[entry]}, ensure_ascii=False))
         return 0
     if command == "add":
         if entry in store:
@@ -96,6 +149,7 @@ def todo(args: list[str]) -> int:
             print(f"409: stale {entry}", file=sys.stderr)
             return STORE_REFUSED_EXIT
         store[entry]["body"] = sys.stdin.read()
+        store[entry]["title"] = option(rest, "--title") or store[entry]["title"]
         store[entry]["status"] = option(rest, "--status") or store[entry]["status"]
         store[entry]["version"] += 1
     else:

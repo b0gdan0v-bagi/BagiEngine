@@ -1,12 +1,12 @@
 #include <BECore/File/File.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <Common/AppFakeUpdate.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SubscriptionHolder.h>
-#include <SDL3/SDL_timer.h>
 #include <Widgets/EditorLayout/AppUpdate/AppBundle.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -19,7 +19,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr uint64_t kOfferedBuild = 42;
-        constexpr uint32_t kSettleMs = 50;
 
 #if defined(PLATFORM_MACOS)
         constexpr bool kHasMacTools = true;
@@ -160,11 +159,15 @@ namespace BECore::Tests {
 
         AppUpdater::DestroyInstance();
         _world.inspectError = "it does not run from an .app";
+        const LogRecorder log;
         Updater().SetServices(MakeUnique<FakeAppUpdateServices>(_world));
         Updater().Offer(kUpdateAddress, Offer());
-        ASSERT_TRUE(WaitUntil([&] { return _world.inspected.load(); }));
-        SDL_Delay(kSettleMs);  // the step ends right after Inspect returns
-        Updater().Update();
+        // The state stays what it was, so the log line is the one sign that Update() has applied the refusal
+        ASSERT_TRUE(WaitUntil([&] {
+            Updater().Update();
+            LogEvent::Flush();
+            return log.Find(LogLevel::Info, {"this copy does not update itself"}) != nullptr;
+        }));
         Updater().Advance();
         EXPECT_EQ(Updater().GetState(), AppUpdateState::Unavailable);
         EXPECT_TRUE(_world.opened.empty());

@@ -74,6 +74,19 @@ namespace BECore {
             PoolString source;
         };
 
+        /// The type of each level a program reads, null for the others: all of a declaration that decides whether the program's offsets are fields
+        using ReadTypes = Array<const TypeInfo*, kMaxContextLevels>;
+
+        [[nodiscard]] ReadTypes ReadTypesOf(const ContextDecl& declaration, LevelMask reads) {
+            ReadTypes types{};
+            for (LevelIndex level = 0; level < declaration.Size(); ++level) {
+                if ((reads & LevelBit(level)) != 0) {
+                    types[level] = declaration.Levels()[level].type;
+                }
+            }
+            return types;
+        }
+
         /// Programs sit in chunks that are never moved or freed, and a chunk is published before any id in it is given out, so `Get` takes no lock
         class Storage {
         public:
@@ -113,6 +126,20 @@ namespace BECore {
                 _byHash[hash].push_back(id);
                 _count.store(count + 1, std::memory_order_release);
                 return outcome;
+            }
+
+            void NoteCompiled(ProgramId id, const ReadTypes& types) {
+                LockGuard lock(_mutex);
+                auto& noted = _compiledFor[id];
+                if (std::find(noted.begin(), noted.end(), types) == noted.end()) {
+                    noted.push_back(types);
+                }
+            }
+
+            bool IsCompiledFor(ProgramId id, const ReadTypes& types) {
+                LockGuard lock(_mutex);
+                const auto noted = _compiledFor.find(id);
+                return noted == _compiledFor.end() || std::find(noted->second.begin(), noted->second.end(), types) != noted->second.end();
             }
 
             NativeProgramFn Native(ProgramId id) const {
@@ -166,6 +193,8 @@ namespace BECore {
             Array<std::atomic<Chunk*>, kMaxChunks> _chunks{};
             Vector<UniquePtr<Chunk>> _owned;
             HashMap<uint64_t, SmallVector<ProgramId, kExpectedProgramsPerHash>> _byHash;
+            /// Under `_mutex`
+            HashMap<ProgramId, SmallVector<ReadTypes, 1>> _compiledFor;
             std::atomic<size_t> _count{0};
         };
 
@@ -367,6 +396,14 @@ namespace BECore {
 
     size_t ProgramPool::Count() {
         return Storage::Instance().Count();
+    }
+
+    void ProgramPool::NoteCompiled(ProgramId id, const ContextDecl& declaration) {
+        Storage::Instance().NoteCompiled(id, ReadTypesOf(declaration, Get(id).Reads()));
+    }
+
+    bool ProgramPool::IsCompiledFor(ProgramId id, const ContextDecl& declaration) {
+        return Storage::Instance().IsCompiledFor(id, ReadTypesOf(declaration, Get(id).Reads()));
     }
 
     NativeProgramFn ProgramPool::Native(ProgramId id) {

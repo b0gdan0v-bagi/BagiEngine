@@ -244,6 +244,32 @@ namespace BECore::Tests {
         EXPECT_EQ(ReloadTerrainHeightMaps(_manager->GetScenes(), PoolString::Intern(_folder.PathOf("other.r16"))), 0u);
     }
 
+    TEST_F(TerrainComponentTest, AReloadDropsTheCachedCopyOfARewrittenHeightMap) {
+        ResourceManager& resources = CoreManager::GetResourceManager();
+        const ResourceHandle<HeightMapResource> held = resources.Load<HeightMapResource>(_westMap);
+        ASSERT_TRUE(held);
+        _folder.Write("west.r16", MakeHeightMap(4.0f));
+
+        EXPECT_EQ(ReloadTerrainHeightMaps(_manager->GetScenes(), PoolString::Intern(_westMap)), 1u);
+
+        EXPECT_NEAR(Height(-3.0f, 0.0f), Slope(5.0f, 0.0f), kTolerance);
+        ASSERT_NO_FATAL_FAILURE(Load(Format(kScenesXml, _westMap, _eastMap)));
+        EXPECT_NEAR(Height(-3.0f, 0.0f), Slope(5.0f, 0.0f), kTolerance);
+        resources.Evict(_westMap);
+    }
+
+    TEST_F(TerrainComponentTest, ATileReloadsItsHeightMapFromTheFileNotTheCache) {
+        ResourceManager& resources = CoreManager::GetResourceManager();
+        const ResourceHandle<HeightMapResource> held = resources.Load<HeightMapResource>(_westMap);
+        ASSERT_TRUE(held);
+        _folder.Write("west.r16", MakeHeightMap(4.0f));
+
+        Tile("West").ReloadHeightMap();
+
+        EXPECT_NEAR(Height(-3.0f, 0.0f), Slope(5.0f, 0.0f), kTolerance);
+        resources.Evict(_westMap);
+    }
+
     TEST_F(TerrainComponentTest, AReloadKeepsGeneratedHeights) {
         ASSERT_TRUE(Tile("West").SetHeights(Vector<float>(9, 2.5f), 3).has_value());
         const uint32_t revision = Tile("West").GetRevision();

@@ -155,6 +155,17 @@ namespace BECore::Tests {
         });
     }
 
+    // What a floating ImGui window samples before a frame has drawn into the target
+    TEST(VulkanOffscreenPixelTest, ATargetNothingWroteIsOpaqueBlack) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kWidth, kHeight);
+            ASSERT_TRUE(target);
+            const PixelBuffer image = ReadTarget(backend, *target);
+            ExpectPixel(image, 0, 0, Color{0, 0, 0, 255});
+            ExpectPixel(image, kWidth - 1, kHeight - 1, Color{0, 0, 0, 255});
+        });
+    }
+
     TEST(VulkanOffscreenPixelTest, ATargetCaptureHoldsTheTargetAtItsOwnSize) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { GpuCapture::ExpectATargetCaptureToHoldTheTargetAtItsOwnSize(backend); });
     }

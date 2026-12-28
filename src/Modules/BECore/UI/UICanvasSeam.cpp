@@ -7,6 +7,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UIEnvironment.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -59,6 +60,51 @@ namespace BECore {
             CoreManager::GetUIInput().Unregister(*_handler);
             _handler = nullptr;
         }
+    }
+
+    void UICanvasInput::TakeButton(uint32_t which, uint8_t button) {
+        const uint32_t bit = ButtonBit(button);
+        if (bit == 0) {
+            return;
+        }
+        const auto found = eastl::find_if(_pointers.begin(), _pointers.end(), [which](const Pointer& pointer) { return pointer.which == which; });
+        if (found != _pointers.end()) {
+            found->buttons |= bit;
+        } else if (_pointers.size() < kMaxPointers) {
+            _pointers.push_back({which, bit});
+        }
+    }
+
+    bool UICanvasInput::ReleaseButton(uint32_t which, uint8_t button) {
+        const auto found = eastl::find_if(_pointers.begin(), _pointers.end(), [which](const Pointer& pointer) { return pointer.which == which; });
+        if (found == _pointers.end() || (found->buttons & ButtonBit(button)) == 0) {
+            return false;
+        }
+        found->buttons &= ~ButtonBit(button);
+        if (found->buttons == 0) {
+            _pointers.erase(found);
+        }
+        return true;
+    }
+
+    bool UICanvasInput::ReleaseButton(uint8_t button) {
+        const bool taken = HoldsButton(button);
+        const uint32_t kept = ~ButtonBit(button);
+        _unnamedButtons &= kept;
+        for (Pointer& pointer : _pointers) {
+            pointer.buttons &= kept;
+        }
+        _pointers.erase(eastl::remove_if(_pointers.begin(), _pointers.end(), [](const Pointer& pointer) { return pointer.buttons == 0; }), _pointers.end());
+        return taken;
+    }
+
+    bool UICanvasInput::HoldsButton(uint8_t button) const {
+        const uint32_t bit = ButtonBit(button);
+        return (_unnamedButtons & bit) != 0 || eastl::any_of(_pointers.begin(), _pointers.end(), [bit](const Pointer& pointer) { return (pointer.buttons & bit) != 0; });
+    }
+
+    bool UICanvasInput::HoldsAnyButton(uint32_t which) const {
+        return eastl::any_of(_pointers.begin(), _pointers.end(), [which](const Pointer& pointer) { return pointer.which == which; });
     }
 
 }  // namespace BECore

@@ -57,7 +57,7 @@ Summarizer = Callable[[Path, int], str]
 def run_probe_process(command: list[str], cwd: Path, limit: float) -> tuple[int, str]:
     """The exit code and the output (stdout and stderr) of the probe; a probe that outlives `limit` is killed and reported as -1."""
     try:
-        done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=limit, check=False)
+        done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=limit, check=False)
     except subprocess.TimeoutExpired as error:
         output = error.stdout.decode(errors="replace") if isinstance(error.stdout, bytes) else (error.stdout or "")
         return -1, f"{output}\nthe probe did not end within {limit:.0f} s"

@@ -567,6 +567,24 @@ namespace BECore::Tests {
         EXPECT_EQ(actions.Count("SliderCompVolume"), 4u);
     }
 
+    TEST_F(UISliderComponentTest, ASliderHiddenDuringADragEmitsNothingMore) {
+        ActionLog actions;
+        const float y = MiddleY("Volume");
+        ASSERT_TRUE(Down("Volume", XAt("Volume", 0.5f)));
+
+        _canvas->SetElementVisible("Volume"_intern, false);
+        Draw();
+        Drag(XAt("Volume", 0.8f), y);
+        EXPECT_FALSE(Element("Volume").pressed);
+
+        // Shown again with the button still down, the press is over
+        _canvas->SetElementVisible("Volume"_intern, true);
+        Draw();
+        Drag(XAt("Volume", 0.9f), y);
+        Up(XAt("Volume", 0.9f), y);
+        EXPECT_EQ(actions.Values("SliderCompVolume"), "0.5");
+    }
+
     TEST_F(UISliderComponentTest, ADisabledSliderTakesThePressAndDoesNothing) {
         ActionLog actions;
         const auto& off = Slider("Off");

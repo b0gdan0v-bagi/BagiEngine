@@ -34,12 +34,16 @@ namespace BECore {
      *
      * A name field (`PoolString`) takes a text the pool already holds. A new one goes into the pool, which never frees, only while @p authoring (new
      * content needs names no file had yet), up to `ReaderLimits::kMaxPoolStringBytes` (a longer one would not load back) and with no control character;
-     * else `interning`, whose message says why. A `String` field takes any text.
+     * else `interning`, whose message says why. A `String` field takes any text. No field takes a text with a NUL byte (`out_of_range`): XML, the
+     * form content is saved in, would cut it there.
      */
     [[nodiscard]] std::expected<void, PropertyError> SetClientProperty(TypedRef root, StringView path, const PropertyValue& value, bool authoring);
     [[nodiscard]] std::expected<void, PropertyError> SetClientProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value, bool authoring);
 
     /// The wire code of a refused access. A path over a limit is an invalid path to a client
     [[nodiscard]] ControlError MakePropertyControlError(const PropertyError& error);
+
+    /// The refusal of an access with @p code, to return from a handler or a reader; its wire code is MakePropertyControlError()'s
+    [[nodiscard]] std::unexpected<ControlError> RefuseProperty(PropertyErrorCode code, String message);
 
 }  // namespace BECore

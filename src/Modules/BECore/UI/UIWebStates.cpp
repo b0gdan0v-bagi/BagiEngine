@@ -12,12 +12,10 @@ namespace BECore {
 
         constexpr StringView kHtmlSource = "html";
         constexpr StringView kStateAttribute = "data-state";
-        constexpr char kStateSeparator = ';';
-        constexpr char kVariableSeparator = ':';
 
         /// A name a class selector can spell
         bool IsStateName(StringView name) {
-            return !name.empty() && std::all_of(name.begin(), name.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' || c == '_'; });
+            return !name.empty() && std::all_of(name.begin(), name.end(), [](char c) { return AsciiText::IsNameCharacter(c); });
         }
 
         /// The names declared above the element the walk is at, so that each is looked up once and not in the list of every ancestor: a document is content, and that is
@@ -59,24 +57,19 @@ namespace BECore {
                 return;
             }
             Vector<UIWebDeclaredState>& declared = states.declared[index];
-            for (const StringView rawPart : StringUtils::Split(StringView(*attribute), kStateSeparator)) {
-                const StringView part = AsciiText::TrimBlanks(rawPart);
-                if (part.empty()) {
-                    continue;
-                }
-                const size_t colon = part.find(kVariableSeparator);
-                const StringView name = AsciiText::TrimBlanks(part.substr(0, colon));
-                const StringView variable = colon == StringView::npos ? StringView{} : AsciiText::TrimBlanks(part.substr(colon + 1));
+            UIText::ForEachStateVariable(*attribute, [&](const UIText::StateVariablePart& entry) {
+                const StringView name = entry.state;
+                const StringView variable = entry.variable.value_or(StringView{});
                 if (!IsStateName(name)) {
                     report.AddOnce(kHtmlSource, node.line, Format("data-state: '{}' is not a state name (letters, digits, '-' and '_'): left out", UIText::Excerpt(name).c_str()));
-                    continue;
+                    return true;
                 }
-                if (colon != StringView::npos && variable.empty()) {
+                if (entry.variable && variable.empty()) {
                     report.AddOnce(kHtmlSource, node.line, Format("data-state: '{}' has no variable after ':': only code turns it on", UIText::Excerpt(name).c_str()));
                 }
                 if (declared.size() == UIStatesComponent::kMaxBindings) {
                     report.AddOnce(kHtmlSource, node.line, Format("data-state declares more than {} states: the rest are left out", UIStatesComponent::kMaxBindings));
-                    break;
+                    return false;
                 }
                 if (node.HasClass(name)) {
                     report.AddOnce(kHtmlSource, node.line,
@@ -87,7 +80,8 @@ namespace BECore {
                                    Format("the state '{}' is declared here and on an ancestor: a state of the ancestor is on for this element too", UIText::Excerpt(name).c_str()));
                 }
                 declared.push_back({String(name), String(variable)});
-            }
+                return true;
+            });
         }
 
         /// How strongly a selector names a set of states. A rule of a pseudo-class says nothing about the order of the plain ones, so any plain rule outranks it

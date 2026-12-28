@@ -8,9 +8,11 @@
 #include <BECore/Scene/Streaming/WorldStreamingComponent.h>
 #include <BECore/ScriptSceneFixture.h>
 #include <Common/GlbBuilder.h>
+#include <Common/HeldWorkers.h>
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
 #include <EASTL/sort.h>
+#include <TaskSystem/TaskManager.h>
 
 namespace BECore::Tests {
 
@@ -90,6 +92,14 @@ namespace BECore::Tests {
         void TearDown() override {
             CoreManager::GetControlService().SetManualClock(false);
             _manager.Reset();
+#if !BE_SINGLE_THREAD
+            {
+                // A read on the pool walks the mount layers without a lock (Scene/Streaming/CLAUDE.md, "Threads"). With every worker held no read
+                // runs, and one still queued finds its request dropped
+                HeldWorkers held(*TaskManager::GetInstance().GetThreadPool(), true);
+                EXPECT_TRUE(held.AllHeld());
+            }
+#endif
             // A mount point goes with all its layers: those of the engine come back
             CoreManager::GetFileSystem().Unmount("config"_intern);
             for (const Path& layer : _configLayers) {

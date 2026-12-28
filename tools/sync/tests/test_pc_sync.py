@@ -541,8 +541,12 @@ def test_the_pc_name_follows_the_loops_rule(rig, monkeypatch, capsys):
     monkeypatch.delenv("BAGI_USER")
     monkeypatch.delenv("BAGI_PC")
     assert rig.run(capsys, "status")[0] == 1  # no name at all
-    (rig.engine / ".env").write_text("BAGI_USER=tester\nBAGI_PC=box\n", encoding="utf-8")
+    (rig.engine / ".env").write_text('BAGI_USER="tester"\nBAGI_PC=box # the Mac\n', encoding="utf-8")
     assert pc_sync.pc_branch(rig.engine) == PC
+    (rig.engine / ".env").write_text('BAGI_USER=tester\nBAGI_PC="box\n', encoding="utf-8")
+    with pytest.raises(pc_sync.SyncError, match="malformed"):
+        pc_sync.pc_branch(rig.engine)
+    (rig.engine / ".env").write_text("BAGI_USER=tester\nBAGI_PC=box\n", encoding="utf-8")
     git(rig.engine, "config", "--global", "bagi.pc", "other")
     with pytest.raises(pc_sync.SyncError, match="correct one of the two"):
         pc_sync.pc_branch(rig.engine)

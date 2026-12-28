@@ -31,7 +31,7 @@ UNKNOWN = "unknown"
 def call(command: list[str]) -> str:
     """The output of a system tool; an OSError says why there is none."""
     try:
-        done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=CALL_TIMEOUT_S)
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=CALL_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         raise OSError(f"{command[0]} gave no answer within {CALL_TIMEOUT_S} s") from None
     if done.returncode:

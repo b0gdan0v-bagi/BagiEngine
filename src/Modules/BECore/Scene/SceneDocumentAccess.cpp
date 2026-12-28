@@ -12,36 +12,32 @@ namespace BECore {
         constexpr StringView kLayerPath = "layer";
         constexpr StringView kNamePath = "name";
 
-        std::unexpected<ControlError> Refuse(PropertyErrorCode code, String message) {
-            return std::unexpected(MakePropertyControlError({code, std::move(message)}));
-        }
-
         /// Success for a path a node answers itself, else why it is none
         std::expected<void, ControlError> RequireNodePath(StringView path) {
             if (path == kLayerPath || path == kNamePath) {
                 return {};
             }
             if (const auto parsed = ParsePropertyPath(path); !parsed) {
-                return Refuse(parsed.error().code, parsed.error().message);
+                return RefuseProperty(parsed.error().code, parsed.error().message);
             }
-            return Refuse(PropertyErrorCode::not_found, Format("without 'component' an address reaches '{}' and '{}' of a node", kLayerPath, kNamePath));
+            return RefuseProperty(PropertyErrorCode::not_found, Format("without 'component' an address reaches '{}' and '{}' of a node", kLayerPath, kNamePath));
         }
 
         std::expected<int32_t, ControlError> ReadLayer(const PropertyValue& value) {
             if (const int64_t* const number = std::get_if<int64_t>(&value)) {
                 if (!std::in_range<int32_t>(*number)) {
-                    return Refuse(PropertyErrorCode::out_of_range, Format("{} does not fit the field", *number));
+                    return RefuseProperty(PropertyErrorCode::out_of_range, Format("{} does not fit the field", *number));
                 }
                 return static_cast<int32_t>(*number);
             }
             // Above the range of int64_t, which ReadPropertyValue() gives as unsigned
             if (const uint64_t* const number = std::get_if<uint64_t>(&value)) {
                 if (!std::in_range<int32_t>(*number)) {
-                    return Refuse(PropertyErrorCode::out_of_range, Format("{} does not fit the field", *number));
+                    return RefuseProperty(PropertyErrorCode::out_of_range, Format("{} does not fit the field", *number));
                 }
                 return static_cast<int32_t>(*number);
             }
-            return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes an integer", kLayerPath));
+            return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}' takes an integer", kLayerPath));
         }
 
     }  // namespace
@@ -94,7 +90,7 @@ namespace BECore {
             return known;
         }
         if (path == kNamePath) {
-            return Refuse(PropertyErrorCode::read_only, "the name of a node is not written by a document: scene_rename_node renames a node of the scene");
+            return RefuseProperty(PropertyErrorCode::read_only, "the name of a node is not written by a document: scene_rename_node renames a node of the scene");
         }
         const std::expected<int32_t, ControlError> layer = ReadLayer(value);
         if (!layer) {
@@ -123,7 +119,7 @@ namespace BECore {
         }
         const auto parsed = ParsePropertyPath(path);
         if (!parsed) {
-            return Refuse(parsed.error().code, parsed.error().message);
+            return RefuseProperty(parsed.error().code, parsed.error().message);
         }
         String text;
         JsonWriter whole(text);

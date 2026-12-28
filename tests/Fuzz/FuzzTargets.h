@@ -112,6 +112,14 @@ namespace BECore::Fuzz {
     /// samples read as a stream, and a lossless round trip through EncodeWav
     void FuzzAudioFlac(const uint8_t* data, size_t size);
 
+    /// DecodeOgg (BECore/Audio, the vendored stb_vorbis) with a frame limit, its decoder in scratch memory and on the heap: a sound the engine plays
+    /// or a refusal that says why, the same from both, and finite samples from the stream and after its rewind
+    void FuzzAudioOgg(const uint8_t* data, size_t size);
+
+    /// Font::CreateFromMemory (BECore/Text, CheckFontData before the vendored stb_truetype) and every query over what loads: metrics, glyph boxes and
+    /// pictures, kerning and the family name, all of them finite and no larger than the font may make them
+    void FuzzFontFile(const uint8_t* data, size_t size);
+
     /// ImportGlb (BECore/Model): an accepted model is whole (every index in range, parents first, influences inside their skin, keys and values that
     /// agree) and its clips sample; a refusal is a line for the log; the same bytes give the same answer
     void FuzzGlb(const uint8_t* data, size_t size);

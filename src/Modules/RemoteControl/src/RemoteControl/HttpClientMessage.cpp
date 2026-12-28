@@ -1,6 +1,7 @@
 #include "HttpClientMessage.h"
 
 #include <BECore/Utils/AsciiText.h>
+#include <RemoteControl/HttpText.h>
 #include <RemoteControl/WebSocketHandshake.h>
 
 namespace BECore {
@@ -13,9 +14,6 @@ namespace BECore {
         constexpr StringView kPost = "POST";
         constexpr StringView kUserAgent = "BagiEngine";
         constexpr StringView kStatusLinePrefix = "HTTP/1.";
-
-        /// What a header name may hold besides letters and digits (RFC 9110, "tchar")
-        constexpr StringView kTokenSymbols = "!#$%&'*+-.^_`|~";
 
         /// `HTTP/1.1 200`: the version, a blank and the three digits of the status
         constexpr size_t kStatusLineMinBytes = 12;
@@ -47,33 +45,6 @@ namespace BECore {
         /// What the writer puts in the request itself: a caller's header of such a name would be a second one, or the token outside its field
         constexpr Array<StringView, 7> kWrittenHeaders = {"host", "authorization", "content-length", "connection", "accept-encoding", "user-agent", "transfer-encoding"};
 
-        bool IsTokenText(StringView text) {
-            return !text.empty() &&
-                   std::all_of(text.begin(), text.end(), [](char letter) { return AsciiText::IsAlpha(letter) || AsciiText::IsDigit(letter) || kTokenSymbols.find(letter) != StringView::npos; });
-        }
-
-        bool IsVisibleText(StringView text) {
-            return !text.empty() && std::all_of(text.begin(), text.end(), [](char letter) { return letter >= '!' && letter <= '~'; });
-        }
-
-        /// A tab, a space, a visible character or a byte over 0x7F: no control character
-        bool IsValueCharacter(char letter) {
-            const auto byte = static_cast<uint8_t>(letter);
-            return letter == '\t' || (byte >= ' ' && byte != 0x7F);
-        }
-
-        bool IsValueText(StringView text) {
-            return std::all_of(text.begin(), text.end(), IsValueCharacter);
-        }
-
-        /// The number of a `Content-Length`: digits and nothing else; one that does not fit is over every limit
-        Optional<size_t> ParseLength(StringView text) {
-            if (text.empty() || !std::all_of(text.begin(), text.end(), AsciiText::IsDigit)) {
-                return std::nullopt;
-            }
-            return StringUtils::ParseNumber<size_t>(text).value_or(std::numeric_limits<size_t>::max());
-        }
-
         size_t HexValue(char digit) {
             return AsciiText::IsDigit(digit) ? static_cast<size_t>(digit - '0') : static_cast<size_t>(AsciiText::ToLower(digit) - 'a') + 10;
         }
@@ -104,27 +75,27 @@ namespace BECore {
         if (method != kGet && method != kPost) {
             return std::unexpected(Sentence("the method is neither GET nor POST"));
         }
-        if (!IsVisibleText(request.host)) {
+        if (!IsHttpVisible(request.host)) {
             return std::unexpected(Sentence("the host is empty or has a blank or a control character"));
         }
-        if (!StringView(request.path).starts_with('/') || !IsVisibleText(request.path)) {
+        if (!StringView(request.path).starts_with('/') || !IsHttpVisible(request.path)) {
             return std::unexpected(Sentence("the path does not start with '/' or has a blank or a control character"));
         }
-        if (!request.bearerToken.empty() && !IsVisibleText(request.bearerToken)) {
+        if (!request.bearerToken.empty() && !IsHttpVisible(request.bearerToken)) {
             return std::unexpected(Sentence("the bearer token has a blank or a control character"));
         }
         if (method == kGet && !request.body.empty()) {
             return std::unexpected(Sentence("a GET has no body"));
         }
         for (const HttpHeader& header : request.headers) {
-            if (!IsTokenText(header.name)) {
+            if (!IsHttpToken(header.name)) {
                 return std::unexpected(Sentence("a header name is not a token"));
             }
             const String lowered = AsciiText::ToLowerString(header.name);
             if (std::find(kWrittenHeaders.begin(), kWrittenHeaders.end(), StringView(lowered)) != kWrittenHeaders.end()) {
                 return std::unexpected(Format("the header '{}' is written by the client itself", QuoteForMessage(header.name)));
             }
-            if (!IsValueText(header.value)) {
+            if (!IsHttpValue(header.value)) {
                 return std::unexpected(Format("the value of the header '{}' has a control character", QuoteForMessage(header.name)));
             }
         }
@@ -236,12 +207,10 @@ namespace BECore {
         // Without the empty line, so every line that is left ends in CR LF; a CR or an LF alone stays in its line and is refused there
         StringView lines = head.substr(0, head.size() - kLineEnd.size());
 
-        const size_t statusEnd = lines.find(kLineEnd);
-        const StringView statusLine = lines.substr(0, statusEnd);
-        lines.remove_prefix(statusEnd + kLineEnd.size());
+        const StringView statusLine = TakeHttpLine(lines, HttpLineEnd::CrLf);
         const bool statusLineFits = statusLine.size() >= kStatusLineMinBytes && statusLine.starts_with(kStatusLinePrefix) && (statusLine[7] == '0' || statusLine[7] == '1') && statusLine[8] == ' ' &&
-                                    (statusLine.size() == kStatusLineMinBytes || statusLine[kStatusLineMinBytes] == ' ') && IsValueText(statusLine);
-        const Optional<size_t> status = statusLineFits ? ParseLength(statusLine.substr(kStatusDigitsAt, kStatusDigits)) : std::nullopt;
+                                    (statusLine.size() == kStatusLineMinBytes || statusLine[kStatusLineMinBytes] == ' ') && IsHttpValue(statusLine);
+        const Optional<size_t> status = statusLineFits ? StringUtils::ParseNumber<size_t>(statusLine.substr(kStatusDigitsAt, kStatusDigits)) : std::nullopt;
         if (!status || *status < static_cast<size_t>(kFirstStatus) || *status > static_cast<size_t>(kLastStatus)) {
             Fail(HttpResponseFault::Protocol, Sentence("the answer does not start with an HTTP/1 status line"));
             return false;
@@ -250,29 +219,22 @@ namespace BECore {
 
         size_t headerCount = 0;
         while (!lines.empty()) {
-            const size_t end = lines.find(kLineEnd);
-            const StringView line = lines.substr(0, end);
-            lines.remove_prefix(end + kLineEnd.size());
-
-            const size_t colon = line.find(':');
-            // A blank before the colon or at the start (a folded line) is no token
-            if (colon == StringView::npos || !IsTokenText(line.substr(0, colon))) {
-                Fail(HttpResponseFault::Protocol, Sentence("a header line has no name or no colon"));
+            const auto line = ReadHttpHeaderLine(lines, HttpLineEnd::CrLf);
+            // The empty line of the head is cut off before, so one that comes here is a line without a header
+            if (!line || line->IsEnd()) {
+                const bool control = !line && line.error() == HttpLineFault::ControlCharacter;
+                Fail(HttpResponseFault::Protocol, Sentence(control ? "a header has a control character" : "a header line has no name or no colon"));
                 return false;
             }
-            const StringView value = AsciiText::TrimBlanks(line.substr(colon + 1));
-            if (!IsValueText(value)) {
-                Fail(HttpResponseFault::Protocol, Sentence("a header has a control character"));
-                return false;
-            }
+            const StringView value = line->value;
             if (++headerCount > kMaxHttpResponseHeaders) {
                 Fail(HttpResponseFault::Protocol, Sentence("the answer has too many headers"));
                 return false;
             }
 
-            const String name = AsciiText::ToLowerString(line.substr(0, colon));
+            const String name = AsciiText::ToLowerString(line->name);
             if (name == HeaderNames::kContentLength) {
-                const Optional<size_t> length = ParseLength(value);
+                const Optional<size_t> length = ParseContentLength(value);
                 if (!length) {
                     Fail(HttpResponseFault::Protocol, Sentence("the Content-Length is not a number"));
                     return false;
@@ -396,7 +358,7 @@ namespace BECore {
 
     void HttpResponseReader::OnChunkSizeLine() {
         const StringView line = _line;
-        if (!IsValueText(line)) {
+        if (!IsHttpValue(line)) {
             Fail(HttpResponseFault::Protocol, Sentence("a chunk size line has a control character"));
             return;
         }
@@ -469,7 +431,7 @@ namespace BECore {
             return;
         }
         _trailerBytes += _line.size() + kLineEnd.size();
-        if (!IsValueText(_line)) {
+        if (!IsHttpValue(_line)) {
             Fail(HttpResponseFault::Protocol, Sentence("a trailer has a control character"));
         } else if (++_trailerLines > kMaxHttpTrailerLines || _trailerBytes > kMaxHttpTrailerBytes) {
             Fail(HttpResponseFault::Protocol, Sentence("the trailers are too long"));

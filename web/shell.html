@@ -530,6 +530,7 @@
             var kCommit = /^[0-9a-f]{7,64}$/;
 
             var lines = [];  // oldest first
+            var dropped = 0;  // lines the list has let go, so that a count of the kept ones stays a position
             var commits = {};
 
             // The host's database refuses a lone surrogate, and JSON would carry one to it
@@ -571,6 +572,7 @@
                     lines.push(cleanLine(prefix + values.map(describe).join(" ")));
                     if (lines.length > kMaxLines) {
                         lines.shift();
+                        ++dropped;
                     }
                 } catch (error) {
                     // a value that cannot be turned into text is not kept
@@ -726,12 +728,16 @@
                 return false;
             });
 
-            // lines, clean, commits (filled by readCommits) are for the script "bagi-web-crash"
+            // lineCount, linesSince, clean, commits (filled by readCommits) are for the script "bagi-web-crash"
             window.bagiWebReport = {
                 offered: offered,
                 send: send,
-                lines: function () {
-                    return lines.slice();
+                lineCount: function () {
+                    return dropped + lines.length;
+                },
+                // those logged after lineCount() answered count, as far as the list still has them
+                linesSince: function (count) {
+                    return lines.slice(Math.max(0, count - dropped));
                 },
                 clean: clean,
                 commits: commits,
@@ -894,6 +900,7 @@
             var runLines = [];  // what the app said about the run of this load
             var reasons = [];  // of the reports this load has kept
             var closed = false;  // after an abort what follows comes from it; a muted run keeps nothing
+            var firstLine = 0;  // the count of the console lines when the player consented; what was logged before stays out
 
             function isArmed() {
                 try {
@@ -961,7 +968,7 @@
                     var lines = ["kind: " + kind, "reason: " + reason].concat(
                         runLines, "image: " + image,
                         "stack:", cleanLines(String(stack || "")).slice(0, kMaxStackLines),
-                        "log:", cleanLines(report.lines().join("\n")).slice(-kMaxLogLines));
+                        "log:", cleanLines(report.linesSince(firstLine).join("\n")).slice(-kMaxLogLines));
                     writeReports(readReports().concat(lines.join("\n")).slice(-kMaxReports));
                 } catch (error) {
                     // a failure to keep a crash must not be another one
@@ -980,6 +987,10 @@
                 // runHeader: "key: value" lines about the run, one a line
                 arm: function (runHeader) {
                     runLines = String(runHeader).split("\n").filter(Boolean);
+                    // the app arms again while armed, which must not move the start
+                    if (!isArmed()) {
+                        firstLine = report.lineCount();
+                    }
                     try {
                         window.localStorage.setItem(armedKey, "1");
                     } catch (error) {

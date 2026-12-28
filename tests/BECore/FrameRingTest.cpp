@@ -8,6 +8,7 @@
 #include <Common/ProfilerTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TraceDoc.h>
 #include <chrono>
 #include <gtest/gtest.h>
 #include <thread>
@@ -661,26 +662,29 @@ namespace BECore::Tests {
             return CountRingZones(Profiler::GetFrameRing(), [&site](const RingThread&, const ZoneRecord& zone) { return zone.site == &site; });
         }
 
-        size_t CountText(const String& text, const char* needle) {
+        /// The @p phase events of the calling thread: a pool worker may open a zone of its own while the recorder is installed
+        size_t CountOwnEvents(const ChromeTraceBackend& recorder, const char* phase) {
+            const TraceDoc trace(recorder.WriteJson());
+            const int64_t self = Profiler::CurrentThreadId();
             size_t count = 0;
-            for (size_t at = text.find(needle); at != String::npos; at = text.find(needle, at + 1)) {
-                ++count;
+            for (const JsonView event : trace) {
+                count += StringOf(event, "ph") == phase && IntOf(event, "tid") == self ? 1 : 0;
             }
             return count;
         }
 
         size_t CountBegins(const ChromeTraceBackend& recorder) {
-            return CountText(recorder.WriteJson(), "\"ph\":\"B\"");
+            return CountOwnEvents(recorder, "B");
         }
 
         size_t CountEnds(const ChromeTraceBackend& recorder) {
-            return CountText(recorder.WriteJson(), "\"ph\":\"E\"");
+            return CountOwnEvents(recorder, "E");
         }
 
     }  // namespace
 
     TEST(ProfilerRingTest, WithTheRingOffTheBackendIsExactlyThePrimary) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const ProfilerStateGuard guard;
         ASSERT_TRUE(Profiler::SetBackend(&recorder));
         EXPECT_EQ(Profiler::GetBackend(), &recorder);
@@ -713,7 +717,7 @@ namespace BECore::Tests {
     }
 
     TEST(ProfilerRingTest, AZoneLandsInThePrimaryAndInTheRing) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = RingSideBackend();
         const ProfilerStateGuard guard;
         Profiler::SetBackend(&recorder);
         Profiler::SetRingEnabled(true);
@@ -734,7 +738,7 @@ namespace BECore::Tests {
     }
 
     TEST(ProfilerRingTest, APausedRingStillLetsThePrimaryHaveEveryZone) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = RingSideBackend();
         const ProfilerStateGuard guard;
         Profiler::SetBackend(&recorder);
         Profiler::SetRingEnabled(true);
@@ -749,7 +753,7 @@ namespace BECore::Tests {
     }
 
     TEST(ProfilerRingTest, TheSameFanOutServesAPrimaryEveryTimeTheRingComesBack) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = RingSideBackend();
         const ProfilerStateGuard guard;
         Profiler::SetBackend(&recorder);
         Profiler::SetRingEnabled(true);
@@ -760,8 +764,8 @@ namespace BECore::Tests {
     }
 
     TEST(ProfilerRingTest, ChangingThePrimaryKeepsTheRing) {
-        ChromeTraceBackend first;
-        ChromeTraceBackend second;
+        ChromeTraceBackend& first = RingSideBackend();
+        ChromeTraceBackend& second = RingSideBackend(1);
         const ProfilerStateGuard guard;
         Profiler::SetBackend(&first);
         Profiler::SetRingEnabled(true);
@@ -783,7 +787,7 @@ namespace BECore::Tests {
     }
 
     TEST(ProfilerRingTest, AZoneEndsOnTheBackendItBeganOnWhenTheRingGoesOff) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = RingSideBackend();
         const ProfilerStateGuard guard;
         Profiler::SetBackend(&recorder);
         Profiler::SetRingEnabled(true);
@@ -800,7 +804,7 @@ namespace BECore::Tests {
     }
 
     TEST(ProfilerRingTest, AZoneBegunBeforeTheRingWasOnEndsOnThePrimaryOnly) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = RingSideBackend();
         const ProfilerStateGuard guard;
         Profiler::SetBackend(&recorder);
         const size_t before = CountInRing(kPrimaryOnlySite);
@@ -816,7 +820,7 @@ namespace BECore::Tests {
     }
 
     TEST(ProfilerRingTest, ScopedTraceWithTheRingOnRestoresThePrimary) {
-        ChromeTraceBackend original;
+        ChromeTraceBackend& original = RingSideBackend();
         const ProfilerStateGuard guard;
         Profiler::SetBackend(&original);
         Profiler::SetRingEnabled(true);

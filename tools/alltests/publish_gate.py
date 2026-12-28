@@ -18,10 +18,12 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 
 import alltests  # noqa: E402
 import alltests_host  # noqa: E402
 import alltests_results  # noqa: E402
+import bagi_process  # noqa: E402
 
 PRIVATE_BRANCH_PREFIX = "todo/"
 # The tags `/sync` makes; any other tag, `v1` or `nightly`, is no release
@@ -41,7 +43,7 @@ class PublishError(Exception):
 
 def owner_checkout(root: Path) -> Path:
     """The main worktree of the repository of `root`, where its `.env` lives: the folder that holds the common `.git`."""
-    common = Path(alltests_results.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    common = alltests_results.common_dir(root)
     if common.name != ".git":
         raise PublishError(f"{root}: the repository keeps its git data in {common}, so its checkout and .env are unknown; pass --env-dir")
     return common.parent
@@ -128,9 +130,9 @@ def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = o
     command = alltests_command(root, head, area, suite)
     try:
         with log.open("w", encoding="utf-8") as stream:
-            # A session of its own, so it outlives this command, which ends when the build is handed over
+            # Detached, so it outlives this command, which ends when the build is handed over
             process = spawn(command, cwd=command[command.index("--repo") + 1], stdin=subprocess.DEVNULL, stdout=stream,
-                            stderr=subprocess.STDOUT, start_new_session=True)
+                            stderr=subprocess.STDOUT, **bagi_process.detached_options())
     except OSError as error:
         return f"alltests: could not start {alltests_results.run_words(suite)} ({error}); the publish runs it"
     return f"alltests: started {alltests_results.run_words(suite)} of {head[:12]} in the background (pid {process.pid}, log {log})"

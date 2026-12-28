@@ -23,7 +23,7 @@ namespace BECore {
     public:
         static constexpr float kSlop = 8.0f;  ///< window units a press moves before it is a drag
 
-        /// A view is tracked for another pointer than @p which: the canvas takes that one's events and does nothing with them
+        /// A view is tracked for another pointer than @p which: the canvas does nothing with that one's events (`UICanvasComponent::IsAnotherPointer`)
         [[nodiscard]] bool Ignores(uint32_t which) const {
             return !_chain.empty() && which != _which;
         }

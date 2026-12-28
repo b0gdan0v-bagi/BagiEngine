@@ -12,9 +12,11 @@
 // (Fxaa.slang says why).
 
 #include "ShaderBindings.slangh"
+#include "Finite.slangh"
 #include "SceneDepth.slangh"
 #include "Motion.slangh"
 #include "MotionBlur.slangh"
+#include "FullScreen.slangh"
 
 // MotionBlurConstants of Renderer3DConstants.h: the bytes arrive as they are
 struct FrameConstants {
@@ -24,24 +26,6 @@ struct FrameConstants {
 };
 
 BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
-
-struct VertexInput {
-    [[vk::location(0)]] float2 position : POSITION;  // clip space
-};
-
-struct VertexOutput {
-    float4 position : SV_Position;
-    [[vk::location(0)]] float2 uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-VertexOutput vsMain(VertexInput input) {
-    VertexOutput output;
-    output.position = float4(input.position, 0.0, 1.0);
-    // Row 0 of a target is the top of the picture, where clip y is +1, on every backend
-    output.uv = float2(input.position.x, -input.position.y) * 0.5 + 0.5;
-    return output;
-}
 
 // The one of two half streaks that is longer; the first of two alike
 float2 Longer(float2 first, float2 second) {
@@ -141,7 +125,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float2 size = floor(1.0 / texel + 0.5);
     const float2 pixel = floor(input.uv / texel) + 0.5;
     const float2 uv = pixel * texel;
-    const float3 center = source.SampleLevel(uv, 0.0).rgb;
+    const float3 center = HoldHdr(source.SampleLevel(uv, 0.0).rgb);
     const float2 tile = floor(pixel / frame.shutter.w);
     const float2 neighbor = neighbors.SampleLevel((tile + 0.5) * frame.tileTexel.xy, 0.0).rg;
     const float neighborLength = length(neighbor);
@@ -179,7 +163,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
                 const float ownAlong = abs(dot(ownDirection, line));
                 const float tapAlong = abs(dot(tap / tapLength, line));
                 const float weight = max(front * Cone(distance, tapLength) * tapAlong, behind * Cone(distance, ownLength) * ownAlong);
-                sum += (source.SampleLevel(tapUv, 0.0).rgb - center) * weight;
+                sum += (HoldHdr(source.SampleLevel(tapUv, 0.0).rgb) - center) * weight;
                 total += weight;
             }
         }

@@ -54,7 +54,6 @@ import argparse
 import contextlib
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -64,9 +63,11 @@ from typing import NamedTuple
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR.parent / "alltests"))
+sys.path.insert(0, str(TOOLS_DIR.parent / "common"))
 sys.path.insert(0, str(TOOLS_DIR.parents[1] / "CI" / "scripts"))
 
 import alltests_results  # noqa: E402
+from bagi_deploy import DeployError, empty_stage, format_command, require_railway  # noqa: E402
 import deploy_checkout  # noqa: E402
 import deploy_status  # noqa: E402
 import deploy_targets  # noqa: E402
@@ -117,10 +118,6 @@ APP_FILE = Path("web") / "app.json"
 ANSWER_KEYS = ("page", "game", "threads", "editor", "commits", "uploadedAt", "bytes")
 # A folder with this file is a package of tools/export (its MARKER_NAME): an export's default output lies in dist/
 EXPORT_MARKER_NAME = "bagi-package.txt"
-
-
-class DeployError(Exception):
-    """A precondition is missing; the message says what to do."""
 
 
 class RefusedSettings(Exception):
@@ -274,11 +271,6 @@ def stages_of(args: argparse.Namespace) -> list[str]:
     return stages
 
 
-def format_command(command: list[str]) -> str:
-    """The command as a shell of this OS would take it (only for printing)."""
-    return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
-
-
 def is_sdk_installed(emsdk_dir: Path) -> bool:
     return all((emsdk_dir / name).is_file() for name in SDK_FILES)
 
@@ -290,22 +282,8 @@ def check_environment(args: argparse.Namespace, emsdk_dir: Path, which) -> None:
 
 
 def check_railway(args: argparse.Namespace, which) -> None:
-    if args.deploy and not args.site and not which("railway"):
-        raise DeployError("--deploy needs the Railway CLI (`railway`) on PATH: https://docs.railway.com/guides/cli")
-
-
-def empty_stage(stage_dir: Path, source_dir: Path) -> None:
-    """Starts the staging from an empty folder, so a file of an earlier run does not travel with this one.
-
-    Only a folder inside <source>/build is emptied; any other folder must be absent or empty already, so a wrong --stage-dir
-    (the source root, a parent of it, the home folder) never loses a file."""
-    stage_dir, build_dir = stage_dir.resolve(), (source_dir / "build").resolve()
-    if stage_dir.is_relative_to(build_dir) and stage_dir != build_dir:
-        if stage_dir.exists():
-            shutil.rmtree(stage_dir)
-    elif stage_dir.exists() and (not stage_dir.is_dir() or any(stage_dir.iterdir())):
-        raise DeployError(f"will not empty {stage_dir}: it is not a folder inside {build_dir} (use an empty or new folder for --stage-dir)")
-    stage_dir.mkdir(parents=True, exist_ok=True)
+    if args.deploy and not args.site:
+        require_railway(which)
 
 
 def export_packages(folder: str, names: list[str]) -> list[str]:

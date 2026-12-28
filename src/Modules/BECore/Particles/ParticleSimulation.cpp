@@ -241,11 +241,17 @@ namespace BECore {
             _playPending = false;
             if (!effect.looping) {
                 SpawnBurst(effect, place, effect.burstCount, _playStart, kWhite);
-                _emitting = false;
             }
         }
-        if (_emitting && effect.looping) {
+        // Also a loop whose `looping` was written off while it played: nothing else would end it
+        if (!effect.looping) {
+            _emitting = false;
+        } else if (_emitting) {
             SpawnLoopDue(effect, place);
+        }
+        if (_oneStep) {
+            _oneStep = false;
+            _emitting = false;
         }
     }
 
@@ -269,11 +275,18 @@ namespace BECore {
         _burstSerial = 0;
         _emitting = true;
         _playPending = true;
+        _oneStep = false;
+    }
+
+    void ParticleSimulation::PlayOneStep() {
+        Play();
+        _oneStep = true;
     }
 
     void ParticleSimulation::Stop() {
         _emitting = false;
         _playPending = false;
+        _oneStep = false;
     }
 
     void ParticleSimulation::Clear() {

@@ -43,8 +43,8 @@ namespace BECore {
         }
 
         bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
-            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material &&
-                   a.cutout == b.cutout && a.fades == b.fades && a.wraps == b.wraps && a.refusesDecals == b.refusesDecals;
+            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.cull == b.cull && a.material == b.material && a.cutout == b.cutout &&
+                   a.fades == b.fades && a.wraps == b.wraps && a.refusesDecals == b.refusesDecals;
         }
 
         /// MeshInstance::fade in [-1, 1], 0 for what is no number
@@ -64,7 +64,7 @@ namespace BECore {
         InstanceBatch ShadowDrawOf(const InstanceBatch& lit) {
             return InstanceBatch{.mesh = lit.mesh,
                                  .texture = lit.cutout ? lit.texture : nullptr,
-                                 .doubleSided = lit.doubleSided,
+                                 .cull = lit.cull,
                                  .skinned = lit.skinned,
                                  .cutout = lit.cutout,
                                  .wraps = {.baseColor = lit.cutout ? lit.wraps.baseColor : TextureWrapping{}}};
@@ -100,6 +100,13 @@ namespace BECore {
         return shadowed ? kDrawnInPicture : kDrawnInBoth;
     }
 
+    CullMode InstanceBatches::CullOf(const Material& material) {
+        if (material.doubleSided) {
+            return CullMode::None;
+        }
+        return material.asset != nullptr ? material.asset->GetAsset().cull : CullMode::Back;
+    }
+
     bool InstanceBatches::IsOpaque(const Material& material) {
         const bool keepsListOrder = material.asset != nullptr && material.asset->KeepsListOrder();
         return !keepsListOrder && (material.alphaCutoff > 0.0f || material.tint.a == kOpaqueAlpha);
@@ -119,7 +126,7 @@ namespace BECore {
                    .emissiveMap = material.emissiveMap.Get(),
                    .surface = fades || skinned || alphaTested || material.translucency > 0.0f || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap ||
                               material.doubleSided,
-                   .doubleSided = material.doubleSided,
+                   .cull = CullOf(material),
                    .opaque = opaque,
                    .skinned = skinned,
                    .material = own,
@@ -134,7 +141,7 @@ namespace BECore {
                              .texture = key.texture,
                              .normalMap = key.normalMap,
                              .surface = key.surface,
-                             .doubleSided = key.doubleSided,
+                             .cull = key.cull,
                              .skinned = key.skinned,
                              .material = key.material,
                              .metallicRoughnessMap = key.metallicRoughnessMap,
@@ -200,8 +207,8 @@ namespace BECore {
             if (a.key.mesh != b.key.mesh) {
                 return AddressOf(a.key.mesh) < AddressOf(b.key.mesh);
             }
-            if (a.key.doubleSided != b.key.doubleSided) {
-                return b.key.doubleSided;
+            if (a.key.cull != b.key.cull) {
+                return a.key.cull < b.key.cull;
             }
             if (a.key.cutout != b.key.cutout) {
                 return b.key.cutout;
@@ -234,8 +241,8 @@ namespace BECore {
             if (a.meshFirst != b.meshFirst) {
                 return a.meshFirst < b.meshFirst;
             }
-            if (a.sideFirst != b.sideFirst) {
-                return a.sideFirst < b.sideFirst;
+            if (a.cullFirst != b.cullFirst) {
+                return a.cullFirst < b.cullFirst;
             }
             if (a.key.cutout != b.key.cutout) {
                 return b.key.cutout;
@@ -272,30 +279,30 @@ namespace BECore {
     }
 
     void InstanceBatches::FindFirsts() {
-        // Sorted so that each group is a run, with the groups of a side and the sides of a mesh next to each other
+        // Sorted so that each group is a run, with the groups of a cull mode and the cull modes of a mesh next to each other
         const size_t count = _gathered.size();
         for (size_t mesh = 0; mesh < count;) {
-            size_t side = mesh;
+            size_t mode = mesh;
             uint32_t meshFirst = _gathered[mesh].index;
-            while (side < count && _gathered[side].key.mesh == _gathered[mesh].key.mesh) {
-                size_t end = side;
-                uint32_t sideFirst = _gathered[side].index;
-                uint32_t groupFirst = _gathered[side].index;
-                for (; end < count && _gathered[end].key.mesh == _gathered[side].key.mesh && _gathered[end].key.doubleSided == _gathered[side].key.doubleSided; ++end) {
+            while (mode < count && _gathered[mode].key.mesh == _gathered[mesh].key.mesh) {
+                size_t end = mode;
+                uint32_t cullFirst = _gathered[mode].index;
+                uint32_t groupFirst = _gathered[mode].index;
+                for (; end < count && _gathered[end].key.mesh == _gathered[mode].key.mesh && _gathered[end].key.cull == _gathered[mode].key.cull; ++end) {
                     Gathered& entry = _gathered[end];
                     // Every gathered element is opaque, so equal keys are one group; in list order, so its first element has its first index
-                    if (end != side && entry.key != _gathered[end - 1].key) {
+                    if (end != mode && entry.key != _gathered[end - 1].key) {
                         groupFirst = entry.index;
                     }
                     entry.groupFirst = groupFirst;
-                    sideFirst = eastl::min(sideFirst, entry.index);
+                    cullFirst = eastl::min(cullFirst, entry.index);
                 }
-                meshFirst = eastl::min(meshFirst, sideFirst);
-                for (; side < end; ++side) {
-                    _gathered[side].sideFirst = sideFirst;
+                meshFirst = eastl::min(meshFirst, cullFirst);
+                for (; mode < end; ++mode) {
+                    _gathered[mode].cullFirst = cullFirst;
                 }
             }
-            for (; mesh < side; ++mesh) {
+            for (; mesh < mode; ++mesh) {
                 _gathered[mesh].meshFirst = meshFirst;
             }
         }

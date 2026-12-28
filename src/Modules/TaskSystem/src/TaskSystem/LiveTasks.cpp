@@ -26,6 +26,20 @@ namespace BECore::Detail {
         handle->_livePrev = nullptr;
     }
 
+    void LiveTasks::MarkPoolStopping() {
+        // Set before the wakes: a waiter reads it under the completion lock that each wake takes, so none is lost
+        _poolStopping.store(true, std::memory_order_release);
+
+        LockGuard lock(_mutex);
+        for (TaskHandleBase* handle = _head; handle != nullptr; handle = handle->_liveNext) {
+            handle->WakeWaiters();
+        }
+    }
+
+    void LiveTasks::ClearPoolStopping() {
+        _poolStopping.store(false, std::memory_order_release);
+    }
+
     void LiveTasks::AbandonAll() {
         Vector<IntrusivePtr<RefCountedAtomic>> selfReferences;
 
@@ -37,6 +51,8 @@ namespace BECore::Detail {
                 }
             }
         }
+
+        ClearPoolStopping();
 
         // Dropping the last reference destroys the handle, which unregisters under _mutex, so it happens out here.
         selfReferences.clear();

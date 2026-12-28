@@ -1,7 +1,9 @@
 #pragma once
 
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Control/ControlDeferred.h>
 #include <BECore/Control/ControlFileTouches.h>
+#include <BECore/Control/ControlStepClock.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/FieldHelpLookup.h>
 #include <BECore/Control/JsonView.h>
@@ -41,8 +43,8 @@ namespace BECore {
      * in Control/CLAUDE.md.
      *
      * A handler that defers its answer (ControlCall::DeferFrames) is a barrier: the requests behind it wait until it
-     * is answered, except those of methods registered with bypassBarrier. A parked call (ControlCall::Park) waits without being a barrier. All state of the manual clock lives here,
-     * so that a test can play the application loop without the application.
+     * is answered, except those of methods registered with bypassBarrier. A parked call (ControlCall::Park) waits without being a barrier. The manual clock is driven through this class
+     * (ControlStepClock, ControlDeferred), so that a test can play the application loop without the application.
      *
      * Everything except Post() and the opening and closing of clients belongs to the main thread.
      */
@@ -145,6 +147,11 @@ namespace BECore {
 
         [[nodiscard]] const ControlActivity& Activity() const {
             return *_activity;
+        }
+
+        /// The calls answered so far, `quiet` ones and the engine's own included, the answers of Shutdown() not; unlike Activity() it moves with a client that only reads. Main thread
+        [[nodiscard]] uint64_t GetAnsweredCallCount() const {
+            return _answeredCalls;
         }
 
         /// Tells @p observer of every call from now on, null for nobody; it outlives the setting of another. Main thread
@@ -319,25 +326,25 @@ namespace BECore {
 
         /// Turns the manual clock on or off; Application does it once, before the first frame
         void SetManualClock(bool enabled) {
-            _manualClock = enabled;
+            _clock.SetManual(enabled);
         }
 
         [[nodiscard]] bool IsManualClock() const {
-            return _manualClock;
+            return _clock.IsManual();
         }
 
         /// With the manual clock: true while a deferred call waits for frames, so the next frame has to run. Always false on the real clock
         [[nodiscard]] bool IsStepDue() const {
-            return _manualClock && _pending != nullptr;
+            return _clock.IsManual() && _deferred.HasBarrier();
         }
 
         /// The pause of the game that the deferred calls and the `pause` / `resume` / `step` methods drive; CoreManager attaches its own. None by default (a service on its own, as in a test)
         void SetPause(PlayPause* pause) {
-            _pause = pause;
+            _clock.SetPause(pause);
         }
 
         [[nodiscard]] PlayPause* GetPause() const {
-            return _pause;
+            return _clock.GetPause();
         }
 
         /// The help lookup of `describe_type`, which the Scene Editor sets while it lives (an empty function clears it). Main thread only
@@ -351,7 +358,7 @@ namespace BECore {
 
         /// Whether a deferred call waits for frames (`step`, `screenshot`, `run_until`, `replay`) or a call is parked: a loop that sleeps between frames runs them all while it does
         [[nodiscard]] bool HasPendingCall() const {
-            return _pending != nullptr || !_parked.empty();
+            return _deferred.HasWaitingCall();
         }
 
         /// Whether a request or a client notice waits for a Drain(): posted since the last one, or held behind a barrier. Main thread
@@ -359,7 +366,7 @@ namespace BECore {
 
         /// Seconds the frame that IsStepDue() asks for lasts (what the pending call gave to DeferFrames)
         [[nodiscard]] double GetStepSeconds() const {
-            return _pendingSeconds;
+            return _deferred.GetStepSeconds();
         }
 
         /// The state of the transport as the application last published it; not listening until something publishes. Main thread only
@@ -388,6 +395,7 @@ namespace BECore {
 
     private:
         friend class ControlCall;
+        friend class ControlDeferred;
         friend struct RequestBuffersDeleter;
 
         struct Request;
@@ -395,10 +403,6 @@ namespace BECore {
             Handler handler;
             bool bypassBarrier = false;
             uint64_t generation = 0;  // the registration that made this entry; a running handler goes back only if it is still the current one
-        };
-        struct ParkedCall {
-            UniquePtr<ControlCall> call;
-            std::chrono::steady_clock::time_point deadline;
         };
         struct ClientNotice {
             IntrusivePtr<ControlClient> client;
@@ -463,13 +467,9 @@ namespace BECore {
         /// The first error a call gate gives for @p call, none when every gate lets it run
         [[nodiscard]] Optional<ControlError> AskCallGates(const ControlCall& call);
         Optional<ControlAnswer> AwaitNested(ControlCall& outer, UniquePtr<ControlCall>& nested, NestedContinuation& onAnswer);
-        void Settle(UniquePtr<ControlCall> call);
 
-        /// The deferred call whose frames have passed: runs its `done`, then settles it
-        void CompletePending();
-
-        /// Runs the `done` of every parked call whose condition holds or whose time is up, in the order they were parked. @p frameEnded: the frame has ended (EndFrame)
-        void ServeParked(bool frameEnded);
+        /// Runs the `done` of a deferred or parked @p call as the current one, in a scratch scope, after the `begin` of the acting watch
+        void RunContinuation(ControlCall& call, FunctionRef<void(ControlCall&)> done);
         void PrunePublishObservers();
         void NotifyPublishObservers(StringView event, JsonView data);
 
@@ -495,19 +495,16 @@ namespace BECore {
         UniquePtr<ControlFileTouches> _fileTouches;  // behind a pointer for the same reason
         UniquePtr<ControlJobs> _jobs;                // behind a pointer for the same reason; declared before the hooks that poll it
         ControlCall* _currentCall = nullptr;         // whose handler or done runs now
+        uint64_t _answeredCalls = 0;
         IControlCallObserver* _callObserver = nullptr;
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description
         uint64_t _methodsVersion = 0;
-        // Before _pending: a deferred call that owns an observer (run_until) removes it when it dies with the service
+        ControlStepClock _clock;
+        // Before _deferred: a deferred call that owns an observer (run_until) removes it when it dies with the service
         Vector<UniquePtr<ObserverEntry>> _publishObservers;  // entries do not move, so a running observer stays where it is when others are added
         PublishObserverId _lastPublishObserverId = kNoPublishObserver;
         bool _notifyingObservers = false;
-        UniquePtr<ControlCall> _pending;
-        Vector<ParkedCall> _parked;  // in the order parked; no barrier, so requests run past them
-        uint32_t _pendingFramesLeft = 0;
-        double _pendingSeconds = kDefaultStepSeconds;
-        bool _manualClock = false;
-        PlayPause* _pause = nullptr;
+        ControlDeferred _deferred{*this, _clock};
         FieldHelpLookup _fieldHelp;
         ControlServerStatus _serverStatus;
         ControlActingCallWatch _actingWatch;
@@ -523,7 +520,6 @@ namespace BECore {
         Vector<HookEntry> _frameEndHooks;
         Vector<GateEntry> _callGates;
         Vector<ClientEndEntry> _clientEndHooks;
-        bool _inFrameEnd = false;     // EndFrame is running the done function of a deferred or a parked call
         uint64_t _registrations = 0;  // counts RegisterHandler, SetFrameEndHook, SetCallGate, SetClientEndHook and SetEventSink calls; the source of the generations
     };
 

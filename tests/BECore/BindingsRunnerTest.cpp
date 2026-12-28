@@ -194,6 +194,53 @@ namespace BECore::Tests {
             EXPECT_EQ(count(), 3U);
         }
 
+        TEST(BindingsRunnerTest, AMissingLevelIsAskedForOnceByARefreshAndByAnUpdate) {
+            RunRig rig(R"(
+                <bindings>
+                    <binding on="ui.panel.ok.pressed" call="probe.Note" args="'pressed'"/>
+                    <binding on="ui.panel.ok.released" call="probe.Note" args="'released'"/>
+                </bindings>
+                <machines>
+                    <machine id="a" initial="s"><states><state id="s"><enter><action call="ui.Open"/></enter></state></states></machine>
+                    <machine id="b" initial="s"><states><state id="s"><enter><action call="ui.Open"/></enter></state></states></machine>
+                </machines>)");
+            rig.host.objects[kUiLevel] = {};
+            for (int32_t i = 0; i < 2; ++i) {
+                rig.host.asked = {};
+                rig.runner->Refresh();
+                EXPECT_EQ(rig.host.asked[kUiLevel], 1U);
+                rig.runner->Update();
+                EXPECT_EQ(rig.host.asked[kUiLevel], 2U);
+            }
+
+            rig.host.objects[kUiLevel] = TypedRef::Of(rig.ui);
+            rig.runner->Refresh();
+            rig.runner->Update();
+            EXPECT_EQ(rig.ui.opened, 2);
+            Press(rig.ui.panel.ok._pressed, 1);
+            EXPECT_EQ(rig.probe.Notes(), "pressed");
+        }
+
+        TEST(BindingsRunnerTest, ACallOfAnUpdateMayMakeTheObjectThatWasMissing) {
+            RunRig rig(R"(<machines>
+                <machine id="early" initial="s"><states><state id="s"><enter><action call="ui.Open"/></enter></state></states></machine>
+                <machine id="maker" initial="s"><states><state id="s"><enter><action call="probe.Note" args="'make'"/></enter></state></states></machine>
+                <machine id="late" initial="s"><states><state id="s"><enter><action call="ui.Open"/></enter></state></states></machine>
+            </machines>)");
+            rig.host.objects[kUiLevel] = {};
+            rig.probe.hook = [&rig](PoolString) { rig.host.objects[kUiLevel] = TypedRef::Of(rig.ui); };
+
+            rig.runner->Update();
+            EXPECT_EQ(rig.Machine(0).started, false);
+            EXPECT_EQ(rig.Machine(2).started, true);
+            EXPECT_EQ(rig.ui.opened, 1);
+        }
+
+        TEST(BindingsRunnerTest, TheSimulationEventOfASceneIsNotRefused) {
+            RunRig rig(R"(<bindings><binding on="SceneSimulationEvent" call="ui.Open"/></bindings>)");
+            EXPECT_EQ(rig.runner->Bindings().bindings.size(), 1U);
+        }
+
         TEST(BindingsRunnerTest, ACallThatEmitsTheEventItAnswersStopsAtABoundWithOneError) {
             RunRig rig(R"(<bindings><binding on="BndScored" call="probe.Note" args="'again'"/></bindings>)");
             rig.probe.hook = [](PoolString) { BndScored::Emit(1, "more"_intern); };

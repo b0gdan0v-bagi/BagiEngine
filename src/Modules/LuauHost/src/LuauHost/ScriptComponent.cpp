@@ -94,12 +94,12 @@ namespace BECore {
             LOG_WARNING("Script '{}': `save` for a state dump failed: {}", instance.GetPath(), error);
             notes.CannotSave(what, Format("`save` failed: {}", error));
         };
-        const auto saves = instance.HasMethod(ScriptHook::save);
+        const auto saves = instance.HasMethod(ScriptHook::save, true);
         if (!saves) {
             failed(saves.error());
             return;
         }
-        const auto restores = instance.HasMethod(ScriptHook::restore);
+        const auto restores = instance.HasMethod(ScriptHook::restore, true);
         if (!restores) {
             failed(restores.error());
             return;
@@ -445,15 +445,17 @@ namespace BECore {
     }
 
     LuauRef ScriptComponent::SaveState(ScriptInstance& instance) {
-        if (!Has(instance, ScriptHook::save)) {
+        // A lookup may run a class's `__index`, which may remove this component or write `script`: the class is then released and `instance` has left
+        const IntrusivePtr<ScriptClass> scriptClass = _class;
+        if (!Has(instance, ScriptHook::save) || _instance.Get() != &instance) {
             return {};
         }
-        const auto restores = _class->HasMethod(ScriptHook::restore);
+        const auto restores = scriptClass->HasMethod(ScriptHook::restore);
         if (!restores) {
             Fail(&instance, instance.GetPath(), restores.error());
             return {};
         }
-        if (!*restores) {
+        if (!*restores || _instance.Get() != &instance) {
             return {};
         }
         auto state = instance.CallForValue(ScriptHook::save);

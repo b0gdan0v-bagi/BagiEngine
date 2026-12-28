@@ -66,21 +66,18 @@ namespace BECore {
     [[nodiscard]] McpOutcome ReadMcpOutcome(StringView response);
 
     /**
-     * @brief The record of what an agent did through the MCP server: one JSON Lines file per run, and a line of the logger for each call.
+     * @brief The record of what an agent did through the MCP server: one JSON Lines file per run, and a line of the logger for each call. What a
+     * line holds and how the Console shows it: RemoteControl/CLAUDE.md, "The editor's MCP server".
      *
-     * The line is `{t, client, tool, params, ok, result | error, ms}`; a longer params or text is cut at a character (`paramsCut`). The file is
-     * `mcp-<local date-time>.jsonl` in the folder, made at the first call with the mode of a private file, and the oldest files beyond
-     * McpJournalSettings::maxFiles go first. At maxFileBytes one `{"truncated":true}` line ends it.
+     * The file is `mcp-<local date-time>.jsonl` in the folder, made at the first call with the mode of a private file, and the oldest files beyond
+     * McpJournalSettings::maxFiles go first. A longer params or text is cut at a character (`paramsCut`). At maxFileBytes one `{"truncated":true}`
+     * line ends it.
      *
      * Record() is called by the connection thread that served the call, never the main thread, and writes one line and flushes it. A failing
      * write is one warning and then no more file writes. No token is read or written: the journal sees no header.
      *
      * Beside the file it keeps a tally per client (McpClientStats), for the panel that lists the clients. It is made at every Record(), also with no
      * folder and after the file is full or failed, and it has a mutex of its own that the file write never holds.
-     *
-     * The logger line is of a synthetic site in `Modules/Agent/McpJournal`, so the Console lists it under the category `Agent` and its text filter
-     * finds a client; the site names no real file. A failed call is an Info line too: the warnings and errors of the log are the app's own, and
-     * an agent checks its work by their count.
      */
     class McpJournal {
     public:

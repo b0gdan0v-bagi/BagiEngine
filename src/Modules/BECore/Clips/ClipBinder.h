@@ -272,8 +272,9 @@ namespace BECore::ClipBinding {
     ClipBindReport BindClip(Timeline& timeline, TSink& sink, const SceneNode& root, const AnimationClip& clip, StringView name, BindScope& scope, float timeScale = 1.0f, size_t depth = 0);
 
     /// What the setter of a `Particle` sub-track writes to: the emitter plays while the progress of the stretch is inside (0, 1) and the gate
-    /// is open. It stops an emitter it started when it dies, which is when the timeline does, however that ends: a clip cancelled in the middle of
-    /// its stretch would leave a looping effect running for ever. Never `Clear()`s: the particles alive finish
+    /// is open, and for one update when a step jumps over the stretch. It stops an emitter it started when it dies, which is when the timeline
+    /// does, however that ends: a clip cancelled in the middle of its stretch would leave a looping effect running for ever. Never `Clear()`s:
+    /// the particles alive finish
     template <typename TGate>
     class ParticleStretch : public RefCountedNonAtomic {
     public:
@@ -295,6 +296,13 @@ namespace BECore::ClipBinding {
                 _emitter->Play();
             } else {
                 _emitter->Stop();
+            }
+        }
+
+        /// A step passed the whole stretch: the emitter plays for its next update. Nothing is stopped later, not by the destructor either
+        void Jumped() {
+            if (_gate()) {
+                _emitter->PlayOneStep();
             }
         }
 
@@ -347,7 +355,7 @@ namespace BECore::ClipBinding {
         if (subTrack.start > 0.0f) {
             timeline.Insert<float>(0.0f, 0.0f, 0.0f, {.duration = subTrack.start * timeScale}, setter);
         }
-        timeline.Insert<float>(subTrack.start * timeScale, 0.0f, 1.0f, {.duration = subTrack.length * timeScale}, setter);
+        timeline.InsertStretch(subTrack.start * timeScale, subTrack.length * timeScale, setter, [stretch] { stretch->Jumped(); });
         ++counts.particles;
     }
 

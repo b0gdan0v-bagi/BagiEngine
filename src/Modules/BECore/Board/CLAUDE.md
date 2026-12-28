@@ -68,7 +68,7 @@ A face is data: `ItemFaceComponent` on a node of the item prefab turns the `face
 
 ## Hit testing
 
-`IBoardHitTest` (`BoardHit.h`), which the board implements, says which item, slot or zone area is under a ray in scene space. Its comment holds the order of the answers, the class comment of the board what is passed over.
+`ItemBoardComponent::HitTest` says which item, slot or zone area is under a ray in scene space (the types are in `BoardHit.h`). Its comment holds the order of the answers, the class comment of the board what is passed over.
 
 - **A ray, a list and a filter**, not a point and one winner: a 3D camera gives scene rays, and a layer that takes no gesture must not shield what is under it.
 - **A pure read**: it walks the zones as they are now and places nothing, so it may be asked from inside a pointer dispatch. Items answer where they were last placed.

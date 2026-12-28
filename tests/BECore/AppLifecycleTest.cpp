@@ -199,6 +199,26 @@ namespace BECore::Tests {
         EXPECT_EQ(lifecycle.GetBackHandlerCount(), 0u);
     }
 
+    TEST_F(AppLifecycleTest, AHandlerThatAddsHandlersKeepsItsCapturesAndStays) {
+        AppLifecycle& lifecycle = CoreManager::GetLifecycle();
+        constexpr int32_t kAdded = 8;  ///< enough for the list to move more than once
+        String seen;
+        lifecycle.AddBackHandler([&seen, name = String("screen")] {
+            for (int32_t i = 0; i < kAdded; ++i) {
+                CoreManager::GetLifecycle().AddBackHandler([] { return false; });
+            }
+            seen = name;
+            return true;
+        });
+
+        EXPECT_TRUE(lifecycle.OfferBack());
+        EXPECT_EQ(seen, "screen");
+        EXPECT_EQ(lifecycle.GetBackHandlerCount(), static_cast<size_t>(kAdded) + 1);
+        seen.clear();
+        EXPECT_TRUE(lifecycle.OfferBack()) << "the handler went back into its entry";
+        EXPECT_EQ(seen, "screen");
+    }
+
     TEST_F(AppLifecycleTest, LowMemoryDropsTheResourcesNoHandleHolds) {
         LifecycleListener listener;
         ResourceManager& resources = CoreManager::GetResourceManager();

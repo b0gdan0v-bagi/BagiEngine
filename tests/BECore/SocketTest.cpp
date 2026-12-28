@@ -3,11 +3,32 @@
 #include <gtest/gtest.h>
 #include <thread>
 
+#ifdef PLATFORM_WINDOWS
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 namespace BECore::Tests {
 
     namespace {
 
         using namespace std::chrono_literals;
+
+        /// Time for a thread that has said it is about to call to get into the call
+        constexpr std::chrono::milliseconds kEnterPause{100};
 
         /// A connected pair: the client end and the end the server accepted
         struct SocketPair {
@@ -26,6 +47,51 @@ namespace BECore::Tests {
             pair.accepted = std::move(*accepted);
         }
 
+#ifndef PLATFORM_WINDOWS
+        /// The descriptor limit of the process is @p limit while the object lives
+        class DescriptorLimit {
+        public:
+            explicit DescriptorLimit(rlim_t limit) {
+                if (getrlimit(RLIMIT_NOFILE, &_saved) == 0) {
+                    rlimit lowered = _saved;
+                    lowered.rlim_cur = limit;
+                    _lowered = setrlimit(RLIMIT_NOFILE, &lowered) == 0;
+                }
+            }
+
+            ~DescriptorLimit() {
+                if (_lowered) {
+                    setrlimit(RLIMIT_NOFILE, &_saved);
+                }
+            }
+
+            DescriptorLimit(const DescriptorLimit&) = delete;
+            DescriptorLimit& operator=(const DescriptorLimit&) = delete;
+
+            [[nodiscard]] bool IsLowered() const {
+                return _lowered;
+            }
+
+        private:
+            rlimit _saved{};
+            bool _lowered = false;
+        };
+
+        /// The descriptors of the process that are IPv4 sockets with the local port @p port: a Socket does not tell its own
+        Vector<int> DescriptorsOfPort(uint16_t port) {
+            constexpr int kSearched = 1024;
+            Vector<int> found;
+            for (int descriptor = 0; descriptor < kSearched; ++descriptor) {
+                sockaddr_in address{};
+                socklen_t size = sizeof(address);
+                if (getsockname(descriptor, reinterpret_cast<sockaddr*>(&address), &size) == 0 && address.sin_family == AF_INET && ntohs(address.sin_port) == port) {
+                    found.push_back(descriptor);
+                }
+            }
+            return found;
+        }
+#endif
+
     }  // namespace
 
     // Winsock does not wake a blocked recv() on shutdown(), so Windows waits in slices (Socket.h)
@@ -33,16 +99,19 @@ namespace BECore::Tests {
         SocketPair pair;
         ASSERT_NO_FATAL_FAILURE(MakePair(pair));
 
+        std::atomic<bool> started{false};
         std::atomic<bool> ended{false};
         std::atomic<bool> closed{false};
         std::thread reader([&] {
             Array<uint8_t, 16> buffer;
+            started = true;
             const auto received = pair.accepted.Receive(Span<uint8_t>(buffer.data(), buffer.size()));
             closed = !received && received.error() == SocketError::Closed;
             ended = true;
         });
 
-        std::this_thread::sleep_for(100ms);  // let the reader block; the peer sends nothing and stays open
+        EXPECT_TRUE(WaitUntil([&] { return started.load(); }));
+        std::this_thread::sleep_for(kEnterPause);  // the peer sends nothing and stays open
         EXPECT_FALSE(ended.load());
         pair.accepted.ShutdownBoth();
 
@@ -60,17 +129,26 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(MakePair(pair));
 
         // The peer never reads, so the buffers fill up and the send has to wait
+        std::atomic<bool> started{false};
         std::atomic<bool> ended{false};
         std::atomic<bool> sent{true};
+        std::atomic<int> blocks{0};
         std::thread writer([&] {
             const Vector<uint8_t> block(64 * 1024, 0x5A);
+            started = true;
             for (int i = 0; i < 4096 && sent; ++i) {
                 sent = pair.accepted.SendAll(Span<const uint8_t>(block.data(), block.size()));
+                ++blocks;
             }
             ended = true;
         });
 
-        std::this_thread::sleep_for(300ms);
+        // The send waits once the count of sent blocks stands still
+        EXPECT_TRUE(WaitUntil([&] {
+            const int before = blocks.load();
+            std::this_thread::sleep_for(kEnterPause);
+            return started.load() && blocks.load() == before;
+        }));
         EXPECT_FALSE(ended.load());
         pair.accepted.ShutdownBoth();
 
@@ -81,6 +159,45 @@ namespace BECore::Tests {
         writer.join();
         EXPECT_TRUE(woke) << "SendAll() was not woken by ShutdownBoth()";
         EXPECT_FALSE(sent.load());
+    }
+
+    TEST(SocketTest, TrySendReachesThePeer) {
+        SocketPair pair;
+        ASSERT_NO_FATAL_FAILURE(MakePair(pair));
+        ASSERT_TRUE(pair.client.TrySend(AsBytes("bye")));
+
+        pair.accepted.SetReceiveTimeout(kWaitLimit);
+        String received;
+        Array<uint8_t, 16> buffer;
+        while (received.size() < 3) {
+            const auto count = pair.accepted.Receive(Span<uint8_t>(buffer.data(), buffer.size()));
+            ASSERT_TRUE(count.has_value());
+            received.append(reinterpret_cast<const char*>(buffer.data()), *count);
+        }
+        EXPECT_EQ(StringView(received), StringView("bye"));
+    }
+
+    TEST(SocketTest, TrySendDoesNotWaitForAPeerThatDoesNotRead) {
+        SocketPair pair;
+        ASSERT_NO_FATAL_FAILURE(MakePair(pair));
+
+        std::atomic<bool> ended{false};
+        std::atomic<bool> taken{true};
+        std::thread writer([&] {
+            const Vector<uint8_t> block(64 * 1024, 0x5A);
+            for (int i = 0; i < 4096 && taken; ++i) {
+                taken = pair.accepted.TrySend(Span<const uint8_t>(block.data(), block.size()));
+            }
+            ended = true;
+        });
+
+        const bool returned = WaitUntil([&] { return ended.load(); });
+        if (!returned) {
+            pair.accepted.ShutdownBoth();  // lets the test end when the send waits
+        }
+        writer.join();
+        EXPECT_TRUE(returned) << "TrySend() waited for the peer";
+        EXPECT_FALSE(taken.load()) << "the buffers never filled";
     }
 
     TEST(SocketTest, ReceiveTimesOutWhenNothingComes) {
@@ -247,6 +364,77 @@ namespace BECore::Tests {
         pair.accepted.FinishSending(kWaitLimit);
         EXPECT_LT(std::chrono::steady_clock::now() - started, kWaitLimit);
     }
+
+    TEST(SocketTest, OnlyAListenerThatCannotBeUsedAnyMoreIsBroken) {
+#ifdef PLATFORM_WINDOWS
+        for (const int error : {WSAENOTSOCK, WSAEINVAL, WSAEOPNOTSUPP, WSANOTINITIALISED}) {
+            EXPECT_TRUE(Detail::IsBrokenListenerError(error)) << error;
+        }
+        for (const int error : {WSAEMFILE, WSAENOBUFS, WSAECONNRESET, WSAECONNABORTED, WSAENETDOWN}) {
+            EXPECT_FALSE(Detail::IsBrokenListenerError(error)) << error;
+        }
+#else
+        for (const int error : {EBADF, EINVAL, ENOTSOCK}) {
+            EXPECT_TRUE(Detail::IsBrokenListenerError(error)) << error;
+        }
+        for (const int error : {EMFILE, ENFILE, ENOBUFS, ENOMEM, ECONNABORTED, ENETDOWN, EPROTO, EHOSTUNREACH}) {
+            EXPECT_FALSE(Detail::IsBrokenListenerError(error)) << error;
+        }
+#endif
+    }
+
+#ifndef PLATFORM_WINDOWS
+    TEST(SocketTest, ALackOfDescriptorsDoesNotFailTheListener) {
+        auto listener = Socket::Listen(0);
+        ASSERT_TRUE(listener.has_value());
+        auto client = Socket::Connect(listener->GetLocalPort());
+        ASSERT_TRUE(client.has_value());
+
+        const int lowestFree = open("/dev/null", O_RDONLY);
+        ASSERT_GE(lowestFree, 0);
+        close(lowestFree);
+        {
+            const DescriptorLimit limit(static_cast<rlim_t>(lowestFree));
+            ASSERT_TRUE(limit.IsLowered());
+            const auto refused = listener->Accept(200ms);
+            ASSERT_FALSE(refused.has_value());
+            EXPECT_EQ(refused.error(), SocketError::TimedOut);
+        }
+
+        // Linux keeps the first client queued through the refused accept(), macOS drops it: the listener takes a later one either way
+        client->Close();
+        auto later = Socket::Connect(listener->GetLocalPort());
+        ASSERT_TRUE(later.has_value());
+        ASSERT_TRUE(later->SendAll(AsBytes("x")));
+        bool taken = false;
+        while (!taken) {
+            auto accepted = listener->Accept(kWaitLimit);
+            ASSERT_TRUE(accepted.has_value());
+            accepted->SetReceiveTimeout(kWaitLimit);
+            Array<uint8_t, 1> byte{};
+            taken = accepted->Receive(Span<uint8_t>(byte.data(), byte.size())).has_value();  // the closed one only ends
+        }
+    }
+#endif
+
+#ifndef PLATFORM_WINDOWS
+    TEST(SocketTest, NoSocketStaysOpenInAStartedProgram) {
+        auto listener = Socket::Listen(0);
+        ASSERT_TRUE(listener.has_value());
+        auto client = Socket::Connect(listener->GetLocalPort());
+        ASSERT_TRUE(client.has_value());
+        auto accepted = listener->Accept(kWaitLimit);
+        ASSERT_TRUE(accepted.has_value());
+
+        const Vector<int> serving = DescriptorsOfPort(listener->GetLocalPort());
+        const Vector<int> connecting = DescriptorsOfPort(client->GetLocalPort());
+        ASSERT_EQ(serving.size(), 2u);  // the listener and the accepted end
+        ASSERT_EQ(connecting.size(), 1u);
+        for (const int descriptor : {serving[0], serving[1], connecting[0]}) {
+            EXPECT_NE(fcntl(descriptor, F_GETFD) & FD_CLOEXEC, 0) << descriptor;
+        }
+    }
+#endif
 
     TEST(SocketTest, ConnectToTheLoopbackByPortOnlyStillWorks) {
         auto listener = Socket::Listen(0);

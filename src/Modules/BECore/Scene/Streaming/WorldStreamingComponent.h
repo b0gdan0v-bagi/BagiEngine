@@ -143,6 +143,8 @@ namespace BECore {
             IntrusivePtr<RemoteFiles> files;
         };
 
+        /// A disabled component takes back the piece that is half in and removes at once what was leaving
+        void OnEnabledChanged() override;
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
 
         /// One step of the streaming; @p now reads and shows every wanted piece in it
@@ -179,16 +181,20 @@ namespace BECore {
         void AppendNamed(PieceRun& run) const;
         /// Notes that the piece holds @p resource and what that takes
         void Weigh(PieceRun& run, PoolString path, const IResource& resource);
+        /// Goes on with the piece that is half in; false while it stays so
+        bool FinishAdding(NodeBudget& budget);
         /// Puts Ready pieces into the scene as far as the budget goes, the one that is half in first
         void AttachPieces(NodeBudget& budget);
         /// Takes a Ready or Adding piece towards Shown
         void Attach(size_t piece, NodeBudget& budget);
-        /// Whether the piece is still the one that was going in, after what its nodes ran as they attached
+        /// Whether the piece is still the one that was going in, after what its nodes ran as they attached, and they did not disable the component
         [[nodiscard]] bool IsStillAdding(size_t piece, const SceneNode& node) const;
         /// Takes out what was dropped, as far as the budget goes
         void RemoveDropped(NodeBudget& budget);
         /// Takes out of the scene what the budget allows of a dropped piece: the children of its node first, the node, hidden from the first call, last
         static void RemoveStep(SceneNode& node, NodeBudget& budget);
+        /// The end of a step: what a disabled component does not keep half way, then ReleaseHold()
+        void EndStep();
         /// Ends the hold of the reference checks once no piece is partly in the scene
         void ReleaseHold();
         /// One warning when the focus stands inside a piece that is still a hole
@@ -230,6 +236,7 @@ namespace BECore {
         bool _dirty = true;     // a field was written since TakeInChanges()
         bool _reselect = true;  // the selection is stale wherever the focus stands
         bool _streaming = false;
+        bool _disabledInStep = false;  // SetEnabled(false) came while a step ran
     };
 
 }  // namespace BECore

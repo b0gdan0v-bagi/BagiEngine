@@ -94,10 +94,4 @@ namespace BECore {
         }
     }
 
-    Vector<String> FormatOverlayLines(const FrameStats& stats, const AllocTotals& totals, bool allocTracking) {
-        Vector<String> lines;
-        FormatOverlayLinesTo(stats, totals, allocTracking, [&lines](StringView line) { lines.push_back(String(line.data(), line.size())); });
-        return lines;
-    }
-
 }  // namespace BECore

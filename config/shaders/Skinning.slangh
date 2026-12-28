@@ -29,3 +29,12 @@ void BlendJoints(uint first, uint4 joints, float4 weights, out float4 columns[4]
         }
     }
 }
+
+// A position and a direction moved by the columns BlendJoints() gave. Every pass moves a vertex by these, so that their depths agree
+float3 SkinPosition(float4 columns[4], float3 position) {
+    return (columns[0] * position.x + columns[1] * position.y + columns[2] * position.z + columns[3]).xyz;
+}
+
+float3 SkinDirection(float4 columns[4], float3 direction) {
+    return (columns[0] * direction.x + columns[1] * direction.y + columns[2] * direction.z).xyz;
+}

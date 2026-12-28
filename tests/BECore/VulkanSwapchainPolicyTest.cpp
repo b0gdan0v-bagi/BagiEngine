@@ -28,8 +28,8 @@ namespace BECore::Tests {
         EXPECT_EQ(ClassifyResult(VK_SUCCESS), SwapchainStatus::Ok);
         EXPECT_EQ(ClassifyResult(VK_SUBOPTIMAL_KHR), SwapchainStatus::Suboptimal);
         EXPECT_EQ(ClassifyResult(VK_ERROR_OUT_OF_DATE_KHR), SwapchainStatus::OutOfDate);
-        EXPECT_EQ(ClassifyResult(VK_ERROR_SURFACE_LOST_KHR), SwapchainStatus::Failed);
-        EXPECT_EQ(ClassifyResult(VK_ERROR_DEVICE_LOST), SwapchainStatus::Failed);
+        EXPECT_EQ(ClassifyResult(VK_ERROR_SURFACE_LOST_KHR), SwapchainStatus::SurfaceLost);
+        EXPECT_EQ(ClassifyResult(VK_ERROR_DEVICE_LOST), SwapchainStatus::DeviceLost);
         EXPECT_EQ(ClassifyResult(VK_ERROR_OUT_OF_HOST_MEMORY), SwapchainStatus::Failed);
         EXPECT_EQ(ClassifyResult(VK_NOT_READY), SwapchainStatus::Failed);
     }
@@ -50,6 +50,27 @@ namespace BECore::Tests {
         EXPECT_EQ(ActionAfter(SwapchainStage::Present, SwapchainStatus::Suboptimal), SwapchainAction::ProceedAndRecreateLater);
         EXPECT_EQ(ActionAfter(SwapchainStage::Present, SwapchainStatus::OutOfDate), SwapchainAction::ProceedAndRecreateLater);
         EXPECT_EQ(ActionAfter(SwapchainStage::Present, SwapchainStatus::Failed), SwapchainAction::Fail);
+    }
+
+    TEST(VulkanSwapchainPolicyTest, ALostSurfaceIsRemadeAndALostDeviceEndsDrawingAtBothStages) {
+        for (const SwapchainStage stage : {SwapchainStage::Acquire, SwapchainStage::Present}) {
+            EXPECT_EQ(ActionAfter(stage, SwapchainStatus::SurfaceLost), SwapchainAction::RemakeSurface);
+            EXPECT_EQ(ActionAfter(stage, SwapchainStatus::DeviceLost), SwapchainAction::DeviceLost);
+        }
+    }
+
+    TEST(VulkanSwapchainPolicyTest, ARecreateTellsALostSurfaceFromOtherFailedQueries) {
+        static_assert(RecreateFailureOf(VK_ERROR_SURFACE_LOST_KHR) == SwapchainRecreateResult::SurfaceLost);
+        EXPECT_EQ(RecreateFailureOf(VK_ERROR_SURFACE_LOST_KHR), SwapchainRecreateResult::SurfaceLost);
+        EXPECT_EQ(RecreateFailureOf(VK_ERROR_OUT_OF_HOST_MEMORY), SwapchainRecreateResult::Failed);
+    }
+
+    TEST(VulkanSwapchainPolicyTest, TheExtentOfAMinimizedSurfaceIsZero) {
+        // A minimized Win32 surface fixes its extent at 0 x 0, whatever size was asked for
+        EXPECT_TRUE(IsZeroExtent(ChooseExtent(MakeCaps({0, 0}, {0, 0}, {0, 0}), 1920, 1080)));
+        EXPECT_TRUE(IsZeroExtent({0, 600}));
+        EXPECT_TRUE(IsZeroExtent({800, 0}));
+        EXPECT_FALSE(IsZeroExtent({1, 1}));
     }
 
     TEST(VulkanSwapchainPolicyTest, PresentModeNameNamesTheModesAndAnythingElseIsOther) {

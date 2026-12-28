@@ -28,6 +28,15 @@ namespace BECore {
             return false;
         }
 
+        bool ContainsName(Span<const char* const> names, const char* name) {
+            for (const char* candidate : names) {
+                if (strcmp(name, candidate) == 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         bool HasInstanceExtension(const char* name) {
             uint32_t count = 0;
             vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
@@ -63,7 +72,7 @@ namespace BECore {
     bool VulkanDevice::InitializeInstance(SDL_Window* window) {
         uint32_t sdlExtCount = 0;
         const char* const* sdlExts = SDL_Vulkan_GetInstanceExtensions(&sdlExtCount);
-        if (!sdlExts || CreateInstance({sdlExts, sdlExtCount}, 0) != VK_SUCCESS) {
+        if (!sdlExts || CreateInstance({sdlExts, sdlExtCount}) != VK_SUCCESS) {
             LOG_ERROR("Vulkan: Failed to create VkInstance");
             return false;
         }
@@ -83,15 +92,7 @@ namespace BECore {
     }
 
     std::expected<void, VulkanDeviceError> VulkanDevice::InitializeHeadlessInstance() {
-        Vector<const char*> extensions;
-        VkInstanceCreateFlags flags = 0;
-        // Without it the loader hides a portability driver, one that does not conform in full (MoltenVK)
-        if (HasInstanceExtension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
-            extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
-            flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
-        }
-
-        const VkResult result = CreateInstance(extensions, flags);
+        const VkResult result = CreateInstance({});
         if (result == VK_ERROR_INCOMPATIBLE_DRIVER) {
             return std::unexpected(VulkanDeviceError::NoDriver);
         }
@@ -137,15 +138,17 @@ namespace BECore {
         _physicalDevice = device;
         _queueFamilies = {family, family};
 
-        Vector<const char*> extensions;
-        if (HasExtension(ListDeviceExtensions(device), kPortabilitySubsetExtension)) {
-            extensions.push_back(kPortabilitySubsetExtension);
-        }
-        if (!CreateLogicalDevice(extensions)) {
+        if (!CreateLogicalDevice({})) {
             LOG_ERROR("Vulkan: Failed to create VkDevice");
             return std::unexpected(VulkanDeviceError::Failed);
         }
         return {};
+    }
+
+    bool VulkanDevice::CanPresentTo(VkSurfaceKHR surface) const {
+        VkBool32 supported = VK_FALSE;
+        return VulkanSucceeded(vkGetPhysicalDeviceSurfaceSupportKHR(_physicalDevice, _queueFamilies.presentFamily, surface, &supported), "vkGetPhysicalDeviceSurfaceSupportKHR") &&
+               supported == VK_TRUE;
     }
 
     void VulkanDevice::Destroy() {
@@ -160,7 +163,18 @@ namespace BECore {
         _physicalDevice = VK_NULL_HANDLE;
     }
 
-    VkResult VulkanDevice::CreateInstance(Span<const char* const> extensions, VkInstanceCreateFlags flags) {
+    VkResult VulkanDevice::CreateInstance(Span<const char* const> required) {
+        Vector<const char*> extensions(required.begin(), required.end());
+        VkInstanceCreateFlags flags = 0;
+        // Without it the loader hides a portability driver, one that does not conform in full (MoltenVK)
+        if (HasInstanceExtension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
+            // SDL's list has the extension already where it is offered
+            if (!ContainsName(required, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
+                extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+            }
+            flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+        }
+
         VkApplicationInfo appInfo{};
         appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         appInfo.pApplicationName = "BagiEngine";
@@ -220,7 +234,12 @@ namespace BECore {
         return false;
     }
 
-    bool VulkanDevice::CreateLogicalDevice(Span<const char* const> extensions) {
+    bool VulkanDevice::CreateLogicalDevice(Span<const char* const> required) {
+        Vector<const char*> extensions(required.begin(), required.end());
+        if (HasExtension(ListDeviceExtensions(_physicalDevice), kPortabilitySubsetExtension)) {
+            extensions.push_back(kPortabilitySubsetExtension);
+        }
+
         const uint32_t gfx = _queueFamilies.graphicsFamily;
         const uint32_t present = _queueFamilies.presentFamily;
 
@@ -470,16 +489,19 @@ namespace BECore {
 
             // Only a submit that was accepted can be waited for
             if (VulkanSucceeded(vkQueueSubmit(_graphicsQueue, 1, &submitInfo, hasFence ? fence : VK_NULL_HANDLE), "vkQueueSubmit")) {
+                VkResult fenceWait = VK_NOT_READY;  // there is nothing to wait on without a fence
                 if (hasFence) {
-                    finished = VulkanSucceeded(vkWaitForFences(_device, 1, &fence, VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs), "vkWaitForFences");
+                    fenceWait = vkWaitForFences(_device, 1, &fence, VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs);
+                    static_cast<void>(VulkanSucceeded(fenceWait, "vkWaitForFences"));
                 }
-                if (!hasFence || !finished) {
+                VkResult queueIdle = VK_NOT_READY;  // not asked
+                if (fenceWait != VK_SUCCESS) {
                     // The submit may still read what the caller frees right after the return (its staging buffer), so
-                    // the old queue-wide wait stands in for the fence that could not be made or waited for
-                    const bool idle = VulkanSucceeded(vkQueueWaitIdle(_graphicsQueue), "vkQueueWaitIdle");
-                    // A fence that was waited for in vain stays a failure: the work may not have run
-                    finished = !hasFence && idle;
+                    // a queue-wide wait stands in for the fence that could not be made or did not signal in time
+                    queueIdle = vkQueueWaitIdle(_graphicsQueue);
+                    static_cast<void>(VulkanSucceeded(queueIdle, "vkQueueWaitIdle"));
                 }
+                finished = VulkanFramePolicy::HasSubmitFinished(fenceWait, queueIdle);
             }
             if (hasFence) {
                 vkDestroyFence(_device, fence, nullptr);

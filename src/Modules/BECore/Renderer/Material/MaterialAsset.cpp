@@ -1,7 +1,6 @@
 #include "MaterialAsset.h"
 
-#include <BECore/Config/XmlDocument.h>
-#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/StrictDocument.h>
 #include <Generated/MaterialAsset.gen.hpp>
 
 namespace BECore {
@@ -11,14 +10,6 @@ namespace BECore {
         constexpr StringView kRootName = "Material";
         constexpr StringView kParametersElement = "parameters";
         constexpr StringView kTexturesElement = "textures";
-
-        String AtLine(String text, int32_t line) {
-            return line == 0 ? text : Format("{} (line {})", text, line);
-        }
-
-        String DescribeFinding(const DeserializeError& error) {
-            return AtLine(error.path.empty() ? error.errorMessage : Format("{}: {}", error.path, error.errorMessage), error.line);
-        }
 
         /// Calls @p check with each item of @p items and the line of its element in the list @p list
         template <typename TItem, typename TCheck>
@@ -59,31 +50,10 @@ namespace BECore {
 
     std::expected<MaterialAsset, Vector<String>> ReadMaterialAsset(StringView xmlText) {
         XmlDocument document;
-        if (!document.LoadFromString(xmlText)) {
-            return std::unexpected(Vector<String>{String("the text is not XML")});
-        }
-        const XmlNode root = document.GetRoot();
-        if (root.Name() != kRootName) {
-            return std::unexpected(Vector<String>{Format("the root element is '{}', not '{}'", root.Name(), kRootName)});
-        }
-
         MaterialAsset asset;
-        XmlDeserializer deserializer;
-        deserializer.SetDiagnostics(DiagnosticsMode::Error);
-        deserializer.SetStrictValues(true);
-        deserializer.SetStrictLayout(true);
-        if (!deserializer.LoadFromXmlNode(root, &document.GetLines())) {
-            return std::unexpected(Vector<String>{String("the document cannot be read")});
-        }
-        asset.Deserialize(deserializer);
-        deserializer.FinishLoad();
-
         Vector<String> findings;
-        for (const DeserializeError& error : deserializer.GetErrors()) {
-            findings.push_back(DescribeFinding(error));
-        }
-        for (const DeserializeError& warning : deserializer.GetWarnings()) {
-            findings.push_back(DescribeFinding(warning));
+        if (!ReadStrictDocument(document, xmlText, kRootName, asset, findings)) {
+            return std::unexpected(std::move(findings));
         }
         CheckItems(document, asset, findings);
         if (!findings.empty()) {

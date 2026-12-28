@@ -30,7 +30,7 @@ namespace BECore {
     Timeline& Timeline::AppendDelay(float seconds) {
         // A spacer calls nothing, so it is no clip: it only moves the end, and a `Join` after it starts where it starts
         _lastStart = _end;
-        _end += NonNegative(seconds);
+        _end = std::min(_end + NonNegative(seconds), kMaxLength);
         return *this;
     }
 
@@ -55,15 +55,16 @@ namespace BECore {
         if (_endless) {
             return _end > 0.0f ? std::numeric_limits<float>::infinity() : 0.0f;
         }
-        return _end * static_cast<float>(_repeat);
+        return std::min(_end * static_cast<float>(_repeat), kMaxLength);
     }
 
-    Timeline& Timeline::AddTween(float at, const TweenSettings& settings, TweenApply apply) {
+    Timeline& Timeline::AddTween(float at, const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> jumped) {
         Clip clip;
         clip.delay = NonNegative(settings.delay);
         clip.length = NonNegative(settings.duration);
         clip.ease = settings.ease;
         clip.apply = std::move(apply);
+        clip.callback = std::move(jumped);
         return AddClip(at, std::move(clip));
     }
 
@@ -84,27 +85,37 @@ namespace BECore {
         clip.order = _inserted++;
         _backOrderBuilt = false;
         _lastStart = clip.start;
-        _end = std::max(_end, (clip.start + clip.delay) + clip.length);
-        // After every clip that starts at the same time or earlier: equal starts keep the insertion order
-        const auto position = eastl::upper_bound(_clips.begin(), _clips.end(), clip.start, [](float start, const Clip& other) { return start < other.start; });
-        _clips.insert(position, std::move(clip));
+        _end = std::max(_end, EndOf(clip));
+        // Sorted by the next walk, not here: an insert into the middle moves every later clip, and a builder adds one track after another over one time line
+        _isUnsorted = _isUnsorted || (!_clips.empty() && clip.start < _clips.back().start);
+        _clips.push_back(std::move(clip));
+        // The positions before the cursor may hold other clips now; the ones already done are skipped again
+        _cursor = 0;
         return *this;
     }
 
+    void Timeline::SortClips() {
+        // `order` makes the key total, so equal starts keep the insertion order without a stable sort, which would allocate
+        eastl::sort(_clips.begin(), _clips.end(), [](const Clip& left, const Clip& right) { return left.start != right.start ? left.start < right.start : left.order < right.order; });
+        _isUnsorted = false;
+    }
+
     void Timeline::Evaluate(float time) {
-        EvaluateWith(time, _shouldStop, false, false);
+        Walk walk{_shouldStop};
+        EvaluateWith(time, walk, false, false);
     }
 
     void Timeline::Seek(float time) {
-        if (std::isnan(time) || (_endless && !std::isfinite(time)) || IsStopped(_shouldStop)) {
+        Walk walk{_shouldStop};
+        if (std::isnan(time) || (_endless && !std::isfinite(time)) || walk.IsStopped()) {
             return;
         }
         Reset();
-        EvaluateWith(time, _shouldStop, false, true);
+        EvaluateWith(time, walk, false, true);
     }
 
-    void Timeline::EvaluateWith(float time, const MoveOnlyFunction<bool()>& stop, bool reversed, bool silent) {
-        if (_finished || std::isnan(time) || (_endless && !std::isfinite(time)) || IsStopped(stop)) {
+    void Timeline::EvaluateWith(float time, Walk& walk, bool reversed, bool silent) {
+        if (_finished || std::isnan(time) || (_endless && !std::isfinite(time)) || walk.IsStopped()) {
             return;
         }
         _reversed = reversed;
@@ -113,9 +124,9 @@ namespace BECore {
 
         if (_end <= 0.0f) {
             const uint32_t epoch = _epoch;
-            VisitClips(0.0f, stop);
+            VisitClips(0.0f, walk);
             if (_epoch == epoch) {
-                _finished = !IsStopped(stop);
+                _finished = !walk.IsStopped();
             }
             return;
         }
@@ -123,11 +134,12 @@ namespace BECore {
         // Decided once, from the duration the owner knows: the subtraction in `Run` can round a hair under `_end` in the last iteration,
         // and a call at `GetDuration()` must still finish every clip with its exact final value
         const bool finishing = time >= GetDuration();
-        Run(static_cast<double>(time) - static_cast<double>(_iteration) * static_cast<double>(_end), finishing, stop);
+        Run(static_cast<double>(time) - static_cast<double>(_iteration) * static_cast<double>(_end), finishing, walk);
     }
 
     void Timeline::Advance(float dt) {
-        if (_finished || IsStopped(_shouldStop)) {
+        Walk walk{_shouldStop};
+        if (_finished || walk.IsStopped()) {
             return;
         }
         _reversed = false;
@@ -135,60 +147,78 @@ namespace BECore {
 
         if (_end <= 0.0f) {
             const uint32_t epoch = _epoch;
-            VisitClips(0.0f, _shouldStop);
+            VisitClips(0.0f, walk);
             if (_epoch == epoch) {
-                _finished = !IsStopped(_shouldStop);
+                _finished = !walk.IsStopped();
             }
             return;
         }
-        Run(_clock + static_cast<double>(NonNegative(dt)), false, _shouldStop);
+        Run(_clock + static_cast<double>(NonNegative(dt)), false, walk);
     }
 
-    void Timeline::SkipIterations(double& local, int period) {
-        // Whole periods only, so what is left runs in the direction it would have; `fmod` gives that rest with no rounding
+    void Timeline::SkipIterations(double& local, bool finishing, int period) {
+        // Whole periods only, so what is left runs in the direction it would have
         const double span = static_cast<double>(_end) * period;
         const double asked = std::floor(local / span);
-        const double periods = _endless ? asked : std::min(asked, static_cast<double>((_repeat - 1 - _iteration) / period));
-        local = periods < asked ? local - periods * span : std::fmod(local, span);
-        // Only a time no run reaches is past what `_iteration` holds
-        _iteration = static_cast<int>(std::min(_iteration + periods * period, static_cast<double>(std::numeric_limits<int>::max() - period)));
+        double periods = asked;
+        if (!_endless) {
+            // A finishing call takes every period left: the rounding of `GetDuration()` can leave `local` many iterations short of them
+            const double left = static_cast<double>((_repeat - 1 - _iteration) / period);
+            periods = finishing ? left : std::min(asked, left);
+        }
+        if (periods < 1.0) {
+            return;
+        }
+        // With every period of `local` taken, `fmod` gives the rest with no rounding
+        local = finishing || periods < asked ? local - periods * span : std::fmod(local, span);
+        const double next = _iteration + periods * period;
+        _iteration = _endless && next >= kMaxEndlessIteration ? kMaxEndlessIteration + _iteration % period : static_cast<int>(next);
     }
 
-    void Timeline::Run(double local, bool finishing, const MoveOnlyFunction<bool()>& stop) {
+    void Timeline::Run(double local, bool finishing, Walk& walk) {
         const double length = static_cast<double>(_end);
         const uint32_t epoch = _epoch;
         const int period = _yoyo ? 2 : 1;
+        int walked = 0;  // iterations this call has closed; the first may have begun in an earlier one
         while (true) {
             if (!_endless && _iteration + 1 >= _repeat) {
                 const bool reachesEnd = finishing || local >= length;
                 _clock = local;
-                VisitClips(reachesEnd ? _end : static_cast<float>(local), stop);
+                VisitClips(reachesEnd ? _end : static_cast<float>(local), walk);
                 if (_epoch == epoch) {
-                    _finished = !IsStopped(stop) && reachesEnd;
+                    _finished = !walk.IsStopped() && reachesEnd;
                 }
                 return;
             }
             if (!finishing && local < length) {
                 _clock = local;
-                VisitClips(static_cast<float>(local), stop);
+                VisitClips(static_cast<float>(local), walk);
                 return;
             }
-            VisitClips(_end, stop);
-            if (IsStopped(stop) || _epoch != epoch) {
+            VisitClips(_end, walk);
+            if (walk.IsStopped() || _epoch != epoch) {
                 return;
             }
             RestartClips();
             ++_iteration;
+            ++walked;
+            if (_endless && _iteration >= kMaxEndlessIteration + period) {
+                _iteration -= period;
+            }
             local -= length;
             // A seek fires no callback and every later period writes what the first one wrote, so a seek far into a run does not walk them all
-            if (_silent && _iteration == period && local > length * kMaxSeekWalk && (_endless || _repeat - 1 - _iteration > kMaxSeekWalk)) {
-                SkipIterations(local, period);
+            const bool farSeek = _silent && _iteration == period && local > length * kMaxSeekWalk && (_endless || _repeat - 1 - _iteration > kMaxSeekWalk);
+            // Only after a whole period walked here from its start: what it wrote is what every skipped one would have left
+            const bool spent = walk.visits >= kMaxStepVisits && walked > period;
+            if (farSeek || spent) {
+                SkipIterations(local, finishing, period);
             }
         }
     }
 
     float Timeline::GetTime() const {
-        return static_cast<float>(static_cast<double>(_iteration) * static_cast<double>(_end) + _clock);
+        // A long endless run of long iterations passes the largest float
+        return static_cast<float>(std::min(static_cast<double>(_iteration) * static_cast<double>(_end) + _clock, static_cast<double>(kMaxLength)));
     }
 
     void Timeline::Reset() {
@@ -222,7 +252,11 @@ namespace BECore {
         _backOrderBuilt = true;
     }
 
-    void Timeline::VisitClips(float time, const MoveOnlyFunction<bool()>& stop) {
+    void Timeline::VisitClips(float time, Walk& walk) {
+        walk.visits += _clips.size() + 1;
+        if (_isUnsorted) {
+            SortClips();
+        }
         const bool backward = IsBackward();
         if (backward && !_backOrderBuilt) {
             BuildBackwardOrder();
@@ -234,8 +268,8 @@ namespace BECore {
         for (size_t position = _cursor; position < _clips.size() && EnterTime(clipAt(position), backward) <= time; ++position) {
             Clip& clip = clipAt(position);
             if (!clip.done) {
-                VisitClip(clip, time, stop, backward);
-                if (IsStopped(stop)) {
+                VisitClip(clip, time, walk, backward);
+                if (walk.IsStopped()) {
                     break;  // a clip cancelled the run: nothing after it is called
                 }
                 if (_epoch != epoch) {
@@ -248,7 +282,7 @@ namespace BECore {
         }
     }
 
-    void Timeline::VisitClip(Clip& clip, float time, const MoveOnlyFunction<bool()>& stop, bool backward) {
+    void Timeline::VisitClip(Clip& clip, float time, Walk& walk, bool backward) {
         if (clip.isCallback) {
             clip.done = true;
             if (clip.callback && !_silent) {
@@ -265,7 +299,7 @@ namespace BECore {
         if (clip.sub) {
             // Past the end the sub-timeline gets exactly its duration, so rounding of the subtraction cannot leave it unfinished.
             // The sub-timeline plays reversed as a whole in a backward iteration
-            clip.sub->EvaluateWith(time >= leave ? clip.length : time - enter, stop, backward, _silent);
+            clip.sub->EvaluateWith(time >= leave ? clip.length : time - enter, walk, backward, _silent);
             clip.done = clip.sub->IsFinished();
             return;
         }
@@ -276,9 +310,15 @@ namespace BECore {
         // A clip with no length, or one the time has passed, gets its final value exactly once
         clip.done = clip.length <= 0.0f || time >= leave;
         const float progress = clip.done ? 1.0f : (time - enter) / clip.length;
+        clip.entered = clip.entered || (progress > 0.0f && progress < 1.0f);
+        const bool jumped = clip.done && !clip.entered && !_silent;
+        const uint32_t epoch = _epoch;
         if (clip.apply) {
             // Backward the same curve is walked back, so the final call is `Ease(type, 0)`: exactly `from`
             clip.apply(Ease(clip.ease, backward ? 1.0f - progress : progress));
+        }
+        if (jumped && clip.callback && _epoch == epoch && !walk.IsStopped()) {
+            clip.callback();
         }
     }
 
@@ -286,6 +326,7 @@ namespace BECore {
         _cursor = 0;
         for (Clip& clip : _clips) {
             clip.done = false;
+            clip.entered = false;
             if (clip.sub) {
                 clip.sub->Reset();
             }

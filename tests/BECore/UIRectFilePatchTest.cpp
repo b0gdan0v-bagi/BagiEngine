@@ -314,6 +314,29 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(UIRectFilePatchTest, ASiblingThatTheLoaderSkipsDoesNotCount) {
+        constexpr const char* kDisabledSibling = R"(<node name="Hud">
+  <components>
+    <component type="UICanvasComponent" space="Screen">
+      <elements>
+        <element type="UIElement" enabled="false" x="0"/>
+        <element type="UIElement" x="10"/>
+        <element type="UIElement" x="20"/>
+      </elements>
+    </component>
+  </components>
+</node>)";
+        Load(kDisabledSibling);
+        const auto canvas = MakeCanvas(0);
+        ASSERT_TRUE(canvas);
+        ASSERT_EQ(canvas->_elements.size(), 2u);
+
+        String why;
+        const pugi::xml_node found = UIRectFilePatch::FindFileElement(NodeEl(), 0, Vector<uint32_t>{1}, *canvas->_elements[1], why);
+        ASSERT_TRUE(found) << why.c_str();
+        EXPECT_STREQ(found.attribute("x").value(), "20");
+    }
+
     TEST_F(UIRectFilePatchTest, TheSecondCanvasIsFoundByItsOrdinal) {
         Load();
         const auto canvas = MakeCanvas(1);

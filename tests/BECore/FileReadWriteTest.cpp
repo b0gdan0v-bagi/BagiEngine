@@ -200,28 +200,40 @@ namespace BECore::Tests {
     // SDL_IOFromFile does not let the file be replaced while it is open, like a scanner or another program that polls it
     TEST_F(FileReadWriteTest, AtomicWriteWaitsForAHolderThatLetsGo) {
         constexpr uint32_t kHoldMs = 20;  // longer than the first tries of the replace, far below the time it goes on trying
-        const String path = _folder.Write("target.txt", "old");
-        const String tempPath = Format("{}{}", path, kAtomicTempSuffix);
-        SDL_IOStream* held = SDL_IOFromFile(path.c_str(), "rb");
-        ASSERT_NE(held, nullptr) << SDL_GetError();
+        // The engine stops trying after kReplaceRetryMs of File.cpp. A test thread that the machine kept from letting go for nearly that
+        // long says nothing about the write, so an attempt that failed that way is made again
+        constexpr uint64_t kNearRetryLimitMs = 900;
+        constexpr int kAttempts = 5;
+        for (int attempt = 1;; ++attempt) {
+            const String path = _folder.Write("target.txt", "old");
+            const String tempPath = Format("{}{}", path, kAtomicTempSuffix);
+            SDL_IOStream* held = SDL_IOFromFile(path.c_str(), "rb");
+            ASSERT_NE(held, nullptr) << SDL_GetError();
 
-        std::expected<void, String> written;
-        std::atomic<bool> done{false};
-        Thread writer("FileReadWriteTestWriter", [&] {
-            written = WriteFileAtomically(path, StringView{"new"}, WriteDurability::Flushed);
-            done = true;
-        });
-        const bool started = WaitUntil([&] { return done.load() || Exists(tempPath); });
-        SDL_Delay(kHoldMs);
-        const bool doneWhileHeld = done.load();
-        SDL_CloseIO(held);
-        writer.join();
+            std::expected<void, String> written;
+            std::atomic<bool> done{false};
+            const uint64_t heldSince = SDL_GetTicks();
+            Thread writer("FileReadWriteTestWriter", [&] {
+                written = WriteFileAtomically(path, StringView{"new"}, WriteDurability::Flushed);
+                done = true;
+            });
+            const bool started = WaitUntil([&] { return done.load() || Exists(tempPath); });
+            SDL_Delay(kHoldMs);
+            const bool doneWhileHeld = done.load();
+            SDL_CloseIO(held);
+            const uint64_t heldMs = SDL_GetTicks() - heldSince;
+            writer.join();
 
-        EXPECT_TRUE(started);
-        EXPECT_FALSE(doneWhileHeld) << "the write did not wait for the holder";
-        ASSERT_TRUE(written.has_value()) << written.error();
-        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "new");
-        EXPECT_FALSE(Exists(tempPath));
+            if (!written.has_value() && heldMs >= kNearRetryLimitMs && attempt < kAttempts) {
+                continue;
+            }
+            EXPECT_TRUE(started);
+            EXPECT_FALSE(doneWhileHeld) << "the write did not wait for the holder";
+            ASSERT_TRUE(written.has_value()) << written.error();
+            EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "new");
+            EXPECT_FALSE(Exists(tempPath));
+            return;
+        }
     }
 
     TEST_F(FileReadWriteTest, AtomicWriteGivesUpOnATargetThatStaysOpenAndKeepsItsContent) {

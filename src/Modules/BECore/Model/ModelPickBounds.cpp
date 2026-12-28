@@ -33,6 +33,54 @@ namespace BECore {
             return result;
         }
 
+        /// What one moment of ComputeAnimatedSkinBounds() costs without the channels of its clip, in units of kMaxAnimatedSkinBoundsWork
+        uint64_t ComputePoseWork(const ModelData& model, const ModelMeshBounds& bounds) {
+            // Per mesh first: any number of nodes may share one with any number of primitives
+            Vector<uint64_t> meshes(bounds.size(), 0);
+            for (size_t mesh = 0; mesh < bounds.size(); ++mesh) {
+                for (const ModelPrimitiveBounds& primitive : bounds[mesh]) {
+                    meshes[mesh] += 1 + primitive.joints.size();
+                }
+            }
+            uint64_t work = model.nodes.size();
+            for (const ModelSkin& skin : model.skins) {
+                work += skin.joints.size();
+            }
+            for (const ModelNode& node : model.nodes) {
+                if (node.mesh && node.skin) {
+                    work += meshes[*node.mesh];
+                }
+            }
+            return work;
+        }
+
+        /// The times of the keys of @p clip, each once; where they and the points halfway pass kMaxAnimatedSkinBoundsMoments, half that many
+        /// evenly apart instead
+        Vector<float> CollectSampleTimes(const ModelClip& clip, Vector<float>& scratch) {
+            scratch.clear();
+            for (const ModelChannel& channel : clip.channels) {
+                scratch.insert(scratch.end(), channel.times.begin(), channel.times.end());
+            }
+            eastl::sort(scratch.begin(), scratch.end());
+            scratch.erase(eastl::unique(scratch.begin(), scratch.end()), scratch.end());
+            // Each time gives two moments, but the last one
+            if (scratch.size() * 2 <= kMaxAnimatedSkinBoundsMoments + 1) {
+                return Vector<float>(scratch.begin(), scratch.end());
+            }
+            const float first = scratch.front();
+            const float span = scratch.back() - first;
+            Vector<float> times(kMaxAnimatedSkinBoundsMoments / 2);
+            for (size_t i = 0; i < times.size(); ++i) {
+                times[i] = first + span * static_cast<float>(i) / static_cast<float>(times.size() - 1);
+            }
+            return times;
+        }
+
+        /// The keys of @p times and the points halfway between two
+        uint64_t CountMoments(const Vector<float>& times) {
+            return times.empty() ? 0 : times.size() * 2 - 1;
+        }
+
     }  // namespace
 
     ModelMeshBounds ComputeMeshBounds(const ModelData& model) {
@@ -148,31 +196,47 @@ namespace BECore {
         if (!result) {
             return result;
         }
-        Vector<float> times;
+        const auto addMoment = [&](const ModelClip& clip, float time) {
+            ResetToRest(model, pose);
+            SampleClip(clip, time, pose);
+            addPose();
+        };
+
+        const uint64_t poseWork = ComputePoseWork(model, bounds);
+        Vector<float> scratch;
+        Vector<Vector<float>> clipTimes;
+        clipTimes.reserve(model.clips.size());
+        uint64_t wanted = 0;
         for (const ModelClip& clip : model.clips) {
-            times.clear();
-            for (const ModelChannel& channel : clip.channels) {
-                times.insert(times.end(), channel.times.begin(), channel.times.end());
+            clipTimes.push_back(CollectSampleTimes(clip, scratch));
+            wanted += CountMoments(clipTimes.back()) * (poseWork + clip.channels.size());
+        }
+        // The rest pose is spent already
+        uint64_t left = kMaxAnimatedSkinBoundsWork - eastl::min(poseWork, kMaxAnimatedSkinBoundsWork);
+        const bool fits = wanted <= left;
+        for (size_t c = 0; c < model.clips.size(); ++c) {
+            const ModelClip& clip = model.clips[c];
+            const Vector<float>& times = clipTimes[c];
+            const uint64_t cost = poseWork + clip.channels.size();
+            const uint64_t full = CountMoments(times);
+            // What a clip leaves of its share goes to the ones after it; two moments are its first and last key
+            const uint64_t moments = fits ? full : eastl::min(full, eastl::max<uint64_t>(left / (model.clips.size() - c) / cost, 2));
+            if (moments * cost > left) {
+                break;
             }
-            eastl::sort(times.begin(), times.end());
-            times.erase(eastl::unique(times.begin(), times.end()), times.end());
-            // Each time gives two moments, but the last one
-            if (times.size() * 2 > kMaxAnimatedSkinBoundsMoments + 1) {
+            left -= moments * cost;
+            if (moments < full) {
                 const float first = times.front();
                 const float span = times.back() - first;
-                times.resize(kMaxAnimatedSkinBoundsMoments / 2);
-                for (size_t i = 0; i < times.size(); ++i) {
-                    times[i] = first + span * static_cast<float>(i) / static_cast<float>(times.size() - 1);
+                for (uint64_t i = 0; i < moments; ++i) {
+                    addMoment(clip, first + span * static_cast<float>(i) / static_cast<float>(moments - 1));
                 }
+                continue;
             }
             for (size_t i = 0; i < times.size(); ++i) {
-                ResetToRest(model, pose);
-                SampleClip(clip, times[i], pose);
-                addPose();
+                addMoment(clip, times[i]);
                 if (i + 1 < times.size()) {
-                    ResetToRest(model, pose);
-                    SampleClip(clip, (times[i] + times[i + 1]) * 0.5f, pose);
-                    addPose();
+                    addMoment(clip, (times[i] + times[i + 1]) * 0.5f);
                 }
             }
         }

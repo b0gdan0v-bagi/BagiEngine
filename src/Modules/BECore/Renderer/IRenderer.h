@@ -74,8 +74,9 @@ namespace BECore {
             return _id;
         }
 
-        // Blocks until the GPU has finished everything that was submitted. Call it before releasing textures that a
-        // frame in flight may still use. The default does nothing (the SDL renderer has no frames in flight).
+        // Blocks until the GPU has finished everything that was submitted, which leaves out a frame still being recorded.
+        // A texture or a render target needs no wait before its release: the backend keeps its GPU objects until the GPU
+        // is done with them. The default does nothing (the SDL renderer has no frames in flight).
         virtual void WaitIdle() {}
 
         // The GPU interface (Renderer/Gpu/IGpuDevice.h), or null: the SDL 2D renderer has none. Owned by the renderer, valid until Destroy().
@@ -175,10 +176,10 @@ namespace BECore {
         [[nodiscard]] virtual IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height);
 
         // A texture of half floats (RGBA16F, linear, never clamped: a value above 1 stays above 1 for a shader to read): an environment's
-        // levels. Trilinear, clamp-to-edge, and exactly the levels of @p image (the renderer builds none). The texels are copied. Empty for an
-        // image that fails ValidateHdrImage(), a side over the device's limit, a device that cannot sample the format with linear filtering and
-        // a failed upload; empty from the default, which only a renderer with 3D overrides. Main thread only, like every GPU call.
-        // GetPath() is TexturePaths::memory. Not BE_FUNCTION: an engine call, not a control API one.
+        // levels. Trilinear, clamp-to-edge unless a binding says otherwise, and exactly the levels of @p image (the renderer builds none).
+        // The texels are copied. Empty for an image that fails ValidateHdrImage(), a side over the device's limit, a device that cannot
+        // sample the format with linear filtering and a failed upload; empty from the default, which only a renderer with 3D overrides.
+        // Main thread only, like every GPU call. GetPath() is TexturePaths::memory. Not BE_FUNCTION: an engine call, not a control API one.
         [[nodiscard]] virtual IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image);
 
         // Offscreen target shown via ImGui::Image: SetRenderTarget() before drawing the content, UnsetRenderTarget() after.

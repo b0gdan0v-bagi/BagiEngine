@@ -22,7 +22,7 @@ namespace BECore::Tests {
         constexpr size_t kSpawnRing = 16;
 
         /// The most blocks one step of the scenes below made with no worker, in three runs: all of them Jolt's own, so a Jolt update may move it (`Jolt/CLAUDE.md`, "Job system")
-        constexpr uint64_t kJoltStepAllocationBound = 5;
+        constexpr uint64_t kJoltStepAllocationBound = 4;
 
         /// How many constraints JointedNodes() makes: one for each joint, three for the distance joint with a spring, a limit and a motor
         constexpr size_t kJointConstraints = 8;

@@ -152,6 +152,23 @@ namespace BECore::Tests {
         EXPECT_EQ(manager.GetMusicState().clip, Tone());
     }
 
+    TEST_F(AudioMusicTest, ATrackAfterAnEndedOneTakesItsVoiceAndTheFadeGoesOn) {
+        ASSERT_TRUE(manager.PlayMusic(Tone()));
+        const uint32_t old = backend->streamStarts.back();
+        ASSERT_TRUE(manager.PlayMusic(Blip(), 1.0f, false, 5.0f));
+        const uint32_t jingle = backend->streamStarts.back();
+        backend->Drain(jingle, kBlipFrames);
+        manager.Update(0.5f);
+        ASSERT_FALSE(manager.GetMusicState().playing) << "the jingle has ended";
+
+        ASSERT_TRUE(manager.PlayMusic(Tone(), 1.0f, true, 1.0f));
+        EXPECT_EQ(backend->streamStarts.back(), jingle);
+        EXPECT_TRUE(backend->IsPlaying(old));
+        manager.Update(0.5f);
+        EXPECT_NEAR(backend->gains[old], 0.8f, kGainTolerance);
+        EXPECT_NEAR(backend->gains[jingle], 0.5f, kGainTolerance) << "the new track fades in, not out";
+    }
+
     TEST_F(AudioMusicTest, TheSamePathKeepsPlayingAndTakesTheNewVolume) {
         ASSERT_TRUE(manager.PlayMusic(Tone(), 1.0f));
         ASSERT_TRUE(manager.PlayMusic(Tone(), 0.25f, false));

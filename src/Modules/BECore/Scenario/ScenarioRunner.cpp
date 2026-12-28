@@ -6,7 +6,6 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Scenario/ScenarioHost.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/Base64.h>
@@ -104,7 +103,7 @@ namespace BECore {
         _index = 0;
         _cancel = false;
         _updateReferences = updateReferences;
-        _pictureFolder.clear();
+        _pictures.Reset();
         _phase = _entries.empty() ? ScenarioPhase::Idle : ScenarioPhase::Begin;
         WakeMainLoop();  // a loop that waits for events would not come to BeforeDrain()
         return {};
@@ -551,22 +550,22 @@ namespace BECore {
         const JsonView wanted = MemberOf(_expect, "reference");
         Vector<uint8_t> png;
         const bool decoded = Base64Decode(TextOf(MemberOf(_lineResult, "png_base64")), png) && !png.empty();
-        if (_pictureFolder.empty()) {
-            if (const String base = _host.GetPictureFolder(); !base.empty()) {
-                _pictureFolder = "{}/{}"_format(base, ShaderCache::UniqueName());
-            }
-        }
-        const String stem = "{}/{}/line{}"_format(_pictureFolder, Entry().name, step.line);
+        const String& runFolder = _pictures.RunFolder(_host.GetPictureFolder());
+        const String stem = "{}/{}/line{}"_format(runFolder, Entry().name, step.line);
         ScenarioReferenceFiles files;
         files.actualPath = "{}.png"_format(stem);
         files.diffPath = "{}.diff.png"_format(stem);
-        const bool written = decoded && !_pictureFolder.empty() && WriteFileAtomically(files.actualPath, Span<const uint8_t>(png.data(), png.size()), WriteDurability::Flushed);
+        files.store = &_pictures;
+        const bool written = decoded && !runFolder.empty() && _pictures.Write(files.actualPath, {png.data(), png.size()});
         // A line that is tried again takes its picture again, into the same file
         if (Vector<String>& pictures = Result().pictures; written && eastl::find(pictures.begin(), pictures.end(), files.actualPath) == pictures.end()) {
             pictures.push_back(files.actualPath);
         }
         if (!wanted.IsValid()) {
             return std::nullopt;
+        }
+        if (!written) {
+            files.actualPath.clear();
         }
         if (!decoded) {
             return ScenarioReferenceCheck{false, "a picture in the answer", "none"};

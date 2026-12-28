@@ -1,4 +1,6 @@
+#include <BECore/Assert/AssertEvent.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <Common/AssertBridge.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/SharedPtr.h>
@@ -108,6 +110,17 @@ namespace BECore::Tests {
         };
 
         constexpr auto kLetWaiterBlock = std::chrono::milliseconds(30);
+
+        /// Lifts the mark of LiveTasks::MarkPoolStopping when the case ends. Declare it before the pool, so that it goes after the join
+        struct PoolStoppingReset {
+            PoolStoppingReset() = default;
+            ~PoolStoppingReset() {
+                Detail::LiveTasks::GetInstance().ClearPoolStopping();
+            }
+
+            PoolStoppingReset(const PoolStoppingReset&) = delete;
+            PoolStoppingReset& operator=(const PoolStoppingReset&) = delete;
+        };
 
         /// State shared between a test and a coroutine; the test owns it and outlives every task that uses it.
         struct LifetimeProbe {
@@ -603,28 +616,36 @@ namespace BECore::Tests {
         constexpr int kRounds = 20000;
         int inconsistent = 0;
 
-        for (int round = 0; round < kRounds; ++round) {
-            auto handle = New<TaskHandle<void>>(SimpleVoidTask());
-            std::atomic<int> arrived{0};
-            auto rendezvous = [&arrived] {
-                arrived.fetch_add(1);
-                while (arrived.load() < 2) {
-                    std::this_thread::yield();
-                }
-            };
+        IntrusivePtr<TaskHandle<void>> handle;
 
-            std::thread canceller([&] {
-                rendezvous();
+        // One canceller for every round, since a thread per round costs far more than the race. Both sides call meet() with the same
+        // numbers, and the call returns when the other side has made it too
+        std::atomic<int> arrivals{0};
+        const auto meet = [&arrivals](int meeting) {
+            arrivals.fetch_add(1);
+            while (arrivals.load() < 2 * meeting) {
+                std::this_thread::yield();
+            }
+        };
+        std::thread canceller([&] {
+            for (int round = 0; round < kRounds; ++round) {
+                meet(2 * round + 1);
                 handle->Cancel();
-            });
-            rendezvous();
+                meet(2 * round + 2);
+            }
+        });
+
+        for (int round = 0; round < kRounds; ++round) {
+            handle = New<TaskHandle<void>>(SimpleVoidTask());
+            meet(2 * round + 1);
             handle->Start();
-            canceller.join();
+            meet(2 * round + 2);
 
             if (handle->IsCancelled() != (handle->GetStatus() == TaskStatus::Cancelled)) {
                 ++inconsistent;
             }
         }
+        canceller.join();
 
         EXPECT_EQ(inconsistent, 0) << "Start() overwrote a concurrent Cancel(): cancelled flag and status disagree";
     }
@@ -1033,6 +1054,116 @@ namespace BECore::Tests {
         const auto result = handle->GetResult();
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(*result, 42);
+    }
+
+    TEST(TaskSystemTest, AWaitForAnUnfinishedTaskInAPoolJobAsserts) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#elif !ENGINE_ENABLE_ASSERTS
+        GTEST_SKIP() << "asserts are compiled out";
+#endif
+        std::atomic<int> asserts{0};
+        const AssertBridge::Capture capture([&asserts](const AssertEvent&) { asserts.fetch_add(1); });
+        std::atomic<bool> ran{false};
+        std::atomic<bool> returned{false};
+        const auto never = New<TaskHandle<void>>(FlagTask(ran));  // never started
+        ThreadPool pool(1);
+        pool.Submit([&] {
+            never->Wait();
+            returned.store(true);
+        });
+
+        EXPECT_TRUE(WaitUntil([&] { return asserts.load() > 0; })) << "a wait that holds a worker passed silently";
+        never->Cancel();  // ends the wait, whatever the assert did
+        EXPECT_TRUE(WaitUntil([&] { return returned.load(); }));
+    }
+
+    TEST(TaskSystemTest, AStoppingPoolReleasesTheJobsThatWait) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
+        const AssertBridge::Capture capture;  // a wait in a job asserts; the release is under test here
+        const PoolStoppingReset reset;
+        std::atomic<bool> ran{false};
+        std::atomic<int> waiting{0};
+        std::atomic<int> returned{0};
+        // Never started, like the task of a Run() that a stopped scheduler drops
+        const auto blockedBefore = New<TaskHandle<void>>(FlagTask(ran));
+        const auto blockedAfter = New<TaskHandle<void>>(FlagTask(ran));
+        ThreadPool pool(2);
+        const auto waitFor = [&](const IntrusivePtr<TaskHandle<void>>& handle) {
+            pool.Submit([&, handle] {
+                waiting.fetch_add(1);
+                handle->Wait();
+                returned.fetch_add(1);
+            });
+        };
+
+        waitFor(blockedBefore);
+        EXPECT_TRUE(WaitUntil([&] { return waiting.load() == 1; }));
+        std::this_thread::sleep_for(kLetWaiterBlock);
+        Detail::LiveTasks::GetInstance().MarkPoolStopping();
+        waitFor(blockedAfter);
+
+        const bool released = WaitUntil([&] { return returned.load() == 2; });
+        if (!released) {  // the join must not hang on top of the failure
+            blockedBefore->Cancel();
+            blockedAfter->Cancel();
+        }
+        pool.Shutdown();
+
+        EXPECT_TRUE(released) << "a job waiting for a task that cannot start would hold the join";
+        EXPECT_TRUE(blockedBefore->GetStatus() == TaskStatus::Cancelled);
+        EXPECT_TRUE(blockedAfter->GetStatus() == TaskStatus::Cancelled);
+        EXPECT_FALSE(ran.load());
+    }
+
+    TEST(TaskSystemTest, AWaitForASettledTaskInAPoolJobIsLegal) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
+        std::atomic<int> asserts{0};
+        const AssertBridge::Capture capture([&asserts](const AssertEvent&) { asserts.fetch_add(1); });
+        std::atomic<bool> ran{false};
+        std::atomic<int> value{0};
+        const auto finished = New<TaskHandle<int>>(SimpleIntTask(21));
+        finished->Start();
+        const auto cancelled = New<TaskHandle<void>>(FlagTask(ran));
+        cancelled->Cancel();
+        ThreadPool pool(1);
+
+        pool.Submit([&] {
+            cancelled->Wait();
+            if (const auto result = finished->GetResult()) {
+                value.store(*result);
+            }
+        });
+        pool.Shutdown();
+
+        EXPECT_EQ(value.load(), 42);
+        EXPECT_EQ(asserts.load(), 0);
+    }
+
+    TEST(TaskSystemTest, AQueuedJobNobodyWaitsForRunsThroughTheStop) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
+        const PoolStoppingReset reset;
+        std::atomic<bool> ran{false};
+        IntrusivePtr<TaskHandle<void>> handle;
+        ThreadPool pool(1);
+        pool.Submit([&pool] {
+            while (!pool.IsStopped()) {
+                std::this_thread::yield();
+            }
+        });
+        handle = StartOnPool(pool, FlagTask(ran));  // still queued behind the job above when the pool stops
+
+        Detail::LiveTasks::GetInstance().MarkPoolStopping();
+        pool.Shutdown();
+
+        EXPECT_TRUE(ran.load()) << "the release cancelled a task nobody waits for";
+        EXPECT_TRUE(handle->GetStatus() == TaskStatus::Completed);
     }
 
     TEST(TaskSystemTest, DelaySecTakesAnyNumber) {

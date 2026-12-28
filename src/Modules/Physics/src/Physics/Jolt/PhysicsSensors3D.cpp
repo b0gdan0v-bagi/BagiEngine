@@ -67,7 +67,7 @@ namespace BECore {
         }
 
         /// The Jolt body of the owner of a sensor that takes part: it has a shape, and a body in the world
-        const JPH::Body* FindOwnerBody(const PhysicsWorld3DState& state, const PhysicsColliderRecord3D& record) {
+        const JPH::Body* FindOwnerBody(PhysicsWorld3DState& state, const PhysicsColliderRecord3D& record) {
             if (record.sensorShape == nullptr || record.owner == nullptr) {
                 return nullptr;
             }
@@ -75,8 +75,7 @@ namespace BECore {
             if (owner.refused != PhysicsBodyRefusal::None || owner.body.IsInvalid()) {
                 return nullptr;
             }
-            const JPH::Body* const body = state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(owner.body);
-            return body != nullptr && body->IsInBroadPhase() ? body : nullptr;
+            return state.world.FindAddedBody(owner.body);
         }
 
         /// The shapes of other bodies that the sensor of @p record overlaps, one of each, sorted by (body, shape), in `state.sensorHits`

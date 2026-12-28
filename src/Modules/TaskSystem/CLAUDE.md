@@ -38,9 +38,13 @@ Coroutine-based asynchronous tasks (C++20 coroutines, no exceptions: results are
 | `Initialize()` | `CoreManager::InitializeCoreServices()` (app PreInit, `OnTestEnvironmentInit`), before `ConfigManager` |
 | `AdvanceGameTime(seconds)` | `OnGameCycle`, once per game frame right before `Update`, with `Time::GetDeltaTime()`. Neither `OnIdleCycle` nor a held frame of a paused app advances it, so a task finished on a worker reaches the app at the next game frame. No-op outside `Initialize`..`Shutdown` |
 | `Update()` | `OnGameCycle`, once per game frame: releases delayed tasks, runs main-thread tasks, then (single-thread) the background slices within the budget |
-| `Shutdown()` | `OnApplicationDeinit`, `OnTestEnvironmentDeinit`: stops the scheduler, joins the pool, abandons the remaining tasks |
+| `Shutdown()` | `OnApplicationDeinit`, `OnTestEnvironmentDeinit`: stops the scheduler, releases the waits of pool jobs ("Waiting"), joins the pool, abandons the remaining tasks |
 
 **Tweens are not tasks** (`BECore/Animation/`). `AwaitTween(handle)` and `TweenManager::Wait(seconds)` (`TweenAwaiter.h`) resume from `TweenManager::Advance`, inline on the main thread on game time; the coroutine must already be on the main thread. Choose: `TweenManager::Wait` for an animation pause; `DelayGame*` / `RunDelayedGameTime` for a game-time timer on any thread type; `Delay*` / `RunDelayed` only for a wait that must ignore clamp, pause and manual clock (a timeout). The tween manager's `Clear()` never resumes a waiter.
+
+## Waiting
+
+**A pool job never calls `Wait()`, `WaitAll()` or `GetResult()` on an unfinished task**, in any build: it `co_await`s the `Task<T>`. A blocked job keeps its worker and runs nothing else, so once every worker is a waiting parent no child ever runs, and a waiting job also holds the join of `Shutdown`. A Debug build asserts on such a wait. `Shutdown` releases it before the join and cancels the awaited task (`Detail::LiveTasks::MarkPoolStopping`), so it cannot hang there; a running program gets no such rescue. `Wait()` belongs on a thread that is neither the pool's nor the main one, except the start-up `WaitAll`.
 
 ## A main loop that waits
 
@@ -53,7 +57,7 @@ A loop that sleeps between frames (`BECore/Time/CLAUDE.md`) is woken by the task
 - The inline pool's `Submit` runs the job **at once on the calling thread**. This keeps start-up alive: `ConfigManager::Initialize` runs the config loads with `Run(...)` and `WaitAll()`s before any frame, and a `co_await SwitchToBackground()` just continues inline. A deferred queue would make that `WaitAll` block for ever.
 - A job submitted while an inline job runs is queued and run FIFO before the outer `Submit` returns (bounded recursion). The pool asserts it is used only from its creating thread; `Shutdown` is idempotent and later jobs are dropped.
 - `Wait()` on the main thread works only for tasks that finish inline. A task parked on a delay, the main-thread queue or the cooperative queue is released by `Update`, which cannot run while the main thread waits. `SwitchToMainThread` never parks here.
-- **Two deadlocks specific to this build:** an inline job that starts a child with `Run(...)` and then `Wait()` / `GetResult()` / `WaitAll()` on it (the child runs only after the outer job returns: wait at top level or `co_await` the child); and `Run(...)` / a background `Schedule` while holding a mutex the job also takes (locked twice on one thread).
+- **Two deadlocks here:** an inline job that starts a child with `Run(...)` and then `Wait()` / `GetResult()` / `WaitAll()` on it (the child runs only after the outer job returns: `co_await` the child, as in every build, "Waiting"; no assert here); and, in this build only, `Run(...)` / a background `Schedule` while holding a mutex the job also takes (locked twice on one thread).
 - Test guards depend on `BE_SINGLE_THREAD` only, so the web-like desktop build (`cmake/CLAUDE.md`) runs them without Emscripten.
 
 ### Frame budget
@@ -112,7 +116,7 @@ For work that starts now and is needed later on the same path, where the join mu
 - Create tasks in a tight loop without yielding, or run a long background task that never yields (freezes the single-thread page).
 - Ignore cancellation tokens; hold locks across `co_await`.
 - `Task::GetResult()` on a task suspended on the pool: it resumes the coroutine in a loop and races the pool. Start it with `TaskManager::Run(...)` and wait on the handle (`.claude/rules/tests-module.md`).
-- `co_await` a `TaskHandle`: it is not awaitable. Block with `Wait()` off the main thread, or `co_await` the `Task<T>`.
+- `co_await` a `TaskHandle`: it is not awaitable. `co_await` the `Task<T>`, or `Wait()` where "Waiting" allows it.
 - Count on a task surviving `Shutdown()`: queues are dropped, so a parked task is never resumed; every unfinished task is abandoned (`Detail::LiveTasks::AbandonAll()`: the handle becomes `Cancelled`, the frame is freed with the last handle).
 - Start tasks after `Shutdown()`: dropped and never abandoned, so `Wait()` blocks for ever.
 

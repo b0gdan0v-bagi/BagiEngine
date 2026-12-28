@@ -98,11 +98,11 @@ def expand(command: list[str], values: dict[str, str]) -> list[str]:
 
 def build(root: Path, preset: str, targets: list[str]) -> None:
     if not (root / "build" / preset / "CMakeCache.txt").is_file():
-        done = subprocess.run(["cmake", "--preset", preset], cwd=root, capture_output=True, text=True)
+        done = subprocess.run(["cmake", "--preset", preset], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if done.returncode != 0:
             raise ShotsError(f"configure of preset {preset} failed:\n{(done.stdout + done.stderr)[-OUTPUT_TAIL_CHARS:]}")
     command = ["cmake", "--build", "--preset", preset, "--target", *targets]
-    done = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    done = subprocess.run(command, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
         raise ShotsError(f"the build failed:\n{(done.stdout + done.stderr)[-OUTPUT_TAIL_CHARS:]}")
 
@@ -146,7 +146,7 @@ def command_capture(root: Path, args: argparse.Namespace) -> int:
         }
         command = expand(shots_set["command"], values)
         try:
-            done = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=RUN_TIMEOUT_SECONDS)
+            done = subprocess.run(command, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RUN_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired as error:
             raise ShotsError(f"timed out after {error.timeout} s: {' '.join(command)}") from error
         except OSError as error:

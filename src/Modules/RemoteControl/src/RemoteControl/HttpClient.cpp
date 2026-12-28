@@ -3,7 +3,6 @@
 #include <BECore/Utils/AsciiText.h>
 #include <RemoteControl/Tls/ClientStream.h>
 #include <RemoteControl/WebSocketHandshake.h>
-#include <RemoteControl/WebSocketUrl.h>
 
 namespace BECore {
 
@@ -15,10 +14,6 @@ namespace BECore {
 
         std::unexpected<HttpClientError> Fail(HttpClientErrorKind kind, String text) {
             return std::unexpected(HttpClientError{kind, std::move(text)});
-        }
-
-        WebSocketUrl ToWebSocketUrl(const HttpUrl& url) {
-            return WebSocketUrl{url.secure, url.host, url.port, url.pathAndQuery};
         }
 
         bool Contains(StringView text, StringView part) {
@@ -41,6 +36,20 @@ namespace BECore {
             return {HttpClientErrorKind::Connect, std::move(text)};
         }
 
+        /// What a failed send or receive was: a stream also fails because the cancel or the deadline cut what it did, and then
+        /// that is what the caller is told, not the stream's text
+        std::unexpected<HttpClientError> FailStream(const ClientStream& stream, bool secure, String fallback, const String& target, const std::atomic<bool>* cancel,
+                                                    std::chrono::steady_clock::time_point deadline) {
+            if (cancel != nullptr && cancel->load()) {
+                return Fail(HttpClientErrorKind::Cancelled, Format("the request to {} was cancelled", target));
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return Fail(HttpClientErrorKind::Timeout, Format("no complete answer from {} in time", target));
+            }
+            String why = stream.GetLastError();
+            return Fail(secure ? HttpClientErrorKind::Tls : HttpClientErrorKind::Connect, why.empty() ? std::move(fallback) : std::move(why));
+        }
+
         std::expected<HttpClientResponse, HttpClientError> Exchange(ClientStream& stream, const HttpUrl& url, const String& requestBytes, size_t maxBodyBytes, const std::atomic<bool>* cancel,
                                                                     std::chrono::steady_clock::time_point deadline) {
             const String target = Format("{}:{}", url.host, url.port);
@@ -54,8 +63,7 @@ namespace BECore {
                     return Fail(HttpClientErrorKind::Timeout, Format("the request to {} was not taken in time", target));
                 }
                 if (!stream.SendAll(request.subspan(sent, std::min(kWriteBlockBytes, request.size() - sent)))) {
-                    const String why = stream.GetLastError();
-                    return Fail(url.secure ? HttpClientErrorKind::Tls : HttpClientErrorKind::Connect, why.empty() ? Format("sending the request to {} failed", target) : why);
+                    return FailStream(stream, url.secure, Format("sending the request to {} failed", target), target, cancel, deadline);
                 }
             }
 
@@ -66,9 +74,8 @@ namespace BECore {
                 if (cancel != nullptr && cancel->load()) {
                     return Fail(HttpClientErrorKind::Cancelled, Format("the request to {} was cancelled", target));
                 }
-                // Zero would mean "wait for ever" to the stream, so a deadline that is (nearly) reached ends the read
-                const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-                if (left <= std::chrono::milliseconds::zero()) {
+                const auto left = TimeLeftUntil(deadline);
+                if (left == std::chrono::milliseconds::zero()) {
                     return Fail(HttpClientErrorKind::Timeout, Format("no complete answer from {} in time", target));
                 }
                 stream.SetReceiveTimeout(std::min(left, Socket::kWakeInterval));
@@ -79,8 +86,7 @@ namespace BECore {
                     state = reader.Finish();
                     break;
                 } else if (received.error() == SocketError::Failed) {
-                    const String why = stream.GetLastError();
-                    return Fail(url.secure ? HttpClientErrorKind::Tls : HttpClientErrorKind::Connect, why.empty() ? Format("the connection to {} broke", target) : why);
+                    return FailStream(stream, url.secure, Format("the connection to {} broke", target), target, cancel, deadline);
                 }
             }
 
@@ -107,19 +113,7 @@ namespace BECore {
         }
         // The same grammar and limits: only the scheme's name differs, so the other parser does the work
         const String swapped = Format("{}{}", scheme == "https" ? "wss" : "ws", text.substr(separator));
-        const auto parsed = ParseWebSocketUrl(swapped);
-        if (!parsed) {
-            return std::unexpected(parsed.error());
-        }
-        return HttpUrl{parsed->secure, parsed->host, parsed->port, parsed->pathAndQuery};
-    }
-
-    String GetHostHeader(const HttpUrl& url) {
-        return GetHostHeader(ToWebSocketUrl(url));
-    }
-
-    bool IsLoopbackHost(StringView host) {
-        return host == "localhost" || host == "127.0.0.1";
+        return ParseWebSocketUrl(swapped);
     }
 
     std::expected<HttpClientResponse, HttpClientError> HttpClient::Send(const HttpUrl& url, HttpClientRequest request, const HttpClientSettings& settings, const std::atomic<bool>* cancel) {
@@ -135,7 +129,7 @@ namespace BECore {
 
         const auto deadline = std::chrono::steady_clock::now() + settings.totalTimeout;
         const std::chrono::milliseconds connectTimeout = std::min(settings.connectTimeout, settings.totalTimeout);
-        auto connected = ClientStream::Connect(ToWebSocketUrl(url), settings.tls, connectTimeout, deadline, cancel);
+        auto connected = ClientStream::Connect(url, settings.tls, connectTimeout, deadline, cancel);
         if (!connected) {
             return std::unexpected(ClassifyConnectFailure(url, std::move(connected.error()), cancel, deadline));
         }

@@ -251,7 +251,7 @@ namespace BECore {
     /**
      * @brief The file MakeFileSystemNodeLoader reads for @p ref, or why none can be read: a bad reference, both forms in one layer
      *
-     * Reads nothing of the file. Safe on any thread while nothing mounts or unmounts.
+     * Reads nothing of the file. Safe on any thread; a mount or an unmount beside it may change what it finds.
      */
     std::expected<NodeFileLocation, String> FindNodeFile(const FileSystem& fs, StringView ref);
 

@@ -120,20 +120,17 @@ namespace BECore {
     /**
      * @brief Reads one text message of a client. Never throws, aborts or asserts, whatever the bytes are.
      *
-     * Checks in this order: the size (@p maxBytes; `message_too_large`), no raw NUL byte (the JSON lexer takes it for the end of the
-     * text and would ignore what follows; `bad_message`), nesting not deeper than kMaxClientJsonDepth (`bad_message`), the text is a JSON object (`bad_message`), `v` is the integer
-     * kRoomProtocolVersion (a missing or non-integer `v` is `bad_message`, another number `unsupported_version`), `type` is one of
-     * ClientMessage (`bad_message`), then each field of that type. Members that the type does not read are ignored.
+     * Checks in this order: the size (@p maxBytes), no raw NUL byte (the JSON lexer takes it for the end of the text and would ignore
+     * what follows), nesting not deeper than kMaxClientJsonDepth, the text is a JSON object, `v` is the integer kRoomProtocolVersion, `type`
+     * is one of ClientMessage, then each field of that type. Members that the type does not read are ignored. Of two equal keys the first
+     * counts, a byte order mark is refused, and a key written with an escape matches its name. The code of each refusal:
+     * .claude/rules/rooms-protocol.md, "Error codes".
      *
-     * Errors by field: a missing or wrong-typed field, a fractional or huge number, a negative `action.version`, an `options` that is
+     * A field is refused when it is missing or of a wrong type, a fractional or huge number, a negative `action.version`, an `options` that is
      * not an object, a `public` that is not a boolean, a `turnLimitMs` that is not an integer from 0 to RoomLimits::kMaxTurnLimit in milliseconds,
      * a `ticket` (of `create_room`, of a `join_room` by name, of `get_record` or of `delete_account`, which needs one) that is not a string of 1
-     * to RoomLimits::kMaxTicketBytes bytes,
-     * a `game` that is empty or longer than kMaxGameNameBytes, a `join_room` with both or neither of `name` and `token`: `bad_message`. A name that SanitizePlayerName refuses: `bad_name`. A `code`
-     * that is not a room code: `unknown_room` (a code that could not exist is the same answer as one that does not). A `token` that is not well formed: `bad_token`.
-     *
-     * Differences from the DOM it read before: of two equal keys the first counts, a byte order mark is `bad_message`, and a key written with an
-     * escape matches its name.
+     * to RoomLimits::kMaxTicketBytes bytes, a `game` that is empty or longer than kMaxGameNameBytes. So is a `join_room` with both or neither
+     * of `name` and `token`. A name has to pass SanitizePlayerName(), a `code` has to be a room code and a `token` a well-formed one.
      *
      * @param text The message exactly as it came from the transport.
      * @param maxBytes The size limit (kMaxMessageBytes by default).
@@ -158,7 +155,7 @@ namespace BECore {
     void AppendPublicOptions(String& out, Vector<PublicOptionRef>& options);
 
     /// The `type` of a parsed message
-    [[nodiscard]] StringView GetClientMessageType(const ClientMessage& message);
+    [[deprecated("unused by the engine, removed in the next major release")]] [[nodiscard]] StringView GetClientMessageType(const ClientMessage& message);
 
     /// Appends the text a client sends for @p message to @p out, which is never cleared (the inverse of ParseClientMessage; for clients and tests).
     /// The keys are in alphabetical order on purpose, as in the server messages below. An `options` or `action` is written as it is.
@@ -235,62 +232,61 @@ namespace BECore {
         bool more = false;
     };
 
-    // Every Append*Message appends to @p out and never clears it; Make*Message returns the same text in a new String. Each writer opens
-    // a scratch scope of its own for the wire struct's lists, so the heap `String` of the caller is the only memory that outlives it. The keys of
+    // Every Append*Message appends to @p out and never clears it. Each writer opens a scratch scope of its own for the wire struct's
+    // lists, so the heap `String` of the caller is the only memory that outlives it. The keys of
     // a message are in alphabetical order on purpose: those are the bytes of every message the protocol has written, and a client of another language may
     // rely on them, so a change of the order is a protocol decision of the owner.
 
     /// `joined {room, player, token, seat, host, account?}`. The token is a secret: this message goes to its owner only. @p account: the member is in the
     /// room with an account; written only when true
     void AppendJoinedMessage(String& out, StringView room, PlayerId player, StringView token, int seat, bool host, bool account = false);
-    [[nodiscard]] String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host, bool account = false);
+    [[deprecated("use AppendJoinedMessage")]] [[nodiscard]] String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host, bool account = false);
 
     /// `lobby {room, game, phase, host, seats:[{seat, kind, name?, connected?, account?, number?}], options?, turnLimitMs?}`; to every member when it changes
     void AppendLobbyMessage(String& out, const LobbySnapshot& lobby);
-    [[nodiscard]] String MakeLobbyMessage(const LobbySnapshot& lobby);
+    [[deprecated("use AppendLobbyMessage")]] [[nodiscard]] String MakeLobbyMessage(const LobbySnapshot& lobby);
 
     /// `view {room, seat, version, finished, view, actions, timeLeftMs?}`: what the game says the seat sees and may send now (no hidden
     /// information of the others: the game's contract). @p viewJson and @p actionsJson are each exactly one JSON value, written as they are
     /// (compact text stays compact, blanks stay blanks), an @p actionsJson that is no array too; a text that is no value makes no valid message.
     /// @p timeLeft is what the receiving seat has left for its turn (Room::GetTurnTimeLeft), from 0 to RoomLimits::kMaxTurnLimit, written as
     /// `timeLeftMs`; nullopt leaves it out. It is for that seat alone: who has to act can be hidden from the others
-    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson,
-                           Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
-    [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson,
-                                         Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
+    [[deprecated("use the overload that takes SeatedView and SeatedActions")]] void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, StringView viewJson,
+                                                                                                      StringView actionsJson, Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
+    [[deprecated("use AppendViewMessage with SeatedView and SeatedActions")]] [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, StringView viewJson,
+                                                                                                                   StringView actionsJson, Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
 
     /// The same message from the typed answers of a game: @p view and @p actions are written by their generated `WriteJson` straight into the message, and the
-    /// bytes are those of the text overload given the equal compact documents. This is the form the room and the hub use; the text overload is for what a
-    /// test or a client fixture holds as text.
+    /// bytes are those of the text overload given the equal compact documents.
     void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions,
                            Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
-    [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions,
-                                         Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
+    [[deprecated("use AppendViewMessage")]] [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions,
+                                                                                 Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
 
     /// `rooms {game, rooms:[{room, host, taken, seats, started, options?, turnLimitMs?}], more}`: the answer to `list_rooms`
     void AppendRoomListMessage(String& out, const RoomListMessage& list);
-    [[nodiscard]] String MakeRoomListMessage(const RoomListMessage& list);
+    [[deprecated("use AppendRoomListMessage")]] [[nodiscard]] String MakeRoomListMessage(const RoomListMessage& list);
 
     /// `error {code, message, ref?}`; @p ref is the type of the message it answers (left out when empty)
     void AppendErrorMessage(String& out, StringView code, StringView message, StringView ref = {});
-    [[nodiscard]] String MakeErrorMessage(StringView code, StringView message, StringView ref = {});
+    [[deprecated("use AppendErrorMessage")]] [[nodiscard]] String MakeErrorMessage(StringView code, StringView message, StringView ref = {});
 
     /// `left {reason}`: the sender is no longer in the room
     void AppendLeftMessage(String& out, StringView reason);
-    [[nodiscard]] String MakeLeftMessage(StringView reason);
+    [[deprecated("use AppendLeftMessage")]] [[nodiscard]] String MakeLeftMessage(StringView reason);
 
     /// `pong {}`
     void AppendPongMessage(String& out);
-    [[nodiscard]] String MakePongMessage();
+    [[deprecated("use AppendPongMessage")]] [[nodiscard]] String MakePongMessage();
 
     /// `record {game, number?, data?}`: what the server keeps of the receiver in @p game; for no record only the game. SeatedRecord::data is written as
     /// it is and has to be the text of one object, as a store keeps it
     void AppendRecordMessage(String& out, StringView game, const SeatedRecord& record);
-    [[nodiscard]] String MakeRecordMessage(StringView game, const SeatedRecord& record);
+    [[deprecated("use AppendRecordMessage")]] [[nodiscard]] String MakeRecordMessage(StringView game, const SeatedRecord& record);
 
     /// `account_deleted {}`: the store holds no record of the account any more
     void AppendAccountDeletedMessage(String& out);
-    [[nodiscard]] String MakeAccountDeletedMessage();
+    [[deprecated("use AppendAccountDeletedMessage")]] [[nodiscard]] String MakeAccountDeletedMessage();
 
     // ---- Server to client, read by a client -------------------------------------------------------------------------------------
 
@@ -356,18 +352,18 @@ namespace BECore {
     using ServerMessage = Variant<JoinedMessage, LobbyMessage, ViewMessage, ErrorMessage, LeftMessage, PongMessage, RoomListMessage, UnknownServerMessage, RecordMessage, AccountDeletedMessage>;
 
     /**
-     * @brief Reads one text message of the server (the inverse of the Make*Message builders). Never throws, aborts or asserts.
+     * @brief Reads one text message of the server (the inverse of the Append*Message writers). Never throws, aborts or asserts.
      *
-     * Checks in this order: the size (@p maxBytes; `message_too_large`), no raw NUL byte, nesting not deeper than kMaxServerJsonDepth (`bad_message`), a JSON object, `v` an integer
-     * (`bad_message`; another number than kRoomProtocolVersion is `unsupported_version`), `type` a string, then the fields of that
-     * type. A missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, an `account` of
-     * `joined` or of a human seat that is not a boolean (absent is false), a token that is
-     * not well formed, more than kMaxLobbySeats seats are `bad_message`. In `rooms`: more than kMaxListedRooms entries, a code that
-     * NormalizeRoomCode does not keep as it is, `seats` outside 1..kMaxLobbySeats, `taken` outside 0..`seats`, `options` that is not an
-     * object of at most kMaxLobbyOptions booleans and integers are `bad_message` too, and so is a `timeLeftMs` of `view` or a `turnLimitMs` of
-     * `lobby` or of a `rooms` entry that is not an integer from 0 to kMaxTurnLimit in milliseconds. A `number` of `record` or of a human seat that is not
-     * an integer of 64 bits with a sign and a `data` of `record` that is not an object are `bad_message`. Members the type does not define are ignored. An unknown
-     * `type` is UnknownServerMessage. The `actions` of `view` has to be an array (its `view` is any value, unchecked). A string is copied, never interned into a PoolString.
+     * Checks in this order: the size (@p maxBytes), no raw NUL byte, nesting not deeper than kMaxServerJsonDepth, a JSON object, `v` the
+     * integer kRoomProtocolVersion, `type` a string, then the fields of that type (the codes: .claude/rules/rooms-protocol.md, "Error codes").
+     * Refused are a missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, an `account` of
+     * `joined` or of a human seat that is not a boolean (absent is false), a token that is not well formed and more than kMaxLobbySeats
+     * seats. In `rooms`: more than kMaxListedRooms entries, a code that NormalizeRoomCode does not keep as it is, `seats` outside
+     * 1..kMaxLobbySeats, `taken` outside 0..`seats`, `options` that is not an object of at most kMaxLobbyOptions booleans and integers. So are
+     * a `timeLeftMs` of `view` or a `turnLimitMs` of `lobby` or of a `rooms` entry that is not an integer from 0 to kMaxTurnLimit in
+     * milliseconds, a `number` of `record` or of a human seat that is not an integer of 64 bits with a sign and a `data` of `record` that is
+     * not an object. Members the type does not define are ignored. An unknown `type` is UnknownServerMessage. The `actions` of `view` has to
+     * be an array (its `view` is any value, unchecked). A string is copied, never interned into a PoolString.
      */
     [[nodiscard]] std::expected<ServerMessage, ControlError> ParseServerMessage(StringView text, size_t maxBytes = RoomLimits::kMaxServerMessageBytes);
 
@@ -375,6 +371,6 @@ namespace BECore {
     [[nodiscard]] std::expected<ServerMessage, ControlError> ParseServerMessage(JsonTape& tape, StringView text, size_t maxBytes = RoomLimits::kMaxServerMessageBytes);
 
     /// The `type` of a parsed server message (for the log)
-    [[nodiscard]] StringView GetServerMessageType(const ServerMessage& message);
+    [[deprecated("unused by the engine, removed in the next major release")]] [[nodiscard]] StringView GetServerMessageType(const ServerMessage& message);
 
 }  // namespace BECore

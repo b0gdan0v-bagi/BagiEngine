@@ -26,12 +26,8 @@ namespace BECore::MaterialEdits {
         constexpr StringView kComponentLetters = "xyzw";
         constexpr StringView kChannelLetters = "rgba";
 
-        std::unexpected<ControlError> Refuse(PropertyErrorCode code, String message) {
-            return std::unexpected(MakePropertyControlError({code, std::move(message)}));
-        }
-
         std::unexpected<ControlError> NotFound(StringView path) {
-            return Refuse(PropertyErrorCode::not_found, Format("the material has nothing at '{}'", path));
+            return RefuseProperty(PropertyErrorCode::not_found, Format("the material has nothing at '{}'", path));
         }
 
         /// A path split at its names: `parameters.tint.x` has three
@@ -50,7 +46,7 @@ namespace BECore::MaterialEdits {
         std::expected<Address, ControlError> ParseAddress(StringView path) {
             std::expected<PropertyPath, PathError> parsed = ParsePropertyPath(path);
             if (!parsed) {
-                return Refuse(parsed.error().code, std::move(parsed.error().message));
+                return RefuseProperty(parsed.error().code, std::move(parsed.error().message));
             }
             if (eastl::any_of(parsed->segments.begin(), parsed->segments.end(), [](const PathSegment& segment) { return segment.kind == PathSegmentKind::Index; })) {
                 return NotFound(path);
@@ -163,12 +159,12 @@ namespace BECore::MaterialEdits {
                     return {};
                 }
                 if (at->components != 1) {
-                    return Refuse(PropertyErrorCode::not_a_value, Format("'{}' has components: write one of them, or \"\" for the default", path));
+                    return RefuseProperty(PropertyErrorCode::not_a_value, Format("'{}' has components: write one of them, or \"\" for the default", path));
                 }
             }
             MaterialParameter item = listed != asset.parameters.end() ? *listed : MakeItem(*at->declared);
             if (const auto written = SetClientProperty(TypedRef::Of(item), kComponentFields[at->component.value_or(0)], value, false); !written) {
-                return Refuse(written.error().code, Format("'{}': {}", path, written.error().message));
+                return RefuseProperty(written.error().code, Format("'{}': {}", path, written.error().message));
             }
             PutItem(asset, item);
             return {};
@@ -187,7 +183,7 @@ namespace BECore::MaterialEdits {
                 item.name = PoolString::Intern(address[1]);
             }
             if (const auto written = SetClientProperty(TypedRef::Of(item), address[2], value, true); !written) {
-                return Refuse(written.error().code, Format("'{}': {}", path, written.error().message));
+                return RefuseProperty(written.error().code, Format("'{}': {}", path, written.error().message));
             }
             PutItem(asset, item);
             return {};
@@ -196,7 +192,7 @@ namespace BECore::MaterialEdits {
         std::expected<void, ControlError> SetShader(MaterialAsset& asset, Span<const ShaderId> shaderNames, StringView path, const PropertyValue& value) {
             const String* const text = std::get_if<String>(&value);
             if (text == nullptr) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes the name of a shader", path));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}' takes the name of a shader", path));
             }
             if (text->empty()) {
                 asset.shader = {};
@@ -204,7 +200,7 @@ namespace BECore::MaterialEdits {
             }
             const auto found = eastl::find_if(shaderNames.begin(), shaderNames.end(), [text](ShaderId name) { return name.ToStringView() == StringView(*text); });
             if (found == shaderNames.end()) {
-                return Refuse(PropertyErrorCode::out_of_range, Format("'{}': there is no shader of that name", path));
+                return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}': there is no shader of that name", path));
             }
             asset.shader = *found;
             return {};
@@ -287,7 +283,7 @@ namespace BECore::MaterialEdits {
             if (json.IsNumber()) {
                 const double number = json.AsDouble().value_or(0.0);
                 if (!std::isfinite(number)) {
-                    return Refuse(PropertyErrorCode::out_of_range, Format("'{}': the number is beyond the range of a float", path));
+                    return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}': the number is beyond the range of a float", path));
                 }
                 return PropertyValue(number);
             }
@@ -296,7 +292,7 @@ namespace BECore::MaterialEdits {
                 json.ReadText(text);
                 return PropertyValue(std::move(text));
             }
-            return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes one value: a number, a text or a flag", path));
+            return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}' takes one value: a number, a text or a flag", path));
         }
 
         std::expected<void, ControlError> PutParameter(MaterialAsset& asset, const ShaderReflection* shader, StringView name, JsonView json, StringView path) {
@@ -323,13 +319,13 @@ namespace BECore::MaterialEdits {
                     return std::unexpected(value.error());
                 }
                 if (const auto written = SetClientProperty(TypedRef::Of(item), kComponentFields[component], *value, false); !written) {
-                    return Refuse(written.error().code, Format("'{}': {}", path, written.error().message));
+                    return RefuseProperty(written.error().code, Format("'{}': {}", path, written.error().message));
                 }
                 return {};
             };
             if (json.IsNumber()) {
                 if (components != 1) {
-                    return Refuse(PropertyErrorCode::not_a_value, Format("'{}' has components: put an object of them, or null for the default", path));
+                    return RefuseProperty(PropertyErrorCode::not_a_value, Format("'{}' has components: put an object of them, or null for the default", path));
                 }
                 if (const auto written = write(0, json, path); !written) {
                     return written;
@@ -352,7 +348,7 @@ namespace BECore::MaterialEdits {
                     }
                 }
             } else {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes null, a number or an object of its components", path));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}' takes null, a number or an object of its components", path));
             }
             PutItem(asset, item);
             return {};
@@ -370,7 +366,7 @@ namespace BECore::MaterialEdits {
                 return {};
             }
             if (!json.IsObject()) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes null or an object of texturePath, spriteId, wrapU and wrapV", path));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}' takes null or an object of texturePath, spriteId, wrapU and wrapV", path));
             }
             MaterialTexture item;
             // The shader's own name, which matched the client's
@@ -386,7 +382,7 @@ namespace BECore::MaterialEdits {
                     return std::unexpected(value.error());
                 }
                 if (const auto written = SetClientProperty(TypedRef::Of(item), key, *value, true); !written) {
-                    return Refuse(written.error().code, Format("'{}.{}': {}", path, key, written.error().message));
+                    return RefuseProperty(written.error().code, Format("'{}.{}': {}", path, key, written.error().message));
                 }
             }
             PutItem(asset, item);
@@ -402,7 +398,7 @@ namespace BECore::MaterialEdits {
 
         std::expected<void, ControlError> PutAll(MaterialAsset& asset, const ShaderReflection* shader, bool parameters, JsonView json, StringView path) {
             if (!json.IsObject()) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes an object of items by name", path));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}' takes an object of items by name", path));
             }
             Vector<String> names;
             for (const JsonMember member : json.Members()) {
@@ -539,7 +535,7 @@ namespace BECore::MaterialEdits {
                 return std::unexpected(at.error());
             }
             if (!at->component && at->components != 1) {
-                return Refuse(PropertyErrorCode::not_a_value, Format("'{}' has components: read one of them", path));
+                return RefuseProperty(PropertyErrorCode::not_a_value, Format("'{}' has components: read one of them", path));
             }
             const MaterialParameter values = ValuesOf(asset, at->declared, (*address)[1]);
             return PropertyValue(static_cast<double>(values.*kComponentMembers[at->component.value_or(0)]));
@@ -554,7 +550,7 @@ namespace BECore::MaterialEdits {
             return *value;
         }
         if ((first == kParametersPath && address->Size() == 1) || (first == kTexturesPath && address->Size() < 3)) {
-            return Refuse(PropertyErrorCode::not_a_value, Format("'{}' is no single value", path));
+            return RefuseProperty(PropertyErrorCode::not_a_value, Format("'{}' is no single value", path));
         }
         return NotFound(path);
     }
@@ -583,7 +579,7 @@ namespace BECore::MaterialEdits {
             return SetTextureValue(asset, shader, *address, path, value);
         }
         if ((first == kParametersPath && address->Size() == 1) || (first == kTexturesPath && address->Size() < 3)) {
-            return Refuse(PropertyErrorCode::not_a_value, Format("'{}' is no single value", path));
+            return RefuseProperty(PropertyErrorCode::not_a_value, Format("'{}' is no single value", path));
         }
         return NotFound(path);
     }

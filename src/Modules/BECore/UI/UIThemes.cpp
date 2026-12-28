@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIColor.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -15,14 +16,6 @@ namespace BECore {
         constexpr StringView kContrastElement = "contrast";
         constexpr float kMinRatio = 1.0f;   // a colour on itself
         constexpr float kMaxRatio = 21.0f;  // black on white
-
-        bool IsLetter(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-        }
-
-        bool IsDigit(char c) {
-            return c >= '0' && c <= '9';
-        }
 
     }  // namespace
 
@@ -37,11 +30,11 @@ namespace BECore {
     }
 
     bool UIThemes::IsValidToken(StringView token) {
-        if (token.empty() || !IsLetter(token.front())) {
+        if (token.empty() || !AsciiText::IsAlpha(token.front())) {
             return false;
         }
         for (const char c : token) {
-            if (!IsLetter(c) && !IsDigit(c) && c != '_' && c != '-') {
+            if (!AsciiText::IsNameCharacter(c)) {
                 return false;
             }
         }

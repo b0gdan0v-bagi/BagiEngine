@@ -68,7 +68,7 @@ import player_smoke  # noqa: E402  (also puts tools/control on the path)
 import rsa_key  # noqa: E402
 import scenes  # noqa: E402
 import web_project  # noqa: E402
-from app_process import AppLaunchError, AppProcess, free_port  # noqa: E402
+from app_process import AppLaunchError, free_port, launch_app  # noqa: E402
 from png_reader import read_png  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, MIN_SCREENSHOT_COLORS, SmokeFailure, check  # noqa: E402
 
@@ -88,7 +88,7 @@ NO_SWITCH_LINE = "Run mode: no Ctrl+Shift+E or Ctrl+Shift+P in this package"
 CHAT_STARTUP_FRAMES = 10  # enough frames for anything that would start the MCP server by itself
 POLLS = 200  # frames waited for the answer of the release address: curl reads a local file
 TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the shaders included
-MCP_TIMEOUT_SECONDS = 30.0
+MCP_TIMEOUT_SECONDS = 120.0  # ends a hung editor only: the server answers once its own wait is over
 MCP_PROTOCOL = "2025-03-26"
 EXPORT_TIMEOUT_SECONDS = 180.0  # of the editor's own export: the copy, the signing and the zip
 FETCH_TIMEOUT_SECONDS = 30.0
@@ -288,33 +288,40 @@ def friend_environment(work: Path) -> None:
 
 
 @contextlib.contextmanager
-def running(package: Package, work: Path, flags: list[str], run_mode: str = EDITOR_RUN_MODE) -> Iterator[tuple]:
+def running(package: Package, work: Path, flags: list[str] | Callable[[], list[str]], run_mode: str = EDITOR_RUN_MODE) -> Iterator[tuple]:
     """(client, process) of the package's program with the control API, started where a double click starts it and checked to run in
-    `run_mode`. Quits it and reads its log when the block ends well: no line of a Warning or worse is allowed, and engine.log must lie
-    in the user folder."""
-    port = free_port()
+    `run_mode`. `flags` as a function is asked again for each start, so that a port it chooses is a fresh one (`launch_app`). Quits it and
+    reads its log when the block ends well: no line of a Warning or worse is allowed, and engine.log must lie in the user folder."""
+    ports: list[int] = []
     log = work / "user" / "engine.log"
-    log.unlink(missing_ok=True)
-    with AppProcess([str(package.executable), "--control", f"--control-port={port}", *flags], cwd=package.start_folder) as process:
-        client = process.connect(port)
-        try:
-            status = client.call("status")
-            if run_mode == EDITOR_RUN_MODE and status["runMode"] != run_mode:
-                raise Skipped(f"this build has no editor: it runs in the {status['runMode']} mode")
-            check(status["runMode"] == run_mode, f"the app runs in the {status['runMode']} mode, not in {run_mode}")
-            yield client, process
-            client.call("quit")
-            code = process.stop()
-            check(code == 0, f"the app exited with {code}:\n{process.log_tail()}")
-            problems = process.log_problems()
-            check(not problems, "the app logged:\n" + "\n".join(problems[:10]))
-            check(log.is_file(), f"there is no {log}")
-        except BaseException:
-            print(f"--- log of the app (tail) ---\n{process.log_tail()}", flush=True)
-            raise
-        finally:
-            client.close()
-            process.stop(timeout=0)
+
+    def command() -> list[str]:
+        ports.append(free_port())
+        log.unlink(missing_ok=True)
+        return [str(package.executable), "--control", f"--control-port={ports[-1]}", *(flags() if callable(flags) else flags)]
+
+    def ready(process):
+        client = process.connect(ports[-1])
+        return client, client.call("status")  # answered by the main loop, so every server of the start is listening
+
+    process, (client, status) = launch_app(command, ready, cwd=package.start_folder)
+    try:
+        if run_mode == EDITOR_RUN_MODE and status["runMode"] != run_mode:
+            raise Skipped(f"this build has no editor: it runs in the {status['runMode']} mode")
+        check(status["runMode"] == run_mode, f"the app runs in the {status['runMode']} mode, not in {run_mode}")
+        yield client, process
+        client.call("quit")
+        code = process.stop()
+        check(code == 0, f"the app exited with {code}:\n{process.log_tail()}")
+        problems = process.log_problems()
+        check(not problems, "the app logged:\n" + "\n".join(problems[:10]))
+        check(log.is_file(), f"there is no {log}")
+    except BaseException:
+        print(f"--- log of the app (tail) ---\n{process.log_tail()}", flush=True)
+        raise
+    finally:
+        client.close()
+        process.stop(timeout=0)
 
 
 def check_release_and_migration(package: Package, work: Path) -> None:
@@ -338,9 +345,20 @@ def mcp_call(port: int, token: str, message: dict) -> dict:
         return json.loads(answer.read())
 
 
+def mcp_flags(ports: list[int], flags: list[str]) -> Callable[[], list[str]]:
+    """The flags of `running` for a program with an MCP server: each start takes a fresh port and appends it to `ports`."""
+
+    def fresh() -> list[str]:
+        ports.append(free_port())
+        return [*flags, "--mcp", f"--mcp-port={ports[-1]}"]
+
+    return fresh
+
+
 def check_mcp(package: Package, work: Path) -> None:
-    port = free_port()
-    with running(package, work, ["--headless", "--mcp", f"--mcp-port={port}"]) as (_client, _process):
+    ports: list[int] = []
+    with running(package, work, mcp_flags(ports, ["--headless"])) as (_client, _process):
+        port = ports[-1]
         token = (work / "editor" / "mcp-token").read_text(encoding="utf-8").strip()
         opened = mcp_call(port, token, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                                         "params": {"protocolVersion": MCP_PROTOCOL, "capabilities": {},
@@ -586,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_SKIPPED
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-        work = Path(temp_dir).resolve()  # the app answers with resolved paths, and /tmp of macOS is a link
+        work = player_smoke.smoke_work_folder(temp_dir)
         answer = work / "latest.json"
         answer.write_text(json.dumps({"version": NEWER_VERSION, "url": RELEASE_LINK}), encoding="utf-8")
         try:

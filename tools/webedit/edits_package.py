@@ -10,12 +10,15 @@ import json
 import os
 import re
 import stat
-import tempfile
+import sys
 import zipfile
 import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import open_atomic  # noqa: E402
 
 FORMAT_VERSION = 1
 MANIFEST_NAME = "manifest.json"
@@ -380,18 +383,8 @@ def write_package(
     )
     data = manifest_bytes(manifest)
     parse_manifest(data)
-    target = Path(zip_path)
-    descriptor, temporary = tempfile.mkstemp(dir=target.parent, prefix=target.name + ".", suffix=".tmp")
-    try:
-        with os.fdopen(descriptor, "wb") as stream, zipfile.ZipFile(stream, "w") as archive:
-            archive.writestr(_zip_info(MANIFEST_NAME), data)
-            for path in sorted(files):
-                archive.writestr(_zip_info(FILES_FOLDER + path), files[path])
-        os.replace(temporary, target)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    with open_atomic(zip_path) as stream, zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr(_zip_info(MANIFEST_NAME), data)
+        for path in sorted(files):
+            archive.writestr(_zip_info(FILES_FOLDER + path), files[path])
     return manifest

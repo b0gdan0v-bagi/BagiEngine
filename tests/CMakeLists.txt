@@ -175,6 +175,9 @@ if(Python3_FOUND)
     # a public method of a component with no marker is one a script lacks by oversight; in the everyday run, so it is seen by whoever adds the method
     add_test(NAME BagiComponentApi
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_component_api.py --root ${BAGI_ENGINE_DIR})
+    # a component nobody said anything about for the inspector's writes and the state dump goes stale or loses state in silence
+    add_test(NAME BagiComponentRules
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_component_rules.py --root ${BAGI_ENGINE_DIR})
     # the MCP input of the remote gateway is untrusted: mutated requests into its app (tools/agentremote/CLAUDE.md, "Fuzzing"); 77 without `mcp`
     add_test(NAME BagiAgentRemoteFuzz
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentremote/tests/agentremote_fuzz.py)
@@ -186,15 +189,15 @@ if(Python3_FOUND)
     set_tests_properties(BagiMcpExport PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     # the script that starts an app and its template, over a small local engine repository: no network, no build (tools/newapp/new_app.py)
     add_test(NAME BagiNewAppScript
-        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/newapp/tests -p test_*.py)
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/newapp/tests -p test_*.py)
     set_tests_properties(BagiNewAppScript PROPERTIES TIMEOUT 600)
     # the Python side of the web build and its deploys; what needs cmake, ninja, node or a browser skips itself without it (tools/web/CLAUDE.md, "Tests")
     add_test(NAME BagiWebToolsScript
-        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/web/tests -p test_*.py)
-    set_tests_properties(BagiWebToolsScript PROPERTIES TIMEOUT 600)
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/web/tests -p test_*.py)
+    set_tests_properties(BagiWebToolsScript PROPERTIES TIMEOUT 1800)  # minutes on Windows beside the other tests: only a hang may end it
     # the tool that reads what Telemetry sent, against a fake receiver on the loopback (tools/telemetry)
     add_test(NAME BagiTelemetryTool
-        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/telemetry/tests -p test_*.py)
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/telemetry/tests -p test_*.py)
     set_tests_properties(BagiTelemetryTool PROPERTIES TIMEOUT 600)
     # the app of that template from nothing, built and tested: a second build of the engine, which takes every core and only
     # the full run affords; a sanitizer, fuzz, coverage or profiler run would build a plain Debug app all the same
@@ -213,6 +216,9 @@ if(Python3_FOUND)
     # the names the rename of "game" (the product) to "app" removed do not come back, a merge of an older branch included: CI/scripts/check_removed_names.py
     add_test(NAME BagiRemovedNames
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_removed_names.py --root ${BAGI_ENGINE_DIR})
+    # Python names the encoding of every pipe and file it reads as text: CI/scripts/check_text_encoding.py
+    add_test(NAME BagiTextEncoding
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_text_encoding.py --root ${BAGI_ENGINE_DIR})
     # the type rules of BECore/Types/CLAUDE.md as a check (raw std::/eastl:: types, allocating calls: CI/scripts/check_types.py).
     # The engine still holds lines that other entries own (file streams, directory iterators, ...), so the check has a baseline,
     # CI/types_baseline.txt: it only shrinks, a fix removes its lines, and a new hit or a line that is gone fails the test.
@@ -258,7 +264,7 @@ if(Python3_FOUND)
             ${HEADERS_STANDALONE_EXCLUDE} --jobs 4)
     set_tests_properties(BagiHeadersStandalone PROPERTIES
         SKIP_RETURN_CODE 77
-        TIMEOUT 1800)  # it compiles every header beside the other tests: only a hang may end it
+        TIMEOUT 3600)  # it compiles every header beside the other tests: only a hang may end it
     # tools/tables: the generated configs of the tool's own fixtures are the files their generator wrote; it also runs be_add_app_tables_check
     # (cmake/BagiEngine.cmake), the entry point a game's CI calls
     be_add_app_tables_check(NAME BagiTablesCheckHeroes
@@ -291,7 +297,7 @@ if(Python3_FOUND)
     add_test(NAME BagiSkeletonSample
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/make_sample_skeleton.py --check)
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
-    set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiRemovedNames BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
+    set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiRemovedNames BagiTextEncoding BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()
 
 # A real TLS handshake of the platform's backend against local servers: tls_local_check.py starts a Python `ssl` WebSocket echo server

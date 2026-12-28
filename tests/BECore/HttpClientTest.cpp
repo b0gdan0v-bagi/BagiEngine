@@ -26,28 +26,31 @@ namespace BECore::Tests {
         public:
             ServerConnection(Socket peer, bool tls) : _peer(std::move(peer)), _tls(tls) {}
 
-            /// Reads the head and, by its `Content-Length`, the body of the request; false when it did not come whole in time
-            bool ReadRequest() {
-                const bool read = WaitUntil([&] {
+            /// Reads the head and, by its `Content-Length`, the body of the request; false when it did not come whole in time, or the client
+            /// ended the connection first. A test failure then, unless the request is not @p required
+            bool ReadRequest(bool required = true) {
+                bool whole = false;
+                WaitUntil([&] {
                     Fill();
                     const size_t headEnd = _buffered.find("\r\n\r\n");
                     if (headEnd == String::npos) {
-                        return false;
+                        return _ended;
                     }
                     const size_t bodyAt = headEnd + 4;
                     const String length = HeaderOf(_buffered.substr(0, bodyAt), "Content-Length");
                     const size_t bodyBytes = length.empty() ? 0 : StringUtils::ParseNumber<size_t>(length).value_or(0);
                     if (_buffered.size() < bodyAt + bodyBytes) {
-                        return false;
+                        return _ended;
                     }
                     _head = _buffered.substr(0, bodyAt);
                     _body = _buffered.substr(bodyAt, bodyBytes);
+                    whole = true;
                     return true;
                 });
-                if (!read) {
+                if (!whole && required) {
                     ADD_FAILURE() << "no whole request";
                 }
-                return read;
+                return whole;
             }
 
             void Send(StringView text) {
@@ -106,11 +109,14 @@ namespace BECore::Tests {
                         FakeTlsMask(chunk.data(), *received);
                     }
                     _buffered.append(reinterpret_cast<const char*>(chunk.data()), *received);
+                } else {
+                    _ended = received.error() != SocketError::TimedOut;
                 }
             }
 
             Socket _peer;
             bool _tls;
+            bool _ended = false;
             String _buffered;
             String _head;
             String _body;
@@ -127,6 +133,8 @@ namespace BECore::Tests {
                 String rejectReason;
                 /// Reads the request before the script runs
                 bool readRequest = true;
+                /// False for a client that may give up before it sends; the script does not run then
+                bool requireRequest = true;
             };
 
             ScriptedServer(Script script, Options options) : _script(std::move(script)), _options(std::move(options)) {
@@ -159,6 +167,11 @@ namespace BECore::Tests {
                 return *_connection;
             }
 
+            /// Whether a client connected at all; asked after Finish()
+            [[nodiscard]] bool Accepted() const {
+                return _accepted;
+            }
+
             [[nodiscard]] bool ClientClosed() const {
                 return _clientClosed;
             }
@@ -177,6 +190,7 @@ namespace BECore::Tests {
                     _connection = MakeUnique<ServerConnection>(Socket(), false);
                     return;
                 }
+                _accepted = true;
                 bool admitted = true;
                 if (_options.tls) {
                     FakeTlsServerSide tls;
@@ -184,7 +198,7 @@ namespace BECore::Tests {
                 }
                 _connection = MakeUnique<ServerConnection>(std::move(*peer), _options.tls);
                 if (admitted) {
-                    if (!_options.readRequest || _connection->ReadRequest()) {
+                    if (!_options.readRequest || _connection->ReadRequest(_options.requireRequest)) {
                         _script(*_connection);
                     }
                 }
@@ -204,9 +218,58 @@ namespace BECore::Tests {
             Options _options;
             std::atomic<bool> _stop{false};
             std::atomic<bool> _clientClosed{false};
+            std::atomic<bool> _accepted{false};
             UniquePtr<ServerConnection> _connection;
             std::thread _thread;
         };
+
+        /// A TLS stream that connects to nothing, takes the request and fails its first Receive(), after @p beforeFailing
+        class BreakingStream final : public ITlsStream {
+        public:
+            explicit BreakingStream(MoveOnlyFunction<void()> beforeFailing) : _beforeFailing(std::move(beforeFailing)) {}
+
+            std::expected<void, String> Connect(const TlsConnectParams&) override {
+                return {};
+            }
+
+            bool SendAll(Span<const uint8_t>) override {
+                return true;
+            }
+
+            std::expected<size_t, SocketError> Receive(Span<uint8_t>) override {
+                _beforeFailing();
+                return std::unexpected(SocketError::Failed);
+            }
+
+            bool SetReceiveTimeout(std::chrono::milliseconds) override {
+                return true;
+            }
+
+            void ShutdownBoth() override {}
+
+            void Close() override {}
+
+            bool IsValid() const override {
+                return true;
+            }
+
+            String GetLastError() const override {
+                return "TLS: broken";
+            }
+
+        private:
+            MoveOnlyFunction<void()> _beforeFailing;
+        };
+
+        std::expected<HttpClientResponse, HttpClientError> SendOverBreakingStream(HttpClientSettings settings, MoveOnlyFunction<void()> beforeFailing, const std::atomic<bool>* cancel = nullptr) {
+            settings.tls.factory = [&beforeFailing] { return UniquePtr<ITlsStream>(MakeUnique<BreakingStream>(std::move(beforeFailing))); };
+            HttpUrl url;
+            url.secure = true;
+            url.host = "127.0.0.1";
+            url.port = 443;
+            url.pathAndQuery = "/";
+            return HttpClient::Send(url, HttpClientRequest{}, settings, cancel);
+        }
 
         HttpClientSettings Quick() {
             HttpClientSettings settings;
@@ -435,10 +498,12 @@ namespace BECore::Tests {
     // ---- the deadline and the cancel
 
     TEST(HttpClientTest, AServerThatStopsTalkingEndsWithTimeoutWithinTheOneDeadline) {
-        ScriptedServer server([](ServerConnection& connection) {
-            connection.Send("HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nstart");
-            connection.WaitForClose();
-        });
+        ScriptedServer server(
+            [](ServerConnection& connection) {
+                connection.Send("HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nstart");
+                connection.WaitForClose();
+            },
+            ScriptedServer::Options{.requireRequest = false});  // the deadline may pass before the client sends
         HttpClientSettings settings = Quick();
         settings.totalTimeout = kShortDeadline;
         const auto started = std::chrono::steady_clock::now();
@@ -451,7 +516,9 @@ namespace BECore::Tests {
         EXPECT_GE(elapsed, kShortDeadline / 2) << "it waited for the deadline, not less";
         EXPECT_LT(elapsed, kEndedEarlierThan);
         server.Finish();
-        EXPECT_TRUE(server.ClientClosed());
+        if (server.Accepted()) {
+            EXPECT_TRUE(server.ClientClosed());
+        }
     }
 
     TEST(HttpClientTest, ACancelFromAnotherThreadEndsTheWaitAndClosesTheStream) {
@@ -478,6 +545,25 @@ namespace BECore::Tests {
         EXPECT_LT(elapsed, kEndedEarlierThan);
         server.Finish();
         EXPECT_TRUE(server.ClientClosed());
+    }
+
+    TEST(HttpClientTest, AStreamThatFailsUnderACancelIsReportedAsCancelledNotAsTls) {
+        std::atomic<bool> cancel{false};
+
+        const auto response = SendOverBreakingStream(Quick(), [&cancel] { cancel = true; }, &cancel);
+
+        ASSERT_FALSE(response.has_value());
+        EXPECT_EQ(response.error().kind, HttpClientErrorKind::Cancelled) << response.error().text;
+    }
+
+    TEST(HttpClientTest, AStreamThatFailsPastTheDeadlineIsReportedAsTimeoutNotAsTls) {
+        HttpClientSettings settings = Quick();
+        settings.totalTimeout = kShortDeadline;
+
+        const auto response = SendOverBreakingStream(std::move(settings), [] { std::this_thread::sleep_for(kShortDeadline); });  // the stream spends the deadline
+
+        ASSERT_FALSE(response.has_value());
+        EXPECT_EQ(response.error().kind, HttpClientErrorKind::Timeout) << response.error().text;
     }
 
     TEST(HttpClientTest, ACancelThatIsAlreadySetConnectsToNothing) {

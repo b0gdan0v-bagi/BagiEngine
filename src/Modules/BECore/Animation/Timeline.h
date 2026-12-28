@@ -5,7 +5,9 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <utility>
 
 namespace BECore {
@@ -32,6 +34,10 @@ namespace BECore {
      * fires once per iteration at the mirrored time (`duration - at`), and a sub-timeline is played reversed as a whole (its own repeats
      * and yoyo too).
      *
+     * **Cost.** One outermost `Evaluate`, `Advance` or `Seek` returns in bounded time however short a repeated clip is and however deep
+     * repeats nest: past `kMaxStepVisits` it skips whole periods (an iteration, two with `Yoyo()`) of a repeat. The values and the direction
+     * are those of the full walk; the callbacks of a skipped iteration never fire.
+     *
      * Move-only: a copy of the callbacks and of a sub-timeline could not share state.
      *
      * **Reflection** reaches the frame class only: clips hold callables, which are no data.
@@ -40,6 +46,9 @@ namespace BECore {
         BE_EVENT(Timeline)
 
     public:
+        /// The visits (an iteration costs its clips plus one, sub-timelines theirs) one outermost call walks in full
+        static constexpr size_t kMaxStepVisits = 4096;
+
         Timeline() = default;
         Timeline(Timeline&&) noexcept = default;
         Timeline& operator=(Timeline&&) noexcept = default;
@@ -65,6 +74,14 @@ namespace BECore {
         template <Tweenable T, TweenValueCallback<T> TOnValue = std::nullptr_t>
         Timeline& Insert(float at, T from, T to, TweenSettings settings, TOnValue&& onValue) {
             return AddTween(at, settings, MakeTweenApply<T>(std::move(from), std::move(to), std::forward<TOnValue>(onValue)));
+        }
+
+        /// A linear stretch from 0 to 1, @p length seconds from @p at, whose @p onProgress gets the progress as `Insert`'s. @p onJumped is called
+        /// after it when one call of a play, forward or backward and never a `Seek`, passed the whole stretch with no call inside (0, 1): what
+        /// lasts only while the progress is inside would otherwise be missed by a long step
+        template <TweenValueCallback<float> TOnValue>
+        Timeline& InsertStretch(float at, float length, TOnValue&& onProgress, MoveOnlyFunction<void()> onJumped) {
+            return AddTween(at, {.duration = length}, MakeTweenApply<float>(0.0f, 1.0f, std::forward<TOnValue>(onProgress)), std::move(onJumped));
         }
 
         /// A sub-timeline (moved in) starting when the timeline so far ends. Its duration, repeats included, is the length of the clip.
@@ -110,7 +127,8 @@ namespace BECore {
          *
          * @p time must never go back between two calls; `Reset()` starts over. A negative @p time counts as zero, NaN is ignored (so is a
          * time that is not finite, for an endless timeline), and a call after the timeline is finished does nothing. A @p time that spans
-         * several iterations crosses every one of them: each ends with its exact final values and its callbacks.
+         * several iterations crosses every one of them: each ends with its exact final values and its callbacks (up to the class comment's
+         * "Cost").
          */
         void Evaluate(float time);
 
@@ -118,8 +136,8 @@ namespace BECore {
          * @brief Like `Evaluate(elapsed + dt)` for a timeline that keeps its own elapsed time: the iteration and the time inside it, so it
          * stays exact however long the run (no growing float time).
          *
-         * A @p dt that is negative, NaN or infinite counts as zero. A @p dt that crosses several iterations crosses all of them. `Evaluate`
-         * and `Advance` are not mixed on one run; `Reset()` clears both.
+         * A @p dt that is negative, NaN or infinite counts as zero. A @p dt that crosses several iterations crosses all of them, as
+         * `Evaluate` does. `Evaluate` and `Advance` are not mixed on one run; `Reset()` clears both.
          */
         void Advance(float dt);
 
@@ -149,8 +167,8 @@ namespace BECore {
             _shouldStop = std::move(shouldStop);
         }
 
-        /// The duration of one iteration times the repeats; zero for an empty timeline; for an endless one `+infinity`, or zero when it has
-        /// no length
+        /// The duration of one iteration times the repeats, at most the largest float; zero for an empty timeline; for an endless one
+        /// `+infinity`, or zero when it has no length
         [[nodiscard]] float GetDuration() const;
 
         /// The frame class `TweenManager::Play` gives the tween (see `AnimationFrameClass`). Not set, it is `DecorativeLoop` for an endless
@@ -176,7 +194,7 @@ namespace BECore {
         }
 
         /// Seconds into the run that `Evaluate`, `Advance` and `Seek` have reached, repeats included (in double inside, so an endless run of hours
-        /// stays exact until the float rounds it)
+        /// stays exact until the float rounds it), at most the largest float. An endless run stops counting iterations far past any real one
         [[nodiscard]] float GetTime() const;
 
         /// Makes the timeline run again from its start: the next `Evaluate` begins with every clip untouched (sub-timelines too). The clips stay
@@ -190,45 +208,57 @@ namespace BECore {
             float length = 0.0f;      // after the delay (a sub-timeline: its duration)
             EaseType ease = EaseType::Linear;
             TweenApply apply;                   // a tween clip: the eased progress in, the value out
-            MoveOnlyFunction<void()> callback;  // a callback clip
+            MoveOnlyFunction<void()> callback;  // a callback clip; of a tween, what a jump over it calls
             UniquePtr<Timeline> sub;            // a sub-timeline clip
             size_t order = 0;                   // the insertion number: equal ends are entered in reverse of it in a backward iteration
             bool done = false;                  // the final call has been made in this iteration
+            bool entered = false;               // a tween: a call of this iteration had its progress inside (0, 1)
         };
 
-        Timeline& AddTween(float at, const TweenSettings& settings, TweenApply apply);
+        // What one outermost call shares with its whole tree of sub-timelines: a budget per level would multiply with the nesting
+        struct Walk {
+            const MoveOnlyFunction<bool()>& stop;  // the check of the timeline the call was made on
+            size_t visits = 0;
+
+            [[nodiscard]] bool IsStopped() const {
+                return stop && stop();
+            }
+        };
+
+        Timeline& AddTween(float at, const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> jumped = {});
         Timeline& AddSub(float at, Timeline&& timeline);
         Timeline& AddClip(float at, Clip&& clip);
-        // `stop` is the check of the timeline `Evaluate` was called on, handed down to the sub-timelines for the call and never stored
         // `reversed`: the parent plays this timeline backwards as a whole (its iteration that holds it runs backward)
         // `silent`: callback clips are marked done and not called (a `Seek`), handed down like `reversed`
-        void EvaluateWith(float time, const MoveOnlyFunction<bool()>& stop, bool reversed, bool silent);
+        void EvaluateWith(float time, Walk& walk, bool reversed, bool silent);
         // The iteration loop both entry points share: @p local is the time inside the current iteration, @p finishing says the call
         // reaches the end of the last one (decided by the caller from the duration, so rounding cannot leave a clip short)
-        void Run(double local, bool finishing, const MoveOnlyFunction<bool()>& stop);
-        // Moves `_iteration` on by whole periods of @p period iterations and leaves in @p local the time still to walk
-        void SkipIterations(double& local, int period);
-        void VisitClips(float time, const MoveOnlyFunction<bool()>& stop);
-        void VisitClip(Clip& clip, float time, const MoveOnlyFunction<bool()>& stop, bool backward);
+        void Run(double local, bool finishing, Walk& walk);
+        // Moves `_iteration` on by whole periods of @p period iterations and takes their time off @p local; a @p finishing call moves by every one left
+        void SkipIterations(double& local, bool finishing, int period);
+        void SortClips();
+        void VisitClips(float time, Walk& walk);
+        void VisitClip(Clip& clip, float time, Walk& walk, bool backward);
         void RestartClips();
         // Whether the current iteration runs backward: a yoyo iteration of odd index, flipped when the whole timeline is played reversed
         [[nodiscard]] bool IsBackward() const;
         [[nodiscard]] static float EndOf(const Clip& clip) {
-            return (clip.start + clip.delay) + clip.length;
+            return std::min((clip.start + clip.delay) + clip.length, kMaxLength);
         }
         // The time in an iteration at which a clip is entered: the order of `_clips` forward, of `_backOrder` backward
         [[nodiscard]] float EnterTime(const Clip& clip, bool backward) const {
             return backward ? _end - EndOf(clip) : clip.start;
         }
         void BuildBackwardOrder();
-        [[nodiscard]] static bool IsStopped(const MoveOnlyFunction<bool()>& stop) {
-            return stop && stop();
-        }
 
         static constexpr int kMaxSeekWalk = 8;  // iterations ahead a seek walks one by one
+        // Lengths stop here: repeats of repeats overflow a float, and an infinite length would turn the iteration arithmetic into NaN
+        static constexpr float kMaxLength = std::numeric_limits<float>::max();
+        // Even, so that a saturated `_iteration` of an endless run keeps its parity, and far enough below the largest int to walk on from
+        static constexpr int kMaxEndlessIteration = 1 << 30;
 
         MoveOnlyFunction<bool()> _shouldStop;  // asked after every clip; true ends the `Evaluate` in progress
-        Vector<Clip> _clips;                   // in order of start, equal starts in insertion order
+        Vector<Clip> _clips;                   // in order of start, equal starts in insertion order, once `_isUnsorted` is false
         Vector<size_t> _backOrder;             // indices into `_clips` in the order of a backward iteration; built at the first one
         size_t _cursor = 0;                    // positions before it (in the order in use) are done in this iteration
         size_t _inserted = 0;                  // clips added so far: the next insertion number
@@ -246,6 +276,7 @@ namespace BECore {
         bool _reversed = false;  // set by the parent on every call: this timeline is played backwards as a whole
         bool _silent = false;    // set on every call: a `Seek` is in progress, callbacks do not fire
         bool _backOrderBuilt = false;
+        bool _isUnsorted = false;  // a clip was added that starts before the one added before it
         bool _finished = false;
     };
 

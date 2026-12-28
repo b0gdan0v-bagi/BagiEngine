@@ -150,6 +150,15 @@ namespace BECore {
         return nullptr;
     }
 
+    bool ControlJobs::HasRunningJob() const {
+        for (const UniquePtr<ControlJob>& job : _jobs) {
+            if (job->IsRunning()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     Vector<const ControlJob*> ControlJobs::List() const {
         Vector<const ControlJob*> listed;
         for (size_t i = _jobs.size(); i > 0; --i) {
@@ -181,21 +190,25 @@ namespace BECore {
     }
 
     Optional<ControlJobState> ControlJobs::Cancel(StringView id) {
-        for (UniquePtr<ControlJob>& job : _jobs) {
-            if (StringView(job->_id) != id) {
+        for (const UniquePtr<ControlJob>& slot : _jobs) {
+            if (StringView(slot->_id) != id) {
                 continue;
             }
-            if (job->IsRunning()) {
-                if (!job->_cancelAsked) {
-                    job->_cancelAsked = true;
-                    if (KindEntry* const entry = FindKindByToken(job->_kindToken)) {
+            // The job, not its slot: DropOldFinished, or a kind that starts a job from inside Cancel, moves the slots
+            ControlJob& job = *slot;
+            if (job.IsRunning()) {
+                if (!job._cancelAsked) {
+                    job._cancelAsked = true;
+                    KindEntry* const entry = FindKindByToken(job._kindToken);
+                    // Not once another run took the kind's place: its Cancel() would stop that run, which is another job's or the person's
+                    if (entry != nullptr && entry->kind->GetOperation() == job._operation) {
                         entry->kind->Cancel();
                     }
                 }
-                PollJob(*job);
+                PollJob(job);
                 DropOldFinished();
             }
-            return job->GetState();
+            return job.GetState();
         }
         return std::nullopt;
     }

@@ -20,6 +20,18 @@ Entry: `foreign-project-trust`. Bump: minor.
 - The Insert buttons of a chat put a space for a line break or a control character, so a text from a project cannot press Enter.
 - A set's manifest that names an absolute path outside the app is refused.
 
+## 1.89.23 - 2026-12-28 - Old names of the engine are deprecated, and three large files are split
+
+Entry: `cleanup-mac3`. Bump: patch.
+
+### Changed
+
+- Deprecated, removed in the next major release: the `Make*Message` functions of `Rooms/RoomProtocol.h` (use `Append*Message` into a `String`), `AppendViewMessage` with texts (use the overload that takes `SeatedView` and `SeatedActions`), `GetClientMessageType` and `GetServerMessageType` (test the type of the variant), `AsyncHandle::GetOr` and `AppControlErrors::kNoActiveModel` (no replacement).
+- Experimental: `IScriptHost` is now `ScriptHost` and `IBoardHitTest` is `ItemBoardComponent`; the old names are deprecated aliases. An app class that implements one of them no longer compiles, and a caller of `HitTest` includes `BECore/Board/ItemBoardComponent.h`.
+- Experimental: `FormatOverlayLines`, `LayoutLanes` and `WriteRingTraceFile` of the profiler are gone. Use `FormatOverlayLinesTo`, `LayoutLanesInto` and `WriteRingTraceJson`.
+- `assets/mcp/editor.json` no longer has `deniedBuiltIns`, which nothing read.
+- The formula checker, `ControlService` and the Luau binding are split into files of one job each. Their behaviour does not change.
+
 ## 1.89.22 - 2026-12-28 - New Node File keeps the references to the node
 
 Entry: `new-node-file-breaks-refs`. Bump: patch.
@@ -28,6 +40,14 @@ Entry: `new-node-file-breaks-refs`. Bump: patch.
 
 - New Node File (`sceneEditor.newNodeFile` too) writes the references held elsewhere in the scene anew, so that they name the new instance or the node inside it. Before, they silently stopped resolving. One Undo takes them back with the rest.
 - When such a reference cannot follow (its node is locked or generated, or another node file holds its text), nothing is replaced, no file is written, and the message names the node and the field.
+
+## 1.89.21 - 2026-12-28 - Shader helpers are written once
+
+Entry: `shader-copies`. Bump: patch.
+
+### Changed
+
+- `config/shaders/`: the full-screen triangle (`FullScreen.slangh`), the billboard corner (`Billboard.slangh`), the dual filter's downsample (`DualFilter.slangh`), the skinning sums (`Skinning.slangh`), the maths constants (`MathConstants.slangh`) and the sRGB curve (`Srgb.slangh`) are each in one file that a surface shader of an app may include too. The picture does not change.
 
 ## 1.89.20 - 2026-12-28 - Editor panels: shared code instead of copies
 
@@ -52,6 +72,49 @@ Entry: `scene-root-component`. Bump: patch.
 - A node made at run time, such as a board's preview item, and what is below it are read-only in the hierarchy, the inspector, the viewport gizmos, the particle editor and "Use on selected" of Generate while scenes are edited. During a Play they are edited as before.
 - A Save that leaves out nodes placed under a node made at run time shows a warning with their number.
 
+## 1.89.18 - 2026-12-28 - Tests of kinds the engine did not have, and the six faults they found
+
+Entry: `tests-kinds-missing`. Bump: patch.
+
+### Changed
+
+- Control API: `job_cancel` of a job whose run was replaced by a newer one no longer cancels the newer run, which may be a person's.
+- Room client: a late refusal of a request from the room just left no longer ends the wait for the answer to a new join.
+- Editor: an edit of a bindings `document` and of a canvas `elements` list in the inspector takes effect at once.
+- Scripts: an `__index` that runs while the engine looks for `stop`, or for `save` and `restore` of a state dump, may not edit the tree, as those hooks may not.
+- Animation: `Timeline::GetTime()` of a very long endless run is at most the largest float, never infinity.
+- Tests: random operation sequences against jobs, edit groups, rooms, music, resources and world streaming; full disks, damaged and hostile projects, limits and numbers; checks that a feature turned off gives its resources back.
+- Checks: the new ctest `BagiComponentRules` asks of every engine component how the inspector and the state dump see it, and whether its script methods edit the tree (`CI/scripts/check_component_rules.py`).
+
+## 1.89.17 - 2026-12-28 - One rule for what counts as this machine's address
+
+Entry: `editor-duplicates-mac`. Bump: patch.
+
+### Changed
+
+- Remote control: the servers, the origin check and the HTTP client split `host[:port]` and recognise this machine (`localhost`, `127.0.0.1`, `[::1]`) by the same functions of `RemoteControl/HostAddress.h`. The servers admit the same hosts as before.
+- Control API: `list_types` and `describe_type` refuse an unknown parameter with the text the other methods use, "'x' is not a parameter of list_types: it takes ...". The error code stays `invalid_params`.
+
+## 1.89.16 - 2026-12-28 - The HTML screen compiler is split into files of one task each, and the UI readers share their parsing rules
+
+Entry: `ui-structure`. Bump: patch.
+
+### Changed
+
+- UI: `UIWebCompiler.cpp` is split into the properties, the attributes, the tree and the writer. The screens it makes are the same.
+- UI: names, numbers, colours, line numbers and `state:variable` lists are read by one set of functions. The on-screen touch button and stick share the new `InputPointerHold`.
+- UI: `UIEnvironment::GetSafeAreaOverride()` and `kWcagAaLarge` are deprecated: the engine does not use them and nothing replaces them. They go in the next major release.
+- Experimental: `GridZoneComponent::IsFlippedX()` and `IsFlippedY()` are removed. Read the fields `flipX` and `flipY`.
+- Experimental: `RmlUiDocumentComponent::GetContextHeight()` is removed; nothing called it.
+
+## 1.89.15 - 2026-12-28 - The sanitizer presets no longer stop on three known faults of vendored code
+
+Entry: `sanitizer-runs-mac`. Bump: patch.
+
+### Changed
+
+- Sanitizers: `macos-tsan` no longer reports two races inside Box2D and SDL's Metal backend, and `macos-asan` no longer stops on an overflow in Luau's garbage collector. Each exception names one function or file and says why. The engine is unchanged.
+
 ## 1.89.14 - 2026-12-28 - The merge of a node file no longer writes one child over another
 
 Entry: `node-file-merge-pairs`. Bump: patch.
@@ -72,6 +135,14 @@ Entry: `libvterm-hostile-output`. Bump: patch.
 - A terminal title is kept up to 1024 bytes.
 - A fuzz target `TerminalOutput` replays such output in every test run.
 
+## 1.89.12 - 2026-12-28 - Folders can be mounted while worker threads look files up
+
+Entry: `filesystem-mount-race`. Bump: patch.
+
+### Changed
+
+- File system: `Mount()`, `Unmount()` and the lookups (`ResolvePath()`, `Exists()`, `EnumerateFiles()` and the others) may run on any thread at once. Before, setting the save folder while assets were loading could read a table that was being changed. Content roots, the overlay and the project folder are still set before `Initialize()`.
+
 ## 1.89.11 - 2026-12-28 - Sprite names that differ only in case no longer share a file
 
 Entry: `sprite-library-files`. Bump: patch.
@@ -82,6 +153,19 @@ Entry: `sprite-library-files`. Bump: patch.
 - After an Accept or an import saves the sprite library, an undo in the panel shows the library as unsaved.
 - An import takes the folder spelling of the app when the engine spells the folder in another case.
 - A drag in the sprite preview ends when its picture is loaded again.
+
+## 1.89.10 - 2026-12-28 - HTTP and WebSocket connections follow one set of rules; a response that is too large is answered, not cut off
+
+Entry: `remote-control-http`. Bump: patch.
+
+### Changed
+
+- Control API: a response too large for the send queue comes back as the error `response_too_large` under the same id, and the client stays connected. Before, the connection was dropped. The call itself has run: ask for less.
+- Remote control: the control server, the room server and the WebSocket client read HTTP headers as strictly as the HTTP server does. A blank before the colon, a control character in a value or lines after the empty line are refused (400 from a server).
+- Remote control: a client refused at the WebSocket port gets its answer even when it was still sending.
+- Room server: a client whose message can never fit the send queue is still dropped, and the log now names the size.
+- Windows: over `wss://`, an answer to a key update leaves before the data encrypted after it.
+- MCP server: `BeginTurn()` and `EndTurn()`, which nothing in the engine called, are removed (internal API). Use an issued client, which has its own edit group.
 
 ## 1.89.9 - 2026-12-28 - The asset, sprite and text panels no longer lose data
 
@@ -108,6 +192,67 @@ Entry: `prefab-undo-loses-work`. Bump: patch.
 - Values a draw wrote are no longer saved into the scene when a node file changes during a Play.
 - Reverting one of two added canvas elements leaves the other one applicable, and a renamed child or canvas element of an instance can be applied.
 
+## 1.89.7 - 2026-12-28 - The world streaming tests no longer abort now and then under load
+
+Entry: `world-streaming-download-test-aborts`. Bump: patch.
+
+### Changed
+
+- Tests: the fixture of the world streaming cases waits for the node file reads on the pool before it changes the mounted folders. The engine is unchanged.
+
+## 1.89.6 - 2026-12-28 - A wait inside a pool job is caught, and can no longer hang the exit
+
+Entry: `docs-truth`. Bump: patch.
+
+### Changed
+
+- Tasks: `Wait()`, `WaitAll()` or `GetResult()` on an unfinished task inside a job of the thread pool asserts in a Debug build: `co_await` the `Task<T>` there instead. At shutdown such a wait ends at once and its task is `Cancelled`, so the program exits instead of hanging.
+- Docs: the compatibility page lists every folder of `BECore` with its level (`Scenario/`, `Telemetry/` and `Terrain/` were missing, all experimental), and a check keeps the list complete.
+- Docs: statements in the guides and rules that no longer matched the code are corrected.
+
+## 1.89.5 - 2026-12-28 - Small files and connections that cost a lot of time or memory are bounded
+
+Entry: `hostile-size-limits-mac`. Bump: patch.
+
+### Changed
+
+- UI: an HTML or CSS text made to be slow to read (many `&`, at-rules with no end, deep nesting) is read in time that grows with its length.
+- Models: the box of a skinned model is computed within a total amount of work, so a file with very many clips no longer stops the first draw for long; past it some clips are sampled coarser or not at all.
+- Physics: a model whose nodes place more than 4 million vertices or 16 million indices is refused as a collider, with an error that says so; collision parts past the vertex limit are refused at the import.
+- Animation: one step of a timeline or a clip walks a bounded number of iterations of a very short repeat; the values stay right, and the callbacks and events of the skipped iterations are not sent.
+- Remote control: the send queue of a connection counts the memory each frame takes, and at most one pong waits, so a client that pings and does not read cannot fill it.
+
+## 1.89.4 - 2026-12-28 - The 2D and 3D animators share one clip player; a dump keeps a 3D animator's clip times
+
+Entry: `animators-one-player`. Bump: patch.
+
+### Changed
+
+- 3D: `content_validate` reports the mistakes of an `AnimatorComponent` it was silent about, as it does for a skeleton: a layer without a name or named twice, a joint without a name, and a speed, fade or weight that is negative or not a number. Files that hold such a mistake now give an error.
+- 3D: a state dump keeps the clip time of each layer of an `AnimatorComponent`, and names a running cross-fade as not saved.
+- Engine code: the clip time, the cross-fade and the layer helpers of `ModelAnimator` and `SkeletonAnimator` are one, in `BECore/Clips/`.
+
+## 1.89.3 - 2026-12-28 - Python tools: shared helpers for files, processes and settings, and tools that report their failures
+
+Entry: `python-tools`. Bump: patch.
+
+### Changed
+
+- Tools: the copies of a safe file replace, a kill of a process tree, a `.env` reader, a file hash and a plain git call are one set of modules in `tools/common/`.
+- Tools: `tidy_fix.py` runs with another clang than the one that built the project, reads quoted Windows commands and counts a file clang-tidy could not check as failed.
+- Tools: `format_sources.py`, `tidy_fix.py` and `strip_pch_includes.py` with `--changed` fail when git cannot say what changed, instead of doing nothing, and leave deleted files out.
+- Tools: `stress_post.py` and `stress_matrix.py` keep their table on a console that lacks a character of it.
+- Agent remote: a command that was killed no longer leaves the token store locked.
+
+## 1.89.2 - 2026-12-28 - 2D physics: a body type written before its body exists is not missed
+
+Entry: `physics-worlds-common`. Bump: patch.
+
+### Changed
+
+- 2D physics: a `bodyType` written to a body that was refused or not made yet takes effect at the next step, as it does in 3D.
+- Engine code: the rules the 2D and 3D physics worlds share and the strict read of an XML asset (`BECore/Reflection/StrictDocument.h`) exist once; the binary formats read and write through `BECore/Utils/ByteStream.h`.
+
 ## 1.89.1 - 2026-12-28 - Closing or switching no longer loses typed work
 
 Entry: `leave-question`. Bump: patch.
@@ -120,6 +265,17 @@ Entry: `leave-question`. Bump: patch.
 - A window that gets its document later, such as after a repaired file, takes Undo and Save without a new click.
 - In the sprite library a click in the atlas picture selects at the release, so a group or name being typed goes to its own sprite.
 
+## 1.88.3 - 2026-12-28 - Memory that was kept for good: text in transitions, dropped resources, post targets, Vulkan geometry
+
+Entry: `memory-never-given-back-mac`. Bump: patch.
+
+### Changed
+
+- UI: a text keeps its resting size while a show or hide transition scales it, so a transition no longer makes a glyph atlas for every size on the way; the glyphs are stretched while it runs.
+- Resources: a trim of the cache, on low memory or over the budget, also drops what only the dropped resources held, such as the textures of a material.
+- 3D: a camera whose tonemap is switched off gives back the targets of the post steps.
+- Vulkan: the geometry memory of a frame grows in power-of-two steps, and the smaller buffers a growth replaced are freed.
+
 ## 1.88.2 - 2026-12-28 - The Windows ASan build links and tells the truth
 
 Entry: `windows-asan-qoi-duplicate`. Bump: patch.
@@ -130,6 +286,17 @@ Entry: `windows-asan-qoi-duplicate`. Bump: patch.
 - An edit of `cmake/sanitizers/ignorelist.txt` no longer gives back old objects from ccache.
 - The PNG writer of an art order no longer computes an address before the picture for its first row.
 - With AddressSanitizer on Windows `be_link_engine` reserves a 32 MB main-thread stack.
+
+## 1.88.1 - 2026-12-27 - Tests: a loaded machine no longer fails a sound run
+
+Entry: `tests-tight-limits`. Bump: patch.
+
+### Changed
+
+- Tests: the ctest limit of every entry that starts an app is 600 s, an app's own entries of `be_add_*` included, and start-up and shutdown get 60 s each: only a hang reaches them.
+- `tools/control`: an app whose port another process took is started once more in one shared place (`launch_app` of `app_process.py`), and a killed app is reported as killed, with its threads.
+- Vulkan: a backend without a window waits up to two minutes for a frame instead of five seconds, so a loaded machine does not lose a picture.
+- Tests: about twenty cases that raced the clock or a late thread wait for the event itself, and the Vulkan and SDL GPU test programs no longer run at the same time.
 
 ## 1.88.0 - 2026-12-27 - A save no longer writes over a change made outside
 
@@ -150,6 +317,17 @@ Entry: `save-over-outside-change-win`. Bump: minor.
 - Field help and particle preset saves keep the entries another writer added.
 - Loaded documents of the content roots are read again when their file changes.
 
+## 1.87.6 - 2026-12-27 - A value written in the inspector takes effect at once on boards, skeletons, click targets, particles and physics
+
+Entry: `inspector-not-followed`. Bump: patch.
+
+### Changed
+
+- Editor: a field of a board, a zone, an item face or its gestures, of a skeleton and of a 3D click target written in the inspector takes effect at once instead of at the next load.
+- Particles: turning `looping` off ends the emission of an emitter that plays, as `Stop()` does.
+- Physics: a change of the gravity of the world wakes the sleeping dynamic bodies, in 2D and 3D.
+- Physics 3D: `fixedRotation` switched on stops the spin the body had, and the damping of a static body can be written while the simulation runs.
+
 ## 1.87.5 - 2026-12-27 - Tests that passed without checking anything
 
 Entry: `tests-false-pass`. Bump: patch.
@@ -163,6 +341,95 @@ Entry: `tests-false-pass`. Bump: patch.
 - Engine tests load their scenes through `LoadTestScenes` (`tests/Common/SceneTestSupport.h`), which fails the case on a misspelt component or attribute.
 - An allocation case ends as SKIPPED in a build that counts no allocations, instead of passing.
 
+## 1.87.4 - 2026-12-27 - World streaming and scripts: a piece never stays half in, and a reload survives what a class does in it
+
+Entry: `scene-lifetime-mac`. Bump: patch.
+
+### Changed
+
+- World streaming: a piece that is half way into the scene goes on when there is no focus, and is taken back when the component is disabled. It used to stay half in, hold the reference checks of the whole scene and keep removed nodes alive.
+- World streaming: a piece that is still going in is kept from being drawn apart from its `visible` flag, so what its scripts write to `visible` stays. `SceneNode::IsDrawn()` says whether a node is drawn, `IsVisible()` only what the flag is.
+- Scripts: a reload no longer crashes when the `__index` of a class removes the component or writes its `script` while the state is saved.
+
+## 1.87.3 - 2026-12-27 - UI, input, physics, animation: the other errors of the engine review
+
+Entry: `bugs-mac2`. Bump: patch.
+
+### Changed
+
+- Physics 2D: a joint that is switched off and on again keeps the angle and the length it was made with, as in 3D, and pulls the bodies back to them. It used to take the pose of the moment it was switched on.
+- Physics: `AddForce` and `AddTorque` are dropped while no enabled world component steps the scene, so they no longer add up into a launch; impulses still wait.
+- UI: hiding a canvas or an element ends the press and the hold on it, and a release that never reaches the UI ends a drag. An RmlUi document on a hidden node takes no input, and a modal one keeps a Back from the screens under it.
+- Control API: `ui_click` answers `not_clickable` for an element locked by a running transition, and an empty `action` and `value` for a press that only stopped a scroll.
+- Clips: a `Particle` sub-track that one long step jumps over still plays its emitter for one update.
+- A skeleton that stands still is not skinned again every frame, and a clip with many tracks is bound faster.
+- A hidden or headless window is never full screen; in the editor on the SDL renderer an additive picture no longer changes how the same picture is drawn in a preview.
+- Music: a new track started after the current one has ended no longer cuts off the one still fading out. A Back handler may add handlers.
+
+## 1.87.2 - 2026-12-27 - 3D picture: a bright highlight, the seam of the environment, flattened meshes and materials with cull="Front"
+
+Entry: `render3d-picture-errors`. Bump: patch.
+
+### Changed
+
+- 3D: a very bright highlight no longer turns into black or broken pixels in the HDR steps (bloom, tonemap, depth of field, motion blur, reflections) on a driver whose half floats overflow to an infinity.
+- 3D: the environment has no seam where the left and right edges of its picture meet.
+- 3D: a mesh flattened to zero thickness along an axis is lit without undefined values.
+- 3D: a material with `cull="Front"` casts its shadow, and takes part in the ambient occlusion and the motion vectors, with the faces the picture shows.
+- Experimental: `InstanceBatch::doubleSided` and `MotionBatch::doubleSided` are now `cull`, a `CullMode`: compare it with `CullMode::None` where the flag was read.
+
+## 1.87.1 - 2026-12-27 - A script store that cannot be read is not written over, and a telemetry refusal is kept
+
+Entry: `unreadable-is-not-empty-mac`. Bump: patch.
+
+### Changed
+
+- Script values (`ScriptStore`): a file that another program holds is waited for up to a second and is never written over unread; once it reads, its values are merged under those of the run.
+- Script values: a damaged file is renamed to `<slot>.save.refused` before the first write instead of being lost.
+- Telemetry: an answer to the consent question that could not be stored is written again, and a stored consent that was taken back does not return at the next launch.
+
+## 1.86.4 - 2026-12-27 - Control API: a closed connection cannot open an edit group
+
+Entry: `edit-group-gate-mac`. Bump: patch.
+
+### Changed
+
+- Control API: an `edit_begin` that runs after its connection has closed is refused as `no_client`. It used to open a group that nobody owned and that kept the other clients from writing to the scene.
+
+## 1.86.3 - 2026-12-27 - HTML screens: what the compiler skips is reported, and opposite edges stretch an element
+
+Entry: `html-css-silent-drops`. Bump: patch.
+
+### Changed
+
+- `.ui.html`: `left` with `right`, and `top` with `bottom`, stretch an element between the edges as CSS does. A screen that gave both sides of an axis can lay out in another way.
+- `.ui.html` and its CSS: what was dropped in silence is now a line of the report: a declaration that is not `property: value`, a property its element cannot show, a style or attribute of an element inside a text, an unknown `data-*`, text outside any element, a `<link>` that loads nothing. A screen can log new warnings after the update.
+- A style sheet with a comment or a `{` that is never closed keeps the old screen on a reload, as unclosed markup does.
+- A byte order mark at the start of a `.ui.html` is no longer text of the page.
+
+## 1.86.2 - 2026-12-27 - Render and resources: the other errors of the engine review
+
+Entry: `bugs-mac1`. Bump: patch.
+
+### Changed
+
+- Vulkan: a lost surface is made again with its swapchain, a window minimized at the start gets its swapchain when it has a size, and the windowed start also finds a driver that is only offered as a portability one (MoltenVK).
+- Editor on Vulkan and SDL GPU: a floating window shows the picture of this frame, and a new render target is black, not undefined, until something is drawn into it.
+- Vulkan and SDL GPU: most failures that repeat every frame are logged once per streak.
+- Shaders: a file of an upper layer wins for every `#include`, also one beside the including file; a shader edited while it compiles is not kept in the cache; a tool that did not run is tried again a few times. The shader cache is made anew once.
+- Materials, shared meshes and models, and bone attachments are resolved when they change instead of being searched for every frame.
+- WebGL: a new buffer holds zeros on GLES too. WebGL and WebGPU shut down the platform part of ImGui at the end.
+
+## 1.86.1 - 2026-12-27 - Foreign fonts and Ogg files reach readers that do not check bounds
+
+Entry: `untrusted-font-ogg`. Bump: patch.
+
+### Changed
+
+- A font is checked before it is parsed (`CheckFontData`, `BECore/Text/FontCheck.h`): a damaged or hostile file is refused with an error, and the fallback font draws, instead of a crash. A damaged kerning or name table only switches that table off.
+- An `.ogg` clip decoded whole has the length limit of a FLAC clip, 10 minutes at 48 kHz (`kMaxDecodedClipFrames`; the FLAC-named constant is deprecated), and its decoder a bounded memory. Streamed music is not affected.
+- The sides of a PNG, JPEG or BMP are checked before the decoder allocates: a picture over 16384 on a side and a JPEG without its end are refused. `ReadImageFile` tells the format by the content and reads these three only.
+
 ## 1.86.0 - 2026-12-27 - Shared helpers: text, paths, environment, hex, parameters, rectangles
 
 Entry: `shared-helpers`. Bump: minor.
@@ -175,6 +442,21 @@ Entry: `shared-helpers`. Bump: minor.
 - `HexText.h` (random and fixed-length hex), `WideText.h` (UTF-8 to UTF-16 for Windows calls), `ByteStream.h` (little-endian words and a bounds-checked cursor), `Backoff` (`BECore/Time/Backoff.h`), and the shared registration token and named registry.
 - Control methods: `ReadOptionalParam`, `ReadParamInt`, `FindGivenParam`, `RefuseInvalidParams`; `ReadParamCount` moved to `BECore/Control/ControlParams.h`; `JsonHasMembers`, `JsonCompactText`.
 - Math: `Rect::Contains`, `ContainsClosed`, `Corners`, `Intersection`; `Vec3::IsFinite`, `Vec4::IsFinite`; `AlignUp`; `PositiveOrZero` and `LoopedClipTime` (`BECore/Animation/ClipTime.h`).
+
+## 1.85.13 - 2026-12-27 - Control, network, scripts, tools: the other errors of the engine review
+
+Entry: `bugs-mac3`. Bump: patch.
+
+### Changed
+
+- Control API: a program with an idle limit no longer ends while a job runs or calls are being answered, and a text with a NUL byte in a property write is refused as `out_of_range`.
+- Network: a short lack of descriptors no longer ends the accept thread of a server, a refused client gets its 503 also when it is slow, and no socket is inherited by a program the process starts (on Windows a restarted editor can listen on its port again).
+- Rooms: a refused or crossed `choose_seat` leaves the right seat and host flag.
+- Telemetry: a feedback reported as failed leaves no picture and no state behind, and a crash report of a page holds no console line from before the consent.
+- Scenarios: a recording refuses a state load and ends with its Play; the picture folders of the five newest runs are kept, and one run writes at most 512 MB of pictures.
+- A quit during a Play ends the Play first, so an app does not save the levels of a test Play as its own.
+- Values: a formula tree with an error fails to load instead of running in part; a cut trace names its result apart from its operands; explain refuses a context the value was not linked against.
+- XML: a text with a NUL byte is reported when it is written, and `XmlSerializer::SaveToFile` keeps the old file instead of writing a cut one.
 
 ## 1.85.12 - 2026-12-27 - Memory and textures that are never given back (win part)
 
@@ -190,6 +472,14 @@ Entry: `memory-never-given-back-win`. Bump: patch.
 - The Files panel and the sprite list no longer hold the full-size texture of every picture that was ever in view, so the asset budget (`budgetMB`) can drop them.
 - The Profiler panel says `Incomplete trace ...` with the number of lost events when a thread's buffer was full, instead of `Written`.
 
+## 1.85.11 - 2026-12-27 - WebGPU: every screen capture leaks a copy of the picture
+
+Entry: `webgpu-capture-leak`. Bump: patch.
+
+### Changed
+
+- WebGPU: a screen or viewport capture gives back the memory of its picture; before, every capture left a full copy in the page's heap (about 8 MB at 1920 x 1080), and a long session of captures ended the page.
+
 ## 1.85.10 - 2026-12-27 - Pack of an atlas overwrites a source picture
 
 Entry: `atlas-pack-overwrites-source`. Bump: patch.
@@ -197,6 +487,32 @@ Entry: `atlas-pack-overwrites-source`. Bump: patch.
 ### Changed
 
 - Pack of a sprite atlas is refused with a status message when the picture at `assets/atlases/<group>.png` is the source of a member or of any packed sprite, or when it is a picture not known as the atlas's own (no sprite is packed on it, the group has no pack record and its pixels differ from the new ones). Before, the source picture was replaced at once and could not be brought back. The same holds for `spriteLibrary.pack`, an Accept of the Generate panel and `asset_import` with `replace`.
+
+## 1.85.9 - 2026-12-27 - Vulkan: a texture is destroyed while the GPU still reads it
+
+Entry: `vulkan-texture-retire`. Bump: patch.
+
+### Changed
+
+- Vulkan: a texture or a render target may be released at any point of a frame, with no `IRenderer::WaitIdle()` before it: its GPU objects live until the GPU is done with them. Before, a texture reloaded while the scene drew it (Pack in the sprite atlas panel, Accept in Generate) was destroyed under a frame in flight.
+- Vulkan: a render target may outlive the renderer, and resizing the editor's viewport no longer waits for the GPU.
+
+## 1.85.8 - 2026-12-27 - Terrain: a rewritten height map does not reach streamed tiles
+
+Entry: `save-over-outside-change-mac`. Bump: patch.
+
+### Changed
+
+- `ReloadTerrainHeightMaps()` drops the cached height map and the tiles read the file again, so a rewritten `.r16` reaches streamed tiles and later attaches; before, a tile whose map was cached kept the old ground and an edit in the inspector could write over the newer file. A writer of a `.r16` evicts nothing itself.
+
+## 1.85.7 - 2026-12-27 - Physics 3D: a touch with a sleeping kinematic body never ends
+
+Entry: `physics-kinematic-touch`. Bump: patch.
+
+### Changed
+
+- 3D physics: a body that leaves a sleeping kinematic body (a platform at rest) now gets its `EndTouch`, and the next contact is a new `BeginTouch`; before, the touch stayed for ever.
+- 3D physics: a touch that begins and is lost within one world step (several collision steps) now ends, at the next step.
 
 ## 1.85.6 - 2026-12-27 - A drag in the viewport goes wrong on lost focus, a scene switch or Play
 
@@ -211,6 +527,54 @@ Entry: `drag-focus-lost`. Bump: patch.
 - A viewport drag of a node, a canvas element, a collider or a rope that loses the pointer (another window takes the focus) ends with the last valid value and no longer throws the node to about -3.4e38. A rubber band that loses the pointer selects nothing.
 - A switch of the active scene during a drag gives the nodes of the scene left their start values back.
 - A removal of the node through the edit history and a start of Play end a drag before they keep the scene, so neither undo nor Stop brings a half-dragged value back.
+
+## 1.85.5 - 2026-12-27 - UI: a second finger drives and breaks the press of the first
+
+Entry: `ui-second-finger`. Bump: patch.
+
+### Changed
+
+- A press on a UI canvas belongs to the pointer that made it: a second finger no longer moves the slider the first one holds, no longer cancels its click, and its own drag of the game reaches the game. While an element is held, another pointer's press on an element of the same canvas is consumed and does nothing; that also holds for `ui_click` and `click_at`.
+- `UICanvasInput::TakeButton(button)` and `ReleaseButton(button)` are deprecated: pass the pointer first, `TakeButton(event.which, button)`.
+- Editor: a click in the viewport is no longer lost when the pointer moves in the frame of the release.
+
+## 1.85.4 - 2026-12-27 - Test runs mislead: foreign binaries, hidden failures, lost reasons
+
+Entry: `alltests-tells-the-truth`. Bump: patch.
+
+### Changed
+
+- A test run over executables built from other sources is reported as stale instead of being counted (`tools/runlog`), and a recorded failure says how it failed: a crash, a time limit or a failed check.
+- The full run (`tools/alltests`) keeps the whole output, names the failed case, lists tests that failed once and passed when repeated, and never calls a crash green. On Windows it also runs `windows-clang-profile-editor`.
+- The deploy gate asks for a full run that has a profile preset: a Windows record made before this version no longer opens it, run `alltests` again.
+- `CI/scripts/baseline_cache.py put` takes failures only with `--again`, the names that failed when they were run a second time. An app follows by the same change in the Baseline line of its `todo-project.md`; until then only the cache is lost.
+- Skipped tests are counted by reason against `CI/expected_skips.json`, and the Python tools read and write text as UTF-8 on every system.
+
+## 1.85.3 - 2026-12-27 - Loading a state with the machines of bindings
+
+Entry: `bindings-state-load`. Bump: patch.
+
+### Changed
+
+- Loading a state dump no longer crashes the program when the bindings document has got another machine since the dump was made.
+- A state dump keeps the machines of a `BindingsComponent` (state and counts), and a load resumes them where they were, without running their enter actions again; before, every machine started anew. A dump of another document is not applied.
+- The field `machines` of `BindingsComponent` always shows what runs: a value written to it is replaced.
+
+## 1.85.2 - 2026-12-27 - Physics 3D: every step takes a large temporary block from the heap
+
+Entry: `jolt-step-heap-block`. Bump: patch.
+
+### Changed
+
+- A 3D physics world takes the temporary memory of its steps once, when it is built, sized by its body limit; before, every step asked the heap for a large block. A world with the default limit now holds about 26 MB for it instead of 10 MB, and a world with a larger body limit holds more: set the limit to what the scene needs.
+
+## 1.85.1 - 2026-12-27 - job_cancel crashes the program
+
+Entry: `job-cancel-crash`. Bump: patch.
+
+### Changed
+
+- `job_cancel` (control API and the editor's MCP server) no longer crashes the program, or answers with the state of another job, when the cancelled job ends at once and 32 finished jobs are already kept.
 
 ## 1.84.0 - 2026-12-27 - Agents: a new version of an asset over the old one, restore points of a project, and changes kept without asking
 

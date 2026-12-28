@@ -58,11 +58,13 @@ TOOLS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS_DIR / "mobile"))
 sys.path.insert(0, str(TOOLS_DIR / "web"))
 sys.path.insert(0, str(TOOLS_DIR / "alltests"))
+sys.path.insert(0, str(TOOLS_DIR / "common"))
 
 import alltests  # noqa: E402
 import alltests_results  # noqa: E402
 import android_apk  # noqa: E402
 import android_notices  # noqa: E402
+import bagi_env  # noqa: E402
 import shader_cook  # noqa: E402
 import site_upload  # noqa: E402
 from publish_gate import (ALLTESTS_SCRIPT, BACKGROUND_LOG, PUBLISH_FILE_VARIABLE, PublishError, check_publish,  # noqa: E402,F401
@@ -95,14 +97,9 @@ class Secrets:
 
 
 def _value(name: str, env_dir: Path, environ: Mapping[str, str]) -> str | None:
-    if environ.get(name):
-        return environ[name]
-    env_file = env_dir / site_upload.ENV_FILE
-    if not env_file.is_file():
-        return None
     try:
-        return site_upload.env_value(env_file, name) or None
-    except site_upload.UploadError as error:
+        return bagi_env.setting(name, environ, env_dir)
+    except bagi_env.EnvError as error:
         raise TargetError(str(error)) from None
 
 

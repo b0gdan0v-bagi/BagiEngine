@@ -59,9 +59,38 @@ namespace BECore {
             TraceBuilder(const Program& program, const Context& context, const ContextDecl& declaration) : _program(program), _context(context), _declaration(declaration) {}
 
             void OnStep(const ProgramTraceStep& step) override {
-                if (_trace.truncated) {
-                    return;
+                if (!_trace.truncated) {
+                    Record(step);
                 }
+                // The step that did not fit is not recorded either, so this is asked after it
+                const Instruction& ins = *step.instruction;
+                if (_trace.truncated && ins.dst == _program.ResultRegister() && ins.op != Opcode::BreakIf && ins.op != Opcode::Invalid) {
+                    _resultUnrecorded = true;
+                }
+            }
+
+            /// The trace with the result of the run. The node of the result register takes the value; in a cut trace that missed a write of the register that node is an operand of the
+            /// formula, and the result gets a node of its own over it
+            ProgramTrace Finish(const RegisterImage& result) {
+                _trace.resultType = _program.ResultType();
+                _trace.result = result;
+                const uint32_t last = _registers[_program.ResultRegister()].node;
+                if (_resultUnrecorded) {
+                    _trace.root = AddCutRoot(last, result);
+                } else if (last != kNoTraceNode) {
+                    Retype(last, _trace.resultType);
+                    TraceNode& node = _trace.nodes[last];
+                    if (node.type == _trace.resultType) {
+                        node.image = result;
+                    }
+                    _trace.root = last;
+                    _trace.resultDescribed = node.described;
+                }
+                return std::move(_trace);
+            }
+
+        private:
+            void Record(const ProgramTraceStep& step) {
                 const Instruction& ins = *step.instruction;
                 const RegisterImage& written = step.registers[ins.dst];
                 const InstructionInfo info = DescribeInstruction(ins);
@@ -119,27 +148,21 @@ namespace BECore {
                 }
             }
 
-            /// The trace with the result of the run: the root takes the value, which a cut trace has not reached
-            ProgramTrace Finish(const RegisterImage& result) {
-                _trace.resultType = _program.ResultType();
-                _trace.result = result;
-                const uint32_t root = _registers[_program.ResultRegister()].node;
-                if (root != kNoTraceNode) {
-                    Retype(root, _trace.resultType);
-                    TraceNode& node = _trace.nodes[root];
-                    if (node.type == _trace.resultType) {
-                        node.image = result;
-                    }
-                    _trace.root = root;
-                    _trace.resultDescribed = node.described;
-                }
-                return std::move(_trace);
+            /// @p last is shown under the root only when its type is known: a constant nothing has read yet would print as a wrong number
+            uint32_t AddCutRoot(uint32_t last, const RegisterImage& result) {
+                TraceNode node;
+                node.kind = TraceStepKind::Operation;
+                node.type = _trace.resultType;
+                node.label = String(kCutRootLabel);
+                node.image = result;
+                const uint32_t children[] = {last};
+                const bool shown = last != kNoTraceNode && _typed[last];
+                return AddNode(std::move(node), shown ? Span<const uint32_t>(children, 1) : Span<const uint32_t>{}, true);
             }
 
-        private:
-            /// Whether @p count more nodes fit; a step that does not fit ends the recording
+            /// Whether @p count more nodes fit; a step that does not fit ends the recording. One node is kept for the root of a cut trace
             bool Fits(size_t count) {
-                if (_trace.nodes.size() + count > kMaxTraceNodes) {
+                if (_trace.nodes.size() + count > kMaxTraceNodes - 1) {
                     _trace.truncated = true;
                     return false;
                 }
@@ -532,6 +555,7 @@ namespace BECore {
             /// Per node: whether its type is known (a constant and a table entry learn it from the first instruction that reads them)
             Vector<bool> _typed;
             Array<RegisterState, kMaxProgramRegisters> _registers{};
+            bool _resultUnrecorded = false;
         };
 
         void AppendNode(const ProgramTrace& trace, uint32_t index, size_t depth, uint32_t& lines, String& text) {

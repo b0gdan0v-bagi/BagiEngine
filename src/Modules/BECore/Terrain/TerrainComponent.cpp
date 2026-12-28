@@ -113,12 +113,18 @@ namespace BECore {
     }
 
     void TerrainComponent::ReadHeightMap() {
-        _samples.clear();
-        _side = 0;
         if (_heightMap.Empty()) {
+            _samples.clear();
+            _side = 0;
             return;
         }
-        if (const std::expected<HeightField, String> loaded = TakeHeightMap()) {
+        TakeSamples(TakeHeightMap());
+    }
+
+    void TerrainComponent::TakeSamples(const std::expected<HeightField, String>& loaded) {
+        _samples.clear();
+        _side = 0;
+        if (loaded) {
             _samples.assign(loaded->Samples().begin(), loaded->Samples().end());
             _side = loaded->Side();
         } else {
@@ -132,7 +138,8 @@ namespace BECore {
         }
         // Not through Refresh(), which reads the file only when a field moved
         _inputs = MakeInputs();
-        ReadHeightMap();
+        // The cache may hold the samples from before the rewrite
+        TakeSamples(LoadHeightMap(CoreManager::GetFileSystem()));
         BuildField();
         ++_revision;
     }
@@ -256,6 +263,8 @@ namespace BECore {
     }
 
     size_t ReloadTerrainHeightMaps(Span<const IntrusivePtr<Scene>> scenes, PoolString path) {
+        // Also with no tile to reload: a later attach must not take the old samples
+        CoreManager::GetResourceManager().Evict(path.ToStringView());
         size_t count = 0;
         for (const IntrusivePtr<Scene>& scene : scenes) {
             if (SceneSpatialSystem* const system = scene->FindSystem<SceneSpatialSystem>()) {

@@ -151,11 +151,16 @@ namespace BECore {
 
         const uint64_t budget = GetBudgetBytes();
         Vector<IntrusivePtr<IResource>> evicted;
-        const uint64_t left = _cache.TakeLeastRecentlyUsed(budget, evicted);
-        if (!evicted.empty()) {
+        uint64_t left = 0;
+        // Again while over the budget: what only a dropped resource held (a material its textures) is unused once that one is destroyed
+        do {
+            left = _cache.TakeLeastRecentlyUsed(budget, evicted);
+            if (evicted.empty()) {
+                break;
+            }
             WaitForGpu();
             evicted.clear();
-        }
+        } while (left > budget);
 
         if (left <= budget) {
             _overBudgetReported = false;
@@ -197,7 +202,12 @@ namespace BECore {
         if (_cache.HasUnused()) {
             WaitForGpu();
         }
-        return _cache.RemoveUnused();
+        size_t removed = 0;
+        // One pass misses what a dropped resource held when it came earlier in the walk
+        while (const size_t pass = _cache.RemoveUnused()) {
+            removed += pass;
+        }
+        return removed;
     }
 
     bool ResourceManager::Evict(StringView path) {

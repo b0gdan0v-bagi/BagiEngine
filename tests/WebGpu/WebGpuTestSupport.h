@@ -41,7 +41,7 @@ namespace BECore::Tests {
         WGPUBufferDescriptor descriptor = WGPU_BUFFER_DESCRIPTOR_INIT;
         descriptor.usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst;
         descriptor.size = byteSize;
-        const WebGpuBufferPtr buffer(wgpuDeviceCreateBuffer(backend.GetDevice(), &descriptor));
+        const WebGpuOwnBufferPtr buffer(wgpuDeviceCreateBuffer(backend.GetDevice(), &descriptor));
 
         WGPUTexelCopyTextureInfo source = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
         source.texture = texture;

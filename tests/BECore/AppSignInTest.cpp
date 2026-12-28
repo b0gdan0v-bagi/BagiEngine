@@ -148,7 +148,7 @@ namespace BECore::Tests {
 
         TEST_F(AppSignInFileTest, AClaimKeepsTheCookieAndLeavesNoConfig) {
             if (!kHasShell) {
-                GTEST_SKIP();
+                GTEST_SKIP() << "no POSIX shell for the scripts";
             }
             const String curl = MakeFakeCurl(_folder, "printf 'HTTP/2 303 \\r\\nset-cookie: session=tok.sig; Path=/\\r\\n\\r\\n\\n303\\n'");
 
@@ -172,7 +172,7 @@ namespace BECore::Tests {
 
         TEST_F(AppSignInFileTest, ARefusedClaimKeepsNothing) {
             if (!kHasShell) {
-                GTEST_SKIP();
+                GTEST_SKIP() << "no POSIX shell for the scripts";
             }
             const StringView answers[] = {
                 "printf 'HTTP/2 403 \\r\\nset-cookie: session=x\\r\\n\\r\\n\\n403\\n'",
@@ -187,7 +187,7 @@ namespace BECore::Tests {
 
         TEST_F(AppSignInFileTest, ACancelledClaimDoesNotWaitForTheSite) {
             if (!kHasShell) {
-                GTEST_SKIP();
+                GTEST_SKIP() << "no POSIX shell for the scripts";
             }
             const String curl = MakeFakeCurl(_folder, "exec sleep 600");
             _cancel = true;

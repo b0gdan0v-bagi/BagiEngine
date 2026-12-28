@@ -46,7 +46,10 @@ namespace BECore {
             }
         }
 
-        /** Blocks until every task of the group at the time of the call has finished (a task added later is not waited for). */
+        /**
+         * Blocks until every task of the group at the time of the call has finished (a task added later is not waited for). Waits as
+         * TaskHandle::Wait does, so never from a pool job while one is unfinished.
+         */
         void WaitAll() {
             Vector<IntrusivePtr<TaskHandleBase>> handlesCopy;
             {

@@ -208,15 +208,6 @@ namespace BECore {
                                            collector, JPH::ShapeFilter());
         }
 
-        /// The body @p id names while it is in the simulation; null for none, so for a disabled one
-        const JPH::Body* FindAddedBody(const PhysicsWorld3DState& state, const JPH::BodyID& id) {
-            if (id.IsInvalid()) {
-                return nullptr;
-            }
-            const JPH::Body* const body = state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(id);
-            return body != nullptr && body->IsInBroadPhase() ? body : nullptr;
-        }
-
         void CollectWorldShapes(PhysicsWorld3DState& state) {
             for (const PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
                 const ColliderComponent* const collider = record.component;
@@ -230,7 +221,7 @@ namespace BECore {
                     continue;
                 }
                 const PhysicsBodyRecord3D& owner = state.bodies.Get(*FindBodyComponent(*node));
-                const JPH::Body* const body = FindAddedBody(state, owner.body);
+                const JPH::Body* const body = state.world.FindAddedBody(owner.body);
                 if (body == nullptr) {
                     continue;
                 }
@@ -249,7 +240,7 @@ namespace BECore {
         }
 
         void AddBodyBounds(PhysicsWorld3DState& state, const JPH::BodyID& id) {
-            if (const JPH::Body* const body = FindAddedBody(state, id)) {
+            if (const JPH::Body* const body = state.world.FindAddedBody(id)) {
                 const JPH::AABox& bounds = body->GetWorldSpaceBounds();
                 state.debugWireframe.AddBounds(ToVec3(bounds.mMin) * state.built.unitsPerMeter, ToVec3(bounds.mMax) * state.built.unitsPerMeter, ToColor(b2_colorGold));
             }
@@ -399,8 +390,8 @@ namespace BECore {
                 if (record.component == nullptr || !record.component->IsEnabled() || !record.made) {
                     continue;
                 }
-                const JPH::Body* const bodyA = FindAddedBody(state, record.bodyA);
-                const JPH::Body* const bodyB = FindAddedBody(state, record.bodyB);
+                const JPH::Body* const bodyA = state.world.FindAddedBody(record.bodyA);
+                const JPH::Body* const bodyB = state.world.FindAddedBody(record.bodyB);
                 if (bodyA == nullptr || bodyB == nullptr) {
                     continue;
                 }
@@ -499,7 +490,7 @@ namespace BECore {
         state.debugWireframe.Begin(*camera, {renderer.GetOutputWidth(), renderer.GetOutputHeight()}, renderer.GetViewTransform());
         if (!built) {
             ComponentProblems ignored;  // content_validate and the step tell of them
-            const PhysicsWorld3DValues world = CheckWorld3DValues(*state.worlds.front(), ignored);
+            const PhysicsWorld3DValues world = CheckWorld3DValues(*state.worlds.GetRunner(), ignored);
             CollectColliders(state, world.unitsPerMeter);
             CollectRopePreviews(state, scene.GetRootNode(), world);
         } else {

@@ -15,7 +15,9 @@
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Reflection/TypeTraits.h>
 #include <BECore/Types/Types.h>
+#include <BECore/UI/UIColor.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Physics/PhysicsVec3.h>
 #include <cstdint>
 
 namespace BECore {
@@ -129,6 +131,18 @@ namespace BECore {
             BE_REFLECT_FIELD FixedVector<Rect, 2> rects;
             BE_REFLECT_FIELD Optional<Quat> maybeQuat;
             BE_REFLECT_FIELD Optional<Vec3> noVec3;
+        };
+
+        /// Types derived from a `Math` type, whose saved form is not their base's, and hash maps keyed by a `PoolString`, which has no `<`
+        struct JsonWriteDerivedMath {
+            BE_CLASS(JsonWriteDerivedMath)
+
+            BE_REFLECT_FIELD PhysicsVec3 flat;
+            BE_REFLECT_FIELD UIColor themed;
+            BE_REFLECT_FIELD Vector<PhysicsVec3> flats;
+            BE_REFLECT_FIELD Vector<UIColor> colors;
+            BE_REFLECT_FIELD HashMap<PoolString, int32_t> byName;
+            BE_REFLECT_FIELD HashMap<PoolString, JsonWriteInner> objectsByName;
         };
 
         /// A member named `key` and one named `value` next to it: the map entry's own `key` is replaced by it

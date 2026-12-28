@@ -1,9 +1,10 @@
 # tools
 
-Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest (`.venv/bin/python -m pytest tools/<t>/tests`), except the unittest suites of `newapp` and `web`, which ctest runs. No test or smoke of a tool passes or fails by how long something took: `.claude/rules/tests-module.md`, "Rules".
+Most tools have their own `CLAUDE.md`; Python tools have pytest suites outside ctest (`.venv/bin/python -m pytest tools/<t>/tests`), except the unittest suites that `tests/CMakeLists.txt` registers, which ctest runs. No test or smoke of a tool passes or fails by how long something took: `.claude/rules/tests-module.md`, "Rules".
 
 | Folder | What |
 |--------|------|
+| `common` | code the tools share, `bagi_*.py`: how a file is replaced, how a process tree is started and killed (`common/CLAUDE.md`) |
 | `todo` | CLI loader of the todo store (the BagiTodo service); nothing of the store is in git |
 | `newapp` | `new_app.py`: a new app in a repository of its own from a template (`newapp/CLAUDE.md`, `NEW_APP.md`) |
 | `control` | control API client, smoke test, scenario player, MCP server, the tool profiles of the editor's own server and the gateway, agent eval of the editor's MCP (`control/eval/`) |
@@ -46,15 +47,15 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 
 `CI/scripts/setup_vulkan_sdk.py` gives a macOS or Windows runner the Vulkan SDK (`glslc`, `slangc`, `spirv-cross`; on Windows also the `vulkan-1.dll` a runner without a GPU driver lacks): the version and the SHA-256s are pinned in it, and its install stays inside one folder, without `sudo` or a registry write. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_setup_vulkan_sdk.py`.
 
-After the build both workflows run the default ctest preset, then the pytest suites `tools/control/tests` and `tools/todo/tests`, then the check of the number of tests; a failed ctest run leaves the other two running. Last, `newapp/tests/build_app_test.py` builds an app from the template of `newapp` (a second build of the engine), so the ccache is saved after it.
+After the build both workflows run the default ctest preset, then the pytest suites `tools/control/tests` and `tools/todo/tests`, then the check of the number of tests; a failed ctest run leaves the other two running. Last, `newapp/tests/build_app_test.py` builds an app from the template of `newapp` (a second build of the engine), so the ccache is saved after it. ctest writes its JUnit file with whole outputs outside the checkout, and the count check reads it (`--junit`) to print the skipped cases by reason.
 
-`CI/scripts/check_test_count.py --preset <p>` guards against a silent drop in the number of tests, against the floors of the preset in `CI/test_count_floor.json`: the ctest entries of the test preset, the gtest cases of its executables (the entries are mostly shards, whose number stays when cases or whole source files go) and the pytest cases collected in the two suites. A `null` floor is a count not taken yet: set it from the first run on that platform. A floor is lowered only in the commit that removes the tests. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_check_test_count.py`.
+`CI/scripts/check_test_count.py --preset <p>` guards against a silent drop in the number of tests, against the floors of the preset in `CI/test_count_floor.json`: the ctest entries of the test preset, the gtest cases of its executables (the entries are mostly shards, whose number stays when cases or whole source files go) and the pytest cases collected in the two suites. A `null` floor is a count not taken yet: set it from the first run on that platform. A floor is lowered only in the commit that removes the tests. With `--junit` it also names skips over `CI/expected_skips.json`, which never changes its exit code. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_check_test_count.py`.
 
 ## pipelines.toml
 
 The root's `pipelines.toml` is what the owner's CI builds of this repository (`demo`, `macos`, `editor`, `desktop`, `editor-windows`, `windows-tests`, `artgen`): jobs, what they need, the gate where the owner says yes, the files they hand on. The CI reads it from the commit it builds, so a branch can change its own pipeline. It is a service of the owner's outside this repository, so the file names no address of it and no secret: the scripts read the `.env` of the main checkout. A step is one command without a shell, the same on macOS and Windows.
 
-After ctest, `windows-tests` runs `CI/scripts/run_python_suites.py`: the pytest suites of `artgen`, `export`, `mobile` and `CI/scripts`, which nothing else runs on Windows. A red ctest skips the step.
+After ctest, `windows-tests` runs `CI/scripts/run_python_suites.py`: the pytest suites of `artgen`, `common`, `export`, `mobile` and `CI/scripts`, which nothing else runs on Windows. A red ctest skips the step.
 
 A job's worktree is cleaned before each run (`git clean -ffdx`) and has no `.venv` unless the job keeps it: `alltests.py` takes `--main-checkout`, and `--show-output` so that the CI's page has its log and reads the percent from the lines of ninja and ctest, the build targets link the venv themselves and take `--no-tests`, since the tests are a job; the web build of `demo` also takes `--smoke`, the browser smoke under the machine's Playwright venv (`tools/web/DEPLOY.md`).
 

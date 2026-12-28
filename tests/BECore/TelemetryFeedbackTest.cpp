@@ -293,7 +293,33 @@ namespace BECore::Tests {
         EXPECT_FALSE(telemetry.SendFeedback(telemetry.DraftFeedback(), "the disk is full"));
         EXPECT_TRUE(telemetry.GetSealedPieces().empty()) << "what the form calls failed is not sent from memory";
         EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
-        EXPECT_TRUE(telemetry.SendFeedback(telemetry.DraftFeedback(), "again"));
+        ASSERT_TRUE(telemetry.SendFeedback(telemetry.DraftFeedback(), "again"));
+
+        _host->state = "level 3";
+        ASSERT_TRUE(telemetry.SendFeedback(Draft(telemetry), "accepted with files"));
+        const size_t accepted = telemetry.GetSealedPieces().size();
+        telemetry.Send(TelemetryTestLevel{.level = 3});
+        // After the last sealed piece: the open one, the picture, the state, then the record
+        const uint32_t open = telemetry.GetSealedPieces().back().index + 1;
+        const auto fileOf = [&](uint32_t index, StringView extension) {
+            return save / TelemetrySpool::kFolderName / StringView(Format("{:012}-{}-{:010}{}", telemetry.GetStartedUnixSeconds(), telemetry.GetStreamId(), index, extension));
+        };
+        ASSERT_TRUE(CreateDirectories(fileOf(open + 3, TelemetrySpool::kPieceExtension)).has_value());
+
+        EXPECT_FALSE(telemetry.SendFeedback(Draft(telemetry), "full again"));
+        EXPECT_EQ(telemetry.GetSealedPieces().size(), accepted + 1) << "what was accepted and the open piece stay";
+        EXPECT_EQ(telemetry.GetSealedPieces().back().index, open);
+        for (const uint32_t index : {open + 1, open + 2}) {
+            EXPECT_FALSE(GetFileInfo(fileOf(index, TelemetrySpool::kAttachmentExtension)).has_value()) << index;
+        }
+        size_t attachments = 0;
+        for (const TelemetryPiece& piece : telemetry.GetSealedPieces()) {
+            if (piece.kind == TelemetryPieceKind::Attachment) {
+                ++attachments;
+                EXPECT_TRUE(GetFileInfo(fileOf(piece.index, TelemetrySpool::kAttachmentExtension)).has_value()) << piece.index;
+            }
+        }
+        EXPECT_EQ(attachments, 2u) << "the files of the accepted feedback";
     }
 
     // On Windows the state of an app names the home folder with its backslashes doubled

@@ -23,10 +23,6 @@ namespace BECore {
 
     namespace {
 
-        std::unexpected<ControlError> InvalidParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         /// The `root` and the `path` every property method takes
         struct PropertyNames {
             String root;
@@ -252,7 +248,7 @@ namespace BECore {
             }
             const Optional<bool> flag = GetParamBool(params, key);
             if (!flag.has_value()) {
-                return InvalidParams(Format("'{}' has to be a boolean", key));
+                return RefuseInvalidParams(Format("'{}' has to be a boolean", key));
             }
             return *flag;
         }
@@ -287,20 +283,6 @@ namespace BECore {
             return joined;
         }
 
-        /// A member of @p params that is none of @p allowed is refused with the names the method takes, so a client that misspelled one learns it at once instead of getting the default
-        template <size_t N>
-        std::expected<void, ControlError> RefuseUnknownMembers(JsonView params, StringView method, const Array<StringView, N>& allowed) {
-            for (const JsonMember member : params.Members()) {
-                const auto known = [&member](StringView name) { return member.key.TextEquals(name); };
-                if (eastl::find_if(allowed.begin(), allowed.end(), known) == allowed.end()) {
-                    String key;
-                    member.key.ReadText(key);
-                    return InvalidParams(Format("'{}' is not an argument of {}; it takes: {}", ShownClientText(key), method, JoinNames(allowed)));
-                }
-            }
-            return {};
-        }
-
         /// The `fields` array: strings that are all in @p allowed, as their positions there; absent and `[]` are no name
         template <size_t N>
         std::expected<Vector<size_t>, ControlError> ReadFieldNames(JsonView params, const Array<StringView, N>& allowed) {
@@ -310,16 +292,16 @@ namespace BECore {
                 return positions;
             }
             if (!fields->IsArray()) {
-                return InvalidParams(Format("'fields' has to be an array of names: {}", JoinNames(allowed)));
+                return RefuseInvalidParams(Format("'fields' has to be an array of names: {}", JoinNames(allowed)));
             }
             for (const JsonView item : fields->Items()) {
                 String name;
                 if (!item.IsString() || !item.ReadText(name)) {
-                    return InvalidParams(Format("'fields' has to hold names only: {}", JoinNames(allowed)));
+                    return RefuseInvalidParams(Format("'fields' has to hold names only: {}", JoinNames(allowed)));
                 }
                 const auto found = eastl::find_if(allowed.begin(), allowed.end(), [&name](StringView known) { return name == known; });
                 if (found == allowed.end()) {
-                    return InvalidParams(Format("'{}' is not a name of 'fields'; it takes: {}", ShownClientText(name), JoinNames(allowed)));
+                    return RefuseInvalidParams(Format("'{}' is not a name of 'fields'; it takes: {}", ShownClientText(name), JoinNames(allowed)));
                 }
                 positions.push_back(static_cast<size_t>(found - allowed.begin()));
             }
@@ -333,10 +315,10 @@ namespace BECore {
             }
             auto query = GetParamString(params, "query");
             if (!query) {
-                return InvalidParams("'query' has to be a string");
+                return RefuseInvalidParams("'query' has to be a string");
             }
             if (query->size() > kMaxQueryBytes) {
-                return InvalidParams(Format("'query' has to be at most {} bytes", kMaxQueryBytes));
+                return RefuseInvalidParams(Format("'query' has to be at most {} bytes", kMaxQueryBytes));
             }
             return std::move(*query);
         }
@@ -347,15 +329,15 @@ namespace BECore {
             }
             const Optional<int64_t> limit = GetParamInt(params, "limit");
             if (!limit || *limit < 1 || *limit > kMaxListTypesLimit) {
-                return InvalidParams(Format("'limit' has to be an integer from 1 to {}", kMaxListTypesLimit));
+                return RefuseInvalidParams(Format("'limit' has to be an integer from 1 to {}", kMaxListTypesLimit));
             }
             return static_cast<size_t>(*limit);
         }
 
         void HandleListTypes(ControlCall& call, const ControlService& service) {
             const JsonView params = call.Params();
-            if (const auto refused = RefuseUnknownMembers(params, "list_types", kListTypesMembers); !refused) {
-                call.Fail(refused.error());
+            if (const Optional<ControlError> refused = CheckParamNames(params, "list_types", {kListTypesMembers.data(), kListTypesMembers.size()})) {
+                call.Fail(*refused);
                 return;
             }
             const TypeRegistry& registry = TypeRegistry::GetInstance();
@@ -414,8 +396,8 @@ namespace BECore {
 
         void HandleDescribeType(ControlCall& call, const ControlService& service) {
             const JsonView params = call.Params();
-            if (const auto refused = RefuseUnknownMembers(params, "describe_type", kDescribeTypeMembers); !refused) {
-                call.Fail(refused.error());
+            if (const Optional<ControlError> refused = CheckParamNames(params, "describe_type", {kDescribeTypeMembers.data(), kDescribeTypeMembers.size()})) {
+                call.Fail(*refused);
                 return;
             }
             const auto name = RequireParamString(params, "name");
@@ -454,10 +436,14 @@ namespace BECore {
 
     }  // namespace
 
+    ControlError MakeUnknownRootError(StringView name) {
+        return MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(name)));
+    }
+
     std::expected<RootTarget, ControlError> ResolveRoot(const ControlService& service, StringView name) {
         const ControlRoot* root = service.Roots().Find(name);
         if (root == nullptr) {
-            return std::unexpected(MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(name))));
+            return std::unexpected(MakeUnknownRootError(name));
         }
         const TypedRef object = root->resolve ? root->resolve() : TypedRef{};
         if (!object) {

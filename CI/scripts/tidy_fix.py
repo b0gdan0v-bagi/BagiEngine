@@ -20,6 +20,7 @@ After running, apply clang-format to keep consistent style:
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -30,7 +31,7 @@ _script_dir = Path(__file__).resolve().parent
 if str(_script_dir) not in sys.path:
     sys.path.insert(0, str(_script_dir))
 
-from format_sources import load_ignore_patterns  # noqa: E402
+from format_sources import GitError, get_all_source_files, get_changed_files, load_ignore_patterns  # noqa: E402
 
 SOURCE_EXTENSIONS = {".cpp", ".c"}
 
@@ -43,15 +44,6 @@ _BAD_ARG_PREFIXES = (
     "/Fp",   # path to compiled .pch file — does not exist
     "@",     # response-file (e.g. @*.modmap from C++ module scanning)
 )
-
-
-def is_excluded(rel_path: str, ignore_patterns: list[str]) -> bool:
-    norm = rel_path.replace("\\", "/")
-    for p in ignore_patterns:
-        p_norm = p.rstrip("/")
-        if norm == p_norm or norm.startswith(p_norm + "/"):
-            return True
-    return False
 
 
 def find_clang_tidy(project_root: Path) -> Path | None:
@@ -73,6 +65,18 @@ def find_clang_tidy(project_root: Path) -> Path | None:
     return None
 
 
+def sysroot_args() -> list[str]:
+    """The macOS SDK for clang-tidy: the compile commands of Apple's clang name none, and another clang then finds no standard header."""
+    if sys.platform != "darwin":
+        return []
+    try:
+        out = subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (subprocess.TimeoutExpired, OSError):
+        return []
+    sdk = out.stdout.strip()
+    return [f"--extra-arg=-isysroot{sdk}"] if out.returncode == 0 and sdk else []
+
+
 def find_compile_commands(project_root: Path, build_dir_arg: str | None) -> Path | None:
     if build_dir_arg:
         candidate = Path(build_dir_arg)
@@ -92,85 +96,94 @@ def find_compile_commands(project_root: Path, build_dir_arg: str | None) -> Path
     return None
 
 
-def filter_compile_commands(db_path: Path, out_dir: Path) -> Path:
-    """Write a filtered compile_commands.json to out_dir.
+def drop_clang_pch(args: list[str]) -> list[str]:
+    """Without `-Xclang -include-pch -Xclang <file>`: a PCH is read only by the clang that built it, and clang-tidy is often another one
+    (Homebrew's over Apple's). The `-include` of the plain header stays."""
+    kept: list[str] = []
+    i = 0
+    while i < len(args):
+        if args[i : i + 3] == ["-Xclang", "-include-pch", "-Xclang"]:
+            i += 4
+            continue
+        kept.append(args[i])
+        i += 1
+    return kept
 
-    Strips MSVC PCH flags (/Yu, /Fp) and modmap response-file references (@...)
-    that clang-tidy cannot resolve in a configure-only build.  The /FI
+
+def split_windows_command(command: str) -> list[str]:
+    """The arguments of a command line by the rules of the MSVC runtime: backslashes are literal unless they precede a quote, and `""`
+    inside quotes is a quote. Raises ValueError on a quote that is not closed."""
+    args: list[str] = []
+    current: list[str] | None = None
+    quoted = False
+    i = 0
+    while i < len(command):
+        char = command[i]
+        if char in " \t" and not quoted:
+            if current is not None:
+                args.append("".join(current))
+                current = None
+            i += 1
+            continue
+        if current is None:
+            current = []
+        if char == "\\":
+            end = i
+            while end < len(command) and command[end] == "\\":
+                end += 1
+            count = end - i
+            if end < len(command) and command[end] == '"':
+                current.append("\\" * (count // 2))
+                if count % 2:
+                    current.append('"')
+                    end += 1
+            else:
+                current.append("\\" * count)
+            i = end
+        elif char == '"':
+            if quoted and command[i + 1 : i + 2] == '"':
+                current.append('"')
+                i += 2
+            else:
+                quoted = not quoted
+                i += 1
+        else:
+            current.append(char)
+            i += 1
+    if quoted:
+        raise ValueError("No closing quotation")
+    if current is not None:
+        args.append("".join(current))
+    return args
+
+
+def filter_compile_commands(db_path: Path, out_dir: Path) -> Path:
+    """Write a filtered compile_commands.json to out_dir, every entry as an `arguments` array.
+
+    Strips the PCH flags (MSVC /Yu, /Fp; clang -include-pch) and modmap response-file
+    references (@...) that clang-tidy cannot resolve.  The /FI
     force-include flag is preserved so that pch.h is still included as a plain
     header, giving clang-tidy access to all common declarations.
+    Raises ValueError for a command that does not split.
     """
     with db_path.open("r", encoding="utf-8") as f:
         entries = json.load(f)
 
+    split = split_windows_command if sys.platform == "win32" else shlex.split
     for entry in entries:
-        if "arguments" in entry:
-            entry["arguments"] = [
-                a for a in entry["arguments"]
-                if not any(a.startswith(p) for p in _BAD_ARG_PREFIXES)
-            ]
-        elif "command" in entry:
-            import shlex
+        args = entry.get("arguments")
+        if args is None:
+            command = entry.pop("command", "")
             try:
-                args = shlex.split(entry["command"], posix=False)
-                args = [a for a in args if not any(a.startswith(p) for p in _BAD_ARG_PREFIXES)]
-                entry["command"] = subprocess.list2cmdline(args)
-            except ValueError:
-                pass
+                args = split(command)
+            except ValueError as e:
+                raise ValueError(f"the compile command of {entry.get('file')} does not split: {e}") from e
+        entry["arguments"] = drop_clang_pch([a for a in args if not a.startswith(_BAD_ARG_PREFIXES)])
 
     out_path = out_dir / "compile_commands.json"
     with out_path.open("w", encoding="utf-8") as f:
         json.dump(entries, f, indent=2)
     return out_path
-
-
-def get_changed_files(project_root: Path, ignore_patterns: list[str]) -> list[Path]:
-    try:
-        out = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD"],
-            cwd=project_root,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        if out.returncode != 0:
-            return []
-        names = set(out.stdout.strip().splitlines()) if out.stdout.strip() else set()
-    except (subprocess.TimeoutExpired, FileNotFoundError):
-        return []
-
-    result = []
-    for name in names:
-        if not name:
-            continue
-        p = Path(name)
-        if p.suffix.lower() not in SOURCE_EXTENSIONS:
-            continue
-        if is_excluded(name.replace("\\", "/"), ignore_patterns):
-            continue
-        result.append(project_root / p)
-    return result
-
-
-def get_all_source_files(project_root: Path, ignore_patterns: list[str]) -> list[Path]:
-    result = []
-    for top in ("src", "config", "tools/stress", "tools/demo", "tools/player"):
-        top_path = project_root / top
-        if not top_path.is_dir():
-            continue
-        for path in top_path.rglob("*"):
-            if not path.is_file():
-                continue
-            if path.suffix.lower() not in SOURCE_EXTENSIONS:
-                continue
-            try:
-                rel = path.relative_to(project_root)
-            except ValueError:
-                continue
-            if is_excluded(str(rel).replace("\\", "/"), ignore_patterns):
-                continue
-            result.append(path)
-    return sorted(result)
 
 
 def main() -> int:
@@ -213,20 +226,25 @@ def main() -> int:
     print(f"Using compile_commands.json: {compile_commands_db.relative_to(project_root)}")
 
     # Build a filtered copy of compile_commands.json in a temp directory.
-    # This removes MSVC PCH artefact flags that clang-tidy cannot resolve
-    # without an actual build, while preserving /FI (force-include) so that
-    # pch.h is still available as a plain header.
     tmp_dir = Path(tempfile.mkdtemp(prefix="bagi_tidy_"))
     try:
-        filtered_db = filter_compile_commands(compile_commands_db, tmp_dir)
+        try:
+            filtered_db = filter_compile_commands(compile_commands_db, tmp_dir)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
         build_dir = filtered_db.parent
 
         ignore_patterns = load_ignore_patterns(project_root)
         if args.changed:
-            files = get_changed_files(project_root, ignore_patterns)
+            try:
+                files = get_changed_files(project_root, ignore_patterns, SOURCE_EXTENSIONS)
+            except GitError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                return 1
             print(f"Processing {len(files)} changed file(s)...")
         else:
-            files = get_all_source_files(project_root, ignore_patterns)
+            files = get_all_source_files(project_root, ignore_patterns, SOURCE_EXTENSIONS)
             print(f"Processing {len(files)} file(s)...")
 
         if not files:
@@ -235,11 +253,12 @@ def main() -> int:
 
         creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         failed = []
+        extra_args = sysroot_args()
         for path in files:
             rel = path.relative_to(project_root)
             try:
                 result = subprocess.run(
-                    [str(clang_tidy), "-p", str(build_dir), str(path), "--fix"],
+                    [str(clang_tidy), "-p", str(build_dir), str(path), "--fix", *extra_args],
                     cwd=project_root,
                     capture_output=True,
                     text=True,
@@ -248,11 +267,13 @@ def main() -> int:
                     timeout=60,
                     creationflags=creationflags,
                 )
-                if result.returncode not in (0, 1):
+                if result.returncode != 0:
                     failed.append((str(rel), result.stderr.strip()))
-                    print(f"Error: {rel}", file=sys.stderr)
-                    if result.stderr.strip():
-                        print(f"  {result.stderr.strip()}", file=sys.stderr)
+                    print(f"Error: {rel} (clang-tidy exit {result.returncode})", file=sys.stderr)
+                    # The diagnostics that say why are on stdout
+                    for output in (result.stdout.strip(), result.stderr.strip()):
+                        if output:
+                            print(output, file=sys.stderr)
                 else:
                     print(str(rel))
                     if result.stderr.strip():

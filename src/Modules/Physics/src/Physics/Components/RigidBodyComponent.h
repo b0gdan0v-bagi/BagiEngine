@@ -117,7 +117,7 @@ namespace BECore {
         /// False without a body, and for one that sleeps
         BE_FUNCTION [[nodiscard]] bool IsAwake() const;
 
-        /// Acts for the next step alone, and is dropped while the physics is paused
+        /// Acts for the next step alone, and is dropped while the physics is paused or no world component of the scene steps the body
         BE_FUNCTION void AddForce(const Vec3& force);
         /// Changes the velocity at the next step; one given while the physics is paused waits for it
         BE_FUNCTION void AddImpulse(const Vec3& impulse);
@@ -170,6 +170,9 @@ namespace BECore {
         /// Empty while there is no body or it is switched off
         [[nodiscard]] Optional<Vec3> FindLiveLinearVelocity() const;
         [[nodiscard]] Optional<Vec3> FindLiveAngularVelocity() const;
+
+        /// Whether a force or a torque given now is for a step that comes
+        [[nodiscard]] bool TakesForces() const;
 
         /// Adds @p value to the @p part of the waiting pushes; @p what names it in the log
         void Push(Vec3 RigidBodyPushes::* part, const Vec3& value, StringView what);

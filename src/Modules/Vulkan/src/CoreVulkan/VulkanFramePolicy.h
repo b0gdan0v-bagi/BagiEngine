@@ -17,6 +17,15 @@ namespace BECore::VulkanFramePolicy {
     constexpr uint64_t kFenceTimeoutNs = 5'000'000'000;
     static_assert(kFenceTimeoutNs != UINT64_MAX, "an infinite wait is what the timeout exists to avoid");
 
+    /// The limit of a backend without a window, where a skipped frame is a lost picture and no user waits at a frozen screen: only a
+    /// hang reaches it, however loaded the machine
+    constexpr uint64_t kOffscreenFenceTimeoutNs = 120'000'000'000;
+
+    /// How long the backend waits for the fence of a frame slot
+    [[nodiscard]] constexpr uint64_t FenceTimeoutNs(bool offscreen) {
+        return offscreen ? kOffscreenFenceTimeoutNs : kFenceTimeoutNs;
+    }
+
     /// What the frame does after a call: Proceed (the call worked), Skip (the frame records and submits nothing; the
     /// next one tries again), DeviceLost (terminal: the device will not come back, every later frame is skipped)
     CORE_ENUM(FrameStep, uint8_t, Proceed, Skip, DeviceLost)
@@ -33,6 +42,13 @@ namespace BECore::VulkanFramePolicy {
             default:
                 return FrameStep::Skip;
         }
+    }
+
+    /// Whether a single-time submit has run, by the wait on its own fence (VK_NOT_READY without a fence) and by the
+    /// queue-wide wait that follows one that did not succeed: a queue that went idle has finished everything submitted
+    /// to it, a fence that timed out before notwithstanding
+    [[nodiscard]] constexpr bool HasSubmitFinished(VkResult fenceWait, VkResult queueIdle) {
+        return fenceWait == VK_SUCCESS || queueIdle == VK_SUCCESS;
     }
 
     /// True when a failure is worth a log line: the first of a streak, or another cause than the one logged last

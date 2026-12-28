@@ -43,7 +43,8 @@ FOLDER_PATH = re.compile(r"/\S+/")  # the folders of this machine in a printed p
 def play(exe: Path, scenario: Path, *flags: str) -> tuple[int, str]:
     player = ENGINE_ROOT / "tools" / "control" / "bagi_play.py"
     failures = scenario.parent / FAILURES_FOLDER
-    done = subprocess.run([sys.executable, str(player), str(exe), str(scenario), "--failures", str(failures), *flags], capture_output=True, text=True, check=False)
+    done = subprocess.run([sys.executable, str(player), str(exe), str(scenario), "--failures", str(failures), *flags], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", check=False)
     return done.returncode, FOLDER_PATH.sub("", done.stdout + done.stderr)
 
 

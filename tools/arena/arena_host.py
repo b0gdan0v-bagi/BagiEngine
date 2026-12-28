@@ -10,36 +10,35 @@ import importlib.util
 import io
 import os
 import platform
-import signal
 import subprocess
 import sys
 import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO, Callable, Iterator
+from typing import Callable, Iterator
 
-WINDOWS = "Windows"
+# `arena_run.TOOL_NEIGHBOURS` puts the file at the same place beside a run's copy of this one
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+import bagi_files  # noqa: E402
+import bagi_process  # noqa: E402
+from bagi_files import open_atomic, write_atomic  # noqa: E402,F401
+from bagi_process import CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, KILL_SECONDS, WINDOWS  # noqa: E402
+
 MACOS = "Darwin"
 
-# On Windows a file another process has open cannot be replaced, and one being replaced may refuse to open: both pass at
-# once, so they are tried again for this long.
-BUSY_RETRY_SECONDS = 5.0
+# Between two tries of a lock another holder has
 BUSY_PAUSE_SECONDS = 0.02
 # How often a portion in flight is asked about a stop: the stop must take effect within seconds.
 POLL_SECONDS = 0.25
 # A probe of a lock holds it for a moment, so one refusal does not say that its owner lives.
 PROBE_ATTEMPTS = 3
 PROBE_PAUSE_SECONDS = 0.01
-# A tree that was asked to end and has not by then loses at least its first process.
-KILL_SECONDS = 10.0
 
 # <winbase.h>; `subprocess` names these on Windows only
-CREATE_NEW_PROCESS_GROUP = 0x00000200
 NORMAL_PRIORITY_CLASS = 0x00000020
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
-CREATE_NO_WINDOW = 0x08000000
 ES_SYSTEM_REQUIRED = 0x00000001
 ES_CONTINUOUS = 0x80000000
 # What a process on the other systems adds to its niceness
@@ -195,28 +194,13 @@ def append_errors(log: Path) -> None:
 def portion_options(system: str | None = None) -> dict:
     """What `Popen` of a portion's program needs: no window and a low priority on Windows, elsewhere a group of its own,
     which is what `kill_tree` ends."""
-    if _system(system) == WINDOWS:
-        return {"creationflags": CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS}
-    return {"start_new_session": True}
+    return bagi_process.group_options(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, _system(system))
 
 
-def kill_tree(process: subprocess.Popen, system: str | None = None, run: Callable = subprocess.run,
+def kill_tree(process: subprocess.Popen, system: str | None = None, run: Callable | None = None,
               killpg: Callable[[int, int], None] | None = None) -> None:
     """Ends `process`, started with `portion_options`, with everything it started, and waits for it."""
-    try:
-        if _system(system) == WINDOWS:
-            # By its full path: a bare name is looked up in the current folder first
-            taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
-            run([taskkill, "/T", "/F", "/PID", str(process.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL, check=False, timeout=KILL_SECONDS)
-        else:
-            (killpg or os.killpg)(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
-        process.wait(KILL_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    if process.poll() is None:
-        process.kill()
-        process.wait()
+    bagi_process.kill_tree(process, KILL_SECONDS, _system(system), run, killpg)
 
 
 @dataclass(frozen=True)
@@ -360,20 +344,9 @@ class CpuLoad:
 # Files
 
 
-def _while_busy(action):
-    deadline = time.monotonic() + BUSY_RETRY_SECONDS
-    while True:
-        try:
-            return action()
-        except PermissionError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(BUSY_PAUSE_SECONDS)
-
-
 def read_text(path: Path) -> str:
     """The UTF-8 text of a file that another process may be replacing."""
-    return _while_busy(lambda: Path(path).read_text(encoding="utf-8"))
+    return bagi_files.while_busy(lambda: Path(path).read_text(encoding="utf-8"))
 
 
 def read_head(path: Path, size: int = -1) -> bytes:
@@ -383,7 +356,7 @@ def read_head(path: Path, size: int = -1) -> bytes:
         with Path(path).open("rb") as file:
             return file.read(size)
 
-    return _while_busy(read)
+    return bagi_files.while_busy(read)
 
 
 def read_tail(path: Path, size: int) -> tuple[bytes, bool]:
@@ -395,27 +368,4 @@ def read_tail(path: Path, size: int) -> tuple[bytes, bool]:
             file.seek(start)
             return file.read(size), start == 0
 
-    return _while_busy(read)
-
-
-@contextlib.contextmanager
-def open_atomic(path: Path) -> Iterator[BinaryIO]:
-    """A new file to write, which replaces `path` when the block ends without an error: a reader sees the old file or the new
-    one, whole."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f"{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "wb") as file:
-            yield file
-            file.flush()
-            os.fsync(file.fileno())
-        _while_busy(lambda: os.replace(temporary, path))
-    finally:
-        Path(temporary).unlink(missing_ok=True)
-
-
-def write_atomic(path: Path, text: str) -> None:
-    """Replaces `path` by `text` in UTF-8 with the line ends as given, as `open_atomic` does."""
-    with open_atomic(path) as file:
-        file.write(text.encode("utf-8"))
+    return bagi_files.while_busy(read)

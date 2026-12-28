@@ -25,13 +25,14 @@ response  {"id": 1, "ok": true,  "result": {...}}
 push      {"event": "state_changed", "data": {"app": "Stress", "version": 12, "state": {...}}}
 ```
 
-The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format (version 2 renamed the game words of version 1 to app).
+The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. A response too large for the send queue of its connection comes as `response_too_large`: the call ran, so ask again for less rather than repeat an action. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format (version 2 renamed the game words of version 1 to app).
 
 `state_changed` (`Apps/CLAUDE.md`) is sent at the end of the frame in which the state version of the active app moved, whoever moved it; `data` is what `get_state` answers. A subscribed global event is pushed as `{"event": <type name>, "data": <its fields>}`, an event of an object as `{"event": "object_event", "data": {"data", "event", "path", "root"}}`, both to every client. A subscription of a dead object ends **silently** (`EventControl.h`).
 
 ## Frame and threads
 
 - Only `Post()` and the opening and closing of clients are thread-safe. `Post()` tapes the text on the posting thread and queues it; everything else belongs to the main thread.
+- Behind the service, `ControlDeferred` holds the calls that wait (deferred and parked) and `ControlStepClock` the manual clock and the pause it asks for frames.
 - `CoreManager::OnGameCycle` calls `Drain()` as stage **1b**: after input, before `TaskManager::Update`, so a command sees this frame's input and this frame's logic and render see what it changed. `Application::RunFrame` calls `EndFrame()` after the present.
 - Requests run in the order they were posted (per posting thread). Not `TaskManager` for commands: its queue does not keep the order of equal priorities.
 - A handler ends in exactly one of `Reply()`, `Fail()`, `DeferFrames()`, `Park()`, and may replace or remove itself (so may a frame end hook): its capture outlives the call.
@@ -134,5 +135,6 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 5. Test it with a `ControlService` of its own, no transport (`tests/BECore/ControlServiceTest.cpp` is the pattern; the transport's tests: `RemoteControl/CLAUDE.md`).
 6. Write the method and its codes into the owning module's protocol description.
 7. A method that changes a content file calls `service.ReportFileTouch(path)` once that is done.
+8. Add its row to `tests/BECore/ControlMethodRulesTest.cpp`: what another client gets while an edit group is open, and whether a recording writes it. A method with no row fails the test; one that writes what a group addresses belongs in the gate (`Scene/SceneControlGroup.cpp`).
 
 An object a client may read or write by name is offered as a root: `service.Roots().Register("name", {provider})` where the owning module starts up. The provider is called on every request and its `TypedRef` is not kept past the handler.

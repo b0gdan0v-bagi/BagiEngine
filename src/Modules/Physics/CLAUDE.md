@@ -8,6 +8,8 @@ Ropes (`RopeComponent`) are of the 3D world only: `src/Physics/Jolt/Rope/CLAUDE.
 
 An origin shift of the scene moves the 3D world with it; the 2D one does not follow (`BECore/Scene/Origin/CLAUDE.md`).
 
+A rule of both worlds that names no solver (when a fault is logged again, what a write makes stale) goes into `Internal/PhysicsRecordRules.h`, not into a sync: copies of one have drifted apart. So do the list of world components (`Internal/PhysicsWorldList.h`) and the walk up the parents (`Internal/PhysicsFrameChain.h`).
+
 ## World (`PhysicsWorld2D`)
 
 - A physics component registers with the world **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).
@@ -38,8 +40,9 @@ In the simulation pass, after the fixed one: what came and went (a new world tak
 - Parents are read ahead of the step, so a **static or kinematic child of a body that moves in the step follows one step later**.
 - Fields are not compared: a write reaches the live world through a setter or `OnPropertyWritten(field)`; with no field named, a body applies only the fields that differ from what it last took, so an inspector edit of the damping keeps the velocity reached.
 - A rotation is written only when the body turned, since the write replaces a tilt off the Z axis. A kinematic body writes nothing it has no velocity for: its node is the exact statement of where it was carried.
+- A changed gravity of the world wakes its dynamic bodies, in both worlds: a sleeping one would not feel it.
 - A component that leaves takes its body, shape or joint at once; what is added waits for the step.
-- **Pushes** (`RigidBodyComponent::AddForce` and its kin) are at the centre of mass, with lengths in scene units, so an impulse of mass times a velocity gives that velocity. They only add up in the component. The running world takes them at its next step, after bodies and shapes are made (so one given before the body exists is not lost) and before the solve, and the body wakes. A force and a torque act for that step alone, so that none piles up into a launch, and are dropped while the physics is paused; impulses wait. A static, kinematic, disabled or refused body drops them, and a 2D body without mass does not move. A push that would change a speed by more than the world takes in one step is cut short.
+- **Pushes** (`RigidBodyComponent::AddForce` and its kin) are at the centre of mass, with lengths in scene units, so an impulse of mass times a velocity gives that velocity. They only add up in the component. The running world takes them at its next step, after bodies and shapes are made (so one given before the body exists is not lost) and before the solve, and the body wakes. A force and a torque act for that step alone, so that none piles up into a launch: they are dropped while the physics is paused or no world component steps the body (none, the first disabled, or Box2D had no place for the world); impulses wait. A static, kinematic, disabled or refused body drops them, and a 2D body without mass does not move. A push that would change a speed by more than the world takes in one step is cut short.
 - Ownership and joint targets are re-read when a body or collider comes or leaves, a body type is written, a joint comes or is repathed, or `Scene::GetMoveCount()` moved: a rename alone re-reads nothing.
 
 ## Joints

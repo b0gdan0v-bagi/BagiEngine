@@ -2,6 +2,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Rooms/FakeSeatedGame.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <BECore/Rooms/TestClient.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -431,7 +432,7 @@ namespace BECore::Tests {
                 const ReceivedMessage* message = client.Last(RoomMessageTypes::kView);
                 ASSERT_NE(message, nullptr) << "step " << step;
                 const uint64_t version = game->GetStateVersion();
-                EXPECT_EQ(message->text, MakeViewMessage(client.roomCode, client.seat, version, game->IsFinished(), ReferenceView(*game, client.seat, table), ReferenceActions(*game, client.seat)))
+                EXPECT_EQ(message->text, ViewText(client.roomCode, client.seat, version, game->IsFinished(), ReferenceView(*game, client.seat, table), ReferenceActions(*game, client.seat)))
                     << "step " << step << ", seat " << client.seat;
             }
             if (game->IsFinished()) {

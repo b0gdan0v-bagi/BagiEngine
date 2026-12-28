@@ -7,11 +7,13 @@ import html
 import importlib.util
 import json
 import os
+import stat
 import platform
 import shlex
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,6 +27,10 @@ FAKES = TESTS_DIR / "fakes.py"
 STRESS_SMOKE = TESTS_DIR.parents[1] / "stress" / "tests" / "stress_smoke.py"
 TESTS = "Core.Adds,Core.Sorts,Scene/Param.Case/0,BagiStressControlSmoke"
 BOTH = ["macos-debug-all", "macos-profile-all"]
+# The tables of the script: `isolated` replaces them with ones of this machine
+REAL_DEFAULT_PRESETS, REAL_PROFILE_PRESETS = alltests.DEFAULT_PRESETS, alltests.PROFILE_PRESETS
+CASE_A, CASE_B = "BagiEngineTests:Core.A", "BagiEngineTests:Core.B"
+ENTRY_A = "alltests-BagiEngineTests-Core-A"
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +46,8 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_STORE", str(tmp_path / "store.json"))
     monkeypatch.setenv("FAKE_TESTS", TESTS)
     monkeypatch.setenv("FAKE_SMOKE", "BagiStressControlSmoke")
-    for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED"):
+    for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_LATE", "FAKE_CRASH", "FAKE_TIMEOUT", "FAKE_CASES", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_SKIPPED_AGAIN",
+                 "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED"):
         monkeypatch.delenv(name, raising=False)
     # A run in this process must change neither the priority of pytest nor the sleep of the machine
     monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: None)
@@ -197,10 +204,27 @@ def test_the_commit_says_whether_the_full_run_has_a_profile_preset(rig, presets)
     git(rig.repo, "commit", "-q", "-a", "-m", "no profile")
     tip = git(rig.repo, "rev-parse", "HEAD")
     assert rig.run() == alltests.EXIT_GREEN
-    assert rig.results()["results"][tip]["presets"] == ["macos-debug-all"]
+    record = rig.results()["results"][tip]
+    assert (record["presets"], record["profile"]) == (["macos-debug-all"], "none")
+    assert alltests_results.check(rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME).green
     # The commit that is tested counts, not the checkout
     assert rig.run("--commit", rig.first) == alltests.EXIT_GREEN
-    assert rig.results()["results"][rig.first]["presets"] == BOTH
+    record = rig.results()["results"][rig.first]
+    assert record["presets"] == BOTH and "profile" not in record
+
+
+def test_a_full_run_on_windows_runs_the_profile_preset_too(rig, monkeypatch):
+    monkeypatch.setattr(alltests, "DEFAULT_PRESETS", REAL_DEFAULT_PRESETS)
+    monkeypatch.setattr(alltests, "PROFILE_PRESETS", REAL_PROFILE_PRESETS)
+    monkeypatch.setattr(alltests.platform, "system", lambda: "Windows")
+    declared = {"testPresets": [{"name": "windows-clang-debug-all"}, {"name": "windows-clang-profile-editor-all"}]}
+    (rig.repo / alltests.PRESETS_FILE).write_text(json.dumps(declared), encoding="utf-8")
+    git(rig.repo, "commit", "-q", "-a", "-m", "windows presets")
+    fake = f"{sys.executable} {FAKES}"
+    assert alltests.run(["--repo", str(rig.repo), "--work-dir", str(rig.work), "--cmake", f"{fake} cmake", "--ctest", f"{fake} ctest",
+                         "--todo", f"{fake} todo"]) == alltests.EXIT_GREEN
+    record = rig.results()["results"][git(rig.repo, "rev-parse", "HEAD")]
+    assert record["presets"] == ["windows-clang-debug-all", "windows-clang-profile-editor-all"] and "profile" not in record
 
 
 def test_the_run_leaves_the_background_band_before_its_first_build_step(rig, monkeypatch):
@@ -294,14 +318,174 @@ def test_a_closed_entry_of_the_same_test_is_reopened(rig, monkeypatch):
     assert rig.store()["alltests-Core-Sorts"]["status"] == "open"
 
 
-def test_a_test_that_passes_alone_is_flaky_not_a_failure(rig, monkeypatch, capsys):
+def test_a_test_that_passes_alone_is_flaky_filed_and_named_by_the_gate(rig, monkeypatch, capsys):
     monkeypatch.setenv("FAKE_FLAKY", "BagiStressControlSmoke")
     assert rig.run() == alltests.EXIT_GREEN
-    result = rig.results()["results"][rig.first]
-    assert (result["status"], result["failed"], result["flaky"]) == ("green", [], ["BagiStressControlSmoke"])
-    assert "--rerun-failed" in rig.calls("ctest")[1]
-    assert rig.store() == {}
+    data = rig.results()
+    result = data["results"][rig.first]
+    assert (result["status"], result["failed"], result["flaky"], data["failing"]) == ("green", [], ["BagiStressControlSmoke"], {})
+    assert result["flakyWhy"] == {"BagiStressControlSmoke": dict.fromkeys(BOTH, "Failed")}
+    assert result["entries"] == ["alltests-BagiStressControlSmoke (filed)"]
+    rerun = rig.calls("ctest")[1]
+    assert "--rerun-failed" in rerun and "-j1" in rerun
+    entry = rig.store()["alltests-BagiStressControlSmoke"]
+    assert entry["title"] == "alltests: BagiStressControlSmoke is flaky"
+    assert "`Failed` (`macos-debug-all`)" in entry["body"] and "(first run)" in entry["body"]
     assert "flaky" in capsys.readouterr().out
+    verdict = alltests_results.check(rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME, changes=lambda *_: [])
+    assert verdict.green and "flaky there: BagiStressControlSmoke" in verdict.message
+
+
+@pytest.mark.parametrize("name", [CASE_A, "Core.Sorts"])
+def test_a_crash_is_red_whatever_the_rerun_says(rig, monkeypatch, name):
+    if name == CASE_A:
+        shards(monkeypatch)
+    monkeypatch.setenv("FAKE_CRASH", name)
+    assert rig.run() == alltests.EXIT_RED
+    result = rig.results()["results"][rig.first]
+    assert (result["failed"], result["flaky"]) == ([name], [])
+    body = rig.store()[alltests.entry_id(name)]["body"]
+    assert "It crashed" in body and "never returns (first run)" in body
+    assert not alltests_results.check(rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME, changes=lambda *_: []).green
+
+
+def test_a_crash_after_the_last_case_is_the_shards_own_failure(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_CRASH", "BagiEngineTests.Shard0")
+    monkeypatch.setenv("FAKE_FLAKY", CASE_A)
+    assert rig.run() == alltests.EXIT_RED
+    result = rig.results()["results"][rig.first]
+    assert (result["failed"], result["flaky"]) == (["BagiEngineTests.Shard0"], [CASE_A])
+
+
+def test_a_timeout_that_passes_alone_is_flaky(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_TIMEOUT", CASE_A)
+    assert rig.run() == alltests.EXIT_GREEN
+    result = rig.results()["results"][rig.first]
+    assert result["flakyWhy"] == {CASE_A: dict.fromkeys(BOTH, "Timeout")}
+    assert rig.store()[ENTRY_A]["title"] == f"alltests: {CASE_A} is flaky"
+
+
+def test_a_test_that_the_rerun_skips_is_failed(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FLAKY", "Core.Sorts")
+    monkeypatch.setenv("FAKE_SKIPPED_AGAIN", "Core.Sorts")
+    assert rig.run() == alltests.EXIT_RED
+    result = rig.results()["results"][rig.first]
+    assert (result["failed"], result["flaky"]) == (["Core.Sorts"], [])
+
+
+def test_flaky_tests_past_the_limit_are_named_without_an_entry(rig, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_FLAKY", "Core.Adds,Core.Sorts")
+    assert rig.run("--max-entries", "1") == alltests.EXIT_GREEN
+    assert list(rig.store()) == ["alltests-Core-Adds"]
+    assert "past --max-entries: Core.Sorts" in capsys.readouterr().out
+
+
+def test_a_flaky_test_without_the_store_is_drafted_and_the_run_stays_green(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_TODO_DOWN", "1")
+    monkeypatch.setenv("FAKE_FLAKY", "Core.Sorts")
+    assert rig.run() == alltests.EXIT_GREEN
+    assert rig.drafts() == ["alltests-Core-Sorts.md"]
+    assert rig.results()["results"][rig.first]["entries"] == ["alltests-Core-Sorts (not filed)"]
+
+
+def test_the_title_of_an_entry_follows_the_test_unless_a_person_wrote_it(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FLAKY", "Core.Sorts")
+    rig.run()
+    monkeypatch.delenv("FAKE_FLAKY")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    commit(rig.repo, "second")
+    rig.run()
+    store = rig.store()
+    assert store["alltests-Core-Sorts"]["title"] == "alltests: Core.Sorts fails"
+    store["alltests-Core-Sorts"]["title"] = "Sorting is unstable"
+    (rig.tmp / "store.json").write_text(json.dumps(store), encoding="utf-8")
+    commit(rig.repo, "third")
+    rig.run()
+    assert rig.store()["alltests-Core-Sorts"]["title"] == "Sorting is unstable"
+
+
+def shards(monkeypatch, *cases: tuple[str, ...]) -> None:
+    """The tests are gtest shards, one per argument, holding the named cases."""
+    cases = cases or (("Core.A", "Core.B"), ("Core.C",))
+    monkeypatch.setenv("FAKE_TESTS", ",".join(f"BagiEngineTests.Shard{index}" for index in range(len(cases))))
+    monkeypatch.setenv("FAKE_CASES", ",".join(f"BagiEngineTests.Shard{index}={case}" for index, held in enumerate(cases) for case in held))
+
+
+def test_two_cases_of_one_shard_are_two_entries_with_their_own_output(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FAILING", f"{CASE_A},{CASE_B}")
+    assert rig.run() == alltests.EXIT_RED
+    assert rig.results()["results"][rig.first]["failed"] == [CASE_A, CASE_B]
+    assert sorted(rig.store()) == [ENTRY_A, "alltests-BagiEngineTests-Core-B"]
+    body = rig.store()[ENTRY_A]["body"]
+    assert "Expected: Core.A (rerun)" in body and "Core.B" not in body
+    assert "`cmake --preset macos-debug && cmake --build --preset macos-debug` on that commit, then `bin/BagiEngineTests " \
+           "--gtest_filter='Core.A'` from `build/macos-debug`." in body
+
+
+def test_a_case_that_moves_to_another_shard_keeps_its_entry_and_its_first_commit(rig, monkeypatch):
+    shards(monkeypatch, ("Core.A", "Core.B"), ("Core.C",))
+    monkeypatch.setenv("FAKE_FAILING", CASE_A)
+    rig.run()
+    second = commit(rig.repo, "second")
+    shards(monkeypatch, ("Core.B",), ("Core.A", "Core.C"))
+    rig.run()
+    assert list(rig.store()) == [ENTRY_A] and rig.store()[ENTRY_A]["version"] == 2
+    assert f"First seen failing at `{rig.first[:12]}`; last at `{second[:12]}`" in rig.store()[ENTRY_A]["body"]
+    assert rig.results()["failing"][CASE_A]["since"] == rig.first
+
+
+def test_one_case_failing_at_first_and_another_only_in_the_rerun_is_no_failure_of_either(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FLAKY", CASE_A)
+    monkeypatch.setenv("FAKE_LATE", CASE_B)
+    assert rig.run() == alltests.EXIT_GREEN
+    result = rig.results()["results"][rig.first]
+    assert (result["failed"], result["flaky"]) == ([], [CASE_A, CASE_B])
+
+
+def test_a_case_that_fails_only_in_the_rerun_is_failed_when_a_crash_kept_it_from_running(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_CRASH", CASE_A)
+    monkeypatch.setenv("FAKE_LATE", CASE_B)
+    assert rig.run() == alltests.EXIT_RED
+    assert rig.results()["results"][rig.first]["failed"] == [CASE_A, CASE_B]
+
+
+def test_a_case_that_the_rerun_skips_stays_failed_with_the_first_output(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FLAKY", CASE_A)
+    monkeypatch.setenv("FAKE_SKIPPED_AGAIN", CASE_A)
+    assert rig.run() == alltests.EXIT_RED
+    assert rig.results()["results"][rig.first]["failed"] == [CASE_A]
+    assert "Expected: Core.A (first run)" in rig.store()[ENTRY_A]["body"]
+
+
+def test_a_shard_that_fails_with_every_case_passing_keeps_its_own_name(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FAILING", "BagiEngineTests.Shard1")
+    assert rig.run() == alltests.EXIT_RED
+    assert rig.results()["results"][rig.first]["failed"] == ["BagiEngineTests.Shard1"]
+    assert "-R '^BagiEngineTests\\.Shard1$'" in rig.store()["alltests-BagiEngineTests-Shard1"]["body"]
+
+
+def test_a_preset_that_passed_the_case_is_said_to(rig, monkeypatch):
+    shards(monkeypatch)
+    monkeypatch.setenv("FAKE_FAILING", f"{CASE_A}@macos-profile-all")
+    assert rig.run() == alltests.EXIT_RED
+    assert "It does not fail with `macos-debug-all`." in rig.store()[ENTRY_A]["body"]
+
+
+def test_both_ctest_calls_keep_the_whole_output(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    rig.run()
+    calls = rig.calls("ctest")
+    assert any("--rerun-failed" in call for call in calls)
+    for call in calls:
+        for option in alltests.parsers.CTEST_OUTPUT_OPTIONS:
+            assert call[call.index(option) + 1] == str(alltests.parsers.CTEST_OUTPUT_LIMIT_BYTES)
 
 
 def test_a_skipped_test_is_counted_and_named_and_leaves_the_run_green(rig, monkeypatch, capsys):
@@ -373,6 +557,28 @@ def test_a_submodule_is_cloned_from_the_local_checkout(rig, tmp_path):
     assert (copy / "lib.txt").read_text(encoding="utf-8") == "lib"
 
 
+def test_a_submodule_clone_of_read_only_files_is_replaced_when_the_commit_moves_past_it(rig, tmp_path, monkeypatch):
+    library = tmp_path / "library"
+    library.mkdir()
+    git(library, "init", "-q", "-b", "main")
+    commit(library, "lib")
+    git(rig.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "external/lib")
+    git(rig.repo, "commit", "-q", "-m", "submodule")
+    assert rig.run() == alltests.EXIT_GREEN
+    moved = commit(rig.repo / "external" / "lib", "later")
+    git(rig.repo, "commit", "-q", "-am", "the submodule moved")
+    unlink = os.unlink
+
+    def as_windows(path, *, dir_fd=None):
+        if not os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode & stat.S_IWRITE:
+            raise PermissionError(f"read-only: {path}")
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", as_windows)
+    assert rig.run() == alltests.EXIT_GREEN  # git writes its objects read-only
+    assert git(rig.work / "worktree" / "external" / "lib", "rev-parse", "HEAD") == moved
+
+
 def test_the_venv_of_the_repository_and_of_its_engine_is_linked_so_the_configure_finds_its_python(rig, tmp_path):
     engine = tmp_path / "engine-origin"
     engine.mkdir()
@@ -421,6 +627,63 @@ def test_a_live_lock_refuses_a_second_run(rig, capsys):
     (rig.work / "alltests.lock").write_text(str(os.getppid()), encoding="utf-8")
     assert rig.run() == alltests.EXIT_ERROR
     assert "another alltests run" in capsys.readouterr().err
+
+
+def test_a_second_holder_between_the_read_and_the_write_of_the_first_is_refused(tmp_path, monkeypatch):
+    path = tmp_path / alltests.LOCK_FILE
+    real_read, refused = alltests.read_lock, []
+
+    def read_then_race(lock_file):
+        found = real_read(lock_file)
+        monkeypatch.setattr(alltests, "read_lock", real_read)
+        with pytest.raises(alltests.RunError), alltests.Lock(lock_file, "second"):
+            pass
+        refused.append(True)
+        return found
+
+    monkeypatch.setattr(alltests, "read_lock", read_then_race)
+    with alltests.Lock(path, "first"):
+        assert refused and alltests.read_lock(path)[1] == "first"
+    assert not path.exists()
+
+
+def test_a_run_leaves_the_lock_file_that_another_run_put_in_its_place(tmp_path):
+    path = tmp_path / alltests.LOCK_FILE
+    with alltests.Lock(path, "mine"):
+        # As a run of an older engine does, which takes no guard
+        path.write_text(f"{os.getppid()}\ntheirs\n", encoding="utf-8")
+    assert alltests.read_lock(path) == (os.getppid(), "theirs", "")
+
+
+def test_the_lock_of_a_killed_holder_is_taken_over(tmp_path):
+    path = tmp_path / alltests.LOCK_FILE
+    script = ("import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import alltests; "
+              "alltests.Lock(pathlib.Path(sys.argv[2]), 'killed').__enter__(); print('held', flush=True); time.sleep(600)")
+    holder = subprocess.Popen([sys.executable, "-c", script, str(TESTS_DIR.parent), str(path)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline() == "held\n"
+        message = path.read_text(encoding="utf-8")
+        # The guard holds the folder by itself
+        path.unlink()
+        with pytest.raises(alltests.RunError), alltests.Lock(path):
+            pass
+        path.write_text(message, encoding="utf-8")
+    finally:
+        holder.kill()
+        holder.wait()
+        holder.stdout.close()
+    with alltests.Lock(path, "next"):
+        assert alltests.read_lock(path)[:2] == (os.getpid(), "next")
+
+
+def test_a_run_with_wait_waits_for_a_holder_that_has_not_written_its_lock_file(tmp_path, monkeypatch, capsys):
+    path = tmp_path / alltests.LOCK_FILE
+    ahead = alltests.Lock(path)
+    assert ahead.guard.try_acquire()
+    monkeypatch.setattr(alltests, "pause", lambda seconds: ahead.guard.release())
+    with alltests.Lock(path, "next", wait=True):
+        assert alltests.read_lock(path)[1] == "next"
+    assert "waiting for the run of another commit to end" in capsys.readouterr().out
 
 
 def test_show_output_prints_every_step_beside_its_log_file(rig, monkeypatch, capsys):
@@ -494,9 +757,18 @@ def test_a_run_with_wait_runs_again_over_a_record_that_does_not_name_its_presets
     assert rig.results()["results"][rig.first]["presets"] == BOTH
 
 
-def test_a_green_record_that_does_not_name_its_presets_does_not_start_the_range(rig, monkeypatch):
+def forget_profile_preset(rig: Rig) -> None:
+    """Every full record of the results file as a run that left the profile preset out wrote it."""
+    data = rig.results()
+    for record in data["results"].values():
+        record["presets"] = record["presets"][:1]
+    alltests_results.save(rig.work / alltests_results.RESULTS_FILE_NAME, data)
+
+
+@pytest.mark.parametrize("forget", [forget_presets, forget_profile_preset])
+def test_a_green_record_that_is_not_full_does_not_start_the_range(rig, monkeypatch, forget):
     rig.run()
-    forget_presets(rig)
+    forget(rig)
     commit(rig.repo, "second")
     monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
     rig.run()
@@ -757,7 +1029,8 @@ boom
 def test_the_junit_of_ctest_gives_the_failed_names_the_count_and_the_output(tmp_path):
     path = tmp_path / "ctest.xml"
     path.write_text(REAL_JUNIT, encoding="utf-8")
-    assert alltests.read_junit(path) == (["Bad/Case.0"], 3, {"Bad/Case.0": "line1 <a & b>\nboom\n"}, ["Skip"], {}, ["Good.Case"])
+    assert alltests.read_junit(path) == (["Bad/Case.0"], 3, {"Bad/Case.0": "line1 <a & b>\nboom\n"}, ["Skip"], {}, ["Good.Case"],
+                                         {"Bad/Case.0": "Failed"}, set(), [])
 
 
 def test_a_skipped_test_labelled_smoke_is_read_from_the_labels_ctest_writes(tmp_path):
@@ -790,6 +1063,22 @@ def test_a_skip_of_the_stress_smoke_fails_a_run_only_without_its_executable(tmp_
                     encoding="utf-8")
     junit = alltests.read_junit(path)
     assert (junit.skipped, list(junit.smoke_skipped)) == (["Skip"], [] if built else ["Skip"])
+
+
+def test_the_results_file_is_saved_while_a_reader_refuses_the_replace_for_a_moment(tmp_path, monkeypatch):
+    real, refused = os.replace, []
+
+    def replace(source, target):
+        if not refused:
+            refused.append(target)
+            raise PermissionError("a deploy reads the file")
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+    path = tmp_path / "work" / "results.json"
+    alltests_results.save(path, alltests_results.empty_results("Game"))
+    assert refused == [path] and alltests_results.load(path)["results"] == {}
+    assert [entry.name for entry in path.parent.iterdir()] == ["results.json"]
 
 
 class TestGate:
@@ -837,6 +1126,16 @@ class TestGate:
         refused = gate()
         assert not refused.green and "does not say which presets ran" in refused.message and "older engine" in refused.message
         assert "--commit aaaaaaaaaaaa" in refused.message
+        assert gate(suite="apk").green
+
+    def test_a_record_that_names_no_profile_preset_is_refused(self, tmp_path):
+        data = alltests_results.empty_results("Game")
+        data["results"]["a" * 40] = {"status": "green", "preset": "windows-clang-debug-all", "presets": ["windows-clang-debug-all"],
+                                     "finished": "then", "failed": []}
+        alltests_results.save(tmp_path / "r.json", data)
+        gate = functools.partial(alltests_results.check, tmp_path, tmp_path / "r.json", head=lambda _: "a" * 40, changes=lambda *_: [])
+        refused = gate()
+        assert not refused.green and "it ran windows-clang-debug-all and no profile preset" in refused.message
         assert gate(suite="apk").green
 
     def test_red_refuses_and_names_the_failures(self, tmp_path):
@@ -934,3 +1233,68 @@ def test_the_real_todo_cli_of_a_clone_without_a_store_leaves_a_recorded_run_and_
     assert rig.results()["results"][rig.first]["entries"] == ["alltests-Core-Sorts (not filed)"]
     assert rig.drafts() == ["alltests-Core-Sorts.md"]
     assert "TODO_API_URL" in capsys.readouterr().out
+
+
+def test_cases_skipped_inside_a_passing_shard_are_counted_and_a_new_reason_is_named(rig, monkeypatch, capsys):
+    listed = rig.repo / "CI" / "expected_skips.json"
+    listed.parent.mkdir()
+    listed.write_text(json.dumps({"presets": {"macos-debug": {"no shader tools": 1}, "macos-profile": None}}), encoding="utf-8")
+    git(rig.repo, "add", "CI/expected_skips.json")
+    head = commit(rig.repo, "expected skips")
+    monkeypatch.setenv("FAKE_TESTS", "BagiEngineTests.Shard0")
+    monkeypatch.setenv("FAKE_CASES", "BagiEngineTests.Shard0=Gpu.Draws,BagiEngineTests.Shard0=Gpu.Loads")
+    monkeypatch.setenv("FAKE_SKIPPED", "BagiEngineTests:Gpu.Draws")
+    assert rig.run() == alltests.EXIT_GREEN
+    result = rig.results()["results"][head]
+    assert result["skipped"] == []
+    assert result["skippedCases"] == {preset: {"no GPU": 1} for preset in BOTH}
+    out = capsys.readouterr().out
+    assert "alltests: skipped cases (macos-profile-all): 1" in out
+    assert "skips over CI/expected_skips.json (macos-debug-all): new reason 'no GPU' x1" in out
+    assert "expected_skips.json (macos-profile-all)" not in out
+
+
+# alltests.run in a process of its own, as only a new interpreter takes the locale of its environment
+CHILD = """
+import contextlib, platform, sys
+import alltests
+alltests.host.leave_background_band = lambda restart=None: None
+alltests.host.keep_awake = contextlib.nullcontext
+alltests.DEFAULT_PRESETS = {platform.system(): "macos-debug"}
+alltests.PROFILE_PRESETS = {platform.system(): "macos-profile"}
+sys.exit(alltests.run(sys.argv[1:]))
+"""
+CP1251 = {"LC_ALL": "ru_RU.CP1251", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "PYTHONIOENCODING": ""}
+
+
+def test_a_failure_with_text_outside_the_locale_encoding_is_filed(rig, monkeypatch):
+    for name, value in CP1251.items():
+        monkeypatch.setenv(name, value)
+    probe = subprocess.run([sys.executable, "-c", "import locale; print(locale.getpreferredencoding(False))"],
+                           capture_output=True, encoding="ascii", check=True)
+    if probe.stdout.strip().lower() != "cp1251":
+        pytest.skip("this system has no ru_RU.CP1251 locale")
+    # A green run, so that the entry lists the commits since it
+    rig.run()
+    monkeypatch.setenv("FAKE_NON_ASCII", "1")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    monkeypatch.setenv("PYTHONPATH", str(Path(alltests.__file__).parent))
+    commit(rig.repo, "Изменение")
+    fake = f"{sys.executable} {FAKES}"
+    command = [sys.executable, "-c", CHILD, "--repo", str(rig.repo), "--work-dir", str(rig.work), "--preset", "macos-debug", "--show-output",
+               "--cmake", f"{fake} cmake", "--ctest", f"{fake} ctest", "--todo", f"{fake} todo"]
+    # The second run reads the first one's entry back from the CLI
+    for _ in range(2):
+        done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False)
+        assert done.returncode == alltests.EXIT_RED, done.stdout + done.stderr
+        assert "not filed" not in done.stdout
+    entry = rig.store()["alltests-Core-Sorts"]
+    assert entry["version"] == 2
+    assert "\ufffd Итог" in entry["body"] and "Изменение" in entry["body"]
+
+
+@pytest.mark.parametrize("answer", [None, ""])
+def test_an_empty_answer_of_the_store_is_a_store_that_cannot_be_used(monkeypatch, answer):
+    monkeypatch.setattr(alltests, "todo", lambda context, *args, body=None: subprocess.CompletedProcess(args, 0, stdout=answer, stderr=answer))
+    with pytest.raises(alltests.StoreUnavailable):
+        alltests.file_entry(SimpleNamespace(area="engine"), "Core.Sorts", "title", "body")

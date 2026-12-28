@@ -6,22 +6,8 @@ namespace BECore {
 
     namespace {
 
-        constexpr std::chrono::milliseconds kAcceptPollInterval{50};  // how soon Stop() is noticed by the accept thread
         constexpr uint32_t kFlushPollMs = 1;
-        constexpr std::chrono::milliseconds kBusyDrainTimeout{100};  // how long a refused client gets to send its request before the 503
-        constexpr size_t kMaxQueuedRefusals = 32;                    // more refused clients at once are closed without an answer
-        constexpr size_t kReadChunkSize = 16 * 1024;
-        constexpr int kServiceUnavailable = 503;
-
-        /// Answers a client that cannot be served now. The request is read before the socket closes: closing with unread data makes the
-        /// system reset the connection, and the client could lose the answer
-        void RejectBusy(Socket socket, const String& message) {
-            const String response = BuildRejectResponse(HandshakeError{kServiceUnavailable, message});
-            (void)socket.SendAll(AsBytes(response));
-            socket.SetReceiveTimeout(kBusyDrainTimeout);
-            Array<uint8_t, kMaxHandshakeBytes> discarded;
-            (void)socket.Receive(Span<uint8_t>(discarded.data(), discarded.size()));
-        }
+        constexpr size_t kMaxQueuedRefusals = 32;  // more refused clients at once are closed without an answer
 
         [[nodiscard]] String MakeThreadName(const WebSocketListenerSettings& settings, StringView role) {
             return Format("{} {}", settings.threadName, role);
@@ -99,20 +85,6 @@ namespace BECore {
         }
     }
 
-    void WebSocketListener::ForEachOpenConnection(FunctionRef<void(WebSocketConnection&)> visit) {
-        // A local copy, not a member: the function may run on two threads and from inside a visit
-        SmallVector<ConnectionPtr, kVisitInline> targets;
-        {
-            LockGuard lock(_connectionsMutex);
-            targets.assign(_connections.begin(), _connections.end());
-        }
-        for (const auto& connection : targets) {
-            if (connection->IsOpen()) {
-                visit(*connection);
-            }
-        }
-    }
-
     void WebSocketListener::BroadcastText(StringView text) {
         const IntrusivePtr<WebSocketSharedFrame> frame = WebSocketSharedFrame::MakeText(text);
         LockGuard lock(_connectionsMutex);
@@ -124,20 +96,13 @@ namespace BECore {
 
     void WebSocketListener::AcceptLoop() {
         BE_MEM_TAG(Network);
-        while (!_stopping) {
-            String peerAddress;
-            auto accepted = _listener.Accept(kAcceptPollInterval, &peerAddress);
-            ReapFinishedConnections();
-            CutOverdueCloses();
-            if (accepted) {
-                AddConnection(std::move(*accepted), std::move(peerAddress));
-            } else if (accepted.error() == SocketError::Failed) {
-                if (!_stopping) {
-                    LOG_ERROR("{}: accepting connections failed, no new client can connect", _settings.logName);
-                }
-                return;
-            }
-        }
+        RunAcceptLoop(
+            _listener, _stopping, _settings.logName,
+            [this] {
+                ReapFinishedConnections();
+                CutOverdueCloses();
+            },
+            [this](Socket socket, String peerAddress) { AddConnection(std::move(socket), std::move(peerAddress)); });
     }
 
     void WebSocketListener::CutOverdueCloses() {
@@ -174,7 +139,7 @@ namespace BECore {
                 socket = std::move(_refusals.front());
                 _refusals.pop_front();
             }
-            RejectBusy(std::move(socket), _settings.busyMessage);
+            SendFinalAnswer(socket, BuildRejectResponse(HandshakeError{HttpStatus::kServiceUnavailable, _settings.busyMessage}));
         }
     }
 
@@ -280,40 +245,20 @@ namespace BECore {
 
     void WebSocketListener::ReadMessages(const ConnectionPtr& connection, Vector<uint8_t> pendingBytes) {
         WebSocketFrameParser parser(_settings.maxMessageBytes);
-        // The zone ends before the handler runs, so the parse is not counted with the dispatch; the blocking Receive is outside both
-        const auto feed = [&parser](Span<const uint8_t> bytes) {
-            BE_PROFILE_SCOPE("WS read");
-            parser.Feed(bytes);
-        };
-        const auto pop = [&parser] {
-            BE_PROFILE_SCOPE("WS read");
-            return parser.PopView();
-        };
-        feed(Span<const uint8_t>(pendingBytes.data(), pendingBytes.size()));
-
-        Array<uint8_t, kReadChunkSize> chunk;
-        for (;;) {
-            for (;;) {
-                auto popped = pop();
-                if (!popped) {
-                    LOG_WARNING("{}: a client broke the protocol: {}", _settings.logName, popped.error().reason);
-                    connection->QueueClose(popped.error().closeCode, popped.error().reason);
-                    return;
+        ReadWebSocketMessages(
+            parser, Span<const uint8_t>(pendingBytes.data(), pendingBytes.size()),
+            [&connection](Span<uint8_t> buffer) -> Optional<size_t> {
+                const auto received = connection->Receive(buffer);
+                if (!received) {
+                    return std::nullopt;
                 }
-                if (!popped->has_value()) {
-                    break;
-                }
-                if (!HandleMessage(connection, **popped)) {
-                    return;
-                }
-            }
-
-            const auto received = connection->Receive(Span<uint8_t>(chunk.data(), chunk.size()));
-            if (!received) {
-                return;
-            }
-            feed(Span<const uint8_t>(chunk.data(), *received));
-        }
+                return *received;
+            },
+            [this, &connection](WebSocketMessageView message) { return HandleMessage(connection, message); },
+            [this, &connection](const WebSocketProtocolError& error) {
+                LOG_WARNING("{}: a client broke the protocol: {}", _settings.logName, error.reason);
+                connection->QueueClose(error.closeCode, error.reason);
+            });
     }
 
     bool WebSocketListener::HandleMessage(const ConnectionPtr& connection, WebSocketMessageView message) {

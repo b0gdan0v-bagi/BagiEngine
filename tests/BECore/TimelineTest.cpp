@@ -450,6 +450,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(calls.ids == std::initializer_list<int>({0, 1, 2, 3}));
     }
 
+    TEST(TimelineTest, ClipsAddedOutOfOrderPlayInTheOrderOfTheirStartsAlsoBackward) {
+        Calls calls;
+        Timeline timeline;
+        timeline.InsertCallback(kThreeQuarters, calls.Callback(3)).InsertCallback(kQuarter, calls.Callback(1)).InsertCallback(kHalf, calls.Callback(2)).InsertCallback(kQuarter, calls.Callback(10));
+        // A tail after the last one, so that no step ends on the turn of the legs
+        timeline.AppendDelay(kQuarter).Repeat(2).Yoyo();
+        timeline.Evaluate(kThreeQuarters);
+        EXPECT_TRUE(calls.ids == std::initializer_list<int>({1, 10, 2, 3}));
+        calls.ids.clear();
+        timeline.Evaluate(timeline.GetDuration());
+        EXPECT_TRUE(calls.ids == std::initializer_list<int>({3, 2, 10, 1}));
+    }
+
+    TEST(TimelineTest, AClipAddedAfterPlaybackBeganTakesItsPlaceAndNoneIsCalledTwice) {
+        Calls calls;
+        Timeline timeline;
+        timeline.InsertCallback(kEighth, calls.Callback(1)).InsertCallback(kThreeQuarters, calls.Callback(3));
+        timeline.Evaluate(kQuarter);
+        timeline.InsertCallback(kHalf, calls.Callback(2));
+        timeline.Evaluate(kOneSecond);
+        EXPECT_TRUE(calls.ids == std::initializer_list<int>({1, 2, 3}));
+    }
+
     TEST(TimelineTest, BadTimesCountAsZero) {
         constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
         constexpr float kInfinity = std::numeric_limits<float>::infinity();
@@ -1203,6 +1226,128 @@ namespace BECore::Tests {
         EXPECT_TRUE(timeline.IsFinished());
         EXPECT_EQ(a.value, kFirstTo);
         EXPECT_EQ(calls.ids.size(), static_cast<size_t>(kRepeats));
+    }
+
+    namespace {
+
+        constexpr float kTinyLength = 1e-20f;                       // a frame holds more of these than can ever be walked
+        constexpr float kShortLength = 1.0f / 1048576.0f;           // 2^-20: far into a run of them a time is still exact
+        constexpr float kUncountableLength = 1.0f / 2147483648.0f;  // 2^-31: a second holds more of them than an iteration count does
+        constexpr int kFarIteration = 100000;                       // far past `kMaxStepVisits`, and even
+        constexpr int kMillion = 1000000;
+        constexpr int kNesting = 5;
+        constexpr float kNestedClipLength = 1e-9f;
+        constexpr int kOverflowNesting = 6;  // repeats of `INT_MAX` this deep are longer than a float holds
+
+        Timeline NestInRepeats(Timeline timeline, int levels, int count) {
+            for (int level = 0; level < levels; ++level) {
+                Timeline parent;
+                parent.Append(std::move(timeline)).Repeat(count);
+                timeline = std::move(parent);
+            }
+            return timeline;
+        }
+
+    }  // namespace
+
+    TEST(TimelineTest, AStepOverAnEndlessLoopFarShorterThanItReturnsWithABoundedNumberOfCalls) {
+        size_t calls = 0;
+        Timeline timeline;
+        timeline.InsertCallback(kTinyLength, [&calls] { ++calls; }).RepeatForever();
+        for (int frame = 0; frame < kRepeats; ++frame) {
+            calls = 0;
+            timeline.Advance(kHalf);
+            EXPECT_GT(calls, 0u);
+            EXPECT_LE(calls, Timeline::kMaxStepVisits);
+        }
+        EXPECT_FALSE(timeline.IsFinished());
+    }
+
+    TEST(TimelineTest, RepeatsNestedDeepAroundATinyClipShareOneBudget) {
+        Property a;
+        Timeline clip;
+        clip.Append<float>(0.0f, kFirstTo, Settings(kNestedClipLength), a.Setter()).Repeat(kMillion);
+        Timeline timeline = NestInRepeats(std::move(clip), kNesting - 1, kMillion);
+        const float duration = timeline.GetDuration();
+
+        timeline.Evaluate(duration / 3.0f);
+        EXPECT_LE(static_cast<size_t>(a.writes), 2 * Timeline::kMaxStepVisits);
+        a.writes = 0;
+        timeline.Evaluate(duration);
+        EXPECT_TRUE(timeline.IsFinished());
+        EXPECT_EQ(a.value, kFirstTo);
+        EXPECT_LE(static_cast<size_t>(a.writes), 2 * Timeline::kMaxStepVisits);
+        a.writes = 0;
+        timeline.Seek(duration);
+        EXPECT_TRUE(timeline.IsFinished());
+        EXPECT_LE(static_cast<size_t>(a.writes), 2 * Timeline::kMaxStepVisits);
+    }
+
+    TEST(TimelineTest, RepeatsThatOverflowAFloatStillFinish) {
+        Property a;
+        Timeline clip;
+        clip.Append<float>(0.0f, kFirstTo, Settings(kOneSecond), a.Setter());
+        Timeline timeline = NestInRepeats(std::move(clip), kOverflowNesting, std::numeric_limits<int>::max());
+        const float duration = timeline.GetDuration();
+        ASSERT_TRUE(std::isfinite(duration));
+
+        timeline.Evaluate(kHalf);
+        EXPECT_EQ(a.value, kFirstTo / 2);
+        timeline.Evaluate(duration);
+        EXPECT_TRUE(timeline.IsFinished());
+        EXPECT_EQ(a.value, kFirstTo);
+    }
+
+    TEST(TimelineTest, AStepPastTheBudgetOfAYoyoLandsWhereAndInTheDirectionTheFullWalkWould) {
+        // A quarter into a forward and into a backward iteration; half a length later the two have gone opposite ways
+        struct Case {
+            int iteration;
+            float atQuarter;
+            float atThreeQuarters;
+        };
+        constexpr Case kCases[] = {{kFarIteration, kFirstTo / 4, 3 * kFirstTo / 4}, {kFarIteration + 1, 3 * kFirstTo / 4, kFirstTo / 4}};
+
+        for (const Case& far : kCases) {
+            const float time = static_cast<float>(far.iteration) * kShortLength + kShortLength / 4;
+            Property endless;
+            Property sought;
+            Property nested;
+            Timeline run;
+            run.Append<float>(0.0f, kFirstTo, Settings(kShortLength), endless.Setter()).Yoyo().RepeatForever();
+            Timeline seek;
+            seek.Append<float>(0.0f, kFirstTo, Settings(kShortLength), sought.Setter()).Yoyo().RepeatForever();
+            Timeline sub;
+            sub.Append<float>(0.0f, kFirstTo, Settings(kShortLength), nested.Setter()).Yoyo().Repeat(2 * kFarIteration);
+            Timeline parent;
+            parent.Append(std::move(sub));
+
+            run.Advance(time);
+            seek.Seek(time);
+            parent.Evaluate(time);
+            EXPECT_EQ(endless.value, far.atQuarter) << far.iteration;
+            EXPECT_EQ(sought.value, far.atQuarter) << far.iteration;
+            EXPECT_EQ(nested.value, far.atQuarter) << far.iteration;
+            EXPECT_EQ(run.GetTime(), time);
+
+            run.Advance(kShortLength / 2);
+            parent.Evaluate(time + kShortLength / 2);
+            EXPECT_EQ(endless.value, far.atThreeQuarters) << far.iteration;
+            EXPECT_EQ(nested.value, far.atThreeQuarters) << far.iteration;
+        }
+    }
+
+    TEST(TimelineTest, AnEndlessYoyoKeepsItsDirectionPastTheIterationsItCounts) {
+        Property a;
+        Timeline timeline;
+        timeline.Append<float>(0.0f, kFirstTo, Settings(kUncountableLength), a.Setter()).Yoyo().RepeatForever();
+
+        timeline.Advance(kOneSecond);
+        timeline.Advance(kUncountableLength / 4);
+        EXPECT_EQ(a.value, kFirstTo / 4);
+        timeline.Advance(kUncountableLength);
+        EXPECT_EQ(a.value, 3 * kFirstTo / 4);
+        timeline.Advance(kOneSecond);
+        EXPECT_EQ(a.value, 3 * kFirstTo / 4);
     }
 
 }  // namespace BECore::Tests

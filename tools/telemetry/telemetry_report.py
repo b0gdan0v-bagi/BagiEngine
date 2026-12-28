@@ -23,7 +23,6 @@ SESSION_LOADED = "TelemetrySessionLoaded"
 SESSION_SUMMARY = "TelemetrySessionSummary"
 CRASH = "TelemetryCrash"
 FEEDBACK = "TelemetryFeedback"
-ENGINE_EVENTS = (SESSION_STARTED, SESSION_LOADED, SESSION_SUMMARY, CRASH, FEEDBACK)
 # The only names a file of a feedback is taken under
 ATTACHMENT_NAMES = ("screenshot.png", "state.json")
 ATTACHMENT_SUFFIX = ".bin"

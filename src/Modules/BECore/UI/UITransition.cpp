@@ -83,6 +83,7 @@ namespace BECore {
         result.offsetX = view.offsetX + (pivot.x * (1.0f - s) + evaluated.offsetX) * view.scale;
         result.offsetY = view.offsetY + (pivot.y * (1.0f - s) + evaluated.offsetY) * view.scale;
         result.zoom = view.zoom;  // a transition is no camera
+        result.restingScale = view.RestScale();
         return result;
     }
 

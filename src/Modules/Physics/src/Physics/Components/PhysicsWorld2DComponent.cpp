@@ -30,9 +30,8 @@ namespace BECore {
         static_cast<void>(CheckWorldValues(*this, problems));
         const Scene* const scene = node.TryGetScene();
         const PhysicsWorld2D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld2D>() : nullptr;
-        if (world != nullptr && !world->GetState().worlds.empty() && world->GetState().worlds.front() != this) {
-            const String first = PhysicsNodePath(world->GetState().worlds.front()->GetNode());
-            problems.Add(ContentSeverity::Error, {}, Format("the scene has a PhysicsWorld2DComponent already, on the node '{}', so this one does nothing", first));
+        if (world != nullptr) {
+            world->GetState().worlds.ReportWaiting(*this, problems);
         }
     }
 

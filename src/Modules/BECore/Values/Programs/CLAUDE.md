@@ -44,6 +44,8 @@ Parsing the canonical text of `PrintExpression` gives the same tree. The limits 
 
 ## The type rules
 
+The checker is `ExprChecker.cpp` (the public functions and the core), `ExprCheckerLists.cpp` (lists, elements, folds), `ExprCheckerTables.cpp` (`at`, `ByLevel`) and `ExprMessages.h/.cpp` (the words of refusals); `ExprCheckerImpl.h` holds the class and is private to them.
+
 `CheckExpression` types the tree. The opcode comes from `OpcodeOf(operation, type)`: **an operation exists for a type exactly when `BE_PROGRAM_ROWS` has its row**, and the error of a missing one lists the types that have it, so a new row needs no change in the checker. Registered types have their own rules (`Domain/CLAUDE.md`), so do lists (`Lists/CLAUDE.md`). The rules a reader cannot guess:
 
 - **No implicit conversion.** Operands of `+ - * / %`, comparisons, `min`, `max`, `clamp`, `lerp` and the two values of `select` have one type; two types are an error at the second operand that names both and hints `float(x)` / `int(x)`. The conversions are the functions `int`, `int64`, `float`, `double`. `&&`, `||`, `!` and the condition of `select` need `bool`. The result is exactly the field's type (`SameType`): no widening of the whole formula either.
@@ -56,7 +58,7 @@ Parsing the canonical text of `PrintExpression` gives the same tree. The limits 
 
 ## Compiling
 
-`CompileExpression(text, declaration, expected)` is parse, check, fold, lower, and `CompileValue<T>` makes the `Value<T>` of it (`Const`, `Slot` or `Program`). **Folding** runs a node whose operands are all constants through the interpreter, so the folded value is what the program would compute; there is no algebra, and a divisor that folds to zero is a run-time 0, not an error. Running out of registers is an error of the lowering. Slot offsets are part of the code, so one text under two declarations is two programs. A shared named formula of `CompileOptions::formulas` is computed ahead of the root (`../Formulas/CLAUDE.md`).
+`CompileExpression(text, declaration, expected)` is parse, check, fold, lower, and `CompileValue<T>` makes the `Value<T>` of it (`Const`, `Slot` or `Program`). **Folding** runs a node whose operands are all constants through the interpreter, so the folded value is what the program would compute; there is no algebra, and a divisor that folds to zero is a run-time 0, not an error. Running out of registers is an error of the lowering. Slot offsets are part of the code, so one text under two declarations of different offsets is two programs; where the offsets match it is one, and the pool notes each declaration (`../Explain/CLAUDE.md`, "The explanation of a value"). A shared named formula of `CompileOptions::formulas` is computed ahead of the root (`../Formulas/CLAUDE.md`).
 
 **The front end runs on the scratch arena** (`Memory/CLAUDE.md`, "Scratch arena and scopes"): tokens, trees, lowering tables and the builder's code. `LexExpression`, `ParseExpression`, `CheckExpression` return arena containers and **open no scope of their own** (it would rewind what they return): the caller holds the `ScratchScope`, `CompileExpression` for a compile, and code that calls them alone (`CalcNodes.cpp`, tests) holds its own. Nothing of the arena escapes: what is kept is copied to engine containers, and the error paths stay on the heap.
 

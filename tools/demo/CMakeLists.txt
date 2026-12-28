@@ -35,10 +35,9 @@ if(ENGINE_BUILD_TESTS)
        AND NOT CMAKE_CONFIGURATION_TYPES)
         add_test(NAME BagiDemoAppSmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_app_smoke.py
                  --exe $<TARGET_FILE:BagiDemo>)
-        # TIMEOUT: the shaders of a package are cooked anew on a machine whose shader cache is empty
         set_tests_properties(BagiDemoAppSmoke PROPERTIES
             SKIP_RETURN_CODE 77
-            TIMEOUT 300
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             LABELS "smoke;extended"
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
@@ -71,7 +70,7 @@ if(ENGINE_BUILD_TESTS)
         add_test(NAME BagiDemoEquivalence.gem_script COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/bagi_play.py $<TARGET_FILE:BagiDemo> ${GEM_SCENARIO})
         set_tests_properties(BagiDemoEquivalence.gem BagiDemoEquivalence.gem_script PROPERTIES
             SKIP_RETURN_CODE 77
-            TIMEOUT 120
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             LABELS scenario
         )
@@ -90,7 +89,7 @@ if(ENGINE_BUILD_TESTS)
         add_test(NAME ${GUIDE_TEST_NAME} COMMAND ${Python3_EXECUTABLE} ${GUIDE_SCRIPT} $<TARGET_FILE:BagiDemo> --cleanup)
         set_tests_properties(${GUIDE_TEST_NAME} PROPERTIES
             SKIP_RETURN_CODE 77
-            TIMEOUT 120
+            TIMEOUT ${BE_APP_TEST_TIMEOUT}
             RESOURCE_LOCK bagi_control_smoke
             LABELS smoke
         )

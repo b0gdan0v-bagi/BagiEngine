@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import bagi_session
 import scenario
 from bagi_play import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, EXIT_USAGE, main  # first: bagi_play puts tools/shots on sys.path for png_ops
 from png_reader import PngImage, read_png
@@ -53,6 +54,14 @@ def test_a_failing_version_step_names_the_line_the_call_the_expected_and_the_act
     assert f"FAILED {path}:4  perform_action " in output and '"type": "noop"' in output
     assert "expected versionStep: 5" in output and "actual: 1" in output
     assert "never reached" not in output  # stopped at the first failure
+
+
+def test_an_app_that_ignores_quit_is_reported_as_killed(fake_game_exe, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("FAKE_GAME_IGNORE_QUIT", "1")
+    monkeypatch.setattr(bagi_session, "DEFAULT_SHUTDOWN_TIMEOUT", 0.5)
+    path = write(tmp_path, {"method": "get_state"})
+    assert play(fake_game_exe, path) == EXIT_FAILED
+    assert "did not exit within 0.5 s after quit and was killed" in capsys.readouterr().out
 
 
 def test_a_blank_line_does_not_shift_the_line_number_of_a_failure(fake_game_exe, tmp_path, capsys):

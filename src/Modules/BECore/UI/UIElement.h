@@ -34,40 +34,19 @@ namespace BECore {
     };
 
     /**
-     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view, virtual
-     * list, table, tree view) derive from it; a text, a picture, a button, a toggle and a slider are an element with components.
+     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes derive from it (the type names come from AbstractFactory<UIElement>);
+     * a text, a picture, a button, a toggle and a slider are an element with components. Its pointer, input and drawing rules: `UI/CLAUDE.md`, "Canvases".
      *
-     * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
-     * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
-     * in the units of the canvas, in canvas coordinates (not relative to the parent). Public fields, like the scene components: after changing
-     * one, call UICanvasComponent::Invalidate().
-     *
+     * `<element type="UIPanel" name="Hud" ...>` holds the reflected, authored state. `style` is what was authored; `active` is what is in effect after the variants of the canvas matched
+     * (UIVariants::Apply): layout reads `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout, in canvas coordinates
+     * (not relative to the parent). `active` and `rect` are not saved. Public fields, like the scene components: after changing one, call UICanvasComponent::Invalidate().
      * `activePaint` is what the matching variants override of the colours, the box and the opacity: whoever draws takes it over the authored field, which a variant never writes.
      *
-     * **In a file.** An element is `<element type="UIPanel" name="Hud" ...>` and its authored state is reflected: `name`, `layout`, the style as flat
-     * attributes (UIElementStyle), `color`, the box as flat attributes too (UIBoxStyle: rounded corners, border, gradient, shadow, glow, highlight), `blocksInput`, `interactive`, `ignoreSafeArea` and
-     * a `<children>` array of elements. The type names come from AbstractFactory<UIElement>, so a control is one more derived class. `active` and `rect` are results and are not saved.
-     *
      * **Components.** What an element shows and does can also be a list of UIComponent (`<components><component type="..."/></components>`), one of each type: the element is
-     * the set of its components, not a class of its own. `DrawSelf` draws the box, `DrawComponents` the components in list order (the canvas calls it right after `DrawSelf`), then the
-     * children follow. `OnClick`, `OnPress`, `OnDrag` and `CheckContent` of this class forward to the components (a subclass that overrides them keeps its own and does not),
-     * the pointer hooks `OnPointerOver` / `OnPointerOut` reach the components of every element, and a component that takes clicks makes the element `IsInteractive()`: use that, not the field
-     * `interactive`, to ask whether it takes clicks.
+     * the set of its components, not a class of its own. `OnClick`, `OnPress`, `OnDrag` and `CheckContent` of this class forward to the components (a subclass that overrides them keeps its
+     * own and does not), and a component that takes clicks makes the element `IsInteractive()`: use that, not the field `interactive`, to ask whether it takes clicks.
      *
-     * **Named states** are words of the app (`hinted`), no part of the visual state below: a variant with `state:<name>` holds while one is on for the element or an ancestor (`SetState`, UIVariants).
-     *
-     * **State.** `hovered` and `pressed` are set by the canvas, `selected` and `groupDisabled` by whoever owns a choice; `GetVisualState()` is what they add up to and `UIStateLook` (the pure
-     * rules) turns it into a look. The element's own box takes that look (the fills `hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`, or the derived shifts) only when a
-     * component says `GivesStateLook()` or the element is a `stateOwner`; a panel that merely `blocksInput` is hovered too and must not light up. A control that is its own class (`UIDropdown`) draws
-     * the state look itself. With a `stateDuration` above 0 (or `UISettings::stateTransition`) a change of state eases: the box, and the tint and the text colour of the children, go from the look
-     * shown to the new one over that time (`UIBlend`, advanced by the draw only; `GetStateLook()` stays the pure look of the state now). An element that does not `OwnsState()` (no `UIInputClicker`,
-     * no `stateOwner`) is drawn in the state of its nearest ancestor that does (`GetVisualState`), so the `UIImageComponent` and the `UITextComponent` of the children of a composed button follow its
-     * hover, press and disabled state; the child itself is not hovered (its flags, the hit test and `ui_tree` are its own).
-     *
-     * **Theme tokens.** A colour field may be a token (`color="@primary"`, UIThemes). The canvas calls `ResolveTheme()` before it draws the element, when `IsThemeStale()` of the version it read once
-     * for the draw: the token's colour is written into the channels of every colour field (the element's own, the box's, its controls' and components'), so every reader of a colour keeps reading
-     * channels. `_themeVersion` is the version of the table the channels were last resolved at (runtime, neither reflected nor saved; a new element starts at 0 and resolves on its first draw). Code
-     * that assigns a token to a live element calls `ResetTheme()`.
+     * A colour field may be a theme token (`color="@primary"`, UIThemes): `ResolveTheme()` writes its colour into the channels, so every reader of a colour keeps reading channels.
      */
     class UIElement : public RefCounted {
         BE_CLASS(UIElement, FACTORY_BASE, ELEMENT = element, REGISTER_SELF)
@@ -423,6 +402,8 @@ namespace BECore {
         /// `FollowState` of the box: the look to draw for @p target (this element's state look now). Call it once per draw; a control that draws its own state box (`UIDropdown`) passes its look
         /// through it
         [[nodiscard]] const UIStateLook::Look& ShownLook(const UIStateLook::Look& target);
+        /// The result can be @p target itself, so a temporary would dangle
+        const UIStateLook::Look& ShownLook(const UIStateLook::Look&&) = delete;
 
         /**
          * Draws the box in `rect`: shadow, glow, fill, border, highlight, in this order, as one DrawGeometry call (the order of the triangles is the order of the paint). A

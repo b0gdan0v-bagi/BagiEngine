@@ -12,7 +12,7 @@ namespace BECore {
     /**
      * @brief The structs and lists of one call, as a binding holds them: what a `ScriptTable` names
      *
-     * The host asks by field name and by position, only inside `IScriptHost::Call` and before the method runs. A value that `Field` or
+     * The host asks by field name and by position, only inside `ScriptHost::Call` and before the method runs. A value that `Field` or
      * `Element` gives (a text, a table) lives until a `Release` of a `Mark` taken before it. The host releases as it leaves each value,
      * so a binding holds at most one element of a list per level, however long the list is. A refusal is the binding's: its message is
      * what the refused call says.

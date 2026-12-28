@@ -51,7 +51,6 @@ KEEP_PREFIXES = ("-D", "-I", "-F", "-idirafter", "-iquote", "-isystem", "-isysro
 KEEP_EXACT = {"-pthread"}
 SEPARATE_VALUE = {"-D", "-I", "-F", "-idirafter", "-iquote", "-isystem", "-isysroot", "-arch", "-target", "--target"}
 DROP_WITH_VALUE = {"-Xclang", "-Xpreprocessor", "-include", "-include-pch", "-o", "-MT", "-MF", "-MQ", "-x", "-imacros"}
-OUTPUT_LINES = 3
 
 Compile = Callable[[str, list[str], Path, Path], "str | None"]
 
@@ -167,7 +166,7 @@ def first_error(output: str, code: int) -> str:
 def compile_header(compiler: str, flags: list[str], header: Path, cwd: Path) -> str | None:
     """None when `header` compiles alone, else the first error line."""
     command = [compiler, *ALWAYS_FLAGS, *flags, str(header)]
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)
+    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     if result.returncode == 0:
         return None
     return first_error(result.stderr or result.stdout, result.returncode)

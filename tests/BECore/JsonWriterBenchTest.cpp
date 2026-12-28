@@ -20,6 +20,7 @@
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -243,7 +244,7 @@ namespace BECore::Tests {
         const LobbySnapshot lobby = MakeBenchLobby();
         const RoomListMessage list = MakeBenchRoomList();
 
-        Print(kPrefix, "view-writer", MeasureRoomWriter([&](String& out) { AppendViewMessage(out, kRoom, 1, kVersion, false, viewText, actionsText); }));
+        Print(kPrefix, "view-writer", MeasureRoomWriter([&](String& out) { AppendViewText(out, kRoom, 1, kVersion, false, viewText, actionsText); }));
         Print(kPrefix, "lobby-writer", MeasureRoomWriter([&](String& out) { AppendLobbyMessage(out, lobby); }));
         Print(kPrefix, "rooms-writer", MeasureRoomWriter([&](String& out) { AppendRoomListMessage(out, list); }));
         Print(kPrefix, "error-writer", MeasureRoomWriter([](String& out) { AppendErrorMessage(out, "seat_taken", "that seat is taken", "choose_seat"); }));

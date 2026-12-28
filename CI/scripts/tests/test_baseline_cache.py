@@ -49,14 +49,34 @@ def run(root: Path, *args: str) -> int:
     return baseline_cache.main([*args, "--root", str(root)])
 
 
+def put_twice(root: Path, tmp_path: Path, first: str, again: str) -> int:
+    second = tmp_path / "again.txt"
+    second.write_text(again)
+    return run(root, "put", "--preset", "macos-debug", "--file", str(names_file(tmp_path, first)), "--again", str(second))
+
+
 def test_a_stored_baseline_is_read_back_on_the_same_commit_and_preset(repo, tmp_path):
     out = tmp_path / "out.txt"
     assert run(repo, "get", "--preset", "macos-debug", "--out", str(out)) == baseline_cache.EXIT_MISS
     assert not out.exists()
 
-    assert run(repo, "put", "--preset", "macos-debug", "--file", str(names_file(tmp_path, "FooTest.Bar\n"))) == 0
+    assert put_twice(repo, tmp_path, "FooTest.Bar\n", "FooTest.Bar\n") == 0
     assert run(repo, "get", "--preset", "macos-debug", "--out", str(out)) == 0
     assert out.read_text() == "FooTest.Bar\n"
+
+
+def test_only_a_name_of_both_runs_is_stored_as_failing(repo, tmp_path):
+    out = tmp_path / "out.txt"
+    assert put_twice(repo, tmp_path, "Load.Once\nReal.Failure\n", "Real.Failure\nOther.Case\n") == 0
+    assert run(repo, "get", "--preset", "macos-debug", "--out", str(out)) == 0
+    assert out.read_text() == "Real.Failure\n# flaky: Load.Once\n# flaky: Other.Case\n"
+
+
+def test_failures_of_one_run_are_refused(repo, tmp_path, capsys):
+    out = tmp_path / "out.txt"
+    assert run(repo, "put", "--preset", "macos-debug", "--file", str(names_file(tmp_path, "A.B\n"))) == baseline_cache.EXIT_REFUSED
+    assert "--rerun-failed -j1" in capsys.readouterr().err
+    assert run(repo, "get", "--preset", "macos-debug", "--out", str(out)) == baseline_cache.EXIT_MISS
 
 
 def test_an_all_green_baseline_is_a_hit(repo, tmp_path):
@@ -68,7 +88,7 @@ def test_an_all_green_baseline_is_a_hit(repo, tmp_path):
 
 def test_another_preset_or_commit_misses(repo, tmp_path):
     first = git(repo, "rev-parse", "HEAD")
-    assert run(repo, "put", "--preset", "macos-debug", "--file", str(names_file(tmp_path, "A.B\n"))) == 0
+    assert put_twice(repo, tmp_path, "A.B\n", "A.B\n") == 0
     out = tmp_path / "out.txt"
     assert run(repo, "get", "--preset", "macos-debug-all", "--out", str(out)) == baseline_cache.EXIT_MISS
 
@@ -81,7 +101,7 @@ def test_another_preset_or_commit_misses(repo, tmp_path):
 def test_a_worktree_reads_what_the_main_checkout_stored(repo, tmp_path):
     worker = tmp_path / "worker"
     git(repo, "worktree", "add", "-q", "--detach", str(worker), "HEAD")
-    assert run(repo, "put", "--preset", "macos-debug", "--file", str(names_file(tmp_path, "A.B\n"))) == 0
+    assert put_twice(repo, tmp_path, "A.B\n", "A.B\n") == 0
 
     out = tmp_path / "out.txt"
     assert run(worker, "get", "--preset", "macos-debug", "--out", str(out)) == 0

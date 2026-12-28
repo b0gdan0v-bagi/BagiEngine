@@ -74,6 +74,19 @@ namespace BECore {
         /// @p token is given (see ParseShadow)
         [[nodiscard]] bool ParseTextShadow(StringView text, float& offsetX, float& offsetY, Color& color, PoolString* token = nullptr, TokenPool pool = InternTokenName);
 
+        /// Two hex digits of a `#RRGGBB` colour
+        [[nodiscard]] Optional<unsigned char> ParseHexByte(StringView digits);
+
+        /// One part of a `state:variable;...` list; the views borrow from the list
+        struct StateVariablePart {
+            StringView part;                ///< the whole part, for a message
+            StringView state;               ///< before the first ':', may be empty
+            Optional<StringView> variable;  ///< after it; nullopt without a ':', empty with nothing after it
+        };
+
+        /// Calls @p visit for every part between ';' that is not blank, in order, its texts trimmed of blanks, until it answers false
+        void ForEachStateVariable(StringView list, FunctionRef<bool(const StateVariablePart&)> visit);
+
         /// A number that fills the whole text (surrounding spaces are allowed)
         [[nodiscard]] Optional<float> ParseFloat(StringView text);
 

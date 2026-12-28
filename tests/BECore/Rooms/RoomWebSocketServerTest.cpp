@@ -11,6 +11,7 @@
 #include <BECore/Rooms/TestRandom.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/LogRecorder.h>
+#include <Common/ProfilerTestSupport.h>
 #include <Common/TraceDoc.h>
 #include <Common/Wait.h>
 #include <RoomServer/DemoCardGame.h>
@@ -393,7 +394,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(RoomWebSocketServerTest, HubCloseArrivesAsCloseFrameWithTheCodeAndTheReason) {
-        const uint16_t port = StartServer();
+        ManualClock clock;  // never advanced: the limiter refills no token however long the burst takes to arrive
+        RoomServerSettings settings = MakeSettings();
+        settings.clock = clock.AsFunction();
+        const uint16_t port = StartServer(std::move(settings));
         auto client = RoomSocketClient::Connect(port);
         ASSERT_TRUE(client.has_value());
 
@@ -556,6 +560,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(dropped) << "the connection that never reads was not dropped";
     }
 
+    TEST_F(RoomWebSocketServerTest, AMessageThatNeverFitsTheSendQueueDropsItsRecipient) {
+        RoomServerSettings settings = MakeSettings();
+        settings.maxOutboxBytes = WebSocketConnection::kQueuedFrameCostBytes + 16;
+        const uint16_t port = StartServer(std::move(settings));
+        auto client = RoomSocketClient::Connect(port);
+        ASSERT_TRUE(client.has_value());
+
+        client->Send(PingMessage{});
+        EXPECT_TRUE(client->Raw().WaitForEndOfStream());
+    }
+
     namespace {
 
         constexpr std::chrono::milliseconds kShutdownGrace{600};
@@ -574,6 +589,13 @@ namespace BECore::Tests {
             const auto before = std::chrono::steady_clock::now();
             server.Stop();
             return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - before);
+        }
+
+        /// Reads until the server's close frame and answers it, as a browser does
+        void AnswerClose(RoomSocketClient& client) {
+            if (const auto close = client.WaitForClose(); close.has_value()) {
+                (void)client.Raw().TrySend(AsBytes(EncodeCloseFrame(CloseCodeOf(*close), "", kClientMask)));
+            }
         }
 
         /// Asks the server for so many answers without ever reading one: its send buffer and the client's receive buffer fill, the writer of the
@@ -600,14 +622,19 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(RoomWebSocketServerTest, StopTellsEveryClientWithCloseGoingAwayBeforeTheEndOfTheStream) {
-        const uint16_t port = StartServer(MakeShutdownSettings());
+        const uint16_t port = StartServer(MakeShutdownSettings(kGraceNoStopWaitsFor));
         auto host = MakeHost(port);
         auto guest = RoomSocketClient::Connect(port);
         ASSERT_TRUE(host && guest);
         guest->Send(PingMessage{});
         ASSERT_TRUE(guest->WaitFor(RoomMessageTypes::kPong).has_value());
 
+        std::thread answering([&] {
+            AnswerClose(*host);
+            AnswerClose(*guest);
+        });
         server->Stop();
+        answering.join();
 
         for (RoomSocketClient* client : {&*host, &*guest}) {
             const auto close = client->WaitForClose();
@@ -624,12 +651,7 @@ namespace BECore::Tests {
         auto host = MakeHost(port);
         ASSERT_TRUE(host.has_value());
 
-        // The client reads the close frame and answers it, as a browser does
-        std::thread answering([&] {
-            if (const auto close = host->WaitForClose(); close.has_value()) {
-                (void)host->Raw().TrySend(AsBytes(EncodeCloseFrame(CloseCodeOf(*close), "", kClientMask)));
-            }
-        });
+        std::thread answering([&] { AnswerClose(*host); });
         const auto elapsed = TimeStop(*server);
         answering.join();
 
@@ -668,36 +690,38 @@ namespace BECore::Tests {
     }
 
     TEST_F(RoomWebSocketServerTest, AConnectionThatOpensDuringTheDrainIsClosedWithGoingAwayToo) {
-        constexpr std::chrono::milliseconds kDrainGrace{2000};
-        const uint16_t port = StartServer(MakeStuckClientSettings(kDrainGrace));
-        auto stuck = RoomSocketClient::Connect(port);
-        ASSERT_TRUE(stuck.has_value());
-        FloodWithoutReading(*stuck);
+        const uint16_t port = StartServer(MakeShutdownSettings(kGraceNoStopWaitsFor));
+        // Never answers the close, so it holds the drain open, and its close frame says that the drain has begun
+        auto witness = MakeHost(port);
+        ASSERT_TRUE(witness.has_value());
 
-        std::chrono::milliseconds elapsed{0};
-        std::thread stopping([&] { elapsed = TimeStop(*server); });
-        std::this_thread::sleep_for(150ms);
+        std::thread stopping([&] { server->Stop(); });
+        const bool draining = witness->WaitForClose().has_value();
 
         auto late = RoomSocketClient::Connect(port);
         Optional<RawFrame> close;
         if (late) {
             close = late->WaitForClose();
+            late->Raw().Drop();
         }
+        witness->Raw().Drop();
         stopping.join();
 
+        ASSERT_TRUE(draining);
         ASSERT_TRUE(late.has_value());
         ASSERT_TRUE(close.has_value());
         EXPECT_EQ(CloseCodeOf(*close), WebSocketCloseCode::kGoingAway);
         EXPECT_EQ(CloseReasonOf(*close), "server_stopping");
-        EXPECT_GE(elapsed, kDrainGrace - 50ms);
     }
 
     TEST_F(RoomWebSocketServerTest, StopTwiceAfterADrainAndTheDestructorAreSafeAndTheServerStartsAgain) {
-        const uint16_t port = StartServer(MakeShutdownSettings());
+        const uint16_t port = StartServer(MakeShutdownSettings(kGraceNoStopWaitsFor));
         auto host = MakeHost(port);
         ASSERT_TRUE(host.has_value());
 
+        std::thread answering([&] { AnswerClose(*host); });
         server->Stop();
+        answering.join();
         server->Stop();
         EXPECT_FALSE(server->IsRunning());
 
@@ -710,8 +734,10 @@ namespace BECore::Tests {
         ASSERT_TRUE(next->WaitFor(RoomMessageTypes::kPong).has_value());
         EXPECT_FALSE(next->WaitForClose(kShortWait).has_value());
 
+        std::thread answeringNext([&] { AnswerClose(*next); });
         server.reset();
-        const auto close = next->WaitForClose();
+        answeringNext.join();
+        const auto close = next->GetCloseFrame();
         ASSERT_TRUE(close.has_value());
         EXPECT_EQ(CloseCodeOf(*close), WebSocketCloseCode::kGoingAway);
     }
@@ -1137,7 +1163,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// Records into a recorder of its own while the server runs; the server is stopped (its threads joined) before the backend goes, since a zone ends on the backend it began on
+        /// Records into a recorder of its own while the server runs
         class RoomServerZonesTest : public RoomWebSocketServerTest {
         protected:
             void SetUp() override {
@@ -1183,7 +1209,7 @@ namespace BECore::Tests {
                 return result;
             }
 
-            ChromeTraceBackend recorder;
+            ChromeTraceBackend& recorder = FreshChromeBackend();
 
         private:
             IProfilerBackend* _previous = nullptr;

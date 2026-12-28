@@ -23,7 +23,6 @@ import argparse
 import os
 import secrets
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -32,8 +31,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
 
-import smoke
-from smoke import ConnectionClosed, HandshakeError, Human, SmokeFailure, check
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+
+import smoke  # noqa: E402
+from bagi_net import free_port  # noqa: E402
+from smoke import ConnectionClosed, HandshakeError, Human, SmokeFailure, check  # noqa: E402
 
 EXIT_PASSED = 0
 EXIT_FAILED = 1
@@ -76,13 +78,7 @@ Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 def run_docker(arguments: list[str], capture: bool = True) -> "subprocess.CompletedProcess[str]":
     """The one place that calls docker (a test passes a fake). Not captured, the output goes to this console (a build runs for minutes)."""
-    return subprocess.run(["docker", *arguments], capture_output=capture, text=True, check=False)
-
-
-def pick_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind((LOOPBACK, 0))
-        return probe.getsockname()[1]
+    return subprocess.run(["docker", *arguments], capture_output=capture, text=True, encoding="utf-8", errors="replace", check=False)
 
 
 def container_name() -> str:
@@ -137,7 +133,7 @@ class DockerCheck:
         return []
 
     def start(self, image: str) -> None:
-        self.host_port = pick_free_port()
+        self.host_port = free_port()
         flags = [item for key, value in self.environment().items() for item in ("-e", f"{key}={value}")]
         publish = f"{LOOPBACK}:{self.host_port}:{CONTAINER_PORT}"
         started = self.docker(["run", "-d", "--name", self.name, *self.network_flags(), "-p", publish, *flags, image, *self.server_flags()])

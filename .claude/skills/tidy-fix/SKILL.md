@@ -22,7 +22,7 @@ From the **project root**:
 # Only files with uncommitted changes
 python CI/scripts/tidy_fix.py --changed
 
-# All sources under src/ and config/
+# All sources of the scope below
 python CI/scripts/tidy_fix.py --all
 ```
 
@@ -63,9 +63,13 @@ Recommended order:
 | Scope   | Files                                                 |
 |---------|-------------------------------------------------------|
 | Changed | Git-modified files (staged + unstaged), `.cpp`, `.c` |
-| All     | All `.cpp`, `.c` under `src/` and `config/`           |
+| All     | All `.cpp`, `.c` under `src/`, `config/`, `tools/stress/`, `tools/demo/`, `tools/player/` |
 
 **Ignore:** Reads [.clang-format-ignore](.clang-format-ignore) (required). Same exclusions as clang-format — `external/`, `build/`, `.venv/`, vendored modules.
+
+## Result
+
+A non-zero exit of the script means that something was not processed: a file whose clang-tidy exited non-zero is listed as failed with its diagnostics (with compile errors no fix is applied to it; under `--all` a source the preset does not build can fail so), and a git that fails under `--changed` is an error, not an empty list. Untracked files are not in `--changed`.
 
 ## Side-Effect Checks
 

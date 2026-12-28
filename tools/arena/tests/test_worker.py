@@ -689,10 +689,25 @@ def test_a_worker_that_ends_before_it_takes_its_run_fails_the_start(game, monkey
     assert "no worker today" in (folder / "log.txt").read_text(encoding="utf-8")
 
 
+def once_paused(run: Run, act) -> threading.Thread:
+    """Calls `act` from a thread of its own once the run says it is paused: the worker runs in the thread of the case. A run
+    that never says so gets `act` too, so that the case ends and its asserts show what it saw."""
+    def poll():
+        deadline = time.monotonic() + WAIT_SECONDS
+        while run.state() != "paused" and time.monotonic() < deadline:
+            time.sleep(0.05)
+        act()
+
+    thread = threading.Thread(target=poll)
+    thread.start()
+    return thread
+
+
 def test_a_worker_keeps_the_pc_awake_only_while_it_plays(game, monkeypatch):
     run = made_run(game, state="queued", ticket=1)
     seen = []
     portions = []
+    waiters = []
     real = arena_host.run_portion
 
     @contextlib.contextmanager
@@ -712,7 +727,7 @@ def test_a_worker_keeps_the_pc_awake_only_while_it_plays(game, monkeypatch):
         portions.append(finished)
         if len(portions) == 1:
             arena_host.write_atomic(run.folder / "control.json", '{"want": "pause"}')
-            threading.Timer(4 * arena_worker.LOOK_SECONDS, resume).start()
+            waiters.append(once_paused(run, resume))
         return finished
 
     monkeypatch.setattr(arena_host, "keep_awake", keep_awake)
@@ -720,6 +735,8 @@ def test_a_worker_keeps_the_pc_awake_only_while_it_plays(game, monkeypatch):
     with arena_host.FileLock(run.folder / arena_worker.ALIVE_LOCK) as alive:
         assert alive.take()
         assert arena_worker.take_over(run.folder) == 0
+    for waiter in waiters:
+        waiter.join()
     assert seen == ["awake", "may sleep", ("paused", True, "paused"), "awake", "may sleep"]
     assert run.state() == "done" and pc_is_free()
 
@@ -729,6 +746,7 @@ def test_a_worker_that_replays_its_journal_holds_a_pause_and_a_stop(game, monkey
     arena_run.execute(run.folder)  # a full journal
     begin = arena_worker._Worker.begin
     seen = []
+    waiters = []
 
     def want(value):
         arena_host.write_atomic(run.folder / "control.json", json.dumps({"want": value}))
@@ -740,12 +758,14 @@ def test_a_worker_that_replays_its_journal_holds_a_pause_and_a_stop(game, monkey
     def paused_as_the_replay_begins(worker, context):
         begin(worker, context)
         want("pause")
-        threading.Timer(4 * arena_worker.LOOK_SECONDS, stop).start()
+        waiters.append(once_paused(run, stop))
 
     monkeypatch.setattr(arena_worker._Worker, "begin", paused_as_the_replay_begins)
     with arena_host.FileLock(run.folder / arena_worker.ALIVE_LOCK) as alive:
         assert alive.take()
         assert arena_worker.take_over(run.folder) == 0
+    for waiter in waiters:
+        waiter.join()
     assert seen == ["paused"]
     status = run.status()
     assert status["state"] == "stopped" and status["progress"] == 0.0

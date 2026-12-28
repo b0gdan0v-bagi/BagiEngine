@@ -2,6 +2,7 @@
 #include <BECore/Rooms/FakeRoomTransport.h>
 #include <BECore/Rooms/HubTransport.h>
 #include <BECore/Rooms/RoomClientPlayer.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <BECore/Rooms/RoomTestTickets.h>
 #include <Common/Printers.h>
 #include <RoomClient/RoomClient.h>
@@ -262,12 +263,12 @@ namespace BECore::Tests {
         client.Poll(RoomTime{});
         ASSERT_TRUE(client.Join(kUrl, "ABCDE", "Bob").has_value());
 
-        link.PushText(MakeErrorMessage(RoomErrors::kNoRecords, "no records", RoomMessageTypes::kGetRecord));
-        link.PushText(MakeErrorMessage(RoomErrors::kNoRecords, "no records", RoomMessageTypes::kDeleteAccount));
+        link.PushText(ErrorText(RoomErrors::kNoRecords, "no records", RoomMessageTypes::kGetRecord));
+        link.PushText(ErrorText(RoomErrors::kNoRecords, "no records", RoomMessageTypes::kDeleteAccount));
         client.Poll(RoomTime{});
         EXPECT_EQ(CodeOf(client.ListRooms(kUrl, "cards")), RoomClientErrors::kWrongState) << "the join has no answer yet";
 
-        link.PushText(MakeErrorMessage(RoomErrors::kUnknownRoom, "no such room", RoomMessageTypes::kJoinRoom));
+        link.PushText(ErrorText(RoomErrors::kUnknownRoom, "no such room", RoomMessageTypes::kJoinRoom));
         client.Poll(RoomTime{});
         EXPECT_TRUE(client.ListRooms(kUrl, "cards").has_value());
     }

@@ -73,7 +73,7 @@ namespace BECore {
         String message;
     };
 
-    /// A property of a type, resolved once by `IScriptHost::ResolveProperty`; it means nothing to another host
+    /// A property of a type, resolved once by `ScriptHost::ResolveProperty`; it means nothing to another host
     struct ScriptPropertyId {
         uint32_t index = 0;
 

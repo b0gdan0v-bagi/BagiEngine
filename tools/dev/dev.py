@@ -29,8 +29,10 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
 import shader_cook  # noqa: E402
+from bagi_files import write_atomic  # noqa: E402
 
 MANIFEST = "dev.json"
 USER_PRESETS = "CMakeUserPresets.json"
@@ -209,9 +211,7 @@ def set_flags(root: Path, preset: str, sets: dict[str, str], unsets: list[str]) 
     if set(data) <= {"version"}:
         path.unlink(missing_ok=True)
     else:
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
-        temporary.replace(path)
+        write_atomic(path, json.dumps(data, indent=4) + "\n")
     return {"preset": name if flags else base, "base": base, "flags": flags}
 
 

@@ -3,6 +3,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/PoolStringMap.h>
+#include <BECore/Threading/SharedMutex.h>
 #include <BECore/Types/Types.h>
 
 namespace BECore {
@@ -21,6 +22,9 @@ namespace BECore {
      * @brief Virtual paths over content roots: a mount point has several directories (layers), the last added wins
      *
      * Layers, roots and the lookup order: `FileSystem/CLAUDE.md`. Reached through CoreManager::GetFileSystem().
+     *
+     * Threads: Mount(), Unmount() and the lookups in the mount table may run beside each other on any thread. The content roots, the overlay
+     * and the project folder have no lock and are set before Initialize(). A copy or an assignment of a FileSystem takes no lock.
      */
     class FileSystem {
     public:
@@ -167,11 +171,23 @@ namespace BECore {
         Vector<PoolString> EnumerateFiles(PoolString mountPoint, Span<const StringView> extensions) const;
 
     private:
+        /// SharedMutex cannot be copied and a FileSystem can: a copy gets a lock of its own, an assignment keeps the one it has
+        struct MountLock {
+            MountLock() = default;
+            MountLock(const MountLock&) noexcept {}
+            MountLock& operator=(const MountLock&) noexcept {
+                return *this;
+            }
+
+            SharedMutex mutex{BE_LOCK_SITE("FileSystem mounts")};
+        };
+
         Vector<Path> _roots;                          // lowest priority first
         Path _rootPath;                               // _roots.back()
         Path _projectFolder;                          // one of _roots; empty: no project
         Path _overlay;                                // empty: writes go to the project, else where the file was found
         UnorderedPoolMap<Vector<Path>> _mountPoints;  // layers, lowest priority first
+        mutable MountLock _mountLock;                 // of _mountPoints
 
         Path FindRootDirectory() const;
         /// Whether the absolute @p path lies under a root, the overlay or a mount layer, lexically

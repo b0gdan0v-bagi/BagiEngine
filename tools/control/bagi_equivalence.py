@@ -92,8 +92,11 @@ def play_side(side: Side, exe: Path, header: scenario.Header, path: Path, calls:
             return run
         _play_calls(session, side, path, calls, run)
         try:
-            exit_code = session.quit().get("exitCode", 0)
-            if exit_code != 0:
+            answer = session.quit()
+            exit_code = answer.get("exitCode", 0)
+            if "killedAfter" in answer:
+                run.failures.append(session.finished_app.exit_report())
+            elif exit_code != 0:
                 run.failures.append(f"the app exited with code {exit_code}")
             run.failures.extend(f"log: {line}" for line in session.log_problems())
         except SessionError as error:

@@ -222,6 +222,8 @@ namespace BECore {
         GpuPainter2D _painter;
         WebGlFrameTimer _frameTimer;
         WebGlImGuiRenderer _imgui;
+        // OnImGuiInit() started the SDL3 platform backend, so ShutdownImGui() ends it
+        bool _imguiPlatformStarted = false;
         // The output the 2D draws are in, until something else draws: GL has no pass object to keep open
         Optional<WebGlColorTarget> _drawTarget;
         // No batch has been recorded into _drawTarget, so the painter and the device know nothing of it

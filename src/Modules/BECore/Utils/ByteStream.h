@@ -37,6 +37,11 @@ namespace BECore {
     public:
         explicit ByteCursor(Span<const uint8_t> bytes) : _bytes(bytes) {}
 
+        /// The bytes read so far
+        [[nodiscard]] size_t Position() const {
+            return _position;
+        }
+
         /// The bytes not read yet
         [[nodiscard]] size_t Left() const {
             return _bytes.size() - _position;

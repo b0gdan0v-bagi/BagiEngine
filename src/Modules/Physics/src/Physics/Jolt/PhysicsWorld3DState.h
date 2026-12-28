@@ -11,6 +11,7 @@
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWireframe3D.h>
+#include <Physics/Internal/PhysicsWorldList.h>
 #include <Physics/Jolt/Character/PhysicsCharacters3D.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
 #include <Physics/Jolt/ColliderTag3D.h>
@@ -101,9 +102,15 @@ namespace BECore {
         bool collides = false;                                    // whether the joined two collide, as the filter last had it
     };
 
+    /// A body named to KeepPhysicsPairsOf() whose pairs have not been moved yet
+    struct PhysicsTakenBody3D {
+        uint32_t id = 0;     // with the sequence number
+        uint32_t order = 0;  // of its call among those that wait
+    };
+
     /// What a PhysicsWorld3D holds
     struct PhysicsWorld3DState {
-        Vector<PhysicsWorld3DComponent*> worlds;  // in the order they registered; the first one runs the world
+        PhysicsWorldList<PhysicsWorld3DComponent> worlds;
         PhysicsRecords<PhysicsBodyRecord3D, true> bodies;
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
         PhysicsRecords<PhysicsJointRecord3D, true> joints;
@@ -132,8 +139,9 @@ namespace BECore {
         RopeObstacles3D ropeObstacles;                 // scratch of the step of a rope
         PhysicsRopeSkinScratch3D ropeSkinScratch;      // of the joints a rope drives
         PhysicsRopePreview3D ropePreview;              // of the debug draw without a world
-        Vector<PhysicsTouch3D> touching;               // the pairs of solid shapes in touch, sorted by key; changed only outside a step
+        Vector<PhysicsTouch3D> touching;               // the pairs of solid shapes in touch, sorted by key; changed only outside a step (FlushPhysicsPairs3D() before a read)
         Vector<PhysicsTouch3D> pendingEnds;            // pairs whose body was taken away or reshaped: ended by the next read of the contacts
+        Vector<PhysicsTakenBody3D> takenBodies;        // sorted by id: bodies whose pairs have yet to go from touching to pendingEnds
         Vector<PhysicsRawContact3D> noted;             // scratch of the read of the contacts
         Vector<PhysicsRawContact3D> places;            // scratch of the read of the contacts
         Vector<PhysicsTouch3D> begun;                  // scratch of the read of the contacts

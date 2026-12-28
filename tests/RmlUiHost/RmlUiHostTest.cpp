@@ -928,6 +928,51 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         EXPECT_FALSE(doc->OnMouseButtonUp(Button(700.0f, 550.0f, false))) << "the button it had taken is forgotten";
     }
 
+    TEST_F(RmlUiHostTest, ADocumentOnAHiddenNodeLetsThePointerPastAndKeepsNoHover) {
+        auto doc = Doc("Main");
+        ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));
+        Draw("Main");
+        Recorder recorder;
+        UIInput& input = CoreManager::GetUIInput();
+        input.DispatchMouseMotion(Motion(150.0f, 120.0f));
+
+        doc->GetNode().SetVisible(false);
+
+        EXPECT_FALSE(input.DispatchMouseButtonDown(Button(150.0f, 120.0f, true)));
+        input.DispatchMouseButtonUp(Button(150.0f, 120.0f, false));
+        EXPECT_EQ(recorder.gameDowns, 1);
+        EXPECT_TRUE(recorder.actions.empty());
+        doc->GetNode().SetVisible(true);
+        Draw("Main");
+        const auto isHovered = [](const DrawCall& call) { return call.kind == DrawKind::Geometry && call.texture == nullptr && call.color.r == 0xAA; };
+        EXPECT_TRUE(std::none_of(_renderer->calls.begin(), _renderer->calls.end(), isHovered));
+    }
+
+    TEST_F(RmlUiHostTest, AModalDocumentKeepsBackFromTheHandlersBelow) {
+        class BackRecorder : public IUIInputHandler {
+        public:
+            bool OnBack() override {
+                ++backs;
+                return true;
+            }
+
+            int backs = 0;
+        };
+        BackRecorder below;
+        CoreManager::GetUIInput().Register(below, std::numeric_limits<int>::min());
+        auto menu = Doc("Main", "Menu");
+        ASSERT_TRUE(menu->SetMarkup(Document(R"(<div></div>)", "")));
+        menu->_visible = true;
+        Draw("Main");
+
+        EXPECT_FALSE(CoreManager::GetUIInput().DispatchBack());
+        EXPECT_EQ(below.backs, 0);
+
+        menu->GetNode().SetVisible(false);
+        EXPECT_TRUE(CoreManager::GetUIInput().DispatchBack()) << "a document that is not on the screen blocks nothing";
+        CoreManager::GetUIInput().Unregister(below);
+    }
+
     // ---- UIVars --------------------------------------------------------------------------------------------------------------
 
     TEST_F(RmlUiHostTest, ALabelFollowsTheVariablesOfTheGame) {

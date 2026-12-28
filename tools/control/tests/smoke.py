@@ -30,7 +30,7 @@ from typing import Callable
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
-from app_process import PORT_TAKEN_MARKER, free_port, log_tail, preset_executable  # noqa: E402
+from app_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, free_port, log_tail, preset_executable  # noqa: E402
 from png_reader import PngError, PngImage, read_png  # noqa: E402
 
 EXIT_PASSED = 0
@@ -38,7 +38,7 @@ EXIT_FAILED = 1
 EXIT_SKIPPED = 77
 
 CONNECT_RETRY_SECONDS = 0.1
-EVENT_TIMEOUT_SECONDS = 5.0
+EVENT_TIMEOUT_SECONDS = 60.0  # ends a hung app only
 DEFAULT_STEP_SECONDS = 1.0 / 60.0
 DEFAULT_SCREENSHOT_SIZE = 1024
 SMALL_SCREENSHOT_SIZE = 200
@@ -556,8 +556,8 @@ def run_smoke(description: str, scenarios: list[tuple[str, list[str], Callable[[
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--port", type=int, default=0, help="control port (default: a free one for every run)")
     parser.add_argument("--window", action="store_true", help="run the app in a real window instead of --headless (needs a display)")
-    parser.add_argument("--startup-timeout", type=float, default=30.0, help="seconds to wait for the control API")
-    parser.add_argument("--shutdown-timeout", type=float, default=15.0, help="seconds to wait for the app to exit after quit")
+    parser.add_argument("--startup-timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the control API")
+    parser.add_argument("--shutdown-timeout", type=float, default=DEFAULT_SHUTDOWN_TIMEOUT, help="seconds to wait for the app to exit after quit")
     args = parser.parse_args()
 
     by_preset = args.preset is not None or args.app is not None

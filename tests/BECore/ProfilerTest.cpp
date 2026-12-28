@@ -4,6 +4,7 @@
 #include <BECore/Profiler/ProfilerSettings.h>
 #include <BECore/Profiler/ScopedTrace.h>
 #include <Common/Printers.h>
+#include <Common/ProfilerTestSupport.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -65,17 +66,6 @@ namespace BECore::Tests {
                 EXPECT_EQ(open, 0) << "zones left open on thread " << tid;
             }
         }
-
-        /// Installs @p backend for the test and puts none back after it
-        class ScopedBackend {
-        public:
-            explicit ScopedBackend(IProfilerBackend* backend) {
-                Profiler::SetBackend(backend);
-            }
-            ~ScopedBackend() {
-                Profiler::SetBackend(nullptr);
-            }
-        };
 
     }  // namespace
 
@@ -330,10 +320,12 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    // The exact counts below are of the calling thread: a pool worker may open a zone of its own while a recorder is installed
+
     TEST(ProfileMacrosTest, ZonesBalanceOnEveryPath) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         {
-            ScopedBackend installed(&recorder);
+            ScopedBackend installed(recorder);
             EXPECT_EQ(EarlyReturn(true), 1);
             EXPECT_EQ(EarlyReturn(false), 2);
             for (int i = 0; i < 3; ++i) {
@@ -353,41 +345,44 @@ namespace BECore::Tests {
         }
         const TraceDoc events = ParseEvents(recorder.WriteJson());
         ExpectBalanced(events);
+        const int64_t self = Profiler::CurrentThreadId();
         // EarlyReturn twice, Late once, three loops, the lambda, five levels of Recurse
-        EXPECT_EQ(CountPhase(events, "B"), 2u + 1u + 3u + 1u + 5u);
-        EXPECT_EQ(CountPhase(events, "C"), 1u);
-        EXPECT_EQ(CountPhase(events, "i"), 1u);
+        EXPECT_EQ(CountPhase(events, "B", self), 2u + 1u + 3u + 1u + 5u);
+        EXPECT_EQ(CountPhase(events, "C", self), 1u);
+        EXPECT_EQ(CountPhase(events, "i", self), 1u);
     }
 
     TEST(ProfileMacrosTest, NothingIsRecordedWithoutABackend) {
         // The recorder was installed and taken away: a macro that still reached it would add to what it holds
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         {
-            ScopedBackend installed(&recorder);
+            ScopedBackend installed(recorder);
             EXPECT_EQ(EarlyReturn(false), 2);
         }
-        const size_t recorded = CountPhase(ParseEvents(recorder.WriteJson()), "B");
+        const int64_t self = Profiler::CurrentThreadId();
+        const size_t recorded = CountPhase(ParseEvents(recorder.WriteJson()), "B", self);
         ASSERT_EQ(recorded, 2u);
 
         EXPECT_EQ(EarlyReturn(false), 2);
         BE_PROFILE_FRAME();
 
         const TraceDoc events = ParseEvents(recorder.WriteJson());
-        EXPECT_EQ(CountPhase(events, "B"), recorded);
-        EXPECT_EQ(CountPhase(events, "i"), 0u);
+        EXPECT_EQ(CountPhase(events, "B", self), recorded);
+        EXPECT_EQ(CountPhase(events, "i", self), 0u);
     }
 
     TEST(ProfileMacrosTest, AZoneEndsOnTheBackendItBeganOn) {
-        ChromeTraceBackend first;
-        ChromeTraceBackend second;
+        ChromeTraceBackend& first = FreshChromeBackend();
+        ChromeTraceBackend& second = FreshChromeBackend();
         {
-            ScopedBackend installed(&first);
+            ScopedBackend installed(first);
             BE_PROFILE_SCOPE("Spans the switch");
             Profiler::SetBackend(&second);
         }
         ExpectBalanced(ParseEvents(first.WriteJson()));
-        EXPECT_EQ(CountPhase(ParseEvents(first.WriteJson()), "E"), 1u);
-        EXPECT_EQ(CountPhase(ParseEvents(second.WriteJson()), "E"), 0u);
+        const int64_t self = Profiler::CurrentThreadId();
+        EXPECT_EQ(CountPhase(ParseEvents(first.WriteJson()), "E", self), 1u);
+        EXPECT_EQ(CountPhase(ParseEvents(second.WriteJson()), "E", self), 0u);
     }
 
     TEST(ScopedTraceTest, WritesTheZonesOfItsScope) {
@@ -402,7 +397,7 @@ namespace BECore::Tests {
         const String text = ReadFile(file);
         const TraceDoc events = ParseEvents(text);
         // The function and `Late`, and the zone of the write itself, which is open inside its own file
-        EXPECT_EQ(CountPhase(events, "B"), 3u);
+        EXPECT_EQ(CountPhase(events, "B", Profiler::CurrentThreadId()), 3u);
         EXPECT_NE(text.find("\"name\":\"Trace write\""), String::npos);
         ExpectBalanced(events);
         RemoveDirectory(folder);
@@ -411,7 +406,7 @@ namespace BECore::Tests {
 #else
 
     TEST(ProfileMacrosTest, CompiledOutMacrosRecordAndEvaluateNothing) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         Profiler::SetBackend(&recorder);
         int evaluated = 0;
         {
@@ -448,7 +443,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(ProfilerCostTest, DISABLED_ZoneAndClock) {
-        ChromeTraceBackend recorder;
+        ChromeTraceBackend& recorder = FreshChromeBackend();
         const double steady = NanosecondsPerCall(kCostCalls, [] { static_cast<void>(std::chrono::steady_clock::now()); });
         const double clock = NanosecondsPerCall(kCostCalls, [] { static_cast<void>(ProfilerClock::Now()); });
         const double zoneNone = NanosecondsPerCall(kCostCalls, [] { const ProfileZone zone(kOuterSite); });

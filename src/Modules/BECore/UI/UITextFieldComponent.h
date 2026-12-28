@@ -150,7 +150,7 @@ namespace BECore {
         uint64_t _stopsVersion = 0;
         int _stopsPixelSize = 0;
 
-        float _scale = 1.0f;   ///< output pixels per canvas unit at the last draw
+        float _scale = 1.0f;   ///< output pixels per canvas unit at rest, as of the last draw
         float _scroll = 0.0f;  ///< output pixels of the line left of the text area
         double _blinkStart = 0.0;
         uint64_t _blinkVersion = 0;  ///< the edit version the blink started at: an edit shows the caret again

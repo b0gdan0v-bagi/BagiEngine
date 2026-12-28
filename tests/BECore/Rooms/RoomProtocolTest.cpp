@@ -1,5 +1,6 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -311,22 +312,22 @@ namespace BECore::Tests {
             const auto parsed = ParseClientMessage(text);
             ASSERT_TRUE(parsed.has_value()) << text.c_str();
             EXPECT_EQ(parsed->index(), original.index()) << text.c_str();
-            EXPECT_EQ(GetClientMessageType(*parsed), GetClientMessageType(original));
+            EXPECT_EQ(ClientTypeOf(*parsed), ClientTypeOf(original));
             EXPECT_EQ(SerializeClientMessage(*parsed), text);
         }
     }
 
     TEST(RoomProtocolTest, ClientMessageTypeNames) {
-        EXPECT_EQ(GetClientMessageType(CreateRoomMessage{}), "create_room");
-        EXPECT_EQ(GetClientMessageType(JoinRoomMessage{}), "join_room");
-        EXPECT_EQ(GetClientMessageType(ChooseSeatMessage{}), "choose_seat");
-        EXPECT_EQ(GetClientMessageType(StartMessage{}), "start");
-        EXPECT_EQ(GetClientMessageType(ActionMessage{}), "action");
-        EXPECT_EQ(GetClientMessageType(LeaveMessage{}), "leave");
-        EXPECT_EQ(GetClientMessageType(PingMessage{}), "ping");
-        EXPECT_EQ(GetClientMessageType(ListRoomsMessage{}), "list_rooms");
-        EXPECT_EQ(GetClientMessageType(GetRecordMessage{}), "get_record");
-        EXPECT_EQ(GetClientMessageType(DeleteAccountMessage{}), "delete_account");
+        EXPECT_EQ(ClientTypeOf(CreateRoomMessage{}), "create_room");
+        EXPECT_EQ(ClientTypeOf(JoinRoomMessage{}), "join_room");
+        EXPECT_EQ(ClientTypeOf(ChooseSeatMessage{}), "choose_seat");
+        EXPECT_EQ(ClientTypeOf(StartMessage{}), "start");
+        EXPECT_EQ(ClientTypeOf(ActionMessage{}), "action");
+        EXPECT_EQ(ClientTypeOf(LeaveMessage{}), "leave");
+        EXPECT_EQ(ClientTypeOf(PingMessage{}), "ping");
+        EXPECT_EQ(ClientTypeOf(ListRoomsMessage{}), "list_rooms");
+        EXPECT_EQ(ClientTypeOf(GetRecordMessage{}), "get_record");
+        EXPECT_EQ(ClientTypeOf(DeleteAccountMessage{}), "delete_account");
     }
 
     // ---- Client messages: malformed input -----------------------------------------------------------------------------------------
@@ -537,7 +538,7 @@ namespace BECore::Tests {
     // ---- Server messages ----------------------------------------------------------------------------------------------------------
 
     TEST(RoomProtocolTest, JoinedMessage) {
-        const JsonDoc message(MakeJoinedMessage("ABCDE", 3, "00112233445566778899aabbccddeeff", 2, true));
+        const JsonDoc message(JoinedText("ABCDE", 3, "00112233445566778899aabbccddeeff", 2, true));
         EXPECT_EQ(GetParamInt(message.Root(), "v"), 1);
         EXPECT_EQ(GetParamString(message.Root(), "type"), "joined");
         EXPECT_EQ(GetParamString(message.Root(), "room"), "ABCDE");
@@ -558,7 +559,7 @@ namespace BECore::Tests {
         lobby.seats.push_back(LobbySeat{2, SeatKind::Computer, "ignored", true});
         lobby.seats.push_back(LobbySeat{3, SeatKind::Empty, {}, false});
 
-        const JsonDoc message(MakeLobbyMessage(lobby));
+        const JsonDoc message(LobbyText(lobby));
         EXPECT_EQ(GetParamString(message.Root(), "type"), "lobby");
         EXPECT_EQ(GetParamString(message.Root(), "room"), "ABCDE");
         EXPECT_EQ(GetParamString(message.Root(), "game"), "fake");
@@ -593,7 +594,7 @@ namespace BECore::Tests {
         for (const auto& [phase, name] :
              {Pair<RoomPhase, const char*>{RoomPhase::Lobby, "lobby"}, Pair<RoomPhase, const char*>{RoomPhase::Playing, "playing"}, Pair<RoomPhase, const char*>{RoomPhase::Finished, "finished"}}) {
             lobby.phase = phase;
-            const JsonDoc message(MakeLobbyMessage(lobby));
+            const JsonDoc message(LobbyText(lobby));
             EXPECT_EQ(GetParamString(message.Root(), "phase"), String(name));
             EXPECT_EQ(GetParamInt(message.Root(), "host"), -1);
         }
@@ -604,7 +605,7 @@ namespace BECore::Tests {
         lobby.room = "ABCDE";
         lobby.game = "fake";
         lobby.seats.push_back(LobbySeat{0, SeatKind::Human, "bad\xC3\x28name", true});
-        const String text = MakeLobbyMessage(lobby);
+        const String text = LobbyText(lobby);
         const JsonDoc parsed(text);
         ASSERT_TRUE(parsed.IsParsed()) << text.c_str();
         const Optional<JsonView> seats = FindParam(parsed.Root(), "seats");
@@ -614,7 +615,7 @@ namespace BECore::Tests {
     }
 
     TEST(RoomProtocolTest, ViewMessage) {
-        const JsonDoc message(MakeViewMessage("ABCDE", 1, 42, false, R"({"turn":1})", R"([{"type":"play"}])"));
+        const JsonDoc message(ViewText("ABCDE", 1, 42, false, R"({"turn":1})", R"([{"type":"play"}])"));
         EXPECT_EQ(GetParamString(message.Root(), "type"), "view");
         EXPECT_EQ(GetParamString(message.Root(), "room"), "ABCDE");
         EXPECT_EQ(GetParamInt(message.Root(), "seat"), 1);
@@ -630,36 +631,31 @@ namespace BECore::Tests {
     }
 
     TEST(RoomProtocolTest, ErrorMessage) {
-        const JsonDoc plain(MakeErrorMessage("bad_message", "nope"));
+        const JsonDoc plain(ErrorText("bad_message", "nope"));
         EXPECT_EQ(GetParamString(plain.Root(), "type"), "error");
         EXPECT_EQ(GetParamString(plain.Root(), "code"), "bad_message");
         EXPECT_EQ(GetParamString(plain.Root(), "message"), "nope");
         EXPECT_FALSE(FindParam(plain.Root(), "ref").has_value());
 
-        const JsonDoc withRef(MakeErrorMessage("not_host", "only the host starts", "start"));
+        const JsonDoc withRef(ErrorText("not_host", "only the host starts", "start"));
         EXPECT_EQ(GetParamString(withRef.Root(), "ref"), "start");
     }
 
     TEST(RoomProtocolTest, LeftAndPong) {
-        const JsonDoc left(MakeLeftMessage("replaced"));
+        const JsonDoc left(LeftText("replaced"));
         EXPECT_EQ(GetParamString(left.Root(), "type"), "left");
         EXPECT_EQ(GetParamString(left.Root(), "reason"), "replaced");
         EXPECT_EQ(GetParamInt(left.Root(), "v"), 1);
 
-        const JsonDoc pong(MakePongMessage());
+        const JsonDoc pong(PongText());
         EXPECT_EQ(GetParamString(pong.Root(), "type"), "pong");
         EXPECT_EQ(GetParamInt(pong.Root(), "v"), 1);
     }
 
     TEST(RoomProtocolTest, EveryServerMessageCarriesTheVersionAndAType) {
         const Vector<String> messages = {
-            MakeJoinedMessage("ABCDE", 1, "t", 0, false),
-            MakeLobbyMessage(LobbySnapshot{}),
-            MakeViewMessage("ABCDE", 0, 0, false, "{}", "[]"),
-            MakeErrorMessage("x", "y"),
-            MakeLeftMessage("z"),
-            MakePongMessage(),
-            MakeRoomListMessage(RoomListMessage{}),
+            JoinedText("ABCDE", 1, "t", 0, false), LobbyText(LobbySnapshot{}), ViewText("ABCDE", 0, 0, false, "{}", "[]"), ErrorText("x", "y"), LeftText("z"), PongText(),
+            RoomListText(RoomListMessage{}),
         };
         for (const String& text : messages) {
             const JsonDoc message(text);
@@ -675,7 +671,7 @@ namespace BECore::Tests {
         for (int seat = 0; seat < 8; ++seat) {
             lobby.seats.push_back(LobbySeat{seat, SeatKind::Human, Repeat('n', RoomLimits::kMaxNameBytes), true});
         }
-        EXPECT_LT(MakeLobbyMessage(lobby).size(), RoomLimits::kMaxMessageBytes);
+        EXPECT_LT(LobbyText(lobby).size(), RoomLimits::kMaxMessageBytes);
     }
 
     // ---- Server messages read by a client -----------------------------------------------------------------------------------------
@@ -707,7 +703,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(RoomProtocolTest, ParseServerMessageReadsJoined) {
-        const auto parsed = ParseServerMessage(MakeJoinedMessage("ABCDE", 3, kToken, 2, true));
+        const auto parsed = ParseServerMessage(JoinedText("ABCDE", 3, kToken, 2, true));
         const auto* joined = ServerAs<JoinedMessage>(parsed);
         ASSERT_NE(joined, nullptr);
         EXPECT_EQ(joined->room, "ABCDE");
@@ -715,7 +711,7 @@ namespace BECore::Tests {
         EXPECT_EQ(joined->token, kToken);
         EXPECT_EQ(joined->seat, 2);
         EXPECT_TRUE(joined->host);
-        EXPECT_EQ(GetServerMessageType(*parsed), "joined");
+        EXPECT_EQ(ServerTypeOf(*parsed), "joined");
     }
 
     TEST(RoomProtocolTest, TheAccountFlagOfAServerMessageIsFalseWhenAbsentAndMustBeABoolean) {
@@ -758,7 +754,7 @@ namespace BECore::Tests {
         lobby.seats.push_back(LobbySeat{2, SeatKind::Human, "Bob", false});
         lobby.seats.push_back(LobbySeat{3, SeatKind::Empty, {}, false});
 
-        const auto parsed = ParseServerMessage(MakeLobbyMessage(lobby));
+        const auto parsed = ParseServerMessage(LobbyText(lobby));
         const auto* read = ServerAs<LobbyMessage>(parsed);
         ASSERT_NE(read, nullptr);
         EXPECT_EQ(read->room, "ABCDE");
@@ -774,8 +770,8 @@ namespace BECore::Tests {
         EXPECT_FALSE(read->seats[2].connected);
         EXPECT_EQ(read->seats[3].kind, SeatKind::Empty);
         EXPECT_EQ(read->seats[3].seat, 3);
-        EXPECT_EQ(MakeLobbyMessage(*read), MakeLobbyMessage(lobby));
-        EXPECT_EQ(GetServerMessageType(*parsed), "lobby");
+        EXPECT_EQ(LobbyText(*read), LobbyText(lobby));
+        EXPECT_EQ(ServerTypeOf(*parsed), "lobby");
     }
 
     TEST(RoomProtocolTest, TheOptionsOfALobbyAreWrittenWhenThereAreAnyAndReadBackAsBooleansAndIntegers) {
@@ -783,14 +779,14 @@ namespace BECore::Tests {
         lobby.room = "ABCDE";
         lobby.game = "fake";
         lobby.seats.push_back(LobbySeat{0, SeatKind::Human, "Ann", true});
-        EXPECT_FALSE(FindParam(JsonDoc(MakeLobbyMessage(lobby)).Root(), "options").has_value());
+        EXPECT_FALSE(FindParam(JsonDoc(LobbyText(lobby)).Root(), "options").has_value());
 
         lobby.options = R"({"hands":8,"hintsAllowed":true})";
-        const auto parsed = ParseServerMessage(MakeLobbyMessage(lobby));
+        const auto parsed = ParseServerMessage(LobbyText(lobby));
         const auto* read = ServerAs<LobbyMessage>(parsed);
         ASSERT_NE(read, nullptr);
         EXPECT_EQ(read->options, lobby.options);
-        EXPECT_EQ(MakeLobbyMessage(*read), MakeLobbyMessage(lobby));
+        EXPECT_EQ(LobbyText(*read), LobbyText(lobby));
 
         // A reader keeps only booleans and integers; options that are not an object are a bad message
         const String mixed = R"({"v":1,"type":"lobby","room":"ABCDE","game":"fake","phase":"lobby","host":0,"seats":[],"options":{"a":true,"b":2,"c":"text","d":1.5,"e":[1]}})";
@@ -815,7 +811,7 @@ namespace BECore::Tests {
             lobby.game = "fake";
             lobby.phase = phase;
             lobby.hostSeat = -1;
-            const auto parsed = ParseServerMessage(MakeLobbyMessage(lobby));
+            const auto parsed = ParseServerMessage(LobbyText(lobby));
             const auto* read = ServerAs<LobbyMessage>(parsed);
             ASSERT_NE(read, nullptr);
             EXPECT_EQ(read->phase, phase);
@@ -827,7 +823,7 @@ namespace BECore::Tests {
         constexpr StringView kView = R"({"hand":[1,2,3],"table":{"top":{"card":7}}})";
         constexpr StringView kActions = R"([{"card":2,"type":"play"}])";
 
-        const auto parsed = ParseServerMessage(MakeViewMessage("ABCDE", 1, 42, true, kView, kActions));
+        const auto parsed = ParseServerMessage(ViewText("ABCDE", 1, 42, true, kView, kActions));
         const auto* read = ServerAs<ViewMessage>(parsed);
         ASSERT_NE(read, nullptr);
         EXPECT_EQ(read->room, "ABCDE");
@@ -836,7 +832,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(read->finished);
         EXPECT_EQ(read->view, kView);
         EXPECT_EQ(read->actions, kActions);
-        EXPECT_EQ(GetServerMessageType(*parsed), "view");
+        EXPECT_EQ(ServerTypeOf(*parsed), "view");
     }
 
     TEST(RoomProtocolTest, AViewIsKeptAsCompactTextOfTheServersValuesInTheirOrder) {
@@ -850,26 +846,26 @@ namespace BECore::Tests {
 
     TEST(RoomProtocolTest, AViewTakesAnyValueAsViewButOnlyAnArrayAsActions) {
         for (const StringView view : {StringView("5"), StringView("[1]"), StringView("null"), StringView(R"("x")")}) {
-            const auto parsed = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, view, "[]"));
+            const auto parsed = ParseServerMessage(ViewText("ABCDE", 0, 1, false, view, "[]"));
             const auto* read = ServerAs<ViewMessage>(parsed);
             ASSERT_NE(read, nullptr) << view.data();
             EXPECT_EQ(read->view, view);
         }
-        const auto parsed = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, "{}", R"([{"a":1},{"b":2}])"));
+        const auto parsed = ParseServerMessage(ViewText("ABCDE", 0, 1, false, "{}", R"([{"a":1},{"b":2}])"));
         const auto* read = ServerAs<ViewMessage>(parsed);
         ASSERT_NE(read, nullptr);
         EXPECT_EQ(read->actions, R"([{"a":1},{"b":2}])");
     }
 
     TEST(RoomProtocolTest, TheTimeLeftOfAViewIsOptionalAndBoundedByTheLongestTurnLimit) {
-        const auto without = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, "{}", "[]"));
+        const auto without = ParseServerMessage(ViewText("ABCDE", 0, 1, false, "{}", "[]"));
         const auto* plain = ServerAs<ViewMessage>(without);
         ASSERT_NE(plain, nullptr);
         EXPECT_FALSE(plain->timeLeft.has_value());
 
         const std::chrono::milliseconds longest = RoomLimits::kMaxTurnLimit;
         for (const std::chrono::milliseconds left : {std::chrono::milliseconds(0), longest}) {
-            const auto parsed = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, "{}", "[]", left));
+            const auto parsed = ParseServerMessage(ViewText("ABCDE", 0, 1, false, "{}", "[]", left));
             const auto* read = ServerAs<ViewMessage>(parsed);
             ASSERT_NE(read, nullptr);
             EXPECT_EQ(read->timeLeft, Optional<std::chrono::milliseconds>(left));
@@ -883,28 +879,28 @@ namespace BECore::Tests {
     }
 
     TEST(RoomProtocolTest, ParseServerMessageReadsErrorsWithAndWithoutRef) {
-        const auto plain = ParseServerMessage(MakeErrorMessage("bad_message", "nope"));
+        const auto plain = ParseServerMessage(ErrorText("bad_message", "nope"));
         const auto* plainError = ServerAs<ErrorMessage>(plain);
         ASSERT_NE(plainError, nullptr);
         EXPECT_EQ(plainError->code, "bad_message");
         EXPECT_EQ(plainError->message, "nope");
         EXPECT_TRUE(plainError->ref.empty());
 
-        const auto withRef = ParseServerMessage(MakeErrorMessage("not_host", "only the host starts", "start"));
+        const auto withRef = ParseServerMessage(ErrorText("not_host", "only the host starts", "start"));
         const auto* refError = ServerAs<ErrorMessage>(withRef);
         ASSERT_NE(refError, nullptr);
         EXPECT_EQ(refError->ref, "start");
     }
 
     TEST(RoomProtocolTest, ParseServerMessageReadsLeftAndPong) {
-        const auto left = ParseServerMessage(MakeLeftMessage("replaced"));
+        const auto left = ParseServerMessage(LeftText("replaced"));
         const auto* leftMessage = ServerAs<LeftMessage>(left);
         ASSERT_NE(leftMessage, nullptr);
         EXPECT_EQ(leftMessage->reason, "replaced");
 
-        const auto pong = ParseServerMessage(MakePongMessage());
+        const auto pong = ParseServerMessage(PongText());
         EXPECT_NE(ServerAs<PongMessage>(pong), nullptr);
-        EXPECT_EQ(GetServerMessageType(*pong), "pong");
+        EXPECT_EQ(ServerTypeOf(*pong), "pong");
     }
 
     TEST(RoomProtocolTest, ParseServerMessageIgnoresUnknownMembersAndTypes) {
@@ -915,7 +911,7 @@ namespace BECore::Tests {
         const auto* unknownMessage = ServerAs<UnknownServerMessage>(unknown);
         ASSERT_NE(unknownMessage, nullptr);
         EXPECT_EQ(unknownMessage->type, "emote");
-        EXPECT_EQ(GetServerMessageType(*unknown), "emote");
+        EXPECT_EQ(ServerTypeOf(*unknown), "emote");
 
         // A client's type from the server is only unknown to a client
         EXPECT_NE(ServerAs<UnknownServerMessage>(ParseServerMessage(kPlainPing)), nullptr);
@@ -1037,7 +1033,7 @@ namespace BECore::Tests {
     }
 
     TEST(RoomProtocolTest, ParseServerMessageChecksTheSizeFirst) {
-        const String pong = MakePongMessage();
+        const String pong = PongText();
         EXPECT_EQ(ServerErrorCodeOf(pong, pong.size()), "<ok>");
         EXPECT_EQ(ServerErrorCodeOf(pong, pong.size() - 1), RoomErrors::kMessageTooLarge);
         EXPECT_EQ(ServerErrorCodeOf(Repeat('x', RoomLimits::kMaxServerMessageBytes + 1)), RoomErrors::kMessageTooLarge);
@@ -1071,7 +1067,7 @@ namespace BECore::Tests {
         for (int seat = 0; seat < 8; ++seat) {
             lobby.seats.push_back(LobbySeat{seat, SeatKind::Human, Repeat('n', RoomLimits::kMaxNameBytes), true});
         }
-        const auto parsedLobby = ParseServerMessage(MakeLobbyMessage(lobby));
+        const auto parsedLobby = ParseServerMessage(LobbyText(lobby));
         ASSERT_NE(ServerAs<LobbyMessage>(parsedLobby), nullptr);
 
         String view;
@@ -1084,7 +1080,7 @@ namespace BECore::Tests {
         }
         viewWriter.EndArray();
         viewWriter.EndObject();
-        const String text = MakeViewMessage("ABCDE", 0, 5, false, view, "[]");
+        const String text = ViewText("ABCDE", 0, 5, false, view, "[]");
         ASSERT_GT(text.size(), RoomLimits::kMaxMessageBytes);
         ASSERT_LT(text.size(), RoomLimits::kMaxServerMessageBytes);
         const auto parsedView = ParseServerMessage(text);
@@ -1126,7 +1122,7 @@ namespace BECore::Tests {
         list.rooms.push_back(second);
         list.more = true;
 
-        const String text = MakeRoomListMessage(list);
+        const String text = RoomListText(list);
         const JsonDoc json(text);
         EXPECT_EQ(GetParamString(json.Root(), "type"), "rooms");
         EXPECT_EQ(GetParamInt(json.Root(), "v"), 1);
@@ -1138,7 +1134,7 @@ namespace BECore::Tests {
         const auto parsed = ParseServerMessage(text);
         const auto* read = ServerAs<RoomListMessage>(parsed);
         ASSERT_NE(read, nullptr);
-        EXPECT_EQ(GetServerMessageType(*parsed), "rooms");
+        EXPECT_EQ(ServerTypeOf(*parsed), "rooms");
         EXPECT_EQ(read->game, "mahjong");
         EXPECT_TRUE(read->more);
         ASSERT_EQ(read->rooms.size(), 2u);
@@ -1150,9 +1146,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(read->rooms[0].options.empty());
         EXPECT_TRUE(read->rooms[1].started);
         EXPECT_EQ(read->rooms[1].options, second.options);
-        EXPECT_EQ(MakeRoomListMessage(*read), text);
+        EXPECT_EQ(RoomListText(*read), text);
 
-        const auto none = ParseServerMessage(MakeRoomListMessage(RoomListMessage{}));
+        const auto none = ParseServerMessage(RoomListText(RoomListMessage{}));
         const auto* empty = ServerAs<RoomListMessage>(none);
         ASSERT_NE(empty, nullptr);
         EXPECT_TRUE(empty->rooms.empty());
@@ -1186,8 +1182,8 @@ namespace BECore::Tests {
             listing.options += "}";
             full.rooms.push_back(listing);
         }
-        EXPECT_LT(MakeRoomListMessage(full).size(), RoomLimits::kMaxMessageBytes);
-        EXPECT_NE(ServerAs<RoomListMessage>(ParseServerMessage(MakeRoomListMessage(full))), nullptr);
+        EXPECT_LT(RoomListText(full).size(), RoomLimits::kMaxMessageBytes);
+        EXPECT_NE(ServerAs<RoomListMessage>(ParseServerMessage(RoomListText(full))), nullptr);
     }
 
     TEST(RoomProtocolTest, RoomsMessageRefusesWhatIsNotAWellFormedList) {
@@ -1244,7 +1240,7 @@ namespace BECore::Tests {
         ASSERT_NE(read, nullptr);
         ASSERT_EQ(read->rooms.size(), 1u);
         EXPECT_EQ(read->rooms[0].host, "A\xC3\xA9 n");
-        const String rooms = MakeRoomListMessage(RoomListMessage{});
+        const String rooms = RoomListText(RoomListMessage{});
         EXPECT_EQ(ServerErrorCodeOf(rooms, rooms.size() - 1), RoomErrors::kMessageTooLarge);
         String withNul = rooms;
         withNul.insert(withNul.size() - 1, 1, '\0');
@@ -1258,7 +1254,7 @@ namespace BECore::Tests {
             lobby.room = "ABCDE";
             lobby.game = "fake";
             lobby.turnLimit = limit;
-            const auto lobbyParsed = ParseServerMessage(MakeLobbyMessage(lobby));
+            const auto lobbyParsed = ParseServerMessage(LobbyText(lobby));
             ASSERT_NE(ServerAs<LobbyMessage>(lobbyParsed), nullptr) << limit.count();
             EXPECT_EQ(ServerAs<LobbyMessage>(lobbyParsed)->turnLimit, limit);
 
@@ -1266,7 +1262,7 @@ namespace BECore::Tests {
             list.game = "fake";
             list.rooms.push_back(MakeListing("ABCDE", 1, 4));
             list.rooms[0].turnLimit = limit;
-            const auto listParsed = ParseServerMessage(MakeRoomListMessage(list));
+            const auto listParsed = ParseServerMessage(RoomListText(list));
             ASSERT_NE(ServerAs<RoomListMessage>(listParsed), nullptr) << limit.count();
             EXPECT_EQ(At(ServerAs<RoomListMessage>(listParsed)->rooms, 0).turnLimit, limit);
         }
@@ -1369,8 +1365,8 @@ namespace BECore::Tests {
         }
         const Vector<String> serverInputs = {
             R"({"v":1,"type":"pong"})",
-            MakeErrorMessage("bad_message", "no", "ping"),
-            MakeLeftMessage("left"),
+            ErrorText("bad_message", "no", "ping"),
+            LeftText("left"),
             R"({"v":1,"type":"left"})",
             R"({"v":1,"type":"view","room":"ABCDE","seat":0,"version":1,"finished":false,"view":{"x":[1]},"actions":[{"a":1}]})",
             R"({"v":1,"type":"new_thing","x":1})",

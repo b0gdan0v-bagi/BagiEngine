@@ -8,14 +8,15 @@ Why: a shard whose child never exits (a process stuck in the kernel in state `UE
 `.claude/rules/build-project.md`) holds its ctest slot for ever, the test's `TIMEOUT` cannot end it, and a caller's own timeout kills
 ctest without a word about the cause.
 
-ctest runs in a session of its own, its output passes through. When the deadline passes the whole process group gets SIGKILL and the
-script waits up to `--grace` seconds for ctest to go; then it scans for stuck processes under `--root` (`stuck_processes.py`) and
-prints `stuck: <pid> <age> <command>` for each.
+ctest runs in a session of its own (on Windows a process group of its own), its output passes through. When the deadline passes the
+whole process group gets SIGKILL (on Windows `taskkill /T /F` ends the process tree) and the script waits up to `--grace` seconds for
+ctest to go; then it scans for stuck processes under `--root` (`stuck_processes.py`, macOS only) and prints
+`stuck: <pid> <age> <command>` for each.
 
-Exit code: ctest's own (128 + the signal when a signal killed it); 128 + the signal when this script got SIGTERM or SIGHUP, after the
-group of ctest was killed (a signal the script started with ignored, as SIGHUP under `nohup`, stays ignored); 124 when the deadline
-passed; 125 when it passed and processes under `--root` are stuck (only a reboot clears them); 2 when ctest cannot be started or the
-arguments are wrong. Standard library only.
+Exit code: ctest's own (128 + the signal when a signal killed it); 128 + the signal when this script got SIGTERM, SIGHUP or (Windows)
+SIGBREAK, after the group of ctest was killed (a signal the script started with ignored, as SIGHUP under `nohup`, stays ignored);
+124 when the deadline passed; 125 when it passed and processes under `--root` are stuck (only a reboot clears them); 2 when ctest
+cannot be started or the arguments are wrong. Standard library only.
 """
 
 from __future__ import annotations
@@ -26,22 +27,43 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Callable, List, Optional
 
-import stuck_processes
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "common"))
+
+import bagi_process  # noqa: E402
+import stuck_processes  # noqa: E402
 
 EXIT_ERROR, EXIT_DEADLINE, EXIT_STUCK = 2, 124, 125
 DEFAULT_DEADLINE_SECONDS = 1800
 DEFAULT_GRACE_SECONDS = 15
 SEPARATOR = "--"
+WINDOWS = os.name == "nt"
+WINDOWS_WAIT_SLICE_SECONDS = 0.2
+CALLER_SIGNALS = ("SIGTERM", "SIGHUP", "SIGBREAK")
 
 
 def kill_group(process: subprocess.Popen) -> None:
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    """Kills ctest with everything it started; the caller waits for it, within its grace."""
+    error = bagi_process.kill_tree(process, system=bagi_process.WINDOWS if WINDOWS else None, wait=False)
+    if error is not None:
+        print(f"run_ctest: the process tree was not killed, only ctest itself is: {error}", file=sys.stderr)
+
+
+def wait_within(process: subprocess.Popen, seconds: float) -> int:
+    """`process.wait`. On Windows it holds the signal handlers back until it returns, and ctest, in a group of its own, gets no
+    Ctrl-C itself: so the wait there is made of slices."""
+    if not WINDOWS:
+        return process.wait(timeout=seconds)
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            return process.wait(timeout=max(0.0, min(WINDOWS_WAIT_SLICE_SECONDS, until - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= until:
+                raise
 
 
 def wait_gone(process: subprocess.Popen, seconds: float) -> bool:
@@ -79,14 +101,15 @@ def exit_code_of(code: int) -> int:
 
 def run(ctest: str, ctest_args: List[str], root: Path, deadline: float, grace: float,
         scan: Callable[[Path], List[stuck_processes.Stuck]] = default_scan) -> int:
-    # ctest has a session of its own, so a signal to this script would not reach it: SIGTERM and SIGHUP (what a caller's own
-    # timeout sends) end the group the way Ctrl-C does
-    previous = {number: signal.signal(number, raise_terminated) for number in (signal.SIGTERM, signal.SIGHUP)
-                if signal.getsignal(number) != signal.SIG_IGN}
+    # ctest has a group of its own, so a signal to this script would not reach it: what a caller's own timeout sends ends the
+    # group the way Ctrl-C does
+    numbers = [getattr(signal, name) for name in CALLER_SIGNALS if hasattr(signal, name)]
+    previous = {number: signal.signal(number, raise_terminated) for number in numbers if signal.getsignal(number) != signal.SIG_IGN}
+    group = bagi_process.group_options(bagi_process.CREATE_NEW_PROCESS_GROUP, bagi_process.WINDOWS if WINDOWS else None)
     process = None
     try:
-        process = subprocess.Popen([ctest, *ctest_args], cwd=root, start_new_session=True)
-        return exit_code_of(process.wait(timeout=deadline))
+        process = subprocess.Popen([ctest, *ctest_args], cwd=root, **group)
+        return exit_code_of(wait_within(process, deadline))
     except OSError as error:
         if process is None:
             print(f"run_ctest: cannot start {ctest}: {error}", file=sys.stderr)
@@ -114,7 +137,7 @@ def run(ctest: str, ctest_args: List[str], root: Path, deadline: float, grace: f
     print(f"run_ctest: the deadline of {deadline:g} s passed, killing the process group of ctest", file=sys.stderr)
     kill_group(process)
     if not wait_gone(process, grace):
-        print(f"run_ctest: ctest is still there {grace:g} s after SIGKILL", file=sys.stderr)
+        print(f"run_ctest: ctest is still there {grace:g} s after it was killed", file=sys.stderr)
     stuck = scan(root)
     for item in stuck:
         print(f"stuck: {stuck_processes.line_of(item)}", file=sys.stderr)
@@ -131,7 +154,7 @@ def main(argv: Optional[List[str]] = None, scan: Callable[[Path], List[stuck_pro
                                      usage="run_ctest.py [--deadline SECONDS] [--root DIR] -- <ctest arguments>")
     parser.add_argument("--deadline", type=float, default=DEFAULT_DEADLINE_SECONDS, help="seconds until ctest is killed")
     parser.add_argument("--root", type=Path, default=Path("."), help="where ctest runs; the scan is limited to it")
-    parser.add_argument("--grace", type=float, default=DEFAULT_GRACE_SECONDS, help="seconds to wait for ctest after SIGKILL")
+    parser.add_argument("--grace", type=float, default=DEFAULT_GRACE_SECONDS, help="seconds to wait for ctest after the kill")
     parser.add_argument("--ctest", default="ctest", help=argparse.SUPPRESS)
     args = parser.parse_args(own)
     if args.deadline <= 0:

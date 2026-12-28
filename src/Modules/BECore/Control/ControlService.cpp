@@ -324,6 +324,7 @@ namespace BECore {
         if (error == ControlErrors::kShuttingDown) {
             return;
         }
+        ++_answeredCalls;
         // Open on an outermost call alone, and ended before the quiet ones return: a `batch` is quiet and its nested calls act
         EndActingRun(call);
         if (call.IsQuiet()) {
@@ -568,7 +569,7 @@ namespace BECore {
     }
 
     void ControlService::Drain() {
-        ServeParked(false);
+        _deferred.ServeParked(false);
         {
             LockGuard lock(_mutex);
             _notices.swap(_queuedNotices);  // under the same lock as the requests: a request is never seen before the connect of its client
@@ -580,11 +581,11 @@ namespace BECore {
         DeliverClientNotices();
 
         // One pass over what was waiting when it began: a held request goes to the back, so after the pass the held ones are in their old order. A request
-        // that Process() makes wait (a deferred call sets _pending) is checked against the barrier like the others behind it
+        // that Process() makes wait (a deferred call becomes the barrier) is checked against the barrier like the others behind it
         for (size_t left = _inbox.size(); left > 0; --left) {
             UniquePtr<Request> request = std::move(_inbox.front());
             _inbox.pop_front();
-            if (_pending && !BypassesBarrier(*request)) {
+            if (_deferred.HasBarrier() && !BypassesBarrier(*request)) {
                 _inbox.push_back(std::move(request));  // held back; the requests that bypass the barrier may still follow
                 continue;
             }
@@ -609,7 +610,7 @@ namespace BECore {
         auto call = MakeUnique<ControlCall>(PassKey<ControlService>{}, *this, std::move(request.method), std::move(request.buffers), request.id, request.params, std::move(request.reply),
                                             std::move(request.client));
         InvokeHandler(entry->second, *call);
-        Settle(std::move(call));
+        _deferred.Settle(std::move(call));
     }
 
     void ControlService::InvokeHandler(HandlerEntry& entry, ControlCall& call) {
@@ -686,49 +687,11 @@ namespace BECore {
     }
 
     void ControlService::DeferSteppedFrames(ControlCall& call, uint32_t frames, double seconds, MoveOnlyFunction<void(ControlCall&)> done) {
-        const bool stepsPausedGame = _pause != nullptr && _pause->IsPaused() && !_manualClock;
         uint32_t countedFrames = frames;
-        if (stepsPausedGame) {
-            _pause->RequestSteps(frames, seconds);
-            countedFrames += _inFrameEnd ? 0 : 1;
+        if (_clock.StepPausedGame(frames, seconds)) {
+            countedFrames += _deferred.IsInFrameEnd() ? 0 : 1;
         }
         call.DeferFrames(countedFrames, seconds, std::move(done));
-    }
-
-    void ControlService::Settle(UniquePtr<ControlCall> call) {
-        if (call->IsAnswered()) {
-            return;
-        }
-
-        if (call->_parked) {
-            call->_parked = false;
-            EndActingRun(*call);
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(call->_parkSeconds));
-            _parked.push_back({std::move(call), deadline});
-            return;
-        }
-
-        if (call->_deferFrames == 0) {
-            LOG_ERROR("[ControlService] the handler of '{}' gave no answer", call->GetMethod());
-            call->Fail(ControlErrors::kInternalError, "the handler gave no answer");
-            return;
-        }
-
-        if (_pending) {
-            // Only a method that bypasses the barrier can get here while another call is pending
-            LOG_ERROR("[ControlService] '{}' cannot defer its answer while '{}' is pending", call->GetMethod(), _pending->GetMethod());
-            call->Fail(ControlErrors::kInternalError, "a call that bypasses the barrier cannot defer its answer");
-            return;
-        }
-
-        _pendingFramesLeft = call->_deferFrames;
-        _pendingSeconds = call->_deferSeconds;
-        if (_manualClock && _pause != nullptr) {
-            _pause->RequestSteps(_pendingFramesLeft, _pendingSeconds);  // no frame runs by itself: the pause steps the frames the call waits for
-        }
-        call->_deferFrames = 0;
-        EndActingRun(*call);
-        _pending = std::move(call);
     }
 
     bool ControlService::HasQueuedRequests() const {
@@ -758,59 +721,17 @@ namespace BECore {
             }
         }
 
-        if (_pending && --_pendingFramesLeft == 0) {
-            CompletePending();
-        }
-        ServeParked(true);
+        _deferred.EndFrame();
     }
 
-    void ControlService::CompletePending() {
-        UniquePtr<ControlCall> call = std::move(_pending);
-        const ControlCall::DoneFn done = std::move(call->_done);
-        if (done) {
-            _inFrameEnd = true;
-            ControlCall* const outer = std::exchange(_currentCall, call.get());
-            {
-                ScratchScope scratch;  // as in InvokeHandler: the answer struct of `done` dies with the reply; the continuation of a nested call runs here too
-                BeginActingRun(*call);
-                done(*call);
-            }
-            _currentCall = outer;
-            _inFrameEnd = false;
+    void ControlService::RunContinuation(ControlCall& call, FunctionRef<void(ControlCall&)> done) {
+        ControlCall* const outer = std::exchange(_currentCall, &call);
+        {
+            ScratchScope scratch;  // as in InvokeHandler: the answer struct of `done` dies with the reply; the continuation of a nested call runs here too
+            BeginActingRun(call);
+            done(call);
         }
-        Settle(std::move(call));  // answered by done, deferred again, or an internal_error
-    }
-
-    void ControlService::ServeParked(bool frameEnded) {
-        if (_parked.empty()) {
-            return;
-        }
-        // A call that stays or parks again goes into the fresh list, so `done` may park, defer or register freely
-        Vector<ParkedCall> waiting = std::move(_parked);
-        _parked.clear();
-        const auto now = std::chrono::steady_clock::now();
-        for (ParkedCall& entry : waiting) {
-            ControlCall& call = *entry.call;
-            if (!(now >= entry.deadline || (call._parkReady && call._parkReady()))) {
-                _parked.push_back(std::move(entry));
-                continue;
-            }
-            UniquePtr<ControlCall> owned = std::move(entry.call);
-            const ControlCall::DoneFn done = std::move(owned->_done);
-            call._parkReady = {};
-            if (done) {
-                const bool wasInFrameEnd = std::exchange(_inFrameEnd, frameEnded);
-                ControlCall* const outer = std::exchange(_currentCall, owned.get());
-                {
-                    ScratchScope scratch;  // as in EndFrame: the answer struct of `done` dies with the reply
-                    BeginActingRun(*owned);
-                    done(*owned);
-                }
-                _currentCall = outer;
-                _inFrameEnd = wasInFrameEnd;
-            }
-            Settle(std::move(owned));  // answered by done, parked or deferred again, or an internal_error
-        }
+        _currentCall = outer;
     }
 
     void ControlService::Shutdown() {
@@ -826,15 +747,7 @@ namespace BECore {
 
         const ControlError error = MakeControlError(ControlErrors::kShuttingDown, "the application is shutting down");
 
-        if (_pending) {
-            UniquePtr<ControlCall> call = std::move(_pending);
-            call->Fail(error);
-        }
-        Vector<ParkedCall> parked = std::move(_parked);
-        _parked.clear();
-        for (ParkedCall& entry : parked) {
-            entry.call->Fail(error);
-        }
+        _deferred.Shutdown(error);
         while (!_inbox.empty()) {
             UniquePtr<Request> request = std::move(_inbox.front());
             _inbox.pop_front();

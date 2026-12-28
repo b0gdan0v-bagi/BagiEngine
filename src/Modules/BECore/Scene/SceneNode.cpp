@@ -13,6 +13,11 @@ namespace BECore {
         return lastId.fetch_add(1, std::memory_order_relaxed) + 1;
     }
 
+    void SceneNode::MarkChildrenChanged() {
+        static std::atomic<uint64_t> lastRevision{0};
+        _childrenRevision = lastRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    }
+
     SceneNode* FindNodeByRuntimeId(SceneNode& root, uint64_t id) {
         if (root.GetRuntimeId() == id) {
             return &root;
@@ -116,6 +121,7 @@ namespace BECore {
             (*it)->_takenOut = (*it)->_scene != nullptr;
             (*it)->InvalidateWorlds();
             _children.erase(it);
+            MarkChildrenChanged();
         }
     }
 
@@ -191,6 +197,7 @@ namespace BECore {
         }
         ChildList taken = eastl::move(_children);
         _children.clear();
+        MarkChildrenChanged();
         for (const auto& child : taken) {
             child->_parent = nullptr;
         }
@@ -401,6 +408,9 @@ namespace BECore {
 
     void SceneNode::SetName(PoolString name) {
         _name = name;
+        if (_parent != nullptr) {
+            _parent->MarkChildrenChanged();
+        }
     }
 
     int32_t SceneNode::GetLayer() const {
@@ -436,9 +446,21 @@ namespace BECore {
         _visible = visible;
     }
 
+    bool SceneNode::IsDrawn() const {
+        return _visible && !_withheld;
+    }
+
+    void SceneNode::SetWithheld(bool withheld, PassKey<WorldStreamingComponent>) {
+        // Not _scene: a piece that somebody else took out may name a scene that is gone
+        if (Scene* const scene = TryGetScene(); scene != nullptr && withheld != _withheld) {
+            scene->NodeVisibilityChanged({});
+        }
+        _withheld = withheld;
+    }
+
     bool SceneNode::IsVisibleInTree() const {
         for (const SceneNode* node = this; node != nullptr; node = node->_parent) {
-            if (!node->_visible) {
+            if (!node->IsDrawn()) {
                 return false;
             }
         }

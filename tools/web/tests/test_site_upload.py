@@ -805,7 +805,8 @@ class DriveUploadTest(SiteUploadTestCase):
                 if self.sock is None:
                     self.connect()
                 # nothing more comes on a connection the system gave up, so the read for an early answer must not wait for one
-                self.sock.shutdown(socket.SHUT_RDWR)
+                with contextlib.suppress(OSError):  # the server may have answered and closed it already
+                    self.sock.shutdown(socket.SHUT_RDWR)
                 raise failures.pop()
             return getattr(http.client.HTTPConnection, step)(self, *args)
 

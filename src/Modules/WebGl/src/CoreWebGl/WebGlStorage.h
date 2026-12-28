@@ -45,8 +45,8 @@ namespace BECore {
     /// The GL target a buffer of @p usage is bound to
     [[nodiscard]] uint32_t WebGlBufferTarget(BufferUsage usage);
 
-    /// A buffer of @p size zero bytes with the GL usage @p hint, left bound to WebGlBufferTarget(); 0 when the context makes none. It
-    /// unbinds the vertex array, which the binding of an index buffer would otherwise change
+    /// A buffer of @p size bytes with the GL usage @p hint, left bound to WebGlBufferTarget(); 0 when the context makes none. The bytes
+    /// are zero in WebGL and undefined in OpenGL ES. It unbinds the vertex array, which the binding of an index buffer would otherwise change
     [[nodiscard]] uint32_t CreateWebGlBuffer(BufferUsage usage, uint32_t size, uint32_t hint);
 
 }  // namespace BECore

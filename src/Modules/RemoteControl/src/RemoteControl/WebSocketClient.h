@@ -20,9 +20,6 @@
 
 namespace BECore {
 
-    /// Alias of kTlsUnsupported (Tls/TlsStream.h): the error text of a `wss://` address on a platform without a TLS backend starts with it
-    inline constexpr StringView kWebSocketTlsUnsupported = kTlsUnsupported;
-
     /// The limits, timeouts and names of one client
     struct WebSocketClientSettings {
         /// How long the TCP connect may take (the name lookup before it is not bounded)
@@ -167,7 +164,7 @@ namespace BECore {
         Thread _reader;                    // started by Open(), joined by the next Open() or the destructor
         Thread _writer;                    // started and joined by the reader
         std::random_device _random;        // the reader draws the handshake key, then the writer the masks: never both at once
-        std::atomic<bool> _cancel{false};  // wakes the connect and the TLS handshake
+        std::atomic<bool> _cancel{false};  // wakes the connect and the TLS handshake; declared before _stream, which keeps a pointer to it
         std::atomic<uint64_t> _bytesReceived{0};
 
         ClientStream _stream;                                      // published by the reader under _mutex once connected; closed only after the threads were joined

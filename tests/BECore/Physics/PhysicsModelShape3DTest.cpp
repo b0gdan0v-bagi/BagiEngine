@@ -71,6 +71,17 @@ namespace BECore::Tests {
             return ResourceOf(std::move(data));
         }
 
+        /// One mesh of @p vertices vertices and @p indices indices that @p nodes nodes name, each as @p node
+        IntrusivePtr<ModelResource> RepeatedModel(size_t vertices, size_t indices, size_t nodes, const ModelNode& node) {
+            ModelData data;
+            ModelPrimitive primitive;
+            primitive.mesh.vertices.resize(vertices);
+            primitive.mesh.indices.resize(indices);
+            data.meshes.push_back(ModelMesh{{std::move(primitive)}, {}});
+            data.nodes.resize(nodes, node);
+            return ResourceOf(std::move(data));
+        }
+
         bool SameBits(const JPH::Float3& left, const JPH::Float3& right) {
             return std::memcmp(&left, &right, sizeof(JPH::Float3)) == 0;
         }
@@ -266,6 +277,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(mesh.error(), "no triangles")) << mesh.error().c_str();
         ASSERT_FALSE(none.has_value());
         EXPECT_TRUE(Contains(none.error(), "no model")) << none.error().c_str();
+    }
+
+    TEST_F(PhysicsModelShape3DTest, AModelThatPlacesMoreThanTheLimitGivesNoShape) {
+        constexpr size_t kNodes = 1025;
+        constexpr size_t kPerNode = kMaxPlacedVertices / (kNodes - 1);
+        constexpr size_t kIndicesPerNode = kMaxPlacedIndices / (kNodes - 1);
+        ModelNode drawn = NodeOf({}, 0u);
+        ModelNode part = NodeOf({});
+        part.collision = 0u;
+        const IntrusivePtr<ModelResource> vertices = RepeatedModel(kPerNode, 3, kNodes, drawn);
+        const IntrusivePtr<ModelResource> indices = RepeatedModel(3, kIndicesPerNode, kNodes, drawn);
+        const IntrusivePtr<ModelResource> parts = RepeatedModel(kPerNode, 3, kNodes, part);
+
+        const Pair<IntrusivePtr<ModelResource>, ModelShapeKind3D> cases[] = {
+            {vertices, ModelShapeKind3D::Mesh}, {vertices, ModelShapeKind3D::Hull}, {indices, ModelShapeKind3D::Mesh}, {parts, ModelShapeKind3D::Hull}};
+        for (const auto& [model, kind] : cases) {
+            const ModelShapeCache3D::Result result = cache.Find(model, kind, 1.0f);
+            ASSERT_FALSE(result.has_value());
+            EXPECT_TRUE(Contains(result.error(), "places more than")) << result.error().c_str();
+        }
     }
 
     TEST_F(PhysicsModelShape3DTest, AVertexThatIsNotANumberOrFarAwayGivesNoShape) {

@@ -1,31 +1,8 @@
 #include "ModelAnimator.h"
 
-#include <cmath>
-
 namespace BECore {
 
     namespace {
-
-        float PositiveOrZero(float value) {
-            return value > 0.0f && std::isfinite(value) ? value : 0.0f;
-        }
-
-        /// Where a clip of @p duration seconds is at @p time: a looping one wraps, a one-shot holds its ends
-        float ClipTime(double time, float duration, bool loop) {
-            if (!(duration > 0.0f)) {
-                return 0.0f;
-            }
-            if (!loop) {
-                return static_cast<float>(eastl::clamp(time, 0.0, static_cast<double>(duration)));
-            }
-            double wrapped = std::fmod(time, static_cast<double>(duration));
-            if (wrapped < 0.0) {
-                wrapped += duration;
-            }
-            // Rounding to float may reach the end, which of a loop is its start
-            const float result = static_cast<float>(wrapped);
-            return result < duration ? result : 0.0f;
-        }
 
         /// The mean share of the incoming side of a fade over a step of @p seconds, so what it weighs does not depend on the frame rate
         float MeanFadeShare(float elapsed, float duration, float seconds) {
@@ -93,78 +70,52 @@ namespace BECore {
         ASSERT(layer < _layers.size(), "no such layer");
         ASSERT(playback.clip < _model->clips.size(), "no such clip");
         Layer& played = _layers[layer];
-        const float speed = PositiveOrZero(playback.speed);
-        if (played.current.clip == playback.clip && !playback.restart) {
-            played.current.loop = playback.loop;
-            played.current.speed = speed;
-            return;
-        }
-        BeginFade(played, playback.fade);
-        played.current = {.clip = playback.clip, .time = 0.0f, .speed = speed, .loop = playback.loop, .isAtStart = true};
+        played.playing.Play(playback, [&] { Freeze(played); });
     }
 
     void ModelAnimator::Stop(uint32_t layer, float fade) {
         ASSERT(layer < _layers.size(), "no such layer");
         Layer& stopped = _layers[layer];
-        if (!stopped.current.clip) {
-            // A fade out that runs is not started over, or a Stop() every frame would never end it
-            if (!(PositiveOrZero(fade) > 0.0f)) {
-                stopped.fadeDuration = 0.0f;
-            }
-            return;
-        }
-        BeginFade(stopped, fade);
-        stopped.current = {};
+        stopped.playing.Stop(fade, [&] { Freeze(stopped); });
     }
 
     void ModelAnimator::SetTime(uint32_t layer, float time) {
         ASSERT(layer < _layers.size(), "no such layer");
-        Track& track = _layers[layer].current;
-        if (track.clip && std::isfinite(time)) {
-            track.time = ClipTime(time, _model->clips[*track.clip].duration, track.loop);
-            track.isAtStart = false;
-        }
+        ClipHead& head = _layers[layer].playing.current;
+        head.Seek(time, DurationOf(head));
     }
 
     Optional<uint32_t> ModelAnimator::GetClip(uint32_t layer) const {
         ASSERT(layer < _layers.size(), "no such layer");
-        return _layers[layer].current.clip;
+        return _layers[layer].playing.current.clip;
     }
 
     float ModelAnimator::GetTime(uint32_t layer) const {
         ASSERT(layer < _layers.size(), "no such layer");
-        return _layers[layer].current.time;
+        return _layers[layer].playing.current.time;
     }
 
     bool ModelAnimator::IsFinished(uint32_t layer) const {
         ASSERT(layer < _layers.size(), "no such layer");
-        const Track& track = _layers[layer].current;
-        return track.clip && !track.loop && track.time >= _model->clips[*track.clip].duration;
+        const ClipHead& head = _layers[layer].playing.current;
+        return head.IsFinished(DurationOf(head));
     }
 
     bool ModelAnimator::IsFading(uint32_t layer) const {
         ASSERT(layer < _layers.size(), "no such layer");
-        return _layers[layer].fadeDuration > 0.0f;
+        return _layers[layer].playing.IsFading();
+    }
+
+    bool ModelAnimator::IsFading() const {
+        return eastl::any_of(_layers.begin(), _layers.end(), [](const Layer& layer) { return layer.playing.IsFading(); });
     }
 
     bool ModelAnimator::IsMoving() const {
-        for (const Layer& layer : _layers) {
-            if (!(layer.weight > 0.0f)) {
-                continue;
-            }
-            if (layer.fadeDuration > 0.0f) {
-                return true;
-            }
-            const Track& track = layer.current;
-            if (!track.clip || !(track.speed > 0.0f)) {
-                continue;
-            }
-            const float duration = _model->clips[*track.clip].duration;
-            if (duration > 0.0f && (track.loop || track.time < duration)) {
-                return true;
-            }
-        }
-        return false;
+        return eastl::any_of(_layers.begin(), _layers.end(), [this](const Layer& layer) { return layer.weight > 0.0f && layer.playing.IsMoving(DurationOf(layer.playing.current)); });
+    }
+
+    float ModelAnimator::DurationOf(const ClipHead& head) const {
+        return head.clip ? _model->clips[*head.clip].duration : 0.0f;
     }
 
     void ModelAnimator::SetEvents(Span<const ModelClipEvent> events) {
@@ -193,50 +144,28 @@ namespace BECore {
         }
         for (uint32_t index = 0; index < GetLayerCount(); ++index) {
             Layer& layer = _layers[index];
-            const ClipStep step = AdvanceTrack(layer.current, seconds);
-            if (passed && layer.current.clip && layer.weight > 0.0f) {
-                AppendPassed(index, *layer.current.clip, step, *passed);
+            ClipFadeTrack& playing = layer.playing;
+            const ClipStep step = playing.current.Advance(seconds, DurationOf(playing.current));
+            if (passed && playing.current.clip && layer.weight > 0.0f) {
+                AppendPassed(index, *playing.current.clip, step, *passed);
             }
             const bool isBaseWithRoot = index == 0 && _rootNode;
-            if (!(layer.fadeDuration > 0.0f)) {
+            if (!playing.IsFading()) {
                 if (isBaseWithRoot) {
-                    motion = RootMotion(layer.current, step) * layer.weight;
+                    motion = RootMotion(playing.current, step) * layer.weight;
                 }
                 continue;
             }
-            const float share = MeanFadeShare(layer.fadeElapsed, layer.fadeDuration, seconds);
-            // What is kept still walks nowhere
-            const ClipStep outgoingStep = layer.isFromFrozen ? ClipStep{} : AdvanceTrack(layer.outgoing, seconds);
+            const float share = MeanFadeShare(playing.fadeElapsed, playing.fadeDuration, seconds);
+            const ClipStep outgoingStep = playing.AdvanceOutgoing(seconds, DurationOf(playing.outgoing));
             if (isBaseWithRoot) {
-                const Vec3 outgoing = layer.isFromFrozen ? Vec3{} : RootMotion(layer.outgoing, outgoingStep);
-                motion = (RootMotion(layer.current, step) * share + outgoing * (1.0f - share)) * layer.weight;
+                // What is kept still walks nowhere
+                const Vec3 outgoing = playing.isFromFrozen ? Vec3{} : RootMotion(playing.outgoing, outgoingStep);
+                motion = (RootMotion(playing.current, step) * share + outgoing * (1.0f - share)) * layer.weight;
             }
-            layer.fadeElapsed += seconds;
-            if (layer.fadeElapsed >= layer.fadeDuration) {
-                layer.fadeDuration = 0.0f;
-            }
+            playing.AdvanceFade(seconds);
         }
         return motion;
-    }
-
-    ModelAnimator::ClipStep ModelAnimator::AdvanceTrack(Track& track, float seconds) const {
-        ClipStep step;
-        if (!track.clip) {
-            return step;
-        }
-        const float duration = _model->clips[*track.clip].duration;
-        step.from = track.time;
-        step.includesFrom = track.isAtStart;
-        // In doubles: a long step at a high speed is past what a float holds
-        step.length = static_cast<double>(seconds) * track.speed;
-        const double next = static_cast<double>(track.time) + step.length;
-        track.time = ClipTime(next, duration, track.loop);
-        track.isAtStart = false;
-        step.to = track.time;
-        if (track.loop && duration > 0.0f) {
-            step.wraps = std::round((next - step.to) / duration);
-        }
-        return step;
     }
 
     void ModelAnimator::AppendPassed(uint32_t layer, uint32_t clip, const ClipStep& step, Vector<ModelPassedEvent>& passed) const {
@@ -257,11 +186,11 @@ namespace BECore {
         }
     }
 
-    Vec3 ModelAnimator::RootMotion(const Track& track, const ClipStep& step) const {
-        if (!track.clip || _model->nodes[*_rootNode].matrix) {
+    Vec3 ModelAnimator::RootMotion(const ClipHead& head, const ClipStep& step) const {
+        if (!head.clip || _model->nodes[*_rootNode].matrix) {
             return {};
         }
-        const ModelClip& clip = _model->clips[*track.clip];
+        const ModelClip& clip = _model->clips[*head.clip];
         const auto at = [&](float time) { return SampleNode(*_model, clip, *_rootNode, time).translation; };
         Vec3 walked = at(step.to) - at(step.from);
         if (step.wraps > 0.0) {
@@ -295,31 +224,19 @@ namespace BECore {
         translation = root.rest.translation + back->TransformDirection({0.0f, moved.y, 0.0f});
     }
 
-    void ModelAnimator::BeginFade(Layer& layer, float fade) {
-        const float duration = PositiveOrZero(fade);
-        if (duration > 0.0f) {
-            // Over a fade that runs, the layer as it is now is kept still: whichever way it goes on from here, nothing jumps
-            const bool interrupts = layer.fadeDuration > 0.0f;
-            if (interrupts) {
-                ComputeContent(layer);  // reads what the running fade comes from, so the layer changes only after it
-                layer.frozen = _content;
-            } else {
-                layer.outgoing = layer.current;
-            }
-            layer.isFromFrozen = interrupts;
-        }
-        layer.fadeDuration = duration;
-        layer.fadeElapsed = 0.0f;
+    void ModelAnimator::Freeze(Layer& layer) {
+        ComputeContent(layer);
+        layer.frozen = _content;
     }
 
-    void ModelAnimator::SampleContent(const Track& track, Content& content) const {
+    void ModelAnimator::SampleContent(const ClipHead& head, Content& content) const {
         ResetToRest(*_model, content.pose);
         content.shares.assign(_model->nodes.size(), ModelBlendWeights{});
-        if (!track.clip) {
+        if (!head.clip) {
             return;
         }
-        const ModelClip& clip = _model->clips[*track.clip];
-        SampleClip(clip, track.time, content.pose);
+        const ModelClip& clip = _model->clips[*head.clip];
+        SampleClip(clip, head.time, content.pose);
         for (const ModelChannel& channel : clip.channels) {
             ModelBlendWeights& share = content.shares[channel.node];
             switch (channel.path) {
@@ -337,15 +254,16 @@ namespace BECore {
     }
 
     void ModelAnimator::ComputeContent(const Layer& layer) {
-        SampleContent(layer.current, _content);
-        if (!(layer.fadeDuration > 0.0f)) {
+        const ClipFadeTrack& playing = layer.playing;
+        SampleContent(playing.current, _content);
+        if (!playing.IsFading()) {
             return;
         }
-        if (!layer.isFromFrozen) {
-            SampleContent(layer.outgoing, _outgoing);
+        if (!playing.isFromFrozen) {
+            SampleContent(playing.outgoing, _outgoing);
         }
-        const Content& from = layer.isFromFrozen ? layer.frozen : _outgoing;
-        const float progress = layer.fadeElapsed / layer.fadeDuration;
+        const Content& from = playing.isFromFrozen ? layer.frozen : _outgoing;
+        const float progress = playing.FadeProgress();
         for (size_t i = 0; i < _model->nodes.size(); ++i) {
             ModelBlendWeights& share = _content.shares[i];
             // A side that leaves a part to what is below gives it no value, only less of a share
@@ -367,7 +285,8 @@ namespace BECore {
             if (!(layer.weight > 0.0f)) {
                 continue;
             }
-            if (layer.fadeDuration > 0.0f) {
+            const ClipHead& head = layer.playing.current;
+            if (layer.playing.IsFading()) {
                 ComputeContent(layer);
                 for (size_t i = 0; i < pose.locals.size(); ++i) {
                     if (layer.mask.empty() || layer.mask[i]) {
@@ -375,13 +294,13 @@ namespace BECore {
                         BlendTransform(pose.locals[i], _content.pose.locals[i], {share.translation * layer.weight, share.rotation * layer.weight, share.scale * layer.weight});
                     }
                 }
-            } else if (layer.current.clip) {
-                const ModelClip& clip = _model->clips[*layer.current.clip];
+            } else if (head.clip) {
+                const ModelClip& clip = _model->clips[*head.clip];
                 if (layer.weight >= 1.0f && layer.mask.empty()) {
-                    SampleClip(clip, layer.current.time, pose);
+                    SampleClip(clip, head.time, pose);
                 } else {
                     _layerPose = pose;
-                    SampleClip(clip, layer.current.time, _layerPose);
+                    SampleClip(clip, head.time, _layerPose);
                     BlendPose(pose, _layerPose, layer.weight, {layer.mask.data(), layer.mask.size()});
                 }
             }

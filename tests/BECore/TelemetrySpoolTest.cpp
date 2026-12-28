@@ -3,6 +3,7 @@
 #include <BECore/Save/SaveStorage.h>
 #include <BECore/Telemetry/Telemetry.h>
 #include <BECore/TelemetryTestSupport.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <EASTL/sort.h>
@@ -75,6 +76,23 @@ namespace BECore::Tests {
                 return names;
             }
 
+            /// A folder under the temp name of the state file fails every write of the state and nothing else
+            void BlockStateWrites() {
+                MakeDirectory(Channel(kStateTemp));
+            }
+
+            void UnblockStateWrites() {
+                RemoveDirectory(Channel(kStateTemp));
+            }
+
+            /// The consent the next run of the app reads
+            TelemetryConsent NextRunConsent() {
+                Telemetry next;
+                Open(next);
+                return next.GetConsent();
+            }
+
+            const String kStateTemp = Format("{}{}", TelemetrySpool::kStateFileName, kAtomicTempSuffix);
             TestTempFolder _folder{"telemetry"};
             Path _save{_folder.PathOf("save")};
             TelemetryTestClock _clock;
@@ -475,6 +493,87 @@ namespace BECore::Tests {
         ASSERT_EQ(telemetry.GetSealedPieces().size(), 1u);
         EXPECT_EQ(StringView(telemetry.GetSealedPieces()[0].bytes), kBlock);
         EXPECT_EQ(PieceFiles(), Vector<String>{good});
+    }
+
+    TEST_F(TelemetrySpoolTest, AWithdrawnConsentDoesNotSurviveAStateThatCannotBeWritten) {
+        Telemetry telemetry;
+        OpenGranted(telemetry);
+        SendLevels(telemetry, 1);
+        telemetry.Flush();
+        BlockStateWrites();
+
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        EXPECT_EQ(Files(), Vector<String>{kStateTemp}) << "neither the grant nor a piece is left";
+        EXPECT_EQ(NextRunConsent(), TelemetryConsent::NotAsked);
+    }
+
+    TEST_F(TelemetrySpoolTest, UpdateWritesAStateThatWasNotStoredOnceItIsDue) {
+        Telemetry telemetry;
+        OpenGranted(telemetry);
+        BlockStateWrites();
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        const Telemetry::Clock::time_point first = Require(telemetry.GetNextUpdate());
+
+        _clock.now = first;
+        telemetry.Update(_clock.now);
+        const Telemetry::Clock::time_point second = Require(telemetry.GetNextUpdate());
+        EXPECT_GT(second, first) << "a write that fails again is not due at once";
+
+        UnblockStateWrites();
+        telemetry.Update(_clock.now);
+        EXPECT_FALSE(PathExists(Channel(TelemetrySpool::kStateFileName))) << "not before it is due";
+        _clock.now = second;
+        telemetry.Update(_clock.now);
+        EXPECT_FALSE(telemetry.GetNextUpdate().has_value());
+        EXPECT_EQ(NextRunConsent(), TelemetryConsent::Denied);
+    }
+
+    TEST_F(TelemetrySpoolTest, CloseAndTheBackgroundDoNotWaitForTheStateRetry) {
+        for (const bool background : {false, true}) {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+            BlockStateWrites();
+            telemetry.SetConsent(TelemetryConsent::Denied);
+            UnblockStateWrites();
+
+            if (background) {
+                telemetry.EnterBackground();
+            } else {
+                telemetry.Close();
+            }
+            EXPECT_EQ(NextRunConsent(), TelemetryConsent::Denied) << background;
+        }
+    }
+
+    TEST_F(TelemetrySpoolTest, ADeletionRequestOutlivesAStateThatCouldNotBeWritten) {
+        String install;
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+            install = telemetry.GetInstallId();
+            BlockStateWrites();
+            telemetry.RequestDeletion();
+            UnblockStateWrites();
+            telemetry.Close();
+        }
+        Telemetry telemetry;
+        Open(telemetry);
+        FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+        Deliver(telemetry);
+        ASSERT_EQ(fake.delivered.size(), 1u);
+        EXPECT_EQ(fake.delivered[0].kind, TelemetryPieceKind::Forget);
+        EXPECT_NE(StringView(fake.delivered[0].bytes).find(StringView(install)), StringView::npos);
+    }
+
+    TEST_F(TelemetrySpoolTest, AStoredDenyStaysWhenAWriteFails) {
+        Telemetry telemetry;
+        OpenGranted(telemetry);
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        const String stored = ReadFile(Channel(TelemetrySpool::kStateFileName));
+        BlockStateWrites();
+
+        telemetry.RequestDeletion();
+        EXPECT_EQ(ReadFile(Channel(TelemetrySpool::kStateFileName)), stored);
     }
 
 }  // namespace BECore::Tests

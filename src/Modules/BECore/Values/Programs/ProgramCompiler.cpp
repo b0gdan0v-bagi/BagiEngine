@@ -58,13 +58,17 @@ namespace BECore {
             ProgramBuilder builder;
             builder.Reserve(node.operandCount + 1U, node.operandCount + node.entries.size());
             Array<uint8_t, kMaxTypedOperands> regs{};
-            for (uint8_t i = 0; i < node.operandCount; ++i) {
+            // A call of no argument has no operand whose register takes the result
+            const uint8_t registers = std::max<uint8_t>(node.operandCount, 1);
+            for (uint8_t i = 0; i < registers; ++i) {
                 const auto reg = builder.AcquireRegister();
                 if (!reg.has_value()) {
                     return std::unexpected(reg.error());
                 }
                 regs[i] = *reg;
-                builder.Emit(Opcode::LoadConst, *reg, 0, 0, 0, builder.AddConstant(images[node.operands[i]]));
+                if (i < node.operandCount) {
+                    builder.Emit(Opcode::LoadConst, *reg, 0, 0, 0, builder.AddConstant(images[node.operands[i]]));
+                }
             }
             if (node.opcode == Opcode::LoadTable) {
                 EmitTable(builder, node, images, regs[0], regs[0]);
@@ -482,7 +486,11 @@ namespace BECore {
             return std::unexpected(typed.error());
         }
         Lowering lowering(*typed, text, options.fuse);
-        return lowering.Compile();
+        auto compiled = lowering.Compile();
+        if (compiled.has_value() && compiled->kind == CompiledKind::Program) {
+            ProgramPool::NoteCompiled(compiled->program, declaration);
+        }
+        return compiled;
     }
 
     String FormatProgramError(StringView text, const ProgramError& error) {

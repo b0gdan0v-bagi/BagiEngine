@@ -2,6 +2,7 @@
 
 #include "PropertyAccessTest.h"
 
+#include <BECore/Control/ControlProperty.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/PropertyAccess.h>
@@ -252,6 +253,27 @@ namespace BECore::Tests {
         ExpectWritten(ref, "fixedText", Text("xyz"), Text("xyz"));
         ExpectRefused(ref, "fixedText", Text("xyzw"), PropertyErrorCode::out_of_range);
         EXPECT_EQ(Read(ref, "fixedText"), Text("xyz"));
+    }
+
+    TEST(PropertyAccessTest, AClientsTextWithANulByteIsRefusedByEveryTextFieldInBothPathForms) {
+        PaScalars scalars;
+        scalars.fixedText = "abc";
+        const TypedRef ref = Ref(scalars);
+        const PropertyValue cut(std::in_place_type<String>, String("a\0b", 3));
+
+        for (const StringView field : {StringView("text"), StringView("fixedText"), StringView("name")}) {
+            const auto byText = SetClientProperty(ref, field, cut, /*authoring=*/true);
+            ASSERT_FALSE(byText.has_value()) << String(field).c_str();
+            EXPECT_EQ(byText.error().code, PropertyErrorCode::out_of_range);
+            const auto path = ParsePropertyPath(field);
+            ASSERT_TRUE(path.has_value());
+            const auto byPath = SetClientProperty(ref, *path, cut, /*authoring=*/true);
+            ASSERT_FALSE(byPath.has_value()) << String(field).c_str();
+            EXPECT_EQ(byPath.error().code, PropertyErrorCode::out_of_range);
+        }
+        EXPECT_EQ(scalars.text, "hello");
+        EXPECT_EQ(scalars.fixedText, "abc");
+        EXPECT_TRUE(scalars.name.Empty());
     }
 
     TEST(PropertyAccessTest, APoolStringIsWrittenOnlyWhenInterningIsAllowed) {

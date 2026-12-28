@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Animation/AnimationFrameClass.h>
+#include <BECore/Clips/AnimationLayers.h>
 #include <BECore/Math/Affine2D.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
@@ -115,6 +116,10 @@ namespace BECore {
             return _resource;
         }
 
+        BE_CPP_ONLY("tools and tests: how often a draw skinned the vertices again") [[nodiscard]] uint32_t GetBuildCount() const {
+            return _buildCount;
+        }
+
         BE_REFLECT_FIELD PoolString _skeleton;       ///< the virtual path of a `.skeleton.xml` or `.skeleton.bin`; empty shows nothing
         BE_REFLECT_FIELD Vector<PoolString> _skins;  ///< over the default skin, which is always there; a later one wins
         BE_REFLECT_FIELD PoolString _clip;           ///< of the base track; empty plays nothing
@@ -141,7 +146,6 @@ namespace BECore {
 
         /// Moves the tracks of the player to the times a run state gave, once
         void SeekKeptTimes();
-        void ForgetKeptTime(uint32_t track);
 
         /// The masks and the weights of the layers
         void Configure();
@@ -150,6 +154,8 @@ namespace BECore {
         void ApplyClip(uint32_t track, float fade, bool restart);
         void ApplyClips(float fade, bool restart);
         void ApplySkins();
+
+        [[nodiscard]] LayerClip ClipOf(uint32_t track);
 
         /// The player's index of the layer called @p name
         [[nodiscard]] Optional<uint32_t> FindLayer(PoolString name) const;
@@ -165,21 +171,27 @@ namespace BECore {
         /// The pose has to be made again, and a frame has to run for it
         void MarkChanged();
 
-        struct Unknown {
-            SkeletonNameKind kind = SkeletonNameKind::Clip;
-            PoolString name;
+        /// What the vertices of the builder were made from, besides the pose and the skins: a change of those empties `_built`
+        struct BuiltFrom {
+            Affine2D placement;
+            uint32_t bindCount = 0;  ///< of the sprite set: the textures of the runs are valid only until it is bound again
+            [[nodiscard]] bool operator==(const BuiltFrom&) const = default;
         };
 
         // Declared in the order they are made: the builder points at the set and the pose, the player at the pose, and they go in reverse
         IntrusivePtr<SkeletonResource> _resource;
-        SkeletonSpriteSystem* _system = nullptr;  // of the scene; owns the set
+        SkeletonSpriteSystem* _system = nullptr;      // of the scene; owns the set
+        const SkeletonSpriteSet* _sprites = nullptr;  // of `_system`, kept while the resource is
         Optional<SkeletonPose> _pose;
         Optional<SkeletonAnimator> _player;
         Optional<SkeletonBatchBuilder> _builder;
+        Optional<BuiltFrom> _built;  // empty: the builder holds nothing that can be drawn again
+        uint32_t _buildCount = 0;
         Vector<uint32_t> _skinIndices;
         Vector<SkeletonEvents::SkeletonClipEventFired> _emitting;
-        Vector<Unknown> _reported;
-        Vector<float> _keptTimes;  // of a run state: seconds into each track's clip, until a player takes them
+        UnknownNames<SkeletonNameKind> _reported;
+        KeptLayerTimes _keptTimes;
+        PoolString _boundSkeleton;  // the one last loaded or failed on: the inspector does not say which field it wrote
         bool _isPoseStale = false;
         bool _hasFailed = false;  // the skeleton did not load: not tried again before a write of `skeleton`
         bool _hasWarnedNoTransform = false;

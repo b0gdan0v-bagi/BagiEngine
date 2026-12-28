@@ -19,6 +19,7 @@ namespace BECore {
     class Scene;
     class SceneIdIndex;
     class TransformComponent;
+    class WorldStreamingComponent;
 
     /// Editor-only state of a node (a bit set, so a plain enum with operators, not CORE_ENUM): never serialized, never saved, never copied by Scene::DuplicateNode
     enum class EditorFlags : uint8_t {
@@ -83,6 +84,15 @@ namespace BECore {
         /// True when @p ancestor is above this node (its parent, the parent's parent, ...); a node is not its own ancestor
         bool IsDescendantOf(const SceneNode& ancestor) const;
         const ChildList& GetChildren() const;
+
+        /**
+         * @brief A number that changes with every write of the child list and of the name of a child; no two writes in the process give the same one
+         *
+         * While a parent answers the number it did, its children are the same nodes under the same names, so a borrowed pointer to one is still good.
+         */
+        [[nodiscard]] uint64_t GetChildrenRevision() const {
+            return _childrenRevision;
+        }
 
         /**
          * @brief Makes a child node at run time, appended to the children of this node
@@ -165,15 +175,20 @@ namespace BECore {
         void SetDrawKey(int32_t key);
 
         /**
-         * @brief False while this node and its subtree are not to be drawn: a pass leaves them out, so they take no pointer input, and ScenePick
-         * passes them over. They keep their draw rank and still update
+         * @brief The flag a script or a component writes: while false, this node and its subtree are not drawn, take no pointer input and are not
+         * picked. They keep their draw rank and still update
          *
-         * A run-time value like the draw key, and apart from EditorFlags::Hidden.
+         * A run-time value like the draw key, and apart from EditorFlags::Hidden. It alone does not say whether the node is drawn: IsDrawn() does.
          */
         [[nodiscard]] bool IsVisible() const;
         void SetVisible(bool visible);
 
-        /// True when this node and every node above it is visible
+        /// Visible and not withheld: what a draw, a pick and a test of being shown ask of each node on the way up
+        [[nodiscard]] bool IsDrawn() const;
+        /// Keeps the node and its subtree from being drawn whatever SetVisible() is given, for a streamed piece that is not whole. Never saved or copied
+        void SetWithheld(bool withheld, PassKey<WorldStreamingComponent>);
+
+        /// True when this node and every node above it IsDrawn()
         [[nodiscard]] bool IsVisibleInTree() const;
 
         /// True when a component of this node makes its subtree one block of the draw order (IComponent::IsDrawGroup())
@@ -290,12 +305,16 @@ namespace BECore {
         /// The next id of GetRuntimeId(); any thread may make a node
         [[nodiscard]] static uint64_t NextRuntimeId();
 
+        /// Takes a new GetChildrenRevision(): after every write of _children and of the _name of one of them
+        void MarkChildrenChanged();
+
         // The members that are not reflected sit where the alignment of their neighbours would leave padding: nodes are many
         EditorFlags _editorFlags = EditorFlags::None;
         bool _generated = false;
         bool _spawned = false;
         bool _takenOut = false;  // set on the node RemoveChild() took out, for good: no scene takes it back
         bool _visible = true;
+        bool _withheld = false;
         bool _indexedById = false;     // the id index of a scene has pointed here
         bool _pendingRemoval = false;  // set by Scene::RemoveNodeLater() on the node it was asked for, for good
         BE_REFLECT_FIELD PoolString _name;
@@ -310,6 +329,7 @@ namespace BECore {
         TransformComponent* _transform = nullptr;  // FindTransform() and FindRect(); read only while the node has a scene
         RectComponent* _rect = nullptr;
         uint64_t _runtimeId = NextRuntimeId();
+        uint64_t _childrenRevision = 0;  // 0 until the first write: a list that was loaded has had none
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) ComponentList _components;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) ChildList _children;
     };

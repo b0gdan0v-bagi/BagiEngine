@@ -251,6 +251,10 @@ namespace BECore {
         return false;
     }
 
+    String DescribeShapeOutOfReach(StringView field) {
+        return Format("with this '{}', the offset and the scales the shape reaches farther than {} m from its body, or is not a number: no shape is made", field, PhysicsLimits::kMaxMetres);
+    }
+
     void NumberPhysicsComponents(const SceneNode& node, HashMap<const IComponent*, uint32_t>& order) {
         for (const auto& component : node.GetComponents()) {
             order.emplace(component.Get(), static_cast<uint32_t>(order.size()));
@@ -332,23 +336,23 @@ namespace BECore {
             return PhysicsWorldKind::None;
         }
         const PhysicsWorld2D* const world2D = scene->FindSystem<PhysicsWorld2D>();
-        if (world2D != nullptr && !world2D->GetState().worlds.empty()) {
+        if (world2D != nullptr && !world2D->GetState().worlds.IsEmpty()) {
             return PhysicsWorldKind::TwoD;
         }
         const PhysicsWorld3D* const world3D = scene->FindSystem<PhysicsWorld3D>();
-        return world3D != nullptr && !world3D->GetState().worlds.empty() ? PhysicsWorldKind::ThreeD : PhysicsWorldKind::None;
+        return world3D != nullptr && !world3D->GetState().worlds.IsEmpty() ? PhysicsWorldKind::ThreeD : PhysicsWorldKind::None;
     }
 
     float FindUnitsPerMeter(const SceneNode& node) {
         const Scene* const scene = node.TryGetScene();
-        ComponentProblems ignored;  // the world component reports its own
+        // Not CheckWorldValues(): an editor asks every frame, and there each value out of range is a formatted message
         switch (FindWorldKind(scene)) {
             case PhysicsWorldKind::None:
                 break;
             case PhysicsWorldKind::TwoD:
-                return CheckWorldValues(*scene->FindSystem<PhysicsWorld2D>()->GetState().worlds.front(), ignored).unitsPerMeter;
+                return TakenUnitsPerMeter(scene->FindSystem<PhysicsWorld2D>()->GetState().worlds.GetRunner()->GetUnitsPerMeter(), PhysicsLimits::kDefaultUnitsPerMeter);
             case PhysicsWorldKind::ThreeD:
-                return CheckWorld3DValues(*scene->FindSystem<PhysicsWorld3D>()->GetState().worlds.front(), ignored).unitsPerMeter;
+                return TakenUnitsPerMeter(scene->FindSystem<PhysicsWorld3D>()->GetState().worlds.GetRunner()->GetUnitsPerMeter(), PhysicsLimits::kDefaultUnitsPerMeter3D);
         }
         return PhysicsLimits::kDefaultUnitsPerMeter;
     }

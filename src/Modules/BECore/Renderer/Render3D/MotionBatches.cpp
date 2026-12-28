@@ -12,8 +12,8 @@ namespace BECore {
 
     }  // namespace
 
-    uint32_t MotionBatches::FindDraw(Mesh& mesh, bool doubleSided) {
-        const auto matches = [&](const MotionBatch& draw) { return draw.mesh == &mesh && draw.doubleSided == doubleSided; };
+    uint32_t MotionBatches::FindDraw(Mesh& mesh, CullMode cull) {
+        const auto matches = [&](const MotionBatch& draw) { return draw.mesh == &mesh && draw.cull == cull; };
         if (_lastDraw < _draws.size() && matches(_draws[_lastDraw])) {
             return _lastDraw;
         }
@@ -22,7 +22,7 @@ namespace BECore {
                 return _lastDraw;
             }
         }
-        _draws.push_back(MotionBatch{.mesh = &mesh, .doubleSided = doubleSided, .skinned = mesh.JointCount() != 0});
+        _draws.push_back(MotionBatch{.mesh = &mesh, .cull = cull, .skinned = mesh.JointCount() != 0});
         return _lastDraw;
     }
 
@@ -64,7 +64,7 @@ namespace BECore {
             if (!visibility.empty() && (visibility[i] & kDrawnInPicture) == 0) {
                 continue;
             }
-            const uint32_t draw = FindDraw(*instance.mesh, instance.material.doubleSided);
+            const uint32_t draw = FindDraw(*instance.mesh, InstanceBatches::CullOf(instance.material));
             MotionInstanceData data{instance.model, previous->model, {}};
             if (!joints.empty()) {
                 data.poses.x = static_cast<float>(CopyPose(joints, now));

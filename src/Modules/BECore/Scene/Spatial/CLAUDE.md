@@ -20,7 +20,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 
 ## The pose of a model
 
-`ModelRendererComponent` is the skeleton of what it shows. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. An empty name shows nothing, and so does a file that does not load. After a reload of a changed file (`Model/CLAUDE.md`) the pose is at rest again.
+`ModelRendererComponent` is the skeleton of what it shows. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. After a reload of a changed file (`Model/CLAUDE.md`) the pose is at rest again.
 
 ## Scattered models
 
@@ -28,10 +28,10 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 
 - **A seed gives one field.** Each number is a function of (seed, candidate index): the same fields give the same bits on every platform, and an edit of the map moves no copy that stays.
 - **Placed once** (`ScatterSets`): an instance buffer per primitive of each level of a model, in the rest pose, drawn and culled by groups (`InstanceSet`); skinned primitives are left out. Placed again when a field it is placed from changes (`OnPropertyWritten()`; code calls `Rebuild()`), the node's world matrix changes, a model reloads or the renderer goes.
-- **Levels of detail** (`MSFT_lod`): every level holds all the copies, and the GPU keeps of each the level its own size on screen asks for (`InstanceSet::fade`). The sphere is that of the drawn (not skinned) parts of level 0 of the whole model, so the parts of a copy change at one distance. A quality level's `modelLodSkip` is applied to the sets at every `Fill()`: nothing is placed again, and the sphere stays that of level 0.
-- **A heavy model with no levels** (`kHeavyScatterTriangles`) is a warning on `models` and one log line per model at the placing, both naming `model_make_lods` (`Model/CLAUDE.md`, "Making levels"). The warning is of loaded models: a node file that is in no scene gets none.
+- **Levels of detail** (`MSFT_lod`): every level holds all the copies, and the GPU keeps of each the level its own size on screen asks for (`InstanceSet::fade`). The sphere is that of the drawn (not skinned) parts of level 0 of the whole model, so the parts of a copy change at one distance.
+- **A heavy model with no levels** (`kHeavyScatterTriangles`) is a warning on `models` and one log line per model at the placing, both naming `model_make_lods` (`Model/CLAUDE.md`, "Making levels").
 - **Flat picture** (`flatSize`; 0: none): below that screen size a card of two crossed planes stands for a copy, and the levels of the meshes end there instead of at the last size of the file. It is baked (`Model/CLAUDE.md`, "Flat picture") at the first placing that needs it, once per model and scene, and kept while a field draws the model; its textures go after `WaitIdle()`. A model it refuses is one warning and draws as with 0.
-- `density`, `thinByQuality` (false: no `instanceDensity` of a level lowers the copies), `shadowDistance`, `drawDistance`, `flatSize` and `receiveDecals` are read at every draw (a `flatSize` that becomes 0, or stops being it, places again). A hidden one keeps its buffers.
+- `density`, `thinByQuality` (false: no `instanceDensity` of a level lowers the copies), `shadowDistance`, `drawDistance`, `flatSize` and `receiveDecals` are read at every draw (a `flatSize` that becomes 0, or stops being it, places again).
 - **In the wind** (`bend`) what bends is the height above the model's **origin**, over all its parts: a plant stays one, and is modelled with its origin at the root. `translucency` goes to its two-sided and cut-out parts.
 - The copies take no point or spot light, are not picked and have no collision.
 
@@ -47,22 +47,16 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 
 `AnimatorComponent` plays the clips of the `ModelRendererComponent` of its node over a `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): a base clip, `layers` over it with a mask, `events`, root motion (off by default).
 
-```xml
-<component type="AnimatorComponent" clip="walk">
-  <layers><item name="upper" clip="wave"><joints><item value="spine"/></joints></item></layers>
-  <events><item clip="walk" time="0.25" event="step"/></events>
-</component>
-```
-
 - **The fields are what plays.** `Play()`, `Stop()` and `SetLayerWeight()` write them, so a swapped model goes on with them, and a save of the scene keeps what code chose. A write by name (`OnPropertyWritten()`, `scene_set`) cross-fades over `fade`.
 - The renderer and its model are looked up at each use, so their order on the node does not matter. A clip, node or layer name that is not there is one error and changes nothing.
 - **Game time** (`SceneUpdateEvent`): a pause, and the editor's Edit, show the model still. It asks for frames only while something moves; a held `DecorativeLoop` does not advance.
+- **`content_validate`** names a bad speed, fade, layer weight, layer name or joint name as of a skeleton (`BECore/Clips/AnimationLayers.h`).
 - **Events** are `AnimationEvents::AnimationClipEvent`, sent after the pose and the node are written: a handler may call `Play()` or remove the component or the node, which ends the sending.
 - **Root motion** moves the node's `TransformComponent` through its own turn and scale; without one the model walks on the spot.
 
 ## Following a joint
 
-`BoneAttachmentComponent` moves its node onto a joint of a model, for what a hand holds and for colliders that follow bones. The joint is `joint`, a node of the model of the `ModelRendererComponent` of the node at `node` (a path from the scene root), in its pose; `offset` and `rotation` are in its space. Place and turn are written into the node's `TransformComponent`, under any parent; its scale stays. A `node` or `joint` that names nothing is one error and leaves the node where it is, and so is a `node` at or below the component's own.
+`BoneAttachmentComponent` moves its node onto a joint of a model, for what a hand holds and for colliders that follow bones. The joint is `joint`, a node of the model of the `ModelRendererComponent` of the node at `node` (a path from the scene root), in its pose; `offset` and `rotation` are in its space. Place and turn are written into the node's `TransformComponent`, under any parent; its scale stays. A `node` or `joint` that names nothing is one error and leaves the node where it is, and so is a `node` at or below the component's own. The node the path names is kept and found again when a name or a child list on the way to it changes (`SceneNode::GetChildrenRevision()`).
 
 - **After the animators**, by the global `SceneUpdateEvent` of the active scene (`BoneAttachmentSystem`), so nothing follows while the scenes are edited. The attachments follow in the order they were attached; one that reads a joint of a model a later one carries is a frame behind.
 - **Physics reads it a frame later:** the steps of a frame run before its animators. A kinematic body goes on a **child** of the node: a body whose own transform is written is teleported and pushes nothing by its speed, one whose parent moved is driven there (`Physics/CLAUDE.md`, "A step").
@@ -79,17 +73,13 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and directional light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No directional light: the defaults of `Scene3D`.
 - Every decal that takes part goes to `Scene3D::decals`, and every point and spot light to `Scene3D::localLights`, in registration order; `Renderer3D` chooses the ones the picture and each instance get (`.claude/rules/rendering-module.md`, "Local lights").
-- **The environment** is the first shown `EnvironmentComponent` (registration order, as the camera and the sun): `Scene3D::environment` (the sky as light and as the background; `Renderer/Environment/CLAUDE.md`) and `Scene3D::fog`, both filled after the "nothing to draw" return (no instance, instance set or billboard), so such a scene loads nothing. `environment` and `blendEnvironment` (a second sky to mix in) name **sources** (`.hdr`, `.skybox.xml`), of which the cooked `.env` is read when one changes; the other fields, `blendWeight` too, are read at every frame. The fog fields work with an empty path, and `fogEnabled` false is a density of 0.
+- **The environment** is the first shown `EnvironmentComponent` (registration order, as the camera and the sun): `Scene3D::environment` (the sky as light and as the background; `Renderer/Environment/CLAUDE.md`) and `Scene3D::fog`, both filled after the "nothing to draw" return (no instance, instance set or billboard), so such a scene loads nothing. `environment` and `blendEnvironment` (a second sky to mix in) name **sources** (`.hdr`, `.skybox.xml`), of which the cooked `.env` is read when one changes; the other fields, `blendWeight` too, are read at every frame.
 - **The wind** is the first shown `WindComponent`: `Scene3D::wind` from its fields and the app's total time; it stands in a pause and while the scenes are edited. It bends the instance sets that name a sway (`rendering-module.md`, "Wind"). Only while it moves one does it ask for frames, as a decorative loop, and while those are held it keeps its time (`WindClock`).
 - Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
-- **Particle emitters** that take part and have a live particle each give a `BillboardGroup`, built in `Fill()` into the emitter's own memory; a scene of emitters alone draws. The component's `lit` (off by default, and not the effect's: 2D has no light) is the group's. How they are lit and sorted, also among the translucent meshes: `rendering-module.md`, "Billboards".
-- **The tonemap is the camera's** (`Camera3DComponent::_tonemap` and `_exposure`, copied into `Scene3D::post`), and so are the bloom and the LDR steps, each off by default and run only with a tonemap; `None` draws straight into the output, and the 2D scene and the UI are never tonemapped (`.claude/rules/rendering-module.md`, "Post chain").
-- **Depth of field** is the camera's too (the `dof*` fields to `Scene3D::post.depthOfField`; needs a tonemap). A `dofFocusNode` gives the focus distance at every fill.
-- **Temporal anti-aliasing is the camera's** too (`_taa`, `_taaSharpness` to `Scene3D::post.taa`; needs a tonemap; `rendering-module.md`, "Temporal anti-aliasing"). The moment of a picture is the game frame, so a held frame is drawn the same. Another view camera, or `CutHistory()` after a teleport, is a cut; an origin shift is none. Mesh and model instances have a `motionId` from their renderer's `GetMotionOwner()`; terrain and scattered copies have none. `Draw()` asks for frames while a new moment would refine a still picture, so none in a pause.
-- **Motion blur is the camera's** too (`_motionBlurStrength`, `_motionBlurMaxLength` to `Scene3D::post.motionBlur`; needs a tonemap; `rendering-module.md`, "Motion blur"). A moment's time is the game time divided by the time scale, so the streak is that of the speed seen on screen and slow motion blurs little.
-- **Ambient occlusion is the camera's** too (`Camera3DComponent::_ambientOcclusion*` to `Scene3D::ambientOcclusion`), off at a strength of 0; it needs no tonemap (`rendering-module.md`, "Ambient occlusion").
-- **Screen-space reflections are the camera's** too (`Camera3DComponent::_screenReflection*` to `Scene3D::screenReflections`), off at a strength of 0; they need a tonemap (`rendering-module.md`, "Screen-space reflections").
-- **The quality level** lowers the filled `Scene3D` as the last step of `Fill()`, never a component (`rendering-module.md`, "Quality levels"); `renderScale`, which no component names, starts each fill at 1. Asset previews are not limited.
+- **Particle emitters** that take part and have a live particle each give a `BillboardGroup`, built in `Fill()` into the emitter's own memory; a scene of emitters alone draws. The component's `lit` (off by default, and not the effect's: 2D has no light) is the group's.
+- **The camera's effects** are fields of `Camera3DComponent` that `Fill()` copies into `Scene3D` (tonemap, bloom, LDR steps, `dof*`, `_taa*`, `_motionBlur*`, ambient occlusion, screen-space reflections; `rendering-module.md` has a section for each). A `dofFocusNode` gives the focus distance at every fill.
+- **Temporal anti-aliasing:** the moment of a picture is the game frame, so a held frame is drawn the same. Another view camera, or `CutHistory()` after a teleport, is a cut; an origin shift is none. Mesh and model instances have a `motionId` from their renderer's `GetMotionOwner()`; terrain and scattered copies have none. `Draw()` asks for frames while a new moment would refine a still picture, so none in a pause.
+- **Motion blur:** a moment's time is the game time divided by the time scale, so the streak is that of the speed seen on screen and slow motion blurs little.
 
 ## Picking
 
@@ -109,7 +99,7 @@ What is hit is what the picture shows:
 - A shape on a node with no enabled mesh or model renderer is hit itself. `SpatialPickKind::Pointer` (targets, `scene_click`) takes it only where its node has its own enabled `PointerTarget3DComponent`, an authored click zone: an invisible wall covers nothing in an app. `SpatialPickKind::Editor` takes every one, and a sensor only where nothing else is hit.
 ## Pointer targets
 
-`PointerTarget3DComponent` is the `PointerTargetComponent` of 3D: the same callbacks, press and hover (`Input/CLAUDE.md`, "The walk"); an app derives from it. `Clickable3DComponent` (`actionName`) emits an action on a press and takes nothing while the name is empty.
+`PointerTarget3DComponent` is the `PointerTargetComponent` of 3D: the same callbacks, press and hover (`Input/CLAUDE.md`, "The walk"); an app derives from it.
 
 - It is asked after every 2D handler, whatever its 2D layer, since all of them are drawn over the 3D. No 2D clip or shape applies to it, and a 2D quad without a target does not stop a click.
 - The target of a mesh or model is the first enabled one on its node or above, so one target serves a tile built of several meshes.
@@ -133,4 +123,4 @@ Textures and material files are loaded at the attach and on `OnPropertyWritten()
 - Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size`, `radius` or `segments` builds a mesh: animate the node's scale instead.
 - Models: one `ModelRenderData` per `ModelResource` and scene, so the nodes of one file upload it once and are one instanced draw per primitive, in as many poses; scattered copies share it. It is made by the first draw that shows the model, which also decodes its images (a large one is a hitch there), unless `PrepareModel()` made it ahead. A refusal is kept and reported once.
 - A hidden renderer keeps its mesh or model; one that no component has a use for and nobody prepares goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene and on a reset of the whole device.
-- A renderer without 3D (the SDL renderers) or a failing `Render()` is one `LOG_ERROR` per renderer and reason, and the 2D draws go on; the missing device behind a headless window is Info. A log line is not seen by who drives the app (`log_since` holds no Info), so `MakeUndrawn3DNote()` says it in the answers of `play` and of the two pictures.
+- A renderer without 3D (the SDL renderers) or a failing `Render()` is one `LOG_ERROR` per renderer and reason, and the 2D draws go on; the missing device behind a headless window is Info.

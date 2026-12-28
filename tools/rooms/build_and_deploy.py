@@ -22,7 +22,6 @@ Standard library only. Nothing here reads or writes a secret.
 
 import argparse
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -31,8 +30,10 @@ from typing import NamedTuple
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR.parent / "alltests"))
+sys.path.insert(0, str(TOOLS_DIR.parent / "common"))
 
 import alltests_results  # noqa: E402
+from bagi_deploy import DeployError, empty_stage, format_command, require_railway  # noqa: E402
 
 BUILD_DOCKERFILE = TOOLS_DIR / "Dockerfile"
 RUNTIME_DOCKERFILE = TOOLS_DIR / "Dockerfile.prebuilt"
@@ -49,10 +50,6 @@ STAGE_FOLDER = Path("build") / "rooms-deploy"
 # The folder of the stage that the runtime Dockerfile copies (Dockerfile.prebuilt: COPY app/ /app/)
 APP_FOLDER = "app"
 BYTES_PER_MEGABYTE = 1024 * 1024
-
-
-class DeployError(Exception):
-    """A precondition is missing; the message says what to do."""
 
 
 class Step(NamedTuple):
@@ -80,30 +77,11 @@ def plan_commands(args: argparse.Namespace, source_dir: Path, stage_dir: Path, c
     return steps
 
 
-def format_command(command: list[str]) -> str:
-    """The command as a shell of this OS would take it (only for printing)."""
-    return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
-
-
 def check_environment(args: argparse.Namespace, which) -> None:
     if not which("docker"):
         raise DeployError("the build needs Docker (`docker`) on PATH, with a running daemon: https://docs.docker.com/get-docker/")
-    if args.deploy and not which("railway"):
-        raise DeployError("--deploy needs the Railway CLI (`railway`) on PATH: https://docs.railway.com/guides/cli")
-
-
-def empty_stage(stage_dir: Path, source_dir: Path) -> None:
-    """Starts the staging from an empty folder, so a file of an earlier run does not travel with this one.
-
-    Only a folder inside <source>/build is emptied; any other folder must be absent or empty already, so a wrong --stage-dir
-    (the source root, a parent of it, the home folder) never loses a file."""
-    stage_dir, build_dir = stage_dir.resolve(), (source_dir / "build").resolve()
-    if stage_dir.is_relative_to(build_dir) and stage_dir != build_dir:
-        if stage_dir.exists():
-            shutil.rmtree(stage_dir)
-    elif stage_dir.exists() and (not stage_dir.is_dir() or any(stage_dir.iterdir())):
-        raise DeployError(f"will not empty {stage_dir}: it is not a folder inside {build_dir} (use an empty or new folder for --stage-dir)")
-    stage_dir.mkdir(parents=True, exist_ok=True)
+    if args.deploy:
+        require_railway(which)
 
 
 def prepare_stage(stage_dir: Path, source_dir: Path) -> None:

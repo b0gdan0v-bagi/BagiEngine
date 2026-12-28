@@ -6,6 +6,7 @@
 
 #include "ShaderBindings.slangh"
 #include "SceneDepth.slangh"
+#include "Billboard.slangh"
 
 // ReactiveMotionConstants of Renderer3DConstants.h
 struct FrameConstants {
@@ -61,10 +62,7 @@ struct VertexOutput {
 VertexOutput vsMain(VertexInput input) {
     VertexOutput output;
 #ifdef BILLBOARD
-    const float angle = radians(input.placement.w);
-    const float2 local = input.corner * input.size;
-    const float2 turned = float2(local.x * cos(angle) - local.y * sin(angle), local.x * sin(angle) + local.y * cos(angle));
-    const float3 world = input.placement.xyz + frame.cameraRight.xyz * turned.x - frame.cameraUp.xyz * turned.y;
+    const float3 world = BillboardCorner(input.placement.xyz, input.corner, input.size, input.placement.w, frame.cameraRight.xyz, frame.cameraUp.xyz);
     output.position = mul(frame.viewProjection, float4(world, 1.0));
     output.uv = input.uvRect.xy + (input.corner + 0.5) * input.uvRect.zw;
     output.alpha = float2(input.color.a, 0.0);
@@ -73,7 +71,7 @@ VertexOutput vsMain(VertexInput input) {
 #ifdef SKINNED
     float4 columns[4];
     BlendJoints(uint(input.params.x), input.joints, input.weights, columns);
-    position = (columns[0] * position.x + columns[1] * position.y + columns[2] * position.z + columns[3]).xyz;
+    position = SkinPosition(columns, position);
 #endif
     const float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
     output.position = mul(frame.viewProjection, world);

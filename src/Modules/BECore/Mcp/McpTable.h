@@ -41,9 +41,9 @@ namespace BECore {
         Vector<String> arguments;
         /// The arguments the schema requires: a `null` one of them is sent, any other `null` argument is left out
         Vector<String> required;
-        /// Changes content, so a turn or an issued client opens its edit group before it
+        /// Changes content, so an issued client opens its edit group before it
         bool writes = false;
-        /// Splits the history: the group of a turn or an issued client is committed before it
+        /// Splits the history: the group of an issued client is committed before it
         bool endsGroup = false;
         /// The call that likely follows; a successful object answer of a `Call` row carries it as its member `next`. Not listed
         String next;
@@ -122,11 +122,6 @@ namespace BECore {
             return _instructions;
         }
 
-        /// The tools of the agent's own program that an agent of the editor is not given
-        [[nodiscard]] const Vector<String>& GetDeniedBuiltIns() const {
-            return _deniedBuiltIns;
-        }
-
         /// The text of a guide topic, null for a topic that is none
         [[nodiscard]] const String* FindTopic(StringView topic) const;
 
@@ -180,7 +175,6 @@ namespace BECore {
         Vector<Text> _hints;
         Vector<McpRecipe> _recipes;
         Vector<McpPrompt> _prompts;
-        Vector<String> _deniedBuiltIns;
         Vector<String> _topics;
         String _toolsList;
         String _promptsList;

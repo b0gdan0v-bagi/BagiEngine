@@ -60,10 +60,6 @@ namespace BECore {
         constexpr StringView kLitInstead = "its material draws as the lit surface";
         constexpr StringView kTheOneBeforeStays = "the one before stays";
 
-        CullMode CullOf(const MaterialResource& material, bool doubleSided) {
-            return doubleSided ? CullMode::None : material.GetAsset().cull;
-        }
-
     }  // namespace
 
     PipelineDesc MaterialPipelines::MakeMemberDesc(ShaderId id, uint32_t declaredFrameSize) {
@@ -161,14 +157,14 @@ namespace BECore {
         eastl::erase_if(_entries, [](const Entry& entry) { return !entry.pipeline; });
     }
 
-    LitBinding MaterialPipelines::FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool cascaded, bool doubleSided, ColorFormat format) {
+    LitBinding MaterialPipelines::FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool cascaded, CullMode cull, ColorFormat format) {
         const MaterialAsset& asset = material.GetAsset();
         const Key key{.shader = material.GetShader(),
                       .variant = skinned ? 1u : 0u,
                       .shadowed = shadowed,
                       .cascaded = shadowed && cascaded,
                       .format = format,
-                      .cull = CullOf(material, doubleSided),
+                      .cull = cull,
                       .blend = asset.blend,
                       .depthTest = asset.depthTest,
                       .depthWrite = asset.depthWrite,
@@ -180,9 +176,8 @@ namespace BECore {
         return LitBinding{.pipeline = entry->pipeline.Get(), .textureNames = entry->textureNames, .textureCount = entry->textureCount, .ownShader = entry->pipeline != nullptr};
     }
 
-    IGpuPipeline* MaterialPipelines::FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, bool doubleSided) {
+    IGpuPipeline* MaterialPipelines::FindSurface(IGpuDevice& device, const MaterialResource& material, PipelineDesc desc, size_t variant, bool shadowed, CullMode cull) {
         const MaterialAsset& asset = material.GetAsset();
-        const CullMode cull = CullOf(material, doubleSided);
         const bool ownCull = cull == CullMode::Front;  // the variant of the batch has the two others
         if (!ownCull && asset.blend == desc.blend && asset.depthTest == desc.depthTest && asset.depthWrite == desc.depthWrite) {
             return nullptr;

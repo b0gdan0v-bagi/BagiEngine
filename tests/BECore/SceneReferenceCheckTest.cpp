@@ -189,6 +189,26 @@ namespace BECore::Tests {
             EXPECT_EQ(log.Count(LogLevel::Error, {"node 'Second'", "'lost'"}), 1u);
         }
 
+        TEST_F(SceneReferenceCheckTest, ANodeRemovedUnderAHoldIsNotKeptByIt) {
+            Scene& scene = Load("");
+            const IntrusivePtr<SceneNode> node = MakeDetached("Gone", "lost");
+            const IntrusivePtr<SceneNode> below = MakeDetached("Below", "lost");
+            LogRecorder log;
+            {
+                const Scene::ReferenceCheckHold hold(scene);
+                ASSERT_TRUE(scene.InsertNode(node));
+                ASSERT_TRUE(scene.InsertNode(below, node.Get()));
+
+                scene.GetRootNode().RemoveChild(node.Get());
+
+                EXPECT_EQ(node->GetRefCount(), 1) << "the test alone";
+                EXPECT_EQ(below->GetRefCount(), 2) << "the test and the node above it";
+            }
+            LogEvent::Flush();
+
+            EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        }
+
         TEST_F(SceneReferenceCheckTest, ASubtreeWithNoReferenceAndNoIdCostsNoAllocation) {
             const IntrusivePtr<SceneNode> node = MakeDetached("Plain", "");
             ASSERT_TRUE(node->AppendLoadedComponent(New<TransformComponent>()));

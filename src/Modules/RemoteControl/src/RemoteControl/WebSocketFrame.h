@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -41,6 +42,9 @@ namespace BECore {
     /// Masking key of a client frame
     using WebSocketMask = Array<uint8_t, 4>;
 
+    /// The bytes of a whole frame that holds @p payloadBytes, its header included (with the masking key when @p masked)
+    [[nodiscard]] size_t GetWebSocketFrameSize(size_t payloadBytes, bool masked = false);
+
     /**
      * @brief Appends one frame to @p out: one `reserve` for the header and the payload, then one copy of the payload (masked or not).
      *
@@ -56,10 +60,10 @@ namespace BECore {
     /// A text frame holding @p text
     [[nodiscard]] Vector<uint8_t> EncodeTextFrame(StringView text, Optional<WebSocketMask> mask = std::nullopt);
 
-    /// A close frame with @p code and @p reason (the reason is cut to fit a control frame)
     /// The payload of a close frame: the code, then @p reason cut to fit a control frame
     [[nodiscard]] Vector<uint8_t> EncodeClosePayload(uint16_t code, StringView reason = {});
 
+    /// A close frame with @p code and @p reason, cut as EncodeClosePayload() cuts it
     [[nodiscard]] Vector<uint8_t> EncodeCloseFrame(uint16_t code, StringView reason = {}, Optional<WebSocketMask> mask = std::nullopt);
 
     CORE_ENUM(WebSocketMessageKind, uint8_t, Text, Binary, Ping, Pong, Close)
@@ -165,5 +169,16 @@ namespace BECore {
         Vector<uint8_t> _fragments;
         bool _fragmentsDelivered = false;  // _fragments holds the message PopView() returned last; the next call empties it
     };
+
+    /**
+     * @brief The read loop of a connection: feeds @p parser with @p pending (what came behind the handshake) and then with what
+     * @p receive reads, and hands every message to @p onMessage.
+     *
+     * @p receive fills the buffer it gets and returns the byte count, or no value to end the loop. The loop also ends when
+     * @p onMessage returns false, and on a protocol violation after @p onProtocolError ran. The view a message holds is valid
+     * during the call only.
+     */
+    void ReadWebSocketMessages(WebSocketFrameParser& parser, Span<const uint8_t> pending, FunctionRef<Optional<size_t>(Span<uint8_t>)> receive, FunctionRef<bool(WebSocketMessageView)> onMessage,
+                               FunctionRef<void(const WebSocketProtocolError&)> onProtocolError);
 
 }  // namespace BECore

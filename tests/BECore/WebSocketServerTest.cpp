@@ -496,16 +496,15 @@ namespace BECore::Tests {
 
     TEST_F(WebSocketServerTest, StopEndsOpenAndUnfinishedConnections) {
         const uint16_t port = StartServer();
-        auto open = Connect(port);
-        ASSERT_TRUE(open.has_value());
-
         // A client that connected but never finishes its handshake holds a reader thread in the 5 s wait
         auto silent = OpenClient(port);
         ASSERT_TRUE(silent.has_value());
         auto halfway = OpenClient(port);
         ASSERT_TRUE(halfway.has_value());
         halfway->Send(String("GET / HTT"));
-        std::this_thread::sleep_for(50ms);
+        // Accepted after the two above: its handshake proves they were taken
+        auto open = Connect(port);
+        ASSERT_TRUE(open.has_value());
 
         server.Stop();
 
@@ -606,6 +605,23 @@ namespace BECore::Tests {
 
         server.Stop();
         EXPECT_EQ(server.GetClientCount(), 0u);
+    }
+
+    TEST_F(WebSocketServerTest, AResponseOverTheSendQueueIsAnErrorUnderItsIdAndTheConnectionLives) {
+        service.RegisterHandler("big", [](ControlCall& call) { call.Reply([](JsonWriter& writer) { writer.Value(StringView(String(WebSocketServer::kMaxOutboxBytes, 'x'))); }); });
+        const uint16_t port = StartServer();
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+
+        for (const char* id : {"7", R"("a\"b\\")"}) {
+            client->SendText(Format(R"({{"id":{},"method":"big"}})", id));
+            const auto frame = client->WaitForFrame();
+            ASSERT_TRUE(frame.has_value()) << id;
+            EXPECT_EQ(ParseResponse(frame->payload).errorCode, ControlErrors::kResponseTooLarge) << id;
+            EXPECT_NE(frame->payload.find(Format(R"("id":{},"ok":false)", id)), String::npos) << frame->payload;
+        }
+
+        EXPECT_TRUE(Call(*client, Request(8, "ping")).ok);
     }
 
     TEST_F(WebSocketServerTest, TwoClientsGetTheirOwnResponses) {

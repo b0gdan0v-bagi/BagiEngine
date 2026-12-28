@@ -99,6 +99,7 @@ namespace BECore {
         _spool = _suppressed ? TelemetrySpool() : TelemetrySpool(options.directory);
         TelemetryState state = _spool.LoadState();
         _consent = state.consent;
+        _storedGranted = state.consent == TelemetryConsent::Granted;
         _install = std::move(state.install);
         _forget = std::move(state.forget);
         UpdatePageCrashes();
@@ -128,6 +129,12 @@ namespace BECore {
         if (_post != TelemetryPost::None) {
             _post = TelemetryPost::Ignored;  // also a deletion request: the next Open may bring another list
         }
+        if (_stateDirty) {
+            RetryState();  // the last chance: the answer is forgotten below
+        }
+        _stateDirty = false;
+        _stateRetryDelay = {};
+        _stateRetryAt = {};
         _spool = {};
         _consent = TelemetryConsent::NotAsked;
         _install.clear();
@@ -153,6 +160,11 @@ namespace BECore {
             DropQueued();
             if (!_suppressed) {
                 _spool.RemovePieces();
+                if (_stateDirty) {
+                    // The removed pieces may have made the room the write lacked
+                    _stateRetryDelay = {};
+                    RetryState();
+                }
             }
         }
         UpdateLogTail();
@@ -180,9 +192,30 @@ namespace BECore {
     }
 
     void Telemetry::SaveState() {
-        if (!_suppressed) {
-            _spool.SaveState(TelemetryState{.consent = _consent, .install = _install, .forget = _forget});
+        if (_suppressed) {
+            return;
         }
+        _stateDirty = !_spool.SaveState(TelemetryState{.consent = _consent, .install = _install, .forget = _forget});
+        if (_stateDirty) {
+            _stateRetryDelay = NextRetryDelay(_stateRetryDelay);
+            _stateRetryAt = Now() + _stateRetryDelay;
+            return;
+        }
+        _storedGranted = _consent == TelemetryConsent::Granted;
+        _stateRetryDelay = {};
+    }
+
+    void Telemetry::RetryState() {
+        SaveState();
+        // The next run must not read a grant that was taken back. Any other stored answer stays: it holds the install id and the
+        // deletion requests
+        if (_stateDirty && _storedGranted && _consent != TelemetryConsent::Granted && _spool.RemoveState()) {
+            _storedGranted = false;
+        }
+    }
+
+    std::chrono::seconds Telemetry::NextRetryDelay(std::chrono::seconds last) const {
+        return last.count() == 0 ? _limits.firstRetryDelay : std::min(last * 2, _limits.maxRetryDelay);
     }
 
     void Telemetry::MakeDeletion() {
@@ -218,6 +251,7 @@ namespace BECore {
         }
         RecordSessionSummary();
         Flush();
+        _stateRetryAt = {};
         Update(Now());  // a hidden page or a phone may get no further one
     }
 
@@ -393,7 +427,19 @@ namespace BECore {
                 feedback.log.erase(feedback.log.begin());
                 return true;
             });
-        return _pieceEvents > 0 && SealStored();
+        if (_pieceEvents > 0 && SealStored()) {
+            return true;
+        }
+        // No Update() has run since they were queued, so none is with the transport
+        for (const TelemetryAttachment& file : feedback.attachments) {
+            for (size_t i = 0; i < _sealed.size(); ++i) {
+                if (_sealed[i].index == file.index && _sealed[i].stream == _stream) {
+                    RemoveSealed(i);
+                    break;
+                }
+            }
+        }
+        return false;
     }
 
     void Telemetry::AttachFile(StringView name, Span<const uint8_t> bytes, Vector<TelemetryAttachment>& files) {
@@ -530,6 +576,9 @@ namespace BECore {
         if (_pieceEvents > 0 && now >= _sealAt) {
             Seal();
         }
+        if (_stateDirty && now >= _stateRetryAt) {
+            RetryState();
+        }
         if (_post != TelemetryPost::None) {
             const TelemetryPostResult result = _transport->Poll();
             if (result == TelemetryPostResult::Pending) {
@@ -557,6 +606,9 @@ namespace BECore {
         if (_pieceEvents > 0) {
             due = _sealAt;
         }
+        if (_stateDirty) {
+            due = due ? std::min(*due, _stateRetryAt) : _stateRetryAt;
+        }
         if (_transport && (!_forget.empty() || !_sealed.empty())) {
             const Clock::time_point post = _post != TelemetryPost::None ? _pollAt : _retryAt;
             due = due ? std::min(*due, post) : post;
@@ -571,7 +623,7 @@ namespace BECore {
         }
         // A deletion request waits for a receiver that takes it, however often it is refused
         if (result == TelemetryPostResult::Retry || (ended == TelemetryPost::Deletion && result == TelemetryPostResult::Refused)) {
-            _retryDelay = _retryDelay.count() == 0 ? _limits.firstRetryDelay : std::min(_retryDelay * 2, _limits.maxRetryDelay);
+            _retryDelay = NextRetryDelay(_retryDelay);
             _retryAt = now + _retryDelay;
             return;
         }

@@ -47,6 +47,15 @@ namespace BECore::Tests {
             return id;
         }
 
+        [[nodiscard]] int32_t MaxLevel() {
+            return 7;
+        }
+
+        void RegisterMaxLevel() {
+            static const DomainOperationId id = Require(ProgramDomain::AddOperation<&MaxLevel>("max_level"));
+            static_cast<void>(id);
+        }
+
         template <typename T>
         struct Formula {
             StringView text;
@@ -142,6 +151,20 @@ namespace BECore::Tests {
         ASSERT_TRUE(count.has_value());
         ASSERT_TRUE(count->IsConst());
         EXPECT_EQ(count->GetConst(), 2);
+    }
+
+    TEST(ProgramDomainCompileTest, ACallOfNoArgumentThatReadsNoContextFoldsAndComputes) {
+        RegisterMaxLevel();
+        CompileWorld world;
+        const auto alone = CompileValue<int32_t>("max_level()", world.declaration);
+        ASSERT_TRUE(alone.has_value()) << alone.error().message.c_str();
+        ASSERT_TRUE(alone->IsConst());
+        EXPECT_EQ(alone->GetConst(), MaxLevel());
+
+        world.board.turn = 3;
+        const auto mixed = CompileValue<int32_t>("max_level() * board.turn", world.declaration);
+        ASSERT_TRUE(mixed.has_value()) << mixed.error().message.c_str();
+        EXPECT_EQ(mixed->Evaluate(world.context), MaxLevel() * world.board.turn);
     }
 
     TEST(ProgramDomainCompileTest, AnOperationIsTotalSoAnArgumentOutOfRangeFoldsToItsDocumentedResult) {

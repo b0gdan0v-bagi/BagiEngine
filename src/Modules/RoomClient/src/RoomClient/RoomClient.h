@@ -180,8 +180,9 @@ namespace BECore {
         /// room too (`invalid_params`): a deletion cannot be undone
         [[nodiscard]] std::expected<void, ControlError> DeleteAccount(StringView url, StringView ticket);
 
-        /// Asks for a seat. In a room only (`wrong_state`). The lobby message does not say which seat is the receiver's, so GetSeat() takes the
-        /// asked seat at once and goes back to the old one if the server answers with an error; a `view` always corrects it
+        /// Asks for a seat. In a room only (`wrong_state`). GetSeat() shows the asked seat at once; it is the player's when a `lobby` moves the player
+        /// there, and a refusal (`Error`, `ref: choose_seat`) takes the request back. An `Error rate_limited` without a `ref` does not say what was
+        /// refused, so GetSeat() goes back to the seat the server last gave; a `view` always names it
         [[nodiscard]] std::expected<void, ControlError> ChooseSeat(int seat);
 
         /// The host asks to start the game. In a room only
@@ -234,9 +235,9 @@ namespace BECore {
             return _player;
         }
 
-        /// The seat of this player (see ChooseSeat() for the lobby); -1 when not in a room
+        /// The newest seat asked for and not answered yet (ChooseSeat()), else the one the server gave; -1 when not in a room
         [[nodiscard]] int GetSeat() const {
-            return _seat;
+            return _askedSeats.empty() ? _confirmedSeat : _askedSeats.back();
         }
 
         /// Whether this player is in the room with an account, as the last `joined` said (the one of a return by token too); false without a room and
@@ -256,7 +257,8 @@ namespace BECore {
             return _record;
         }
 
-        /// Whether this player is the host: the seat the lobby names as the host's
+        /// Whether this player is the host: the seat the server gave is the one the lobby names as the host's. A seat only asked for does not count, so
+        /// GetSeat() may differ from GetLobby().hostSeat while a request is unanswered
         [[nodiscard]] bool IsHost() const {
             return _host;
         }
@@ -314,6 +316,10 @@ namespace BECore {
         [[nodiscard]] std::expected<void, ControlError> StartConnection(StringView url, String firstMessage, bool awaitsJoin = true);
         [[nodiscard]] std::expected<void, ControlError> RequireRoom() const;
         std::expected<void, ControlError> SendToServer(const ClientMessage& message);
+        /// Removes the leading requests of _askedSeats that ask for the confirmed seat
+        void DropSettledRequests();
+        /// Sets _host by the confirmed seat and the last lobby
+        void UpdateHost();
         /// @p seatSuffices: in a room the request means something without @p ticket, the one @p message carries
         [[nodiscard]] std::expected<void, ControlError> SendRecordRequest(StringView url, const ClientMessage& message, StringView ticket, bool seatSuffices);
 
@@ -386,8 +392,10 @@ namespace BECore {
 
         String _room;
         PlayerId _player = 0;
-        int _seat = -1;
-        int _seatBeforeRequest = -1;
+        /// The seat the server last gave
+        int _confirmedSeat = -1;
+        /// The seats asked for on this connection and not answered, oldest first
+        Vector<int> _askedSeats;
         bool _host = false;
         bool _account = false;
         LobbySnapshot _lobby;

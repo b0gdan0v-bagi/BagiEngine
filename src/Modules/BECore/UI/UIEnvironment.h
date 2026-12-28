@@ -33,7 +33,7 @@ namespace BECore {
         void SetSafeAreaOverride(Optional<Rect> safeArea) {
             _safeAreaOverride = safeArea;
         }
-        [[nodiscard]] const Optional<Rect>& GetSafeAreaOverride() const {
+        [[deprecated("unused by the engine, removed in the next major release")]] [[nodiscard]] const Optional<Rect>& GetSafeAreaOverride() const {
             return _safeAreaOverride;
         }
 

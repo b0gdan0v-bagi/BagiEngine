@@ -165,7 +165,7 @@ An editor started with `--headless` draws no 3D. The agent's pictures then show 
 BAGI_EDITOR_DIR=/path/to/agent-editor build/macos-debug/bin/BagiPlayer --project=/path/to/hello-app --editor --mcp --control --control-port=0 --hidden-window --backend=vulkan
 ```
 
-The token is then the file `/path/to/agent-editor/mcp-token`. Press Ctrl+C in that terminal to stop the editor.
+The token is then the file `/path/to/agent-editor/mcp-token`. Press Ctrl+C in that terminal to stop the editor. A window you cannot see is easy to forget, so this editor also quits on its own after 30 minutes with no call and no running job. `--idle-exit=0` keeps it open.
 
 ### Let a terminal agent find the editor by itself
 

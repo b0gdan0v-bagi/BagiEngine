@@ -94,7 +94,7 @@ A `SpriteRendererComponent` with `loadInBackground` requests its texture and fil
 
 ## Memory budget
 
-`<assets budgetMB>` (`AssetSettings`; 0, the engine's desktop config, is no budget; the web and phone configs set one) bounds the sum of `GetMemoryUsage()` over the cache: `Update` drops the least recently looked up or stored resources that only the cache holds. **So whoever needs a resource to stay holds a handle**, never a raw pointer into the cache; a dropped path loads again at its next use. The trim runs only after a store, a release or new settings, so dropping a handle alone frees nothing until then; what is held may exceed the budget, with one warning.
+`<assets budgetMB>` (`AssetSettings`; 0, the engine's desktop config, is no budget; the web and phone configs set one) bounds the sum of `GetMemoryUsage()` over the cache: `Update` drops the least recently looked up or stored resources that only the cache holds. **So whoever needs a resource to stay holds a handle**, never a raw pointer into the cache; a dropped path loads again at its next use. The trim runs only after a store, a release or new settings, so dropping a handle alone frees nothing until then; what is held may exceed the budget, with one warning. This trim and `TrimCache` go on to what only a dropped resource held (a material its textures).
 
 ## Load statistics
 

@@ -1,4 +1,5 @@
 #include <BECore/Memory/ScratchArena.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <BECore/Rooms/SeatedAnswersTest.h>
 #include <BECore/Threading/Thread.h>
 #include <Common/AllocCheck.h>
@@ -141,7 +142,7 @@ namespace BECore::Tests {
             /// @p out is cleared first, so the round of a warmed-up String needs no growth
             void WriteAll(String& out) const {
                 out.clear();
-                AppendViewMessage(out, kRoomCode, 1, kLongVersion, false, view, actions);
+                AppendViewText(out, kRoomCode, 1, kLongVersion, false, view, actions);
                 AppendLobbyMessage(out, lobby);
                 AppendRoomListMessage(out, list);
                 AppendErrorMessage(out, "illegal_action", kLongText, "action");
@@ -162,13 +163,13 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(RoomProtocolWriterTest, AViewNamesTheTimeLeftOnlyWhenItIsGivenOne) {
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, "{}", "[{}]", std::nullopt), R"({"actions":[{}],"finished":false,"room":"ABCDE","seat":1,"type":"view","v":1,"version":5,"view":{}})");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, "{}", "[{}]", std::chrono::milliseconds(1500)),
+        EXPECT_EQ(ViewText(kRoomCode, 1, 5, false, "{}", "[{}]", std::nullopt), R"({"actions":[{}],"finished":false,"room":"ABCDE","seat":1,"type":"view","v":1,"version":5,"view":{}})");
+        EXPECT_EQ(ViewText(kRoomCode, 1, 5, false, "{}", "[{}]", std::chrono::milliseconds(1500)),
                   R"({"actions":[{}],"finished":false,"room":"ABCDE","seat":1,"timeLeftMs":1500,"type":"view","v":1,"version":5,"view":{}})");
 
         SeatedActionList<SeatedAction> actions;
         actions.Add(SeatedAction{});
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, SeatedView{}, actions, std::chrono::milliseconds(0)),
+        EXPECT_EQ(ViewText(kRoomCode, 1, 5, false, SeatedView{}, actions, std::chrono::milliseconds(0)),
                   R"({"actions":[{}],"finished":false,"room":"ABCDE","seat":1,"timeLeftMs":0,"type":"view","v":1,"version":5,"view":{}})");
     }
 
@@ -184,15 +185,15 @@ namespace BECore::Tests {
 
         LobbySnapshot lobby = MakeLobby(1);
         lobby.turnLimit = std::chrono::milliseconds(30000);
-        EXPECT_EQ(MakeLobbyMessage(lobby),
+        EXPECT_EQ(LobbyText(lobby),
                   R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0}],"turnLimitMs":30000,"type":"lobby","v":1})");
         lobby.turnLimit = std::chrono::milliseconds(0);
-        EXPECT_EQ(MakeLobbyMessage(lobby), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0}],"type":"lobby","v":1})");
+        EXPECT_EQ(LobbyText(lobby), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0}],"type":"lobby","v":1})");
 
         RoomListMessage list = MakeRoomList(2);
         list.rooms[0].turnLimit = std::chrono::milliseconds(30000);
-        EXPECT_EQ(MakeRoomListMessage(list), R"({"game":"cards","more":false,"rooms":[{"host":"Host 0","room":"ABCDE","seats":4,"started":false,"taken":0,"turnLimitMs":30000},)"
-                                             R"({"host":"Host 1","room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})");
+        EXPECT_EQ(RoomListText(list), R"({"game":"cards","more":false,"rooms":[{"host":"Host 0","room":"ABCDE","seats":4,"started":false,"taken":0,"turnLimitMs":30000},)"
+                                      R"({"host":"Host 1","room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})");
     }
 
     TEST(RoomProtocolWriterTest, ATicketAndTheAccountFlagStandAmongTheSortedKeys) {
@@ -214,7 +215,7 @@ namespace BECore::Tests {
         join.token = kToken;
         EXPECT_EQ(SerializeClientMessage(join), R"({"code":"ABCDE","token":"0123456789abcdef0123456789abcdef","type":"join_room","v":1})");
 
-        EXPECT_EQ(MakeJoinedMessage(kRoomCode, 7, kToken, 2, false, true),
+        EXPECT_EQ(JoinedText(kRoomCode, 7, kToken, 2, false, true),
                   R"({"account":true,"host":false,"player":7,"room":"ABCDE","seat":2,"token":"0123456789abcdef0123456789abcdef","type":"joined","v":1})");
 
         LobbySnapshot lobby = MakeLobby(2);
@@ -222,22 +223,22 @@ namespace BECore::Tests {
             seat.account = true;
         }
         // The second seat is a computer's, which has no account to name
-        EXPECT_EQ(MakeLobbyMessage(lobby), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"account":true,"connected":true,"kind":"human","name":"Player 0","seat":0},)"
-                                           R"({"kind":"computer","seat":1}],"type":"lobby","v":1})");
+        EXPECT_EQ(LobbyText(lobby), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"account":true,"connected":true,"kind":"human","name":"Player 0","seat":0},)"
+                                    R"({"kind":"computer","seat":1}],"type":"lobby","v":1})");
     }
 
     TEST(RoomProtocolWriterTest, ServerMessagesAreWrittenWithTheirKeysInAlphabeticalOrder) {
-        EXPECT_EQ(MakeJoinedMessage(kRoomCode, 7, kToken, 2, false), R"({"host":false,"player":7,"room":"ABCDE","seat":2,"token":"0123456789abcdef0123456789abcdef","type":"joined","v":1})");
+        EXPECT_EQ(JoinedText(kRoomCode, 7, kToken, 2, false), R"({"host":false,"player":7,"room":"ABCDE","seat":2,"token":"0123456789abcdef0123456789abcdef","type":"joined","v":1})");
 
         LobbySnapshot lobby;
         lobby.room = kRoomCode;
         lobby.game = "cards";
         lobby.hostSeat = 0;
         lobby.seats = {LobbySeat{0, SeatKind::Human, "Ann", true}, LobbySeat{1, SeatKind::Computer, {}, false}, LobbySeat{2, SeatKind::Empty, {}, false}, LobbySeat{3, SeatKind::Human, "Bob", false}};
-        EXPECT_EQ(MakeLobbyMessage(lobby), R"({"game":"cards","host":0,"phase":"lobby","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Ann","seat":0},)"
-                                           R"({"kind":"computer","seat":1},{"kind":"empty","seat":2},{"connected":false,"kind":"human","name":"Bob","seat":3}],"type":"lobby","v":1})");
+        EXPECT_EQ(LobbyText(lobby), R"({"game":"cards","host":0,"phase":"lobby","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Ann","seat":0},)"
+                                    R"({"kind":"computer","seat":1},{"kind":"empty","seat":2},{"connected":false,"kind":"human","name":"Bob","seat":3}],"type":"lobby","v":1})");
 
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, R"({"hand":[1,2],"turn":1})", R"([{"type":"play"}])"),
+        EXPECT_EQ(ViewText(kRoomCode, 1, 5, false, R"({"hand":[1,2],"turn":1})", R"([{"type":"play"}])"),
                   R"({"actions":[{"type":"play"}],"finished":false,"room":"ABCDE","seat":1,"type":"view","v":1,"version":5,"view":{"hand":[1,2],"turn":1}})");
 
         RoomListMessage list = MakeRoomList(2);
@@ -246,41 +247,40 @@ namespace BECore::Tests {
         list.rooms[1].host = "Bob";
         list.rooms[1].taken = 2;
         list.rooms[1].options = R"({"fast":true})";
-        EXPECT_EQ(MakeRoomListMessage(list), R"({"game":"cards","more":false,"rooms":[{"host":"Ann","room":"ABCDE","seats":4,"started":false,"taken":1},)"
-                                             R"({"host":"Bob","options":{"fast":true},"room":"ABCDE","seats":4,"started":true,"taken":2}],"type":"rooms","v":1})");
+        EXPECT_EQ(RoomListText(list), R"({"game":"cards","more":false,"rooms":[{"host":"Ann","room":"ABCDE","seats":4,"started":false,"taken":1},)"
+                                      R"({"host":"Bob","options":{"fast":true},"room":"ABCDE","seats":4,"started":true,"taken":2}],"type":"rooms","v":1})");
 
-        EXPECT_EQ(MakeErrorMessage("bad_message", "no", "start"), R"({"code":"bad_message","message":"no","ref":"start","type":"error","v":1})");
-        EXPECT_EQ(MakeErrorMessage("bad_message", "no"), R"({"code":"bad_message","message":"no","type":"error","v":1})");
-        EXPECT_EQ(MakeLeftMessage("kicked"), R"({"reason":"kicked","type":"left","v":1})");
-        EXPECT_EQ(MakePongMessage(), R"({"type":"pong","v":1})");
+        EXPECT_EQ(ErrorText("bad_message", "no", "start"), R"({"code":"bad_message","message":"no","ref":"start","type":"error","v":1})");
+        EXPECT_EQ(ErrorText("bad_message", "no"), R"({"code":"bad_message","message":"no","type":"error","v":1})");
+        EXPECT_EQ(LeftText("kicked"), R"({"reason":"kicked","type":"left","v":1})");
+        EXPECT_EQ(PongText(), R"({"type":"pong","v":1})");
     }
 
     TEST(RoomProtocolWriterTest, ALobbyIsWrittenForEveryOptionsShapeAndSeatCount) {
-        EXPECT_EQ(MakeLobbyMessage(MakeLobby(0)), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[],"type":"lobby","v":1})");
-        EXPECT_EQ(MakeLobbyMessage(MakeLobby(1)),
-                  R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0}],"type":"lobby","v":1})");
-        EXPECT_EQ(MakeLobbyMessage(MakeLobby(kFullSeatCount)), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0},)"
-                                                               R"({"kind":"computer","seat":1},{"kind":"empty","seat":2},{"connected":false,"kind":"human","name":"Player 3","seat":3},)"
-                                                               R"({"kind":"computer","seat":4},{"kind":"empty","seat":5},{"connected":true,"kind":"human","name":"Player 6","seat":6},)"
-                                                               R"({"kind":"computer","seat":7}],"type":"lobby","v":1})");
+        EXPECT_EQ(LobbyText(MakeLobby(0)), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[],"type":"lobby","v":1})");
+        EXPECT_EQ(LobbyText(MakeLobby(1)), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0}],"type":"lobby","v":1})");
+        EXPECT_EQ(LobbyText(MakeLobby(kFullSeatCount)), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0},)"
+                                                        R"({"kind":"computer","seat":1},{"kind":"empty","seat":2},{"connected":false,"kind":"human","name":"Player 3","seat":3},)"
+                                                        R"({"kind":"computer","seat":4},{"kind":"empty","seat":5},{"connected":true,"kind":"human","name":"Player 6","seat":6},)"
+                                                        R"({"kind":"computer","seat":7}],"type":"lobby","v":1})");
 
         LobbySnapshot lobby = MakeLobby(3);
         lobby.options = R"({"fast":true,"rounds":3})";
-        EXPECT_EQ(MakeLobbyMessage(lobby),
+        EXPECT_EQ(LobbyText(lobby),
                   R"({"game":"cards","host":0,"options":{"fast":true,"rounds":3},"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0},)"
                   R"({"kind":"computer","seat":1},{"kind":"empty","seat":2}],"type":"lobby","v":1})");
 
         // no options, or an empty object, is left out
         for (const char* options : {"", "{}"}) {
             lobby.options = options;
-            EXPECT_EQ(MakeLobbyMessage(lobby), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0},)"
-                                               R"({"kind":"computer","seat":1},{"kind":"empty","seat":2}],"type":"lobby","v":1})")
+            EXPECT_EQ(LobbyText(lobby), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0},)"
+                                        R"({"kind":"computer","seat":1},{"kind":"empty","seat":2}],"type":"lobby","v":1})")
                 << options;
         }
         lobby.phase = RoomPhase::Finished;
         lobby.hostSeat = -1;
-        EXPECT_EQ(MakeLobbyMessage(lobby), R"({"game":"cards","host":-1,"phase":"finished","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0},)"
-                                           R"({"kind":"computer","seat":1},{"kind":"empty","seat":2}],"type":"lobby","v":1})");
+        EXPECT_EQ(LobbyText(lobby), R"({"game":"cards","host":-1,"phase":"finished","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0},)"
+                                    R"({"kind":"computer","seat":1},{"kind":"empty","seat":2}],"type":"lobby","v":1})");
     }
 
     TEST(RoomProtocolWriterTest, TextsWithEscapesAndInvalidUtf8AreWrittenEscaped) {
@@ -296,95 +296,93 @@ namespace BECore::Tests {
             for (LobbySeat& seat : lobby.seats) {
                 seat.name = text;
             }
-            EXPECT_EQ(MakeLobbyMessage(lobby), Fill(R"({"game":@,"host":0,"phase":"playing","room":@,"seats":[{"connected":true,"kind":"human","name":@,"seat":0},)"
-                                                    R"({"kind":"computer","seat":1},{"kind":"empty","seat":2},{"connected":false,"kind":"human","name":@,"seat":3},)"
-                                                    R"({"kind":"computer","seat":4},{"kind":"empty","seat":5},{"connected":true,"kind":"human","name":@,"seat":6},)"
-                                                    R"({"kind":"computer","seat":7}],"type":"lobby","v":1})",
-                                                    written));
+            EXPECT_EQ(LobbyText(lobby), Fill(R"({"game":@,"host":0,"phase":"playing","room":@,"seats":[{"connected":true,"kind":"human","name":@,"seat":0},)"
+                                             R"({"kind":"computer","seat":1},{"kind":"empty","seat":2},{"connected":false,"kind":"human","name":@,"seat":3},)"
+                                             R"({"kind":"computer","seat":4},{"kind":"empty","seat":5},{"connected":true,"kind":"human","name":@,"seat":6},)"
+                                             R"({"kind":"computer","seat":7}],"type":"lobby","v":1})",
+                                             written));
 
             RoomListMessage list = MakeRoomList(2);
             list.game = text;
             list.rooms[0].room = text;
             list.rooms[1].host = text;
-            EXPECT_EQ(MakeRoomListMessage(list), Fill(R"({"game":@,"more":false,"rooms":[{"host":"Host 0","room":@,"seats":4,"started":false,"taken":0},)"
-                                                      R"({"host":@,"room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})",
-                                                      written));
+            EXPECT_EQ(RoomListText(list), Fill(R"({"game":@,"more":false,"rooms":[{"host":"Host 0","room":@,"seats":4,"started":false,"taken":0},)"
+                                               R"({"host":@,"room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})",
+                                               written));
 
-            EXPECT_EQ(MakeJoinedMessage(text, 1, text, 0, true), Fill(R"({"host":true,"player":1,"room":@,"seat":0,"token":@,"type":"joined","v":1})", written));
+            EXPECT_EQ(JoinedText(text, 1, text, 0, true), Fill(R"({"host":true,"player":1,"room":@,"seat":0,"token":@,"type":"joined","v":1})", written));
             // an empty reference is left out
-            EXPECT_EQ(MakeErrorMessage(text, text, text),
+            EXPECT_EQ(ErrorText(text, text, text),
                       Fill(text.empty() ? StringView(R"({"code":@,"message":@,"type":"error","v":1})") : StringView(R"({"code":@,"message":@,"ref":@,"type":"error","v":1})"), written));
-            EXPECT_EQ(MakeLeftMessage(text), Fill(R"({"reason":@,"type":"left","v":1})", written));
-            EXPECT_EQ(MakeViewMessage(text, 0, 1, false, written, Format("[{}]", written)),
-                      Fill(R"({"actions":[@],"finished":false,"room":@,"seat":0,"type":"view","v":1,"version":1,"view":@})", written));
+            EXPECT_EQ(LeftText(text), Fill(R"({"reason":@,"type":"left","v":1})", written));
+            EXPECT_EQ(ViewText(text, 0, 1, false, written, Format("[{}]", written)), Fill(R"({"actions":[@],"finished":false,"room":@,"seat":0,"type":"view","v":1,"version":1,"view":@})", written));
         }
     }
 
     TEST(RoomProtocolWriterTest, ARoomListIsWrittenForEveryCountAndOptionsShape) {
-        EXPECT_EQ(MakeRoomListMessage(MakeRoomList(0)), R"({"game":"cards","more":false,"rooms":[],"type":"rooms","v":1})");
+        EXPECT_EQ(RoomListText(MakeRoomList(0)), R"({"game":"cards","more":false,"rooms":[],"type":"rooms","v":1})");
         RoomListMessage list = MakeRoomList(20);
         list.more = true;
-        EXPECT_EQ(MakeRoomListMessage(list), R"({"game":"cards","more":true,"rooms":[{"host":"Host 0","room":"ABCDE","seats":4,"started":false,"taken":0},)"
-                                             R"({"host":"Host 1","room":"ABCDE","seats":4,"started":true,"taken":1},)"
-                                             R"({"host":"Host 2","room":"ABCDE","seats":4,"started":false,"taken":2},)"
-                                             R"({"host":"Host 3","room":"ABCDE","seats":4,"started":true,"taken":0},)"
-                                             R"({"host":"Host 4","room":"ABCDE","seats":4,"started":false,"taken":1},)"
-                                             R"({"host":"Host 5","room":"ABCDE","seats":4,"started":true,"taken":2},)"
-                                             R"({"host":"Host 6","room":"ABCDE","seats":4,"started":false,"taken":0},)"
-                                             R"({"host":"Host 7","room":"ABCDE","seats":4,"started":true,"taken":1},)"
-                                             R"({"host":"Host 8","room":"ABCDE","seats":4,"started":false,"taken":2},)"
-                                             R"({"host":"Host 9","room":"ABCDE","seats":4,"started":true,"taken":0},)"
-                                             R"({"host":"Host 10","room":"ABCDE","seats":4,"started":false,"taken":1},)"
-                                             R"({"host":"Host 11","room":"ABCDE","seats":4,"started":true,"taken":2},)"
-                                             R"({"host":"Host 12","room":"ABCDE","seats":4,"started":false,"taken":0},)"
-                                             R"({"host":"Host 13","room":"ABCDE","seats":4,"started":true,"taken":1},)"
-                                             R"({"host":"Host 14","room":"ABCDE","seats":4,"started":false,"taken":2},)"
-                                             R"({"host":"Host 15","room":"ABCDE","seats":4,"started":true,"taken":0},)"
-                                             R"({"host":"Host 16","room":"ABCDE","seats":4,"started":false,"taken":1},)"
-                                             R"({"host":"Host 17","room":"ABCDE","seats":4,"started":true,"taken":2},)"
-                                             R"({"host":"Host 18","room":"ABCDE","seats":4,"started":false,"taken":0},)"
-                                             R"({"host":"Host 19","room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})");
+        EXPECT_EQ(RoomListText(list), R"({"game":"cards","more":true,"rooms":[{"host":"Host 0","room":"ABCDE","seats":4,"started":false,"taken":0},)"
+                                      R"({"host":"Host 1","room":"ABCDE","seats":4,"started":true,"taken":1},)"
+                                      R"({"host":"Host 2","room":"ABCDE","seats":4,"started":false,"taken":2},)"
+                                      R"({"host":"Host 3","room":"ABCDE","seats":4,"started":true,"taken":0},)"
+                                      R"({"host":"Host 4","room":"ABCDE","seats":4,"started":false,"taken":1},)"
+                                      R"({"host":"Host 5","room":"ABCDE","seats":4,"started":true,"taken":2},)"
+                                      R"({"host":"Host 6","room":"ABCDE","seats":4,"started":false,"taken":0},)"
+                                      R"({"host":"Host 7","room":"ABCDE","seats":4,"started":true,"taken":1},)"
+                                      R"({"host":"Host 8","room":"ABCDE","seats":4,"started":false,"taken":2},)"
+                                      R"({"host":"Host 9","room":"ABCDE","seats":4,"started":true,"taken":0},)"
+                                      R"({"host":"Host 10","room":"ABCDE","seats":4,"started":false,"taken":1},)"
+                                      R"({"host":"Host 11","room":"ABCDE","seats":4,"started":true,"taken":2},)"
+                                      R"({"host":"Host 12","room":"ABCDE","seats":4,"started":false,"taken":0},)"
+                                      R"({"host":"Host 13","room":"ABCDE","seats":4,"started":true,"taken":1},)"
+                                      R"({"host":"Host 14","room":"ABCDE","seats":4,"started":false,"taken":2},)"
+                                      R"({"host":"Host 15","room":"ABCDE","seats":4,"started":true,"taken":0},)"
+                                      R"({"host":"Host 16","room":"ABCDE","seats":4,"started":false,"taken":1},)"
+                                      R"({"host":"Host 17","room":"ABCDE","seats":4,"started":true,"taken":2},)"
+                                      R"({"host":"Host 18","room":"ABCDE","seats":4,"started":false,"taken":0},)"
+                                      R"({"host":"Host 19","room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})");
         list.rooms[0].options = R"({"fast":true})";
         list.rooms[1].options = "{}";
         list.rooms[2].options = "";
-        EXPECT_EQ(MakeRoomListMessage(list), R"({"game":"cards","more":true,"rooms":[{"host":"Host 0","options":{"fast":true},"room":"ABCDE","seats":4,"started":false,"taken":0},)"
-                                             R"({"host":"Host 1","room":"ABCDE","seats":4,"started":true,"taken":1},)"
-                                             R"({"host":"Host 2","room":"ABCDE","seats":4,"started":false,"taken":2},)"
-                                             R"({"host":"Host 3","room":"ABCDE","seats":4,"started":true,"taken":0},)"
-                                             R"({"host":"Host 4","room":"ABCDE","seats":4,"started":false,"taken":1},)"
-                                             R"({"host":"Host 5","room":"ABCDE","seats":4,"started":true,"taken":2},)"
-                                             R"({"host":"Host 6","room":"ABCDE","seats":4,"started":false,"taken":0},)"
-                                             R"({"host":"Host 7","room":"ABCDE","seats":4,"started":true,"taken":1},)"
-                                             R"({"host":"Host 8","room":"ABCDE","seats":4,"started":false,"taken":2},)"
-                                             R"({"host":"Host 9","room":"ABCDE","seats":4,"started":true,"taken":0},)"
-                                             R"({"host":"Host 10","room":"ABCDE","seats":4,"started":false,"taken":1},)"
-                                             R"({"host":"Host 11","room":"ABCDE","seats":4,"started":true,"taken":2},)"
-                                             R"({"host":"Host 12","room":"ABCDE","seats":4,"started":false,"taken":0},)"
-                                             R"({"host":"Host 13","room":"ABCDE","seats":4,"started":true,"taken":1},)"
-                                             R"({"host":"Host 14","room":"ABCDE","seats":4,"started":false,"taken":2},)"
-                                             R"({"host":"Host 15","room":"ABCDE","seats":4,"started":true,"taken":0},)"
-                                             R"({"host":"Host 16","room":"ABCDE","seats":4,"started":false,"taken":1},)"
-                                             R"({"host":"Host 17","room":"ABCDE","seats":4,"started":true,"taken":2},)"
-                                             R"({"host":"Host 18","room":"ABCDE","seats":4,"started":false,"taken":0},)"
-                                             R"({"host":"Host 19","room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})");
+        EXPECT_EQ(RoomListText(list), R"({"game":"cards","more":true,"rooms":[{"host":"Host 0","options":{"fast":true},"room":"ABCDE","seats":4,"started":false,"taken":0},)"
+                                      R"({"host":"Host 1","room":"ABCDE","seats":4,"started":true,"taken":1},)"
+                                      R"({"host":"Host 2","room":"ABCDE","seats":4,"started":false,"taken":2},)"
+                                      R"({"host":"Host 3","room":"ABCDE","seats":4,"started":true,"taken":0},)"
+                                      R"({"host":"Host 4","room":"ABCDE","seats":4,"started":false,"taken":1},)"
+                                      R"({"host":"Host 5","room":"ABCDE","seats":4,"started":true,"taken":2},)"
+                                      R"({"host":"Host 6","room":"ABCDE","seats":4,"started":false,"taken":0},)"
+                                      R"({"host":"Host 7","room":"ABCDE","seats":4,"started":true,"taken":1},)"
+                                      R"({"host":"Host 8","room":"ABCDE","seats":4,"started":false,"taken":2},)"
+                                      R"({"host":"Host 9","room":"ABCDE","seats":4,"started":true,"taken":0},)"
+                                      R"({"host":"Host 10","room":"ABCDE","seats":4,"started":false,"taken":1},)"
+                                      R"({"host":"Host 11","room":"ABCDE","seats":4,"started":true,"taken":2},)"
+                                      R"({"host":"Host 12","room":"ABCDE","seats":4,"started":false,"taken":0},)"
+                                      R"({"host":"Host 13","room":"ABCDE","seats":4,"started":true,"taken":1},)"
+                                      R"({"host":"Host 14","room":"ABCDE","seats":4,"started":false,"taken":2},)"
+                                      R"({"host":"Host 15","room":"ABCDE","seats":4,"started":true,"taken":0},)"
+                                      R"({"host":"Host 16","room":"ABCDE","seats":4,"started":false,"taken":1},)"
+                                      R"({"host":"Host 17","room":"ABCDE","seats":4,"started":true,"taken":2},)"
+                                      R"({"host":"Host 18","room":"ABCDE","seats":4,"started":false,"taken":0},)"
+                                      R"({"host":"Host 19","room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})");
     }
 
     TEST(RoomProtocolWriterTest, AViewCarriesTheGamesJsonAsItIs) {
         const String hardActions = Format("[{},{}]", kHardDocumentWithText, "{}");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 3, 9, true, kHardDocumentWithText, hardActions),
+        EXPECT_EQ(ViewText(kRoomCode, 3, 9, true, kHardDocumentWithText, hardActions),
                   "{\"actions\":[{\"badText\":\"bad \xEF\xBF\xBD( "
                   "\xEF\xBF\xBD\",\"big\":1e+300,\"negative\":-9223372036854775808,\"nested\":{\"a\":[1,2,{}],\"b\":{}},\"null\":null,\"real\":0.1,\"unsigned\":18446744073709551615},"
                   "{}],\"finished\":true,\"room\":\"ABCDE\",\"seat\":3,\"type\":\"view\",\"v\":1,\"version\":9,\"view\":{\"badText\":\"bad \xEF\xBF\xBD( "
                   "\xEF\xBF\xBD\",\"big\":1e+300,\"negative\":-9223372036854775808,\"nested\":{\"a\":[1,2,{}],\"b\":{}},\"null\":null,\"real\":0.1,\"unsigned\":18446744073709551615}}");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 0, 0, false, "{}", "[]"), R"({"actions":[],"finished":false,"room":"ABCDE","seat":0,"type":"view","v":1,"version":0,"view":{}})");
+        EXPECT_EQ(ViewText(kRoomCode, 0, 0, false, "{}", "[]"), R"({"actions":[],"finished":false,"room":"ABCDE","seat":0,"type":"view","v":1,"version":0,"view":{}})");
         // a view and actions of another shape than the contract says are written as they are
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 0, 0, false, "null", "{}"), R"({"actions":{},"finished":false,"room":"ABCDE","seat":0,"type":"view","v":1,"version":0,"view":null})");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 0, 0, false, "[1]", "5"), R"({"actions":5,"finished":false,"room":"ABCDE","seat":0,"type":"view","v":1,"version":0,"view":[1]})");
+        EXPECT_EQ(ViewText(kRoomCode, 0, 0, false, "null", "{}"), R"({"actions":{},"finished":false,"room":"ABCDE","seat":0,"type":"view","v":1,"version":0,"view":null})");
+        EXPECT_EQ(ViewText(kRoomCode, 0, 0, false, "[1]", "5"), R"({"actions":5,"finished":false,"room":"ABCDE","seat":0,"type":"view","v":1,"version":0,"view":[1]})");
     }
 
     TEST(RoomProtocolWriterTest, TheTextOverloadOfAViewWritesEachValueAsGiven) {
-        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, R"({ "turn" : 1 })", "[ ]"),
-                  R"({"actions":[ ],"finished":false,"room":"ABCDE","seat":1,"type":"view","v":1,"version":5,"view":{ "turn" : 1 }})");
+        EXPECT_EQ(ViewText(kRoomCode, 1, 5, false, R"({ "turn" : 1 })", "[ ]"), R"({"actions":[ ],"finished":false,"room":"ABCDE","seat":1,"type":"view","v":1,"version":5,"view":{ "turn" : 1 }})");
     }
 
     TEST(RoomProtocolWriterTest, ATypedViewIsTheSameBytesAsTheTextOverloadGivenTheEqualDocument) {
@@ -397,7 +395,7 @@ namespace BECore::Tests {
             view.name = name;
             view.turn = 4;
             SeatedActionList<AnswerAction> actions;
-            EXPECT_EQ(MakeViewMessage(kRoomCode, 2, 9, false, view, actions),
+            EXPECT_EQ(ViewText(kRoomCode, 2, 9, false, view, actions),
                       Fill(R"({"actions":[],"finished":false,"room":"ABCDE","seat":2,"type":"view","v":1,"version":9,"view":{"name":@,"points":[],"turn":4}})", written))
                 << "an empty list stays an array";
 
@@ -413,7 +411,7 @@ namespace BECore::Tests {
             const String expected = Fill(
                 R"({"actions":[{"card":10,"type":@},{"card":11,"type":@}],"finished":true,"room":"ABCDE","seat":2,"type":"view","v":1,"version":9,"view":{"name":@,"points":[{"x":0,"y":0},{"x":1,"y":-1}],"turn":4}})",
                 written);
-            EXPECT_EQ(MakeViewMessage(kRoomCode, 2, 9, true, view, actions), expected);
+            EXPECT_EQ(ViewText(kRoomCode, 2, 9, true, view, actions), expected);
 
             String appended = "kept:";
             const size_t scratchBefore = ScratchArena::Get().GetBytesUsed();
@@ -428,85 +426,31 @@ namespace BECore::Tests {
         constexpr PlayerId kMaxPlayer = std::numeric_limits<PlayerId>::max();
         constexpr int kMinSeat = std::numeric_limits<int>::min();
         constexpr int kMaxSeat = std::numeric_limits<int>::max();
-        EXPECT_EQ(MakeViewMessage(kRoomCode, kMinSeat, 0, false, "{}", "[]"), R"({"actions":[],"finished":false,"room":"ABCDE","seat":-2147483648,"type":"view","v":1,"version":0,"view":{}})");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, kMaxSeat, 0, true, "{}", "[]"), R"({"actions":[],"finished":true,"room":"ABCDE","seat":2147483647,"type":"view","v":1,"version":0,"view":{}})");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, kMinSeat, std::numeric_limits<int64_t>::max(), false, "{}", "[]"),
+        EXPECT_EQ(ViewText(kRoomCode, kMinSeat, 0, false, "{}", "[]"), R"({"actions":[],"finished":false,"room":"ABCDE","seat":-2147483648,"type":"view","v":1,"version":0,"view":{}})");
+        EXPECT_EQ(ViewText(kRoomCode, kMaxSeat, 0, true, "{}", "[]"), R"({"actions":[],"finished":true,"room":"ABCDE","seat":2147483647,"type":"view","v":1,"version":0,"view":{}})");
+        EXPECT_EQ(ViewText(kRoomCode, kMinSeat, std::numeric_limits<int64_t>::max(), false, "{}", "[]"),
                   R"({"actions":[],"finished":false,"room":"ABCDE","seat":-2147483648,"type":"view","v":1,"version":9223372036854775807,"view":{}})");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, kMaxSeat, std::numeric_limits<int64_t>::max(), true, "{}", "[]"),
+        EXPECT_EQ(ViewText(kRoomCode, kMaxSeat, std::numeric_limits<int64_t>::max(), true, "{}", "[]"),
                   R"({"actions":[],"finished":true,"room":"ABCDE","seat":2147483647,"type":"view","v":1,"version":9223372036854775807,"view":{}})");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, kMinSeat, kMaxVersion, false, "{}", "[]"),
+        EXPECT_EQ(ViewText(kRoomCode, kMinSeat, kMaxVersion, false, "{}", "[]"),
                   R"({"actions":[],"finished":false,"room":"ABCDE","seat":-2147483648,"type":"view","v":1,"version":18446744073709551615,"view":{}})");
-        EXPECT_EQ(MakeViewMessage(kRoomCode, kMaxSeat, kMaxVersion, true, "{}", "[]"),
+        EXPECT_EQ(ViewText(kRoomCode, kMaxSeat, kMaxVersion, true, "{}", "[]"),
                   R"({"actions":[],"finished":true,"room":"ABCDE","seat":2147483647,"type":"view","v":1,"version":18446744073709551615,"view":{}})");
-        EXPECT_EQ(MakeJoinedMessage(kRoomCode, kMaxPlayer, kToken, kMinSeat, true),
+        EXPECT_EQ(JoinedText(kRoomCode, kMaxPlayer, kToken, kMinSeat, true),
                   R"({"host":true,"player":4294967295,"room":"ABCDE","seat":-2147483648,"token":"0123456789abcdef0123456789abcdef","type":"joined","v":1})");
-        EXPECT_EQ(MakeJoinedMessage(kRoomCode, 0, kToken, kMaxSeat, false),
-                  R"({"host":false,"player":0,"room":"ABCDE","seat":2147483647,"token":"0123456789abcdef0123456789abcdef","type":"joined","v":1})");
+        EXPECT_EQ(JoinedText(kRoomCode, 0, kToken, kMaxSeat, false), R"({"host":false,"player":0,"room":"ABCDE","seat":2147483647,"token":"0123456789abcdef0123456789abcdef","type":"joined","v":1})");
     }
 
-    TEST(RoomProtocolWriterTest, AppendKeepsWhatTheStringHoldsAndTheMakeFunctionsReturnTheSameBytes) {
-        const LobbySnapshot lobby = MakeLobby(3);
-        const RoomListMessage list = MakeRoomList(2);
-        constexpr StringView kView = R"({"hand":[1,2]})";
-        constexpr StringView kActions = "[1]";
-
-        const Vector<Pair<String, String>> cases = {
-            {MakeJoinedMessage(kRoomCode, 7, kToken, 2, true),
-             [&] {
-                 String out;
-                 AppendJoinedMessage(out, kRoomCode, 7, kToken, 2, true);
-                 return out;
-             }()},
-            {MakeLobbyMessage(lobby),
-             [&] {
-                 String out;
-                 AppendLobbyMessage(out, lobby);
-                 return out;
-             }()},
-            {MakeViewMessage(kRoomCode, 1, 5, false, kView, kActions),
-             [&] {
-                 String out;
-                 AppendViewMessage(out, kRoomCode, 1, 5, false, kView, kActions);
-                 return out;
-             }()},
-            {MakeRoomListMessage(list),
-             [&] {
-                 String out;
-                 AppendRoomListMessage(out, list);
-                 return out;
-             }()},
-            {MakeErrorMessage("code", "text", "ref"),
-             [&] {
-                 String out;
-                 AppendErrorMessage(out, "code", "text", "ref");
-                 return out;
-             }()},
-            {MakeLeftMessage("why"),
-             [&] {
-                 String out;
-                 AppendLeftMessage(out, "why");
-                 return out;
-             }()},
-            {MakePongMessage(),
-             [&] {
-                 String out;
-                 AppendPongMessage(out);
-                 return out;
-             }()},
-        };
-        for (const auto& [made, appended] : cases) {
-            EXPECT_EQ(made, appended);
-        }
-
+    TEST(RoomProtocolWriterTest, AppendKeepsWhatTheStringHolds) {
         constexpr StringView kPrefix = "kept:";
         String out(kPrefix.data(), kPrefix.size());
         AppendPongMessage(out);
         AppendLeftMessage(out, "why");
-        EXPECT_EQ(out, String("kept:") + MakePongMessage() + MakeLeftMessage("why"));
+        EXPECT_EQ(out, String("kept:") + PongText() + LeftText("why"));
     }
 
     TEST(RoomProtocolWriterTest, ParseServerMessageReadsEveryWrittenMessageBackToItsValues) {
-        const auto joined = ParseServerMessage(MakeJoinedMessage(kRoomCode, std::numeric_limits<PlayerId>::max(), kToken, 2, true));
+        const auto joined = ParseServerMessage(JoinedText(kRoomCode, std::numeric_limits<PlayerId>::max(), kToken, 2, true));
         ASSERT_TRUE(joined.has_value());
         const auto* joinedMessage = std::get_if<JoinedMessage>(&*joined);
         ASSERT_NE(joinedMessage, nullptr);
@@ -518,7 +462,7 @@ namespace BECore::Tests {
 
         LobbySnapshot lobby = MakeLobby(kFullSeatCount);
         lobby.options = R"({"fast":true,"rounds":3})";
-        const auto lobbyParsed = ParseServerMessage(MakeLobbyMessage(lobby));
+        const auto lobbyParsed = ParseServerMessage(LobbyText(lobby));
         ASSERT_TRUE(lobbyParsed.has_value());
         const auto* lobbyMessage = std::get_if<LobbyMessage>(&*lobbyParsed);
         ASSERT_NE(lobbyMessage, nullptr);
@@ -538,7 +482,7 @@ namespace BECore::Tests {
         constexpr uint64_t kMaxReadableVersion = std::numeric_limits<int64_t>::max();
         constexpr StringView kView = R"({"big":1e+300,"hand":[1,2],"unsigned":18446744073709551615})";
         constexpr StringView kActions = R"([{"type":"play"}])";
-        const auto viewParsed = ParseServerMessage(MakeViewMessage(kRoomCode, 4, kMaxReadableVersion, true, kView, kActions));
+        const auto viewParsed = ParseServerMessage(ViewText(kRoomCode, 4, kMaxReadableVersion, true, kView, kActions));
         ASSERT_TRUE(viewParsed.has_value());
         const auto* viewMessage = std::get_if<ViewMessage>(&*viewParsed);
         ASSERT_NE(viewMessage, nullptr);
@@ -551,7 +495,7 @@ namespace BECore::Tests {
         RoomListMessage list = MakeRoomList(3);
         list.more = true;
         list.rooms[1].options = R"({"fast":true})";
-        const auto listParsed = ParseServerMessage(MakeRoomListMessage(list));
+        const auto listParsed = ParseServerMessage(RoomListText(list));
         ASSERT_TRUE(listParsed.has_value());
         const auto* listMessage = std::get_if<RoomListMessage>(&*listParsed);
         ASSERT_NE(listMessage, nullptr);
@@ -564,7 +508,7 @@ namespace BECore::Tests {
             EXPECT_EQ(listMessage->rooms[i].options, list.rooms[i].options);
         }
 
-        const auto error = ParseServerMessage(MakeErrorMessage("bad_message", "no", "start"));
+        const auto error = ParseServerMessage(ErrorText("bad_message", "no", "start"));
         ASSERT_TRUE(error.has_value());
         const auto* errorMessage = std::get_if<ErrorMessage>(&*error);
         ASSERT_NE(errorMessage, nullptr);
@@ -572,12 +516,12 @@ namespace BECore::Tests {
         EXPECT_EQ(errorMessage->message, "no");
         EXPECT_EQ(errorMessage->ref, "start");
 
-        const auto left = ParseServerMessage(MakeLeftMessage("kicked"));
+        const auto left = ParseServerMessage(LeftText("kicked"));
         ASSERT_TRUE(left.has_value());
         ASSERT_NE(std::get_if<LeftMessage>(&*left), nullptr);
         EXPECT_EQ(std::get_if<LeftMessage>(&*left)->reason, "kicked");
 
-        const auto pong = ParseServerMessage(MakePongMessage());
+        const auto pong = ParseServerMessage(PongText());
         ASSERT_TRUE(pong.has_value());
         EXPECT_NE(std::get_if<PongMessage>(&*pong), nullptr);
     }
@@ -614,6 +558,50 @@ namespace BECore::Tests {
         }
 
     }  // namespace
+
+// The only calls of the deprecated names: they stay callable until the next major release
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+
+    TEST(RoomProtocolWriterTest, TheDeprecatedNamesGiveWhatTheirReplacementsGive) {
+        const LobbySnapshot lobby = MakeLobby(3);
+        const RoomListMessage list = MakeRoomList(2);
+        const SeatedRecord record{R"({"matches":3})", 1500};
+        const SeatedActionList<SeatedAction> typedActions;
+        constexpr StringView kView = R"({"hand":[1,2]})";
+        constexpr StringView kActions = "[1]";
+
+        EXPECT_EQ(MakeJoinedMessage(kRoomCode, 7, kToken, 2, true), JoinedText(kRoomCode, 7, kToken, 2, true));
+        EXPECT_EQ(MakeLobbyMessage(lobby), LobbyText(lobby));
+        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, kView, kActions), ViewText(kRoomCode, 1, 5, false, kView, kActions));
+        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, SeatedView{}, typedActions), ViewText(kRoomCode, 1, 5, false, SeatedView{}, typedActions));
+        EXPECT_EQ(TextOf([&](String& out) { AppendViewMessage(out, kRoomCode, 1, 5, false, kView, kActions, std::chrono::milliseconds(1500)); }),
+                  ViewText(kRoomCode, 1, 5, false, kView, kActions, std::chrono::milliseconds(1500)));
+        EXPECT_EQ(MakeRoomListMessage(list), RoomListText(list));
+        EXPECT_EQ(MakeErrorMessage("code", "text", "ref"), ErrorText("code", "text", "ref"));
+        EXPECT_EQ(MakeLeftMessage("why"), LeftText("why"));
+        EXPECT_EQ(MakePongMessage(), PongText());
+        EXPECT_EQ(MakeRecordMessage("cards", record), RecordText("cards", record));
+        EXPECT_EQ(MakeAccountDeletedMessage(), AccountDeletedText());
+
+        for (const ClientMessage& message : MakeClientMessages(0)) {
+            EXPECT_EQ(String(GetClientMessageType(message)), ClientTypeOf(message));
+        }
+        const auto pong = ParseServerMessage(PongText());
+        ASSERT_TRUE(pong.has_value());
+        EXPECT_EQ(GetServerMessageType(*pong), ServerTypeOf(*pong));
+    }
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
 
     TEST(RoomProtocolWriterTest, ClientMessagesAreWrittenWithTheirKeysInAlphabeticalOrder) {
         CreateRoomMessage create;
@@ -663,7 +651,7 @@ namespace BECore::Tests {
         };
         ASSERT_EQ(messages.size(), expected.size());
         for (size_t i = 0; i < messages.size(); ++i) {
-            EXPECT_EQ(SerializeClientMessage(messages[i]), expected[i]) << GetClientMessageType(messages[i]).data();
+            EXPECT_EQ(SerializeClientMessage(messages[i]), expected[i]) << ClientTypeOf(messages[i]).data();
         }
         ASSERT_EQ(HardTexts().size(), HardTextsWritten().size());
         for (size_t i = 0; i < HardTexts().size(); ++i) {
@@ -691,7 +679,7 @@ namespace BECore::Tests {
     TEST(RoomProtocolWriterTest, AClientMessageReadsBackToTheValuesItWasWrittenFrom) {
         for (const ClientMessage& message : MakeClientMessages(std::numeric_limits<int64_t>::max())) {
             const auto parsed = ParseClientMessage(SerializeClientMessage(message));
-            ASSERT_TRUE(parsed.has_value()) << GetClientMessageType(message).data() << ": " << parsed.error().code;
+            ASSERT_TRUE(parsed.has_value()) << ClientTypeOf(message).data() << ": " << parsed.error().code;
             ASSERT_EQ(parsed->index(), message.index());
             EXPECT_EQ(SerializeClientMessage(*parsed), SerializeClientMessage(message));
             if (const auto* action = std::get_if<ActionMessage>(&message)) {
@@ -727,12 +715,12 @@ namespace BECore::Tests {
         EXPECT_EQ(ScratchArena::Get().GetBytesUsed(), before) << "lobby";
         AppendRoomListMessage(out, messages.list);
         EXPECT_EQ(ScratchArena::Get().GetBytesUsed(), before) << "rooms";
-        AppendViewMessage(out, kRoomCode, 1, kLongVersion, false, messages.view, messages.actions);
+        AppendViewText(out, kRoomCode, 1, kLongVersion, false, messages.view, messages.actions);
         EXPECT_EQ(ScratchArena::Get().GetBytesUsed(), before) << "view";
         AppendClientMessage(out, messages.create);
         EXPECT_EQ(ScratchArena::Get().GetBytesUsed(), before) << "create_room";
-        String made = MakeLobbyMessage(messages.lobby);
-        EXPECT_EQ(ScratchArena::Get().GetBytesUsed(), before) << "Make";
+        String made = LobbyText(messages.lobby);
+        EXPECT_EQ(ScratchArena::Get().GetBytesUsed(), before) << "a returned String";
         String appended;
         AppendLobbyMessage(appended, messages.lobby);
         EXPECT_EQ(made, appended);

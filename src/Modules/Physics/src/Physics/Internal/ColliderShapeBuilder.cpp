@@ -31,10 +31,6 @@ namespace BECore {
         constexpr size_t kMinOpenChainPoints = 2;
         constexpr size_t kMinLoopChainPoints = 3;
 
-        String OutOfReach(StringView field) {
-            return Format("with this '{}', the offset and the scales the shape reaches farther than {} m from its body, or is not a number: no shape is made", field, PhysicsLimits::kMaxMetres);
-        }
-
     }  // namespace
 
     bool ColliderPlacement::operator==(const ColliderPlacement& other) const {
@@ -95,6 +91,10 @@ namespace BECore {
         return placement;
     }
 
+    void ReportUnevenPlacement2D(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Error, {}, "a scale between the body and the collider is not even and positive: no shape is made");
+    }
+
     void ColliderShapeBuilder::Refuse(StringView field, FunctionRef<String()> message) {
         if (_problems != nullptr) {
             _problems->Add(ContentSeverity::Error, field, message());
@@ -118,7 +118,7 @@ namespace BECore {
         if (circle.radius < B2_LINEAR_SLOP) {
             Refuse("radius", [&] { return TooSmall("radius", "circle radius", circle.radius); });
         } else if (!std::isfinite(circle.radius) || !IsWithinReach(circle.center, circle.radius)) {
-            Refuse("radius", [] { return OutOfReach("radius"); });
+            Refuse("radius", [] { return DescribeShapeOutOfReach("radius"); });
         } else {
             _geometry.kind = ColliderShapeKind::Circle;
             _geometry.circle = circle;
@@ -143,7 +143,7 @@ namespace BECore {
         if (halfWidth < B2_LINEAR_SLOP || halfHeight < B2_LINEAR_SLOP) {
             Refuse("size", [&] { return TooSmall("size", "half side", eastl::min(halfWidth, halfHeight)); });
         } else if (!IsUsableLength(halfWidth) || !IsUsableLength(halfHeight) || !IsWithinReach(center, halfWidth + halfHeight)) {
-            Refuse("size", [] { return OutOfReach("size"); });
+            Refuse("size", [] { return DescribeShapeOutOfReach("size"); });
         } else {
             _geometry.kind = ColliderShapeKind::Polygon;
             _geometry.polygon = b2MakeOffsetBox(halfWidth, halfHeight, center, turned ? b2NormalizeRot({_placement.MapAxisX().x, _placement.MapAxisX().y}) : b2Rot_identity);
@@ -174,7 +174,7 @@ namespace BECore {
         if (round < B2_LINEAR_SLOP) {
             Refuse("radius", [&] { return TooSmall("radius", "capsule radius", round); });
         } else if (!std::isfinite(round) || !std::isfinite(half) || !IsWithinReach(center, eastl::max(half, 0.0f) + round)) {
-            Refuse("height", [] { return OutOfReach("height"); });
+            Refuse("height", [] { return DescribeShapeOutOfReach("height"); });
         } else if (2.0f * half <= B2_LINEAR_SLOP) {
             // The scales left no segment between the round ends
             _geometry.kind = ColliderShapeKind::Circle;
@@ -237,7 +237,7 @@ namespace BECore {
         _geometry.ghost1 = loop ? chain.back() : b2Sub(b2MulSV(2.0f, chain[0]), chain[1]);
         _geometry.ghost2 = loop ? chain.front() : b2Sub(b2MulSV(2.0f, chain[count - 1]), chain[count - 2]);
         if (!IsWithinReach(_geometry.ghost1, 0.0f) || !IsWithinReach(_geometry.ghost2, 0.0f) || !eastl::all_of(chain.begin(), chain.end(), [](b2Vec2 point) { return IsWithinReach(point, 0.0f); })) {
-            RefuseChain("points", [] { return OutOfReach("points"); });
+            RefuseChain("points", [] { return DescribeShapeOutOfReach("points"); });
             return;
         }
         const auto apart = [](b2Vec2 left, b2Vec2 right) { return b2DistanceSquared(left, right) > B2_LINEAR_SLOP * B2_LINEAR_SLOP; };
@@ -256,7 +256,7 @@ namespace BECore {
     int32_t ColliderShapeBuilder::AddHull(Span<const b2Vec2> points, StringView field) {
         for (const b2Vec2 point : points) {
             if (!IsWithinReach(point, 0.0f)) {
-                Refuse(field, [&] { return OutOfReach(field); });
+                Refuse(field, [&] { return DescribeShapeOutOfReach(field); });
                 return 0;
             }
         }

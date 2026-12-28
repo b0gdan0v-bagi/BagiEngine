@@ -5,11 +5,12 @@ A run prints its warnings, then either one `error:` line and writes nothing, or 
 """
 
 import argparse
-import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import write_atomic  # noqa: E402
 from json_reads import Warnings
 from skeleton_xml import Skeleton, SkeletonError, render
 
@@ -74,9 +75,7 @@ def run(source: Path, arguments: argparse.Namespace, convert: Callable[[bytes, s
                 print(f"error: {arguments.output}: differs from the conversion of {source}", file=sys.stderr)
                 return EXIT_REFUSED
         else:
-            temporary = arguments.output.with_name(arguments.output.name + ".tmp")
-            temporary.write_bytes(data)
-            os.replace(temporary, arguments.output)
+            write_atomic(arguments.output, data)
     except OSError as error:
         print(f"error: {arguments.output}: {error.strerror}", file=sys.stderr)
         return EXIT_USAGE

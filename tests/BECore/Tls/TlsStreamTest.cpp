@@ -219,12 +219,15 @@ namespace BECore::Tests {
         std::atomic<bool> cancel{false};
         TlsConnectParams params = ParamsFor(server);
         params.cancel = &cancel;
+        std::atomic<bool> started{false};
         std::atomic<bool> ended{false};
         std::expected<void, String> connected;
         std::thread connecting([&] {
+            started = true;
             connected = stream.Connect(params);
             ended = true;
         });
+        EXPECT_TRUE(WaitUntil([&] { return started.load(); }));
         std::this_thread::sleep_for(100ms);
         EXPECT_FALSE(ended.load());
         cancel = true;
@@ -284,15 +287,18 @@ namespace BECore::Tests {
         FakeTlsStream stream;
         ASSERT_NO_FATAL_FAILURE(Connect(server, stream));
 
+        std::atomic<bool> started{false};
         std::atomic<bool> ended{false};
         std::atomic<bool> closed{false};
         std::thread reader([&] {
             Array<uint8_t, 16> buffer;
+            started = true;
             const auto received = stream.Receive(Span<uint8_t>(buffer.data(), buffer.size()));
             closed = !received && received.error() == SocketError::Closed;
             ended = true;
         });
-        std::this_thread::sleep_for(100ms);  // let the reader block; the server sends nothing and stays open
+        EXPECT_TRUE(WaitUntil([&] { return started.load(); }));
+        std::this_thread::sleep_for(100ms);  // into the call; the server sends nothing and stays open
         EXPECT_FALSE(ended.load());
         stream.ShutdownBoth();
         EXPECT_TRUE(WaitUntil([&] { return ended.load(); }));

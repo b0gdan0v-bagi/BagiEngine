@@ -100,7 +100,7 @@ namespace BECore::ShaderToolRun {
                       kMinSlangcVulkanSdk);
     }
 
-    std::expected<void, String> Run(const Vector<String>& arguments) {
+    std::expected<void, String> Run(const Vector<String>& arguments, bool* toolDidNotRun) {
         Vector<StringView> argv;
         argv.reserve(arguments.size());
         for (const String& argument : arguments) {
@@ -108,6 +108,9 @@ namespace BECore::ShaderToolRun {
         }
         const auto result = RunTool(Span<const StringView>(argv.data(), argv.size()));
         if (!result) {
+            if (toolDidNotRun != nullptr) {
+                *toolDidNotRun = true;
+            }
             return std::unexpected(result.error());
         }
         if (result->exitCode != 0) {
@@ -122,10 +125,10 @@ namespace BECore::ShaderToolRun {
             return std::unexpected(Format("the descriptor of {} is not usable: {}", request.sourcePath, findings.front()));
         }
         if (request.tools.slangc.empty()) {
-            return std::unexpected(String("slangc was not found"));
+            return std::unexpected(String("slangc was not found or did not run"));
         }
         if (needsSpirvCross && request.tools.spirvCross.empty()) {
-            return std::unexpected(String("spirv-cross was not found"));
+            return std::unexpected(String("spirv-cross was not found or did not run"));
         }
         if (request.sourcePath.empty() || request.workFolder.empty()) {
             return std::unexpected(String("the compile needs a source path and a work folder"));
@@ -154,6 +157,10 @@ namespace BECore::ShaderToolRun {
             }
         }
         arguments.emplace_back("-matrix-layout-column-major");
+        if (!request.lineDirectives) {
+            arguments.emplace_back("-line-directive-mode");
+            arguments.emplace_back("none");
+        }
         for (const String& define : FormDefines(request.descriptor, form, stage)) {
             arguments.push_back(Format("-D{}", define));
         }

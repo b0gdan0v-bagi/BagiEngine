@@ -4,6 +4,7 @@
 
 #include "ShaderBindings.slangh"
 #include "Environment.slangh"
+#include "Finite.slangh"
 
 // SkyConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
 struct FrameConstants {
@@ -42,5 +43,5 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float3 turned = RotateAboutY(direction, frame.sky.y, -frame.sky.z);
     // By level 0 and never an automatic one: the derivative jumps where atan2 wraps, and the image has levels
     const float3 radiance = SampleEnvironment(environmentMap, turned, 0.0, frame.right.w, frame.up.w);
-    return float4(radiance * frame.sky.x, 1.0);
+    return float4(HoldHdr(radiance * frame.sky.x), 1.0);
 }

@@ -1,4 +1,5 @@
-// What plays in a scene after a load of a state dump: clips of an animation player and tracks of a skeleton go on from their times (Dump/SceneDump).
+// What plays in a scene after a load of a state dump: clips of an animation player, tracks of a skeleton and layers of a 3D animator go on from their
+// times (Dump/SceneDump).
 
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Config/ConfigManager.h>
@@ -16,6 +17,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/AnimatorComponent.h>
 #include <BECore/SkeletonTest/SkeletonTestData.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
@@ -88,6 +90,9 @@ namespace BECore::Tests {
             CoreManager::GetResourceManager().ClearCache();
             CoreManager::GetSceneEditHistory().Clear();
             WriteFile(_dir / "bone.skeleton.xml", SaveSkeletonXml(MakeBone()));
+            const Vector<uint8_t> sample = ReadFileBytes(Path(__FILE__).Parent() / "ModelData" / "sample_rig.glb");
+            ASSERT_FALSE(sample.empty());
+            WriteFile(_dir / "sample_rig.glb", StringView(reinterpret_cast<const char*>(sample.data()), sample.size()));
         }
 
         void TearDown() override {
@@ -169,6 +174,17 @@ namespace BECore::Tests {
             Step(steps);
 
             EXPECT_EQ(Dump(), second);
+        }
+
+        /// "Hero": a model whose base plays `bend` (1 s) and whose layer "upper" plays `sway` (2 s), both looping
+        void LoadAnimatedHero() {
+            LoadScene(Format(R"(<node name="Hero"><components><component type="TransformComponent"/><component type="AnimatorComponent" clip="bend">
+  <layers><item name="upper" clip="sway"/></layers></component><component type="ModelRendererComponent" model="{}/sample_rig.glb"/></components></node>)",
+                             kMount));
+        }
+
+        AnimatorComponent& Animator(const char* name) {
+            return Require(Node(name).GetComponent<AnimatorComponent>());
         }
 
         SceneNode& Node(const char* name) {
@@ -300,6 +316,64 @@ namespace BECore::Tests {
             const auto loaded = TryLoad(Replaced(dumped, from, to));
 
             ASSERT_FALSE(loaded.has_value()) << to.c_str();
+            EXPECT_EQ(loaded.error().kind, StateDumpErrorKind::Invalid);
+        }
+    }
+
+    TEST_F(StateDumpPlaybackTest, TheLayersOfAnAnimatorGoOnFromTheirTimes) {
+        LoadAnimatedHero();
+        Step();
+        ASSERT_TRUE(Animator("Hero").Play("sway"_intern, {.fade = 0.0f, .restart = true}, "upper"_intern));
+        Step();
+        const String first = Dump();
+        ASSERT_FLOAT_EQ(Animator("Hero").GetTime(), 0.5f);
+        ASSERT_FLOAT_EQ(Animator("Hero").GetTime("upper"_intern), 0.25f);
+        Step();
+        const String second = Dump();
+
+        Load(first);
+        EXPECT_EQ(Dump(), first) << "the times wait for the first update";
+        Step();
+
+        EXPECT_EQ(Dump(), second);
+        EXPECT_FLOAT_EQ(Animator("Hero").GetTime(), 0.75f);
+        EXPECT_FLOAT_EQ(Animator("Hero").GetTime("upper"_intern), 0.5f);
+    }
+
+    TEST_F(StateDumpPlaybackTest, APlayBeforeTheFirstUpdateWinsOverTheKeptTimeOfItsLayer) {
+        LoadAnimatedHero();
+        Step(2);
+        const String dumped = Dump();
+
+        Load(dumped);
+        ASSERT_TRUE(Animator("Hero").Play("bend"_intern));
+        Step();
+
+        EXPECT_FLOAT_EQ(Animator("Hero").GetTime(), 0.25f);
+        EXPECT_FLOAT_EQ(Animator("Hero").GetTime("upper"_intern), 0.75f) << "the other layer still has its time";
+    }
+
+    TEST_F(StateDumpPlaybackTest, ACrossFadeOfAnAnimatorLayerIsARow) {
+        LoadAnimatedHero();
+        Step();
+        const String row = "the cross-fade of an animator layer (AnimatorComponent on 'Main/Hero')";
+        EXPECT_FALSE(HasRow(Capture().unsaved, row.c_str()));
+
+        ASSERT_TRUE(Animator("Hero").Stop("upper"_intern, 1.0f));
+        Step();
+
+        EXPECT_TRUE(HasRow(Capture().unsaved, row.c_str()));
+    }
+
+    TEST_F(StateDumpPlaybackTest, AnAnimatorTimeNoLoadCanTakeRefusesTheDump) {
+        LoadAnimatedHero();
+        Step();
+        const String dumped = Dump();
+
+        for (const char* time : {"time=\"-1\"", "time=\"nan\"", "time=\"inf\""}) {
+            const auto loaded = TryLoad(Replaced(dumped, "time=\"0.25\"", time));
+
+            ASSERT_FALSE(loaded.has_value()) << time;
             EXPECT_EQ(loaded.error().kind, StateDumpErrorKind::Invalid);
         }
     }

@@ -59,19 +59,15 @@ namespace BECore {
     };
 
     /**
-     * @brief Counts allocations per zone x name (Alloc/CLAUDE.md, "Names"): the table behind AllocTracker::GetNameStats().
+     * @brief Counts allocations per zone x name, and per zone by size: the tables behind AllocTracker::GetNameStats() and GetSizeStats().
+     * The design: Alloc/CLAUDE.md, "Names" and "Sizes".
      *
-     * Zones and names are keyed by **pointer**: no hash of the text on the allocation path. A name must therefore be a string literal
-     * or live as long as the program (EASTL's `mpName` is one; `set_name` takes a literal). Each pointer is interned once into a
-     * small pointer table, and a (zone, name) pair is one packed 32-bit id in a pair table whose slot also holds the counters.
-     * Two pointers with the same text are two ids; GetStats() merges them.
+     * Zones and names are keyed by **pointer**, so a name must be a string literal or live as long as the program. GetStats() merges
+     * pointers with the same text.
      *
-     * `constinit`-constructible, fixed storage. Add never allocates, locks or logs; a full table drops the allocation and counts it
-     * in GetOverflow(). GetStats allocates (reader side).
-     *
-     * The same Add also counts the allocation in a size histogram per zone (Alloc/CLAUDE.md, "Sizes"): fixed storage of
-     * kZonePointers + 1 rows by kSizeBuckets, the row of a zone being its interned index and row 0 the null zone. It does not depend
-     * on the name: an allocation whose name or pair slot is dropped is still counted there, and one whose zone does not fit is not.
+     * `constinit`-constructible, fixed storage. Add never allocates, locks or logs; what a full table cannot take is dropped and counted
+     * in GetOverflow(). An allocation whose name or pair slot is dropped is still in the size histogram, one whose zone does not fit is
+     * not. GetStats() and GetSizeStats() allocate (reader side).
      */
     class AllocSiteTable {
     public:

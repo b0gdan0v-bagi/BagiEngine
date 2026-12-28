@@ -12,6 +12,9 @@ namespace BECore {
     /// Bytes of one pixel of an RgbaImage: R, G, B, A
     inline constexpr size_t kBytesPerPixel = 4;
 
+    /// The `maxSide` of ReadImageFile when the caller names none
+    inline constexpr uint32_t kMaxImageFileSide = 16384;
+
     /// The `maxSide` of ReadImageFile that refuses no size
     inline constexpr uint32_t kNoImageSideLimit = std::numeric_limits<uint32_t>::max();
 
@@ -34,12 +37,13 @@ namespace BECore {
     [[nodiscard]] bool IsImageFileExtension(StringView extension);
 
     /**
-     * @brief Reads an image file (any format SDL_image decodes) as straight RGBA.
+     * @brief Reads a PNG, JPEG or BMP file as straight RGBA; the content, not the name, says which.
      *
-     * A PNG keeps the exact colour of a partly transparent pixel on every platform. A side above @p maxSide is refused before the pixels are allocated.
-     * The error is a line for a log or a status text.
+     * Another format is refused: its sides cannot be read before a decoder allocates by them. A side above @p maxSide is refused before the pixels
+     * are allocated, and so is a JPEG that does not reach its end marker. A PNG keeps the exact colour of a partly transparent pixel on every
+     * platform. The error is a line for a log or a status text.
      */
-    [[nodiscard]] std::expected<RgbaImage, String> ReadImageFile(const Path& file, uint32_t maxSide = kNoImageSideLimit);
+    [[nodiscard]] std::expected<RgbaImage, String> ReadImageFile(const Path& file, uint32_t maxSide = kMaxImageFileSide);
 
     /**
      * @brief Decodes a PNG held in memory as straight RGBA; @p bytes may be a peer's.

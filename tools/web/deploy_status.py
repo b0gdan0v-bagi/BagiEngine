@@ -10,10 +10,12 @@ otherwise). Only these fields are written (never an environment value or a secre
 """
 
 import json
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import write_atomic  # noqa: E402
 
 FORMAT_VERSION = 1
 ALL_STAGES = ("fetch", "tests", "build", "package", "deploy")
@@ -73,11 +75,8 @@ class Status:
         if self._path is None:
             return
         self._fields["updatedAt"] = self._clock()
-        temp = self._path.with_name(self._path.name + ".tmp")
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            temp.write_text(json.dumps(self._fields, indent=2) + "\n", encoding="utf-8")
-            os.replace(temp, self._path)
+            write_atomic(self._path, json.dumps(self._fields, indent=2) + "\n")
         except OSError as error:
             print(f"build_and_deploy.py: cannot write the status file {self._path}: {error}", file=sys.stderr)
             self._path = None

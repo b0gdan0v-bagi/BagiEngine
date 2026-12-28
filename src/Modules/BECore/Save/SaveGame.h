@@ -66,7 +66,7 @@ namespace BECore {
      * through a temporary file renamed over the save, so a crash of the process leaves the old save or the whole new one;
      * what a power loss leaves depends on the WriteDurability of the write (WriteFileAtomically). The service owns the
      * mount point `saves`. Before Initialize() every call answers NotInitialized (a call that returns a plain value: false
-     * or empty). Main thread only, like FileSystem. The contract in full: `Save/CLAUDE.md`.
+     * or empty). Main thread only; Initialize() may run while pool workers resolve paths. The contract in full: `Save/CLAUDE.md`.
      */
     class SaveGameService {
     public:

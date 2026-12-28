@@ -2,7 +2,7 @@
 
 ## Overview
 
-`SaveGameService` (`Save/SaveGame.{h,cpp}`) keeps save games as **slots**: one file `<slot>.save` per slot in a folder that the service mounts in the `FileSystem` as `saves`. A plain class, **no `CoreManager` getter yet**: the caller passes the folder to `Initialize(directory)` and the file system the folder is mounted in to the constructor. Not thread safe (main thread, like `FileSystem`).
+`SaveGameService` (`Save/SaveGame.{h,cpp}`) keeps save games as **slots**: one file `<slot>.save` per slot in a folder that the service mounts in the `FileSystem` as `saves`. A plain class, **no `CoreManager` getter yet**: the caller passes the folder to `Initialize(directory)` and the file system the folder is mounted in to the constructor. Main thread; lookups may overlap `Initialize`.
 
 Two layers in one class:
 
@@ -91,8 +91,9 @@ The file is input nobody trusts: a player edits it, a disk damages it, an update
   | else | `saves` in the person's folder (`PackageUserDirectory`): the player's when a project is open, so the editor and the player share it, else the program's |
 
   A project has a slot of its own, named by a hash of its canonical folder: two projects of one name share nothing, and a moved or renamed one starts empty. Nothing is written into the project. A page filled from a pack (`web/CLAUDE.md`, "A packed project") holds every project at one path, so there the hash is of the manifest's name, and games of one origin keep their values apart.
-- **When.** A file is read once, at the first use of its side. `CoreManager` writes a change at the end of its frame or idle cycle without a disk sync (`Flushed`) and syncs once at quit. A failed write is not tried again before the next change. `Clear()` deletes the file at once. The editor and the player that share a file each read it once and write it whole: with both open on one project the last writer drops the other's values and can bring back what `play.clearSaves` removed.
-- **A damaged file** is one warning and an empty store, and stays on disk until the next change; an entry over a limit is dropped. The file is the envelope with the game `BagiScriptStore`.
+- **When.** A file is read at the first use of its side. `CoreManager` writes a change at the end of its frame or idle cycle without a disk sync (`Flushed`) and syncs once at quit. A failed write is not tried again before the next change. `Clear()` deletes the file at once. The editor and the player that share a file each read it once and write it whole: with both open on one project the last writer drops the other's values and can bring back what `play.clearSaves` removed.
+- **Unreadable is not empty.** A file that answers `ReadFailed` (another program holds it, it is over the size limit) is nothing the store may write over. The first read waits for it for a moment; after that the side lives in memory, and every write reads the file first and writes nothing while it still fails. Once read, the values are merged: what the run set or removed wins. `Get` never reads again, so a run that changes nothing keeps seeing nothing.
+- **A refused file** (`Corrupt`, `WrongGame`, a version) is one warning and an empty store. It stays until the first write, which renames it to `<slot>.save.refused` (replacing an older one) and writes nothing when it cannot; `Clear()` leaves that file. An entry over a limit is dropped. The file is the envelope with the game `BagiScriptStore`.
 
 ## How an app uses it
 

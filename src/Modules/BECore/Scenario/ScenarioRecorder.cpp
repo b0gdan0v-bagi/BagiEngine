@@ -159,6 +159,7 @@ namespace BECore {
             return std::unexpected(MakeControlError(ScenarioErrors::kPlaying, "a Play is running: stop it first"));
         }
         _recording = true;
+        _playConfirmed = false;
         _started = false;
         _full = false;
         _name.assign(name.begin(), name.end());
@@ -257,6 +258,7 @@ namespace BECore {
         const JsonView response(tape, 0);
         if (response.Find("ok").value_or(JsonView{}).AsBool().value_or(false)) {
             // Not before the Play: an app may show a scene of its own, and the runner opens the header's one again after `play`
+            _playConfirmed = true;
             _scene = _host.GetOpenScene();
             return;
         }
@@ -279,6 +281,11 @@ namespace BECore {
         if (!_recording) {
             return;
         }
+        if (_playConfirmed && !_host.IsPlayRunning()) {
+            // The person's Stop ends the recording; what was played is kept, and before the first frame there is nothing
+            static_cast<void>(Finish(false));
+            return;
+        }
         const double seconds = _host.GetFrameSeconds();
         if (!_started) {
             // The frame that starts the app is the one the runner makes before the first line
@@ -287,11 +294,6 @@ namespace BECore {
                 _pendingSeconds = 0.0;
                 Post("list_apps", "", &ScenarioRecorder::OnAppsReply);
             }
-            return;
-        }
-        if (!_host.IsPlayRunning()) {
-            // The person's Stop ends the recording; what was played is kept
-            static_cast<void>(Finish(false));
             return;
         }
         _pendingSeconds += seconds;
@@ -340,6 +342,11 @@ namespace BECore {
     }
 
     void ScenarioRecorder::OnCallAnswered(const ControlCall& call, StringView error) {
+        // On the manual clock a `stop` and the next `play` may have no frame between them to see the Play ended
+        if (error.empty() && _playConfirmed && StringView(call.GetMethod()) == "stop") {
+            static_cast<void>(Finish(false));
+            return;
+        }
         if (!error.empty() || !IsInputMethod(call.GetMethod())) {
             return;
         }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Mat4.h>
+#include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Render3D/MotionHistory.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
@@ -12,8 +13,8 @@ namespace BECore {
     /// One instanced draw of moved instances: a run of MotionBatches::Instances()
     struct MotionBatch {
         Mesh* mesh = nullptr;
-        bool doubleSided = false;  ///< drawn without culling
-        bool skinned = false;      ///< the mesh is: its instances read Joints() from MotionInstanceData::poses on
+        CullMode cull = CullMode::Back;  ///< InstanceBatches::CullOf()
+        bool skinned = false;            ///< the mesh is: its instances read Joints() from MotionInstanceData::poses on
         uint32_t firstInstance = 0;
         uint32_t instanceCount = 0;
     };
@@ -22,7 +23,7 @@ namespace BECore {
      * @brief The instances of a Scene3D that moved since the previous moment, as instanced draws with both places. Needs no device.
      *
      * An instance moved when it names a MeshInstance::motionId the previous moment had and its `model`, or the pose of its skinned mesh,
-     * is another; a pose of another joint count is no previous one. The draws are grouped by mesh and sidedness, in the order each first
+     * is another; a pose of another joint count is no previous one. The draws are grouped by mesh and cull mode, in the order each first
      * appears.
      */
     class MotionBatches {
@@ -61,8 +62,8 @@ namespace BECore {
             uint32_t first = 0;
         };
 
-        /// The draw of @p mesh and @p doubleSided, added when there is none
-        [[nodiscard]] uint32_t FindDraw(Mesh& mesh, bool doubleSided);
+        /// The draw of @p mesh and @p cull, added when there is none
+        [[nodiscard]] uint32_t FindDraw(Mesh& mesh, CullMode cull);
         /// Where @p pose begins in `_joints`, copied there unless it is the one @p copied holds
         uint32_t CopyPose(Span<const Mat4> pose, CopiedPose& copied);
 

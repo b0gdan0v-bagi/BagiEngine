@@ -75,7 +75,7 @@ def _macos_candidates(exe_name: str) -> list[Path]:
         result.extend(sorted(opt.glob("llvm@*/bin/" + exe_name), reverse=True))
 
     try:
-        out = subprocess.run(["xcrun", "--find", "clang-format"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run(["xcrun", "--find", "clang-format"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         if out.returncode == 0 and out.stdout.strip():
             result.append(Path(out.stdout.strip()))
     except (subprocess.TimeoutExpired, FileNotFoundError):
@@ -107,34 +107,37 @@ def find_clang_format(project_root: Path) -> Path | None:
 def get_version(clang_format: Path) -> str:
     """First line of `clang-format --version`, or an empty string if it cannot be run."""
     try:
-        out = subprocess.run([str(clang_format), "--version"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run([str(clang_format), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     except (subprocess.TimeoutExpired, OSError):
         return ""
     return out.stdout.strip().splitlines()[0] if out.stdout.strip() else ""
 
 
-def get_changed_files(project_root: Path, ignore_patterns: list[str]) -> list[Path]:
-    """Return list of changed (staged + unstaged) source files, respecting ignore."""
+class GitError(RuntimeError):
+    """git did not say which files changed, which is not the same as no file having changed."""
+
+
+def get_changed_files(project_root: Path, ignore_patterns: list[str], suffixes: set[str] = SOURCE_EXTENSIONS) -> list[Path]:
+    """Return list of changed (staged + unstaged) source files that still exist, respecting ignore. Raises GitError."""
     try:
         out = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD"],
+            ["git", "diff", "--name-only", "--diff-filter=d", "HEAD"],
             cwd=project_root,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=30,
         )
-        if out.returncode != 0:
-            return []
-        names = set(out.stdout.strip().splitlines()) if out.stdout.strip() else set()
-    except (subprocess.TimeoutExpired, FileNotFoundError):
-        return []
+    except (subprocess.TimeoutExpired, OSError) as e:
+        raise GitError(f"git diff did not run in {project_root}: {e}") from e
+    if out.returncode != 0:
+        raise GitError(f"git diff failed in {project_root} (exit {out.returncode}): {out.stderr.strip()}")
 
     result = []
-    for name in names:
+    for name in set(out.stdout.strip().splitlines()):
         if not name:
             continue
         p = Path(name)
-        if p.suffix.lower() not in SOURCE_EXTENSIONS:
+        if p.suffix.lower() not in suffixes:
             continue
         if is_excluded(name.replace("\\", "/"), ignore_patterns):
             continue
@@ -142,7 +145,7 @@ def get_changed_files(project_root: Path, ignore_patterns: list[str]) -> list[Pa
     return result
 
 
-def get_all_source_files(project_root: Path, ignore_patterns: list[str]) -> list[Path]:
+def get_all_source_files(project_root: Path, ignore_patterns: list[str], suffixes: set[str] = SOURCE_EXTENSIONS) -> list[Path]:
     """Return list of all source files under src/, config/, tools/stress/, tools/demo/ and tools/player/ (an app repository: src/, config/, tests/), respecting ignore."""
     result = []
     # A game repository keeps its gtest sources in tests/; the engine's own tests/ are not formatted by this script
@@ -154,7 +157,7 @@ def get_all_source_files(project_root: Path, ignore_patterns: list[str]) -> list
         for path in top_path.rglob("*"):
             if not path.is_file():
                 continue
-            if path.suffix.lower() not in SOURCE_EXTENSIONS:
+            if path.suffix.lower() not in suffixes:
                 continue
             try:
                 rel = path.relative_to(project_root)
@@ -193,7 +196,11 @@ def main() -> int:
 
     ignore_patterns = load_ignore_patterns(project_root)
     if args.changed:
-        files = get_changed_files(project_root, ignore_patterns)
+        try:
+            files = get_changed_files(project_root, ignore_patterns)
+        except GitError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
         print(f"Formatting {len(files)} changed file(s)...")
     else:
         files = get_all_source_files(project_root, ignore_patterns)
@@ -212,7 +219,7 @@ def main() -> int:
                 [str(clang_format), "-i", str(path)],
                 cwd=project_root,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=10,
                 creationflags=creationflags,
             )

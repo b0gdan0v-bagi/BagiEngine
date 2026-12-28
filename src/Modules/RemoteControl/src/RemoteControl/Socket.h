@@ -2,6 +2,8 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -21,12 +23,28 @@ namespace BECore {
         return Span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
     }
 
+    /// What is left until @p deadline, rounded up, so it is zero only once the deadline has passed. A wait with a socket's
+    /// receive timeout has to end then: a timeout of zero waits for ever
+    [[nodiscard]] inline std::chrono::milliseconds TimeLeftUntil(std::chrono::steady_clock::time_point deadline) {
+        return std::max(std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()), std::chrono::milliseconds::zero());
+    }
+
+    namespace Detail {
+
+        /// Whether the system error of a failed accept() (errno, WSAGetLastError() on Windows) says that the listening
+        /// socket cannot be used any more; every other one passes, and Accept() waits it out
+        [[nodiscard]] bool IsBrokenListenerError(int error);
+
+    }  // namespace Detail
+
     /**
      * @brief A TCP socket (IPv4), POSIX or Winsock behind one interface.
      *
-     * Owns its handle and closes it on destruction; move-only. On POSIX the calls block, so a thread that waits in
-     * Accept() or Receive() is woken by ShutdownBoth() from another thread (a connected socket) or by its timeout
-     * (a listening socket, see Accept()). A listening socket binds the loopback (the control API is a local tool) or,
+     * Owns its handle and closes it on destruction; move-only. A program the process starts does not get the handle, so it
+     * cannot keep a port taken.
+     *
+     * On POSIX the calls block, so a thread that waits in Accept() or Receive() is woken by ShutdownBoth() from another
+     * thread (a connected socket) or by its timeout (a listening socket, see Accept()). A listening socket binds the loopback (the control API is a local tool) or,
      * for a public server, every address (SocketBind); only IPv4 is supported. Connect() reaches any IPv4 host.
      *
      * Winsock does not wake a blocked recv() or send() on shutdown(), so there a connected socket is non-blocking
@@ -58,12 +76,18 @@ namespace BECore {
         /// @p timeout. The error is a message for the log and names host:port
         [[nodiscard]] static std::expected<Socket, String> Connect(StringView host, uint16_t port, std::chrono::milliseconds timeout, const std::atomic<bool>* cancel = nullptr);
 
-        /// Waits up to @p timeout for a connection: TimedOut when none came, Failed when the socket is broken or was shut down.
+        /// Waits up to @p timeout for a connection: TimedOut when none came, Failed only when the socket is broken or was shut down.
+        /// What may pass (no free descriptor or buffer, a client gone before it was taken) is logged now and then, tried again
+        /// while the timeout lasts and answered with TimedOut, so a caller that polls goes on.
         /// @p peerAddress, when given, gets the IPv4 address of the client as dotted text ("?" when it is unknown)
         [[nodiscard]] std::expected<Socket, SocketError> Accept(std::chrono::milliseconds timeout, String* peerAddress = nullptr);
 
         /// Sends all of @p data; false when the connection is gone
         [[nodiscard]] bool SendAll(Span<const uint8_t> data);
+
+        /// One send that never waits, for a last word that is not worth a wait: true only when the system took all of
+        /// @p data at once; with false a part of it may have gone. Never beside a SendAll() on the same socket
+        [[nodiscard]] bool TrySend(Span<const uint8_t> data);
 
         /// Reads what has arrived, at most @p buffer.size() bytes (always at least one). Closed: the peer closed the connection or ShutdownBoth() was called
         [[nodiscard]] std::expected<size_t, SocketError> Receive(Span<uint8_t> buffer);
@@ -95,6 +119,16 @@ namespace BECore {
         intptr_t _handle = kInvalidHandle;
         std::chrono::milliseconds _receiveTimeout = std::chrono::milliseconds::zero();  // zero: wait for ever
         std::atomic<bool> _shutDown{false};                                             // set by ShutdownBoth() from any thread, read by the thread that waits
+        std::chrono::steady_clock::time_point _nextAcceptWarning{};                     // of the accepting thread alone
     };
+
+    /**
+     * @brief The loop of an accept thread: takes the connections of @p listener until @p stopping is set or the listener
+     * breaks, which is logged under @p logName.
+     *
+     * @p onTick runs after every wait, whether a connection came or not; a wait is short, so what it watches and a set
+     * @p stopping are noticed soon. @p onAccepted gets each connection with the peer's address (Socket::Accept()).
+     */
+    void RunAcceptLoop(Socket& listener, const std::atomic<bool>& stopping, StringView logName, FunctionRef<void()> onTick, FunctionRef<void(Socket, String)> onAccepted);
 
 }  // namespace BECore

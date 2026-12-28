@@ -1,5 +1,7 @@
 #include "UIFileDocument.h"
 
+#include <BECore/Config/XmlLineIndex.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
@@ -53,14 +55,13 @@ namespace BECore {
             Vector<ptrdiff_t> _errorOffsets;  // one per recorded error
         };
 
-        /// The line, from 1, of the byte @p offset of @p text
-        size_t LineAt(StringView text, ptrdiff_t offset) {
-            const size_t end = eastl::min(static_cast<size_t>(eastl::max(offset, ptrdiff_t{0})), static_cast<size_t>(text.size()));
-            return 1 + static_cast<size_t>(eastl::count(text.begin(), text.begin() + end, '\n'));
+        /// The line, from 1, of the byte @p offset; pugixml answers -1 for a node it has no offset of, which is told as the first line
+        int32_t LineOfOffset(const XmlLineIndex& lines, ptrdiff_t offset) {
+            return lines.LineAt(eastl::max(offset, ptrdiff_t{0}));
         }
 
         String DescribeScreenParseError(StringView text, const pugi::xml_parse_result& parsed) {
-            return Format("it does not parse: line {}: {}", LineAt(text, parsed.offset), parsed.description());
+            return Format("it does not parse: line {}: {}", LineOfOffset(XmlLineIndex(text), parsed.offset), parsed.description());
         }
 
         /// ReadScreenText() of the parsed @p root of @p text
@@ -70,9 +71,13 @@ namespace BECore {
                 out.Deserialize(deserializer);
             }
             Vector<String> errors;
+            if (deserializer.GetErrors().empty()) {
+                return errors;
+            }
+            const XmlLineIndex lines(text);
             for (size_t i = 0; i < deserializer.GetErrors().size(); ++i) {
                 const DeserializeError& error = deserializer.GetErrors()[i];
-                errors.push_back(Format("line {}: {} ({})", LineAt(text, deserializer.GetErrorOffset(i)), error.errorMessage, error.path));
+                errors.push_back(Format("line {}: {} ({})", LineOfOffset(lines, deserializer.GetErrorOffset(i)), error.errorMessage, error.path));
             }
             return errors;
         }
@@ -146,10 +151,6 @@ namespace BECore {
 
         std::unexpected<ControlError> NotEditable(String message) {
             return std::unexpected(MakeControlError(ControlErrors::kNotEditable, std::move(message)));
-        }
-
-        std::unexpected<ControlError> InvalidParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
         }
 
         /// The path of a write; the variants take none (nothing writes them)
@@ -464,13 +465,13 @@ namespace BECore {
         }
         JsonTape wholeTape;
         if (wholeTape.Parse(*spliced) && HoldsTwoOfAClass(JsonView(wholeTape, 0))) {
-            return InvalidParams(Format("'{}': an element holds one component of each class", address.path));
+            return RefuseInvalidParams(Format("'{}': an element holds one component of each class", address.path));
         }
         JsonDeserializer reader;
         SetUpClientReader(reader);
         UIScreenContent fresh;
         if (!reader.Load(StringView(*spliced))) {
-            return InvalidParams(Format("'{}': the screen with this value does not parse", address.path));
+            return RefuseInvalidParams(Format("'{}': the screen with this value does not parse", address.path));
         }
         fresh.Deserialize(reader);
         reader.FinishLoad();
@@ -485,7 +486,7 @@ namespace BECore {
         }
         String form = FormOf(reloaded);
         if (!LoadKeepsElements(FormOf(fresh), form)) {
-            return InvalidParams(Format("'{}': the screen does not keep this value as written (an element holds one component of each class)", address.path));
+            return RefuseInvalidParams(Format("'{}': the screen does not keep this value as written (an element holds one component of each class)", address.path));
         }
         if (form == held) {
             return false;
@@ -511,12 +512,12 @@ namespace BECore {
             // The read drops the second of two components of one class, so the insert would answer done and keep one: the check of `Put`
             JsonTape givenTape;
             if (givenTape.Parse(*given) && HoldsTwoOfAClass(JsonView(givenTape, 0))) {
-                return InvalidParams(Format("'{}': an element holds one component of each class", address.path));
+                return RefuseInvalidParams(Format("'{}': an element holds one component of each class", address.path));
             }
             JsonDeserializer reader;
             SetUpClientReader(reader);
             if (!reader.Load(StringView(*given))) {
-                return InvalidParams(Format("'{}': 'value' does not parse", address.path));
+                return RefuseInvalidParams(Format("'{}': 'value' does not parse", address.path));
             }
             inserted = InsertLoadedListElement(TypedRef::Of(content), address.path, at, reader);
             reader.FinishLoad();
@@ -566,7 +567,7 @@ namespace BECore {
             if (intoComponents) {
                 return std::unexpected(MakePropertyControlError({PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", path)}));
             }
-            return InvalidParams(Format("'{}': the screen does not keep this change as written (an element holds one component of each class)", path));
+            return RefuseInvalidParams(Format("'{}': the screen does not keep this change as written (an element holds one component of each class)", path));
         }
         Commit(std::move(kept), label);
         return {};

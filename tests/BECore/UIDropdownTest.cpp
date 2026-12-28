@@ -23,6 +23,7 @@
 #include <Common/UITestSupport.h>
 #include <Events/InputEvents.h>
 #include <Events/SDLEvents.h>
+#include <cmath>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -500,6 +501,16 @@ namespace BECore::Tests {
         const auto geometry = UIDropdown::GetPopupGeometry({20.0f, 20.0f, 240.0f, 56.0f}, {}, {0.0f, 0.0f, 800.0f, 600.0f});
         EXPECT_TRUE(geometry.options.empty());
         EXPECT_FLOAT_EQ(geometry.list.h, 0.0f);
+    }
+
+    TEST(UIDropdownGeometryTest, HugeOptionHeightsGiveFiniteRects) {
+        const UIDropdown::OptionSize huge{1.0e38f, 1.0e38f};
+        const auto geometry = UIDropdown::GetPopupGeometry({20.0f, 20.0f, 240.0f, 56.0f}, {huge, huge, huge, huge, huge}, {0.0f, 0.0f, 800.0f, 600.0f});
+
+        EXPECT_TRUE(std::isfinite(geometry.list.h));
+        for (const Rect& rect : geometry.options) {
+            EXPECT_TRUE(std::isfinite(rect.y) && std::isfinite(rect.h));
+        }
     }
 
     // ---- the list in a canvas ---------------------------------------------------------------------------------------------

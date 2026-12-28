@@ -340,6 +340,10 @@ namespace BECore {
     void RoomWebSocketServer::SendTo(ConnectionId connection, const String& text) {
         BE_PROFILE_SCOPE("Room send");
         if (const auto target = FindConnection(connection)) {
+            if (!target->FitsSendQueue(text.size())) {
+                DropForOversizedMessage(*target, text.size());
+                return;
+            }
             target->QueueText(text);  // a connection that is closing or dropped takes nothing: the hub learns it from the Closed event
         }
     }
@@ -359,11 +363,20 @@ namespace BECore {
             // The bytes are encoded once and shared by the outboxes, so they outlive this call: unlike `text`, which the hub reuses
             const auto frame = WebSocketSharedFrame::MakeText(text);
             for (const auto& target : _broadcastTargets) {
+                if (!target->FitsSendQueue(text.size())) {
+                    DropForOversizedMessage(*target, text.size());
+                    continue;
+                }
                 target->QueueShared(frame);
             }
         }
         // The connections are not held longer than the call
         _broadcastTargets.clear();
+    }
+
+    void RoomWebSocketServer::DropForOversizedMessage(WebSocketConnection& connection, size_t textBytes) {
+        LOG_WARNING("{}: a message of {} bytes does not fit the send queue, the connection is dropped", kLogName, textBytes);
+        connection.Abort();
     }
 
     void RoomWebSocketServer::CloseConnection(ConnectionId connection, const String& reason) {

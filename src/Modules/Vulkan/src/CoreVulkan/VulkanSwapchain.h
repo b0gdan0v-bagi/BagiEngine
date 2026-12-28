@@ -10,7 +10,6 @@ namespace BECore {
     class VulkanDevice;
 
     using VulkanSwapchainPolicy::SwapchainRecreateResult;
-    using VulkanSwapchainPolicy::SwapchainStatus;
 
     /**
      * Manages swapchain, image views, render pass, and framebuffers.
@@ -28,21 +27,28 @@ namespace BECore {
             _uncapped = uncapped;
         }
 
+        /// A surface whose extent is zero (a window that starts minimized) gets the render pass and the format but no
+        /// swapchain: GetSwapchain() is null and GetImageCount() is 0 until a Recreate() is Done
         bool Initialize(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight);
         void Destroy(VulkanDevice& device);
 
+        /// Destroys the swapchain with its views and framebuffers and keeps the render pass and the format, so that
+        /// Recreate() can follow, on another surface too. The device is idle
+        void ReleaseSwapchain(VulkanDevice& device);
+
         /// Rebuilds the swapchain for a size in pixels from the old one (oldSwapchain), keeping the render pass; the old objects go
-        /// only after the new ones exist. The caller calls vkDeviceWaitIdle first (frames in flight may still use them). Once
-        /// vkCreateSwapchainKHR has been called the spec retires the old swapchain even on Failed: the next acquire says out of
-        /// date and the caller tries again; an earlier Failed leaves everything untouched.
+        /// only after the new ones exist. The caller calls vkDeviceWaitIdle first (frames in flight may still use them).
+        /// vkCreateSwapchainKHR retires the old swapchain even when it fails, and a retired handle may not be passed again, so
+        /// a failure from that call on destroys the old objects too; an earlier one leaves everything untouched.
         SwapchainRecreateResult Recreate(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight);
 
-        /// Acquire the next swapchain image index. OutOfDate: recreate; the semaphore is not signaled then.
-        /// Suboptimal: the image is valid and the semaphore signaled, so the frame must go on.
-        SwapchainStatus AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore, uint32_t& outImageIndex);
+        /// Acquire the next swapchain image index; VulkanSwapchainPolicy::ClassifyResult() says what the result means.
+        /// Out of date: recreate; the semaphore is not signaled then. Suboptimal: the image is valid and the semaphore
+        /// signaled, so the frame must go on.
+        VkResult AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore, uint32_t& outImageIndex);
 
         /// Present the rendered image
-        SwapchainStatus Present(VulkanDevice& device, VkSemaphore renderFinishedSemaphore, uint32_t imageIndex);
+        VkResult Present(VulkanDevice& device, VkSemaphore renderFinishedSemaphore, uint32_t imageIndex);
 
         VkSwapchainKHR GetSwapchain() const {
             return _chain.swapchain;
@@ -85,7 +91,9 @@ namespace BECore {
             Vector<VkFramebuffer> framebuffers;
         };
 
-        bool CreateSwapchain(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight, Optional<VkFormat> keepFormat, VkSwapchainKHR oldSwapchain, Chain& out) const;
+        // outRetiredOld becomes true once oldSwapchain was handed to vkCreateSwapchainKHR
+        bool CreateSwapchain(VulkanDevice& device, VkSurfaceKHR surface, int pixelWidth, int pixelHeight, Optional<VkFormat> keepFormat, VkSwapchainKHR oldSwapchain, Chain& out,
+                             bool& outRetiredOld) const;
         bool CreateImageViews(VulkanDevice& device, Chain& chain) const;
         bool CreateRenderPass(VulkanDevice& device);
         bool CreateFramebuffers(VulkanDevice& device, Chain& chain) const;

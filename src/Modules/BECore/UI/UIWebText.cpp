@@ -8,7 +8,6 @@ namespace BECore::UIWebText {
 
     namespace {
 
-        constexpr int kHexBase = 16;
         constexpr unsigned char kOpaqueAlpha = 255;
         constexpr float kByteMax = 255.0f;
         constexpr float kPercentScale = 0.01f;
@@ -48,15 +47,6 @@ namespace BECore::UIWebText {
             {"cyan", {0, 255, 255, 255}},   {"magenta", {255, 0, 255, 255}}, {"lime", {0, 255, 0, 255}},       {"navy", {0, 0, 128, 255}},
         };
 
-        Optional<unsigned char> ParseHexDigits(StringView digits) {
-            unsigned int value = 0;
-            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value, kHexBase);
-            if (error != std::errc{} || end != digits.data() + digits.size()) {
-                return std::nullopt;
-            }
-            return static_cast<unsigned char>(value);
-        }
-
         Optional<Color> ParseHexColor(StringView digits) {
             if (digits.size() == kShortHexLength || digits.size() == kShortHexAlphaLength) {
                 // #rgb and #rgba: each digit is doubled
@@ -70,10 +60,10 @@ namespace BECore::UIWebText {
             if (digits.size() != kLongHexLength && digits.size() != kLongHexAlphaLength) {
                 return std::nullopt;
             }
-            const auto r = ParseHexDigits(digits.substr(0, 2));
-            const auto g = ParseHexDigits(digits.substr(2, 2));
-            const auto b = ParseHexDigits(digits.substr(4, 2));
-            const auto a = digits.size() == kLongHexAlphaLength ? ParseHexDigits(digits.substr(6, 2)) : Optional<unsigned char>{kOpaqueAlpha};
+            const auto r = UIText::ParseHexByte(digits.substr(0, 2));
+            const auto g = UIText::ParseHexByte(digits.substr(2, 2));
+            const auto b = UIText::ParseHexByte(digits.substr(4, 2));
+            const auto a = digits.size() == kLongHexAlphaLength ? UIText::ParseHexByte(digits.substr(6, 2)) : Optional<unsigned char>{kOpaqueAlpha};
             if (!r || !g || !b || !a) {
                 return std::nullopt;
             }

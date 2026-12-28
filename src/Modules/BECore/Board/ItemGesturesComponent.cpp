@@ -45,7 +45,7 @@ namespace BECore {
     }
 
     void ItemGesturesComponent::OnPropertyWritten(StringView field) {
-        if (field != ItemGesturesNames::rulesField) {
+        if (!field.empty() && field != ItemGesturesNames::rulesField) {
             return;
         }
         RegisterActions();

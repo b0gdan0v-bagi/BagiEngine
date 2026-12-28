@@ -13,6 +13,9 @@ from pathlib import Path
 # The PNG reader lives with the control tools (the game's `ui_shots.py` imports it from there too): one place, so it is not copied.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control" / "tests"))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+
+from bagi_png import chunk  # noqa: E402
 from png_reader import COLOR_TYPE_RGB, COLOR_TYPE_RGBA, PNG_SIGNATURE, PngImage  # noqa: E402
 
 COLOR_TYPES = {3: COLOR_TYPE_RGB, 4: COLOR_TYPE_RGBA}
@@ -110,17 +113,13 @@ def fit_within(image: PngImage, max_side: int) -> PngImage:
     return scale_to(image, max(1, round(image.width * ratio)), max(1, round(image.height * ratio)))
 
 
-def _chunk(kind: bytes, body: bytes) -> bytes:
-    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-
-
 def encode_png(image: PngImage) -> bytes:
     """The PNG file of an RGB or RGBA picture, 8 bits per channel, rows unfiltered: `read_png(encode_png(x))` is `x`."""
     if image.channels not in COLOR_TYPES:
         raise ValueError(f"a PNG is written from 3 or 4 channels, not {image.channels}")
     header = struct.pack(">IIBBBBB", image.width, image.height, BIT_DEPTH, COLOR_TYPES[image.channels], 0, 0, 0)
     raw = b"".join(bytes([FILTER_NONE]) + row for row in image.rows)
-    return PNG_SIGNATURE + _chunk(b"IHDR", header) + _chunk(b"IDAT", zlib.compress(raw)) + _chunk(b"IEND", b"")
+    return PNG_SIGNATURE + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
 def inside_git_work_tree(folder: Path) -> bool:
@@ -129,7 +128,7 @@ def inside_git_work_tree(folder: Path) -> bool:
     while not probe.exists():
         probe = probe.parent
     try:
-        done = subprocess.run(["git", "-C", str(probe), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
+        done = subprocess.run(["git", "-C", str(probe), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return False  # no git: nothing it could be a work tree of
     return done.stdout.strip() == "true"

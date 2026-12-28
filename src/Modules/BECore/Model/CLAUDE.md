@@ -78,7 +78,7 @@ A joint's matrix is `world[joint] * inverseBind`: the transform of the node that
 
 ## Playing (`ModelAnimator.h`)
 
-A `ModelAnimator` turns calls and time steps into a `ModelPose`. It needs only a `ModelData`, so a preview or a test plays clips without a scene. Clips are given by index (`FindClip()`), speeds are 0 or more.
+A `ModelAnimator` turns calls and time steps into a `ModelPose`. It needs only a `ModelData`, so a preview or a test plays clips without a scene. Clips are given by index (`FindClip()`), speeds are 0 or more. The time and fade rules are `Clips/ClipTrack.h`, shared with `SkeletonAnimator`.
 
 - **Layers** are put over the rest pose in order. A layer covers what is below only where its clip has a channel, by its weight and inside its mask; the rest shows through and goes on moving. Layer 0 is the base and takes no mask.
 - **Cross-fade:** `Play()` or `Stop()` with a `fade` mixes what the layer showed into what comes, linearly in time. The outgoing clip goes on playing; from or to no clip the fade is against what is below.

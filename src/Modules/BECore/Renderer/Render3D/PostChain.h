@@ -120,7 +120,11 @@ namespace BECore {
         /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the target, the chains of the steps and the pipelines
+        /// Lets go of the target and of what the chains of the steps hold for a picture, the history too; the pipelines stay. For a picture drawn
+        /// without the chain, after which Resolve() is not valid until the next successful Prepare()
+        void ReleaseTargets();
+
+        /// ReleaseTargets() and the pipelines
         void Reset();
 
         /// The description of the pipeline that draws the tonemap @p tonemap (not None): the output's format, no depth, a full-screen triangle

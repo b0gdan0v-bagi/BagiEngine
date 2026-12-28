@@ -3,6 +3,7 @@
 // those of the upstream shaders, so ImGui_ImplSDLGPU3_RenderDrawData() draws with a pipeline of these
 
 #include "ShaderBindings.slangh"
+#include "Srgb.slangh"
 
 // What the upstream backend pushes into vertex uniform slot 0
 struct ImGuiConstants {
@@ -25,13 +26,6 @@ struct VertexOutput {
     [[vk::location(0)]] float4 color : COLOR0;
     [[vk::location(1)]] float2 uv : TEXCOORD0;
 };
-
-// The exact sRGB transfer function
-float3 SrgbToLinear(float3 value) {
-    const float3 low = value / 12.92;
-    const float3 high = pow((value + 0.055) / 1.055, float3(2.4));
-    return select(value <= float3(0.04045), low, high);
-}
 
 [shader("vertex")]
 VertexOutput vsMain(VertexInput input) {

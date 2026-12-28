@@ -166,6 +166,7 @@ namespace BECore {
 
     private:
         friend class ControlService;
+        friend class ControlDeferred;
 
         ControlService* _service = nullptr;
         RequestBuffersPtr _buffers;  // the text that _id and _params point into
@@ -177,7 +178,7 @@ namespace BECore {
         DoneFn _done;
         uint32_t _deferFrames = 0;
         double _deferSeconds = kDefaultStepSeconds;
-        bool _parked = false;  // Park() was called: ControlService::Settle keeps the call in its parked list
+        bool _parked = false;  // Park() was called: ControlDeferred::Settle keeps the call in its parked list
         double _parkSeconds = 0.0;
         MoveOnlyFunction<bool()> _parkReady;
         bool _answered = false;

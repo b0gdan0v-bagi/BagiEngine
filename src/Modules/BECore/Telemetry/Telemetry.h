@@ -149,7 +149,7 @@ namespace BECore {
          * Every text is scrubbed. The record is a piece of its own, sealed at once; a file over the limits is left out.
          *
          * @return false when the record is not taken: CanTakeFeedback() is false, @p text has nothing but blanks, or the channel has a
-         * folder and the record could not be written there
+         * folder and the record could not be written there. Nothing of this call stays queued then, its files included
          */
         bool SendFeedback(const TelemetryFeedbackDraft& draft, StringView text);
 
@@ -202,7 +202,11 @@ namespace BECore {
 
         [[nodiscard]] Clock::time_point Now();
         void SendRecord(StringView name, FunctionRef<void(JsonWriter&)> writeData);
+        /// Writes the state; one that is not stored stays dirty and Update() writes it again
         void SaveState();
+        /// SaveState() of a dirty state; when that fails too, a file that says Granted while the answer does not is removed
+        void RetryState();
+        [[nodiscard]] std::chrono::seconds NextRetryDelay(std::chrono::seconds last) const;
         /// Makes `_deletion` the request for the first id of `_forget`
         void MakeDeletion();
         void RecordSessionStart();
@@ -246,6 +250,11 @@ namespace BECore {
         UniquePtr<TelemetryLogTail> _logTail;
         UniquePtr<TelemetryCrashHandler> _crashHandler;  // after _assertSites, which it holds, and _logTail, which its reports read
         TelemetryConsent _consent = TelemetryConsent::NotAsked;
+        bool _storedGranted = false;  // whether the state file says Granted
+        bool _stateDirty = false;     // the answer, the id or the list is not the stored one
+        // Of a dirty state, backed off: a write that fails can block for a second on Windows
+        Clock::time_point _stateRetryAt{};
+        std::chrono::seconds _stateRetryDelay{0};
         TelemetryLimits _limits;
         MoveOnlyFunction<Clock::time_point()> _clock;
         String _app;

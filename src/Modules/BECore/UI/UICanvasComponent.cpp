@@ -23,6 +23,7 @@
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIWindows.h>
 #include <EASTL/algorithm.h>
+#include <Events/SceneEvents.h>
 #include <Generated/UICanvasComponent.gen.hpp>
 #include <SDL3/SDL_keyboard.h>
 
@@ -170,6 +171,13 @@ namespace BECore {
     void UICanvasComponent::OnAttached() {
         // The scene attaches its nodes one by one while it fills its tree, so this rank may be provisional: OnDraw() settles it
         _input.Register(*this, GetScene().GetInputOrder(*this));
+        SubscribeInScene<SceneEvents::SceneUpdateEvent, &UICanvasComponent::OnUpdate>(this);
+    }
+
+    void UICanvasComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
+        if (!GetNode().IsVisibleInTree()) {
+            ClearPointerState();
+        }
     }
 
     void UICanvasComponent::SaveRunState(ISerializer& /*serializer*/, RunStateNotes& notes) {
@@ -180,7 +188,7 @@ namespace BECore {
 
     void UICanvasComponent::OnPropertyWritten(StringView field) {
         // The layout shares the authored elements, so it has to be told of an edit of one; the settings of the canvas it notices by itself
-        if (field == "elements") {
+        if (field.empty() || field == "elements") {
             if (_authoredAdopted && _elements != _adopted) {
                 AlignAuthoredElements();
             }
@@ -305,7 +313,7 @@ namespace BECore {
         const UIElement* target = _pointerOver.Get();
         const bool hasTooltip = target && !target->GetTooltipText().empty() && target->active.visible && !target->rect.IsEmpty();
         // A mouse hides the tooltip for a press of any button on this canvas; a finger only counts the press that began on the element it is on
-        const bool pressed = _pointerTouch ? (_pressed && _pressed == _pointerOver) : _input.HoldsAnyButton();
+        const bool pressed = _pointerTouch ? (_pressed && _pressed == _pointerOver) : _input.HoldsAnyButton(_hoverPointer);
         _tooltip.Update(hasTooltip ? target : nullptr, _pointerTouch, pressed, CoreManager::GetTime().GetTotalTime());
         if (const Optional<double> change = _tooltip.GetNextChangeTime()) {
             CoreManager::GetFrameDemand().WakeAtGameTime(*change);  // the plate comes and goes with no event
@@ -515,6 +523,7 @@ namespace BECore {
                 ++_drawListBuilds;
             }
             EndLostHolds();
+            DropHiddenPress();
             _drawList.Draw(*renderer, now, CoreManager::GetUIThemes());
         }
         RefreshTooltip();
@@ -558,10 +567,7 @@ namespace BECore {
         SetHovered(nullptr);
         _tooltip.Reset();
         _pointerOver.Reset();
-        if (_pressed) {
-            _pressed->pressed = false;
-            _pressed.Reset();
-        }
+        LetPressGo();
         _holds.EndAll();
         _scroll.Cancel();
         _layout.StopScrolls();
@@ -576,6 +582,9 @@ namespace BECore {
         if (_holds.Add(event.which, takes ? &element : nullptr, CoreManager::GetInputMap().GetPointerReleaseCount())) {
             // Last, as OnPress(): what the component feeds may run a handler that does anything
             const IntrusivePtr<UIElement> keep(&element);
+            if (takes) {
+                _reachedByPress = &element;
+            }
             const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);
             keep->OnHold(event.which, x, y);
         }
@@ -621,10 +630,7 @@ namespace BECore {
     }
 
     void UICanvasComponent::YieldPressToScroll(const UIScrollView& view) {
-        if (_pressed) {
-            _pressed->pressed = false;
-            _pressed.Reset();
-        }
+        LetPressGo();
         ForgetPointerForScroll(view);
     }
 
@@ -636,8 +642,7 @@ namespace BECore {
         const auto covered = [this](const IntrusivePtr<UIElement>& element) { return element && _layout.IsCovered(*element); };
         _holds.EndIf([this](const UIElement& element) { return _layout.IsCovered(element); });
         if (covered(_pressed)) {
-            _pressed->pressed = false;
-            _pressed.Reset();
+            LetPressGo();
         }
         if (covered(_hovered)) {
             SetHovered(nullptr);
@@ -669,15 +674,31 @@ namespace BECore {
         return closed;
     }
 
-    void UICanvasComponent::DropRecycledPress() {
-        if (_pressed && _pressed->recycleStamp != _pressedStamp) {
+    void UICanvasComponent::LetPressGo() {
+        if (_pressed) {
             _pressed->pressed = false;
             _pressed.Reset();
         }
     }
 
+    void UICanvasComponent::DropHiddenPress() {
+        if (!_pressed) {
+            return;
+        }
+        const Vector<UIDrawList::Entry>& drawn = _drawList.Entries();
+        const bool listed = eastl::any_of(drawn.begin(), drawn.end(), [this](const UIDrawList::Entry& entry) { return entry.element == _pressed; });
+        if (!listed || _pressed->rect.IsEmpty()) {
+            LetPressGo();
+        }
+    }
+
+    void UICanvasComponent::DropStalePress() {
+        if (_pressed && (_pressed->recycleStamp != _pressedStamp || _pressReleaseCount != CoreManager::GetInputMap().GetPointerReleaseCount())) {
+            LetPressGo();
+        }
+    }
+
     IntrusivePtr<UIElement> UICanvasComponent::TakeClick(const SDL_MouseButtonEvent& event) {
-        DropRecycledPress();
         if (event.button != SDL_BUTTON_LEFT || !_pressed) {
             return {};
         }
@@ -702,13 +723,20 @@ namespace BECore {
 
     bool UICanvasComponent::OnMouseButtonDown(const SDL_MouseButtonEvent& event) {
         BE_PROFILE_SCOPE("UICanvas::OnMouseButtonDown");
+        // A button that goes down again had a release that never arrived: what this pointer's last press left is forgotten
         if (event.button == SDL_BUTTON_LEFT) {
-            _holds.Remove(event.which);  // a release that never arrived
+            _reachedByPress = nullptr;
+            _holds.Remove(event.which);
+            if (event.which == _pressPointer) {
+                LetPressGo();
+            }
         }
+        _input.ReleaseButton(event.which, event.button);
         if (!TakesInput()) {
             ClearPointerState();
             return false;
         }
+        DropStalePress();
         UIElement* hit = HitTestOutput(event.x, event.y);
         if (event.button == SDL_BUTTON_LEFT) {
             EndStaleHolds();
@@ -719,8 +747,12 @@ namespace BECore {
                 return true;
             }
         }
-        if (_scroll.Ignores(event.which)) {
-            return _modal || hit != nullptr;  // another finger while a view is held: it presses nothing
+        const bool consumed = _modal || hit != nullptr;
+        if (IsAnotherPointer(event.which)) {
+            if (consumed) {
+                _input.TakeButton(event.which, event.button);
+            }
+            return consumed;
         }
         _hoverPointer = event.which;
         if (event.button == SDL_BUTTON_LEFT) {
@@ -729,13 +761,12 @@ namespace BECore {
         if (event.button == SDL_BUTTON_LEFT && !IsInOpenPopup(hit) && _layout.HasOpenPopup()) {
             // A press outside the open list only closes it: it is no click on what is below, and its release is ours too
             CloseAllPopups();
-            _input.TakeButton(event.button);
+            _input.TakeButton(event.which, event.button);
             UpdateTooltip(hit, IsTouch(event));
             return true;
         }
-        const bool consumed = _modal || hit != nullptr;
         if (consumed) {
-            _input.TakeButton(event.button);
+            _input.TakeButton(event.which, event.button);
         }
         // An element that is showing or hiding without input shields what is below it and gets nothing
         const bool locked = IsInputLockedByTransition() || (hit && hit->inputLocked);
@@ -743,12 +774,12 @@ namespace BECore {
         const bool takenByScroll = !locked && hit && event.button == SDL_BUTTON_LEFT && _scroll.Press(_layout, *hit, event.which, {event.x, event.y});
         IntrusivePtr<UIElement> toPress;
         if (!locked && !takenByScroll && hit && hit->IsInteractive() && event.button == SDL_BUTTON_LEFT) {
-            if (_pressed) {
-                _pressed->pressed = false;  // a release that never arrived
-            }
             _pressed = IntrusivePtr<UIElement>(hit);
             _pressedStamp = hit->recycleStamp;
+            _pressPointer = event.which;
+            _pressReleaseCount = CoreManager::GetInputMap().GetPointerReleaseCount();
             hit->pressed = true;
+            _reachedByPress = hit;
             toPress = _pressed;
         }
         UpdateTooltip(locked || takenByScroll ? nullptr : hit, IsTouch(event));
@@ -763,7 +794,7 @@ namespace BECore {
 
     bool UICanvasComponent::ConsumeButtonUp(const SDL_MouseButtonEvent& event) {
         // A press that this canvas took is followed to its release wherever the pointer is
-        return _input.ReleaseButton(event.button) || _modal || HitTestOutput(event.x, event.y) != nullptr;
+        return _input.ReleaseButton(event.which, event.button) || _modal || HitTestOutput(event.x, event.y) != nullptr;
     }
 
     bool UICanvasComponent::OnMouseButtonUp(const SDL_MouseButtonEvent& event) {
@@ -776,11 +807,12 @@ namespace BECore {
             ClearPointerState();
             return false;
         }
+        DropStalePress();
         if (event.button == SDL_BUTTON_LEFT && _holds.Remove(event.which)) {
             return true;
         }
-        if (_scroll.Ignores(event.which)) {
-            return _modal || HitTestOutput(event.x, event.y) != nullptr;
+        if (IsAnotherPointer(event.which)) {
+            return ConsumeButtonUp(event);
         }
         if (event.button == SDL_BUTTON_LEFT) {
             _scroll.Release(event.which);
@@ -814,7 +846,7 @@ namespace BECore {
             ClearPointerState();
             return false;
         }
-        DropRecycledPress();
+        DropStalePress();
         EndStaleHolds();
         if (_holds.Owns(event.which)) {
             if ((event.state & SDL_BUTTON_LMASK) != 0) {
@@ -824,10 +856,15 @@ namespace BECore {
             _holds.Remove(event.which);  // a release that never arrived
         }
         if ((event.state & SDL_BUTTON_LMASK) == 0) {
-            _scroll.Release(event.which);  // a release that never arrived: until then every other pointer is ignored
+            // A release that never arrived: until then every other pointer is ignored
+            _scroll.Release(event.which);
+            if (event.which == _pressPointer) {
+                LetPressGo();
+            }
         }
-        if (_scroll.Ignores(event.which)) {
-            return _modal || HitTestOutput(event.x, event.y) != nullptr;
+        if (IsAnotherPointer(event.which)) {
+            // Its drag of the game passes over the elements
+            return _modal || _input.HoldsAnyButton(event.which) || (event.state == 0 && HitTestOutput(event.x, event.y) != nullptr);
         }
         if ((event.state & SDL_BUTTON_LMASK) != 0) {
             const UIScrollMove move = _scroll.Move(_layout, event.which, {event.x, event.y}, _pressed.Get());
@@ -844,7 +881,7 @@ namespace BECore {
         }
         _hoverPointer = event.which;
         // A button is held and this canvas did not take its press: a drag of the game, which passing over the UI does not interrupt or light up
-        const bool gameDrag = event.state != 0 && !_input.HoldsAnyButton();
+        const bool gameDrag = event.state != 0 && !_input.HoldsAnyButton(event.which);
         const bool locked = IsInputLockedByTransition() || (hit && hit->inputLocked);  // consumed below like any hit, but it gets no hover and no tooltip
         SetHovered(gameDrag || locked ? nullptr : hit);
         if (const IntrusivePtr<UIElement> over = _hovered) {
@@ -852,15 +889,16 @@ namespace BECore {
             over->OnPointerOver(x, y);
         }
         UpdateTooltip(gameDrag || locked ? nullptr : hit, IsTouch(event));
-        DropRecycledPress();  // the drag above may have scrolled a list
-        if (_pressed && !_pressed->inputLocked && !IsInputLockedByTransition() && (event.state & SDL_BUTTON_LMASK) != 0) {
+        DropStalePress();  // the drag above may have scrolled a list
+        // An empty rect: the layout hid the element after the last draw looked at the press
+        if (_pressed && !_pressed->rect.IsEmpty() && !_pressed->inputLocked && !IsInputLockedByTransition() && (event.state & SDL_BUTTON_LMASK) != 0) {
             // The press that began on this element is held: the element follows the pointer wherever it goes. The copy keeps it alive through the handler
             const IntrusivePtr<UIElement> pressed = _pressed;
             const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);
             _textFocus.OnDrag(*pressed, x);
             pressed->OnDrag(x, y);
         }
-        if (_modal || _input.HoldsAnyButton()) {
+        if (_modal || _input.HoldsAnyButton(event.which)) {
             return true;
         }
         if (gameDrag) {
@@ -872,6 +910,13 @@ namespace BECore {
     void UICanvasComponent::OnPointerLeave(uint32_t which) {
         // A finger lifted past the gates, or a pointer whose capture was lost went elsewhere: no release may come
         _holds.End(which);
+        if (IsTouchPointer(which)) {
+            // A lifted finger gets its up first, so a press or a scroll it still has lost its release
+            if (which == _pressPointer) {
+                LetPressGo();
+            }
+            _scroll.Release(which);
+        }
         if (which != _hoverPointer) {
             return;  // the lifted finger of a control is not the pointer on an ordinary element
         }

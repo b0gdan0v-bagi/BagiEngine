@@ -676,7 +676,7 @@ namespace BECore {
         }
 
         /// Why no element of this name can be clicked, kept while the canvases are searched so that the answer names the closest miss
-        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Disabled, Hidden, NoArea, ScrolledOut, UnderScrollBar, Covered, CanvasCannotTakeInput, NotLaidOut, ListHidden, ItemNotShown)
+        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Disabled, InTransition, Hidden, NoArea, ScrolledOut, UnderScrollBar, Covered, CanvasCannotTakeInput, NotLaidOut, ListHidden, ItemNotShown)
 
         struct ClickTarget {
             IntrusivePtr<UICanvasComponent> canvas;
@@ -734,6 +734,11 @@ namespace BECore {
             return canvas.TakesInput() ? ClickMiss::None : ClickMiss::CanvasCannotTakeInput;
         }
 
+        /// Whether a running transition would swallow a press on @p element
+        bool IsPressLocked(const UICanvasComponent& canvas, const UIElement& element) {
+            return element.inputLocked || canvas.IsInputLockedByTransition();
+        }
+
         /// The dropdown that has @p option among its children (an option: `UIChoice::IsOption`), searched in @p root; null when @p option is not a child of any
         UIDropdown* FindDropdownOf(UIElement& root, const UIElement* option) {
             if (auto* dropdown = root.Cast<UIDropdown>()) {
@@ -749,18 +754,6 @@ namespace BECore {
                 }
             }
             return nullptr;
-        }
-
-        /// Whether a press on @p element only closes the open list of its canvas: a list is open and the element is neither the dropdown that owns it (its header) nor below it.
-        /// The canvas consumes such a press (UICanvasComponent::OnMouseButtonDown), so the element emits nothing
-        bool PressOnlyClosesList(const UICanvasLayout& layout, const UIElement& element) {
-            bool anyOpen = false;
-            bool owned = false;
-            layout.ForEachOpenPopup([&](UIElement& popup) {
-                anyOpen = true;
-                owned = owned || popup.HasInSubtree(element);
-            });
-            return anyOpen && !owned;
         }
 
         /// Whether @p searched lies below @p parent with no hidden element and no closed popup on the way: each of the two empties the rect
@@ -905,6 +898,9 @@ namespace BECore {
                         miss = IsShownBelow(*layout.root, *element) ? ClickMiss::NoArea : ClickMiss::Hidden;
                     } else {
                         miss = Aim(layout, *element, element->rect, at, /*childrenToo=*/false, point, blocker);
+                        if (miss == ClickMiss::None && IsPressLocked(*entry.canvas, *element)) {
+                            miss = ClickMiss::InTransition;
+                        }
                     }
                     if (miss == ClickMiss::None) {
                         target = {entry.canvas, IntrusivePtr<UIElement>(element), entry.node, ClickMiss::None, {}, point};
@@ -925,6 +921,8 @@ namespace BECore {
                     return Format("'{}' is not interactive (not a button)", text);
                 case ClickMiss::Disabled:
                     return Format("'{}' is disabled", text);
+                case ClickMiss::InTransition:
+                    return Format("'{}' takes no input while its transition runs: step until it ends and ask again", text);
                 case ClickMiss::Hidden:
                     return Format("'{}' is hidden", text);
                 case ClickMiss::NoArea:
@@ -1179,6 +1177,9 @@ namespace BECore {
                 const float left = std::min(gutter.x + gutter.w, element->rect.x + element->rect.w);
                 const Rect content{left, element->rect.y, element->rect.x + element->rect.w - left, element->rect.h};
                 target.miss = Aim(layout, *element, content, at, /*childrenToo=*/!presses, target.point, target.blocker);
+                if (target.miss == ClickMiss::None && presses && IsPressLocked(*target.canvas, *element)) {
+                    target.miss = ClickMiss::InTransition;
+                }
             }
             if (target.miss != ClickMiss::None) {
                 call.Fail(UIControlErrors::kNotClickable, DescribeMiss(target, tree.name, {}));
@@ -1209,9 +1210,8 @@ namespace BECore {
                 answer.action = value.Empty() ? PoolString{} : action;
                 answer.value = value;
             } else {
-                const bool onlyClosesList = PressOnlyClosesList(layout, *element);
                 const Press press = PressTarget(target);
-                const bool chose = !disabled && !onlyClosesList && !press.takenAbove && !action.Empty();
+                const bool chose = !disabled && !press.takenAbove && target.canvas->LastPressReached(*element) && !action.Empty();
                 answer.consumed = press.consumed;
                 answer.takenBy = !press.consumed ? PoolString(ClickNames::takenByNone) : press.takenAbove ? PoolString(TakenBy::target) : PoolString(TakenBy::element);
                 answer.action = chose ? action : PoolString{};
@@ -1292,7 +1292,6 @@ namespace BECore {
                 const bool optionEmits = owner != nullptr && owner->EmitsOnChoice(*target.element);
                 const PoolString optionAction = optionEmits ? owner->action : PoolString{};
                 const PoolString optionValue = optionEmits ? UIChoice::GetValue(*target.element) : PoolString{};
-                const bool onlyClosesList = PressOnlyClosesList(target.canvas->GetLayout(), *target.element);
 
                 const Press press = PressTarget(target);
                 service.ReportTouch(canvasNodeId, target.canvas->GetTypeMeta().typeName);
@@ -1322,8 +1321,8 @@ namespace BECore {
                     answer.action = clickerAction;
                     answer.value = clickerValue;
                 }
-                if ((onlyClosesList || press.takenAbove) && answer.action) {
-                    // The press only closed the open list, or a handler above took it: the element emitted nothing
+                if ((press.takenAbove || !target.canvas->LastPressReached(*target.element)) && answer.action) {
+                    // A handler above took the press, or the canvas swallowed it (an open list closed, a scroll stopped): the element emitted nothing
                     answer.action = PoolString{};
                     answer.value = PoolString{};
                 }

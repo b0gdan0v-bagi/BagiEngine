@@ -376,6 +376,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(DirtyRows().empty());
     }
 
+    TEST_F(ConfigDocumentControlTest, ATextWithANulByteIsRefusedAndTheFieldKeepsItsValue) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        const ControlReply refused = Call("doc_set", R"({"document":"config:LoggerConfig","path":"sinks[2].filename","value":"a\u0000b"})");
+
+        EXPECT_EQ(refused.ErrorCode(), "out_of_range");
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[2].filename"})"), "\"engine.log\"");
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
     TEST_F(ConfigDocumentControlTest, ASaveTheCheckOfTheTypeRefusesWritesNothingAndKeepsTheEditsUntilTheyAreUndone) {
         WriteFile(_root / "config" / "DocChecked.xml", kCheckedText);
         ASSERT_NO_FATAL_FAILURE(Start());

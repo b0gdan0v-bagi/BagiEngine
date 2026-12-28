@@ -101,7 +101,7 @@ def is_cloned(emsdk_dir: Path) -> bool:
 def exact_tag(emsdk_dir: Path, runner=subprocess.run) -> str | None:
     """The tag the checked-out commit of the clone has, None when it has none (or git cannot say)."""
     try:
-        result = runner(["git", "-C", str(emsdk_dir), "describe", "--tags", "--exact-match"], capture_output=True, text=True, check=False)
+        result = runner(["git", "-C", str(emsdk_dir), "describe", "--tags", "--exact-match"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError:
         return None
     return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else None

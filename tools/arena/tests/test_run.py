@@ -5,6 +5,7 @@ import json
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -41,6 +42,12 @@ import sys
 sys.path.insert(0, sys.argv[1] + "/tool/arena")
 import arena_run
 arena_run.execute(sys.argv[1])
+"""
+NAMES_ITS_NEIGHBOUR = """
+import sys
+sys.path.insert(0, sys.argv[1] + "/tool/arena")
+import arena_host, bagi_files
+print(bagi_files.__file__)
 """
 
 
@@ -231,6 +238,13 @@ def test_a_run_reads_nothing_of_the_checkout_once_it_is_made(game, whole):
     done = subprocess.run([sys.executable, "-c", PLAYS_FROM_ITS_COPY, str(folder)], capture_output=True, timeout=60)
     assert done.returncode == 0, done.stderr
     assert results_of(folder) == whole
+
+
+def test_the_copy_of_the_runner_finds_its_neighbours_in_the_run_folder(game):
+    folder = game.new_run(finals_task())
+    done = subprocess.run([sys.executable, "-I", "-c", NAMES_ITS_NEIGHBOUR, str(folder)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert Path(done.stdout.strip()) == (folder / "tool" / "common" / "bagi_files.py").resolve()
 
 
 def test_the_copy_of_the_game_list_holds_its_seeds_against_the_run(game):

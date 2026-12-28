@@ -7,7 +7,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr std::chrono::milliseconds kAcceptPollInterval{50};  // how soon Stop() and a deadline of a send are noticed
         /// How long a client gets to close after its answer, so that what it still sends does not reset the connection (Socket::FinishSending)
         constexpr std::chrono::milliseconds kDrainLimit{1000};
         constexpr size_t kReadChunkSize = 16 * 1024;
@@ -100,18 +99,7 @@ namespace BECore {
 
     void HttpServer::AcceptLoop() {
         BE_MEM_TAG(Network);
-        while (!_stopping) {
-            auto accepted = _listener.Accept(kAcceptPollInterval);
-            ReapAndCutConnections();
-            if (accepted) {
-                AddConnection(std::move(*accepted));
-            } else if (accepted.error() == SocketError::Failed) {
-                if (!_stopping) {
-                    LOG_ERROR("{}: accepting connections failed, no new client can connect", _settings.logName);
-                }
-                return;
-            }
-        }
+        RunAcceptLoop(_listener, _stopping, _settings.logName, [this] { ReapAndCutConnections(); }, [this](Socket socket, String /*peerAddress*/) { AddConnection(std::move(socket)); });
     }
 
     void HttpServer::AddConnection(Socket socket) {
@@ -170,9 +158,8 @@ namespace BECore {
         const auto deadline = std::chrono::steady_clock::now() + _settings.requestTimeout;
         Array<uint8_t, kReadChunkSize> chunk;
         while (reader.GetState() == HttpReadState::NeedMore) {
-            // Zero would mean "wait for ever" to the socket, so a deadline that is (nearly) reached ends the read
-            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-            if (left <= std::chrono::milliseconds::zero()) {
+            const auto left = TimeLeftUntil(deadline);
+            if (left == std::chrono::milliseconds::zero()) {
                 SendResponse(connection, MakeErrorResponse({HttpStatus::kRequestTimeout, "the request did not arrive in time"}));
                 return;
             }

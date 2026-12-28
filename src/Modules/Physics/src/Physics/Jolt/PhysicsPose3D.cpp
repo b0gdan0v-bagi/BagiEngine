@@ -2,6 +2,7 @@
 
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Physics/Internal/PhysicsFrameChain.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <cmath>
 
@@ -33,19 +34,6 @@ namespace BECore {
             return true;
         }
 
-        /// The nodes from below @p top, which is null for all of them, down to @p node
-        bool ComposeChain(const SceneNode* node, const SceneNode* top, PhysicsFrame3D& frame) {
-            return node == nullptr || node == top || (ComposeChain(node->GetParent(), top, frame) && AppendNode(*node, frame));
-        }
-
-        Optional<PhysicsFrame3D> Compose(const SceneNode* node, const SceneNode* top) {
-            PhysicsFrame3D frame;
-            if (!ComposeChain(node, top, frame) || !(frame.scale >= PhysicsLimits::kMinScale && frame.scale <= PhysicsLimits::kMaxScale)) {
-                return {};
-            }
-            return frame;
-        }
-
     }  // namespace
 
     Optional<float> FindEvenScale3D(const SceneNode& node) {
@@ -61,11 +49,11 @@ namespace BECore {
     }
 
     Optional<PhysicsFrame3D> ComposeAbove3D(const SceneNode& node) {
-        return Compose(node.GetParent(), nullptr);
+        return ComposeFrame(node.GetParent(), nullptr, &AppendNode);
     }
 
     Optional<PhysicsFrame3D> ComposeInto3D(const SceneNode& top, const SceneNode& node) {
-        return Compose(&node, &top);
+        return ComposeFrame(&node, &top, &AppendNode);
     }
 
     PhysicsBodyInputs3D ReadBodyInputs3D(const TransformComponent& transform, const PhysicsFrame3D& above) {

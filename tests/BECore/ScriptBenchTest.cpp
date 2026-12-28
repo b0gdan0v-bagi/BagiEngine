@@ -1,5 +1,5 @@
 // Disabled benchmark of the ways to a reflected object (`.claude/rules/perf-project.md`): a property read, a write and a method call on one object, through a
-// Luau script, through `IScriptHost` by id and through the control API. A line per way and operation, every number per operation; `allocs` and `bytes` are the
+// Luau script, through `ScriptHost` by id and through the control API. A line per way and operation, every number per operation; `allocs` and `bytes` are the
 // engine's, without what the VM asked of the heap (`vmAllocs`), and `vmBytes` is the growth of the VM's objects with its collector stopped.
 
 #include <BECore/Control/ControlRoots.h>

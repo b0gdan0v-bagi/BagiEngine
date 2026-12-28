@@ -46,7 +46,8 @@ namespace BECore {
 
         // A minimized window skips its frames; this sleep keeps the loop from spinning at full speed meanwhile
         constexpr uint32_t kMinimizedSleepMs = 16;
-        // The same after a swapchain that could not be rebuilt, so that a lasting failure does not log 60 times a second
+        // The same after a swapchain call that failed or a swapchain that could not be rebuilt, so that a lasting failure
+        // does not log 60 times a second
         constexpr uint32_t kRecreateFailedSleepMs = 100;
 
         using namespace VulkanSwapchainPolicy;
@@ -113,6 +114,8 @@ namespace BECore {
         if (!_swapchain.Initialize(_device, _surface, width, height) || !InitializeFrameResources()) {
             return false;
         }
+        // A surface of no size (a minimized start) has no swapchain yet: the first frame that finds a size builds it
+        _swapchainDirty = _swapchain.GetSwapchain() == VK_NULL_HANDLE;
 
         Subscribe<RenderEvents::NewFrameEvent, &VulkanRendererBackend::OnNewFrame>(this);
         Subscribe<RenderEvents::RenderPresentEvent, &VulkanRendererBackend::OnRenderPresent>(this);
@@ -228,7 +231,7 @@ namespace BECore {
 
     void VulkanRendererBackend::WaitIdle() {
         BE_PROFILE_SCOPE("Vulkan::WaitIdle");
-        Flush();  // the caller wants everything it drew to have been submitted
+        Flush();  // only records: the wait below covers what was submitted, not the frame still open
         if (_device.GetDevice() != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(_device.GetDevice());
         }
@@ -239,7 +242,7 @@ namespace BECore {
         if (vkDevice != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(vkDevice);
 
-            // The pass is gone, so the open batch is not submitted; dropping it releases its texture while the descriptor pool is still there
+            // The pass is gone, so the open batch is not submitted
             DiscardBatch();
             // While the device is there: each of these may be the last reference
             _boundTarget = {};
@@ -259,12 +262,6 @@ namespace BECore {
             _renderFinishedSemaphores.clear();
             _inFlightFences.clear();
 
-            if (_commandPool != VK_NULL_HANDLE) {
-                vkDestroyCommandPool(vkDevice, _commandPool, nullptr);
-                _commandPool = VK_NULL_HANDLE;
-            }
-            _commandBuffers.clear();
-
             _gpuTimer.Destroy(vkDevice);
 
             // The painter first: what it made is the device's, and its white texel is a texture of this backend. Both before the texture
@@ -274,6 +271,14 @@ namespace BECore {
                 _gpuDevice->Destroy();
                 _gpuDevice = {};
             }
+
+            // After the device: its retire queue frees the command buffers of the targets' clears to the pool
+            if (_commandPool != VK_NULL_HANDLE) {
+                vkDestroyCommandPool(vkDevice, _commandPool, nullptr);
+                _commandPool = VK_NULL_HANDLE;
+            }
+            _commandBuffers.clear();
+            _spareCommandBuffers.clear();
 
             _readback.Destroy(vkDevice);
             _texturePipeline.Destroy(vkDevice);
@@ -306,6 +311,8 @@ namespace BECore {
         _deviceLost = false;
         _lastLoggedFailure = VK_SUCCESS;
         _swapchainDirty = false;
+        _surfaceLost = false;
+        _lastSwapchainFailure = VK_SUCCESS;
 
         // Last: the callback may call the renderer
         _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));
@@ -318,6 +325,15 @@ namespace BECore {
         // The framebuffers of GPU passes name the views that go; they are made again on demand
         if (_gpuDevice) {
             _gpuDevice->GetResources().GetFramebuffers().Clear();
+        }
+
+        if (_surfaceLost) {
+            if (!RemakeSurface()) {
+                SDL_Delay(kRecreateFailedSleepMs);
+                _swapchainDirty = true;
+                return false;
+            }
+            _surfaceLost = false;
         }
 
         switch (_swapchain.Recreate(_device, _surface, pixelWidth, pixelHeight)) {
@@ -335,6 +351,10 @@ namespace BECore {
             case SwapchainRecreateResult::ZeroExtent:
                 SDL_Delay(kMinimizedSleepMs);
                 break;
+            case SwapchainRecreateResult::SurfaceLost:
+                _surfaceLost = true;
+                SkipFailedSwapchainCall(VK_ERROR_SURFACE_LOST_KHR, "recreating the swapchain");
+                break;
             default:
                 // Recreate logged the cause. The swapchain stays dirty, so the next frame tries again
                 SDL_Delay(kRecreateFailedSleepMs);
@@ -344,8 +364,30 @@ namespace BECore {
         return false;
     }
 
-    SwapchainAction VulkanRendererBackend::HandleSwapchainStatus(SwapchainStatus status, SwapchainStage stage) {
-        const SwapchainAction action = ActionAfter(stage, status);
+    bool VulkanRendererBackend::RemakeSurface() {
+        BE_PROFILE_SCOPE("Vulkan::RemakeSurface");
+        // A surface may not be destroyed while a swapchain of it lives
+        _swapchain.ReleaseSwapchain(_device);
+        if (_surface != VK_NULL_HANDLE) {
+            vkDestroySurfaceKHR(_device.GetInstance(), _surface, nullptr);
+            _surface = VK_NULL_HANDLE;
+        }
+        if (!SDL_Vulkan_CreateSurface(_window, _device.GetInstance(), nullptr, &_surface)) {
+            _surface = VK_NULL_HANDLE;
+            LOG_ERROR("VulkanRendererBackend: the lost surface could not be made again: {}", SDL_GetError());
+            return false;
+        }
+        // The queues were picked for the old surface
+        if (!_device.CanPresentTo(_surface)) {
+            LOG_ERROR("VulkanRendererBackend: the queue picked at the start cannot present to the new surface");
+            return false;
+        }
+        return true;
+    }
+
+    SwapchainAction VulkanRendererBackend::HandleSwapchainResult(VkResult result, SwapchainStage stage) {
+        const SwapchainAction action = ActionAfter(stage, ClassifyResult(result));
+        const StringView call = stage == SwapchainStage::Acquire ? "acquiring a swapchain image" : "presenting a swapchain image";
         switch (action) {
             case SwapchainAction::Proceed:
                 break;
@@ -353,11 +395,31 @@ namespace BECore {
             case SwapchainAction::RecreateAndRetry:
                 _swapchainDirty = true;
                 break;
+            case SwapchainAction::RemakeSurface:
+                _surfaceLost = true;
+                _swapchainDirty = true;
+                SkipFailedSwapchainCall(result, call);
+                break;
+            case SwapchainAction::DeviceLost:
+                static_cast<void>(FrameCallSucceeded(result, call));
+                break;
             default:
-                LOG_ERROR("VulkanRendererBackend: {}", stage == SwapchainStage::Acquire ? "acquiring a swapchain image failed, so the frame is skipped" : "presenting a swapchain image failed");
+                SkipFailedSwapchainCall(result, call);
                 break;
         }
+        // Only a present that worked ends the streak: after a good acquire a present that keeps failing would log every frame
+        if (stage == SwapchainStage::Present && (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)) {
+            _lastSwapchainFailure = VK_SUCCESS;
+        }
         return action;
+    }
+
+    void VulkanRendererBackend::SkipFailedSwapchainCall(VkResult result, StringView call) {
+        if (VulkanFramePolicy::IsNewFailure(_lastSwapchainFailure, result)) {
+            LOG_ERROR("VulkanRendererBackend: {} failed with VkResult {}", call, static_cast<int>(result));
+        }
+        _lastSwapchainFailure = result;
+        SDL_Delay(kRecreateFailedSleepMs);
     }
 
     bool VulkanRendererBackend::FollowWindow(int& pixelWidth, int& pixelHeight) {
@@ -373,13 +435,13 @@ namespace BECore {
     bool VulkanRendererBackend::AcquireSwapchainImage(uint32_t frameIdx, int pixelWidth, int pixelHeight) {
         FrameStatsCollector& frameStats = CoreManager::GetFrameStats();
         const auto acquire = [&] {
-            SwapchainStatus status = SwapchainStatus::Failed;
+            VkResult result = VK_SUCCESS;
             {
                 BE_PROFILE_SCOPE("Vulkan::AcquireImage");
                 const FrameStatsCollector::StageScope waitStage(frameStats, FrameStage::Wait);
-                status = _swapchain.AcquireNextImage(_device, _imageAvailableSemaphores[frameIdx], _currentImageIndex);
+                result = _swapchain.AcquireNextImage(_device, _imageAvailableSemaphores[frameIdx], _currentImageIndex);
             }
-            return HandleSwapchainStatus(status, SwapchainStage::Acquire);
+            return HandleSwapchainResult(result, SwapchainStage::Acquire);
         };
         SwapchainAction action = acquire();
         if (action == SwapchainAction::RecreateAndRetry) {
@@ -426,7 +488,7 @@ namespace BECore {
             BE_PROFILE_SCOPE("Vulkan::WaitFence");
             const FrameStatsCollector::StageScope waitStage(frameStats, FrameStage::Wait);
             BE_MEM_TAG(Driver);
-            waited = vkWaitForFences(vkDevice, 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs);
+            waited = vkWaitForFences(vkDevice, 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::FenceTimeoutNs(_offscreen));
         }
         if (!FrameCallSucceeded(waited, "waiting for the GPU")) {
             return;
@@ -447,25 +509,70 @@ namespace BECore {
         _backBufferLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         VkCommandBuffer cmd = _commandBuffers[frameIdx];
-        VkResult result = VK_SUCCESS;
-        {
-            BE_MEM_TAG(Driver);
-            result = vkResetCommandBuffer(cmd, 0);
-            if (result == VK_SUCCESS) {
-                VkCommandBufferBeginInfo beginInfo{};
-                beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-                result = vkBeginCommandBuffer(cmd, &beginInfo);
-            }
-        }
-        if (!FrameCallSucceeded(result, "beginning the command buffer")) {
+        if (!FrameCallSucceeded(RestartCommandBuffer(cmd), "beginning the command buffer")) {
             AbandonFrame(frameIdx);
             return;
         }
 
+        _recordedTargetPass = false;
         _gpuTimer.BeginFrame(cmd, frameIdx);
 
         _currentExtent = GetBackBufferExtent();  // what GetOutputWidth() answers before the first pass of the frame opens
         _frameAcquired = true;
+    }
+
+    VkResult VulkanRendererBackend::RestartCommandBuffer(VkCommandBuffer cmd) const {
+        BE_MEM_TAG(Driver);
+        const VkResult reset = vkResetCommandBuffer(cmd, 0);
+        if (reset != VK_SUCCESS) {
+            return reset;
+        }
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        return vkBeginCommandBuffer(cmd, &beginInfo);
+    }
+
+    void VulkanRendererBackend::SubmitOffscreenPart() {
+        // The part submitted here waits for no semaphore, so it may not touch the swapchain image: a frame that already wrote it is submitted
+        // whole by Present(), and a floating window then shows what a target held before this frame (a new one its clear)
+        const bool backBufferUntouched = !_inSwapchainPass && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED;
+        if (!_frameAcquired || !_recordedTargetPass || !backBufferUntouched || _boundTarget || IsGpuPassOpen()) {
+            return;
+        }
+        BE_PROFILE_SCOPE("Vulkan::SubmitOffscreenPart");
+        const uint32_t frameIdx = _currentFrame;
+        const VkCommandBuffer first = _commandBuffers[frameIdx];
+        VkResult result = VK_SUCCESS;
+        {
+            BE_MEM_TAG(Driver);
+            result = vkEndCommandBuffer(first);
+        }
+        if (!FrameCallSucceeded(result, "ending the offscreen part of the frame")) {
+            AbandonFrame(frameIdx);
+            return;
+        }
+
+        // No fence: the one of the slot, which the frame's last submit signals, covers what the queue was given before it
+        VkSubmitInfo submitInfo{};
+        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &first;
+        {
+            BE_MEM_TAG(Driver);
+            result = vkQueueSubmit(_device.GetGraphicsQueue(), 1, &submitInfo, VK_NULL_HANDLE);
+        }
+        if (!FrameCallSucceeded(result, "submitting the offscreen part of the frame")) {
+            AbandonFrame(frameIdx);
+            return;
+        }
+
+        // The frame goes on in the other buffer of the slot, which its fence has covered too
+        _commandBuffers[frameIdx] = _spareCommandBuffers[frameIdx];
+        _spareCommandBuffers[frameIdx] = first;
+        _recordedTargetPass = false;
+        if (!FrameCallSucceeded(RestartCommandBuffer(_commandBuffers[frameIdx]), "beginning the second part of the frame")) {
+            AbandonFrame(frameIdx);
+        }
     }
 
     void VulkanRendererBackend::BeginFrame(const Color& clearColor) {
@@ -604,6 +711,7 @@ namespace BECore {
         // A depth-only pass has no colour view: it writes neither the back buffer nor a target
         _gpuPassOnBackBuffer = target.colorView != VK_NULL_HANDLE && target.renderTarget == nullptr;
         if (target.renderTarget != nullptr) {
+            _recordedTargetPass = true;
             target.renderTarget->MarkWritten(_writeEpoch);
             target.renderTarget->SetGpuDevice(_gpuDevice);
         } else if (_gpuPassOnBackBuffer && _offscreen && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED) {
@@ -806,12 +914,14 @@ namespace BECore {
             return;
         }
         BE_PROFILE_SCOPE("Vulkan::QueuePresent");
-        HandleSwapchainStatus(_swapchain.Present(_device, _renderFinishedSemaphores[_currentImageIndex], _currentImageIndex), SwapchainStage::Present);
+        HandleSwapchainResult(_swapchain.Present(_device, _renderFinishedSemaphores[_currentImageIndex], _currentImageIndex), SwapchainStage::Present);
     }
 
     void VulkanRendererBackend::RequestCapture(CaptureCallback callback) {
-        // Refused at once, so that the caller has the reason together with its request
-        if (const std::expected<CaptureOrder, StringView> order = FindCaptureOrder(); !order) {
+        // Refused at once, so that the caller has the reason together with its request. A window that has no swapchain yet
+        // has no images to judge by: the request waits, and the frame that answers it judges then
+        const bool noSwapchainYet = _started && !_offscreen && _swapchain.GetImageCount() == 0;
+        if (const std::expected<CaptureOrder, StringView> order = FindCaptureOrder(); !noSwapchainYet && !order) {
             callback(std::unexpected(String(order.error())));
             return;
         }
@@ -882,7 +992,7 @@ namespace BECore {
             _capture.Answer(std::unexpected(String(outcome.error())));
             return;
         }
-        if (!FrameCallSucceeded(vkWaitForFences(_device.GetDevice(), 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs), "waiting for the captured frame")) {
+        if (!FrameCallSucceeded(vkWaitForFences(_device.GetDevice(), 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::FenceTimeoutNs(_offscreen)), "waiting for the captured frame")) {
             _capture.Answer(std::unexpected(String("the GPU did not finish the captured frame")));
             return;
         }
@@ -905,15 +1015,16 @@ namespace BECore {
     }
 
     bool VulkanRendererBackend::CreateCommandBuffers() {
-        _commandBuffers.resize(kMaxFramesInFlight);
-
         VkCommandBufferAllocateInfo allocInfo{};
         allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         allocInfo.commandPool = _commandPool;
         allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocInfo.commandBufferCount = static_cast<uint32_t>(_commandBuffers.size());
+        allocInfo.commandBufferCount = kMaxFramesInFlight;
 
-        return vkAllocateCommandBuffers(_device.GetDevice(), &allocInfo, _commandBuffers.data()) == VK_SUCCESS;
+        _commandBuffers.resize(kMaxFramesInFlight);
+        _spareCommandBuffers.resize(kMaxFramesInFlight);
+        return vkAllocateCommandBuffers(_device.GetDevice(), &allocInfo, _commandBuffers.data()) == VK_SUCCESS &&
+               vkAllocateCommandBuffers(_device.GetDevice(), &allocInfo, _spareCommandBuffers.data()) == VK_SUCCESS;
     }
 
     bool VulkanRendererBackend::CreateSyncObjects() {
@@ -1030,9 +1141,12 @@ namespace BECore {
     }
 
     IntrusivePtr<IRenderTarget> VulkanRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
+        if (!_gpuDevice) {
+            return {};
+        }
         auto target = New<VulkanRenderTarget>();
         // Without a window there is no ImGui backend to show the target
-        if (!target->Initialize(_device, _texturePipeline, ColorFormat::Output, GetBackBufferFormat(), width, height, !_offscreen)) {
+        if (!target->Initialize(_device, _commandPool, _texturePipeline, GetRetireQueue(), ColorFormat::Output, GetBackBufferFormat(), width, height, !_offscreen)) {
             LOG_ERROR("VulkanRendererBackend: CreateRenderTarget failed");
             return {};
         }
@@ -1044,7 +1158,8 @@ namespace BECore {
             return {};
         }
         auto target = New<VulkanRenderTarget>();
-        if (!target->Initialize(_device, _texturePipeline, format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
+        // Not cleared: ImGui does not sample it, and SetTargetTexture() refuses it until a pass has written it
+        if (!target->Initialize(_device, VK_NULL_HANDLE, _texturePipeline, GetRetireQueue(), format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
             LOG_ERROR("VulkanRendererBackend: CreateColorTarget failed");
             return {};
         }
@@ -1101,6 +1216,7 @@ namespace BECore {
         }
 
         _boundTarget->MarkWritten(_writeEpoch);
+        _recordedTargetPass = true;
         _currentExtent = ext;
         _inOffscreenPass = true;
         _painterNeedsNewPass = true;
@@ -1141,6 +1257,10 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::OnWindowEvent(const SDLEvents::WindowEvent& event) {
+        // Events of every window come here, the floating ImGui ones included
+        if (event.window.windowID != SDL_GetWindowID(_window)) {
+            return;
+        }
         // The per-frame comparison of the pixel size is the safety net for a driver that reports nothing
         if (event.window.type == SDL_EVENT_WINDOW_RESIZED || event.window.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             _swapchainDirty = true;
@@ -1189,7 +1309,7 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::OnImGuiShutdown() {
-        // The request may hold the last reference to a target whose widget is gone, and its destructor calls ImGui's backend
+        // A target capture is of the editor's picture, and the editor ends with ImGui: the request ends here too, as on SdlGpu
         if (_capture.target) {
             _captureOutcome.reset();
             _capture.Answer(std::unexpected(String("ImGui was shut down before the capture was taken")));
@@ -1209,6 +1329,11 @@ namespace BECore {
     void VulkanRendererBackend::OnImGuiRender() {
         BE_PROFILE_SCOPE("Vulkan::ImGuiRender");
         Flush();  // ImGui's commands follow what the scene drew
+        // ImGui submits its windows outside the main one right after this event, and they sample the targets this frame drew into: Present()
+        // would submit those passes too late. The list is complete since ImGui::Render()
+        if (ImGui::GetPlatformIO().Viewports.Size > 1) {
+            SubmitOffscreenPart();
+        }
         // The ImGui draw is the first thing into the back buffer in a frame with nothing else drawn. A skipped frame has no command buffer
         // to record into, and an open offscreen pass is not the back buffer.
         if (_frameAcquired && !_inSwapchainPass && !_boundTarget && !IsGpuPassOpen()) {

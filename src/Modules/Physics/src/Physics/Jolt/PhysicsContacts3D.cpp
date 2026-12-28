@@ -22,9 +22,10 @@ namespace BECore {
             return state.world.GetSystem().GetBodyLockInterfaceNoLock().TryGetBody(JPH::BodyID(id));
         }
 
-        /// A body that fell asleep: Jolt says it lost its contacts then (`ContactListener::OnContactRemoved`), but they are still there
-        bool IsAsleep(const JPH::Body* body) {
-            return body != nullptr && !body->IsStatic() && !body->IsActive();
+        /// Jolt looks for pairs from awake bodies only, so it says it lost one that has none (`ContactListener::OnContactRemoved`), though the shapes still
+        /// touch. With one awake the loss is real: a contact wakes no kinematic body, which may sleep on while a dynamic one comes and goes
+        bool IsKeptBySleep(const JPH::Body* first, const JPH::Body* second) {
+            return first != nullptr && second != nullptr && !first->IsActive() && !second->IsActive();
         }
 
         void Add(PhysicsWorld3DState& state, PhysicsContactKind kind, const PhysicsContactSide& a, const PhysicsContactSide& b, const Vec3& point = {}, const Vec3& normal = {},
@@ -75,8 +76,21 @@ namespace BECore {
             }
         }
 
-        /// Marks the pairs Jolt says it lost: a pair that is not in the world's touching list is one that ended already
+        /// Marks the pairs Jolt says it lost and those begun and lost within the step before: a pair that is not in the world's touching list is one that
+        /// ended already
         void ReadEnds(PhysicsWorld3DState& state) {
+            for (PhysicsTouch3D& touch : state.touching) {
+                if (!touch.lost) {
+                    continue;
+                }
+                touch.ended = true;
+                // Its loss named no listed touch when it came, so the stale touches of the pair are looked for here. A pair that sleeps by now has no
+                // contact for Jolt to tell of, though the shapes may touch
+                if (touch.perCollider && !IsKeptBySleep(FindBody(state, touch.key.body1), FindBody(state, touch.key.body2)) &&
+                    !state.world.GetSystem().WereBodiesInContact(JPH::BodyID(touch.key.body1), JPH::BodyID(touch.key.body2))) {
+                    EndAllPartsOf(state, touch.key);
+                }
+            }
             for (const PhysicsRawContact3D& noted : state.noted) {
                 if (noted.kind != PhysicsRawContactKind::Removed) {
                     continue;
@@ -85,7 +99,7 @@ namespace BECore {
                 if (found == state.touching.end() || found->ended) {
                     continue;
                 }
-                if (IsAsleep(FindBody(state, noted.key.body1)) || IsAsleep(FindBody(state, noted.key.body2))) {
+                if (IsKeptBySleep(FindBody(state, noted.key.body1), FindBody(state, noted.key.body2))) {
                     continue;
                 }
                 found->ended = true;
@@ -95,8 +109,8 @@ namespace BECore {
             }
         }
 
-        /// Ends what ReadEnds() marked and no begin took back: each shape pair by itself, a pair of colliders of several parts once, when none of its
-        /// touches is left
+        /// Ends what ReadEnds() and ReadBegins() marked and no sighting took back: each shape pair by itself, a pair of colliders of several parts once,
+        /// when none of its touches is left
         void EndMarked(PhysicsWorld3DState& state) {
             bool ended = false;
             for (const PhysicsTouch3D& touch : state.touching) {
@@ -137,18 +151,31 @@ namespace BECore {
             for (size_t first = 0; first < count;) {
                 const PhysicsRawContact3D& noted = state.noted[first];
                 float approach = noted.approachSpeed;
-                for (++first; first < count && state.noted[first].key == noted.key; ++first) {
-                    approach = eastl::max(approach, state.noted[first].approachSpeed);
+                uint32_t seenLast = 0;  // the latest arrivals of the key's sightings and losses; the 0 of none is later than nothing
+                uint32_t removedLast = 0;
+                for (; first < count && state.noted[first].key == noted.key; ++first) {
+                    const PhysicsRawContact3D& record = state.noted[first];
+                    approach = eastl::max(approach, record.approachSpeed);
+                    uint32_t& latest = record.kind == PhysicsRawContactKind::Removed ? removedLast : seenLast;
+                    latest = eastl::max(latest, record.order);
                 }
+                // The sort puts Removed last, so a key whose first record is one has nothing else
                 if (noted.kind == PhysicsRawContactKind::Removed) {
                     continue;
                 }
+                const bool lostLast = removedLast > seenLast;
                 const auto found = FindPhysicsTouch3D(state.touching, noted.key);
-                // A shape of several parts that Jolt lost and found again within the step never ended
-                if (found != state.touching.end() && found->perCollider) {
+                const bool listed = found != state.touching.end();
+                if (listed && lostLast) {
+                    // Sleep comes only after the last collision step, so no sleep explains a loss that follows a sighting of this step
+                    found->ended = true;
+                } else if (listed && found->perCollider) {
+                    // A shape of several parts that Jolt lost and found again within the step never ended
                     found->ended = false;
+                    found->lost = false;
                 }
-                const bool begins = found == state.touching.end() || found->ended;
+                // A touch of an earlier step that was begun and lost is over: one that came and went again since is another one
+                const bool begins = !listed || (found->ended && (!lostLast || found->lost));
                 PhysicsTouch3D fresh;
                 if (begins) {
                     fresh.key = noted.key;
@@ -165,6 +192,7 @@ namespace BECore {
                 if (begins) {
                     fresh.point = point;
                     fresh.normal = normal;
+                    fresh.lost = lostLast;
                     // In touch already, or begun just now, by another of the shapes
                     const auto any = [](const PhysicsTouch3D&) { return true; };
                     if (!fresh.perCollider || (!HasSibling(state.touching, fresh, any) && !HasSibling(state.begun, fresh, any))) {
@@ -227,6 +255,22 @@ namespace BECore {
             state.touching.erase(state.touching.begin() + kept, state.touching.end());
         }
 
+        auto FindTakenBody(const Vector<PhysicsTakenBody3D>& taken, uint32_t id) {
+            return eastl::lower_bound(taken.begin(), taken.end(), id, [](const PhysicsTakenBody3D& listed, uint32_t wanted) { return listed.id < wanted; });
+        }
+
+        /// The call of KeepPhysicsPairsOf() that takes the pair of @p key: that for the first of its bodies to be named, UINT32_MAX for none
+        uint32_t TakingCall(const Vector<PhysicsTakenBody3D>& taken, const PhysicsPairKey3D& key) {
+            uint32_t call = UINT32_MAX;
+            for (const uint32_t body : {key.body1, key.body2}) {
+                const auto found = FindTakenBody(taken, body);
+                if (found != taken.end() && found->id == body) {
+                    call = eastl::min(call, found->order);
+                }
+            }
+            return call;
+        }
+
     }  // namespace
 
     const ColliderTag3D* FindPhysicsContactSide3D(const PhysicsWorld3DState& state, const JPH::BodyID& bodyId, const JPH::SubShapeID& sub, PhysicsContactSide& side) {
@@ -244,6 +288,7 @@ namespace BECore {
     }
 
     void ReadPhysicsContacts3D(PhysicsWorld3DState& state) {
+        FlushPhysicsPairs3D(state);
         for (Vector<PhysicsContact>& contacts : state.contacts) {
             contacts.clear();
         }
@@ -253,8 +298,8 @@ namespace BECore {
         state.pendingEnds.clear();
 
         state.listener.Take(state.noted, state.places);
-        // One order whatever thread said what first, so the arrays are the same with any number of workers. Records of one key and kind come from the
-        // collision steps, which Jolt runs one after another, so their arrival is their order; a stable sort would allocate
+        // One order whatever thread said what first, so the arrays are the same with any number of workers. Records of one key come from the collision
+        // steps, which Jolt runs one after another, so their arrival is their order, between the kinds too (ReadBegins); a stable sort would allocate
         for (size_t i = 0; i < state.noted.size(); ++i) {
             state.noted[i].order = static_cast<uint32_t>(i);
         }
@@ -274,7 +319,27 @@ namespace BECore {
 
     void KeepPhysicsPairsOf(PhysicsWorld3DState& state, const JPH::BodyID& body) {
         const uint32_t id = body.GetIndexAndSequenceNumber();
-        KeepPairs(state, [id](const PhysicsPairKey3D& key) { return key.body1 == id || key.body2 == id; });
+        Vector<PhysicsTakenBody3D>& taken = state.takenBodies;
+        const auto place = FindTakenBody(taken, id);
+        // One named before keeps its turn: its pairs went with that call
+        if (place == taken.end() || place->id != id) {
+            taken.insert(place, PhysicsTakenBody3D{id, static_cast<uint32_t>(taken.size())});
+        }
+    }
+
+    void FlushPhysicsPairs3D(PhysicsWorld3DState& state) {
+        const Vector<PhysicsTakenBody3D>& taken = state.takenBodies;
+        if (taken.empty()) {
+            return;
+        }
+        const size_t first = state.pendingEnds.size();
+        KeepPairs(state, [&taken](const PhysicsPairKey3D& key) { return TakingCall(taken, key) != UINT32_MAX; });
+        eastl::sort(state.pendingEnds.begin() + first, state.pendingEnds.end(), [&taken](const PhysicsTouch3D& left, const PhysicsTouch3D& right) {
+            const uint32_t leftCall = TakingCall(taken, left.key);
+            const uint32_t rightCall = TakingCall(taken, right.key);
+            return leftCall != rightCall ? leftCall < rightCall : left.key < right.key;
+        });
+        state.takenBodies.clear();
     }
 
     void WakePhysicsPartners(PhysicsWorld3DState& state, const JPH::BodyID& body) {
@@ -286,6 +351,7 @@ namespace BECore {
         if (sortedBodies.empty()) {
             return;
         }
+        FlushPhysicsPairs3D(state);
         JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterface();
         const auto among = [sortedBodies](uint32_t id) { return eastl::binary_search(sortedBodies.begin(), sortedBodies.end(), id); };
         for (const PhysicsTouch3D& touch : state.touching) {
@@ -299,6 +365,8 @@ namespace BECore {
     }
 
     void KeepExcludedPhysicsPairs(PhysicsWorld3DState& state) {
+        // The ends of what was taken out before come first
+        FlushPhysicsPairs3D(state);
         KeepPairs(state, [&state](const PhysicsPairKey3D& key) { return state.jointFilter.Excludes(key.body1, key.body2); });
     }
 
@@ -308,6 +376,7 @@ namespace BECore {
         }
         state.touching.clear();
         state.pendingEnds.clear();
+        state.takenBodies.clear();
         state.noted.clear();
         state.places.clear();
         state.begun.clear();

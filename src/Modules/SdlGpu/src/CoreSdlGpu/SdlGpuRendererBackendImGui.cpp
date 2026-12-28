@@ -54,6 +54,14 @@ namespace BECore {
         if (!_imguiStarted || !_commands || _boundTarget || _gpuDevice->IsPassOpen()) {
             return;
         }
+        // ImGui submits its windows outside the main one right after this event, and they sample the targets this frame drew into: Present()
+        // would submit those passes too late. The list is complete since ImGui::Render()
+        if (ImGui::GetPlatformIO().Viewports.Size > 1) {
+            SubmitOffscreenPart();
+            if (!_commands) {
+                return;
+            }
+        }
         ImDrawData* drawData = ImGui::GetDrawData();
         // The upload is a copy pass, which SDL begins only outside a render pass
         EndDrawPass();
@@ -115,7 +123,9 @@ namespace BECore {
         }
         SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(_device);
         if (!commands) {
-            LOG_ERROR("SdlGpuRendererBackend: no command buffer for a window of ImGui: {}", SDL_GetError());
+            if (_frameFailures.Fail()) {
+                LOG_ERROR("SdlGpuRendererBackend: no command buffer for a window of ImGui: {}", SDL_GetError());
+            }
             return;
         }
         SDL_GPUTexture* swapchain = nullptr;

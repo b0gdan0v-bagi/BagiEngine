@@ -32,6 +32,9 @@ namespace BECore {
     /// Whether reading a @p type puts text into the `PoolString` pool: a field of it or of an ancestor holds a `PoolString` anywhere, as `MethodInterns` looks
     [[nodiscard]] bool TypeInterns(const TypeInfo& type, const TypeRegistry& registry = TypeRegistry::GetInstance());
 
+    /// The `unknown_root` refusal of @p name, client text
+    [[nodiscard]] ControlError MakeUnknownRootError(StringView name);
+
     struct ControlRoot;
 
     /// What a root names for one request: its entry (for its options) and the object it resolves to now, never empty

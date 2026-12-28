@@ -13,6 +13,9 @@ namespace BECore::Tests {
 
         constexpr std::chrono::milliseconds kShortWait{300};
 
+        /// A frame of this size to a client that does not read keeps the writer busy, so that what is queued after it stays queued
+        constexpr size_t kMoreThanTheSocketBuffersHold = 32 * 1024 * 1024;
+
         /// Everything the handler of the test saw, in the order it happened, safe to read from the test thread
         class Recorder {
         public:
@@ -217,7 +220,8 @@ namespace BECore::Tests {
         auto halfway = WebSocketTestClient::Open(port);
         ASSERT_TRUE(silent && halfway);
         halfway->Send(String("GET / HTT"));
-        std::this_thread::sleep_for(50ms);
+        // Connections are accepted in order: the refusal of a later one, which the handler never hears of, proves these two were taken
+        EXPECT_TRUE(StringView(TryHandshake(port, "", "evil.example")).starts_with("HTTP/1.1 403 "));
 
         listener->Stop();
         EXPECT_TRUE(silent->WaitForEndOfStream());
@@ -424,61 +428,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(StringView(response).starts_with("HTTP/1.1 400 Bad Request\r\n")) << response;
     }
 
-    TEST_F(WebSocketListenerTest, ForEachOpenConnectionVisitsOnlyConnectionsWithADoneHandshake) {
-        const uint16_t port = Start();
-        auto first = Connect(port);
-        auto second = Connect(port);
-        auto unfinished = WebSocketTestClient::Open(port);
-        ASSERT_TRUE(first && second && unfinished);
-        unfinished->Send(String("GET / HTT"));
-        ASSERT_TRUE(WaitForEvents("open:", 2));
-
-        int visited = 0;
-        listener->ForEachOpenConnection([&visited](WebSocketConnection& connection) {
-            ++visited;
-            connection.QueueText("broadcast");
-        });
-        EXPECT_EQ(visited, 2);
-        for (WebSocketTestClient* client : {&*first, &*second}) {
-            const auto frame = client->WaitForFrame();
-            ASSERT_TRUE(frame.has_value());
-            EXPECT_EQ(frame->payload, "broadcast");
-        }
-
-        // A connection that ended is not visited
-        first->Send(AsBytes(EncodeCloseFrame(WebSocketCloseCode::kNormal, {}, kClientMask)));
-        ASSERT_TRUE(first->WaitForEndOfStream());
-        visited = 0;
-        listener->ForEachOpenConnection([&visited](WebSocketConnection&) { ++visited; });
-        EXPECT_EQ(visited, 1);
-    }
-
-    TEST_F(WebSocketListenerTest, ForEachOpenConnectionReachesMoreConnectionsThanItCopiesInline) {
-        const uint16_t port = Start();
-        constexpr size_t kClients = WebSocketListener::kVisitInline + 4;
-        Vector<WebSocketTestClient> clients;
-        for (size_t index = 0; index < kClients; ++index) {
-            auto client = Connect(port);
-            ASSERT_TRUE(client.has_value());
-            clients.push_back(std::move(*client));
-        }
-        ASSERT_TRUE(WaitForEvents("open:", kClients));
-
-        size_t visited = 0;
-        listener->ForEachOpenConnection([&visited](WebSocketConnection& connection) {
-            ++visited;
-            connection.QueueText("all");
-        });
-        EXPECT_EQ(visited, kClients);
-        for (WebSocketTestClient& client : clients) {
-            const auto frame = client.WaitForFrame();
-            ASSERT_TRUE(frame.has_value());
-            EXPECT_EQ(frame->payload, "all");
-        }
-    }
-
     TEST_F(WebSocketListenerTest, AClientThatDoesNotTakeItsCloseFrameIsCutAfterTheCloseTimeout) {
-        constexpr size_t kMoreThanTheSocketBuffersHold = 32 * 1024 * 1024;
         WebSocketListenerSettings settings;
         settings.closeTimeout = 200ms;
         settings.maxOutboxBytes = 2 * kMoreThanTheSocketBuffersHold;
@@ -494,6 +444,105 @@ namespace BECore::Tests {
         EXPECT_TRUE(WaitUntil({}, [&] { return recorder.CountPrefix("closed:") == 1; })) << "the connection keeps its threads and its slot";
     }
 
+    TEST_F(WebSocketListenerTest, AFloodOfPingsFromAClientThatDoesNotReadKeepsOnePongWithTheLatestPayload) {
+        constexpr int kPings = 10'000;
+        WebSocketListenerSettings settings;
+        // Room for the big frame and a few small ones: a pong of its own per ping would pass it
+        settings.maxOutboxBytes = kMoreThanTheSocketBuffersHold + 64 * 1024;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        ASSERT_TRUE(WaitForEvents("open:", 1));
+        const WebSocketHandler::ConnectionPtr connection = recorder.ConnectionAt(0);
+        ASSERT_TRUE(connection->QueueText(String(kMoreThanTheSocketBuffersHold, 'x')));
+
+        const Vector<uint8_t> ping = EncodeFrame(WebSocketOpcode::kPing, {}, kClientMask);
+        Vector<uint8_t> flood;
+        for (int i = 0; i < kPings; ++i) {
+            flood.insert(flood.end(), ping.begin(), ping.end());
+        }
+        client->Send(AsBytes(flood));
+        client->Send(AsBytes(EncodeFrame(WebSocketOpcode::kPing, AsBytes(String("latest")), kClientMask)));
+        client->SendText("done");
+        ASSERT_TRUE(WaitForEvents("text:1:done", 1));
+        EXPECT_TRUE(connection->IsOpen());
+
+        const auto big = client->WaitForFrame();
+        ASSERT_TRUE(big.has_value());
+        EXPECT_EQ(big->payload.size(), kMoreThanTheSocketBuffersHold);
+        const auto pong = client->WaitForFrame();
+        ASSERT_TRUE(pong.has_value());
+        EXPECT_EQ(pong->opcode, WebSocketOpcode::kPong);
+        EXPECT_EQ(pong->payload, "latest");
+        const auto echo = client->WaitForFrame();
+        ASSERT_TRUE(echo.has_value());
+        EXPECT_EQ(echo->payload, "done") << "more than one pong waited";
+
+        client->Send(AsBytes(EncodeFrame(WebSocketOpcode::kPing, AsBytes(String("again")), kClientMask)));
+        const auto next = client->WaitForFrame();
+        ASSERT_TRUE(next.has_value());
+        EXPECT_EQ(next->opcode, WebSocketOpcode::kPong);
+        EXPECT_EQ(next->payload, "again");
+    }
+
+    TEST_F(WebSocketListenerTest, TinyMessagesToAClientThatDoesNotReadHitTheCapByTheirCount) {
+        WebSocketListenerSettings settings;
+        settings.maxOutboxBytes = kMoreThanTheSocketBuffersHold + 1024 * 1024;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        ASSERT_TRUE(WaitForEvents("open:", 1));
+        const WebSocketHandler::ConnectionPtr connection = recorder.ConnectionAt(0);
+        ASSERT_TRUE(connection->QueueText(String(kMoreThanTheSocketBuffersHold, 'x')));
+
+        // Their bytes alone would let many times more in
+        const size_t mostThatFit = settings.maxOutboxBytes / WebSocketConnection::kQueuedFrameCostBytes;
+        size_t accepted = 0;
+        while (accepted <= mostThatFit && connection->QueueText("x")) {
+            ++accepted;
+        }
+        EXPECT_LE(accepted, mostThatFit);
+        EXPECT_TRUE(WaitForEvents("closed:", 1));
+    }
+
+    TEST_F(WebSocketListenerTest, ASentFrameNoLongerCountsAgainstTheCap) {
+        constexpr int kRounds = 16;
+        WebSocketListenerSettings settings;
+        settings.maxOutboxBytes = 4 * WebSocketConnection::kQueuedFrameCostBytes;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        for (int i = 0; i < kRounds; ++i) {
+            client->SendText("hello");
+            const auto echo = client->WaitForFrame();
+            ASSERT_TRUE(echo.has_value()) << "round " << i;
+            EXPECT_EQ(echo->payload, "hello");
+        }
+    }
+
+    TEST_F(WebSocketListenerTest, AFrameOverTheCapByItselfIsRefusedAndTheClientStays) {
+        constexpr size_t kLargest = 1000;
+        WebSocketListenerSettings settings;
+        settings.maxOutboxBytes = GetWebSocketFrameSize(kLargest) + WebSocketConnection::kQueuedFrameCostBytes;
+        const uint16_t port = Start(settings);
+        auto client = Connect(port);
+        ASSERT_TRUE(client.has_value());
+        ASSERT_TRUE(WaitForEvents("open:", 1));
+        const WebSocketHandler::ConnectionPtr connection = recorder.ConnectionAt(0);
+
+        const String over(kLargest + 1, 'x');
+        EXPECT_FALSE(connection->FitsSendQueue(over.size()));
+        EXPECT_FALSE(connection->QueueText(over));
+        EXPECT_FALSE(connection->QueueShared(WebSocketSharedFrame::MakeText(over)));
+        EXPECT_TRUE(connection->IsOpen());
+
+        EXPECT_TRUE(connection->FitsSendQueue(kLargest));
+        EXPECT_TRUE(connection->QueueText(String(kLargest, 'y')));
+        const auto received = client->WaitForFrame();
+        ASSERT_TRUE(received.has_value());
+        EXPECT_EQ(received->payload, String(kLargest, 'y'));
+    }
+
     TEST_F(WebSocketListenerTest, ARefusedClientThatSaysNothingStillGetsItsAnswer) {
         WebSocketListenerSettings settings;
         settings.maxConnections = 1;
@@ -506,6 +555,19 @@ namespace BECore::Tests {
 
         const String refused = silent->ReadHttpResponse();
         EXPECT_TRUE(StringView(refused).starts_with("HTTP/1.1 503 ")) << refused;
+    }
+
+    TEST_F(WebSocketListenerTest, AHeadOverTheLimitIsAnsweredWholeAlthoughMoreFollowsIt) {
+        const uint16_t port = Start();
+        auto client = WebSocketTestClient::Open(port);
+        ASSERT_TRUE(client.has_value());
+
+        // Far more than the server reads of a head, so most of it is unread when the answer goes out
+        client->Send(String(kMaxHandshakeBytes * 16, 'a'));
+        const String refused = client->ReadHttpResponse();
+        EXPECT_TRUE(StringView(refused).starts_with("HTTP/1.1 431 ")) << refused;
+        EXPECT_TRUE(StringView(refused).ends_with("too long")) << refused;
+        EXPECT_TRUE(client->WaitForEndOfStream());
     }
 
     TEST_F(WebSocketListenerTest, AFloodOfRefusedClientsLeavesTheServerWorking) {
@@ -531,12 +593,13 @@ namespace BECore::Tests {
         WebSocketListenerSettings settings;
         settings.handshakeTimeout = std::chrono::minutes(2);  // longer than any stall of a loaded machine
         const uint16_t port = Start(settings);
-        auto open = Connect(port);
         auto silent = WebSocketTestClient::Open(port);
         auto halfway = WebSocketTestClient::Open(port);
-        ASSERT_TRUE(open && silent && halfway);
+        ASSERT_TRUE(silent && halfway);
         halfway->Send(String("GET / HTT"));
-        std::this_thread::sleep_for(50ms);
+        // Accepted after the two above: its handshake proves they were taken
+        auto open = Connect(port);
+        ASSERT_TRUE(open.has_value());
 
         const auto before = std::chrono::steady_clock::now();
         listener->Stop();

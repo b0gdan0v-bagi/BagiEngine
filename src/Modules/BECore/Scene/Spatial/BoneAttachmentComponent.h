@@ -15,6 +15,7 @@
 namespace BECore {
 
     class BoneAttachmentSystem;
+    struct ModelData;
 
     CORE_ENUM(BoneAttachmentRefusal, uint8_t, None, NoTransform, NoNode, OwnModel, NoJoint)
 
@@ -51,11 +52,32 @@ namespace BECore {
         void OnEnabledChanged() override;
 
     private:
-        /// From the space of the joint to the 3D world, for the attachment of @p node
-        [[nodiscard]] std::expected<Mat4, BoneAttachmentRefusal> FindJointWorld(const SceneNode& node, SceneNode& root, String& segmentBuffer) const;
+        /// A parent the walk of `_node` passed, and its children revision then
+        struct PathStep {
+            const SceneNode* parent = nullptr;
+            uint64_t revision = 0;
+        };
+
+        /// The place of `joint` among the nodes of a model, so that they are searched once
+        struct JointSlot {
+            const ModelData* data = nullptr;  // compared only
+            uint32_t index = 0;
+        };
+
+        /// The node at `_node`, null when there is none; walks the path only when what the last walk found no longer holds
+        [[nodiscard]] SceneNode* FindTarget(SceneNode& root, String& segmentBuffer);
+        [[nodiscard]] bool IsTargetCurrent(const SceneNode& root) const;
+        void ForgetTarget();
+
+        /// From the space of the joint to the 3D world, for the attachment of @p node to the node @p target of its path
+        [[nodiscard]] std::expected<Mat4, BoneAttachmentRefusal> FindJointWorld(const SceneNode& node, const SceneNode* target, JointSlot& slot) const;
 
         BoneAttachmentSystem* _system = nullptr;                       // set while registered
         BoneAttachmentRefusal _refused = BoneAttachmentRefusal::None;  // said once, until the cause went
+        Vector<PathStep> _steps;                                       // from the scene root down; empty while no target is kept
+        String _resolvedPath;                                          // `_node` as `_steps` were walked
+        SceneNode* _target = nullptr;                                  // borrowed: a reference to an ancestor of this node would be a cycle
+        JointSlot _jointSlot;
     };
 
 }  // namespace BECore

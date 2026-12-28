@@ -18,6 +18,7 @@ namespace BECore::Tests {
     class TestBindingHost : public IBindingHost {
     public:
         TypedRef FindLevel(LevelIndex level) override {
+            ++asked[level];
             return objects[level];
         }
 
@@ -26,6 +27,8 @@ namespace BECore::Tests {
         }
 
         Array<TypedRef, kMaxContextLevels> objects{};
+        /// How many times each level was asked for
+        Array<size_t, kMaxContextLevels> asked{};
         bool counts = true;
     };
 

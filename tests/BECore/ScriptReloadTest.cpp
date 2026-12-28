@@ -82,6 +82,23 @@ function S:start() self:note("start-two:" .. self.count) end
 function S:update() self:note("two:" .. self.count) end
 function S:restore(state) self:note("restore:" .. state.count) self.count = state.count end)";
 
+        /// `start` keeps the instance as `victim` for every chunk, and the log probe: an instance that has left reaches nothing through `self`
+        constexpr StringView kKeepVictim = "local log function S:start() victim = self log = self:find('Log', 'ScriptProbeComponent') end";
+
+        /// A script whose class answers the lookup of `save` only after @p act has run on the instance
+        String LeavingOnSaveLookup(StringView act) {
+            return Format(R"({}
+function S:stop() self:note('stop') end
+function S:restore() end
+setmetatable(S, {{ __index = function(_, key)
+    if key == 'save' then
+        {}
+        return function() log:Note('save') end
+    end
+end }}))",
+                          kKeepVictim, act);
+        }
+
     }  // namespace
 
     TEST_F(ScriptReloadTest, ASavedFileReplacesTheCodeAtTheNextUpdateAndKeepsTheSavedState) {
@@ -212,6 +229,47 @@ function S:restore(state) self:note("restore:" .. state.count) self.count = stat
         Frame();
 
         Save("leave.luau", "function S:start() self:note('never') end function S:restore() end");
+        Frame();
+        EXPECT_EQ(TakeNotes(), "stop");
+        EXPECT_FALSE(Node("Actor").GetComponent<ScriptComponent>());
+    }
+
+    TEST_F(ScriptReloadTest, ALookupOfSaveThatRemovesItsComponentCallsNoSave) {
+        WriteScript("leave.luau", LeavingOnSaveLookup("victim:component('ScriptProbeComponent'):RemoveScript()"));
+        Load(ScriptNode("Actor", "leave.luau", R"(<component type="ScriptProbeComponent"/>)"));
+        Frame();
+
+        Save("leave.luau", "function S:start() self:note('never') end");
+        Frame();
+        EXPECT_EQ(TakeNotes(), "stop");
+        EXPECT_FALSE(Node("Actor").GetComponent<ScriptComponent>());
+    }
+
+    TEST_F(ScriptReloadTest, ALookupOfSaveThatWritesScriptCallsNoSaveAndStartsTheNewFile) {
+        WriteScript("next.luau", "function S:start() self:note('next') end");
+        WriteScript("leave.luau", LeavingOnSaveLookup("victim:component('ScriptComponent').script = 'script_reload/next.luau'"));
+        Load(ScriptNode("Actor", "leave.luau"));
+        Frame();
+
+        Save("leave.luau", "function S:start() self:note('never') end");
+        Frame();
+        Frame();
+        EXPECT_EQ(TakeNotes(), "stop next");
+    }
+
+    TEST_F(ScriptReloadTest, ALookupOfRestoreThatRemovesItsComponentCallsNoSave) {
+        WriteScript("leave.luau", Format("{} function S:save() log:Note('save') return 1 end function S:restore() end function S:stop() self:note('stop') end", kKeepVictim));
+        Load(ScriptNode("Actor", "leave.luau", R"(<component type="ScriptProbeComponent"/>)"));
+        Frame();
+
+        // `restore` is asked of the new file's class, whose chunk reaches the old instance through a global
+        Save("leave.luau", R"(function S:start() self:note('never') end
+setmetatable(S, { __index = function(_, key)
+    if key == 'restore' then
+        victim:component('ScriptProbeComponent'):RemoveScript()
+        return function() end
+    end
+end }))");
         Frame();
         EXPECT_EQ(TakeNotes(), "stop");
         EXPECT_FALSE(Node("Actor").GetComponent<ScriptComponent>());

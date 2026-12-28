@@ -25,13 +25,6 @@ namespace BECore {
         BE_CPP_ONLY("a script writes the fields columns, rows") void SetGrid(int32_t columns, int32_t rows);
         BE_CPP_ONLY("a script writes the fields flipX, flipY") void SetFlip(bool flipX, bool flipY);
 
-        BE_CPP_ONLY("a script reads the field flipX") [[nodiscard]] bool IsFlippedX() const {
-            return _flipX;
-        }
-        BE_CPP_ONLY("a script reads the field flipY") [[nodiscard]] bool IsFlippedY() const {
-            return _flipY;
-        }
-
     private:
         BE_REFLECT_FIELD int32_t _columns = 1;
         BE_REFLECT_FIELD int32_t _rows = 0;

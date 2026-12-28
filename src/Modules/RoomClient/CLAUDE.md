@@ -18,6 +18,8 @@ Everything is delivered on the calling thread by `PollEvent()`; **no callback ev
 
 A `lobby` or `view` that is announced and not yet taken is not announced again (the getters hold the latest); a full queue drops the oldest event. A text that is not a well-formed server message is dropped with a log line and an `Error bad_server_message`; a type this client does not know is ignored (a newer server). A `lobby` or `view` outside the room, or for another room code, is dropped.
 
+- **How the seat is learned.** `joined` and `view` name it, a `lobby` does not: it carries one change, so in the lobby phase a player whose seat is vacated has moved to the seat that turned human. A seat only asked for (`ChooseSeat`) is kept apart, in order, since the server answers in order: `GetSeat()` shows the newest one, `IsHost()` never does.
+
 ## Accounts
 
 `Host` and `Join` take a ticket, `HasAccount()` says what `joined` answered (the contract: `.claude/rules/rooms-accounts.md`). The client holds a ticket only until its message is sent or the attempt ends: it is in no session and no log, and a return by token needs none. `RequestRecord` and `DeleteAccount`: `.claude/rules/rooms-records.md`, "The client".
@@ -78,5 +80,5 @@ for (const RoomClientEvent& event : _events) {
 ## Limits and what is left
 
 - **Linux desktop `wss://`** has no backend: `IsTlsSupported()` is false there and `Open` refuses `wss://` (a Linux client reaches a hosted server through a proxy that speaks `ws://`, or in the browser build). A backend over the system's OpenSSL or GnuTLS is a later entry (`RemoteControl/Tls/CLAUDE.md`, "Adding a backend").
-- **Not run:** Windows (`Socket::Connect` with `getaddrinfo`, the client threads, and the Schannel TLS backend, which has not even been compiled) and Linux are written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the first run there of the protocol and of `RoomPageTicket`.
+- **Not run:** Linux is written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the first run there of the protocol and of `RoomPageTicket`.
 - IPv6 (the `Socket` is IPv4), a proxy setting, spectators and chat are not in scope.

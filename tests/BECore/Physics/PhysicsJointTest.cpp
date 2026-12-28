@@ -9,6 +9,7 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/LogRecorder.h>
 #include <Physics/Components/DistanceJointComponent.h>
+#include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/PrismaticJointComponent.h>
 #include <Physics/Components/RevoluteJointComponent.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
@@ -331,7 +332,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(JoinsAsB("Hinge", "Other"));
     }
 
-    TEST_F(PhysicsJointTest, ADisabledJointIsNotInTheWorldAndAnEnabledOneIsMadeAsNew) {
+    TEST_F(PhysicsJointTest, ADisabledJointIsNotInTheWorldAndAnEnabledOneKeepsItsZero) {
         // About the bob's own centre, so that its turn moves no anchor
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWeightless, Pendulum(), HingeNode("Hinge", "Pivot", "Bob", {}, R"(<anchorA x="100" y="0"/>)"))));
         Step();
@@ -345,7 +346,34 @@ namespace BECore::Tests {
         hinge.SetEnabled(true);
         Step();
         ASSERT_EQ(Counters().jointCount, 1);
+        EXPECT_NEAR(AngleOf("Hinge"), 0.5f * B2_PI, kAngleTolerance);
+
+        // A withheld joint keeps it too
+        Write("Hinge", "anchorA.x", "1e30");
+        Step();
+        ASSERT_EQ(Counters().jointCount, 0);
+        Write("Hinge", "anchorA.x", "100");
+        Step();
+        EXPECT_NEAR(AngleOf("Hinge"), 0.5f * B2_PI, kAngleTolerance);
+
+        // A world built anew measures anew, though its bodies may get the ids of the old ones
+        Component<PhysicsWorld2DComponent>("World").SetUnitsPerMeter(50.0f);
+        Step();
         EXPECT_NEAR(AngleOf("Hinge"), 0.0f, kAngleTolerance);
+    }
+
+    TEST_F(PhysicsJointTest, ADistanceJointOfNoLengthKeepsTheOneItMeasuredOverADisable) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWeightless, Pendulum(), RodNode("Rod", "Pivot", "Bob"))));
+        Step();
+
+        DistanceJointComponent& rod = Component<DistanceJointComponent>("Rod");
+        rod.SetEnabled(false);
+        Require(Node("Bob").FindTransform()).SetPosition2D({400.0f + 3.0f * kArm, 200.0f - kHalfBody});
+        Step();
+        rod.SetEnabled(true);
+        Step();
+
+        EXPECT_NEAR(b2DistanceJoint_GetRestLength(JointOf("Rod")), kArm / Physics().GetState().unitsPerMeter, 1.0e-3f);
     }
 
     TEST_F(PhysicsJointTest, ContentValidateListsWhatKeepsAJointFromWhatWasWritten) {

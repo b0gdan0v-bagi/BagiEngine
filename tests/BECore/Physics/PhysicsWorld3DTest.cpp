@@ -148,6 +148,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(Physics3D().IsBuilt());
     }
 
+    TEST_F(PhysicsWorld3DTest, AChangedGravityWakesASleepingBodyAndAnotherWriteDoesNot) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), ContactBall3D("Ball", 0.0f, 0.5f))));
+        Step(5 * kStepsPerSecond);
+        RigidBodyComponent& body = Component<RigidBodyComponent>("Ball");
+        ASSERT_FALSE(body.IsAwake());
+        PhysicsWorld3DComponent& world = Component<PhysicsWorld3DComponent>("World3D");
+        const float rest = Require(Node("Ball").FindTransform()).GetPosition().y;
+
+        world.SetGravity(world.GetGravity());
+        EXPECT_FALSE(body.IsAwake());
+
+        world.SetGravity({0.0f, -kOtherGravity, 0.0f});
+        Step(kStepsPerSecond);
+
+        EXPECT_GT(Require(Node("Ball").FindTransform()).GetPosition().y, rest + 1.0f);
+    }
+
     TEST_F(PhysicsWorld3DTest, ValuesOutOfRangeAreClampedWithOneErrorAndOneFinding) {
         ASSERT_NO_FATAL_FAILURE(Load(R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" collisionSteps="500" maxBodies="0" unitsPerMeter="-1">
             <gravity x="0" y="-1e30" z="0"/></component></components></node>)"));

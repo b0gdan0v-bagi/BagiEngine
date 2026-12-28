@@ -5,6 +5,7 @@
 // `PbrShading.h`, the CPU form of the model, from the scene's own light, camera and material.
 
 #include <BECore/Renderer/Render3D/PbrShading.h>
+#include <Common/GpuHdrCases.h>
 #include <Common/GpuLightCases.h>
 
 namespace BECore::Tests::GpuPbr {
@@ -710,6 +711,94 @@ namespace BECore::Tests::GpuPbr {
         ExpectSurface(stage, image, first, atFirst, GpuLight::kUp, GpuLight::kUp, rough);
         ExpectSurface(stage, image, second, atSecond, GpuLight::kUp, GpuLight::kUp, metal);
         backend.WaitIdle();
+    }
+
+    // ---- The HDR path ----
+
+    inline constexpr float kBrightSun = 20.0f;
+    /// A light that a half float target cannot hold: an infinity there unless a shader keeps the value finite
+    inline constexpr float kBeyondHalf = 1.0e6f;
+
+    /// The largest colour channel of a pixel, 0 for one the image does not have
+    inline int Brightest(const PixelBuffer& image, uint32_t x, uint32_t y) {
+        const size_t offset = (static_cast<size_t>(y) * image.width + x) * kPixelChannels;
+        if (x >= image.width || y >= image.height || offset + kPixelChannels > image.rgba.size()) {
+            ADD_FAILURE() << "no pixel (" << x << ", " << y << ")";
+            return 0;
+        }
+        return std::max({image.rgba[offset], image.rgba[offset + 1], image.rgba[offset + 2]});
+    }
+
+    /// The peak of a mirror-smooth metal under a bright sun is above the largest half float: it shows white through the tonemap, and neither
+    /// it nor the bloom turns anything black
+    inline void ExpectASharpHighlightAboveTheHalfRangeToStayWhite(IRenderer& backend) {
+        ASSERT_TRUE(GpuHdr::DrawsIntoFloatTargets(backend));
+        GpuLight::Stage stage(backend);
+        const GpuLight::Sample peak = GpuLight::SampleAt(stage.scene.camera, kMirror, GpuLight::kUp);
+        const GpuLight::Sample aside = GpuLight::SampleAt(stage.scene.camera, Vec3{-2.4f, 0.0f, 0.0f}, GpuLight::kUp);
+        stage.scene.light.direction = SunToMirrorAt(stage.scene.camera.position, peak.point, GpuLight::kUp);
+        stage.scene.light.intensity = kBrightSun;
+        stage.scene.post.tonemap = Tonemap::Aces;
+        stage.AddQuad({0.0f, 0.0f}, {5.0f, 4.0f}, MakeMaterial(1.0f, 0.0f));
+
+        for (const float strength : {0.0f, 1.0f}) {
+            SCOPED_TRACE(::testing::Message() << "bloom " << strength);
+            stage.scene.post.bloom.strength = strength;
+            const PixelBuffer image = stage.Capture(backend);
+            ExpectPixel(image, peak.x, peak.y, Color{255, 255, 255, 255});
+            EXPECT_GT(Brightest(image, aside.x, aside.y), kPixelTolerance);
+        }
+    }
+
+    /// An emissive far above the half range, and two Add billboards that each come near it and pass it together: the writers hold their own
+    /// colour, and only the readers of the picture can hold the sum
+    inline void ExpectWhatPassesTheHalfRangeToStayWhiteUnderBloom(IRenderer& backend) {
+        ASSERT_TRUE(GpuHdr::DrawsIntoFloatTargets(backend));
+        GpuLight::Stage stage(backend);
+        stage.scene.light.direction = Vec3{0.0f, 0.0f, -1.0f};
+        stage.scene.light.intensity = kBeyondHalf;
+        stage.scene.ambient.intensity = 0.0f;
+        stage.scene.post.tonemap = Tonemap::Aces;
+        stage.scene.post.bloom.strength = 1.0f;
+        const Vec3 atEmissive{-2.4f, 0.0f, 0.0f};
+        const Vec3 atAdded{2.4f, 0.0f, 0.0f};
+        Material glowing = MakeMaterial(0.0f, 1.0f, Vec3{kBeyondHalf, kBeyondHalf, kBeyondHalf});
+        stage.AddQuad({atEmissive.x, atEmissive.y}, {1.0f, 1.0f}, glowing);
+        const Array<Billboard, 2> layers{Billboard{.position = atAdded, .size = Vec2{2.0f, 2.0f}}, Billboard{.position = atAdded, .size = Vec2{2.0f, 2.0f}}};
+        stage.scene.billboardGroups.push_back(BillboardGroup{.billboards = {layers.data(), layers.size()}, .blend = BlendMode::Add, .lit = true});
+
+        const PixelBuffer image = stage.Capture(backend);
+        const GpuLight::Sample emissive = GpuLight::SampleAt(stage.scene.camera, atEmissive, GpuLight::kUp);
+        const GpuLight::Sample added = GpuLight::SampleAt(stage.scene.camera, atAdded, GpuLight::kUp);
+        ExpectPixel(image, emissive.x, emissive.y, Color{255, 255, 255, 255});
+        ExpectPixel(image, added.x, added.y, Color{255, 255, 255, 255});
+    }
+
+    /// A quad scaled by 0 along its normal has a zero normal: it shows the ambient light the model gives one, and its neighbour and the bloom
+    /// stay as they are
+    inline void ExpectAFlattenedMeshToShowTheAmbientLight(IRenderer& backend) {
+        ASSERT_TRUE(GpuHdr::DrawsIntoFloatTargets(backend));
+        GpuLight::Stage stage(backend);
+        LightWithTheSun(stage.scene);
+        stage.scene.ambient.intensity = 0.5f;
+        const Material material = MakeMaterial(0.0f, kRoughness);
+        const Vec3 atFlat{-1.5f, 0.0f, 0.0f};
+        const Vec3 atWhole{1.5f, 0.0f, 0.0f};
+        stage.scene.instances.push_back(MeshInstance{stage.quad.Get(), material, Mat4::Translation(atFlat) * Mat4::Scale(Vec3{1.0f, 1.0f, 0.0f})});
+        stage.AddQuad({atWhole.x, atWhole.y}, {1.0f, 1.0f}, material);
+
+        ASSERT_TRUE(Differ(Expected(stage, material, atFlat, Vec3{}), Expected(stage, material, atFlat)));
+        const PixelBuffer straight = stage.Capture(backend);
+        ExpectSurface(stage, straight, material, atFlat, Vec3{});
+        ExpectSurface(stage, straight, material, atWhole);
+
+        stage.scene.post.tonemap = Tonemap::Aces;
+        stage.scene.post.bloom.strength = 1.0f;
+        const PixelBuffer toned = stage.Capture(backend);
+        for (const Vec3& at : {atFlat, atWhole}) {
+            const GpuLight::Sample sample = GpuLight::SampleAt(stage.scene.camera, at, GpuLight::kUp);
+            EXPECT_GT(Brightest(toned, sample.x, sample.y), kPixelTolerance) << "at x " << at.x;
+        }
     }
 
 }  // namespace BECore::Tests::GpuPbr

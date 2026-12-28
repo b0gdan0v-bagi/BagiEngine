@@ -233,6 +233,51 @@ namespace BECore::Tests {
         EXPECT_GT(Position3D("Ball").x, stopped);
     }
 
+    TEST_F(PhysicsBody3DTest, ARotationFixedOnASpinningBodyStopsItsSpin) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kStillWorld3D, Ball3D("Ball", 0.0f, 0.0f, 0.0f, {}, R"(<angularVelocity x="0" y="0" z="3"/>)"))));
+        Step(8);
+        RigidBodyComponent& body = Component<RigidBodyComponent>("Ball");
+        ASSERT_GT(body.GetAngularVelocity().z, 1.0f);
+
+        ASSERT_NO_FATAL_FAILURE(Write(body, "fixedRotation", PropertyValue(true)));
+        body.OnPropertyWritten("fixedRotation");
+        const Quat locked = Require(Node("Ball").FindTransform()).GetRotation();
+        Step(8);
+
+        EXPECT_EQ(body.GetAngularVelocity(), Vec3{});
+        EXPECT_EQ(Require(Node("Ball").FindTransform()).GetRotation(), locked);
+    }
+
+    TEST_F(PhysicsBody3DTest, AStaticBodyTakesAWriteOfEveryFieldAndKeepsTheDampingForLater) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kStillWorld3D, Ball3D("Ball", 0.0f, 0.0f, 0.0f, R"(bodyType="Static")"))));
+        Step();
+        RigidBodyComponent& body = Component<RigidBodyComponent>("Ball");
+        struct Case {
+            StringView field;
+            PropertyValue value;
+        };
+        const Case cases[] = {{"linearDamping", PropertyValue(0.5)},  {"angularDamping", PropertyValue(0.25)}, {"gravityScale", PropertyValue(2.0)},
+                              {"fixedRotation", PropertyValue(true)}, {"bullet", PropertyValue(true)},         {"sleepAllowed", PropertyValue(false)}};
+        for (const Case& test : cases) {
+            ASSERT_NO_FATAL_FAILURE(Write(body, test.field, test.value));
+            body.OnPropertyWritten(test.field);
+        }
+        body.SetLinearVelocity({1.0f, 0.0f, 0.0f});
+        body.SetAngularVelocity({0.0f, 1.0f, 0.0f});
+        // The inspector names no field
+        ASSERT_NO_FATAL_FAILURE(Write(body, "linearDamping", PropertyValue(0.75)));
+        body.OnPropertyWritten({});
+        Step();
+
+        ASSERT_NO_FATAL_FAILURE(Write(body, "bodyType", PropertyValue(String("Dynamic"))));
+        body.OnPropertyWritten("bodyType");
+
+        EXPECT_EQ(LinearDampingOf("Ball"), 0.75f);
+        const JPH::Body* const jolt = FindJoltBody("Ball");
+        ASSERT_NE(jolt, nullptr);
+        EXPECT_EQ(jolt->GetMotionProperties()->GetAngularDamping(), 0.25f);
+    }
+
     TEST_F(PhysicsBody3DTest, ARemovedBodyLeavesNoJoltBodyAndABodyWithoutAColliderMakesNone) {
         constexpr StringView kBare = R"(<node name="Bare"><components><component type="TransformComponent"/><component type="RigidBodyComponent"/></components></node>)";
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld3D, kFloor3D, Ball3D("Ball", 0.0f, 3.0f), kBare)));

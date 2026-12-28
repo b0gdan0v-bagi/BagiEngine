@@ -31,7 +31,7 @@ namespace BECore::Tests {
         constexpr int kSteadyFrames = 10;
         constexpr uint16_t kPort = 8321;
         constexpr StringView kSecret = "tok-secret-0123456789abcdef";
-        constexpr StringView kEmptyTable = R"({"server":"test","instructions":"","tools":[],"guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
+        constexpr StringView kEmptyTable = R"({"server":"test","instructions":"","tools":[],"guide":{},"scriptGuide":"","hints":{}})";
 
         /// What the model sends: toasts, the MCP server requests and the Console command
         class Recorder : public SubscriptionHolder {

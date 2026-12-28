@@ -301,4 +301,28 @@ namespace BECore::Tests {
         ExpectCleanWire(table);
     }
 
+    TEST_F(RoomServerHostileTest, ASecondDriverOfAClientDoesNotAnswerTheSameViewAgain) {
+        const uint16_t port = StartServer();
+        Clients table;
+        ASSERT_NO_FATAL_FAILURE(OpenTable(port, "cards", kHumansOfAPair, table));
+        table[0]->Start();
+        const auto onTurn = [&] { return std::find_if(table.begin(), table.end(), [](const auto& client) { return HasActions(*client); }); };
+        ASSERT_TRUE(WaitUntil(
+            [&] {
+                for (const auto& client : table) {
+                    Drain(*client);
+                }
+            },
+            [&] { return onTurn() != table.end(); }, kPlayLimit));
+        RoomSocketClient& client = **onTurn();
+
+        HandPlayer(client).ActIfItsTurn();
+        HandPlayer(client).ActIfItsTurn();
+
+        // The server answers in order, so an error for a repeated action would be here before the pong
+        client.Send(PingMessage{});
+        ASSERT_TRUE(client.WaitFor(RoomMessageTypes::kPong).has_value());
+        EXPECT_EQ(CountOf(client, RoomMessageTypes::kError), 0u);
+    }
+
 }  // namespace BECore::Tests

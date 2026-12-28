@@ -11,7 +11,7 @@ namespace BECore {
         if (!_window) {
             return;
         }
-        ImGui_ImplSDL3_InitForOpenGL(_window, _context);
+        _imguiPlatformStarted = ImGui_ImplSDL3_InitForOpenGL(_window, _context);
         if (!_imgui.Start(_maxTextureSide)) {
             LOG_ERROR("WebGlRendererBackend: ImGui is not drawn");
         }
@@ -42,6 +42,11 @@ namespace BECore {
 
     void WebGlRendererBackend::ShutdownImGui() {
         _imgui.Stop();
+        // Apart from the renderer: its start can fail after the platform backend's
+        if (_imguiPlatformStarted && ImGui::GetCurrentContext() && ImGui::GetIO().BackendPlatformUserData) {
+            ImGui_ImplSDL3_Shutdown();
+        }
+        _imguiPlatformStarted = false;
     }
 
 }  // namespace BECore

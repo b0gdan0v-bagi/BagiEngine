@@ -15,6 +15,7 @@ namespace BECore {
         constexpr size_t kCloseCodeSize = 2;
         constexpr size_t kMaxHeaderSize = 1 + 1 + 8 + kMaskSize;  // flags, length marker, 64-bit length, masking key
         constexpr uint8_t kFirstControlOpcode = 0x8;
+        constexpr size_t kReadChunkSize = 16 * 1024;  // one receive of ReadWebSocketMessages()
 
         bool IsControlOpcode(uint8_t opcode) {
             return opcode >= kFirstControlOpcode;
@@ -28,6 +29,14 @@ namespace BECore {
         /// The close codes that may appear on the wire (RFC 6455 section 7.4): 1004, 1005, 1006 and 1015 are reserved
         bool IsSendableCloseCode(uint16_t code) {
             return (code >= 1000 && code <= 1003) || (code >= 1007 && code <= 1014) || (code >= 3000 && code <= 4999);
+        }
+
+        /// How many bytes after the first two hold the length of a payload of @p payloadBytes
+        size_t ExtendedLengthSize(size_t payloadBytes) {
+            if (payloadBytes < kLength16Marker) {
+                return 0;
+            }
+            return payloadBytes <= std::numeric_limits<uint16_t>::max() ? 2 : 8;
         }
 
         /// Writes the low @p byteCount bytes of @p value, most significant first; returns @p byteCount
@@ -52,20 +61,22 @@ namespace BECore {
 
     }  // namespace
 
+    size_t GetWebSocketFrameSize(size_t payloadBytes, bool masked) {
+        return 2 + ExtendedLengthSize(payloadBytes) + (masked ? kMaskSize : 0) + payloadBytes;
+    }
+
     void AppendFrame(Vector<uint8_t>& out, uint8_t opcode, Span<const uint8_t> payload, Optional<WebSocketMask> mask, bool fin) {
         Array<uint8_t, kMaxHeaderSize> header{};
         size_t headerSize = 0;
         header[headerSize++] = static_cast<uint8_t>((fin ? kFinBit : 0) | (opcode & kOpcodeMask));
 
         const uint8_t maskBit = mask ? kMaskBit : 0;
-        if (payload.size() < kLength16Marker) {
+        const size_t lengthSize = ExtendedLengthSize(payload.size());
+        if (lengthSize == 0) {
             header[headerSize++] = static_cast<uint8_t>(maskBit | payload.size());
-        } else if (payload.size() <= std::numeric_limits<uint16_t>::max()) {
-            header[headerSize++] = static_cast<uint8_t>(maskBit | kLength16Marker);
-            headerSize += WriteBigEndian(header.data() + headerSize, payload.size(), 2);
         } else {
-            header[headerSize++] = static_cast<uint8_t>(maskBit | kLength64Marker);
-            headerSize += WriteBigEndian(header.data() + headerSize, payload.size(), 8);
+            header[headerSize++] = static_cast<uint8_t>(maskBit | (lengthSize == 2 ? kLength16Marker : kLength64Marker));
+            headerSize += WriteBigEndian(header.data() + headerSize, payload.size(), lengthSize);
         }
         if (mask) {
             for (size_t i = 0; i < kMaskSize; ++i) {
@@ -73,7 +84,7 @@ namespace BECore {
             }
         }
 
-        out.reserve(out.size() + headerSize + payload.size());
+        out.reserve(out.size() + GetWebSocketFrameSize(payload.size(), mask.has_value()));
         // Plain pointers: an Array iterator is a pointer in EASTL, and its insert does not take MSVC's class iterator of a std:: container
         out.insert(out.end(), header.data(), header.data() + headerSize);
         if (!mask) {
@@ -303,6 +314,43 @@ namespace BECore {
                     message.payload = payload.subspan(kCloseCodeSize);
                 }
                 return Optional<WebSocketMessageView>(message);
+        }
+    }
+
+    void ReadWebSocketMessages(WebSocketFrameParser& parser, Span<const uint8_t> pending, FunctionRef<Optional<size_t>(Span<uint8_t>)> receive, FunctionRef<bool(WebSocketMessageView)> onMessage,
+                               FunctionRef<void(const WebSocketProtocolError&)> onProtocolError) {
+        // The zone ends before a callback runs, so the parse is not counted with the dispatch; the blocking receive is outside it
+        const auto feed = [&parser](Span<const uint8_t> bytes) {
+            BE_PROFILE_SCOPE("WS read");
+            parser.Feed(bytes);
+        };
+        const auto pop = [&parser] {
+            BE_PROFILE_SCOPE("WS read");
+            return parser.PopView();
+        };
+        feed(pending);
+
+        Array<uint8_t, kReadChunkSize> chunk;
+        for (;;) {
+            for (;;) {
+                const auto popped = pop();
+                if (!popped) {
+                    onProtocolError(popped.error());
+                    return;
+                }
+                if (!popped->has_value()) {
+                    break;
+                }
+                if (!onMessage(**popped)) {
+                    return;
+                }
+            }
+
+            const Optional<size_t> received = receive(Span<uint8_t>(chunk.data(), chunk.size()));
+            if (!received) {
+                return;
+            }
+            feed(Span<const uint8_t>(chunk.data(), *received));
         }
     }
 

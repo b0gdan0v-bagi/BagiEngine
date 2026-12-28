@@ -41,7 +41,7 @@ namespace BECore::Tests {
   "server":"t","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"scriptGuide":"s",
   "tools":[{"name":"guide","description":"d","run":"guide","inputSchema":{"type":"object","properties":{"topic":{},"recipe":{}}},"renames":{},"writes":false,"endsGroup":false},
            {"name":"howto","description":"d","run":"howto","inputSchema":{"type":"object","properties":{"query":{}}},"renames":{},"writes":false,"endsGroup":false}],
-  "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{},"deniedBuiltIns":[])";
+  "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{})";
 
         constexpr const char* kTwoRecipes = R"(,"recipes":[
   {"topic":"tools","recipe":"scene_set","title":"Setting a field","keywords":["set","field"],"text":"## Setting a field\nUse scene_set.\n"},
@@ -69,7 +69,7 @@ namespace BECore::Tests {
   "server":"t","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"scriptGuide":"s",
   "tools":[)";
         constexpr const char* kNextTableTail = R"(],
-  "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{"boom":"Try again."},"deniedBuiltIns":[]})";
+  "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{"boom":"Try again."}})";
 
         /// A tool row of `run` with the extra members @p extra (JSON members with their leading comma, empty for none) and the schema's @p properties (a JSON object)
         String ToolRow(StringView name, StringView run, StringView extra, StringView properties = "{}") {
@@ -1091,8 +1091,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(McpProtocolTest, AKeyThatAnOlderTableHadIsIgnored) {
-        const auto table =
-            McpTable::Parse(R"({"server":"test","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"tools":[],"guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})");
+        const auto table = McpTable::Parse(R"({"server":"test","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"tools":[],"guide":{},"scriptGuide":"","hints":{}})");
         ASSERT_TRUE(table.has_value()) << table.error().c_str();
         EXPECT_EQ((*table)->GetInstructions(), "i");
     }

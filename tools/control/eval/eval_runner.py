@@ -10,7 +10,6 @@ A scenario with a `checkout` runs its agent in a copy of the repository's tracke
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -19,10 +18,11 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shots"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
 
+import bagi_process  # noqa: E402
 import bagi_project  # noqa: E402
 import eval_agent  # noqa: E402
 import eval_journal  # noqa: E402
@@ -246,7 +246,7 @@ class EditorSession:
         assert process is not None
         deadline = time.monotonic() + self.timeouts.startup
         while time.monotonic() < deadline:
-            for line in process.log_path.read_text(errors="replace").splitlines():
+            for line in process.log_path.read_text(encoding="utf-8", errors="replace").splitlines():
                 position = line.find(ADDRESS_PATTERN)
                 if position >= 0:
                     return line[position + len(ADDRESS_PATTERN):].split()[0]
@@ -283,7 +283,7 @@ class EditorSession:
         process.stop(self.timeouts.shutdown)
         self._process = None
         self.problems = process.log_problems()
-        log = process.log_path.read_text(errors="replace") if process.log_path.exists() else ""
+        log = process.log_path.read_text(encoding="utf-8", errors="replace") if process.log_path.exists() else ""
         if self.token and self.token in log:
             self.problems.append(TOKEN_IN_LOG_PROBLEM)
             log = log.replace(self.token, "<token>")
@@ -388,7 +388,8 @@ def _run_agent(item: eval_scenarios.EvalScenario, settings: eval_agent.AgentSett
     with open(stream_path, "wb") as stream, open(error_path, "wb") as errors:
         try:
             process = subprocess.Popen(
-                command, cwd=workdir, env=environment, stdin=subprocess.DEVNULL, stdout=stream, stderr=errors, **_own_group()
+                command, cwd=workdir, env=environment, stdin=subprocess.DEVNULL, stdout=stream, stderr=errors,
+                **bagi_process.group_options(bagi_process.CREATE_NEW_PROCESS_GROUP),
             )
         except OSError as error:
             raise RunnerError(f"cannot start the agent {command[0]}: {error}") from error
@@ -396,29 +397,12 @@ def _run_agent(item: eval_scenarios.EvalScenario, settings: eval_agent.AgentSett
             result.agentExitCode = process.wait(timeout=item.timeout_seconds)
         except subprocess.TimeoutExpired:
             result.timedOut = True
-            _kill_group(process)
+            bagi_process.kill_tree(process, wait=False)
             result.agentExitCode = process.wait()
         except BaseException:  # Ctrl+C: the agent is in its own group and would outlive the run
-            _kill_group(process)
+            bagi_process.kill_tree(process, wait=False)
             process.wait()
             raise
     result.agent = eval_agent.parse_stream(stream_path.read_text(encoding="utf-8", errors="replace").splitlines())
     if result.timedOut:
         result.agent.errorText = f"the agent was killed after {item.timeout_seconds:g} s"
-
-
-def _own_group() -> dict[str, Any]:
-    """Popen arguments that make the agent the leader of a process group, so a kill reaches what it started too."""
-    if sys.platform == "win32":
-        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-    return {"start_new_session": True}
-
-
-def _kill_group(process: subprocess.Popen) -> None:
-    if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
-        return
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass

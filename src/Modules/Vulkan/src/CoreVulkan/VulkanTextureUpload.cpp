@@ -278,7 +278,8 @@ namespace BECore {
             return texture;
         }
 
-        texture->SetLoaded(path, backend.GetTexturePipeline(), vkDevice, allocation.pool, image, imageMemory, imageView, allocation.set, texWidth, texHeight, levels, data.bytes);
+        const VulkanGpuHandles handles{.descriptorSet = allocation.set, .descriptorPool = allocation.pool, .imageView = imageView, .image = image, .memory = imageMemory};
+        texture->SetLoaded(path, pipeline, backend.GetRetireQueue(), vkDevice, handles, texWidth, texHeight, levels, data.bytes);
         taken = true;
 
         LOG_DEBUG("VulkanTextureUpload: uploaded texture '{}' ({}x{}, {} mip levels)", path.ToStringView(), texWidth, texHeight, levels);

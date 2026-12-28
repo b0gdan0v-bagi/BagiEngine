@@ -4,10 +4,13 @@
 // The engine's light units have no division by pi (a light of intensity 1 gives a surface facing it its albedo), so the specular is
 // multiplied by pi to stay beside the diffuse.
 
+#include "Finite.slangh"
+#include "MathConstants.slangh"
+
 static const float kMinRoughness = 0.045;
 static const float kMinNormalDotView = 0.0001;
 static const float kDielectricF0 = 0.04;
-static const float kPbrPi = 3.14159265358979;
+static const float kPbrPi = kBagiPi;
 
 // The split-sum fit of Karis, "Physically Based Shading on Mobile"
 static const float4 kFitC0 = float4(-1.0, -0.0275, -0.572, 0.022);
@@ -49,7 +52,7 @@ float3 PbrSpecularResponse(PbrSurface surface, float3 normal, float3 toViewer, f
         return float3(0.0, 0.0, 0.0);
     }
     const float normalDotView = max(dot(normal, toViewer), kMinNormalDotView);
-    const float3 halfway = normalize(toLight + toViewer);
+    const float3 halfway = SafeNormalize(toLight + toViewer);
     const float normalDotHalf = saturate(dot(normal, halfway));
     const float viewDotHalf = saturate(dot(toViewer, halfway));
 

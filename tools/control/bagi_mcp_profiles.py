@@ -34,6 +34,7 @@ from bagi_mcp_tools import (  # noqa: E402
     HOWTO_TOOLS,
     REMOTE_TOOLS,
     SERVER_NAME,
+    read_job,
 )
 from bagi_session import AppSession, SessionError  # noqa: E402
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
@@ -486,10 +487,7 @@ def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
         state: running, succeeded, failed or cancelled. wait: seconds to wait for the end, 0 to 30; poll with it and never loop without it. since: the logNext of an earlier answer, for the lines after it.
         """
-        params: dict[str, Any] = {"id": id, "wait": wait}
-        if since is not None:
-            params["since"] = since
-        return call("job_status", params)
+        return read_job(call, id, wait, since)
 
     @reports_refusals
     def job_cancel(id: str) -> dict[str, Any]:

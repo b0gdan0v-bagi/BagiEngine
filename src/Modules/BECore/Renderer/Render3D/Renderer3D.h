@@ -42,6 +42,9 @@ namespace BECore {
      * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
      * renderer is destroyed.
      *
+     * The passes that draw a mesh again (the shadow map, the ambient occlusion, the motion vectors) drop the faces the lit pass drops
+     * (InstanceBatches::CullOf()).
+     *
      * The point and spot lights of the scene reach the lit pass and the decals alone: at most kMaxLocalLights of them the picture, and each
      * instance and each decal at most kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines
      * below have none.
@@ -209,8 +212,12 @@ namespace BECore {
         /// intensity above 0 and `levelCount` at least 1) and @p fog as the contract of `LitFrameConstants` says. A density below 0 or not finite, or a non-finite parameter of the fog, is no fog
         static void FillEnvironmentConstants(const Environment3D* environment, const Fog3D& fog, LitFrameConstants& frame);
 
-        /// The Draw block of one instance, for a caller's own draw with the single-draw pipelines below
+        /// The Draw block of one instance, for a caller's own draw with the single-draw pipelines below. Render() draws only the instanced and skinned
+        /// forms and never fills this block
         [[nodiscard]] static DrawConstants MakeDrawConstants(const MeshInstance& instance);
+
+        // The three single-draw pipelines take a DrawConstants in `Draw` and are for a caller's own draw: Render() draws with none of them. The
+        // lit ones are Lambert alone (no environment, fog, local lights or metallic-roughness)
 
         /// The description of the lit pipeline (the shader `Lit3D`, the Vertex3D layout)
         [[nodiscard]] static PipelineDesc MakeLitPipelineDesc();
@@ -262,9 +269,9 @@ namespace BECore {
 
     private:
         /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one, that without culling, and
-        /// the skinned, the fading and the skinned fading one, each with and without culling
+        /// the skinned, the fading and the skinned fading one, each with and without culling (cull `Front` is a state of a material, MaterialPipelines)
         static constexpr size_t kLitVariantCount = 9;
-        static constexpr size_t kShadowVariantCount = 10;  ///< static, skinned, static cut out, static bent by the wind and fading, each with and without culling
+        static constexpr size_t kShadowVariantCount = 5 * EnumUtils<CullMode>::Count();  ///< static, skinned, static cut out, static bent by the wind and fading, per cull mode
 
         static constexpr size_t kCullChunkBlocks = 8;  ///< blocks of _bounds that one box in _chunkBounds stands for
         static constexpr size_t kCullChunkInstances = kCullChunkBlocks * AabbBlock::kLanes;

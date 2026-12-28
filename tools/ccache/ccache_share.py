@@ -365,7 +365,7 @@ def run(cmd: list[str], cwd: Path, env: dict[str, str], log: Path | None = None)
             result = subprocess.run(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT)
         text = log.read_text(encoding="utf-8", errors="replace")
     else:
-        result = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, errors="replace")
+        result = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         text = result.stdout + result.stderr
     if result.returncode != 0:
         tail = "\n".join(text.splitlines()[-25:])
@@ -374,7 +374,7 @@ def run(cmd: list[str], cwd: Path, env: dict[str, str], log: Path | None = None)
 
 
 def ccache_stats(env: dict[str, str]) -> dict[str, int]:
-    return parse_print_stats(subprocess.run(["ccache", "--print-stats"], env=env, capture_output=True, text=True, check=True).stdout)
+    return parse_print_stats(subprocess.run(["ccache", "--print-stats"], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout)
 
 
 @dataclass

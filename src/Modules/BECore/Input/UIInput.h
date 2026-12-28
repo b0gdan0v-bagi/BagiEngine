@@ -140,6 +140,10 @@ namespace BECore {
         bool DispatchMouseMotion(const SDL_MouseMotionEvent& event);
         bool DispatchMouseWheel(const SDL_MouseWheelEvent& event);
 
+        /// For a feeder whose gates drop the release of a press it dispatched: the holder of the press gets the up at kOffTheOutput,
+        /// so it neither clicks nor drops and no motion drags on. A press nobody holds is left alone
+        void CancelPress(uint32_t which, uint8_t button);
+
         /// Asks the handlers for a Back, topmost first, wherever the pointer is, down to the first that takes it or blocks it (`IUIInputHandler::BlocksBack`);
         /// no event of SDLEvents follows one nobody took
         /// @return true when a handler took it

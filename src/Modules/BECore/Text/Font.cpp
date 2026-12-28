@@ -2,6 +2,7 @@
 
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Profiler/Alloc/AllocRouting.h>
+#include <BECore/Text/FontCheck.h>
 #include <BECore/Text/Utf8.h>
 #include <Generated/Font.gen.hpp>
 
@@ -58,6 +59,8 @@ namespace BECore {
 #define STBTT_STATIC
 #define STBTT_malloc(size, userData) ((void)(userData), ::BECore::StbAllocate((size)))
 #define STBTT_free(ptr, userData) ((void)(userData), ::BECore::StbRelease((ptr)))
+// The parser asserts on what a file may hold (a format or a flag it does not read) and handles the case right after, so no input may abort a Debug build
+#define STBTT_assert(x) ((void)0)
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-function"
@@ -80,11 +83,19 @@ namespace BECore {
         constexpr int kFamilyNameId = 1;
         constexpr int kUtf16UnitBytes = 2;
         constexpr int kByteBits = 8;
+        // What rounding a box out to whole pixels may add to a side
+        constexpr float kGlyphBoxRounding = 2.0f;
 
     }  // namespace
 
     struct Font::Impl {
         stbtt_fontinfo info{};
+        bool hasFamilyName = false;  // the 'name' table passed the check
+
+        /// The index the parser may be given: it reads the metrics of one past the glyphs outside their table
+        [[nodiscard]] int KnownGlyph(uint32_t glyph) const {
+            return glyph < static_cast<uint32_t>(info.numGlyphs) ? static_cast<int>(glyph) : 0;
+        }
     };
 
     Font::Font() = default;
@@ -97,13 +108,28 @@ namespace BECore {
             return font;
         }
         font->_data = std::move(data);
+        const auto tables = CheckFontData(Span<uint8_t>(font->_data.data(), font->_data.size()));
+        if (!tables) {
+            LOG_ERROR("Font: '{}' is refused: {}", name.ToStringView(), tables.error());
+            font->SetFailed(name);
+            return font;
+        }
         font->_impl = MakeUnique<Impl>();
         const unsigned char* bytes = font->_data.data();
         const int offset = stbtt_GetFontOffsetForIndex(bytes, 0);
         if (offset < 0 || stbtt_InitFont(&font->_impl->info, bytes, offset) == 0) {
+            LOG_ERROR("Font: '{}' is refused: stb_truetype cannot read it", name.ToStringView());
             font->SetFailed(name);
             return font;
         }
+        // The parser reads these tables only where it has an offset for them
+        if (!tables->kern) {
+            font->_impl->info.kern = 0;
+        }
+        if (!tables->gpos) {
+            font->_impl->info.gpos = 0;
+        }
+        font->_impl->hasFamilyName = tables->name;
         font->_path = name;
         font->_state = ResourceState::Loaded;
         return font;
@@ -126,7 +152,7 @@ namespace BECore {
 
     String Font::GetFamilyName() const {
         String family;
-        if (!_impl) {
+        if (!_impl || !_impl->hasFamilyName) {
             return family;
         }
         int length = 0;
@@ -157,10 +183,12 @@ namespace BECore {
     }
 
     uint32_t Font::FindGlyph(char32_t codePoint) const {
-        if (!_impl) {
+        // The parser takes an int, and a negative one would index the file backwards
+        if (!_impl || codePoint > Utf8::kMaxCodePoint) {
             return 0;
         }
-        return static_cast<uint32_t>(stbtt_FindGlyphIndex(&_impl->info, static_cast<int>(codePoint)));
+        const int glyph = stbtt_FindGlyphIndex(&_impl->info, static_cast<int>(codePoint));
+        return static_cast<uint32_t>(_impl->KnownGlyph(static_cast<uint32_t>(glyph)));
     }
 
     uint32_t Font::ResolveGlyph(char32_t codePoint) const {
@@ -191,7 +219,7 @@ namespace BECore {
         }
         int advance = 0;
         int leftSideBearing = 0;
-        stbtt_GetGlyphHMetrics(&_impl->info, static_cast<int>(glyph), &advance, &leftSideBearing);
+        stbtt_GetGlyphHMetrics(&_impl->info, _impl->KnownGlyph(glyph), &advance, &leftSideBearing);
         return static_cast<float>(advance) * stbtt_ScaleForMappingEmToPixels(&_impl->info, fontSize);
     }
 
@@ -199,7 +227,7 @@ namespace BECore {
         if (!_impl) {
             return 0.0f;
         }
-        const int kerning = stbtt_GetGlyphKernAdvance(&_impl->info, static_cast<int>(left), static_cast<int>(right));
+        const int kerning = stbtt_GetGlyphKernAdvance(&_impl->info, _impl->KnownGlyph(left), _impl->KnownGlyph(right));
         return static_cast<float>(kerning) * stbtt_ScaleForMappingEmToPixels(&_impl->info, fontSize);
     }
 
@@ -215,9 +243,11 @@ namespace BECore {
         int y1 = 0;
         {
             const StbScratchGuard guard;  // a CFF outline is built (and freed) to measure it
-            stbtt_GetGlyphBitmapBox(&_impl->info, static_cast<int>(glyph), scale, scale, &x0, &y0, &x1, &y1);
+            stbtt_GetGlyphBitmapBox(&_impl->info, _impl->KnownGlyph(glyph), scale, scale, &x0, &y0, &x1, &y1);
         }
-        if (x1 <= x0 || y1 <= y0) {
+        // A longer side comes from a lying glyph header, and the picture would be sized by it
+        const float longestSide = fontSize * static_cast<float>(kMaxGlyphEms) + kGlyphBoxRounding;
+        if (x1 <= x0 || y1 <= y0 || static_cast<float>(x1 - x0) > longestSide || static_cast<float>(y1 - y0) > longestSide) {
             return box;
         }
         box.width = static_cast<uint32_t>(x1 - x0);
@@ -235,7 +265,7 @@ namespace BECore {
         }
         const float scale = stbtt_ScaleForMappingEmToPixels(&_impl->info, fontSize);
         const StbScratchGuard guard;
-        stbtt_MakeGlyphBitmap(&_impl->info, coverage.data(), static_cast<int>(box.width), static_cast<int>(box.height), static_cast<int>(box.width), scale, scale, static_cast<int>(glyph));
+        stbtt_MakeGlyphBitmap(&_impl->info, coverage.data(), static_cast<int>(box.width), static_cast<int>(box.height), static_cast<int>(box.width), scale, scale, _impl->KnownGlyph(glyph));
     }
 
     GlyphBitmap Font::RasterizeGlyph(uint32_t glyph, float fontSize) const {

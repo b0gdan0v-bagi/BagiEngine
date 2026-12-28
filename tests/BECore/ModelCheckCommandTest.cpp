@@ -94,6 +94,58 @@ namespace BECore::Tests {
         EXPECT_EQ(report->counts.triangles, 1u);
     }
 
+    TEST(ModelCheckCommandTest, ALevelPastTheLastOneOfANodeCountsItsLastOne) {
+        ModelData model;
+        for (const size_t triangles : {4, 2, 1}) {
+            ModelPrimitive primitive;
+            primitive.mesh.indices.resize(triangles * 3);
+            model.meshes.push_back(ModelMesh{{std::move(primitive)}, {}});
+        }
+        const auto node = [&model](uint32_t mesh) {
+            ModelNode added;
+            added.mesh = mesh;
+            model.nodes.push_back(std::move(added));
+            return static_cast<uint32_t>(model.nodes.size() - 1);
+        };
+        const uint32_t deep = node(0);
+        const uint32_t shallow = node(0);
+        node(1);  // no levels
+        const uint32_t middle = node(1);
+        const uint32_t low = node(2);
+        model.nodes[middle].isLowerLevel = true;
+        model.nodes[low].isLowerLevel = true;
+        model.nodes[deep].lod = 0u;
+        model.lods.push_back(ModelLod{{middle, low}, {0.5f, 0.25f, 0.1f}});
+        model.nodes[shallow].lod = 1u;
+        model.lods.push_back(ModelLod{{low}, {0.5f, 0.1f}});
+
+        const Vector<ModelLevel> levels = CountModelLevels(model);
+        ASSERT_EQ(levels.size(), 3u);
+        EXPECT_EQ(At(levels, 0).triangles, 4u + 4u + 2u);
+        EXPECT_EQ(At(levels, 1).triangles, 2u + 1u + 2u);
+        EXPECT_EQ(At(levels, 2).triangles, 1u + 1u + 2u);
+    }
+
+    TEST(ModelCheckCommandTest, OneDeepNodeBesideManyShallowOnesIsCountedInLinearTime) {
+        constexpr uint32_t kCount = 100000;
+        ModelData model;
+        ModelPrimitive primitive;
+        primitive.mesh.indices.resize(3);
+        model.meshes.push_back(ModelMesh{{std::move(primitive)}, {}});
+        ModelNode node;
+        node.mesh = 0u;
+        model.nodes.resize(kCount, node);
+        ModelNode level = node;
+        level.isLowerLevel = true;
+        model.nodes.push_back(std::move(level));
+        model.nodes.front().lod = 0u;
+        model.lods.push_back(ModelLod{Vector<uint32_t>(kCount, kCount), Vector<float>(kCount + 1, 0.0f)});
+
+        const Vector<ModelLevel> levels = CountModelLevels(model);
+        ASSERT_EQ(levels.size(), kCount + 1u);
+        EXPECT_EQ(At(levels, kCount).triangles, kCount);
+    }
+
     TEST(ModelCheckCommandTest, ARefusedFileIsAnsweredWithTheSentenceOfTheImport) {
         const Vector<uint8_t> bytes = GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])");
         const auto imported = ImportGlb({bytes.data(), bytes.size()});

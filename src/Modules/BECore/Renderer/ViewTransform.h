@@ -16,6 +16,8 @@ namespace BECore {
         float offsetX = 0.0f;
         float offsetY = 0.0f;
         float zoom = 1.0f;  ///< the camera's share of `scale`, so that a reader can tell it from the share of the fit
+        /// The `scale` a passing effect (a show / hide transition) stretches from: text is made for this one, not for every value on the way. 0: `scale` is its own resting scale
+        float restingScale = 0.0f;
 
         /// The sizes a text is rasterized at under a zooming camera, per doubling of the zoom: more steps stretch a glyph less and make more atlases
         static constexpr float kRasterStepsPerDoubling = 4.0f;
@@ -44,16 +46,21 @@ namespace BECore {
 
         /// The map that applies @p inner first and this one to its result
         [[nodiscard]] constexpr ViewTransform Compose(const ViewTransform& inner) const {
-            return {scale * inner.scale, offsetX + inner.offsetX * scale, offsetY + inner.offsetY * scale, zoom * inner.zoom};
+            const float resting = restingScale != 0.0f || inner.restingScale != 0.0f ? RestScale() * inner.RestScale() : 0.0f;
+            return {scale * inner.scale, offsetX + inner.offsetX * scale, offsetY + inner.offsetY * scale, zoom * inner.zoom, resting};
+        }
+
+        [[nodiscard]] constexpr float RestScale() const {
+            return restingScale != 0.0f ? restingScale : scale;
         }
 
         /**
-         * @brief The pixels per unit a text is laid out and rasterized at: `scale` itself without a zoom, else the share of the fit times
+         * @brief The pixels per unit a text is laid out and rasterized at: RestScale() itself without a zoom, else the share of the fit times
          *        the zoom rounded up to the next step, so that a smoothly zooming camera asks for few sizes and a glyph is only ever shrunk.
          */
         [[nodiscard]] float RasterScale() const {
             if (zoom == 1.0f || zoom <= 0.0f) {
-                return scale;
+                return RestScale();
             }
             // A zoom that is a step but for rounding stays on it
             constexpr float kStepSlack = 1e-3f;
@@ -61,7 +68,7 @@ namespace BECore {
             // The division gives back the fit only up to its last bits, which would lay a text out again for every zoom value
             constexpr float kFitPrecision = 65536.0f;
             int exponent = 0;
-            const float mantissa = std::frexp(scale / zoom, &exponent);
+            const float mantissa = std::frexp(RestScale() / zoom, &exponent);
             const float fit = std::ldexp(std::round(mantissa * kFitPrecision) / kFitPrecision, exponent);
             return fit * std::exp2(step / kRasterStepsPerDoubling);
         }

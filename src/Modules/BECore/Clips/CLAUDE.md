@@ -87,8 +87,9 @@ A `Clip` sub-track plays `clip` as a sub-`Timeline` of its parent's: every time 
 
 ## Particle sub-tracks
 
-A `Particle` sub-track plays the `ParticleEmitterComponent` or `ParticleEmitter3DComponent` (the 2D one when a node holds both) of the node `target` (`child/<name>[/child/<name>]*`, empty is the root) inside `(start, start + length)`. It is one tween clip whose setter edge-triggers `Play()` and `Stop()`: a tween, not two callbacks, because a `yoyo`'s backward leg runs mirrored and a callback `Stop` would come before its `Play`. A hold before it makes a seek back stop the emitter.
+A `Particle` sub-track plays the `ParticleEmitterComponent` or `ParticleEmitter3DComponent` (the 2D one when a node holds both) of the node `target` (`child/<name>[/child/<name>]*`, empty is the root) inside `(start, start + length)`. It is one stretch (`Timeline::InsertStretch`) whose setter edge-triggers `Play()` and `Stop()`: a tween, not two callbacks, because a `yoyo`'s backward leg runs mirrored and a callback `Stop` would come before its `Play`. A hold before it makes a seek back stop the emitter.
 
+- **A step that jumps the whole stretch** (a short `length`, a hitch; also on a backward leg) plays the emitter for its next update: a one-shot fires its burst, a looping one spawns what that update is due. Never on a `Seek`, nor from a muted layer.
 - **A `Seek` into the stretch starts the emitter**, one to or past its end stops it ("never on a `Seek`" is the callbacks' rule). Weight 0 stops it too, a weight above 0 starts it again.
 - **Stopped when the timeline dies**, however the clip ends: the setter's destructor stops an emitter it started. Never `Clear()` on the emitter: the live particles finish.
 - `playOnStart` of an emitter defaults to true: an emitter a clip drives is authored `playOnStart="false"`.
@@ -117,3 +118,14 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 - **`content_validate`** reads the config without logging and runs `CheckClip` against the node: each fault is an `Error` of the field `clipName` or `clip`; neither a name nor anything to play is a `Warning`.
 - **In content** an instance overrides `clip` as any field; a save of a differing `clip` writes a patch of the changed fields, with `tracks` and `subTracks` whole, and loads back equal.
 - There is no pause (speed is above 0), and a scene that is not active keeps its clips running (the tweens look at no scene).
+
+## The clock of the animators (`ClipTrack.h`)
+
+`ModelAnimator` (`Model/CLAUDE.md`) and `SkeletonAnimator` (`Skeleton2D/CLAUDE.md`) play a layer on one `ClipFadeTrack`: the clip's time, what `Play()`, `Stop()` and a seek do, and the cross-fade. A rule of playing is changed there, once; where a clip is at a time (wrap or hold) is `LoopedClipTime()` of `Animation/ClipTime.h`. The file is not about `AnimationClip`, and its names differ from `ClipTrack` of `AnimationClip.h`, a track of keys.
+
+- It holds no pose: it knows a clip by index, the caller gives its duration, and sampling, mixing, masks, events and root motion stay with each player.
+- **An interrupting fade** calls the player's `freeze` before any field changes: the picture to keep is computed from the running fade.
+
+## The layers of an animated component (`AnimationLayers.h`)
+
+`AnimatorComponent` and `SkeletonComponent` share it for their base clip and `layers`: the lookup by name, the fields a play writes, the checks of `content_validate`, the once-per-name record of unknown names and the clip times of a state dump. Their reflected layer structs and play options stay their own, so each keeps its content form.

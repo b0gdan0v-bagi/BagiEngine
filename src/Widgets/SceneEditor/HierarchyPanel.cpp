@@ -558,6 +558,10 @@ namespace BECore {
         }
 
         void Draw(Scene& scene, HierarchyState& state, const SceneSelection& selection, SceneEditHistory& history) {
+            // Anything may have removed them since the last draw, and what is below reads them, not only compares
+            const auto live = [&scene](const SceneNode* node) { return node != nullptr ? HierarchyModel::FindNode(scene.GetRootNode(), node) : nullptr; };
+            state.selected = live(state.selected);
+            state.renameTarget = live(state.renameTarget);
             state.dragNode = nullptr;
             if (const ImGuiPayload* payload = ImGui::GetDragDropPayload(); payload != nullptr && payload->IsDataType(kNodePayload)) {
                 state.dragNode = FindNodeByRuntimeId(scene.GetRootNode(), *static_cast<const uint64_t*>(payload->Data));

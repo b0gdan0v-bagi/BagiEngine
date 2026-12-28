@@ -18,12 +18,17 @@ namespace BECore {
         ShaderDescriptor descriptor;
         /// The real path of the `.slang` file the descriptor names
         String sourcePath;
-        /// Every layer's `config/shaders`, the top layer first: `#include` finds a file there, the first match winning
+        /// Every layer's `config/shaders`, the top layer first. A file of an upper folder wins for every `#include` in `CompileShader`, which
+        /// compiles from copies when `slangc`'s own order (beside the including file first) would not give that (`ShaderSourceView.h`)
         Vector<String> includeFolders;
         ShaderToolPaths tools;
         /// A folder that exists and is this compile's alone while it runs: the tools write their output there, and the compile removes every file it made
         String workFolder;
         Vector<ShaderForm> forms{kAllShaderForms.begin(), kAllShaderForms.end()};
+        /// Off leaves `#line`, which names the source files by path, out of the text forms
+        bool lineDirectives = true;
+        /// When not null, set true by a run of a tool that did not start or did not end: it says nothing about the shader, so it may be tried again
+        bool* toolDidNotRun = nullptr;
     };
 
     /**
