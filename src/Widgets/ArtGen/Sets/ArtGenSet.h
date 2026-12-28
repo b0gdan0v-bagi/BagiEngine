@@ -98,6 +98,7 @@ namespace BECore {
         Vector<ArtGenSetJob> jobs;
         Optional<ArtGenSetProcessing> processing;  // an image set: none until the first Accept all (or for good, see IsLegacyAccepted)
         Optional<ArtGenReference> reference;       // the picture every job's run is given (a style source); none: the preset's own `reference` applies
+        bool referenceNamedHere = false;           // this session was handed `reference`, so it may be anywhere; never written to the manifest
         String atlas;                              // an image set: the atlas group its sprites join and are packed into; empty: loose PNGs
         ArtGenTarget target = ArtGenTarget::Service;
     };

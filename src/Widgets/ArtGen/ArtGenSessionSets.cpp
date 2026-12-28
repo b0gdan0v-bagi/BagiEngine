@@ -426,6 +426,7 @@ namespace BECore {
         set.count = request.count;
         set.seed = request.seed ? *request.seed : DrawSeed();
         set.reference = std::move(request.reference);
+        set.referenceNamedHere = true;
         // The catalog is empty until the service has polled, so this is a guess; StartJob and the first reported variant settle it
         set.kind = String(kKindImage);
         set.kind = KindOfSet(set);
@@ -536,6 +537,16 @@ namespace BECore {
 
     bool ArtGenSession::StartJob(ArtGenSet& set, ArtGenSetJob& job) {
         set.kind = KindOfSet(set);
+        // A manifest travels with a copied project, and the service trusts the picture of a request: one read from disk stays in the app
+        if (set.reference && !set.referenceNamedHere) {
+            if (const Optional<StringView> outside = ArtGenReferenceOutside(StringView(_appRoot), *set.reference)) {
+                const String reason = Format("the reference picture '{}' of artgen/out/{}/manifest.json is not inside the app: queue a new set with the picture", *outside, set.name);
+                EndArtGenJob(job, ArtGenSetJobState::Failed, StringView(reason));
+                SaveSet(set);
+                ++_version;
+                return false;
+            }
+        }
         ArtGenRun next;
         next.id = _nextId++;
         next.state = ArtGenRunState::Queued;

@@ -19,6 +19,10 @@ namespace BECore {
 
     }  // namespace
 
+    Path ResolveAtlasSource(StringView virtualPath) {
+        return CoreManager::GetFileSystem().ResolveContentPath(virtualPath);
+    }
+
     std::expected<SpriteEntry, String> AcceptedSpriteEntryInGroup(const TextureLibrary& library, PoolString sprite, PoolString texturePath, uint32_t width, uint32_t height, StringView group) {
         if (!IsValidSpriteName(group)) {
             return std::unexpected(Format("'{}' is not an atlas name (1 to {} of A-Z a-z 0-9 _ -)", group, kMaxSpriteNameLength));
@@ -109,7 +113,7 @@ namespace BECore {
             return fail(String("the app has no assets folder"));
         }
         auto& library = CoreManager::GetTextureLibrary();
-        auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
+        auto resolve = [](StringView path) { return ResolveAtlasSource(path); };
         const AtlasIo io{assetsDir, resolve};
         auto packed = PackGroupAfterAccept(library, group, io, [] { return SaveGameLibraryForAccept(); }, StringView());
         if (!packed) {

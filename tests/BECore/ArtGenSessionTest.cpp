@@ -1086,6 +1086,28 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("artgen_save_preset", R"({"name":"ok"})").ErrorCode(), "invalid_params");
     }
 
+    TEST_F(ArtGenSessionTest, SaveRefusesAPresetWhosePictureIsOutsideTheAppAndAGenerateDoesNot) {
+        const TestTempFolder other{"artgen_session_other"};
+        const String outside = String((other.Root() / "a.png").View());
+        const String reference = Format(R"({{"image":"{}","mode":"init"}})", outside);
+        const String preset = JsonWith(kDraftPreset, "/reference", reference);
+
+        const auto saved = session.SavePreset("mine", preset);
+        ASSERT_FALSE(saved.has_value());
+        EXPECT_NE(saved.error().find(outside), String::npos) << saved.error().c_str();
+        EXPECT_EQ(Call("artgen_save_preset", Format(R"({{"name":"mine","preset":{}}})", preset)).ErrorCode(), "invalid_params");
+        EXPECT_FALSE(IsRegularFile((appRoot.Root() / "artgen" / "presets" / "mine.json").View()));
+
+        EXPECT_TRUE(session.SavePreset("mine", JsonWith(kDraftPreset, "/reference", R"({"image":"assets/a.png","mode":"init"})")).has_value());
+
+        // The request's picture is the caller's own choice
+        Call("artgen_poll", kReadyPoll);
+        const ControlReply generated = Call("artgen_generate", Format(R"({{"preset":"wood","reference":{},"subject":"knight"}})", reference));
+        ASSERT_TRUE(IntOf(generated.Result(), "id").has_value()) << String(generated.Text()).c_str();
+        const ControlReply poll = Call("artgen_poll", kReadyPoll);
+        EXPECT_EQ(StringOf(MemberOf(MemberOf(poll.Result(), "request"), "reference"), "image"), outside);
+    }
+
     TEST_F(ArtGenSessionTest, KindsComeWithThePresetsTheWorkflowsAndTheImages) {
         const String params = JsonWith(JsonWith(kCatalogPoll, "/presets/0/kind", R"("audio")"), "/workflows/0/kind", R"("audio")");
         Call("artgen_poll", params);

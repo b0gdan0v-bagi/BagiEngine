@@ -55,7 +55,7 @@ Whoever may file a todo entry writes an order, and it reaches the file system of
 | Every preset and workflow name (also a preset's `workflow` and the values of a workflow's `reference` map) is a preset name that is no Windows device; no two differ only in case | Each becomes a file name: `load_workflow` would follow `../` |
 | A `files` key is a relative `/`-separated path of plain ASCII names, none a device or starting with a dot, ending `.png`, `.jpg` or `.jpeg`; not under `artgen/presets/` or `artgen/workflows/`, no two that differ only in case | It is a path written on the machine, whatever its file system folds; a preset must not come in unchecked as a "picture" |
 | A file is a PNG or JPEG that states one size, at most 4096 a side | Other programs decode it; a huge or a second size is a memory bomb |
-| A preset's reference pictures are keys of `files` | `resolve_image` takes an absolute path as it is: any picture of the machine would go into the run |
+| A preset's reference pictures are keys of `files` | The run reads them from the order's own folder, so a picture the order does not carry is not there: the whole order is refused before anything runs |
 | A preset has no `provider` but `comfyui`; `size` is at most 4096 a side; `params` values are single values | No money is spent from a page, and a param cannot carry a structure into the graph |
 | A node's `class_type` is one of the engine's own workflows' or `LoraLoader` / `LoraLoaderModelOnly` | ComfyUI's custom and file nodes read, write and fetch anything |
 | A `filename_prefix` is a plain name, and no named input sets it | It is where ComfyUI saves |

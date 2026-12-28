@@ -2,6 +2,7 @@
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TempPath.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <gtest/gtest.h>
 
@@ -24,6 +25,25 @@ namespace BECore::Tests {
         }
 
     }  // namespace
+
+    TEST(ArtGenReferenceTest, APresetsPictureIsInsideTheAppByARelativeOrAnAbsolutePath) {
+        const TestTempFolder app{"artgen_reference_app"};
+        const TestTempFolder other{"artgen_reference_other"};
+        const String inside = String((app.Root() / "assets" / "a.png").View());
+        const String outside = String((other.Root() / "a.png").View());
+
+        ArtGenReference reference{String("style"), String("assets/a.png")};
+        reference.moreImages = {inside};
+        EXPECT_FALSE(ArtGenReferenceOutside(app.Root().View(), reference).has_value());
+
+        for (const String& image : {outside, Format("{}/../a.png", app.Root().View()), String("../a.png"), String("assets\\a.png"), String("/a.png"), String("//host/share/a.png")}) {
+            reference.moreImages = {inside, image};
+            EXPECT_EQ(ArtGenReferenceOutside(app.Root().View(), reference), Optional<StringView>(StringView(image))) << image.c_str();
+        }
+        reference.image = outside;
+        reference.moreImages.clear();
+        EXPECT_EQ(ArtGenReferenceOutside(app.Root().View(), reference), Optional<StringView>(StringView(outside)));
+    }
 
     TEST(ArtGenReferenceTest, AReferenceReadFromJsonWritesBackTheSame) {
         const auto read = ReadArtGenReference(JsonDoc(kReferenceText));

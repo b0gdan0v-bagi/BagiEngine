@@ -16,6 +16,7 @@ sys.path.insert(0, str(ARTGEN_DIR))
 import artgen_comfyui  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_reference  # noqa: E402
+import artgen_service  # noqa: E402
 from artgen_comfyui import ReferenceUse  # noqa: E402
 from artgen_generators import tiny_png  # noqa: E402
 from test_artgen import graph_of  # noqa: E402
@@ -614,3 +615,86 @@ def test_what_is_no_small_picture_is_refused_naming_the_path(game, make, message
     with pytest.raises(artgen_reference.ReferenceImageError, match=message) as refused:
         artgen_reference.resolve_image(game, image)
     assert f"'{image}'" in str(refused.value)
+
+
+# --- who named the path: a preset's pictures stay in the app, a request's may be anywhere
+
+
+def request_of(app_root, preset, reference=None):
+    return artgen_service.Request(preset=preset, subject="knight", app_root=app_root, reference=reference)
+
+
+def style_preset(game, *images):
+    """A preset whose pictures the provider only takes as files, several at once: preparing its reference asks no server."""
+    reference = {"mode": "style", "image": images[0], **({"moreImages": list(images[1:])} if images[1:] else {})}
+    data = {"preset": 1, "provider": "gemini", "prompt": "a {subject}", "reference": reference}
+    return artgen_preset.parse_preset(data, "wood", game)
+
+
+@pytest.fixture
+def pictures(game, tmp_path):
+    """(inside, outside): a picture of the app and one beside the app's folder."""
+    return put(game, "assets/rook.png", PNG), put(tmp_path / "elsewhere", "private.png", PNG)
+
+
+def assert_refused(request, preset_name, path):
+    with pytest.raises(artgen_service.RequestError, match="not inside the app.*Reference slot") as refused:
+        artgen_service.prepare_reference(request)
+    assert f"the preset '{preset_name}'" in str(refused.value) and f"'{path}'" in str(refused.value)
+
+
+@pytest.mark.parametrize("outside_path", [
+    lambda game, outside: str(outside),
+    lambda game, outside: str(game / ".." / "elsewhere" / "private.png"),
+    lambda game, outside: str(outside) + "\0",
+], ids=["outside", "up and out of the root", "nul"])
+def test_a_presets_absolute_path_outside_the_app_is_refused(game, pictures, outside_path):
+    path = outside_path(game, pictures[1])
+    assert_refused(request_of(game, style_preset(game, path)), "wood", path)
+
+
+def test_every_picture_of_a_preset_is_held_to_the_app(game, pictures):
+    outside = str(pictures[1])
+    assert_refused(request_of(game, style_preset(game, "assets/rook.png", outside)), "wood", outside)
+
+
+def test_a_draft_is_held_like_a_file(game, pictures):
+    outside = str(pictures[1])
+    data = {**PRESET, "reference": {"mode": "init", "image": outside}}
+    draft = artgen_preset.parse_preset(data, artgen_preset.DRAFT, game, source=artgen_preset.DRAFT)
+    assert_refused(request_of(game, draft), "draft", outside)
+
+
+def test_a_presets_pictures_inside_the_app_are_read_by_a_relative_and_an_absolute_path(game, pictures):
+    preset = style_preset(game, "assets/rook.png", str(pictures[0]))
+    _, read = artgen_service.prepare_reference(request_of(game, preset))
+    assert [picture.data for picture in read] == [PNG, PNG]
+
+
+def test_a_requests_picture_may_lie_anywhere_whatever_the_preset_names(game, pictures):
+    outside = str(pictures[1])
+    preset = style_preset(game, outside)
+    reference, read = artgen_service.prepare_reference(request_of(game, preset, {"mode": "style", "image": outside}))
+    assert reference["image"] == outside and [picture.data for picture in read] == [PNG]
+
+
+def test_a_presets_link_inside_the_app_that_leads_out_is_refused(game, pictures):
+    link = game / "assets" / "link.png"
+    try:
+        link.symlink_to(pictures[1])
+    except (OSError, NotImplementedError):
+        pytest.skip("no symlinks here")
+    assert_refused(request_of(game, style_preset(game, str(link))), "wood", str(link))
+
+
+def test_only_an_engine_preset_also_reads_the_engines_assets(game, tmp_path, monkeypatch):
+    assets = tmp_path / "engine" / "assets"
+    path = str(put(assets, "stock.png", PNG))
+    monkeypatch.setattr(artgen_reference, "ENGINE_ASSETS", assets)
+    data = {**PRESET, "reference": {"mode": "init", "image": path}}
+    engines = artgen_preset.parse_preset(data, "stock", game, source=artgen_preset.SOURCE_ENGINE)
+    assert artgen_service.prepare_reference(request_of(game, engines))[1][0].data == PNG
+    assert artgen_service.prepare_reference(request_of(None, engines))[1][0].data == PNG
+    apps = artgen_preset.parse_preset(data, "stock", game)
+    assert_refused(request_of(game, apps), "stock", path)
+    assert_refused(request_of(None, apps), "stock", path)
