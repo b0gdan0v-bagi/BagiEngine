@@ -56,16 +56,9 @@ namespace BECore {
             return std::unexpected(String("MotionBlurChain: the device has no float color target"));
         }
         for (size_t step = 0; step < kStepCount; ++step) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[step];
-            if (pipeline) {
-                continue;
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(static_cast<MotionBlurStep>(step)), _pipelines[step], "MotionBlurChain"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(static_cast<MotionBlurStep>(step));
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("MotionBlurChain: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         const uint32_t tileSize = MakeMotionBlurShutter(settings, width, height, kMotionBlurReferenceInterval).tileSize;
         if (_width != width || _height != height || _tileSize != tileSize) {
@@ -135,9 +128,7 @@ namespace BECore {
     }
 
     void MotionBlurChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
     }
 
     void MotionBlurChain::Reset() {

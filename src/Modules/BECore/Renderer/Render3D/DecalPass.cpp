@@ -63,16 +63,9 @@ namespace BECore {
             return std::unexpected(String("DecalPass: no buffer for the box of the decals"));
         }
         for (const DecalDraw& draw : draws) {
-            IntrusivePtr<IGpuPipeline>& pipeline = PipelineOf(format, shadowed, draw.blend);
-            if (pipeline) {
-                continue;
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(shadowed, draw.blend, format), PipelineOf(format, shadowed, draw.blend), "DecalPass"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(shadowed, draw.blend, format);
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("DecalPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         return {};
     }
@@ -129,9 +122,7 @@ namespace BECore {
     void DecalPass::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
         for (Array<Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount>, 2>& byFormat : _pipelines) {
             for (Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount>& pipelines : byFormat) {
-                for (IntrusivePtr<IGpuPipeline>& pipeline : pipelines) {
-                    RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-                }
+                RemakeIfShaderReplaced(device, library, seenRevision, pipelines);
             }
         }
     }

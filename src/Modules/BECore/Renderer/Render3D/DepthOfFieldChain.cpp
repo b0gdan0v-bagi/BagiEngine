@@ -59,16 +59,9 @@ namespace BECore {
             return std::unexpected(Format("DepthOfFieldChain: the output of {} x {} is too small", width, height));
         }
         for (size_t step = 0; step < kStepCount; ++step) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[step];
-            if (pipeline) {
-                continue;
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(static_cast<DepthOfFieldStep>(step)), _pipelines[step], "DepthOfFieldChain"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(static_cast<DepthOfFieldStep>(step));
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("DepthOfFieldChain: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         if (_width != width || _height != height) {
             Release();
@@ -131,9 +124,7 @@ namespace BECore {
     }
 
     void DepthOfFieldChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
     }
 
     void DepthOfFieldChain::Reset() {

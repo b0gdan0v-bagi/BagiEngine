@@ -31,18 +31,6 @@ namespace BECore {
             return {1, 16};
         }
 
-        std::expected<void, String> MakeOnce(IGpuDevice& device, const PipelineDesc& desc, IntrusivePtr<IGpuPipeline>& pipeline) {
-            if (pipeline) {
-                return {};
-            }
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("AmbientOcclusionPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
-            return {};
-        }
-
         bool HasSize(const IntrusivePtr<IRenderTarget>& target, uint32_t width, uint32_t height) {
             return target && target->GetWidth() == width && target->GetHeight() == height;
         }
@@ -74,11 +62,11 @@ namespace BECore {
         if (width == 0 || height == 0) {
             return std::unexpected(String("AmbientOcclusionPass: the picture has no size"));
         }
-        if (std::expected<void, String> made = MakeOnce(device, MakeOcclusionPipelineDesc(), _occlusion); !made) {
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakeOcclusionPipelineDesc(), _occlusion, "AmbientOcclusionPass"); !made) {
             ReleaseTextures();
             return made;
         }
-        if (std::expected<void, String> made = MakeOnce(device, MakeBlurPipelineDesc(), _blur); !made) {
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakeBlurPipelineDesc(), _blur, "AmbientOcclusionPass"); !made) {
             ReleaseTextures();
             return made;
         }

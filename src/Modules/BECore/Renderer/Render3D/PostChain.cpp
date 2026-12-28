@@ -43,16 +43,12 @@ namespace BECore {
             return;
         }
         IntrusivePtr<IGpuPipeline>& pipeline = _viewPipelines[ViewIndex(view)];
-        if (!pipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(MakeViewPipelineDesc(view));
-            if (!made) {
-                if (!_viewFailureReported) {
-                    _viewFailureReported = true;
-                    LOG_WARNING("PostChain: the view {} is not drawn, the picture is: {}", EnumUtils<PostView>::ToString(view), made.error());
-                }
-                return;
+        if (const std::expected<void, String> made = MakePipelineOnce(device, MakeViewPipelineDesc(view), pipeline, "PostChain"); !made) {
+            if (!_viewFailureReported) {
+                _viewFailureReported = true;
+                LOG_WARNING("PostChain: the view {} is not drawn, the picture is: {}", EnumUtils<PostView>::ToString(view), made.error());
             }
-            pipeline = std::move(*made);
+            return;
         }
         _viewFailureReported = false;
         _view = view;
@@ -171,13 +167,8 @@ namespace BECore {
         if (!device.SupportsColorFormat(ColorFormat::Rgba16Float)) {
             return std::unexpected(String("PostChain: the device has no float color target"));
         }
-        IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[OperatorIndex(settings.tonemap)];
-        if (!pipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(MakeTonemapPipelineDesc(settings.tonemap));
-            if (!made) {
-                return std::unexpected(Format("PostChain: the pipeline {} was refused: {}", MakeTonemapPipelineDesc(settings.tonemap).shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakeTonemapPipelineDesc(settings.tonemap), _pipelines[OperatorIndex(settings.tonemap)], "PostChain"); !made) {
+            return made;
         }
         if (!_target || _target->GetWidth() != width || _target->GetHeight() != height) {
             _target = renderer.CreateColorTarget(width, height, ColorFormat::Rgba16Float);
@@ -256,12 +247,8 @@ namespace BECore {
         _depthOfField.FollowShaderReplacements(device, library, seenRevision);
         _motionBlur.FollowShaderReplacements(device, library, seenRevision);
         _temporal.FollowShaderReplacements(device, library, seenRevision);
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _viewPipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
+        RemakeIfShaderReplaced(device, library, seenRevision, _viewPipelines);
     }
 
     void PostChain::ReleaseTargets() {

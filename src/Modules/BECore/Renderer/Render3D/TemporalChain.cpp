@@ -37,16 +37,9 @@ namespace BECore {
 
     std::expected<void, String> TemporalChain::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const TemporalAaSettings& settings) {
         for (size_t pass = 0; pass < kPassCount; ++pass) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[pass];
-            if (pipeline) {
-                continue;
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(static_cast<TemporalPass>(pass)), _pipelines[pass], "TemporalChain"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(static_cast<TemporalPass>(pass));
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("TemporalChain: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         if (_width != width || _height != height) {
             Release();
@@ -124,9 +117,7 @@ namespace BECore {
     }
 
     void TemporalChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
     }
 
     void TemporalChain::Reset() {

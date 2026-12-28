@@ -2,11 +2,19 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
+#include <BECore/Types/Types.h>
 #include <cstdint>
 
 namespace BECore {
 
     class ShaderLibrary;
+
+    /**
+     * @brief Makes @p pipeline from @p desc unless it is made already
+     *
+     * A refusal leaves the pointer empty, so the next call asks again. Its error names @p owner, the shader and the device's reason.
+     */
+    [[nodiscard]] std::expected<void, String> MakePipelineOnce(IGpuDevice& device, const PipelineDesc& desc, IntrusivePtr<IGpuPipeline>& pipeline, StringView owner);
 
     /**
      * @brief Makes @p pipeline anew from its own description when `ShaderLibrary::Replace` replaced its shader after @p seenRevision
@@ -15,5 +23,8 @@ namespace BECore {
      * `ShaderLibrary::GetRevision()`, so that a refusal is logged once.
      */
     void RemakeIfShaderReplaced(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision, IntrusivePtr<IGpuPipeline>& pipeline);
+
+    /// The same for each of @p pipelines
+    void RemakeIfShaderReplaced(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision, Span<IntrusivePtr<IGpuPipeline>> pipelines);
 
 }  // namespace BECore

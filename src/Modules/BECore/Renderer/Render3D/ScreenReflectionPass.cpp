@@ -64,16 +64,11 @@ namespace BECore {
 
     std::expected<void, String> ScreenReflectionPass::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
         for (const InstanceBatch& draw : _draws) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[draw.cull == CullMode::None ? 1 : 0];
-            if (pipeline) {
-                continue;
+            const bool doubleSided = draw.cull == CullMode::None;
+            const PipelineDesc desc = MakePipelineDesc(doubleSided ? CullMode::None : CullMode::Back);
+            if (std::expected<void, String> made = MakePipelineOnce(device, desc, _pipelines[doubleSided ? 1 : 0], "ScreenReflectionPass"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(draw.cull == CullMode::None ? CullMode::None : CullMode::Back);
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("ScreenReflectionPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         return _source.Prepare(renderer, device, width, height);
     }
@@ -147,9 +142,7 @@ namespace BECore {
 
     void ScreenReflectionPass::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
         _source.FollowShaderReplacements(device, library, seenRevision);
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
     }
 
     void ScreenReflectionPass::Reset() {

@@ -47,21 +47,10 @@ namespace BECore {
         if (!device.SupportsColorFormat(ColorFormat::Rgba16Float)) {
             return std::unexpected(String("ScreenReflectionSource: the device has no float color target"));
         }
-        const auto make = [&device](IntrusivePtr<IGpuPipeline>& pipeline, const PipelineDesc& desc) -> std::expected<void, String> {
-            if (pipeline) {
-                return {};
-            }
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("ScreenReflectionSource: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
-            return {};
-        };
-        if (auto made = make(_copy, MakeCopyPipelineDesc()); !made) {
+        if (auto made = MakePipelineOnce(device, MakeCopyPipelineDesc(), _copy, "ScreenReflectionSource"); !made) {
             return made;
         }
-        if (auto made = make(_downsample, MakeDownsamplePipelineDesc()); !made) {
+        if (auto made = MakePipelineOnce(device, MakeDownsamplePipelineDesc(), _downsample, "ScreenReflectionSource"); !made) {
             return made;
         }
         if (_width == width && _height == height) {

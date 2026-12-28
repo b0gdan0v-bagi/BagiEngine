@@ -75,15 +75,6 @@ namespace BECore {
             return {forward, right, Cross(right, forward)};
         }
 
-        std::expected<void, String> MakePipeline(IGpuDevice& device, const PipelineDesc& desc, IntrusivePtr<IGpuPipeline>& pipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("Renderer3D: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
-            return {};
-        }
-
         PipelineDesc MakeInstanced(PipelineDesc desc, ShaderId shader) {
             desc.shader = shader;
             desc.instanceLayout = MakeInstanceDataLayout();
@@ -871,14 +862,12 @@ namespace BECore {
 
     IGpuPipeline* Renderer3D::PrepareSky(IGpuDevice& device, ColorFormat format) {
         IntrusivePtr<IGpuPipeline>& pipeline = _skyPipelines[FormatIndex(format)];
-        if (!pipeline) {
-            if (std::expected<void, String> made = MakePipeline(device, MakeSkyPipelineDesc(format), pipeline); !made) {
-                if (!_skyFailureReported) {
-                    _skyFailureReported = true;
-                    LOG_WARNING("Renderer3D: the sky is not drawn, the background is the clear colour: {}", made.error());
-                }
-                return nullptr;
+        if (const std::expected<void, String> made = MakePipelineOnce(device, MakeSkyPipelineDesc(format), pipeline, "Renderer3D"); !made) {
+            if (!_skyFailureReported) {
+                _skyFailureReported = true;
+                LOG_WARNING("Renderer3D: the sky is not drawn, the background is the clear colour: {}", made.error());
             }
+            return nullptr;
         }
         _skyFailureReported = false;
         return pipeline.Get();
@@ -945,21 +934,13 @@ namespace BECore {
         }
         for (Array<Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>, 2>& byFormat : _litPipelines) {
             for (Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>& pipelines : byFormat) {
-                for (IntrusivePtr<IGpuPipeline>& pipeline : pipelines) {
-                    RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
-                }
+                RemakeIfShaderReplaced(device, library, _shaderRevision, pipelines);
             }
         }
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _shadowDepthPipelines) {
-            RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
-        }
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _skyPipelines) {
-            RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, _shaderRevision, _shadowDepthPipelines);
+        RemakeIfShaderReplaced(device, library, _shaderRevision, _skyPipelines);
         for (Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount>& byFormat : _billboardPipelines) {
-            for (IntrusivePtr<IGpuPipeline>& pipeline : byFormat) {
-                RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
-            }
+            RemakeIfShaderReplaced(device, library, _shaderRevision, byFormat);
         }
         _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
         _decalPass.FollowShaderReplacements(device, library, _shaderRevision);
@@ -977,10 +958,8 @@ namespace BECore {
         }
         for (const BillboardDraw& draw : _billboards.Draws()) {
             IntrusivePtr<IGpuPipeline>& pipeline = _billboardPipelines[FormatIndex(format)][static_cast<size_t>(draw.blend)];
-            if (!pipeline) {
-                if (std::expected<void, String> made = MakePipeline(device, MakeBillboardPipelineDesc(draw.blend, format), pipeline); !made) {
-                    return made;
-                }
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakeBillboardPipelineDesc(draw.blend, format), pipeline, "Renderer3D"); !made) {
+                return made;
             }
         }
         if (!_billboardCorners) {
@@ -1049,7 +1028,7 @@ namespace BECore {
             desc = draw.sways ? MakeInstancedWindShadowDepthPipelineDesc() : MakeInstancedShadowDepthPipelineDesc();
         }
         desc.cullMode = draw.cull;
-        return MakePipeline(device, desc, pipeline);
+        return MakePipelineOnce(device, desc, pipeline, "Renderer3D");
     }
 
     std::expected<LitBinding, String> Renderer3D::PrepareLitBinding(IGpuDevice& device, const InstanceBatch& draw, bool shadowed, ColorFormat format) {
@@ -1066,7 +1045,7 @@ namespace BECore {
         if (binding.pipeline == nullptr) {
             IntrusivePtr<IGpuPipeline>& pipeline = _litPipelines[FormatIndex(format)][shadowed ? 1 : 0][variant];
             if (!pipeline) {
-                if (std::expected<void, String> made = MakePipeline(device, MakeLitVariantDesc(shadowed, variant, format), pipeline); !made) {
+                if (std::expected<void, String> made = MakePipelineOnce(device, MakeLitVariantDesc(shadowed, variant, format), pipeline, "Renderer3D"); !made) {
                     return std::unexpected(std::move(made.error()));
                 }
             }

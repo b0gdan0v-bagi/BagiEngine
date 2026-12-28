@@ -25,12 +25,9 @@ namespace BECore {
                 return;
             }
             desc.cullMode = cull;
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                error = std::unexpected(Format("MotionPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-                return;
+            if (std::expected<void, String> made = MakePipelineOnce(device, desc, pipeline, "MotionPass"); !made) {
+                error = std::move(made);
             }
-            pipeline = std::move(*made);
         }
 
         bool SameWind(const WindConstants& first, const WindConstants& second) {
@@ -95,12 +92,8 @@ namespace BECore {
     }
 
     std::expected<void, String> MotionPass::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
-        if (!_cameraPipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(MakeCameraPipelineDesc());
-            if (!made) {
-                return std::unexpected(Format("MotionPass: the pipeline {} was refused: {}", MakeCameraPipelineDesc().shader.ToStringView(), made.error()));
-            }
-            _cameraPipeline = std::move(*made);
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakeCameraPipelineDesc(), _cameraPipeline, "MotionPass"); !made) {
+            return made;
         }
         if (!_target || _target->GetWidth() != width || _target->GetHeight() != height) {
             _target = renderer.CreateColorTarget(width, height, ColorFormat::Rgba16Float);
@@ -254,15 +247,9 @@ namespace BECore {
 
     void MotionPass::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
         RemakeIfShaderReplaced(device, library, seenRevision, _cameraPipeline);
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _objectPipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _windPipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _reactivePipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _objectPipelines);
+        RemakeIfShaderReplaced(device, library, seenRevision, _windPipelines);
+        RemakeIfShaderReplaced(device, library, seenRevision, _reactivePipelines);
         RemakeIfShaderReplaced(device, library, seenRevision, _billboardPipeline);
     }
 
