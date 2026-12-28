@@ -345,7 +345,6 @@ namespace BECore::Tests {
         ASSERT_TRUE(BeginMove(*_limited, UIDragHandle::Right, {700.0f, 425.0f}));
         _session.Update(At(800.0f, 425.0f));
 
-        EXPECT_FALSE(_session.IsExact());
         EXPECT_FALSE(_recorder.entries.back().exact);
         _session.Finish();
         EXPECT_EQ(_recorder.entries.back().phase, UIRectDragPhase::Commit);

@@ -48,14 +48,6 @@ namespace BECore {
         [[nodiscard]] TypedRef GetObject() override;
         bool RunCommand(StringView id, StringView argument) override;
 
-        /**
-         * @brief The config @p changedConfig changed under its session: `ConfigDocumentStore::DropForChange`
-         *
-         * The store does this by itself on a `ConfigChangedEvent`.
-         * @return true when unsaved edits were dropped
-         */
-        bool DropStagedForChange(PoolString changedConfig);
-
         /// Whether the selected config lost edits to a change on disk (until the next selection, save or reload of its own)
         [[nodiscard]] bool ShowsChangedOnDiskNotice() const {
             const ConfigDocumentSession* const session = _store.GetSelected();

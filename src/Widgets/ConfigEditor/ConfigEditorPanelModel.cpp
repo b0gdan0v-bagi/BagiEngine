@@ -51,10 +51,6 @@ namespace BECore {
         }
     }
 
-    bool ConfigEditorPanelModel::DropStagedForChange(PoolString changedConfig) {
-        return _store.DropForChange(changedConfig);
-    }
-
     void ConfigEditorPanelModel::SelectConfig(PoolString name) {
         if (name != _store.GetSelectedName()) {
             // A question about the config left has nothing to answer any more

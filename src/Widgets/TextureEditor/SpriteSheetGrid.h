@@ -68,10 +68,6 @@ namespace BECore {
     [[nodiscard]] std::expected<GridSlicePlan, SheetGridError> PlanRectSlice(const TextureLibrary& library, PoolString texturePath, const Vector<Rect>& cells, const SheetGridNaming& naming,
                                                                              SheetConflictPolicy policy);
 
-    /// `ComputeGridCells`, then `PlanRectSlice`
-    [[nodiscard]] std::expected<GridSlicePlan, SheetGridError> PlanGridSlice(const TextureLibrary& library, PoolString texturePath, int sheetWidth, int sheetHeight, const SheetGridSpec& spec,
-                                                                             const SheetGridNaming& naming, SheetConflictPolicy policy);
-
     /// `AddOrUpdate` of every entry of @p plan, whatever list it was made from: an entry the library holds keeps its place, new ones go to the end in cell order
     void ApplyGridSlice(TextureLibrary& library, const GridSlicePlan& plan);
 

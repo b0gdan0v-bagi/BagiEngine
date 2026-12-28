@@ -108,18 +108,6 @@ namespace BECore {
         return names;
     }
 
-    std::expected<GridSlicePlan, SheetGridError> PlanGridSlice(const TextureLibrary& library, PoolString texturePath, int sheetWidth, int sheetHeight, const SheetGridSpec& spec,
-                                                               const SheetGridNaming& naming, SheetConflictPolicy policy) {
-        if (texturePath.Empty()) {
-            return std::unexpected(SheetGridError::NoSheet);
-        }
-        auto cells = ComputeGridCells(sheetWidth, sheetHeight, spec);
-        if (!cells) {
-            return std::unexpected(cells.error());
-        }
-        return PlanRectSlice(library, texturePath, *cells, naming, policy);
-    }
-
     std::expected<GridSlicePlan, SheetGridError> PlanRectSlice(const TextureLibrary& library, PoolString texturePath, const Vector<Rect>& cells, const SheetGridNaming& naming,
                                                                SheetConflictPolicy policy) {
         if (texturePath.Empty()) {
