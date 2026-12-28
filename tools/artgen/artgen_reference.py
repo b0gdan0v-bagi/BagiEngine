@@ -18,6 +18,8 @@ import artgen_preset
 MORE_IMAGES_KEY = "moreImages"
 REFERENCE_KEYS = ("mode", "image", "weight", MORE_IMAGES_KEY)
 MAX_REFERENCE_BYTES = 16 * 1024 * 1024
+# Where an engine preset may also name a picture by an absolute path
+ENGINE_ASSETS = Path(__file__).resolve().parents[2] / "assets"
 # The first bytes that make a file a picture every provider reads, by what it is and not by its name: (offset, bytes, extension)
 IMAGE_MAGIC = (
     (0, b"\x89PNG\r\n\x1a\n", ".png"),
@@ -172,16 +174,32 @@ def _image_extension(head):
     return None
 
 
-def _image_path(app_root, image):
+def _preset_path(app_root, image, preset):
+    """The file an absolute path written by a preset names. A preset is content, and a project may be somebody else's: it reads no
+    further than the app root (an engine preset also the engine's assets), judged by where the path ends up."""
+    roots = [Path(app_root)] if app_root else []
+    if preset.source == artgen_preset.SOURCE_ENGINE:
+        roots.append(ENGINE_ASSETS)
+    # resolve() raises on a NUL, and no file has one in its name
+    if "\0" not in image:
+        path = Path(image).resolve()
+        if any(path.is_relative_to(root.resolve()) for root in roots):
+            return path
+    raise ReferenceImageError(f"the preset '{preset.name}' names the reference image '{image}', which is not inside the app: "
+                              "copy it into the app, or pick it in the Reference slot")
+
+
+def _image_path(app_root, image, preset):
     """The file `image` names. A relative path is read from the app root and may never leave it: a request of the control API
     chooses it, and what it names is sent to another program. The `..` segments are refused by name, a link out of the root and
-    a drive-relative path by where they end up. A path that starts with two slashes (UNC and device paths) is refused: reading it
-    would make Windows connect to a host the client picked."""
+    a drive-relative path by where they end up. An absolute path is taken as it is unless a preset wrote it (_preset_path). A
+    path that starts with two slashes (UNC and device paths) is refused: reading it would make Windows connect to a host the
+    client picked."""
     if image.replace("\\", "/").startswith("//"):
         raise ReferenceImageError(f"the reference image '{image}' is a network or device path; name a local file")
     candidate = Path(image)
     if candidate.is_absolute():
-        return candidate
+        return candidate if preset is None else _preset_path(app_root, image, preset)
     if not app_root:
         raise ReferenceImageError(f"the reference image '{image}' is relative and there is no app root to read it from")
     if candidate.drive or candidate.root or "\\" in image or "\0" in image or ".." in image.split("/"):
@@ -193,10 +211,11 @@ def _image_path(app_root, image):
     return path
 
 
-def resolve_image(app_root, image):
+def resolve_image(app_root, image, preset=None):
     """Reads the picture of a reference: its bytes, their sha256 and the extension its first bytes give (PNG, JPEG or WebP, whatever the
-    name says). A refusal names the path and the reason (a ReferenceImageError) and reads no more than it needs to say it."""
-    path = _image_path(app_root, image)
+    name says). `preset` is the artgen_preset.Preset that wrote the path, None for a person's or a request's, which may name any
+    local file. A refusal names the path and the reason (a ReferenceImageError) and reads no more than it needs to say it."""
+    path = _image_path(app_root, image, preset)
     try:
         if not path.is_file():
             raise ReferenceImageError(f"the reference image '{image}' is not a file")
