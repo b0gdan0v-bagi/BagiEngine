@@ -18,8 +18,17 @@ namespace BECore::Tests {
         };
 
         const DocumentEntry kDocuments[] = {
-            {"reflectedConfig", &MakeReflectedConfigCase}, {"shapedConfig", &MakeShapedConfigCase}, {"contentRoot", &MakeContentRootCase},
-            {"projectManifest", &MakeProjectManifestCase}, {"fieldHelp", &MakeFieldHelpCase},
+            {"reflectedConfig", &MakeReflectedConfigCase},
+            {"shapedConfig", &MakeShapedConfigCase},
+            {"contentRoot", &MakeContentRootCase},
+            {"projectManifest", &MakeProjectManifestCase},
+            {"fieldHelp", &MakeFieldHelpCase},
+            {"scene", &MakeSceneCase},
+            {"otherScene", &MakeOtherSceneCase},
+            {"nodeFile", &MakeNodeFileCase},
+            {"screen", &MakeScreenCase},
+            {"material", &MakeMaterialCase},
+            {"appDocument", &MakeAppDocumentCase},
         };
 
         /// The folder of one document of a case, cleared before and removed after

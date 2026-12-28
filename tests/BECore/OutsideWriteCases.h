@@ -134,9 +134,7 @@ namespace BECore::Tests {
     class ContentDocumentCase : public OutsideWriteDocument {
     public:
         void Edit() override {
-            ContentAddress address;
-            address.path = String(EditPath());
-            const std::expected<void, ControlError> written = _document->Set(address, PropertyValue(std::in_place_type<String>, String(EditValue())));
+            const std::expected<void, ControlError> written = _document->Set(EditAddress(), EditedValue());
             EXPECT_TRUE(written.has_value()) << written.error().message.c_str();
         }
 
@@ -162,7 +160,20 @@ namespace BECore::Tests {
     protected:
         /// The property path edit A writes, and the text it writes there
         [[nodiscard]] virtual StringView EditPath() const = 0;
-        [[nodiscard]] virtual StringView EditValue() const = 0;
+        [[nodiscard]] virtual StringView EditValue() const {
+            return {};
+        }
+
+        /// The whole address and value of edit A, for a property of a component or one that is no text
+        [[nodiscard]] virtual ContentAddress EditAddress() const {
+            ContentAddress address;
+            address.path = String(EditPath());
+            return address;
+        }
+
+        [[nodiscard]] virtual PropertyValue EditedValue() const {
+            return PropertyValue(std::in_place_type<String>, String(EditValue()));
+        }
 
         /// Keeps what `doc_open` gave; fatal without a document
         void Take(const std::expected<ContentDocument*, ControlError>& opened) {
@@ -187,5 +198,18 @@ namespace BECore::Tests {
     [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeProjectManifestCase();
     /// The help of the component fields, edited by a person at the Field Help panel
     [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeFieldHelpCase();
+
+    /// The active scene in the Scene Editor; the other writer changes it and another scene of the file
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeSceneCase();
+    /// The same, the other writer changing another scene alone
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeOtherSceneCase();
+    /// A node file, a client's document
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeNodeFileCase();
+    /// A `.ui.xml` screen, a client's document
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeScreenCase();
+    /// A `.material.xml`, a client's document
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeMaterialCase();
+    /// The open document of an app, saved through AppDocuments
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeAppDocumentCase();
 
 }  // namespace BECore::Tests
