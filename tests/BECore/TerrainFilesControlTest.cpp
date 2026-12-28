@@ -298,6 +298,14 @@ namespace BECore::Tests {
         EXPECT_EQ(_evicted.size(), 2u);
     }
 
+    TEST_F(TerrainFilesControlTest, ANewWeightMapInAFolderOfAnotherCaseIsRefusedWithTheDisksSpelling) {
+        const ControlReply painted = Call("terrain_paint", Paint(R"({"layer":2,"where":"fill"})", {}, "assets/Terrain/weights.png"));
+
+        ASSERT_EQ(painted.ErrorCode(), "invalid_params");
+        EXPECT_NE(String(painted.ErrorMessage()).find("'assets/terrain/weights.png'"), String::npos) << painted.ErrorMessage().c_str();
+        EXPECT_FALSE(PathExists(_dir / "game" / "assets/terrain/weights.png"));
+    }
+
     TEST_F(TerrainFilesControlTest, ARefusedPaintingMakesNoFile) {
         const String rock = R"({"layer":2,"where":"fill"})";
         const Vector<Pair<String, StringView>> refused = {

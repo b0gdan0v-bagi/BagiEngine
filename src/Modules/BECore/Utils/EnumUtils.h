@@ -3,6 +3,7 @@
 #include <BECore/Format/Formatter.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/array.h>
 #include <algorithm>
 #include <cstddef>
@@ -194,6 +195,16 @@ namespace BECore {
 
         static constexpr Optional<Enum> Cast(const char* str) noexcept {
             return Cast(StringView{str});
+        }
+
+        /// Like Cast, with the ASCII case of the name ignored.
+        static constexpr Optional<Enum> CastIgnoreCase(StringView str) noexcept {
+            for (const Enum value : Tok().GetValues()) {
+                if (AsciiText::EqualsIgnoreCase(Tok().ToString(value), str)) {
+                    return value;
+                }
+            }
+            return std::nullopt;
         }
 
         static constexpr const auto& Names() noexcept {

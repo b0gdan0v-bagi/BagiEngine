@@ -1,6 +1,7 @@
 #include "SceneEditHistory.h"
 
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -22,6 +23,9 @@ namespace BECore {
         /// The serialized name of the node's own field that `SceneNodeLayerCommand` writes
         constexpr StringView kLayerField = "layer";
 
+        /// The serialized name of the field of a canvas element that the elements of the node file pair by
+        constexpr StringView kElementNameField = "name";
+
         /// The root counts too
         bool IsInScene(Scene& scene, const SceneNode& node) {
             return &node == &scene.GetRootNode() || node.IsDescendantOf(scene.GetRootNode());
@@ -30,6 +34,11 @@ namespace BECore {
         /// In the tree and not the root: what can be removed, moved or renamed
         bool IsBelowRoot(Scene& scene, const SceneNode& node) {
             return node.IsDescendantOf(scene.GetRootNode());
+        }
+
+        /// No file holds a component of the root, so while the scenes are edited it takes none; a Stop takes back what a Play gives it
+        bool TakesComponent(Scene& scene, const SceneNode& node) {
+            return CoreManager::GetPlaySession().IsEditing() ? IsBelowRoot(scene, node) : IsInScene(scene, node);
         }
 
         bool HoldsPart(const UIElement& element, StringView typeName) {
@@ -144,6 +153,10 @@ namespace BECore {
                     }
                     if (element == nullptr) {
                         continue;
+                    }
+                    // To the node file a renamed element left its list and another came
+                    if (field.part.empty() && StringView(field.field->name) == kElementNameField) {
+                        keys.push_back(EditKey::OfElementList(node.GetRuntimeId(), type, ordinal));
                     }
                 }
                 keys.push_back(eastl::move(key));
@@ -374,7 +387,7 @@ namespace BECore {
 
     bool SceneEditHistory::AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component) {
         Bind(scene);
-        if (!IsInScene(scene, node) || !component || component->TryGetNode() != nullptr) {
+        if (!TakesComponent(scene, node) || !component || component->TryGetNode() != nullptr) {
             return false;
         }
         const StringView type = component->GetTypeMeta().typeName;
@@ -397,7 +410,7 @@ namespace BECore {
     bool SceneEditHistory::InsertComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component, size_t index) {
         Bind(scene);
         const IComponent* const inserted = component.Get();
-        if (!IsInScene(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
+        if (!TakesComponent(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
             return false;
         }
         const StringView type = inserted->GetTypeMeta().typeName;
@@ -567,7 +580,14 @@ namespace BECore {
             return false;
         }
         node.SetName(name);
-        Record("Rename to {}"_format(name.CStr()), MakeUnique<SceneNodeNameCommand>(node.GetRuntimeId(), before, name), mergeTarget);
+        // Children pair by name, so to the node file a rename is one child removed and one added. One that is new here already has no name of the file's to lose
+        Vector<EditKey> keys;
+        const uint64_t parent = node.GetParent()->GetRuntimeId();
+        if (const EditKey added = EditKey::OfChildAdded(parent, node.GetRuntimeId()); !_journal.Has(added)) {
+            keys.push_back(_journal.NextChildRemoval(parent, before));
+            keys.push_back(added);
+        }
+        Record("Rename to {}"_format(name.CStr()), MakeUnique<SceneNodeNameCommand>(node.GetRuntimeId(), before, name), mergeTarget, eastl::move(keys));
         return true;
     }
 
@@ -601,11 +621,8 @@ namespace BECore {
         if (capture._scene != _scene || !IsInScene(scene, from) || !IsInScene(scene, target) || target.HasEditorFlag(EditorFlags::Locked)) {
             return {};
         }
-        // The root is in no file as a node, so its own flag says nothing
-        for (const SceneNode* node = &target; node->GetParent() != nullptr; node = node->GetParent()) {
-            if (node->IsGenerated()) {
-                return {};
-            }
+        if (target.IsGeneratedInTree()) {
+            return {};
         }
         Vector<GivenNodeId> given;
         const Optional<PoolString> text = MakeReferenceText(from, target, &given);
@@ -721,6 +738,22 @@ namespace BECore {
         _steps.MarkSaved();
         if (_setAside) {
             _setAside->savedInTrial = true;
+        }
+    }
+
+    void SceneEditHistory::CollectHeldSources(Vector<PoolString>& into) const {
+        const auto collect = [&into](const Vector<UniquePtr<IEditCommand>>& commands) {
+            for (const UniquePtr<IEditCommand>& command : commands) {
+                if (const auto* const held = dynamic_cast<const SceneEditCommand*>(command.get())) {
+                    held->AppendHeldSources(into);
+                }
+            }
+        };
+        for (size_t i = 0; i < _steps.GetStepCount(); ++i) {
+            collect(_steps.GetStep(i).commands);
+        }
+        if (_group) {
+            collect(_group->commands);
         }
     }
 

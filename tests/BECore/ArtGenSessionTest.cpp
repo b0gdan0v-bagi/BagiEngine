@@ -4,8 +4,12 @@
 #include <BECore/Control/ControlTouches.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
@@ -134,6 +138,14 @@ namespace BECore::Tests {
 
         std::expected<ArtGenAcceptAnswer, ControlError> FailingAcceptor(const ArtGenVariant& /*variant*/, StringView /*sprite*/, const ArtGenImagePlan& /*plan*/, SceneNode* /*node*/) {
             return std::unexpected(ControlError{String("artgen_accept_failed"), String("cannot write")});
+        }
+
+        /// FakeAcceptor that also writes the node, as the editor's own acceptor does
+        std::expected<ArtGenAcceptAnswer, ControlError> NodeWritingAcceptor(const ArtGenVariant& variant, StringView sprite, const ArtGenImagePlan& plan, SceneNode* node) {
+            if (node != nullptr) {
+                EXPECT_TRUE(UseSpriteOn(*node, PoolString::Intern(sprite)).has_value());
+            }
+            return FakeAcceptor(variant, sprite, plan, node);
         }
 
         constexpr StringView kArtNodes = R"(<node name="Hero"><components>
@@ -396,6 +408,8 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
+            CoreManager::GetSceneEditHistory().Clear();
             session.SetSelectedNode({});
             hero.Reset();
             EngineEnvironment::UseSceneManager({});
@@ -486,6 +500,55 @@ namespace BECore::Tests {
         EXPECT_TRUE(gAccepted.withNode);
 
         EXPECT_EQ(service.Touches().Size(), 0u);
+    }
+
+    TEST_F(ArtGenSessionTouchTest, UseOnSelectedOfANodeMadeAtRunTimeIsRefusedBeforeAnythingIsWrittenWhileTheScenesAreEdited) {
+        RunWithImages({5});
+        session.SetAcceptor(&NodeWritingAcceptor);
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        hero->SetGenerated(true);
+        CoreManager::GetPlaySession().BeginEditing();
+        const auto sprite = [this] { return Require(hero->GetComponent<SpriteRendererComponent>())._spriteId; };
+
+        const ControlReply refused = Call("artgen_accept", R"({"seed":5,"sprite":"q","useOnSelected":true})");
+
+        EXPECT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        EXPECT_NE(refused.ErrorMessage().find("run time"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_EQ(gAccepted.calls, 0) << "the acceptor writes the files";
+        EXPECT_EQ(sprite(), PoolString{});
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(history.IsDirty());
+
+        CoreManager::GetPlaySession().Reset();  // a session that plays, whose Stop takes the edit back
+        EXPECT_TRUE(Call("artgen_accept", R"({"seed":5,"sprite":"q","useOnSelected":true})").IsOk());
+        EXPECT_EQ(sprite(), "q"_intern);
+    }
+
+    TEST_F(ArtGenSessionTouchTest, UseOnSelectedTakesALockedNodeWhileTheScenesAreEdited) {
+        RunWithImages({5});
+        session.SetAcceptor(&NodeWritingAcceptor);
+        hero->SetEditorFlags(EditorFlags::Locked);
+        CoreManager::GetPlaySession().BeginEditing();
+
+        const ControlReply accepted = Call("artgen_accept", R"({"seed":5,"sprite":"q","useOnSelected":true})");
+
+        EXPECT_TRUE(accepted.IsOk()) << accepted.ErrorMessage().c_str();
+        EXPECT_EQ(Require(hero->GetComponent<SpriteRendererComponent>())._spriteId, "q"_intern);
+    }
+
+    TEST_F(ArtGenSessionTouchTest, UseOnSelectedOfTheSceneRootIsRefusedWhileTheScenesAreEdited) {
+        RunWithImages({5});
+        SceneNode& root = Require(hero->GetParent());
+        root.SetEditorFlags(EditorFlags::Locked);  // the reason stays the root's: unlocking it would not help
+        session.SetSelectedNode(IntrusivePtr<SceneNode>(&root));
+        CoreManager::GetPlaySession().BeginEditing();
+
+        const ControlReply refused = Call("artgen_accept", R"({"seed":5,"sprite":"q","useOnSelected":true})");
+
+        EXPECT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        EXPECT_NE(refused.ErrorMessage().find("not saved"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_EQ(gAccepted.calls, 0) << "the acceptor writes the files";
     }
 
     TEST_F(ArtGenSessionTest, ARunCanKeepTheVariantsOfTheLastOne) {

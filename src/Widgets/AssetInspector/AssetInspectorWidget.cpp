@@ -11,6 +11,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
@@ -234,7 +235,7 @@ namespace BECore {
     }
 
     void AssetInspectorWidget::DrawReferences(AssetInspectorWindow& window) const {
-        if (IconTextButton(ICON_LC_REFRESH_CW, "Check again", "Look through the saved content files for users of this file again")) {
+        if (IconTextButton(ICON_LC_REFRESH_CW, "Check again", "Look through the saved content files and scripts for users of this file again")) {
             _host.CheckReferences(window);
         }
         const AssetReferences& references = window.references;
@@ -248,7 +249,7 @@ namespace BECore {
             }
             ImGui::PopStyleColor();
         } else if (references.uses.empty()) {
-            ImGui::TextDisabled("No saved content file names it");
+            ImGui::TextDisabled("No saved content file or script names it");
         }
     }
 
@@ -272,12 +273,15 @@ namespace BECore {
                 detail.inspector->OnFocusGained();
             }
             detail.focused = focused;
+            // A file above that takes edits again claims the undo target in its draw; an open section takes it back
+            const EditorUndoRegistry& undo = EditorUndoRegistry::GetInstance();
+            const bool sectionHadTarget = hasSection && undo.IsTarget(*section);
             if (detail.inspector) {
                 DrawDetailUses(detail);
                 detail.inspector->Draw();
             }
             if (hasSection) {
-                DrawConfigSection(detail, arrived);
+                DrawConfigSection(detail, arrived || (sectionHadTarget && !undo.IsTarget(*section)));
             }
         } else if (editor) {
             // Nothing of a gone file is drawn, so it holds no undo target either

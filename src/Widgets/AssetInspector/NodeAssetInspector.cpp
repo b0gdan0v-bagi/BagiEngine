@@ -8,6 +8,7 @@
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ComponentListView.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -80,6 +81,8 @@ namespace BECore {
             _editing = false;
         }
         _tree.Update();
+        _heldBeforeWidgets = ImGui::GetActiveID();
+        _textHeld = false;
         ImGui::PushID("nodeAsset");
         const bool save = DrawToolbar("Write the unsaved changes to the node file");
         DrawBody();
@@ -89,6 +92,22 @@ namespace BECore {
         if (save) {
             Save();
         }
+    }
+
+    void NodeAssetInspector::OnHidden() {
+        if (_editing) {
+            // Another writer wins here as it does while the window shows
+            if (_view.Sync(*GetDocument())) {
+                _hierarchy.Reset();
+                _editing = false;
+            } else if (IsHeldByMouse(_editingItem)) {
+                _editing = false;
+                _view.Invalidate();
+            } else {
+                WriteEdit();
+            }
+        }
+        XmlDocumentAssetInspector::OnHidden();
     }
 
     void NodeAssetInspector::DrawBody() {
@@ -159,20 +178,22 @@ namespace BECore {
         static_cast<void>(DrawComponentList(list));
         if (changed) {
             _editing = true;
+            _editingItem = FindChangeOwner(_heldBeforeWidgets);
             SetEditLine({});
         }
+        // A number's typing is kept by its field's id through new trees, while a committed text field drops it. ImGui's flag tells a number's input
+        const ImGuiContext& context = *ImGui::GetCurrentContext();
+        const bool number = context.InputTextState.ID == context.ActiveId && (context.InputTextState.Flags & ImGuiInputTextFlags_LocalizeDecimalPoint) != 0;
+        _textHeld = !number && context.PlatformImeData.WantTextInput && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
     }
 
     void NodeAssetInspector::FinishGesture() {
-        if (ImGui::IsAnyItemActive()) {
-            return;
-        }
         if (_editing) {
-            _editing = false;
-            if (const std::expected<void, String> applied = NodeFileEdits::Apply(*GetDocument(), _view); !applied) {
-                // What the document does not hold goes off the screen: the trees are made again from it
-                SetEditLine(applied.error());
-                _view.Invalidate();
+            // A write makes the trees anew, and a text field taken up over the old ones loses what is typed and the keyboard: it is waited for
+            if (_textHeld || (_editingItem != 0 && ImGui::GetActiveID() == _editingItem)) {
+                return;
+            }
+            if (!WriteEdit()) {
                 return;
             }
         }
@@ -180,6 +201,17 @@ namespace BECore {
         if (SceneNode* const clicked = _tree.TakeClicked()) {
             _view.Select(clicked);
         }
+    }
+
+    bool NodeAssetInspector::WriteEdit() {
+        _editing = false;
+        const std::expected<void, String> applied = NodeFileEdits::Apply(*GetDocument(), _view);
+        if (!applied) {
+            // What the document does not hold goes off the screen: the trees are made again from it
+            SetEditLine(applied.error());
+            _view.Invalidate();
+        }
+        return applied.has_value();
     }
 
 }  // namespace BECore

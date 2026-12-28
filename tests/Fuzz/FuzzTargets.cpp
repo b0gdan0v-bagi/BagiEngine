@@ -43,6 +43,7 @@ namespace BECore::Fuzz {
             {"GltfLayout", &FuzzGltfLayout, "gltf_layout", 1},
             {"StateDump", &FuzzStateDump, "state_dump", 1},
             {"ScenarioFile", &FuzzScenarioFile, "scenario", 2},
+            {"TerminalOutput", &FuzzTerminalOutput, "terminal_output", 5},
         };
         return targets;
     }

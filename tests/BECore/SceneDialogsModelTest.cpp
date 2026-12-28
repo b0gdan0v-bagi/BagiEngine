@@ -283,6 +283,44 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().addComponentOpen);
     }
 
+    TEST_F(SceneDialogsModelTest, TheSceneRootGetsNoAddComponentDialog) {
+        RequestAddComponent(&_scene->GetRootNode());
+
+        EXPECT_FALSE(View().addComponentOpen);
+    }
+
+    TEST_F(SceneDialogsModelTest, ANodeMadeAtRunTimeOpensNoDialog) {
+        const IntrusivePtr<SceneNode> made = Node("Branch").AddChild("Made"_intern);
+        RequestAddNode(made.Get());
+        EXPECT_FALSE(View().addNodeOpen);
+        RequestAddComponent(made.Get());
+        EXPECT_FALSE(View().addComponentOpen);
+    }
+
+    TEST_F(SceneDialogsModelTest, ANodeThatTurnsOutMadeAtRunTimeWhileTheAddNodeDialogIsOpenGetsNoChild) {
+        RequestAddNode(&Node("Branch"));
+        const size_t before = Node("Branch").GetChildren().size();
+        Node("Branch").SetGenerated(true);
+
+        ASSERT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
+
+        EXPECT_EQ(Node("Branch").GetChildren().size(), before);
+        EXPECT_FALSE(View().addNodeOpen);
+    }
+
+    // The hierarchy offers no Add Node on a locked node; the dialog itself asks nothing of the lock
+    TEST_F(SceneDialogsModelTest, TheAddNodeDialogTakesNoNoticeOfALock) {
+        SceneNode& branch = Node("Branch");
+        branch.SetEditorFlags(EditorFlags::Locked);
+        const size_t before = branch.GetChildren().size();
+
+        RequestAddNode(&branch);
+        ASSERT_TRUE(View().addNodeOpen);
+        ASSERT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
+
+        EXPECT_EQ(branch.GetChildren().size(), before + 1);
+    }
+
     TEST_F(SceneDialogsModelTest, ARequestForANodeOfAnotherSceneOrNoNodeOpensNothing) {
         SceneAddNodeRequestEvent::Emit(_manager->GetSceneByName("Other"_intern), nullptr);
         EXPECT_FALSE(View().addNodeOpen);

@@ -8,6 +8,7 @@
 #include <Widgets/AssetInspector/MaterialInspectorView.h>
 #include <Widgets/AssetInspector/XmlDocumentAssetInspector.h>
 #include <cstddef>
+#include <cstdint>
 
 namespace BECore {
 
@@ -87,6 +88,8 @@ namespace BECore {
         UniquePtr<MaterialPreview> _preview;  // null until a frame draws a document
         Optional<MaterialAsset> _held;        // the material with the change a widget makes, until its item is let go
         String _heldPath;                     // what the held change is called in the step
+        uint32_t _heldItem = 0;               // the item that makes the held change
+        uint32_t _heldBeforeWidgets = 0;      // the active item as the frame's widgets found it
     };
 
 }  // namespace BECore

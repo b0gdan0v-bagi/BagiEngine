@@ -348,6 +348,15 @@ namespace BECore::Tests {
         EXPECT_EQ(Check().unused, Vector<String>{"assets/replaced.png"});
     }
 
+    TEST_F(AssetReferencesTest, AFileOnlyAScriptNamesIsNotUnusedAndAScriptsPathIsNeverMissing) {
+        Game("assets/by_script.png", "");
+        Game("config/nodes/ByScript.xml", "<node/>\n");
+        Game("assets/spawn.luau", "local icon = \"assets/by_script.png\"\nlocal node = \"nodes/ByScript\"\n-- assets/gone.png\n");
+
+        EXPECT_EQ(Check().unused, Vector<String>{});
+        EXPECT_EQ(Missing(), Vector<String>{});
+    }
+
     TEST_F(AssetReferencesTest, TheCheckSaysWhatItCouldNotRead) {
         Game("config/Wide.xml", StringView("\xff\xfe<\0a\0/\0>\0", 10));
         Game("config/SceneConfig.xml", "<SceneManager><scenes>\n");

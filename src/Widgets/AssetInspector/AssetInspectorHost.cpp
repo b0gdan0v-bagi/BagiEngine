@@ -164,7 +164,7 @@ namespace BECore {
     }
 
     void AssetInspectorHost::CheckReferences(AssetInspectorWindow& window) const {
-        window.references = FindAssetReferences(Files(), window.path.ToStringView());
+        window.references = FindAssetUsers(Files(), window.path.ToStringView());
     }
 
     void AssetInspectorHost::ReadCommonPart(AssetInspectorWindow& window) const {

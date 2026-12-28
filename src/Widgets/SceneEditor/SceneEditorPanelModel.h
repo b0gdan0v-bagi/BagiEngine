@@ -12,6 +12,9 @@ namespace BECore {
 
     class ISceneEditorHost;
 
+    /// The tooltip of the inspector's Add Component while it is not refused
+    inline constexpr const char* kAddComponentTooltip = "Add a component to the selected node";
+
     /**
      * @brief What the Scene Editor's toolbar and inspector bars bind to (`scene.<field>`)
      *
@@ -32,10 +35,14 @@ namespace BECore {
         BE_REFLECT_FIELD bool multiSelection = false;
         BE_REFLECT_FIELD String multiText;
         BE_REFLECT_FIELD bool locked = false;
-        /// The name, the layer or the node's components take no edit: the node is locked, or the host says so
+        /// SceneInspectedNode::generated: the node is read-only as made at run time
+        BE_REFLECT_FIELD bool generated = false;
+        /// The name, the layer or the node's components take no edit: the node is locked, refused as made at run time, or the host says so
         BE_REFLECT_FIELD bool nameReadOnly = false;
         BE_REFLECT_FIELD bool layerReadOnly = false;
         BE_REFLECT_FIELD bool structureReadOnly = false;
+        /// What Add Component does, or why it is refused
+        BE_REFLECT_FIELD String addComponentTooltip = kAddComponentTooltip;
         /// An attached program refused the last edit
         BE_REFLECT_FIELD bool hasRefusal = false;
         BE_REFLECT_FIELD String refusalText;

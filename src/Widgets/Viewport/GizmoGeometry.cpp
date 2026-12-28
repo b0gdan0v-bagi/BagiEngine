@@ -201,7 +201,7 @@ namespace BECore::Gizmo {
             case Handle::AxisY:
                 return frame.origin + AxisY(frame) * (kArrowLength * units);
             case Handle::Ring:
-                return frame.origin + AxisX(frame) * (kRingRadius * units);
+                return frame.origin + AxisX(frame) * RingRadius(unitsPerScreenPixel);
             case Handle::Corner0:
             case Handle::Corner1:
             case Handle::Corner2:

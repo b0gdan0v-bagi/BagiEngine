@@ -36,7 +36,7 @@ namespace BECore {
 
     }  // namespace
 
-    PoolString SpriteAtlasPreviewPanel::DrawBody(const TextureLibrary& library, PoolString group, AtlasPreviewMode mode, const PackSettings& settings, SpriteTextureCache& textures) {
+    void SpriteAtlasPreviewPanel::DrawBody(const TextureLibrary& library, PoolString group, AtlasPreviewMode mode, const PackSettings& settings, SpriteTextureCache& textures) {
         BindGroup(group);
         EnsureBuilt(library, mode, settings, textures);
 
@@ -46,7 +46,7 @@ namespace BECore {
             ImGui::PopStyleColor();
         }
 
-        const int clicked = DrawPicture(textures);
+        DrawPicture(textures);
 
         {
             const ScopedMonoFont mono;
@@ -60,8 +60,14 @@ namespace BECore {
         if (_preview.outside > 0) {
             ImGui::TextColored(GetImGuiPalette().warning, "%u sprites reach outside the picture", _preview.outside);
         }
+    }
 
-        return clicked >= 0 ? _preview.rects[static_cast<size_t>(clicked)].name : PoolString{};
+    PoolString SpriteAtlasPreviewPanel::TakeClicked() {
+        if (_pressed.Empty() || ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            return {};
+        }
+        const PoolString name = std::exchange(_pressed, PoolString{});
+        return ImGui::IsMouseReleased(ImGuiMouseButton_Left) ? name : PoolString{};
     }
 
     void SpriteAtlasPreviewPanel::BindGroup(PoolString group) {
@@ -132,10 +138,10 @@ namespace BECore {
         _preview = eastl::move(*plan);
     }
 
-    int SpriteAtlasPreviewPanel::DrawPicture(SpriteTextureCache& textures) {
+    void SpriteAtlasPreviewPanel::DrawPicture(SpriteTextureCache& textures) {
         const FitSize fit = FitInside(static_cast<float>(_preview.width), static_cast<float>(_preview.height), ImGui::GetContentRegionAvail().x, kMaxPictureHeight, false);
         if (fit.w <= 0.0f || fit.h <= 0.0f) {
-            return -1;
+            return;
         }
 
         const ImGuiPalette& palette = GetImGuiPalette();
@@ -194,7 +200,9 @@ namespace BECore {
             ImGui::TextColored(palette.textDisabled, "From %s", item.imagePath.CStr());
             ImGui::EndTooltip();
         }
-        return pressed ? hit : -1;
+        if (pressed) {
+            _pressed = hit >= 0 ? _preview.rects[static_cast<size_t>(hit)].name : PoolString{};
+        }
     }
 
 }  // namespace BECore

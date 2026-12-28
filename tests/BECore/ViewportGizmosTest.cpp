@@ -1,4 +1,5 @@
 #include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -119,6 +120,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
         }
@@ -227,6 +229,17 @@ namespace BECore::Tests {
         EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f}));
         EXPECT_EQ(rect.GetSize(), (Vec2{3.0f, 4.0f}));
         EXPECT_EQ(rect.GetPivot(), (Vec2{0.1f, 0.2f}));
+    }
+
+    TEST_F(ViewportGizmosTest, ANodeMadeAtRunTimeIsMovableInAPlayAndNotWhileTheScenesAreEdited) {
+        SceneNode& node = Node("Main", "A");
+        node.SetGenerated(true);
+        CoreManager::GetPlaySession().Reset();  // a session that plays
+        EXPECT_TRUE(IsMovable(node));
+
+        CoreManager::GetPlaySession().BeginEditing();
+
+        EXPECT_FALSE(IsMovable(node));
     }
 
     TEST_F(ViewportGizmosTest, ANodeIsMovableWithATransformAndNotLocked) {

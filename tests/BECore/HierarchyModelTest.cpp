@@ -1,5 +1,7 @@
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeControlEndpoint.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
@@ -81,9 +83,11 @@ namespace BECore::Tests {
             _manager->Initialize();
             _scene = _manager->GetSceneByName("Main"_intern);
             ASSERT_NE(_scene, nullptr);
+            CoreManager::GetPlaySession().BeginEditing();
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
             _manager.Reset();
         }
 
@@ -556,6 +560,8 @@ namespace BECore::Tests {
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::None, &Node("A"), nullptr, 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, nullptr, nullptr, 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Rename, &Root(), nullptr, 0, "Renamed"_intern}).changed);
+        EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::AddComponent, &Root(), nullptr, 0, {}, New<ClickableComponent>()}).changed);
+        EXPECT_TRUE(Root().GetComponents().empty());
         EXPECT_EQ(Root().GetChildren().size(), 3u);
         EXPECT_NE(FindNodeBelow(Root(), "Leaf"), nullptr);
     }
@@ -581,6 +587,50 @@ namespace BECore::Tests {
         EXPECT_EQ(Node("A").GetParent(), &Root());
         // The lock of a parent does not stop its children from being deleted: only the node's own lock counts
         EXPECT_TRUE(ApplyOperation(*_scene, {OperationKind::Delete, &Node("B2"), nullptr, 0}).changed);
+    }
+
+    TEST_F(HierarchyModelTest, AGeneratedNodeAndWhatIsBelowItTakeNoChangeAndNothingIsMovedIntoThem) {
+        const IntrusivePtr<SceneNode> made = Node("Branch").AddChild("Made"_intern);
+        const IntrusivePtr<SceneNode> below = made->AddChild("Below"_intern);
+        below->SetGenerated(false);
+        const size_t top = Root().GetChildren().size();
+        const size_t inBranch = Node("Branch").GetChildren().size();
+
+        for (SceneNode* const node : {made.Get(), below.Get()}) {
+            const String name = node->GetName().CStr();
+            SCOPED_TRACE(name.c_str());
+            EXPECT_FALSE(EditRefusal(*node).empty());
+            EXPECT_FALSE(CanDrop(*node, Node("A"), DropPlace::Before));
+            EXPECT_FALSE(CanDrop(Node("A"), *node, DropPlace::Into));
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, node, nullptr, 0}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Duplicate, node, nullptr, 0}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Move, node, &Root(), 0}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Move, &Node("A"), node, 0}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Rename, node, nullptr, 0, "Renamed"_intern}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::AddComponent, node, nullptr, 0, {}, New<ClickableComponent>()}).changed);
+        }
+        EXPECT_EQ(Root().GetChildren().size(), top);
+        EXPECT_EQ(Node("Branch").GetChildren().size(), inBranch);
+        EXPECT_EQ(made->GetChildren().size(), 1u);
+
+        // Beside a generated sibling, under an authored parent
+        EXPECT_TRUE(CanDrop(Node("A"), *made, DropPlace::Before));
+    }
+
+    TEST_F(HierarchyModelTest, InAPlayANodeMadeAtRunTimeIsEditedAndTheRootTakesAComponent) {
+        const IntrusivePtr<SceneNode> made = Node("Branch").AddChild("Made"_intern);
+        CoreManager::GetPlaySession().Reset();  // a session that plays
+
+        EXPECT_TRUE(EditRefusal(*made).empty());
+        EXPECT_TRUE(CanDrop(Node("A"), *made, DropPlace::Into));
+        EXPECT_TRUE(ApplyOperation(*_scene, {OperationKind::Rename, made.Get(), nullptr, 0, "Renamed"_intern}).changed);
+        EXPECT_TRUE(ComponentRefusal(Root()).empty());
+        EXPECT_TRUE(ApplyOperation(*_scene, {OperationKind::AddComponent, &Root(), nullptr, 0, {}, New<ClickableComponent>()}).changed);
+        EXPECT_EQ(Root().GetComponents().size(), 1u);
+        EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, &Root(), nullptr, 0}).changed);
+
+        made->SetEditorFlags(EditorFlags::Locked);
+        EXPECT_FALSE(EditRefusal(*made).empty()) << "the lock holds in a Play too";
     }
 
     TEST_F(HierarchyModelTest, TheSceneManagerClearsTheEditorFlagsOfEveryScene) {

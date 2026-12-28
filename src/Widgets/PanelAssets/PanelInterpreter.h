@@ -5,6 +5,7 @@
 #include <BECore/Widgets/PanelAssets/PanelAsset.h>
 #include <BECore/Widgets/PanelAssets/PanelBindingReader.h>
 #include <BECore/Widgets/PanelAssets/PanelBindingWriter.h>
+#include <BECore/Widgets/PanelAssets/PanelControlSurface.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <BECore/Widgets/PanelAssets/SingleFieldVisitor.h>
@@ -32,84 +33,19 @@ namespace BECore {
     /**
      * @brief Draws a `PanelAsset` on ImGui inside the window the caller has begun
      *
-     * `Prepare` parses every binding text of the tree once per asset; `Draw` then reads the bound values through its `PanelBindingReader` and
-     * draws, and allocates nothing in a steady frame (the texts it reads go into members whose capacity stays). A value that cannot be read is a
-     * `?`, never an error: a gone source, a wrong path and a field of another kind are what a hot-reloaded asset shows while it is edited.
+     * `Prepare` parses every binding text once per asset; then `Draw`, once a frame, reads the bound values and draws, and allocates nothing in a
+     * steady frame. A value that cannot be read is a `?`, never an error.
      *
-     * **A click is noted, not run.** The walk may be over the very list a command changes, so `Draw` only puts the command and the argument of
-     * the clicked button or cell into the `PanelDrawResult`; the caller emits `EditorCommandEvent` after the call. At most one click per frame
-     * is kept (the last).
+     * **A click is noted, not run.** The walk may be over the very list a command changes, so `Draw` only puts the command and the argument into
+     * the `PanelDrawResult`; the caller emits `EditorCommandEvent` after the call.
      *
-     * **Ids** (the control API finds a control by them): `PushID` of the element's `id` around every element, and inside a table the row index
-     * and the column `id` around every cell. A button's own label (`<icon> <text>`, `<icon>##<column id>` in a table) is the last link of the chain.
-     *
-     * A condition (`visible`, `enableWhen`, `open`: `PanelCondition`, parsed once) with a term that cannot be read counts as true, except a popup's, which counts as closed: a broken binding must be
-     * seen, not hide the element. `PanelField::label` is not drawn, the inspector draws the field's own name; `PanelFields` is a `PanelField` whose object or list node starts open (an object is
-     * reached as a field of its source: `game.fields`), or the whole object when its `bind` is a source alone.
-     *
-     * **A text input** copies the bound `String` into a buffer of its own and writes it back through `PanelBindingWriter` when ImGui reports a
-     * change, as the inspector does; a text longer than the buffer is cut at a character boundary, and an edit keeps only what the buffer holds.
-     * Its label is `##<id>` (the element's, or the column's in a table), so the control API finds it by that.
-     *
-     * **A table with `scrollRows`** scrolls inside a region of that many rows once it has more, and submits only the rows in view (an
-     * `ImGuiListClipper`): a row outside the window is not a control, so the control API does not find it. The ids of a cell are the same
-     * as in a table that does not scroll.
-     *
-     * **A child region** (`PanelChild`) is an ImGui child window labelled `##<element id>` under the element's `PushID`. A child is a window of its own, so the ids of the controls in it start from
-     * the child's window id, not from the chain of the window around it.
-     *
-     * **A popup** (`PanelPopup`) is a modal window the model opens with a bool: the walk calls `OpenPopup` when `open` turns true (and the popup is
-     * not open in ImGui), and `CloseCurrentPopup` as soon as it reads false (its children are drawn disabled that frame, so nothing can be clicked while it
-     * goes). A popup the walk does not reach (hidden by its `visible` or a parent's, in a collapsed section or an unselected tab) is taken off ImGui's stack
-     * after the walk and counts as not wanted, so it opens again when it is reached: one left on the stack would come back over a bool that had turned false
-     * meanwhile. Unlike every other condition, one that cannot be read counts as closed: a modal opened by a broken file would block the editor. A click inside
-     * is noted like any other, so the command that clears the bool takes effect on the next frame. The modal opens on the rising edge of `open` only. ImGui never closes a modal on Esc, so
-     * a popup with a `closeCommand` does it: Esc in the focused popup closes it and notes the command, so the model clears the bool; the popup does not reopen while the bool still
-     * reads true. A popup with no `closeCommand` ignores Esc. Android's Back (`EditorBack.h`) does the same as Esc.
-     *
-     * **A dropdown** (`PanelDropdown`) is a button that opens a non-modal popup (`##dropdown` under the element's id) under it; ImGui closes it on a click outside or Esc, so
-     * no model state says it is open (`openRequestBind` asks for the opening once, as a tab's `selectRequestBind` asks for the selection). The popup is a window of its own, so the ids of its controls
-     * start from that window's id.
-     *
-     * **An overflow row** (its last child a dropdown with `overflow`) draws its visible children while they fit the width left after the room of that dropdown, by the width each took
-     * when it was last drawn in the row; the first that does not fit and all after it go to the top of the dropdown's popup, a separator, then the dropdown's own elements. A child with no
-     * width yet is drawn in the row once to take it, and a change of the font size or the frame height takes all of them again. The split is held while a popup opened from the window is
-     * open, so a label that grows under its own popup does not close it. In a paged layout a dropdown's popup is kept inside the work area.
-     *
-     * **A tab bar** (`PanelTabs`) is `BeginTabBar` labelled `##<id>`; each `PanelTab` is a `BeginTabItem` labelled `<title>###<id>` whose children are drawn only while it is the
-     * selected one. ImGui pushes the tab's own id inside it, so a control in a tab has the bar's, the tab's and then its own ids in its chain. A tab outside a bar draws `?`, and a
-     * child of a bar that is no tab is not drawn (the loader reports both).
-     *
-     * **A text input's commands.** `focus` takes the keyboard focus on the frame the window it is in appears. With `submitCommand` the field returns on Enter
-     * (`EnterReturnsTrue`) and the command is noted; `commitCommand` is noted when the user lets go of the field or of a number after an edit. Both are clicks: one command per frame,
-     * the last, and the submit comes after the commit so it wins.
-     *
-     * **Menus** (`PanelMenu`, `PanelMenuItem`, `PanelMenuItems`) are `BeginMenu` / `MenuItem` and need a window the caller gave a menu bar (`BeginMenuBar` around `Draw`) or a popup; anywhere else
-     * they draw `?`. A menu is `<title>###<id>` and its children are drawn only while it is open; its `openCommand` is noted on the first frame of the opening, not on every open frame (a menu is not
-     * drawn while it is closed, so a gap in the frame numbers is the edge). An item is `<icon> <text>###<id>` with the chord of its command (`SetChordText`) right-aligned; `PanelMenuItems` is one
-     * item per row of its list under `PushID(row)`, the row's text being the label and the argument. A row of a category has a check mark while the provider of `SetChordText` says its panel is open.
-     * A click is noted like a button's.
-     *
-     * **A row with `align` `Center`** centres its children as one group on the free width, and the spacers of a row share it, both by the width the other children took the frame before (a `mutable`
-     * float of the prepared row): the first frame draws at the start and a changed width is followed one frame later. A button or a dropdown with `textBind` is `<icon> <text>###<id>`. **A button**
-     * with a `fill` is painted with the palette's accent or muted accent while its `fillWhen` reads true (hover and active as the accent's); `repeat` is `ImGuiItemFlags_ButtonRepeat`, so a held
-     * button notes a click on every repeat frame; an `icon` with no `text` is the square `IconButton` labelled `<icon>##<id>`.
-     *
-     * **A radio** (`PanelRadio`) is `<icon> <text>###<id>`, selected while `bind == value` reads true (a condition of one term, prepared once); a click writes `value`, a word as its index
-     * among the enum's names (looked up once), and writes nothing when the enum lacks the name. **A section** is `<icon> <title>###<id>`; with `openBind` the header's open state is written to
-     * that bool whenever it differs from what the field reads (a read that fails writes nothing). **A stepper** (`PanelNumber stepper`) is an `InputScalar` with - and + buttons, written
-     * and clamped at every change; `step` 0 steps by one. **A multiline input** (`PanelInput lines`) is `lines` text lines high on the same buffer. A button of width
-     * `kPanelFillLineWidth` fills the rest of its line.
-     *
-     * **The editor's host.** A button, a button column of a table, a menu item or the items of a list whose command the host does not offer (`EditorHost.h`) are not drawn, whatever their `visible`
-     * says; the host is asked once, in `Prepare`.
-     *
+     * Ids, conditions and how each element behaves: `src/Widgets/PanelAssets/CLAUDE.md`, "The interpreter".
      * Main thread only; needs an ImGui frame in progress.
      */
     class PanelInterpreter {
     public:
         /// The bytes a text field holds, the terminator included: room for the longest text a panel edits (the Sprite Library's list of names)
-        static constexpr size_t kInputBufferSize = 2048;
+        static constexpr size_t kInputBufferSize = kPanelInputMaxBytes + 1;
 
         PanelInterpreter();
 
@@ -140,6 +76,10 @@ namespace BECore {
 
     private:
         void PrepareElements(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<PreparedElement>& out);
+        /// Fills the fresh @p prepared of @p element, its children included
+        void PrepareElement(const IntrusivePtr<PanelElement>& element, PreparedElement& prepared);
+        /// The part of `PrepareElement` for the elements that hold others
+        void PrepareContainer(const IntrusivePtr<PanelElement>& element, PreparedElement& prepared);
         static void PrepareCategoryRows(const String& categoryName, Vector<uint32_t>& out);
 
         void DrawElements(Span<const PreparedElement> elements);

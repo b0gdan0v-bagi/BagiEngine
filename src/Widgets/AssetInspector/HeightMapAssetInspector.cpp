@@ -2,10 +2,12 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/WaitForRenderer.h>
 #include <BECore/Terrain/HeightField.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/AssetInspector/PreviewPicture.h>
 #include <Widgets/AssetInspector/TerrainFilesControl.h>
 #include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -23,7 +25,6 @@ namespace BECore {
         constexpr float kNumberEm = 6.0f;
         constexpr float kVectorEm = 12.0f;
         constexpr float kComboEm = 8.0f;
-        constexpr float kHalf = 0.5f;
         constexpr float kDragSpeed = 0.25f;
         constexpr size_t kPathCapacity = 256;
         constexpr const char* kReplacePopup = "Replace the weight map?###replaceWeightMap";
@@ -137,10 +138,7 @@ namespace BECore {
     void HeightMapAssetInspector::ReleasePicture() {
         if (_picture) {
             // A backend may free the image at once, while a frame in flight still samples it
-            const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
-            if (renderer && renderer->GetId() == _rendererId) {
-                renderer->WaitIdle();
-            }
+            WaitForRenderer(_rendererId);
             _picture.Reset();
         }
         _pictureRevision = 0;
@@ -160,10 +158,13 @@ namespace BECore {
         if (!_picture) {
             return;
         }
-        const float width = ImGui::GetContentRegionAvail().x;
-        const float side = eastl::min(width, ImGui::GetFontSize() * kPictureHeightEm);
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - side) * kHalf);
-        ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(_picture->GetNativeHandle())), ImVec2(side, side));
+        // A square of the picture's own side, scaled up too
+        const float side = static_cast<float>(_model.GetPictureSide());
+        const FitSize fit = PlaceCentredPicture(side, side, ImGui::GetFontSize() * kPictureHeightEm, true);
+        if (fit.w <= 0.0f) {
+            return;
+        }
+        ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(_picture->GetNativeHandle())), ImVec2(fit.w, fit.h));
     }
 
     void HeightMapAssetInspector::Draw() {

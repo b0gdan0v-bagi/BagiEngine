@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/WaitForRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <EASTL/algorithm.h>
@@ -71,10 +72,7 @@ namespace BECore {
     void FontAssetInspector::ReleaseAtlases() {
         if (!_atlases.empty()) {
             // A frame in flight may still read a page
-            const auto& renderer = CoreManager::GetRenderer();
-            if (renderer && renderer->GetId() == _rendererId) {
-                renderer->WaitIdle();
-            }
+            WaitForRenderer(_rendererId);
             for (Sample& sample : _samples) {
                 sample.atlas = nullptr;
             }

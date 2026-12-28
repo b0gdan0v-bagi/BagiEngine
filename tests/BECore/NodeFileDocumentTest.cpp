@@ -454,6 +454,17 @@ namespace BECore::Tests {
         EXPECT_EQ(Read(At("x", kTransform)), "77.0");
     }
 
+    TEST_F(NodeFileDocumentTest, BytesPutBackAsTheFileLeaveTheHistoryAtItsSavedPoint) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        ASSERT_EQ(Write(At("x", kTransform), Number(10)), "");  // two steps back to what the file holds
+
+        ASSERT_TRUE(_document->RestoreFileText(_original).has_value());
+
+        const CommandHistory& history = _document->PeekHistory();
+        EXPECT_EQ(history.GetSavedPosition(), Optional<size_t>(history.GetPosition()));
+    }
+
     TEST_F(NodeFileDocumentTest, APatchThatFallsShortRewritesTheNodeWholeWithANote) {
         ASSERT_NO_FATAL_FAILURE(Start());
         _document = MakeUnique<UnpatchedNodeFileDocument>(_fileSystem, "nodes/Box"_intern);

@@ -66,7 +66,8 @@ namespace BECore {
      * (`NotifyPreferencesChanged`: the font scale is live, the panels read the grid and the editor). It is saved when the user lets go of the
      * control (`preferences.commit`, the `commitCommand` of the controls), and a changed grid check or layout is saved at once. A layout that a `view.layout*` command
      * changed while the panel is open reaches the combo, unless the user changed the combo in the same frame. A save that fails sets `error`.
-     * The settings clamp what they take, and the view shows the clamped value from the next frame on.
+     * The settings clamp what they take, and the view shows the clamped value from the next frame on. A window closed by its command draws no
+     * control again, so none commits: the close applies the view and saves what no save that worked holds yet.
      *
      * The Hotkeys tab is `PreferencesHotkeys` behind the view. The rebind dialog reads the next chord from a `ChordReader` while it is Capturing (ImGui's
      * key state, which is final before `Update` runs; a test sets its own). The first `Update` after the dialog opened reads nothing, so the key that
@@ -83,7 +84,8 @@ namespace BECore {
 
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
-        /// Reads the view from the host's preferences when the panel opens, so a value changed behind the panel's back is not written over
+        /// Reads the view from the host's preferences when the panel opens, so a value changed behind the panel's back is not written over;
+        /// stores what was changed when it closes
         void OnOpenChanged(bool open) override;
         bool RunCommand(StringView id, StringView argument) override;
 
@@ -119,6 +121,7 @@ namespace BECore {
         /// Gives a changed view to the settings; saves at once when the grid check changed
         void ApplyView(IEditorLayoutHost& host);
         void Save(EditorSettings& settings);
+        void SaveOnClose();
         /// Makes the rows from the host's hotkeys and copies the texts of the dialog into the view
         void LoadHotkeys(EditorSettings& settings);
         void SyncHotkeyView();
@@ -131,7 +134,8 @@ namespace BECore {
         ChordReader _readChord;
         bool _skipCapture = false;  // the frame after the dialog opened
         Applied _applied;
-        bool _loaded = false;  // the view holds the settings' values
+        bool _loaded = false;   // the view holds the settings' values
+        bool _unsaved = false;  // the settings got a value from here that no save has written
     };
 
 }  // namespace BECore

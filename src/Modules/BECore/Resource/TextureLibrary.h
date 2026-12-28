@@ -65,6 +65,11 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<bool> mipmaps;
         /// False keeps the whole file of `texturePath` in RGBA8 (TextureLibrary::CompressFor); absent or true asks for nothing
         BE_REFLECT_FIELD Optional<bool> compress;
+
+        /// The name of the atlas group, empty for a sprite in none
+        [[nodiscard]] PoolString GetAtlasGroup() const {
+            return atlas.has_value() ? atlas->name : PoolString();
+        }
     };
 
     /**
@@ -100,6 +105,11 @@ namespace BECore {
         /// Counts the calls of Initialize: a holder of edits of the entries drops them when it moved
         [[nodiscard]] uint32_t GetReadCount() const {
             return _readCount;
+        }
+
+        /// Counts the successful saves, whoever asked for one: a holder of an unsaved mark moves its saved point when it moved
+        [[nodiscard]] uint32_t GetSaveCount() const {
+            return _saveCount;
         }
 
         /**
@@ -156,7 +166,14 @@ namespace BECore {
          */
         bool Rename(PoolString from, PoolString to);
 
-        /** @return @p base when no entry has that name, else `base_2`, `base_3`, ... the first free one. */
+        /**
+         * @return The entry whose name is @p name in other letters (ASCII case), or nullptr; nullptr too when an entry is named exactly @p name, so
+         * a library that already holds both spellings takes writes to either. @p except is not looked at: a sprite may change the case of its own
+         * name. A sprite names its files, and two such names are one file on Windows and macOS, so a writer asks before it lets a new name in.
+         */
+        [[nodiscard]] const SpriteEntry* FindOtherCase(StringView name, PoolString except = {}) const;
+
+        /** @return @p base when no entry has that name in any case, else `base_2`, `base_3`, ... the first free one. */
         [[nodiscard]] PoolString MakeUniqueName(StringView base) const;
 
         /**
@@ -186,6 +203,9 @@ namespace BECore {
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         /// Save and SaveOverDisk; with @p overDisk the file is not compared first
         bool SaveFile(bool overDisk);
+        /// Moves the save count when @p saved
+        /// @return @p saved
+        bool CountSave(bool saved);
         /// The slot that holds @p name, or the free slot where it would go. `_slots` is not empty and at most half full.
         [[nodiscard]] size_t FindSlot(PoolString name) const;
         /// Makes room for @p count entries, rebuilding the index only when it would pass half full
@@ -199,6 +219,7 @@ namespace BECore {
         Vector<uint32_t> _slots;
         uint32_t _revision = 0;
         uint32_t _readCount = 0;
+        uint32_t _saveCount = 0;
     };
 
 }  // namespace BECore

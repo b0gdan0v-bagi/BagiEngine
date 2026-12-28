@@ -43,9 +43,17 @@ namespace BECore {
     public:
         /**
          * @brief Draws the error line, the picture, the size and the fill of the atlas of @p group in @p mode; @p settings are the Atlas section's.
-         * @return The name of the sprite whose rect was clicked this frame, else empty
+         * A press on a rect is only kept here: `TakeClicked` reports it.
          */
-        PoolString DrawBody(const TextureLibrary& library, PoolString group, AtlasPreviewMode mode, const PackSettings& settings, SpriteTextureCache& textures);
+        void DrawBody(const TextureLibrary& library, PoolString group, AtlasPreviewMode mode, const PackSettings& settings, SpriteTextureCache& textures);
+
+        /**
+         * @brief The name of the sprite whose rect was pressed, once the button is up: a click selects at the release, so that a field left by the press
+         * commits to the sprite it was typed for. Empty otherwise, and for a release that no call saw.
+         *
+         * Asked every drawn frame, also one that draws no picture: the commit of the press may move the selection to another group or to none.
+         */
+        [[nodiscard]] PoolString TakeClicked();
 
     private:
         /// A texture the current preview was made from and the size it had, compared every frame so a load, an evict or a rewritten file makes the preview again
@@ -58,13 +66,13 @@ namespace BECore {
         void EnsureBuilt(const TextureLibrary& library, AtlasPreviewMode mode, const PackSettings& settings, SpriteTextureCache& textures);
         void Rebuild(const TextureLibrary& library, AtlasPreviewMode mode, SpriteTextureCache& textures);
         bool TexturesMoved(SpriteTextureCache& textures) const;
-        /// @return The index of the rect clicked, or -1
-        int DrawPicture(SpriteTextureCache& textures);
+        void DrawPicture(SpriteTextureCache& textures);
 
         static constexpr size_t kErrorSize = 256;
 
         PoolString _group;
         PoolString _atlasPath;  // `AtlasTexturePath(_group)`, made when the group changes
+        PoolString _pressed;    // the name and not the rect's index: the preview can be made again before the release
         AtlasPreview _preview;
         Vector<SeenTexture> _seen;
         bool _built = false;

@@ -156,18 +156,154 @@ namespace BECore {
                    eastl::equal(ours.begin(), ours.end(), theirs.begin(), [](pugi::xml_node left, pugi::xml_node right) { return SameAttribute(left, right, kComponentTypeAttribute.data()); });
         }
 
-        /// For each node of @p current the index in @p normals of the node of the file it stands for, kUnpaired for a new one. An empty normal form pairs with nothing
-        Vector<size_t> PairNodes(Span<const pugi::xml_node> current, Span<const pugi::xml_node> normals) {
-            Vector<size_t> pairs(current.size(), kUnpaired);
-            Vector<bool> taken(normals.size(), false);
-            // The surest match first, over the whole list: a weaker one must not take a node that a later one matches better
-            for (const auto matches : {&SameText, &SameIdentity, &SameShape}) {
-                for (size_t i = 0; i < current.size(); ++i) {
-                    for (size_t j = 0; pairs[i] == kUnpaired && j < normals.size(); ++j) {
-                        if (!taken[j] && normals[j] && matches(current[i], normals[j])) {
+        bool SameName(pugi::xml_node current, pugi::xml_node file) {
+            return !StringView{current.attribute(kNameAttribute).value()}.empty() && SameAttribute(current, file, kNameAttribute);
+        }
+
+        using NodeMatch = bool (*)(pugi::xml_node current, pugi::xml_node file);
+
+        /// What makes two nodes of different texts one, the surest first: for the elements of a file and the nodes of a form
+        constexpr Array<NodeMatch, 2> kElementMatches{&SameIdentity, &SameShape};
+        /// For two forms of one list, where a node may be written under another `ref` or `type` (an instance written inline): its name
+        /// tells it, ahead of the shape, which would take a sibling for it
+        constexpr Array<NodeMatch, 3> kFormMatches{&SameIdentity, &SameName, &SameShape};
+
+        /// The nodes of one list with the compact text of each: printed once, however many others it is compared with
+        struct NodeList {
+            Vector<pugi::xml_node> nodes;
+            Vector<String> texts;
+        };
+
+        NodeList WithTexts(Vector<pugi::xml_node> nodes) {
+            NodeList list{.nodes = eastl::move(nodes)};
+            list.texts.reserve(list.nodes.size());
+            for (const pugi::xml_node node : list.nodes) {
+                list.texts.push_back(XmlFieldDiff::CompactText(node));
+            }
+            return list;
+        }
+
+        /// For each node of @p current the index in @p normals of the node of the file it stands for, kUnpaired for a new one: equal texts
+        /// pair first, then by kElementMatches. An empty normal form pairs with nothing
+        Vector<size_t> PairNodes(const NodeList& current, const NodeList& normals) {
+            Vector<size_t> pairs(current.nodes.size(), kUnpaired);
+            Vector<bool> taken(normals.nodes.size(), false);
+            const auto pairWhere = [&](auto matches) {
+                for (size_t i = 0; i < current.nodes.size(); ++i) {
+                    for (size_t j = 0; pairs[i] == kUnpaired && j < normals.nodes.size(); ++j) {
+                        if (!taken[j] && normals.nodes[j] && matches(i, j)) {
                             pairs[i] = j;
                             taken[j] = true;
                         }
+                    }
+                }
+            };
+            // The surest match first, over the whole list: a weaker one must not take a node that a later one matches better
+            pairWhere([&](size_t i, size_t j) { return current.texts[i] == normals.texts[j]; });
+            for (const NodeMatch matches : kElementMatches) {
+                pairWhere([&](size_t i, size_t j) { return matches(current.nodes[i], normals.nodes[j]); });
+            }
+            return pairs;
+        }
+
+        /// The index in @p other of the element that stands where current[@p at] does among those that @p matches it, kUnpaired when there
+        /// are not that many
+        size_t SamePlaceIn(const NodeList& current, size_t at, const NodeList& other, NodeMatch matches) {
+            size_t place = static_cast<size_t>(eastl::count_if(current.nodes.begin(), current.nodes.begin() + at, [&](pugi::xml_node earlier) { return matches(earlier, current.nodes[at]); }));
+            for (size_t j = 0; j < other.nodes.size(); ++j) {
+                if (other.nodes[j] && matches(current.nodes[at], other.nodes[j]) && place-- == 0) {
+                    return j;
+                }
+            }
+            return kUnpaired;
+        }
+
+        /// The indices of the nodes of @p list that @p matches @p node
+        Vector<size_t> MatchingWith(pugi::xml_node node, const NodeList& list, NodeMatch matches) {
+            Vector<size_t> indices;
+            for (size_t i = 0; i < list.nodes.size(); ++i) {
+                if (list.nodes[i] && matches(node, list.nodes[i])) {
+                    indices.push_back(i);
+                }
+            }
+            return indices;
+        }
+
+        /**
+         * @brief The pairing of a merge, which prefers no pair to a doubtful one: a merge writes only the changed fields into what it pairs, so
+         * a wrong pair writes them over data of another element
+         *
+         * Equal texts pair, first those at the same place among their namesakes (the elements that the first rule matches). Each later rule
+         * then decides for a whole group, the elements it matches with each other, and pairs its unpaired ones all or none: all when both sides
+         * have as many and they stand at the same places in the group, which reads as edits in place, unless one of them would take an element
+         * of another shape while a free one of the group has its own. Else any of them may have been removed, added or moved, and one that
+         * happens to have a free place is no surer than the rest. A group that cannot be paired is left out of the weaker rules, which would
+         * only guess.
+         */
+        Vector<size_t> PairForMerge(const NodeList& current, const NodeList& other, Span<const NodeMatch> rules) {
+            Vector<size_t> pairs(current.nodes.size(), kUnpaired);
+            // Those of each side that a later step may still pair
+            Vector<bool> pending(current.nodes.size(), true);
+            Vector<bool> available(other.nodes.size(), true);
+            const auto pairWith = [&](auto candidateFor) {
+                for (size_t i = 0; i < current.nodes.size(); ++i) {
+                    const size_t j = pending[i] ? candidateFor(i) : kUnpaired;
+                    if (j != kUnpaired && available[j]) {
+                        pairs[i] = j;
+                        pending[i] = false;
+                        available[j] = false;
+                    }
+                }
+            };
+            pairWith([&](size_t i) {
+                const size_t j = SamePlaceIn(current, i, other, rules.front());
+                return j != kUnpaired && current.texts[i] == other.texts[j] ? j : kUnpaired;
+            });
+            pairWith([&](size_t i) {
+                for (size_t j = 0; j < other.nodes.size(); ++j) {
+                    if (available[j] && current.texts[i] == other.texts[j]) {
+                        return j;
+                    }
+                }
+                return kUnpaired;
+            });
+            for (const NodeMatch matches : rules) {
+                Vector<bool> decided(current.nodes.size(), false);
+                for (size_t i = 0; i < current.nodes.size(); ++i) {
+                    if (!pending[i] || decided[i]) {
+                        continue;
+                    }
+                    // The paired ones are of the group too: they hold their places
+                    const Vector<size_t> ours = MatchingWith(current.nodes[i], current, matches);
+                    const Vector<size_t> theirs = MatchingWith(current.nodes[i], other, matches);
+                    for (const size_t k : ours) {
+                        decided[k] = true;
+                    }
+                    const auto unpaired = eastl::count_if(ours.begin(), ours.end(), [&](size_t k) { return pending[k]; });
+                    const auto free = eastl::count_if(theirs.begin(), theirs.end(), [&](size_t j) { return available[j]; });
+                    if (free == 0) {
+                        continue;
+                    }
+                    bool inPlace = unpaired == free;
+                    for (size_t place = 0; inPlace && place < ours.size(); ++place) {
+                        inPlace = !pending[ours[place]] || (place < theirs.size() && available[theirs[place]]);
+                    }
+                    // A place says nothing when the shapes show that the elements swapped or shifted
+                    for (size_t place = 0; inPlace && place < ours.size(); ++place) {
+                        const size_t k = ours[place];
+                        if (pending[k] && !SameShape(current.nodes[k], other.nodes[theirs[place]])) {
+                            inPlace = eastl::none_of(theirs.begin(), theirs.end(), [&](size_t j) { return available[j] && SameShape(current.nodes[k], other.nodes[j]); });
+                        }
+                    }
+                    for (size_t place = 0; place < ours.size(); ++place) {
+                        const size_t k = ours[place];
+                        if (pending[k] && inPlace) {
+                            pairs[k] = theirs[place];
+                        }
+                        pending[k] = false;
+                    }
+                    for (const size_t j : theirs) {
+                        available[j] = false;
                     }
                 }
             }
@@ -191,10 +327,10 @@ namespace BECore {
         /// Patches a `<nodes>` or `<children>` element; true when a node of it was removed. A node of the file that loads as nothing goes, or stays when @p keepUnloaded
         bool PatchNodeList(pugi::xml_node target, pugi::xml_node current, NodeNormalFormRef normalFormOf, bool keepUnloaded) {
             const Vector<pugi::xml_node> file = ElementsNamed(target, kNodeElementName);
-            const Vector<pugi::xml_node> wanted = ElementsNamed(current, kNodeElementName);
+            const NodeList wanted = WithTexts(ElementsNamed(current, kNodeElementName));
 
             pugi::xml_document normalForms;
-            const Vector<pugi::xml_node> normals = NormalForms(file, normalFormOf, normalForms);
+            const NodeList normals = WithTexts(NormalForms(file, normalFormOf, normalForms));
             // Taken before the list changes
             Vector<Block> blocks(file.size());
             for (size_t i = 0; i < file.size(); ++i) {
@@ -203,10 +339,10 @@ namespace BECore {
 
             const Vector<size_t> pairs = PairNodes(wanted, normals);
             Vector<bool> kept(file.size(), false);
-            Vector<Slot> slots(wanted.size());
-            for (size_t i = 0; i < wanted.size(); ++i) {
+            Vector<Slot> slots(wanted.nodes.size());
+            for (size_t i = 0; i < wanted.nodes.size(); ++i) {
                 if (pairs[i] == kUnpaired) {
-                    slots[i].added = wanted[i];
+                    slots[i].added = wanted.nodes[i];
                 } else {
                     slots[i].kept = file[pairs[i]];
                     kept[pairs[i]] = true;
@@ -218,16 +354,16 @@ namespace BECore {
             for (size_t i = 0; i < file.size(); ++i) {
                 if (kept[i]) {
                     waiting.push_back(blocks[i]);
-                } else if (!(keepUnloaded && !normals[i])) {
+                } else if (!(keepUnloaded && !normals.nodes[i])) {
                     RemoveBlock(target, blocks[i]);
                     removed = true;
                 }
             }
             ArrangeList(target, eastl::move(waiting), slots);
 
-            for (size_t i = 0; i < wanted.size(); ++i) {
-                if (pairs[i] != kUnpaired && !SameText(wanted[i], normals[pairs[i]])) {
-                    PatchNode(file[pairs[i]], wanted[i], normals[pairs[i]], normalFormOf, keepUnloaded);
+            for (size_t i = 0; i < wanted.nodes.size(); ++i) {
+                if (pairs[i] != kUnpaired && wanted.texts[i] != normals.texts[pairs[i]]) {
+                    PatchNode(file[pairs[i]], wanted.nodes[i], normals.nodes[pairs[i]], normalFormOf, keepUnloaded);
                 }
             }
             return removed;
@@ -260,6 +396,15 @@ namespace BECore {
         bool SameComponentIdentity(pugi::xml_node left, pugi::xml_node right) {
             return TypeOf(left) == TypeOf(right) && SameAttribute(left, right, kSeveralIdentityAttribute.data());
         }
+
+        bool SameType(pugi::xml_node left, pugi::xml_node right) {
+            return TypeOf(left) == TypeOf(right);
+        }
+
+        /// For PairForMerge: between two forms a changed identity is told by the type; against the file only the identity says which of
+        /// several it is
+        constexpr Array<NodeMatch, 2> kFormComponentMatches{&SameComponentIdentity, &SameType};
+        constexpr Array<NodeMatch, 1> kFileComponentMatches{&SameComponentIdentity};
 
         /**
          * @brief For each component of @p wanted the index in @p loaded of the one it was, kUnpaired for a new one
@@ -931,66 +1076,66 @@ namespace BECore {
                         [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node /*baseList*/) { return PatchNodeList(list, currentList, normalFormOf, keepUnloaded); });
         }
 
-        /// The component of @p file, which another writer may have changed, that loaded[@p at] stands for: the one of its type when each
-        /// holds one at most, else the one of its identity, in order among namesakes
-        pugi::xml_node CounterpartIn(Span<const pugi::xml_node> file, Span<const pugi::xml_node> loaded, size_t at) {
+        /// The element of @p file, which another writer may have changed, that loaded[@p at] stands for: the one of its type when each holds
+        /// one at most, else that of @p paired, its pair among @p loadsAs, the normal forms of the components of the file
+        pugi::xml_node CounterpartIn(Span<const pugi::xml_node> file, Span<const pugi::xml_node> loadsAs, Span<const pugi::xml_node> loaded, size_t at, size_t paired) {
             const StringView type = TypeOf(loaded[at]);
             if (CountOfType(file, type) <= 1 && CountOfType(loaded, type) <= 1) {
                 return NthOfType(file, type, 0);
             }
-            const auto alike = [&](pugi::xml_node component) { return SameComponentIdentity(component, loaded[at]); };
-            size_t ordinal = static_cast<size_t>(eastl::count_if(loaded.begin(), loaded.begin() + at, alike));
-            for (const pugi::xml_node component : file) {
-                if (alike(component) && ordinal-- == 0) {
-                    return component;
-                }
-            }
-            return {};
+            return paired == kUnpaired ? pugi::xml_node{} : NthOfType(file, TypeOf(loadsAs[paired]), OrdinalOfType(loadsAs, paired));
         }
 
-        /// PatchComponentList for a file that may differ from @p base: only a component that differs between the normal forms is touched, and none is removed
-        bool MergeComponentList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base) {
+        /// PatchComponentList for a file that may differ from @p base: only a component that differs between the normal forms is touched,
+        /// and none is removed. @p loadsAs is the `<components>` of what the file loads as
+        bool MergeComponentList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, pugi::xml_node loadsAs) {
             const Vector<pugi::xml_node> file = ElementsNamed(target, kComponentElementName);
-            const Vector<pugi::xml_node> loaded = ElementsNamed(base, kComponentElementName);
-            const Vector<pugi::xml_node> wanted = ElementsNamed(current, kComponentElementName);
+            const NodeList forms = WithTexts(ElementsNamed(loadsAs, kComponentElementName));
+            const NodeList loaded = WithTexts(ElementsNamed(base, kComponentElementName));
+            const NodeList wanted = WithTexts(ElementsNamed(current, kComponentElementName));
 
-            const Vector<size_t> pairs = PairComponents(wanted, loaded);
-            for (size_t i = 0; i < wanted.size(); ++i) {
-                const pugi::xml_node was = pairs[i] == kUnpaired ? pugi::xml_node{} : loaded[pairs[i]];
-                if (was && SameText(wanted[i], was)) {
+            const Vector<size_t> inFile = PairForMerge(loaded, forms, kFileComponentMatches);
+            const Vector<size_t> pairs = PairForMerge(wanted, loaded, kFormComponentMatches);
+            for (size_t i = 0; i < wanted.nodes.size(); ++i) {
+                if (pairs[i] != kUnpaired && wanted.texts[i] == loaded.texts[pairs[i]]) {
                     continue;
                 }
-                const pugi::xml_node element = was ? CounterpartIn(file, loaded, pairs[i]) : pugi::xml_node{};
+                const pugi::xml_node now = wanted.nodes[i];
+                const pugi::xml_node element = pairs[i] == kUnpaired ? pugi::xml_node{} : CounterpartIn(file, forms.nodes, loaded.nodes, pairs[i], inFile[pairs[i]]);
                 if (element) {
-                    XmlFieldDiff::PatchChangedFields(wanted[i], was, element);
+                    XmlFieldDiff::PatchChangedFields(now, loaded.nodes[pairs[i]], element);
                 } else {
-                    target.append_copy(wanted[i]);
+                    target.append_copy(now);
                 }
             }
             return false;
         }
 
-        /// The same for a `<children>` element: a child that differs is merged into the element of the file that pairs with what it was
+        /// The same for a `<children>` element. A child that differs is followed to what it was in @p base and from there to the element of
+        /// the file: its place in the list says nothing once a child was removed, inserted or moved
         bool MergeNodeList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
             const Vector<pugi::xml_node> file = ElementsNamed(target, kNodeElementName);
-            const Vector<pugi::xml_node> loaded = ElementsNamed(base, kNodeElementName);
-            const Vector<pugi::xml_node> wanted = ElementsNamed(current, kNodeElementName);
+            const NodeList loaded = WithTexts(ElementsNamed(base, kNodeElementName));
+            const NodeList wanted = WithTexts(ElementsNamed(current, kNodeElementName));
 
             pugi::xml_document normalForms;
-            const Vector<size_t> pairs = PairNodes(loaded, NormalForms(file, normalFormOf, normalForms));
-            for (size_t i = 0; i < wanted.size(); ++i) {
-                const bool known = i < loaded.size();
-                if (known && SameText(wanted[i], loaded[i])) {
+            const Vector<size_t> inFile = PairForMerge(loaded, WithTexts(NormalForms(file, normalFormOf, normalForms)), kElementMatches);
+            const Vector<size_t> pairs = PairForMerge(wanted, loaded, kFormMatches);
+            for (size_t i = 0; i < wanted.nodes.size(); ++i) {
+                if (pairs[i] != kUnpaired && wanted.texts[i] == loaded.texts[pairs[i]]) {
                     continue;
                 }
-                if (!known || pairs[i] == kUnpaired) {
-                    target.append_copy(wanted[i]);
-                } else if (SameItemIdentity(wanted[i], loaded[i], kFileNodeIdentity)) {
-                    PatchNodeElement(file[pairs[i]], wanted[i], loaded[i], normalFormOf);
+                const pugi::xml_node now = wanted.nodes[i];
+                const pugi::xml_node was = pairs[i] == kUnpaired ? pugi::xml_node{} : loaded.nodes[pairs[i]];
+                const pugi::xml_node element = was && inFile[pairs[i]] != kUnpaired ? file[inFile[pairs[i]]] : pugi::xml_node{};
+                if (!element) {
+                    target.append_copy(now);
+                } else if (SameItemIdentity(now, was, kFileNodeIdentity)) {
+                    PatchNodeElement(element, now, was, normalFormOf);
                 } else {
                     // The node is written as another one now, such as an instance that no reference can say any more: it takes the place of its element
-                    target.insert_copy_before(wanted[i], file[pairs[i]]);
-                    target.remove_child(file[pairs[i]]);
+                    target.insert_copy_before(now, element);
+                    target.remove_child(element);
                 }
             }
             return false;
@@ -1006,12 +1151,14 @@ namespace BECore {
             PatchNode(target, current, base, normalFormOf, /*keepUnloaded=*/true);
             return;
         }
+        const pugi::xml_node fileComponents = holder.first_child().child(kComponentsElementName.data());
         PatchFieldsBesides(target, current, base, kNodeLists);
         if (IsReference(current)) {
             PatchReference(target, current, base, normalFormOf);
             return;
         }
-        PatchListOf(target, current, base, kComponentsElementName, &MergeComponentList);
+        PatchListOf(target, current, base, kComponentsElementName,
+                    [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node baseList) { return MergeComponentList(list, currentList, baseList, fileComponents); });
         PatchListOf(target, current, base, kChildrenElementName,
                     [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node baseList) { return MergeNodeList(list, currentList, baseList, normalFormOf); });
     }

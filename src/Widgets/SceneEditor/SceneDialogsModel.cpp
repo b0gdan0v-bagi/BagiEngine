@@ -60,8 +60,12 @@ namespace BECore {
         if (event.parent != nullptr && !HierarchyModel::ContainsNode(root, event.parent)) {
             return;
         }
+        SceneNode* const parent = event.parent != nullptr ? event.parent : &root;
+        if (HierarchyModel::IsRefusedAsGenerated(*parent)) {
+            return;
+        }
         _scene = active;
-        _node = event.parent != nullptr ? event.parent : &root;
+        _node = parent;
         const StringView name = event.parent != nullptr ? kChildName : kRootChildName;
         _view.nodeName.assign(name.data(), name.size());
         _view.canAdd = true;
@@ -74,7 +78,7 @@ namespace BECore {
         if (active == nullptr || active != event.scene || event.node == nullptr || !HierarchyModel::ContainsNode(active->GetRootNode(), event.node)) {
             return;
         }
-        if (event.node->HasEditorFlag(EditorFlags::Locked)) {
+        if (!HierarchyModel::ComponentRefusal(*event.node).empty()) {
             return;
         }
         _scene = active;
@@ -164,6 +168,10 @@ namespace BECore {
             return;
         }
         SceneNode& parent = *_node;
+        if (HierarchyModel::IsRefusedAsGenerated(parent)) {
+            Close();
+            return;
+        }
         const PoolString name = PoolString::Intern(StringView(_view.nodeName.data(), _view.nodeName.size()));
         if (const IntrusivePtr<SceneNode> node = CoreManager::GetSceneEditHistory().AddNode(*scene, name, &parent)) {
             SceneNodeAddedEvent::Emit(scene, &parent, node.Get());
@@ -180,7 +188,7 @@ namespace BECore {
             Close();
             return;
         }
-        if (_node->HasEditorFlag(EditorFlags::Locked)) {
+        if (!HierarchyModel::ComponentRefusal(*_node).empty()) {
             Close();
             return;
         }

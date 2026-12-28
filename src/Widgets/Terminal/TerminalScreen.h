@@ -37,6 +37,9 @@ namespace BECore {
         friend bool operator==(const TerminalCell&, const TerminalCell&) = default;
     };
 
+    /// The most bytes of a title kept: the program chooses its length, and a longer one is cut at a character boundary
+    inline constexpr size_t kTerminalTitleBytes = 1024;
+
     /// Modifier bits of SendKey and SendText
     inline constexpr uint8_t kTerminalModShift = 1U << 0;
     inline constexpr uint8_t kTerminalModAlt = 1U << 1;
@@ -104,7 +107,7 @@ namespace BECore {
 
         [[nodiscard]] TerminalCursor GetCursor() const;
 
-        /// The last complete title (OSC 0 or 2); valid until the next Write
+        /// The last complete title (OSC 0 or 2), at most kTerminalTitleBytes; valid until the next Write
         [[nodiscard]] StringView GetTitle() const;
 
         [[nodiscard]] bool IsAlternateScreen() const;

@@ -332,6 +332,41 @@ namespace BECore::Tests {
         EXPECT_EQ(DirtyRows(), (Vector<String>{"nodeFile:nodes/Box"}));
     }
 
+    TEST_F(DocumentControlNodeFileTest, ASaveMarksTheSavedPointOfTheHistory) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetX), "77.0");
+
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+
+        const ControlReply history = Call("history", kDocument);
+        EXPECT_EQ(IntOf(history.Result(), "position"), Optional<int64_t>(1));
+        EXPECT_EQ(IntOf(history.Result(), "saved"), Optional<int64_t>(1));
+        EXPECT_EQ(BoolOf(Call("undo", kDocument).Result(), "dirty"), Optional<bool>(true));
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ASaveThatRemovedANestedReferenceKeepsTheStepThatBringsItBack) {
+        WriteFile(_base / "root" / "config" / "nodes" / "Badge.xml", Format(R"(<node name="Badge" contentVersion="{}" />)", kContentVersion));
+        _original = Format(R"(<node name="Box" contentVersion="{}">
+  <children>
+    <node ref="nodes/Badge" />
+  </children>
+</node>
+)",
+                           kContentVersion);
+        WriteFile(NodeFile(), _original);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_TRUE(Call("doc_list_remove", R"({"document":"nodeFile:nodes/Box","path":"children","at":0})").IsOk());
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        ASSERT_EQ(ReadFile(NodeFile()).find("nodes/Badge"), String::npos);
+
+        const ControlReply undone = Call("undo", kDocument);
+
+        EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(1));
+        EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","node":"Badge","path":"layer"})"), "0");
+    }
+
     TEST_F(DocumentControlNodeFileTest, AFileChangedOnDiskLeavesNothingToUndo) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());

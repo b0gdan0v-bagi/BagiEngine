@@ -143,6 +143,10 @@ namespace BECore {
         if (node == nullptr) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("no node is selected in the scene editor")});
         }
+        // Art goes into a component of the node, so what a save would drop refuses it. The editor's lock does not, as it stops no client's write
+        if (const StringView refusal = HierarchyModel::UnsavedComponentRefusal(*node); !refusal.empty()) {
+            return std::unexpected(ControlError{String(kAcceptFailedCode), String(refusal.data(), refusal.size())});
+        }
         return node;
     }
 

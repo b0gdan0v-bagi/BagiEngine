@@ -67,13 +67,6 @@ namespace BECore {
         static constexpr int kMaxInsetPixels = 16384;
         static constexpr int kMaxStartIndex = 100000;
         static constexpr int kMaxIslandMinSize = 16384;
-        /// The click and Ctrl-click steps of the fields, which the asset's steppers must repeat: counts (columns, rows, the first number), pixels, alpha
-        static constexpr int kCountStep = 1;
-        static constexpr int kCountStepFast = 4;
-        static constexpr int kPixelStep = 1;
-        static constexpr int kPixelStepFast = 8;
-        static constexpr int kAlphaStep = 1;
-        static constexpr int kAlphaStepFast = 16;
 
         /**
          * @brief Takes the fields of @p view for the sheet @p texturePath of @p sheetWidth x @p sheetHeight pixels.

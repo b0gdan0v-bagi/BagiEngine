@@ -55,6 +55,7 @@ An agent's chat (not the Shell) has a line above the screen naming the node sele
 
 ## Screen, view, session
 
+- **Program output is untrusted.** The library is patched where it wrote or read out of bounds or looped (`external/libvterm/CMakeLists.txt` lists the fixes), `Write` hands it no empty write, and the title is bounded (`kTerminalTitleBytes`).
 - **UTF-8 split by a write.** libvterm decodes a character cut by the end of a write wrongly when the run began with ASCII, so `TerminalScreen::Write` holds back the cut tail and feeds it with the next write.
 - **Cells.** One code point per cell; the right half of a wide character is a cell of width 0.
 - **Reverse video is applied by the view**, not the screen: a default colour stays symbolic because the view does not know the palette.

@@ -113,6 +113,16 @@ namespace BECore {
             return !a->source.has_value() || (a->source->texturePath == b->source->texturePath && IsSameRect(a->source->rect, b->source->rect));
         }
 
+        /// Refuses a write where the folder has @p media or its @p record in other letters: on Windows and macOS it would be that file
+        std::expected<void, String> CheckFileCase(const Path& media, const Path& record) {
+            for (const Path* const file : {&media, &record}) {
+                if (const Optional<String> other = FindFileOfOtherCase(*file)) {
+                    return std::unexpected(OtherCaseError(PathFilename(file->View()), *other));
+                }
+            }
+            return {};
+        }
+
         void ReloadUnder(SceneNode& node, PoolString sprite, PoolString texturePath, uint32_t& count) {
             if (auto renderer = node.GetComponent<SpriteRendererComponent>()) {
                 if ((!sprite.Empty() && renderer->_spriteId == sprite) || (!texturePath.Empty() && renderer->_texturePath == texturePath)) {
@@ -261,6 +271,9 @@ namespace BECore {
         written.seconds = stats.seconds;
         written.peakDb = stats.PeakDb();
 
+        if (auto spelled = CheckFileCase(written.wavFile, written.provenanceFile); !spelled) {
+            return std::unexpected(spelled.error());
+        }
         const Path wavFolder = written.wavFile.Parent();
         if (const auto made = CreateDirectories(wavFolder); !made) {
             return std::unexpected(Format("cannot create '{}': {}", wavFolder.View(), made.error()));
@@ -411,6 +424,9 @@ namespace BECore {
         copied.texturePath = ArtGenGameFile(sprite, kKindImage);
         copied.settings = plan.settings;
         copied.fromSet = plan.frame.has_value();
+        if (auto spelled = CheckFileCase(copied.pngFile, copied.provenanceFile); !spelled) {
+            return std::unexpected(spelled.error());
+        }
 
         Optional<ArtGenPixels> processed;
         if (plan.settings.IsIdentity()) {
@@ -508,12 +524,7 @@ namespace BECore {
             return entry;
         }
         // The author's opt-outs stay with the sprite: new pixels are still the same kind of picture
-        entry.mipmaps = existing->mipmaps;
-        entry.compress = existing->compress;
-        if (!existing->atlas.has_value()) {
-            return entry;
-        }
-        entry.atlas = existing->atlas;
+        KeepSpriteChoices(*existing, entry);
         if (IsPackedSprite(*existing)) {
             // The sprite stays in its atlas until the repack moves it; only the pixels it is cut from change
             entry.texturePath = existing->texturePath;
@@ -691,6 +702,9 @@ namespace BECore {
             return std::unexpected(String("the app has no assets folder"));
         }
         auto& library = CoreManager::GetTextureLibrary();
+        if (auto spelled = CheckNewSpritePicture(library, sprite, ArtGenGameFile(sprite, kKindImage)); !spelled) {
+            return std::unexpected(spelled.error());
+        }
         if (!plan.atlas.empty()) {
             // Refuse a join the library cannot take before the PNG replaces the file of the sprite
             const PoolString texturePath = PoolString::Intern(ArtGenGameFile(sprite, kKindImage));

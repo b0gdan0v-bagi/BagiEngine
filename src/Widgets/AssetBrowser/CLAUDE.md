@@ -8,7 +8,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (the format: `src/
 
 `AssetCatalog` (no ImGui, no `CoreManager`) holds what the last `Rebuild` found.
 
-- **What is listed.** The files of the mounts `assets` and `config`, every layer, a file of several layers once, whose extension is in `kAssetExtensions` (`AssetCatalog.cpp`; the listing and the file watch both read it, so they agree). Nothing else exists for the browser, and neither does a sidecar (`IsAssetSidecar`). The file of every loaded config is listed too, as `Config` (`AssetConfigFiles.h`); such a file on another mount makes it a top row, which the panel watches. An app adds its own with `AddAssetExtension` (a registered suffix of an asset inspector does that), listed as `Other`.
+- **What is listed.** The files of the mounts `assets` and `config`, every layer, a file of several layers once, whose extension is in `kAssetExtensions` (`AssetCatalog.cpp`; the listing and the file watch both read it, so they agree). Nothing else exists for the browser, and neither does a sidecar (`IsAssetSidecar`). The file of every loaded config is listed too, as `Config` (those of the store in `ConfigDocumentStoreRegistry`); such a file on another mount makes it a top row, which the panel watches. An app adds its own with `AddAssetExtension` (a registered suffix of an asset inspector does that), listed as `Other`.
 - **Kinds** (`AssetKind`, `BECore/Resource/AssetKind.h`). The name decides, `.ui.xml` and `.material.xml` before `.xml`; a `.r16` is a `HeightMap` (`BECore/Terrain/CLAUDE.md`). A `.xml` under `config` is told by the file in its top layer: `SceneConfig.xml` is `Scene`, a document element `<node>` is `Node`, anything else, an unreadable file included, is `Config`. A source document of a registered content root (`Cook/ContentRoot.h`) is `Config` on any mount, told by its path alone, and so is a loaded config's file that would be `Other`; any other `.xml` under `assets` is `Other`.
 - **Folders** are those that hold a listed file at some depth, so an empty folder is not shown; a parent comes before its children (`PathCompare` order).
 - **Shown files** (`CollectShown`, the asset picker's list, not the panel's): with no search and the filter `All`, those directly in the folder (empty: the root above the mounts); otherwise every match below it, the search a substring of the file name only, ASCII case ignored.
@@ -47,14 +47,14 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (the format: `src/
 
 ## Who uses a file
 
-`FindAssetReferences` (`AssetReferences.{h,cpp}`, no ImGui) answers with (file, line) pairs, from the saved files only. A missed use breaks content silently, so every doubt counts as a use.
+`FindAssetUsers` (`AssetReferences.{h,cpp}`, no ImGui) answers with (file, line) pairs, from the saved files only. A missed use breaks content silently, so every doubt counts as a use.
 
 - **Sources.** The `.xml`, `.html`, `.rml`, `.css`, `.rcss` and `.json` files of the mounts `assets` and `config`, each as its top layer has it, and the `.json` files below `<GetRootPath()>/artgen/` (presets and sets, which name pictures from the content root). The asset itself and sidecars are no users.
 - **A use** is the whole virtual path standing on its own (never a piece of a longer path), ASCII case ignored and `\` read as `/`, with XML references and JSON escapes decoded and comments of markup and style sheets left unread. A path with `./` or `..` steps counts, and in HTML, RML and style files also a link relative to the file's folder.
 - **A node file** is also used by its reference: `ref="nodes/X"`, and, when the reference has a folder, the text `nodes/X` anywhere (an app's component may hold one).
 - **Could not be checked** (`unchecked`, never "unused"): a file that cannot be read or holds a zero byte (UTF-16), a folder that cannot be listed, and a linked folder, which no listing of content enters.
-- **Scripts** are not among the sources: `FindScriptReferences` reads the `.luau` files of `assets` for the callers that must not miss one (`asset_delete`).
-- **Never seen:** names written or built in C++, cooked `.bin` content, files outside these roots, and a sprite id or a font family, which use the library's or `TextConfig`'s entry (that entry is the use of the file).
+- **Scripts** (`.luau` of `assets`) count as users: `FindAssetUsers` adds `FindScriptReferences`, and every caller that shows or guards the users takes it.
+- **Never seen:** names written or built in C++, paths a script builds, cooked `.bin` content, files outside these roots, and a sprite id or a font family, which use the library's or `TextConfig`'s entry (that entry is the use of the file).
 
 ## The content check
 
@@ -62,14 +62,14 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (the format: `src/
 
 - **Missing, a path.** In the mount sources (not `artgen/`: its paths start at the content root and are not shipped), a path that starts with `assets/` or `config/`, ends in a listed extension and that no layer has, ASCII case ignored; `config/X.xml` is there when `X.bin` is. A name with a space is read only when it is a whole quoted, bracketed or element text. Not judged: comments (those of an embedded `<style>` too), a piece of a longer path or of a URL, folders, unlisted extensions, patterns (`*`, `%`, `$`, `<name>`), relative links and links that start with `/`. A text that shows an example path therefore writes it as a pattern.
 - **Missing, a node.** A `ref` of a `<node>` element of a scene or node file that is no valid reference or has no `config/<ref>.xml` or `.bin`; the line is the element's.
-- **Unused.** A listed file of a kind that may be deleted, of the content root itself (`ResolveContentRootFile`), that no source uses. So the engine's files are never an app's unused ones, and a file only code names is listed.
+- **Unused.** A listed file of a kind that may be deleted, of the content root itself (`ResolveContentRootFile`), that no source and no script uses. So the engine's files are never an app's unused ones, and a file only code names is listed.
 
 ## Import and listing
 
 `AssetImport.{h,cpp}` (no ImGui, no `CoreManager`: every service a parameter) copies a file from anywhere on this machine into the app's `assets/`. `CheckAssetImport` decides and reads the source, `ImportAsset` writes. A refusal is an `AssetImportCode` and one sentence; the disk, the library and the resource cache stay as they were (a folder the call made stays).
 
 - **Which files.** An absolute path of an existing regular file, read through links, at most `kMaxImportBytes`; `Texture`, `Font`, `Sound`, `Model` or `HeightMap` by its extension, and the content is checked as far as that is cheap, a model by the engine's own import, so one it would not load is `unsupported_asset` with its sentence. Anything else is `unsupported_asset` naming the right tool.
-- **Where.** `CheckAssetNames` holds the rules of the folder, the name and the sprite; the extension is the source's in lower case. The file goes into the top layer of the mount (`PathInTopLayer`), so `--content-overlay` and `--project` are honoured, and never through a symbolic link below the mount folder.
+- **Where.** `CheckAssetNames` holds the rules of the folder, the name and the sprite; the extension is the source's in lower case. The file goes into the top layer of the mount (`PathInTopLayer`), so `--content-overlay` and `--project` are honoured, and never through a symbolic link below the mount folder. A folder given in another case than the content has is taken in the disk's spelling, where layers differ that of the highest one that has the folder, and the answer says that path (`terrain_paint` refuses instead).
 - **A taken name** (any layer's, ASCII case ignored, `CheckAssetNameFree`) is `asset_exists`, unless `replace` of the request writes over the app's own file of the very path. One differing in case alone stays `asset_exists` with the right spelling; one `CheckAssetChange` refuses (another layer's, a link, a content overlay) is `asset_protected`.
 - **What follows a replacement.** `takeIn` (`ReloadAsset`). A sprite of the whole old picture takes the new size, the group of one packed from it is packed again (`AssetReplaceSprites.h`), a part of the picture keeps its rect; what did not follow is a warning, since the file is written already.
 - **Who may replace** is the control handler's (`AssetFilesControl.cpp`): content an agent made (`ProjectHistory::FindCopy`), the auto mode or the person's `personAgreed`, else `needs_consent`; a point of the files as they are is made first (`ProjectHistorySession::KeepNow`).
@@ -86,7 +86,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (the format: `src/
 The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `AssetMakeView`, with Create and Cancel as `assetBrowser.confirm` and `cancel`. A refusal stays in the popup.
 
 - **The kinds** are the shapes, sounds and the height map, then the rows of `ContentDocuments::AppendNewKinds`, so a new content kind needs no change here. A document nothing makes is disabled, its reason the tooltip.
-- **A content kind** is made by `ContentDocuments::Create` as an agent's `doc_open` is. A screen, material or node file is closed again, since nobody edits it yet; a config, bindings or strings document stays open, its source having no `Close`. Then the file's window is asked for.
+- **A content kind** is made by `ContentDocuments::Create` as an agent's `doc_open` is. A screen, material or node file is closed again, since nobody edits it yet; a config, bindings or strings document stays open, its source having no `Close`. Then the file is revealed and its window asked for.
 
 ## Delete and rename
 

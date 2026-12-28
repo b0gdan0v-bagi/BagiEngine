@@ -5,13 +5,10 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/AssetInspector/ClipPlayback.h>
+#include <Widgets/AssetInspector/PreviewPicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
-#include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/TextureEditor/SpriteLibraryView.h>
-#include <cfloat>
-#include <cstdio>
 #include <imgui.h>
 
 namespace BECore {
@@ -19,12 +16,10 @@ namespace BECore {
     namespace {
 
         constexpr float kWarningsHeightLines = 5.0f;
-        constexpr float kClipsHeightLines = 7.0f;
         constexpr float kSkinsHeightLines = 5.0f;
         constexpr float kEventsHeightLines = 4.0f;
         /// The picture keeps this much height in a window whose rest leaves it less
         constexpr float kPictureHeightEm = 18.0f;
-        constexpr float kHalf = 0.5f;
 
     }  // namespace
 
@@ -50,8 +45,8 @@ namespace BECore {
         }
         DrawSummary(*data, _preview.GetClip());
         DrawWarnings();
-        DrawClips(*data);
-        DrawPlayback(*data);
+        DrawClipList(_preview, data->clips, "Setup pose");
+        DrawClipPlayback(_preview, data->clips);
         DrawSkins(*data);
         DrawEvents();
         DrawPicture(target);
@@ -79,46 +74,6 @@ namespace BECore {
             }
         }
         ImGui::EndChild();
-    }
-
-    void SkeletonAssetInspector::DrawClips(const SkeletonData& data) {
-        SectionTitle("Animation");
-        if (BeginAssetList("##clips", kClipsHeightLines)) {
-            const Optional<uint32_t> selected = _preview.GetClip();
-            if (ImGui::Selectable("Setup pose", !selected)) {
-                _preview.SelectClip(std::nullopt);
-            }
-            for (uint32_t i = 0; i < data.clips.size(); ++i) {
-                const SkeletonClip& clip = data.clips[i];
-                const StringView name = clip.name.ToStringView();
-                char label[kAssetLabelCapacity];
-                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", AssetNameLength(name), name.data(), clip.duration);
-                // Two clips may share a name
-                ImGui::PushID(static_cast<int>(i));
-                if (ImGui::Selectable(label, selected == i)) {
-                    _preview.SelectClip(i);
-                }
-                ImGui::PopID();
-            }
-        }
-        ImGui::EndChild();
-    }
-
-    void SkeletonAssetInspector::DrawPlayback(const SkeletonData& data) {
-        const Optional<uint32_t> clip = _preview.GetClip();
-        const bool playing = _preview.IsPlaying() && clip;
-        ImGui::BeginDisabled(!clip);
-        if (IconTextButton(playing ? ICON_LC_PAUSE : ICON_LC_PLAY, playing ? "Pause###play" : "Play###play", playing ? "Hold the pose" : "Play the clip in a loop")) {
-            _preview.SetPlaying(!playing);
-        }
-        ImGui::SameLine();
-        float time = _preview.GetTime();
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        const ScopedMonoFont mono;
-        if (ImGui::SliderFloat("##time", &time, 0.0f, clip ? data.clips[*clip].duration : 0.0f, "%.2f s", ImGuiSliderFlags_AlwaysClamp)) {
-            _preview.Seek(time);
-        }
-        ImGui::EndDisabled();
     }
 
     void SkeletonAssetInspector::DrawSkins(const SkeletonData& data) {
@@ -166,13 +121,11 @@ namespace BECore {
             DrawAssetWarning(_preview.GetProblem().empty() ? StringView("The picture needs a renderer") : _preview.GetProblem());
             return;
         }
-        const float width = ImGui::GetContentRegionAvail().x;
         const float height = eastl::max(ImGui::GetContentRegionAvail().y, ImGui::GetFontSize() * kPictureHeightEm);
-        const FitSize fit = FitInside(static_cast<float>(target->GetWidth()), static_cast<float>(target->GetHeight()), width, height, false);
-        if (fit.w <= 0.0f || fit.h <= 0.0f) {
+        const FitSize fit = PlaceCentredPicture(static_cast<float>(target->GetWidth()), static_cast<float>(target->GetHeight()), height, false);
+        if (fit.w <= 0.0f) {
             return;
         }
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - fit.w) * kHalf);
         const ImVec2 corner = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(fit.w, fit.h));
         ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(target->GetImGuiTextureId())), corner, ImVec2(corner.x + fit.w, corner.y + fit.h));

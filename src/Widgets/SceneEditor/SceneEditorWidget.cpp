@@ -321,8 +321,11 @@ namespace BECore {
             inspected.hasSelection = true;
             inspected.selectionCount = _selection.Count();
             inspected.locked = node->HasEditorFlag(EditorFlags::Locked);
+            inspected.generated = HierarchyModel::IsRefusedAsGenerated(*node);
+            inspected.structureRefusal = HierarchyModel::ComponentRefusal(*node);
+            inspected.structureReadOnly = !inspected.structureRefusal.empty();
             // A scene file holds the root's children alone, and the history takes neither of these two edits of it
-            inspected.nameReadOnly = node == &_lastScene->GetRootNode();
+            inspected.nameReadOnly = node == &_lastScene->GetRootNode() || inspected.generated;
             inspected.layerReadOnly = inspected.nameReadOnly;
             inspected.name = node->GetName().ToStringView();
             inspected.layer = node->GetLayer();
@@ -333,7 +336,7 @@ namespace BECore {
 
     void SceneEditorWidget::RenameInspected(StringView name) {
         SceneNode* const node = FindInspected();
-        if (node == nullptr || node->HasEditorFlag(EditorFlags::Locked)) {
+        if (node == nullptr || !HierarchyModel::EditRefusal(*node).empty()) {
             return;
         }
         _edits.RenameNode(*_lastScene, *node, PoolString::Intern(name));
@@ -345,7 +348,7 @@ namespace BECore {
             return;
         }
         SceneNode* const node = FindInspected();
-        if (node == nullptr || node->HasEditorFlag(EditorFlags::Locked)) {
+        if (node == nullptr || !HierarchyModel::EditRefusal(*node).empty()) {
             return;
         }
         _edits.SetNodeLayer(*_lastScene, *node, layer);
@@ -409,8 +412,14 @@ namespace BECore {
         }
         if (event.commandId == EditorCommandIds::kSceneEditorAddComponent) {
             SceneNode* const node = FindInspected();
-            if (node != nullptr && !node->HasEditorFlag(EditorFlags::Locked)) {
-                SceneAddComponentRequestEvent::Emit(_lastScene, node);
+            if (node != nullptr) {
+                if (const StringView why = HierarchyModel::ComponentRefusal(*node); why.empty()) {
+                    SceneAddComponentRequestEvent::Emit(_lastScene, node);
+                } else {
+                    // A toast for a person and the same sentence in the log for an agent, which reads it with `log_since`
+                    LOG_WARNING("SceneEditor: {} refused: {}", EditorCommandIds::kSceneEditorAddComponent.View(), why);
+                    EditorToastEvent::Emit(ToastLevel::Warning, String(why.data(), why.size()));
+                }
             }
         }
         if (event.commandId == EditorCommandIds::kSceneEditorNewNodeFile) {
@@ -739,7 +748,7 @@ namespace BECore {
             return;
         }
         const SceneNode* const root = &scene.GetRootNode();
-        const auto deletable = [root](const SceneNode* node) { return node != root && !node->HasEditorFlag(EditorFlags::Locked); };
+        const auto deletable = [root](const SceneNode* node) { return node != root && HierarchyModel::EditRefusal(*node).empty(); };
         const Span<SceneNode* const> selected = _selection.Nodes();
         Vector<SceneNode*> targets;
         for (SceneNode* const node : selected) {
@@ -751,7 +760,7 @@ namespace BECore {
             }
         }
         if (targets.empty()) {
-            EditorToastEvent::Emit(ToastLevel::Info, selected.empty() ? "Nothing is selected to delete" : "Nothing was deleted: the root and locked nodes stay");
+            EditorToastEvent::Emit(ToastLevel::Info, selected.empty() ? "Nothing is selected to delete" : "Nothing was deleted: the root, locked nodes and nodes made at run time stay");
             return;
         }
 
@@ -979,6 +988,10 @@ namespace BECore {
                     Vector<IComponent*> geometry;
                     geometry.reserve(event.edits.size() * 2);
                     for (const NodeTransformEdit& edit : event.edits) {
+                        // No file holds such a node, so its drag is no step, as a control client's write of it is none
+                        if (HierarchyModel::IsRefusedAsGenerated(*edit.node)) {
+                            continue;
+                        }
                         if (TransformComponent* const transform = edit.node->FindTransform()) {
                             geometry.push_back(transform);
                         }
@@ -1011,7 +1024,7 @@ namespace BECore {
         const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
         switch (event.phase) {
             case ColliderEditPhase::Begin:
-                if (local) {
+                if (local && !HierarchyModel::IsRefusedAsGenerated(*event.node)) {
                     IComponent* const edited[] = {event.component};
                     History().BeginEdit(*scene, _colliderCapture, edited);
                 }
@@ -1036,7 +1049,7 @@ namespace BECore {
         const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
         switch (event.phase) {
             case RopeEditPhase::Begin:
-                if (local) {
+                if (local && !HierarchyModel::IsRefusedAsGenerated(*event.node)) {
                     IComponent* const edited[] = {event.component};
                     History().BeginEdit(*scene, _ropeCapture, edited);
                 }
@@ -1066,10 +1079,8 @@ namespace BECore {
         if (event.scene == nullptr || event.scene != CoreManager::GetSceneManager().GetActiveScene()) {
             return;
         }
-        for (const SceneNode* node = event.node; node != nullptr; node = node->GetParent()) {
-            if (node->IsGenerated()) {
-                return;
-            }
+        if (event.node != nullptr && event.node->IsGeneratedInTree()) {
+            return;
         }
         History().MarkChangedOutside();
     }
@@ -1104,7 +1115,7 @@ namespace BECore {
         const IntrusivePtr<UICanvasComponent> canvas = node != nullptr ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
         switch (event.phase) {
             case UIRectDragPhase::Begin:
-                if (canvas) {
+                if (canvas && !HierarchyModel::IsRefusedAsGenerated(*node)) {
                     IComponent* const edited[] = {canvas.Get()};
                     History().BeginEdit(*scene, _rectCapture, edited);
                 }
@@ -1119,7 +1130,9 @@ namespace BECore {
                 // The element is found in its canvas by pointer, never dereferenced before
                 if (UIElement* const element = canvas ? ScenePick::FindElement(*canvas, event.element) : nullptr) {
                     History().CommitEdit(*scene, _rectCapture, "Edit the rect of {}"_format(element->name.CStr()));
-                    _uiFileSession.Note(IntrusivePtr<UIElement>(element));
+                    if (!HierarchyModel::IsRefusedAsGenerated(*node)) {
+                        _uiFileSession.Note(IntrusivePtr<UIElement>(element));
+                    }
                     TouchHighlights::GetInstance().Dismiss(node->GetRuntimeId(), canvas->GetTypeMeta().typeName, kCanvasElementsField);
                 }
                 _rectCapture.Release();
@@ -1431,8 +1444,8 @@ namespace BECore {
         if (selected == nullptr || _lastScene == nullptr) {
             return;
         }
-        // A locked node is read-only: the whole list is disabled
-        ImGui::BeginDisabled(selected->HasEditorFlag(EditorFlags::Locked));
+        // An edit of these cards would be refused or lost: the whole list is disabled
+        ImGui::BeginDisabled(!HierarchyModel::ComponentRefusal(*selected).empty());
 
         TouchHighlights& highlights = TouchHighlights::GetInstance();
         const uint64_t nodeId = selected->GetRuntimeId();
@@ -1586,6 +1599,9 @@ namespace BECore {
             History().MarkSaved();
             if (nodeFiles.notes.size() > nodeFiles.overridesKept) {
                 EditorToastEvent::Emit(ToastLevel::Warning, kNodeFilesNotWrittenText);
+            }
+            if (const size_t leftOut = CountAuthoredNodesLeftOut(scene->GetRootNode()); leftOut > 0) {
+                EditorToastEvent::Emit(ToastLevel::Warning, "Scene saved without {} node(s) under one made at run time (see log)"_format(leftOut));
             }
             return true;
         }

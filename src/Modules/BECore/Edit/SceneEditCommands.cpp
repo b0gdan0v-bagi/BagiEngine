@@ -180,7 +180,11 @@ namespace BECore {
     }
 
     CanvasListElementCommand::CanvasListElementCommand(const IComponent& canvas, PropertyPath path, size_t at, bool presentAfter, Vector<uint8_t> saved)
-        : _address(AddressOf(canvas)), _path(eastl::move(path)), _at(at), _presentAfter(presentAfter), _saved(eastl::move(saved)) {}
+        : _address(AddressOf(canvas)), _path(eastl::move(path)), _at(at), _presentAfter(presentAfter), _saved(eastl::move(saved)) {
+        if (!_saved.empty()) {
+            AppendSourceRefsUpFrom(canvas.GetNode(), _sources);
+        }
+    }
 
     bool CanvasListElementCommand::Apply(Scene& scene, EditSide side, SceneEditEffect& effect) {
         IComponent* const component = FindComponentAt(scene, _address);
@@ -200,6 +204,8 @@ namespace BECore {
                 return false;
             }
             _saved = removed.GetData();
+            _sources.clear();
+            AppendSourceRefsUpFrom(component->GetNode(), _sources);
         }
         NotifyCanvasListChanged(*canvas, _path);
         effect = {_address.node, true};

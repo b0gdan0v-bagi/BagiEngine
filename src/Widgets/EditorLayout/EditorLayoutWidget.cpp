@@ -12,7 +12,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
-#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
@@ -77,12 +76,6 @@ namespace BECore {
                                                   "editor's preferences, hotkeys and layouts stay.";
         constexpr const char* kDiscardEditsOnPhoneText = "Discard everything you changed and saved in this app? The app closes, and the next start shows the content it came with. The editor's "
                                                          "preferences, hotkeys and layouts stay.";
-
-        /// True while a text or number field holds what was typed into it and has not committed it, so that no document knows of it yet
-        bool IsTypingIntoField() {
-            const ImGuiContext& context = *ImGui::GetCurrentContext();
-            return context.ActiveId != 0 && context.InputTextState.ID == context.ActiveId && context.ActiveIdHasBeenEditedBefore;
-        }
 
         /// The registry of the active game's editor tools; null when there is no game manager
         AppEditorTools* ActiveAppTools() {
@@ -170,7 +163,12 @@ namespace BECore {
 
     EditorLayoutWidget::~EditorLayoutWidget() {
         if (_leaveGuard != 0) {
-            CoreManager::GetLifecycle().RemoveLeaveGuard(_leaveGuard);
+            // Still the Editor mode: the widgets go for a mode switch (or the exit), and a quit in Play has to be asked about all the same
+            if (CoreManager::GetWidgetManager().GetMode() == RunMode::Editor) {
+                SetPlayModeLeaveGuard();
+            } else {
+                CoreManager::GetLifecycle().RemoveLeaveGuard(_leaveGuard);
+            }
         }
         if (_backHandler != 0) {
             CoreManager::GetLifecycle().RemoveBackHandler(_backHandler);
@@ -292,6 +290,16 @@ namespace BECore {
         // A guard, so that a script played with unsaved edits hears Back before the question
         _backGuard = CoreManager::GetLifecycle().AddBackGuard([this] { return OnBack(EditorBackAction::AskToQuit); });
         _leaveGuard = CoreManager::GetLifecycle().SetLeaveGuard([this](LeaveKind kind) { return OnLeaveRequest(kind); });
+        if (TakeHeldQuit()) {
+            // The session takes no Save of the scene while the editor shows the Play that the Play mode began
+            if (CoreManager::GetSceneEditHistory().IsDirty()) {
+                CoreManager::GetPlaySession().RequestStop();
+            }
+            // Held like typed text: asked once the panels made after this widget have registered their documents
+            _heldLeave = EditorLeaveAction::Quit;
+            _heldLeaveFrames = kFramesForCommit;
+            CoreManager::GetFrameDemand().Request();
+        }
         return true;
     }
 
@@ -347,12 +355,8 @@ namespace BECore {
     }
 
     bool EditorLayoutWidget::OnLeaveRequest(LeaveKind kind) {
-        if (kind == LeaveKind::Quit) {
-            // Nobody can answer a question of a window no person sees or of an app in the background: a signal that ends such a run must not hang
-            const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
-            if ((window && window->IsUnattended()) || CoreManager::GetLifecycle().IsInBackground()) {
-                return false;
-            }
+        if (kind == LeaveKind::Quit && !CanAnswerQuitQuestion()) {
+            return false;
         }
         // A second request leaves the question as it is: a repeated click must not lose edits
         if (_leaveQuestion.IsAsking()) {

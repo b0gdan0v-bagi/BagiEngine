@@ -168,6 +168,10 @@ namespace BECore::Fuzz {
     /// ParseScenario and the judge of its expectations (BECore/Scenario): a refusal has a reason and a line, an accepted file is written back as the same calls
     void FuzzScenarioFile(const uint8_t* data, size_t size);
 
+    /// A TerminalScreen fed what a program prints, between resizes, keys, the mouse and pastes: the cursor stays inside the screen, the size is
+    /// the one asked, the title and the scrollback keep their bounds
+    void FuzzTerminalOutput(const uint8_t* data, size_t size);
+
     /// The app FuzzStateDump reads dumps of
     inline constexpr StringView kFuzzDumpApp = "FuzzApp";
 

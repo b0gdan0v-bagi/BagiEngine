@@ -273,11 +273,7 @@ namespace BECore {
                     }
                 }
                 eastl::sort(words.begin(), words.end());
-                String list;
-                for (const StringView each : words) {
-                    list.append(list.empty() ? "" : ", ");
-                    list.append(each.data(), each.size());
-                }
+                const String list = StringUtils::Join(words, ", ");
                 return Refused(ControlErrors::kInvalidParams, Format("'{}' is nothing 'create' makes: {}", ShownClientText(word), list));
             }
             if (namesOf && eastl::none_of(kinds.begin(), kinds.end(), [&made](const NewContentKind& row) { return made(row) && !row.of.empty(); })) {
