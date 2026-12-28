@@ -211,13 +211,15 @@ namespace BECore {
         _plan = eastl::move(*plan);
         _hasPlan = true;
         const char* const noun = _mode == SheetSliceMode::Grid ? "cells" : "islands";
-        const String summary = Format("{} {}: {} to add, {} to replace, {} skipped", _cells.size(), noun, _plan.entries.size() - _plan.replaced.size(), _plan.replaced.size(), _plan.skipped);
-        if (_plan.keptPacked == 0) {
-            SetStatus(StringView(summary), false);
-            return;
+        String summary = Format("{} {}: {} to add, {} to replace, {} skipped", _cells.size(), noun, _plan.entries.size() - _plan.replaced.size(), _plan.replaced.size(), _plan.skipped);
+        if (_plan.keptPacked != 0) {
+            summary = Format("{}, {} packed kept", summary, _plan.keptPacked);
         }
-        const String withPacked = Format("{}, {} packed kept", summary, _plan.keptPacked);
-        SetStatus(StringView(withPacked), false);
+        if (!_plan.otherCase.empty()) {
+            // The name before the end of the line: the buffer cuts a long one
+            summary = Format("{}, {} not added: other case of '{}'", summary, _plan.otherCase.size(), _plan.otherCase.front().ToStringView());
+        }
+        SetStatus(StringView(summary), false);
     }
 
 }  // namespace BECore

@@ -169,6 +169,46 @@ namespace BECore::Tests {
         ExpectRefused(library, game, kIsForeign);
     }
 
+    // `ui.png` and `UI.png` are one file on Windows and macOS, so a Pack of one must not write over the other's picture
+    TEST(SpriteAtlasOutput, APackDoesNotTakeTheFileOfAGroupInOtherLetters) {
+        TempGame game;
+        game.SavePng("assets/a.png", MakeSolid(4, 20));
+        game.SavePng("assets/b.png", MakeSolid(8, 30));
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("Alpha", "assets/a.png", "UI"));
+        ASSERT_TRUE(WriteAtlas(library, "UI", PackSettings{}, game.Io()).has_value());
+        const Vector<uint8_t> bytes = ReadFileBytes(game.Resolve("assets/atlases/UI.png"));
+        // Written by hand: no editor lets this group in any more
+        SpriteEntry other = MakeEntry("Beta", "assets/b.png", "ui");
+        other.atlas->pack = AtlasPackRecord{};
+        library.AddOrUpdate(other);
+        const Vector<SpriteEntry> before = library.GetAll();
+
+        const auto written = Pack(library, game);
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_NE(written.error().find("atlas 'UI'"), String::npos) << written.error().c_str();
+        EXPECT_EQ(ReadFileBytes(game.Resolve("assets/atlases/UI.png")), bytes);
+        ExpectSameEntries(before, library);
+    }
+
+    TEST(SpriteAtlasOutput, AnOrphanFileInOtherLettersIsNotReplaced) {
+        TempGame game;
+        game.SavePng("assets/a.png", MakeSolid(4, 20));
+        game.SavePng("assets/atlases/UI.png", MakeSolid(64, 10));
+        const Vector<uint8_t> bytes = ReadFileBytes(game.Resolve("assets/atlases/UI.png"));
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("Alpha", "assets/a.png"));
+        const Vector<SpriteEntry> before = library.GetAll();
+
+        const auto written = Pack(library, game);
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_NE(written.error().find("atlases/UI.png"), String::npos) << written.error().c_str();
+        EXPECT_EQ(ReadFileBytes(game.Resolve("assets/atlases/UI.png")), bytes);
+        ExpectSameEntries(before, library);
+    }
+
     TEST(SpriteAtlasOutput, APictureOfALowerLayerIsNotShadowed) {
         const TempGame game("overlay/assets");
         game.SavePng("assets/a.png", MakeSolid(4, 20));

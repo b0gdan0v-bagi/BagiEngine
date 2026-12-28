@@ -436,6 +436,31 @@ namespace BECore::Tests {
         EXPECT_EQ(library.MakeUniqueName("new_sprite").ToStringView(), "new_sprite_3");
     }
 
+    // A sprite names its files, and `Hero.png` and `hero.png` are one file on Windows and macOS
+    TEST(TextureLibraryTest, ANameInOtherLettersIsFoundUnlessAnEntryIsNamedExactly) {
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("Hero", "", Rect{}));
+
+        EXPECT_EQ(Require(library.FindOtherCase("hero")).name.ToStringView(), "Hero");
+        EXPECT_EQ(library.FindOtherCase("Hero"), nullptr);
+        EXPECT_EQ(library.FindOtherCase("heroes"), nullptr);
+        EXPECT_EQ(library.FindOtherCase("HERO", "Hero"_intern), nullptr) << "a sprite may change the case of its own name";
+
+        // A library that holds both already
+        library.AddOrUpdate(MakeEntry("hero", "", Rect{}));
+        EXPECT_EQ(library.FindOtherCase("hero"), nullptr);
+        EXPECT_EQ(library.FindOtherCase("Hero"), nullptr);
+        EXPECT_EQ(Require(library.FindOtherCase("HERO", "Hero"_intern)).name.ToStringView(), "hero");
+    }
+
+    TEST(TextureLibraryTest, MakeUniqueNameSkipsNamesTakenInOtherLetters) {
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("Hero", "", Rect{}));
+        library.AddOrUpdate(MakeEntry("HERO_2", "", Rect{}));
+
+        EXPECT_EQ(library.MakeUniqueName("hero").ToStringView(), "hero_3");
+    }
+
     TEST(TextureLibraryTest, ASpriteEntryRoundTripsThroughAnObject) {
         const SpriteEntry entry = MakeEntry("Solo", "assets/solo.png", Rect(1.5f, 2.5f, 3.5f, 4.5f));
 

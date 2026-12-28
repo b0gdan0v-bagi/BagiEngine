@@ -9,6 +9,7 @@
 #include <BECore/Reflection/ISerializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Events/ConfigEvents.h>
 #include <Generated/TextureLibrary.gen.hpp>
 #include <bit>
@@ -188,9 +189,25 @@ namespace BECore {
         return true;
     }
 
+    const SpriteEntry* TextureLibrary::FindOtherCase(StringView name, PoolString except) const {
+        const SpriteEntry* other = nullptr;
+        for (const SpriteEntry& entry : _entries) {
+            if (entry.name == except) {
+                continue;
+            }
+            if (entry.name.ToStringView() == name) {
+                return nullptr;
+            }
+            if (other == nullptr && AsciiText::EqualsIgnoreCase(entry.name.ToStringView(), name)) {
+                other = &entry;
+            }
+        }
+        return other;
+    }
+
     PoolString TextureLibrary::MakeUniqueName(StringView base) const {
         PoolString candidate = PoolString::Intern(base);
-        for (int suffix = 2; GetSprite(candidate) != nullptr; ++suffix) {
+        for (int suffix = 2; GetSprite(candidate) != nullptr || FindOtherCase(candidate.ToStringView()) != nullptr; ++suffix) {
             candidate = PoolString::Intern(Format("{}_{}", base, suffix));
         }
         return candidate;
@@ -217,11 +234,18 @@ namespace BECore {
     }
 
     bool TextureLibrary::Save() {
-        return SaveFile(false);
+        return CountSave(SaveFile(false));
     }
 
     bool TextureLibrary::SaveOverDisk() {
-        return SaveFile(true);
+        return CountSave(SaveFile(true));
+    }
+
+    bool TextureLibrary::CountSave(bool saved) {
+        if (saved) {
+            ++_saveCount;
+        }
+        return saved;
     }
 
     bool TextureLibrary::SaveFile(bool overDisk) {

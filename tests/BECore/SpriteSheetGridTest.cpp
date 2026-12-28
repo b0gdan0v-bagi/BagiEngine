@@ -314,6 +314,32 @@ namespace BECore::Tests {
         EXPECT_EQ(plan->skipped, 1u);
     }
 
+    TEST(SpriteSheetGridTest, ACellNamedAsASpriteInOtherLettersIsLeftOutUnderEitherPolicy) {
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("P_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
+
+        for (const SheetConflictPolicy policy : {SheetConflictPolicy::Overwrite, SheetConflictPolicy::Skip}) {
+            auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), policy);
+            ASSERT_TRUE(plan.has_value());
+            ASSERT_EQ(plan->entries.size(), 1u);
+            EXPECT_EQ(plan->entries[0].name.ToStringView(), "p_1");
+            EXPECT_EQ(plan->otherCase, (Vector<PoolString>{"P_0"_intern}));
+            EXPECT_EQ(plan->skipped, 0u);
+            EXPECT_TRUE(plan->replaced.empty());
+        }
+    }
+
+    TEST(SpriteSheetGridTest, TwoCellsThatDifferOnlyInCaseAreADuplicate) {
+        TextureLibrary library;
+        SheetGridNaming naming = Named("p");
+        naming.names = {"Hero", "hero"};
+
+        const auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), naming, SheetConflictPolicy::Overwrite);
+
+        ASSERT_FALSE(plan.has_value());
+        EXPECT_EQ(plan.error(), SheetGridError::DuplicateName);
+    }
+
     TEST(SpriteSheetGridTest, PlanningLeavesTheLibraryAlone) {
         TextureLibrary library;
         library.AddOrUpdate(MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));

@@ -31,13 +31,13 @@ namespace BECore {
             return Format("'{}' is not a sprite name: 1 to {} of A-Z a-z 0-9 _ -", name, kMaxSpriteNameLength);
         }
 
-        /// @p base when the library has no sprite of that name, else `base_2`, `base_3`, ... through `MakeUniqueName`, with the base cut first
+        /// @p base when the library has no sprite of that name in any case, else `base_2`, `base_3`, ... through `MakeUniqueName`, with the base cut first
         /// so the suffix does not make a valid name too long (the cut may itself be free: then it is the result). Only a taken name reaches
         /// `MakeUniqueName`, which interns its candidates
         String FreeNameIn(const TextureLibrary& library, StringView base) {
             // Find, not Intern: a name typed live in a popup must not fill the pool with every half-typed text
             const Optional<PoolString> taken = PoolString::Find(base);
-            if (!taken || library.GetSprite(*taken) == nullptr) {
+            if ((!taken || library.GetSprite(*taken) == nullptr) && library.FindOtherCase(base) == nullptr) {
                 return String(base);
             }
             const StringView cut = base.substr(0, std::min(base.size(), kMaxSpriteNameLength - kSuffixRoom));

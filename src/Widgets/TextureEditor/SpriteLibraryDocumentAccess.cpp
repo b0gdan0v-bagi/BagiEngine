@@ -202,7 +202,7 @@ namespace BECore {
          * The rules of a leaf write for an entry that was replaced whole or in a part: what `RequireWritable` refuses by path is read off the result. A group that
          * changed is `SetSpriteAtlas`'s: a bare link, the settings of the old group dropped
          */
-        std::expected<void, ControlError> CheckResult(const SpriteEntry& before, SpriteEntry& after) {
+        std::expected<void, ControlError> CheckResult(const TextureLibrary& library, const SpriteEntry& before, SpriteEntry& after) {
             if (IsPackedSprite(before)) {
                 SpriteEntry probe = after;
                 probe.name = before.name;
@@ -227,17 +227,24 @@ namespace BECore {
                 if (!link) {
                     return std::unexpected(link.error());
                 }
+                if (const auto spelled = CheckAtlasCase(library, GroupOf(after).ToStringView(), before.name); !spelled) {
+                    return Refuse(PropertyErrorCode::out_of_range, spelled.error());
+                }
                 after.atlas = std::move(*link);
             }
             return {};
         }
 
-        std::expected<void, ControlError> CheckNewName(const TextureLibrary& library, const SpriteEntry& entry) {
+        /// @p except is the name the sprite had, which it may spell in other letters; empty for a new sprite
+        std::expected<void, ControlError> CheckNewName(const TextureLibrary& library, const SpriteEntry& entry, PoolString except) {
             if (entry.name.Empty()) {
                 return Refuse(PropertyErrorCode::out_of_range, "a sprite needs a name");
             }
             if (library.GetSprite(entry.name) != nullptr) {
                 return Refuse(PropertyErrorCode::out_of_range, Format("a sprite named '{}' already exists", entry.name.ToStringView()));
+            }
+            if (const SpriteEntry* const other = library.FindOtherCase(entry.name.ToStringView(), except)) {
+                return Refuse(PropertyErrorCode::out_of_range, OtherCaseError(entry.name.ToStringView(), other->name.ToStringView()));
             }
             return {};
         }
@@ -309,9 +316,11 @@ namespace BECore {
         }
         // Rename keeps the entry's place, which adding the new name would not
         if (change.after.name != change.before.name) {
+            if (const auto free = CheckNewName(library, change.after, change.before.name); !free) {
+                return std::unexpected(free.error());
+            }
             if (!library.Rename(change.before.name, change.after.name)) {
-                return Refuse(PropertyErrorCode::out_of_range,
-                              change.after.name.Empty() ? String("a sprite needs a name") : Format("a sprite named '{}' already exists", change.after.name.ToStringView()));
+                return Refuse(PropertyErrorCode::out_of_range, "the sprite cannot be renamed");
             }
         }
         library.AddOrUpdate(change.after);
@@ -361,14 +370,14 @@ namespace BECore {
             }
         }
 
-        if (const auto allowed = CheckResult(change.before, change.after); !allowed) {
+        if (const auto allowed = CheckResult(library, change.before, change.after); !allowed) {
             return std::unexpected(allowed.error());
         }
         if (SameSprite(change.before, change.after)) {
             return std::nullopt;
         }
         if (change.after.name != change.before.name) {
-            if (const auto free = CheckNewName(library, change.after); !free) {
+            if (const auto free = CheckNewName(library, change.after, change.before.name); !free) {
                 return std::unexpected(free.error());
             }
             // Rename keeps the entry's place, which adding the new name would not
@@ -398,10 +407,10 @@ namespace BECore {
         }
         // Nothing of the library is before it: a new sprite owns no part of a pack
         SpriteEntry nothing;
-        if (const auto allowed = CheckResult(nothing, entry); !allowed) {
+        if (const auto allowed = CheckResult(library, nothing, entry); !allowed) {
             return std::unexpected(allowed.error());
         }
-        if (const auto free = CheckNewName(library, entry); !free) {
+        if (const auto free = CheckNewName(library, entry, PoolString{}); !free) {
             return std::unexpected(free.error());
         }
         const size_t position = at.value_or(size);

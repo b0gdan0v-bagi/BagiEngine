@@ -86,6 +86,9 @@ namespace BECore::Tests {
         class SheetTextureLoader final : public IResourceLoader {
         public:
             static inline bool enabled = false;
+            /// Every load answers with one object, so a reload has the address of the picture before
+            static inline bool oneObject = false;
+            static inline IntrusivePtr<IResource> object;
 
             [[nodiscard]] bool CanLoad(StringView extension) const override {
                 return enabled && extension == ".png";
@@ -96,8 +99,15 @@ namespace BECore::Tests {
             }
 
             IntrusivePtr<IResource> LoadSync(PoolString) override {
+                if (oneObject && object) {
+                    return object;
+                }
                 Vector<uint8_t> pixels(size_t{kSheetWidth} * kSheetHeight * 4);
-                return New<RecordedTexture>(std::move(pixels), kSheetWidth, kSheetHeight);
+                IntrusivePtr<IResource> loaded = New<RecordedTexture>(std::move(pixels), kSheetWidth, kSheetHeight);
+                if (oneObject) {
+                    object = loaded;
+                }
+                return loaded;
             }
         };
 
@@ -180,6 +190,8 @@ namespace BECore::Tests {
                 SheetTextureLoader::enabled = false;
                 CoreManager::GetResourceManager().ClearCache();
             }
+            SheetTextureLoader::oneObject = false;
+            SheetTextureLoader::object.Reset();
             _index.Disarm();
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
@@ -309,6 +321,32 @@ namespace BECore::Tests {
             }
             entry.atlas = link;
             _library.AddOrUpdate(std::move(entry));
+            Settle();
+        }
+
+        /// Selects rook over a loaded texture and drags a rect on its preview; @p reloadMidway evicts the picture while the button is down
+        void DragOverRooksPreview(bool reloadMidway) {
+            SheetTextureLoader::enabled = true;
+            SheetTextureLoader::oneObject = true;
+            Select("rook");
+            const ImGuiItemRecord* const preview = Find("##tex_preview_drag");
+            ASSERT_NE(preview, nullptr);
+            const ImVec2 from(preview->minX + (preview->maxX - preview->minX) * 0.25f, preview->minY + (preview->maxY - preview->minY) * 0.25f);
+            const ImVec2 to(preview->minX + (preview->maxX - preview->minX) * 0.75f, preview->minY + (preview->maxY - preview->minY) * 0.75f);
+
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(from.x, from.y);
+            Frame();
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMousePosEvent(to.x, to.y);
+            Frame();
+            if (reloadMidway) {
+                CoreManager::GetResourceManager().Evict("assets/rook.png");
+                Frame();
+            }
+            io.AddMouseButtonEvent(0, false);
+            Frame();
             Settle();
         }
 
@@ -470,6 +508,20 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_TRUE(View().slice.canSlice);
+    }
+
+    TEST_F(SpriteLibraryAssetTest, ADragOverThePreviewWritesTheRect) {
+        ASSERT_NO_FATAL_FAILURE(DragOverRooksPreview(false));
+
+        EXPECT_LT(Model().GetSelected()->srcRect.w, static_cast<float>(kSheetWidth));
+    }
+
+    TEST_F(SpriteLibraryAssetTest, ADragEndsWhenItsPictureIsLoadedAgainAtTheSameAddress) {
+        ASSERT_NO_FATAL_FAILURE(DragOverRooksPreview(true));
+
+        // The rect the fixture gave: the whole sheet
+        EXPECT_EQ(Model().GetSelected()->srcRect.w, static_cast<float>(kSheetWidth));
+        EXPECT_EQ(Model().GetSelected()->srcRect.h, static_cast<float>(kSheetHeight));
     }
 
     /// The asset repeats the ranges and steps of the old form, which `Sync` clamps to: a field the asset lets go past them would jump back

@@ -210,6 +210,29 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().renameRefused);
     }
 
+    TEST_F(SpriteLibraryPanelModelTest, ARenameToAnotherSpritesNameInOtherLettersIsRefusedAndOwnLettersMayChange) {
+        SelectAndUpdate("rook");
+        View().name = "Queen";
+        _model->Update();
+        Run(EditorCommandIds::kSpriteLibraryRename);
+        _model->Update();
+
+        EXPECT_TRUE(View().renameRefused);
+        EXPECT_EQ(View().renameRefusedText, "'Queen' differs only in case from 'queen': one file on Windows and macOS");
+        EXPECT_EQ(View().name, "rook");
+        EXPECT_NE(_library.GetSprite("rook"_intern), nullptr);
+        EXPECT_FALSE(View().dirty);
+
+        View().name = "Rook";
+        _model->Update();
+        Run(EditorCommandIds::kSpriteLibraryRename);
+        _model->Update();
+
+        EXPECT_FALSE(View().renameRefused);
+        EXPECT_NE(_library.GetSprite("Rook"_intern), nullptr);
+        EXPECT_EQ(_library.GetSprite("rook"_intern), nullptr);
+    }
+
     TEST_F(SpriteLibraryPanelModelTest, ARenameToAnEmptyNameIsRefusedWithoutAWarning) {
         SelectAndUpdate("rook");
         View().name.clear();
@@ -618,6 +641,10 @@ namespace BECore::Tests {
         EXPECT_EQ(View().dropTakenText, "Taken: it will be added as 'queen_2'");
         EXPECT_FALSE(View().dropRefused);
 
+        View().dropName = "Queen";
+        _model->Update();
+        EXPECT_EQ(View().dropTakenText, "'queen' differs only in case: it will be added as 'Queen_2'");
+
         View().dropName = "bad name";
         _model->Update();
         EXPECT_TRUE(View().dropRefused);
@@ -685,6 +712,15 @@ namespace BECore::Tests {
         SelectSheet("assets/rook.png", 60, 20);
 
         EXPECT_EQ(View().slice.summary, "12 cells: 12 to add, 0 to replace, 0 skipped");
+        EXPECT_FALSE(View().slice.hasError);
+        EXPECT_TRUE(View().slice.canAdd);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, TheSummaryNamesTheSpriteThatKeepsACellOutByItsLetters) {
+        _library.AddOrUpdate(EntryOf("Sprite_00", "assets/queen.png", Rect(0, 0, 8, 8)));
+        SelectSheet("assets/rook.png", 60, 20);
+
+        EXPECT_EQ(View().slice.summary, "12 cells: 11 to add, 0 to replace, 0 skipped, 1 not added: other case of 'Sprite_00'");
         EXPECT_FALSE(View().slice.hasError);
         EXPECT_TRUE(View().slice.canAdd);
     }
