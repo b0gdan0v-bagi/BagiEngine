@@ -14,7 +14,8 @@ namespace BECore {
      *
      * A Singleton, so a switch of the run mode destroys the windows and no chat. Its end is the chats' end: every program is hung up and every token
      * revoked (`Application::Cleanup`). While no widget shows the chats it updates them at every `RenderEvents::NewFrameEvent`: a program nobody drains
-     * blocks, and a terminal query gets no answer. Main thread only.
+     * blocks, and a terminal query gets no answer. Another running editor's chats in the file are never brought back or dropped
+     * (`TerminalChatStore`). Main thread only.
      */
     class TerminalChatsHost : public Singleton<TerminalChatsHost>, public SubscriptionHolder {
     public:
@@ -31,12 +32,13 @@ namespace BECore {
 
         /// The launcher the person picked last
         [[nodiscard]] TerminalLauncherKind GetLauncher() const {
-            return _settings.launcher;
+            return _launcher;
         }
 
         /// Written with the list by the next `Persist`
         void SetLauncher(TerminalLauncherKind kind) {
-            _settings.launcher = kind;
+            _launcher = kind;
+            _pickedLauncher = kind;
         }
 
         /// Writes the list and the last choice; a failure is one warning, and the list counts as written so it is not tried every frame
@@ -55,8 +57,11 @@ namespace BECore {
 
         bool _opened = false;
         bool _shown = false;
-        Path _settingsFile;
-        TerminalSettings _settings;
+        /// Before `_chats`: its slots are given up after the programs are hung up
+        TerminalChatStore _store;
+        TerminalLauncherKind _launcher = TerminalLauncherKind::Shell;
+        /// Chosen since the last write
+        Optional<TerminalLauncherKind> _pickedLauncher;
         uint32_t _savedVersion = 0;
         TerminalChats _chats;
     };

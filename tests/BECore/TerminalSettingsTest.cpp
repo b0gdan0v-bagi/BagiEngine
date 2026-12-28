@@ -142,4 +142,101 @@ namespace BECore::Tests {
         EXPECT_EQ(text->find("Shell 1"), String::npos);
     }
 
+    namespace {
+
+        TerminalChatsSnapshot OneChat(TerminalChatId id, const char* title) {
+            return TerminalChatsSnapshot{{{id, TerminalLauncherKind::Shell, title}}, id + 1};
+        }
+
+        Vector<String> Titles(const Vector<TerminalRestoredChat>& chats) {
+            Vector<String> titles;
+            for (const TerminalRestoredChat& chat : chats) {
+                titles.push_back(chat.title);
+            }
+            return titles;
+        }
+
+    }  // namespace
+
+    TEST(TerminalChatStoreTest, ARunningEditorsChatsAreNeitherBroughtBackNorDroppedByAnother) {
+        const TestTempFolder folder("terminal_store");
+        const Path file(folder.PathOf(kTerminalSettingsFile.data()));
+        {
+            TerminalChatStore first;
+            EXPECT_TRUE(first.Open(file).chats.empty());
+            ASSERT_TRUE(first.Write(OneChat(1, "First"), TerminalLauncherKind::Claude));
+
+            TerminalChatStore second;
+            const TerminalSettings opened = second.Open(file);
+            EXPECT_TRUE(opened.chats.empty());
+            EXPECT_EQ(opened.nextChatId, 2u);
+            EXPECT_EQ(opened.launcher, TerminalLauncherKind::Claude);
+            // The id of the first one's chat, as two editors that started from one file give
+            ASSERT_TRUE(second.Write(OneChat(1, "Second"), std::nullopt));
+
+            EXPECT_EQ(Titles(LoadTerminalSettings(file).chats), (Vector<String>{"First", "Second"}));
+            EXPECT_EQ(LoadTerminalSettings(file).launcher, TerminalLauncherKind::Claude) << "no pick keeps the file's";
+        }
+
+        TerminalChatStore next;
+        const TerminalSettings both = next.Open(file);
+        ASSERT_EQ(Titles(both.chats), (Vector<String>{"First", "Second"}));
+        EXPECT_NE(both.chats[0].id, both.chats[1].id);
+        EXPECT_GT(both.nextChatId, std::max(both.chats[0].id, both.chats[1].id));
+        TerminalChatStore meanwhile;
+        EXPECT_TRUE(meanwhile.Open(file).chats.empty()) << "brought back once";
+
+        // One of the two was closed: it goes, whichever editor had written it
+        ASSERT_TRUE(next.Write(TerminalChatsSnapshot{{both.chats[1]}, both.nextChatId}, std::nullopt));
+        EXPECT_EQ(Titles(LoadTerminalSettings(file).chats), (Vector<String>{"Second"}));
+    }
+
+    TEST(TerminalChatStoreTest, AFileWithNoSlotsIsBroughtBackByOneEditorOnly) {
+        const TestTempFolder folder("terminal_store");
+        const Path file(folder.Write("terminal.json", R"({"chats":[{"id":1,"kind":"shell","title":"Shell 1"},{"id":2,"kind":"shell","title":"Shell 2"}],"nextChatId":3})"));
+        TerminalChatStore first;
+        TerminalChatStore second;
+
+        EXPECT_EQ(first.Open(file).chats.size(), 2u);
+        EXPECT_TRUE(second.Open(file).chats.empty());
+    }
+
+    TEST(TerminalChatStoreTest, ChatsThatDoNotFitWaitForAnotherEditor) {
+        const TestTempFolder folder("terminal_store");
+        const Path file(folder.PathOf(kTerminalSettingsFile.data()));
+        constexpr TerminalChatId kEach = kMaxTerminalChats / 2 + 1;
+        TerminalSettings saved;
+        for (TerminalChatId id = 1; id <= 2 * kEach; ++id) {
+            saved.chats.push_back({id, TerminalLauncherKind::Shell, "Shell", id <= kEach ? 1u : 2u});
+        }
+        ASSERT_TRUE(WriteTerminalSettings(file, saved));
+
+        TerminalChatStore first;
+        const TerminalSettings opened = first.Open(file);
+        EXPECT_EQ(opened.chats.size(), kEach);
+        ASSERT_TRUE(first.Write(TerminalChatsSnapshot{opened.chats, opened.nextChatId}, std::nullopt));
+        EXPECT_EQ(LoadTerminalSettings(file).chats.size(), 2 * kEach) << "what was not brought back stays in the file";
+
+        TerminalChatStore second;
+        EXPECT_EQ(second.Open(file).chats.size(), kEach);
+    }
+
+    TEST(TerminalChatStoreTest, AnEditorWithNoSlotLeftRemembersNoChats) {
+        const TestTempFolder folder("terminal_store");
+        const Path file(folder.PathOf(kTerminalSettingsFile.data()));
+        Vector<UniquePtr<TerminalChatStore>> running;
+        for (uint32_t i = 0; i < kMaxTerminalChatSlots; ++i) {
+            running.push_back(MakeUnique<TerminalChatStore>());
+            static_cast<void>(running.back()->Open(file));
+        }
+        ASSERT_TRUE(running.front()->Write(OneChat(1, "First"), std::nullopt));
+
+        TerminalChatStore extra;
+        EXPECT_TRUE(extra.Open(file).chats.empty());
+        ASSERT_TRUE(extra.Write(OneChat(1, "Extra"), TerminalLauncherKind::Gemini));
+
+        EXPECT_EQ(Titles(LoadTerminalSettings(file).chats), (Vector<String>{"First"}));
+        EXPECT_EQ(LoadTerminalSettings(file).launcher, TerminalLauncherKind::Gemini);
+    }
+
 }  // namespace BECore::Tests

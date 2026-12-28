@@ -66,6 +66,8 @@ namespace BECore {
         TerminalChatId id = 0;
         TerminalLauncherKind kind = TerminalLauncherKind::Shell;
         String title;
+        /// In the file only: the editor that has the chat (`TerminalChatStore`)
+        uint32_t slot = 1;
     };
 
     struct TerminalChatsSnapshot {
