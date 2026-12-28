@@ -21,7 +21,7 @@ namespace BECore {
     }  // namespace
 
     UITouchStickComponent::~UITouchStickComponent() {
-        Release();
+        _hold.Release();
     }
 
     Vec2 UITouchStickComponent::OffsetAt(const Rect& area, float x, float y) {
@@ -71,8 +71,7 @@ namespace BECore {
     void UITouchStickComponent::OnHold(UIElement& owner, uint32_t which, float x, float y) {
         InputMap& map = CoreManager::GetInputMap();
         WarnOfBadAxis(owner);
-        _which = which;
-        _releaseCount = map.GetPointerReleaseCount();
+        _hold.Begin(which);
         _offset = OffsetAt(owner.rect, x, y);
         const Vec2 value = ApplyDeadzone(_offset, deadzone);
         map.SetPointerAxis(which, axisX, value.x);
@@ -80,22 +79,8 @@ namespace BECore {
     }
 
     void UITouchStickComponent::OnHoldEnd(UIElement& /*owner*/, uint32_t which) {
-        if (_which == which) {
-            Release();
-        }
-    }
-
-    void UITouchStickComponent::Release() {
-        if (!_which) {
-            return;
-        }
-        const uint32_t which = *_which;
-        _which.reset();
-        _offset = {};
-        InputMap& map = CoreManager::GetInputMap();
-        // After a release of all pointers the number may be that of a new hold elsewhere
-        if (map.GetPointerReleaseCount() == _releaseCount) {
-            map.ReleasePointer(which);
+        if (_hold.End(which)) {
+            _offset = {};
         }
     }
 
