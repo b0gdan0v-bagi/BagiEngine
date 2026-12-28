@@ -1,6 +1,7 @@
 #include "ToolProcess.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -313,7 +314,13 @@ namespace BECore {
             return std::unexpected(possible.error());
         }
 #if defined(SDL_PLATFORM_WINDOWS)
-        return RunWindowsTool(argv, program, limits);
+        const auto file = ResolveStartProgram(program);
+        if (!file) {
+            return std::unexpected(file.error());
+        }
+        Vector<StringView> resolved(argv.begin(), argv.end());
+        resolved.front() = *file;
+        return RunWindowsTool({resolved.data(), resolved.size()}, program, limits);
 #else
         CArguments arguments(argv);
 
@@ -372,7 +379,12 @@ namespace BECore {
         if (auto possible = CheckCanStart(program); !possible) {
             return possible;
         }
+        const auto file = ResolveStartProgram(program);
+        if (!file) {
+            return std::unexpected(file.error());
+        }
         CArguments arguments(argv);
+        arguments.Data()[0] = file->c_str();
         const SDL_PropertiesID props = SDL_CreateProperties();
         SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, arguments.Data());
         SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);

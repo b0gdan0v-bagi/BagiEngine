@@ -213,12 +213,17 @@ namespace BECore {
                 if (arguments.empty()) {
                     return std::unexpected(String("nothing to start"));
                 }
+                const auto program = ResolveStartProgram(arguments[0]);
+                if (!program) {
+                    return std::unexpected(program.error());
+                }
                 // A file and not a pipe: nobody reads while the panel is closed, and a full pipe would stop the build
                 SDL_IOStream* output = OpenFileStream(log, FileMode::Write);
                 if (output == nullptr) {
                     return std::unexpected(Format("cannot write the log '{}': {}", log, SDL_GetError()));
                 }
                 Vector<const char*> argv = ArgumentPointers(arguments);
+                argv.front() = program->c_str();
                 const SDL_PropertiesID props = SDL_CreateProperties();
                 SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
                 SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_APP);
