@@ -302,8 +302,7 @@ if(WIN32 AND Python3_FOUND AND BE_EDITOR_ENABLED AND ENGINE_WITH_REMOTE_CONTROL 
         SKIP_RETURN_CODE 77
         TIMEOUT 240
         RESOURCE_LOCK bagi_control_smoke
-        LABELS smoke
-        ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}")
+        LABELS smoke)
 endif()
 
 # A real TLS handshake of the platform's backend against local servers: tls_local_check.py starts a Python `ssl` WebSocket echo server

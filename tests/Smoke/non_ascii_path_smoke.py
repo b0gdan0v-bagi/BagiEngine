@@ -30,6 +30,7 @@ NON_ASCII = "\u043f\u0440\u043e\u0435\u043a\u0442-\u00fc"
 MODEL = ENGINE_ROOT / "tools" / "stress" / "assets" / "models" / "physics_gem.glb"
 STARTUP_TIMEOUT = 60.0  # generous: ctest runs several tests at a time
 EXIT_TIMEOUT = 60.0
+CLEANUP_TIMEOUT = 30.0  # for the restarted program of a failed case: one that never came up must not use up the time limit of ctest
 IDLE_EXIT_SECONDS = 60  # the restarted program is no child of this test: one it lost track of ends by itself
 POLL_SECONDS = 0.1
 NOT_RESTARTED = "Editor: not restarted"
@@ -67,10 +68,10 @@ def listens(port: int) -> bool:
         return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
-def connect_to_restarted(port: int) -> BagiControlClient:
-    deadline = time.monotonic() + STARTUP_TIMEOUT
+def connect_to_restarted(port: int, timeout: float = STARTUP_TIMEOUT) -> BagiControlClient:
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        client = BagiControlClient(port=port, timeout=STARTUP_TIMEOUT)
+        client = BagiControlClient(port=port, timeout=timeout)
         try:
             client.connect()
             return client
@@ -79,10 +80,10 @@ def connect_to_restarted(port: int) -> BagiControlClient:
     raise SmokeFailure(f"the restarted program does not answer on port {port}")
 
 
-def quit_and_wait(port: int) -> None:
-    with connect_to_restarted(port) as client:
+def quit_and_wait(port: int, startup_timeout: float = STARTUP_TIMEOUT, exit_timeout: float = EXIT_TIMEOUT) -> None:
+    with connect_to_restarted(port, startup_timeout) as client:
         client.call("quit")
-    deadline = time.monotonic() + EXIT_TIMEOUT
+    deadline = time.monotonic() + exit_timeout
     while listens(port):
         check(time.monotonic() < deadline, "the restarted program still listens after quit")
         time.sleep(POLL_SECONDS)
@@ -91,28 +92,30 @@ def quit_and_wait(port: int) -> None:
 def check_restart(exe: Path, project: Path) -> None:
     port = free_port()
     command = build_app_command(exe, port, manual_clock=False, extra=["--editor", f"--project={project}", f"--idle-exit={IDLE_EXIT_SECONDS}"])
-    restarted = False
+    may_run = False  # whether a second program, which `with` does not stop, may be running
     try:
         with AppProcess(command, cwd=exe.parent) as process:
             with process.connect(port, STARTUP_TIMEOUT) as client:
                 check_scene_below(client, project)
+                may_run = True  # from the request on: the program may be started even when the answer is lost
                 client.call("editor_command", {"id": "file.restart"})
             deadline = time.monotonic() + EXIT_TIMEOUT
             while process.exit_code is None:
-                check(NOT_RESTARTED not in log_tail(process.log_path) and time.monotonic() < deadline, f"the program did not restart\n{process.log_tail()}")
+                refused = NOT_RESTARTED in log_tail(process.log_path)
+                may_run = not refused
+                check(not refused and time.monotonic() < deadline, f"the program did not restart\n{process.log_tail()}")
                 time.sleep(POLL_SECONDS)
             check(process.exit_code == 0, f"the program exited with code {process.exit_code}\n{process.log_tail()}")
-            restarted = True
         with connect_to_restarted(port) as client:
             check_scene_below(client, project)
         quit_and_wait(port)
-        restarted = False
+        may_run = False
     finally:
-        if restarted:
+        if may_run:
             try:
-                quit_and_wait(port)
+                quit_and_wait(port, CLEANUP_TIMEOUT, CLEANUP_TIMEOUT)
             except ERRORS as error:
-                print(f"the restarted program was not quit, it ends at its idle limit: {error}")
+                print(f"no restarted program was quit, one that runs ends at its idle limit: {error}")
 
 
 def copy_program(exe: Path, folder: Path) -> Path:
