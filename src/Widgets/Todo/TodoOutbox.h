@@ -38,6 +38,10 @@ namespace BECore {
         TodoOutboxState state = TodoOutboxState::Waiting;
         /// A sentence for the person, only for Refused
         String refusal;
+        /// The address of the store it is for; empty when none is known, and then only a person's word sends it
+        String store;
+        /// A try may have reached the store and no answer said it was not taken, so the store may hold the entry already
+        bool sent = false;
     };
 
     /**
@@ -45,7 +49,8 @@ namespace BECore {
      * offline store or a refusal loses nothing.
      *
      * Pure state, no network, no clock and no file (ReadTodoOutbox and WriteTodoOutbox are the file). Main thread only. The caller sends: it
-     * takes NextToSend(), calls MarkSending() and, when the store has answered, OnDone(), OnOffline() or OnRefused(). A Sending item is not on disk
+     * takes NextToSend(), calls MarkSent() and writes that, then MarkSending() and, when the store has answered, OnDone(), OnOffline() or
+     * OnRefused(). A Sending item is not on disk
      * as such: the file does not know it, so one found there after a crash is Waiting again. GetVersion() moves on every change, so the
      * caller writes the file and rebuilds its rows only then.
      *
@@ -53,12 +58,12 @@ namespace BECore {
      */
     class TodoOutbox {
     public:
-        /// Appends @p entry as Waiting. Refused with a sentence when the outbox is full, holds as much as the file may, or has an entry with the
-        /// same id (an id is how the store knows an entry)
-        [[nodiscard]] std::expected<void, String> Add(TodoNewEntry entry);
+        /// Appends @p entry as Waiting for the store at @p store. Refused with a sentence when the outbox is full, holds as much as the file may,
+        /// or has an entry with the same id (an id is how the store knows an entry)
+        [[nodiscard]] std::expected<void, String> Add(TodoNewEntry entry, String store = {});
 
         /// Puts back an item read from the file (`refusal` not empty: Refused). False, and nothing changes, for a duplicate id or a full outbox
-        bool Restore(TodoNewEntry entry, String refusal);
+        bool Restore(TodoNewEntry entry, String refusal, String store = {}, bool sent = false);
 
         [[nodiscard]] const Vector<TodoOutboxItem>& Items() const {
             return _items;
@@ -66,8 +71,18 @@ namespace BECore {
 
         [[nodiscard]] const TodoOutboxItem* Find(StringView id) const;
 
-        /// The oldest Waiting item, or null. The pointer is valid until the next change
-        [[nodiscard]] const TodoOutboxItem* NextToSend() const;
+        /// The oldest Waiting item for the store at @p store, or null (always for an empty @p store). The pointer is valid until the next change
+        [[nodiscard]] const TodoOutboxItem* NextToSend(StringView store) const;
+
+        /// The item is for the store at @p store from now on. False for an id that is not there
+        bool SetStore(StringView id, StringView store);
+
+        /// Sets `sent` of the item. False for an id that is not there
+        bool MarkSent(StringView id, bool sent);
+
+        /// Gives an item whose id the store holds another one: it is Waiting and no try of it is on record. False, and nothing changes, for an
+        /// id that is not there or a @p newId that is empty or taken
+        bool Rename(StringView id, String newId);
 
         /// Waiting to Sending. False for an id that is not there or not Waiting
         bool MarkSending(StringView id);

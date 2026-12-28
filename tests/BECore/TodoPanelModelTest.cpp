@@ -404,6 +404,139 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
     }
 
+    TEST_F(TodoPanelModelTest, EntriesOfOneStoreAreNotPostedToAnotherUntilSendNow) {
+        Open();
+        _store->SetOffline(true);
+        File(*_model, "For the first store");
+        Settle();
+        _store->SetOffline(false);
+        const size_t before = Posts();
+
+        TodoLogin login;
+        login.url = "https://other.example.org";
+        login.token = TodoSecret(String(kTodoTestToken));
+        ASSERT_TRUE(WriteTodoLogin(User(), login).has_value());
+        _model->OnOpenChanged(false);
+        _model->OnOpenChanged(true);
+        Wait(kTodoRetrySeconds * 3);
+
+        EXPECT_EQ(Posts(), before) << "nothing of the first store goes to the second by itself";
+        ASSERT_EQ(View().pending.size(), 1U);
+        EXPECT_TRUE(Has(View().pending[0].text, "filed for https://todo.example.org")) << View().pending[0].text;
+        EXPECT_EQ(View().pending[0].style, PanelTextStyle::Warning);
+        EXPECT_TRUE(View().pending[0].canSendNow);
+
+        ASSERT_TRUE(Run(EditorCommandIds::kTodoSendNow, "for-the-first-store"));
+        Settle();
+        EXPECT_EQ(Posts(), before + 1);
+        EXPECT_EQ(LastPost().address, "https://other.example.org");
+        EXPECT_FALSE(Has(LastPost().body, "\"store\"")) << LastPost().body;
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, AnEntryOfNoStoreWaitsForSendNow) {
+        TodoNewEntry entry;
+        entry.id = "from-an-older-editor";
+        entry.area = "engine";
+        entry.title = "From an older editor";
+        TodoOutbox outbox;
+        ASSERT_TRUE(outbox.Add(entry).has_value());
+        ASSERT_TRUE(WriteTodoOutbox(User(), outbox).has_value());
+
+        Open();
+        Wait(kTodoRetrySeconds);
+
+        EXPECT_EQ(Posts(), 0U);
+        ASSERT_EQ(View().pending.size(), 1U);
+        EXPECT_TRUE(Has(View().pending[0].text, "filed for no store")) << View().pending[0].text;
+
+        Run(EditorCommandIds::kTodoSendNow, "from-an-older-editor");
+        Settle();
+        EXPECT_EQ(Posts(), 1U);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, ATakenIdOfAFreshEntryIsReplacedByTheNextOne) {
+        Open();
+        _store->PushPostAnswer(409, String(kRefusal));
+        Fill("Seen before");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+
+        EXPECT_EQ(Posts(), 2U);
+        EXPECT_TRUE(Has(LastPost().body, "\"seen-before-2\"")) << LastPost().body;
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, AStoreThatTakesNoIdRefusesTheEntryAfterAFewRenames) {
+        Open();
+        _store->SetPostAnswer(409, String(kRefusal));
+        Fill("Never free");
+        Run(EditorCommandIds::kTodoSend);
+        Wait(kTodoRetrySeconds * 3);
+
+        EXPECT_EQ(Posts(), 1U + kTodoMaxIdRenames);
+        ASSERT_EQ(View().pending.size(), 1U);
+        EXPECT_EQ(View().pending[0].status, "Refused");
+        EXPECT_TRUE(Has(View().pending[0].text, "The id is used")) << View().pending[0].text;
+    }
+
+    TEST_F(TodoPanelModelTest, ATakenIdAfterAnUnansweredTryIsNeverPostedAsASecondCopy) {
+        Open();
+        _store->SetOffline(true);
+        Fill("Perhaps there");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        ASSERT_EQ(Posts(), 1U);
+        // Another editor run: only the file knows of the try
+        _model.Reset();
+        TodoSession::GetInstance().ReloadSignIn();
+        _store->SetOffline(false);
+        _store->SetPostAnswer(409, String(kRefusal));
+        _model = MakeModel();
+        _model->OnOpenChanged(true);
+        Wait(kTodoRetrySeconds * 2);
+
+        EXPECT_EQ(Posts(), 2U);
+        ASSERT_EQ(View().pending.size(), 1U);
+        EXPECT_EQ(View().pending[0].id, "perhaps-there");
+        EXPECT_EQ(View().pending[0].status, "Refused");
+        EXPECT_TRUE(Has(View().pending[0].text, "sent before")) << View().pending[0].text;
+
+        Run(EditorCommandIds::kTodoSendNow, "perhaps-there");
+        Wait(kTodoRetrySeconds * 2);
+        EXPECT_EQ(Posts(), 3U) << "asked again by the person, and still no copy under another id";
+        EXPECT_EQ(View().pending[0].status, "Refused");
+    }
+
+    TEST_F(TodoPanelModelTest, AnAnswerThatTheStoreTookNothingForgetsTheTry) {
+        Open();
+        _store->PushPostAnswer(429, "");
+        _store->PushPostAnswer(409, String(kRefusal));
+        Fill("Only slowed");
+        Run(EditorCommandIds::kTodoSend);
+        Wait(kTodoRetrySeconds + 5.0);
+
+        EXPECT_EQ(Posts(), 3U);
+        EXPECT_TRUE(Has(LastPost().body, "\"only-slowed-2\"")) << LastPost().body;
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, TwoTitlesWithNoAsciiLetterGetDifferentIds) {
+        Open();
+        _store->Hold(true);
+        File(*_model, "Первая");
+        File(*_model, "Вторая");
+
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 2U);
+        const String& first = _model->GetOutbox().Items()[0].entry.id;
+        const String& second = _model->GetOutbox().Items()[1].entry.id;
+        EXPECT_NE(first, second);
+        // `entry-<yyyymmdd>-<4 hex>`, or with `-2` should the two draws meet
+        EXPECT_TRUE(StringView(first).starts_with("entry-20")) << first;
+        EXPECT_EQ(first.size(), StringView("entry-20260102-1a2b").size()) << first;
+    }
+
     TEST_F(TodoPanelModelTest, SendNowSkipsTheDelay) {
         Open();
         _store->SetOffline(true);

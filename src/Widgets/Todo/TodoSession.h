@@ -17,8 +17,9 @@ namespace BECore {
     /// latest, the store did not answer, the store said no
     CORE_ENUM(TodoState, uint8_t, NoSignIn, Idle, Loading, Ready, Offline, Refused)
 
-    /// Done: the store answered with the entry. SignInRejected: the store takes the token no more, so the entry waits for another sign-in
-    CORE_ENUM(TodoSubmitKind, uint8_t, Done, Offline, Refused, SignInRejected)
+    /// Done: the store answered with the entry. SignInRejected: the store takes the token no more, so the entry waits for another sign-in.
+    /// IdTaken: the store holds an entry with the id sent
+    CORE_ENUM(TodoSubmitKind, uint8_t, Done, Offline, Refused, SignInRejected, IdTaken)
 
     /// How the one new entry sent ended
     struct TodoSubmitResult {
@@ -27,6 +28,8 @@ namespace BECore {
         TodoSubmitKind kind = TodoSubmitKind::Done;
         /// For anything but Done: a sentence for the person, the store's `detail` when it gave one. Never the token
         String text;
+        /// False only when the store answered that it did not take the entry (a 4xx but 408); else it may hold it
+        bool mayBeStored = true;
     };
 
     /// The statuses a refresh asks for (a comma list, as `todo.py list --status`; a blank is `%20`): everything but `closed`

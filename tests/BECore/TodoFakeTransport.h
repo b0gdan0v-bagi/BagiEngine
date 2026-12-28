@@ -96,6 +96,11 @@ namespace BECore::Tests {
             _postEchoes = false;
         }
 
+        /// The answer of the next `POST`, in order, before the standing one
+        void PushPostAnswer(int status, String body) {
+            _nextPosts.emplace_back(status, std::move(body));
+        }
+
         /// Back to the answer of a store that takes every entry
         void EchoPosts() {
             _postStatus = 201;
@@ -203,6 +208,12 @@ namespace BECore::Tests {
                 return reply;
             }
             if (request.method == TodoMethod::Post) {
+                if (!_nextPosts.empty()) {
+                    reply.status = _nextPosts.front().first;
+                    reply.body = std::move(_nextPosts.front().second);
+                    _nextPosts.erase(_nextPosts.begin());
+                    return reply;
+                }
                 reply.status = _postStatus;
                 reply.body = _postEchoes ? request.body : _postBody;
                 return reply;
@@ -247,6 +258,7 @@ namespace BECore::Tests {
         String _postBody;
         String _loginStartBody = Format(R"({{"url": "{}", "code": "{}", "secret": "{}", "expiresIn": 600, "interval": 5}})", kTodoTestPage, kTodoTestCode, kTodoTestSecret);
         Vector<Pair<int, String>> _loginPolls;
+        Vector<Pair<int, String>> _nextPosts;
         int _loginStartStatus = 200;
         String _getBody;
         int _postStatus = 201;

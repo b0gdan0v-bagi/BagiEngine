@@ -17,13 +17,19 @@ namespace BECore {
         constexpr int kStatusUnauthorized = 401;
         constexpr int kStatusForbidden = 403;
         constexpr int kStatusRequestTimeout = 408;
+        constexpr int kStatusConflict = 409;
         constexpr int kStatusTooManyRequests = 429;
         constexpr int kFirstClientError = 400;
         constexpr int kFirstServerError = 500;
 
+        /// The store says it did not take the request. A 408 does not say so: the request may have arrived
+        bool IsNotTaken(int status) {
+            return status >= kFirstClientError && status < kFirstServerError && status != kStatusRequestTimeout;
+        }
+
         /// A no that a later try would get again; "too slow" and "too many" are not one
         bool IsRefusal(int status) {
-            return status >= kFirstClientError && status < kFirstServerError && status != kStatusRequestTimeout && status != kStatusTooManyRequests;
+            return IsNotTaken(status) && status != kStatusTooManyRequests;
         }
 
         /// What the store said no with: its `detail`, and the status either way
@@ -360,6 +366,7 @@ namespace BECore {
     void TodoSession::OnSubmit(const TodoReply& reply) {
         TodoSubmitResult result;
         result.id = std::move(_submittedId);
+        result.mayBeStored = reply.failure != TodoFailure::None || !IsNotTaken(reply.status);
         if (reply.failure != TodoFailure::None) {
             result.kind = TodoSubmitKind::Offline;
             result.text = reply.text;
@@ -375,6 +382,9 @@ namespace BECore {
             result.kind = TodoSubmitKind::SignInRejected;
             result.text = DescribeAnswer(reply);
             RejectSignIn(reply);
+        } else if (reply.status == kStatusConflict) {
+            result.kind = TodoSubmitKind::IdTaken;
+            result.text = DescribeAnswer(reply);
         } else if (IsRefusal(reply.status)) {
             result.kind = TodoSubmitKind::Refused;
             result.text = DescribeAnswer(reply);

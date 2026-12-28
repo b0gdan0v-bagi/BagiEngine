@@ -32,6 +32,12 @@ namespace BECore {
     /// The seconds before the next try to send after another editor was sending, so a frame does not open the files every time
     inline constexpr double kTodoSendLockRetrySeconds = 2.0;
 
+    /// How often an editor gives one entry whose id the store holds another id before the person has to decide
+    inline constexpr uint32_t kTodoMaxIdRenames = 3;
+
+    /// The random digits of the id of a title with no ASCII letter or digit, after the date
+    inline constexpr size_t kTodoIdRandomDigits = 4;
+
     /// A row of the list of entries the store has not taken yet
     struct TodoPendingRow {
         BE_CLASS(TodoPendingRow)
@@ -122,8 +128,11 @@ namespace BECore {
      * request on `ImGuiNewFrameEvent`, so the lock is not held until it is opened again. An editor that ends lets the lock go with its request
      * perhaps arrived: the store refuses the used id at the next send.
      *
-     * The model sends the oldest waiting entry in `Update` (so only while the panel is open) when the session is signed in, the store has not
-     * rejected that sign-in, and it is idle; after a try that found the store offline the next one waits kTodoRetrySeconds (a person's "send now" or a refresh does not).
+     * The model sends the oldest waiting entry filed for the signed-in store in `Update` (so only while the panel is open) when the store has not
+     * rejected the sign-in and the session is idle; an entry of another store, or of none, waits for a person's "send now". Before a request the
+     * entry is marked `sent` in the file, so a `409` can be told apart: with no earlier try the entry takes the next id by itself, else it is
+     * refused, since the store may hold this very entry. After a try that found the store offline the next one waits kTodoRetrySeconds (a
+     * person's "send now" or a refresh does not).
      *
      * The view is rebuilt only when a key moved: the session's and the outbox's versions and the session's state, a form field, an event of the
      * selection, the Asset Browser, the scene or the game, the log history's version or the last viewport capture. A settled frame allocates nothing
@@ -196,6 +205,10 @@ namespace BECore {
         void SendNextWaiting();
         bool SendItem(StringView id);
         void Send();
+        /// @p refusal is why the entry is refused; @p forgetSent says no try of it can have reached the store
+        void Refuse(const String& id, const String& refusal, bool forgetSent);
+        /// The entry whose id the store holds goes on under the next one; @p renames is how often that was done
+        void RenameTakenEntry(const String& id, uint32_t renames);
         void SendNow(StringView id);
         void Edit(StringView id);
         void Discard(StringView id);
@@ -255,6 +268,10 @@ namespace BECore {
         String _sendingId;
         /// Held while this editor's request is on its way (kTodoSendLockFile)
         Optional<EditorFileLock> _sendLock;
+        /// The entry on its way had a try before it that may have reached the store
+        bool _sendingWasSent = false;
+        /// By the id an entry got here: how often it was renamed
+        HashMap<String, uint32_t> _idRenames;
         /// When the last try to send found another editor sending or no readable file
         Optional<double> _sendBlockedAt;
         bool _submitOffline = false;

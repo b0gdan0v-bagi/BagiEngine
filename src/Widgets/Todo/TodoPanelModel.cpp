@@ -4,8 +4,10 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogHistory.h>
+#include <BECore/Utils/HexText.h>
 #include <Events/RenderEvents.h>
 #include <Generated/TodoPanelModel.gen.hpp>
+#include <SDL3/SDL_time.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
@@ -33,6 +35,7 @@ namespace BECore {
         constexpr StringView kPreviewIndent = "  ";
         constexpr StringView kSigningIn = "Signing in...";
         constexpr StringView kOpenByHand = "Open the store's page in a browser and enter the code there.";
+        constexpr StringView kMaybeSentBefore = "the store holds an entry with this id; it may be this one, sent before: look in the Entries tab";
         constexpr StringView kNoCliLogin = "No sign-in of todo.py was found: open Advanced and type the store's address, or run `todo.py login <address>` in a terminal.";
 
         /// Copies @p value into @p field when it differs; true when it did
@@ -95,7 +98,18 @@ namespace BECore {
             return name.empty() ? Format("Signed in at {}", session.GetStoreAddress()) : Format("Signed in as {} at {}", name, session.GetStoreAddress());
         }
 
-        void WriteRow(TodoPendingRow& row, const TodoOutboxItem& item, bool storeOffline) {
+        /// What makes the id of a title with no ASCII letter or digit its own: the local date, when the system tells it, and random digits
+        String MakeIdSuffix() {
+            String random = RandomHex(1).substr(0, kTodoIdRandomDigits);
+            SDL_Time now = 0;
+            SDL_DateTime date{};
+            if (!SDL_GetCurrentTime(&now) || !SDL_TimeToDateTime(now, &date, true)) {
+                return random;
+            }
+            return Format("{:04}{:02}{:02}-{}", date.year, date.month, date.day, random);
+        }
+
+        void WriteRow(TodoPendingRow& row, const TodoOutboxItem& item, bool storeOffline, StringView address) {
             row.id = item.entry.id;
             row.title = item.entry.title;
             row.status = String(EnumUtils<TodoOutboxState>::ToString(item.state));
@@ -104,6 +118,11 @@ namespace BECore {
             row.canDiscard = item.state != TodoOutboxState::Sending;
             switch (item.state) {
                 case TodoOutboxState::Waiting:
+                    if (item.store.empty() || item.store != address) {
+                        row.text = Format("Waiting, filed for {}: Send now sends it to the store you are signed in to", item.store.empty() ? StringView("no store") : StringView(item.store));
+                        row.style = PanelTextStyle::Warning;
+                        break;
+                    }
                     row.text = storeOffline ? "Waiting: the store did not answer" : "Waiting to be sent";
                     row.style = storeOffline ? PanelTextStyle::Warning : PanelTextStyle::Disabled;
                     break;
@@ -354,7 +373,7 @@ namespace BECore {
         const bool storeOffline = _seenState == TodoState::Offline || _submitOffline;
         _view.pending.resize(_outbox.Items().size());
         for (size_t i = 0; i < _view.pending.size(); ++i) {
-            WriteRow(_view.pending[i], _outbox.Items()[i], storeOffline);
+            WriteRow(_view.pending[i], _outbox.Items()[i], storeOffline, session.GetStoreAddress());
         }
         _view.showPending = !_view.pending.empty();
         _view.windowTitle = _view.pending.empty() ? String(kWindowTitle) : Format("{} ({})", kWindowTitle, _view.pending.size());
@@ -608,9 +627,31 @@ namespace BECore {
             return false;
         }
         item = _outbox.Find(target);
+        const StringView address = session.GetStoreAddress();
+        if (item == nullptr || item->state != TodoOutboxState::Waiting || address.empty() || item->store != address) {
+            return false;
+        }
+        const bool wasSent = item->sent;
+        // On disk before the request: an editor that ends with it on its way still knows that the store may hold the entry
+        String notice = _notice;
+        std::expected<void, String> marked = ChangeOutbox([&target](TodoOutbox& outbox) -> std::expected<void, String> {
+            outbox.MarkSent(target, true);
+            return {};
+        });
+        if (!marked) {
+            _notice = std::move(marked.error());
+            _sendBlockedAt = Now();
+            _dirty = true;
+            return false;
+        }
+        if (_notice.empty()) {
+            _notice = std::move(notice);
+        }
+        item = _outbox.Find(target);
         if (item == nullptr || item->state != TodoOutboxState::Waiting || !session.SubmitNewEntry(item->entry)) {
             return false;
         }
+        _sendingWasSent = wasSent;
         _sendLock = std::move(*lock);
         _sendingId = target;
         _outbox.MarkSending(target);
@@ -625,7 +666,7 @@ namespace BECore {
         if (!_open || session.IsBusy() || session.GetState() == TodoState::NoSignIn || session.IsSignInRejected()) {
             return;
         }
-        const TodoOutboxItem* next = _outbox.NextToSend();
+        const TodoOutboxItem* next = _outbox.NextToSend(session.GetStoreAddress());
         if (next == nullptr || (_sendBlockedAt && Now() - *_sendBlockedAt < kTodoSendLockRetrySeconds)) {
             return;
         }
@@ -641,10 +682,13 @@ namespace BECore {
         if (!result) {
             return;
         }
-        // Another model of an earlier open of the tab may have sent it: the result names the entry
+        // Another model of an earlier open of the tab may have sent it: the result names the entry, and whether it was tried before is not
+        // known here, so it counts as tried
+        const bool earlierTry = _sendingId.empty() || _sendingWasSent;
         const String sent = _sendingId.empty() ? result->id : std::move(_sendingId);
         _sendingId.clear();
         _dirty = true;
+        const bool forgetSent = !result->mayBeStored && !earlierTry;
         switch (result->kind) {
             case TodoSubmitKind::Done:
                 _submitOffline = false;
@@ -655,28 +699,72 @@ namespace BECore {
                 }
                 break;
             case TodoSubmitKind::Offline:
-                _submitOffline = true;
-                _lastTry = Now();
-                _outbox.OnOffline(sent);
-                break;
             case TodoSubmitKind::SignInRejected:
-                // The entry did nothing wrong: it waits for the next sign-in
-                _submitOffline = false;
+                // A rejected sign-in is no fault of the entry and no offline store: it waits for the next sign-in
+                _submitOffline = result->kind == TodoSubmitKind::Offline;
+                if (_submitOffline) {
+                    _lastTry = Now();
+                }
                 _outbox.OnOffline(sent);
+                if (forgetSent) {
+                    ChangeOutboxOrKeep([&sent](TodoOutbox& outbox) { outbox.MarkSent(sent, false); }, {});
+                }
                 break;
             case TodoSubmitKind::Refused:
                 _submitOffline = false;
-                ChangeOutboxOrKeep(
-                    [&sent, &result](TodoOutbox& outbox) {
-                        // The file's row is waiting, and only one that is being sent takes a refusal
-                        outbox.MarkSending(sent);
-                        outbox.OnRefused(sent, result->text);
-                    },
-                    {});
+                Refuse(sent, result->text, forgetSent);
                 break;
+            case TodoSubmitKind::IdTaken: {
+                _submitOffline = false;
+                const auto found = _idRenames.find(sent);
+                const uint32_t renames = found != _idRenames.end() ? found->second : 0;
+                if (earlierTry) {
+                    Refuse(sent, String(kMaybeSentBefore), false);
+                } else if (renames < kTodoMaxIdRenames) {
+                    RenameTakenEntry(sent, renames + 1);
+                } else {
+                    Refuse(sent, result->text, true);
+                }
+                break;
+            }
         }
         // Only now: another editor that takes the lock reads what became of the entry
         _sendLock.reset();
+    }
+
+    void TodoPanelModel::Refuse(const String& id, const String& refusal, bool forgetSent) {
+        ChangeOutboxOrKeep(
+            [&id, &refusal, forgetSent](TodoOutbox& outbox) {
+                // The file's row is waiting, and only one that is being sent takes a refusal
+                outbox.MarkSending(id);
+                outbox.OnRefused(id, refusal);
+                if (forgetSent) {
+                    outbox.MarkSent(id, false);
+                }
+            },
+            {});
+    }
+
+    void TodoPanelModel::RenameTakenEntry(const String& id, uint32_t renames) {
+        // The store holds it, though the list may not show it: a closed entry, or one this token cannot read
+        _retiredIds.push_back(id);
+        const String suffix = MakeIdSuffix();
+        String renamed;
+        ChangeOutboxOrKeep(
+            [this, &id, &suffix, &renamed](TodoOutbox& outbox) {
+                const TodoOutboxItem* item = outbox.Find(id);
+                if (item == nullptr) {
+                    return;
+                }
+                if (renamed.empty()) {
+                    renamed = MakeTodoEntryId(item->entry.title, suffix, [this, &outbox](StringView candidate) { return outbox.Find(candidate) != nullptr || IsTaken(candidate); });
+                }
+                outbox.Rename(id, renamed);
+            },
+            {});
+        if (!renamed.empty()) {
+            _idRenames[renamed] = renames;
+        }
     }
 
     void TodoPanelModel::Send() {
@@ -701,9 +789,11 @@ namespace BECore {
             entry.context = MakeContext();
         }
         // The id, the limit and the size are checked against the file as it is now: another editor may have queued since
-        std::expected<void, String> added = ChangeOutbox([this, &entry](TodoOutbox& outbox) {
-            entry.id = MakeTodoEntryId(entry.title, [this, &outbox](StringView id) { return outbox.Find(id) != nullptr || IsTaken(id); });
-            return outbox.Add(entry);
+        const String suffix = MakeIdSuffix();
+        const String store(session.GetStoreAddress());
+        std::expected<void, String> added = ChangeOutbox([this, &entry, &suffix, &store](TodoOutbox& outbox) {
+            entry.id = MakeTodoEntryId(entry.title, suffix, [this, &outbox](StringView id) { return outbox.Find(id) != nullptr || IsTaken(id); });
+            return outbox.Add(entry, store);
         });
         if (!added) {
             // What is not on disk is not queued: the form keeps the text
@@ -721,17 +811,25 @@ namespace BECore {
 
     void TodoPanelModel::SendNow(StringView id) {
         const TodoOutboxItem* item = _outbox.Find(id);
-        if (item == nullptr) {
+        if (item == nullptr || item->state == TodoOutboxState::Sending) {
             return;
         }
-        if (item->state == TodoOutboxState::Refused) {
-            ChangeOutboxOrKeep([id](TodoOutbox& outbox) { outbox.Retry(id); }, {});
-        } else if (item->state != TodoOutboxState::Waiting) {
-            return;
+        const TodoSession& session = TodoSession::GetInstance();
+        // The person's word that it goes to this store, whatever it was filed for
+        const String target(id);
+        const String address(session.GetStoreAddress());
+        if (item->state == TodoOutboxState::Refused || (!address.empty() && item->store != address)) {
+            ChangeOutboxOrKeep(
+                [&target, &address](TodoOutbox& outbox) {
+                    outbox.Retry(target);
+                    if (!address.empty()) {
+                        outbox.SetStore(target, address);
+                    }
+                },
+                {});
         }
         _dirty = true;
         _sendBlockedAt.reset();
-        const TodoSession& session = TodoSession::GetInstance();
         if (session.GetState() == TodoState::NoSignIn || session.IsBusy() || !SendItem(id)) {
             // A later frame sends it; the delay after an offline try is for the loop, not for the person
             _hasTried = false;
