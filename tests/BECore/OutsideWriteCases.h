@@ -212,4 +212,13 @@ namespace BECore::Tests {
     /// The open document of an app, saved through AppDocuments
     [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeAppDocumentCase();
 
+    /// The sprite library, edited by a person at its panel
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeSpriteLibraryCase();
+    /// The string table, edited by a person at its panel
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeStringTableCase();
+    /// The themes, edited by a person at the Theme Editor
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeThemeCase();
+    /// The app's particle presets, written by the Particle Editor
+    [[nodiscard]] UniquePtr<OutsideWriteDocument> MakeParticlePresetsCase();
+
 }  // namespace BECore::Tests

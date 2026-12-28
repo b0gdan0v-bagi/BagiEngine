@@ -6,6 +6,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <EASTL/algorithm.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -29,6 +30,10 @@ namespace BECore::Tests {
             {"screen", &MakeScreenCase},
             {"material", &MakeMaterialCase},
             {"appDocument", &MakeAppDocumentCase},
+            {"spriteLibrary", &MakeSpriteLibraryCase},
+            {"stringTable", &MakeStringTableCase},
+            {"themes", &MakeThemeCase},
+            {"particlePresets", &MakeParticlePresetsCase},
         };
 
         /// The folder of one document of a case, cleared before and removed after
@@ -153,6 +158,14 @@ namespace BECore::Tests {
                     }
                 }
             }
+        }
+    }
+
+    TEST(OutsideWriteKinds, EveryKindOfEditorDocumentHasAnAdapter) {
+        EngineEnvironment::EnsureCoreServices();
+        for (const EditorDocumentKind kind : EnumUtils<EditorDocumentKind>::Values()) {
+            const bool held = eastl::any_of(eastl::begin(kDocuments), eastl::end(kDocuments), [kind](const DocumentEntry& entry) { return entry.make()->GetKind() == kind; });
+            EXPECT_TRUE(held) << "no adapter for " << EditorDocumentKindName(kind).ToStringView().data();
         }
     }
 
