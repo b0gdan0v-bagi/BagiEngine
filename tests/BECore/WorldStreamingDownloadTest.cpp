@@ -81,15 +81,15 @@ namespace BECore::Tests {
                     return;
                 }
                 WorldStreamingFixture::TearDown();  // the scene and its holds go first
-                CoreManager::GetFileSystem().Unmount("assets"_intern);
-                for (const Path& layer : _assetLayers) {
-                    CoreManager::GetFileSystem().Mount("assets"_intern, layer);
-                }
                 ResourceManager& resources = CoreManager::GetResourceManager();
                 EXPECT_TRUE(WaitUntil([&resources] {
                     resources.Update();
                     return resources.GetPendingCount() == 0;
                 }));
+                CoreManager::GetFileSystem().Unmount("assets"_intern);
+                for (const Path& layer : _assetLayers) {
+                    CoreManager::GetFileSystem().Mount("assets"_intern, layer);
+                }
                 resources.ClearCache();
                 EngineEnvironment::UseRemoteContent(eastl::move(_previous));
             }
