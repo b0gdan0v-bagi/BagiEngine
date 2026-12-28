@@ -162,6 +162,7 @@ namespace BECore::Tests {
 
     TEST_F(ScenarioControlTest, ARefusedWriteLeavesNoFile) {
         EXPECT_EQ(ErrorCode(Call("scenario_write", R"({"name":"../up","text":""})")), "invalid_params");
+        EXPECT_EQ(ErrorCode(Call("scenario_write", R"({"name":"aux","text":""})")), "invalid_params");
         const ControlReply refused = Call("scenario_write", R"({"name":"leaves","text":"{\"scenario\":1,\"app\":\"a\"}\n{\"method\":\"quit\"}"})");
         EXPECT_EQ(ErrorCode(refused), "bad_scenario");
         EXPECT_NE(StringOf(MemberOf(refused.View(), "error"), "message").find("leaves.jsonl:2:"), String::npos) << refused.Text().data();

@@ -178,41 +178,13 @@ namespace BECore {
             });
         }
 
-        /// @p text as a trace path the game may write: relative and inside the working folder
-        bool IsSafeRelativePath(StringView text) {
-            // Through Path so that a backslash is a separator on Windows, as it is for the file that gets written
-            const Path path(text);
-            const StringView view = path.View();
-            if (view.empty() || PathIsAbsolute(view) || PathIsSeparator(view.front())) {
-                return false;
-            }
-#ifdef _WIN32
-            // `C:file` is not absolute but names the working folder of another drive
-            constexpr size_t kDriveColon = 1;
-            if (view.size() > kDriveColon && view[kDriveColon] == ':') {
-                return false;
-            }
-#endif
-            constexpr StringView kParentName = "..";
-            for (size_t begin = 0; begin <= view.size();) {
-                size_t end = begin;
-                while (end < view.size() && !PathIsSeparator(view[end])) {
-                    ++end;
-                }
-                if (view.substr(begin, end - begin) == kParentName) {
-                    return false;
-                }
-                begin = end + 1;
-            }
-            return true;
-        }
-
         void HandleProfilerDump(ControlCall& call) {
             String path(kDefaultTracePath.data(), kDefaultTracePath.size());
             const JsonView params = call.Params();
             if (FindGivenParam(params, "path")) {
                 const auto given = GetParamString(params, "path");
-                if (!given || !IsSafeRelativePath(*given)) {
+                // Through Path so that a backslash is a separator on Windows, as it is for the file that gets written
+                if (!given || !PathIsConfined(Path(*given).View())) {
                     call.Fail(ControlErrors::kInvalidParams, "'path' has to be a relative file name without '..'");
                     return;
                 }

@@ -292,9 +292,11 @@ namespace BECore::Tests {
         for (const char* accepted : {"trace.json", "sub/trace.json", "caf\xC3\xA9.json", "with space.json", "a/..b", "a../b", "a/.b/c"}) {
             EXPECT_FALSE(refused(accepted)) << accepted;
         }
-        for (const char* unsafe : {"", "/abs/trace.json", "..", "../trace.json", "a/../b", "a/..", "a//..", "./../x"}) {
+        for (const char* unsafe : {"", "/abs/trace.json", "..", "../trace.json", "a/../b", "a/..", "a//..", "./../x", "a//b"}) {
             EXPECT_TRUE(refused(unsafe)) << unsafe;
         }
+        // The OS would cut the path at the NUL byte and write another file than the one judged
+        EXPECT_TRUE(refused(String("trace\0.json", 11)));
 #ifdef _WIN32
         for (const char* unsafe : {"C:x", "C:\\x", "\\\\server\\share\\x", "\\x", "a\\..\\b"}) {
             EXPECT_TRUE(refused(unsafe)) << unsafe;

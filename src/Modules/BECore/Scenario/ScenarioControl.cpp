@@ -8,6 +8,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scenario/ScenarioAnswers.h>
 #include <BECore/Scenario/ScenarioExpect.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
@@ -22,11 +23,12 @@ namespace BECore {
             if (name.empty() || name.size() > kMaxNameBytes) {
                 return false;
             }
-            return eastl::all_of(name.begin(), name.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
+            return eastl::all_of(name.begin(), name.end(), AsciiText::IsNameCharacter) && !PathIsDeviceName(name);
         }
 
         ControlError BadName(StringView name) {
-            return MakeControlError(ControlErrors::kInvalidParams, "'name' has to be 1 to {} characters of A-Z, a-z, 0-9, '_' and '-', not '{}'"_format(kMaxNameBytes, CutScenarioText(name)));
+            return MakeControlError(ControlErrors::kInvalidParams, "'name' has to be 1 to {} characters of A-Z, a-z, 0-9, '_' and '-', and no Windows device name such as nul or com1, not '{}'"_format(
+                                                                       kMaxNameBytes, CutScenarioText(name)));
         }
 
         /// False after it failed the call

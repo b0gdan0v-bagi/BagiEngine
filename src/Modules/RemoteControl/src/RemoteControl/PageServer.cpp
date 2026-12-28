@@ -74,8 +74,8 @@ namespace BECore {
                 name.push_back(static_cast<char>(byte));
                 i += kEscapeLength - 1;
             }
-            const bool separates = std::any_of(name.begin(), name.end(), [](char letter) { return letter == '/' || letter == '\\' || letter == '\0'; });
-            if (name.empty() || name == "." || name == ".." || separates) {
+            // `.` is confined but names no file here, and an encoded separator would make two segments of one
+            if (name == "." || name.find_first_of("/\\") != String::npos || !PathIsConfined(name)) {
                 return std::nullopt;
             }
             return name;
@@ -147,8 +147,7 @@ namespace BECore {
         if (!path || !PathIsUnder(*path, _root)) {
             return NotFound();
         }
-        const Optional<FileInfo> info = GetFileInfo(*path);
-        if (!info || info->kind != FileKind::File) {
+        if (!IsRegularFile(*path)) {
             return NotFound();
         }
         auto file = File::Open(*path, FileMode::Read);
