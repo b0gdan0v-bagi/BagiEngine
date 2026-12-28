@@ -14,7 +14,8 @@ namespace BECore {
     struct McpTerminalEnvironment {
         String url;
         String token;
-        /// The MCP client the token belongs to (`terminal-<n>`), what `RevokeMcpTerminalClient` takes; not a secret
+        /// The MCP client the token belongs to (`terminal-<n>`), what `RevokeMcpTerminalClient` takes; not a secret, and not issued again in
+        /// this run, by the server after this one either
         String clientName;
         /// `McpConnectHost::GetGeneration()` when the token was issued: a token whose generation is not the host's now belongs to a server that is gone
         uint32_t generation = 0;
@@ -33,8 +34,12 @@ namespace BECore {
     /// environment of a chat window (`BAGI_MCP_URL`, `BAGI_MCP_TOKEN`). None while there is no server or it does not listen
     [[nodiscard]] Optional<McpTerminalEnvironment> IssueMcpTerminalEnvironment();
 
-    /// Ends the token of the client @p name that IssueMcpTerminalEnvironment() named. False for a name of another prefix (the Terminal can never end
-    /// the token of a client the MCP panel issued), for a client already revoked or gone, and without a server
-    bool RevokeMcpTerminalClient(StringView name);
+    /// Ends the token of the client @p name that IssueMcpTerminalEnvironment() named under @p generation. False for a name of another prefix (the
+    /// Terminal can never end the token of a client the MCP panel issued), for a generation that is not the host's now (that server is gone with
+    /// its tokens), for a client already revoked or gone, and without a server
+    bool RevokeMcpTerminalClient(StringView name, uint32_t generation);
+
+    /// Revokes on whatever server the host has now, even one that did not issue @p name
+    [[deprecated("use RevokeMcpTerminalClient(name, generation)")]] bool RevokeMcpTerminalClient(StringView name);
 
 }  // namespace BECore
