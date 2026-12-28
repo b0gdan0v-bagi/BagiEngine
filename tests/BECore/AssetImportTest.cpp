@@ -499,6 +499,18 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsFile(InGame("assets/Shared/Icons/hero.png")));
     }
 
+    TEST_F(AssetImportTest, AFolderTwoLayersSpellDifferentlyIsTakenAsTheHigherOneSpellsIt) {
+        MakeDirectory(InGame("assets/textures"));
+        MakeDirectory(_dir / "game" / "engine" / "assets" / "Textures");
+
+        const auto imported = Import(Request(PictureSource("hero.png"), "assets/Textures", "", "Hero"));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/textures/hero.png");
+        EXPECT_EQ(Require(_library.GetSprite("Hero"_intern)).texturePath.ToStringView(), "assets/textures/hero.png");
+        EXPECT_TRUE(IsFile(InGame("assets/textures/hero.png")));
+    }
+
     TEST_F(AssetImportTest, ANameThatIsNoFileNameIsRefused) {
         const String picture = PictureSource("hero.png");
         const String spaced = PictureSource("my photo.png");

@@ -18,7 +18,7 @@ namespace BECore {
     [[nodiscard]] bool IsEvictedHandle(const ResourceCache& cache, PoolString path, const IResource* handle);
 
     /**
-     * @brief Textures of the Sprite Library's list and atlas preview, one handle per virtual path.
+     * @brief Textures of the Sprite Library's list, sprite preview and atlas preview, one handle per virtual path.
      *
      * A texture is loaded once and kept until `Trim` or `Clear` lets it go; when the resource cache no longer holds it (Pack,
      * Unpack and Accept evict the paths they rewrite) the next `Get` loads the path again, so the picture is never stale. A failed
@@ -31,6 +31,10 @@ namespace BECore {
 
         /// @return The loaded texture of @p path, or null (empty path, a failed load). Valid until the next `Get`, `Trim`, `ForgetFailed` or `Clear`.
         [[nodiscard]] const ITexture* Get(PoolString path);
+
+        /// Which load of @p path the last `Get` answered with: it moves at every load, also one that gets the address of the picture before. 0 for a path
+        /// not held
+        [[nodiscard]] uint64_t GetLoadStamp(PoolString path) const;
 
         /// Lets the paths that failed be tried again: after a change that may have made a file appear, and on Rescan
         void ForgetFailed();
@@ -51,12 +55,14 @@ namespace BECore {
             ResourceHandle<ITexture> handle;
             bool failed = false;
             uint64_t lastUse = 0;
+            uint64_t loadStamp = 0;
         };
 
         void Load(PoolString path, Slot& slot);
 
         UnorderedPoolMap<Slot> _slots;
         uint64_t _uses = 0;       ///< counts the `Get`s, the order of `lastUse`
+        uint64_t _loads = 0;      ///< counts the loads, never reset, so a stamp is not given twice
         uint64_t _trimmedAt = 0;  ///< `_uses` at the last `Trim`
     };
 

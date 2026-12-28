@@ -117,6 +117,34 @@ namespace BECore::Tests {
         EXPECT_EQ(CountHeld(), _probes.size());
     }
 
+    TEST_F(SpriteTextureCacheTest, TheLoadStampStaysWhileThePictureIsHeldAndMovesAfterAnEvict) {
+        const PoolString path = PathOf(0);
+        CacheProbe(path, kBytes);
+        EXPECT_EQ(_textures.GetLoadStamp(path), 0u);
+
+        ASSERT_EQ(_textures.Get(path), _probes[0].Get());
+        const uint64_t first = _textures.GetLoadStamp(path);
+        ASSERT_EQ(_textures.Get(path), _probes[0].Get());
+        EXPECT_EQ(_textures.GetLoadStamp(path), first);
+
+        ASSERT_TRUE(CoreManager::GetResourceManager().Evict(path.ToStringView()));
+        CacheProbe(path, kBytes);
+        ASSERT_EQ(_textures.Get(path), _probes[1].Get());
+        EXPECT_GT(_textures.GetLoadStamp(path), first);
+    }
+
+    TEST_F(SpriteTextureCacheTest, TheLoadStampMovesWhenAReleasedPictureIsLoadedAgain) {
+        CacheProbes(kKept + 1, kBytes);
+        Draw(0, _probes.size());
+        const uint64_t first = _textures.GetLoadStamp(PathOf(0));
+        Draw(0, 0);
+        Draw(0, 0);
+        ASSERT_FALSE(IsHeld(0));
+
+        ASSERT_EQ(_textures.Get(PathOf(0)), _probes[0].Get());
+        EXPECT_GT(_textures.GetLoadStamp(PathOf(0)), first);
+    }
+
     TEST_F(SpriteTextureCacheTest, AFailedPathStaysFailedThroughATrim) {
         const PoolString path = PathOf(0);
         ASSERT_EQ(_textures.Get(path), nullptr);

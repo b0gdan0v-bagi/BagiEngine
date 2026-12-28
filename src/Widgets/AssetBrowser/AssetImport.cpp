@@ -242,25 +242,26 @@ namespace BECore {
             return false;
         }
 
-        /// The entry of @p directory that is the folder @p part: the part itself where a layer has it, else another spelling of the highest layer that has one
+        /// The entry of @p directory that is the folder @p part, spelled as the highest layer that has the folder spells it (the part itself where that
+        /// layer has it in that case)
         Optional<String> FindFolderSpelling(Span<const Path> layers, StringView directory, StringView part) {
-            Optional<String> otherSpelling;
-            bool exact = false;
-            // Lowest layer first, so a later one decides the spelling; a layer without the directory has no say
+            Optional<String> spelling;
+            // Lowest layer first, so a later one decides the spelling; a layer without the folder has no say
             for (const Path& layer : layers) {
                 const Path folder = directory.empty() ? layer : layer / directory;
+                Optional<String> own;
                 static_cast<void>(WalkDirectory(folder.View(), WalkMode::Folder, [&](StringView entry, FileKind kind) {
                     if (kind == FileKind::Directory && AsciiText::EqualsIgnoreCase(entry, part)) {
-                        exact = exact || entry == part;
-                        otherSpelling = String(entry);
+                        own = String(entry);
+                        return entry != part;
                     }
-                    return !exact;
+                    return true;
                 }));
-                if (exact) {
-                    return String(part);
+                if (own) {
+                    spelling = std::move(own);
                 }
             }
-            return otherSpelling;
+            return spelling;
         }
 
         /// @p folder, `assets` or below it, with every part the content has spelled as the disk does: a path that differs in case alone is

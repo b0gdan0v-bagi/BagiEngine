@@ -72,9 +72,10 @@ namespace BECore {
         }
         const ITexture* const texture = _model.GetTextureCache().Get(entry->texturePath);
         // A drag is in the pixels of one picture: another path, or the same file loaded again, ends it
-        if (entry->texturePath != _previewPath || texture != _previewPicture) {
+        const uint64_t stamp = _model.GetTextureCache().GetLoadStamp(entry->texturePath);
+        if (entry->texturePath != _previewPath || stamp != _previewStamp) {
             _previewPath = entry->texturePath;
-            _previewPicture = texture;
+            _previewStamp = stamp;
             _drag.Cancel();
         }
         if (texture == nullptr) {

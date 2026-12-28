@@ -8,7 +8,6 @@
 
 namespace BECore {
 
-    class ITexture;
     class SpriteLibraryPanelModel;
     struct SpriteEntry;
 
@@ -41,7 +40,7 @@ namespace BECore {
 
         SpriteLibraryPanelModel& _model;
         PoolString _previewPath;
-        const ITexture* _previewPicture = nullptr;  // compared only: the cache owns the texture
+        uint64_t _previewStamp = 0;  // the load of the picture the drag is over
         SpriteRectDrag _drag;
         ImVec2 _imageOrigin{};
         float _imageScaleX = 1.0f;
