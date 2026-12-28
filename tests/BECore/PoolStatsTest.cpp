@@ -6,6 +6,8 @@
 #include <cstring>
 #include <gtest/gtest.h>
 #include <thread>
+#include <type_traits>
+#include <utility>
 
 namespace BECore::Tests {
 
@@ -34,7 +36,7 @@ namespace BECore::Tests {
                 if (!slot.IsValid()) {
                     break;
                 }
-                slots.push_back(slot);
+                slots.push_back(std::move(slot));
             }
             return slots;
         }
@@ -115,6 +117,36 @@ namespace BECore::Tests {
         EXPECT_EQ(found.entry.peak, 0u);
         EXPECT_EQ(found.entry.pages, 0u);
         EXPECT_EQ(found.entry.allocations, 0u);
+    }
+
+    // A copy released twice would free the slot another pool has claimed meanwhile
+    static_assert(!std::is_copy_constructible_v<PoolStatsSlot> && !std::is_copy_assignable_v<PoolStatsSlot>);
+
+    TEST(PoolStatsTest, AMoveTakesTheSlotAndLeavesNothingToRelease) {
+        const uint32_t before = PoolStats::GetLiveCount();
+        PoolStatsSlot source = PoolStatsSlot::Claim("MovedPool", 8, false);
+        PoolStatsSlot target = std::move(source);
+        EXPECT_FALSE(source.IsValid());
+        EXPECT_TRUE(target.IsValid());
+        EXPECT_EQ(PoolStats::GetLiveCount(), before + 1);
+
+        source.Release();
+        EXPECT_TRUE(Find("MovedPool").found);
+        target.Release();
+        EXPECT_EQ(PoolStats::GetLiveCount(), before);
+    }
+
+    TEST(PoolStatsTest, AMoveAssignmentReleasesTheSlotHeldBefore) {
+        const uint32_t before = PoolStats::GetLiveCount();
+        PoolStatsSlot held = PoolStatsSlot::Claim("ReplacedPool", 8, false);
+        PoolStatsSlot next = PoolStatsSlot::Claim("ReplacingPool", 8, false);
+        held = std::move(next);
+        EXPECT_EQ(PoolStats::GetLiveCount(), before + 1);
+        EXPECT_FALSE(Find("ReplacedPool").found);
+        EXPECT_TRUE(Find("ReplacingPool").found);
+        EXPECT_FALSE(next.IsValid());
+        held.Release();
+        EXPECT_EQ(PoolStats::GetLiveCount(), before);
     }
 
     TEST(PoolStatsTest, AFullTableAnswersNoneAndTheNoneHandleIsInert) {

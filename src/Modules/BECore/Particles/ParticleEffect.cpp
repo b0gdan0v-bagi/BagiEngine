@@ -1,18 +1,13 @@
 #include "ParticleEffect.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
 #include <Generated/ParticleEffect.gen.hpp>
-#include <cmath>
 
 namespace BECore {
 
     namespace {
-
-        /// @p value in @p low..@p high, or @p fallback when it is not a finite number
-        float ClampFinite(float value, float low, float high, float fallback) {
-            return std::isfinite(value) ? std::clamp(value, low, high) : fallback;
-        }
 
         /// @p value when it names one of the values of the enum, @p fallback otherwise
         template <typename TEnum>

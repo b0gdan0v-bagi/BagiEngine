@@ -91,6 +91,7 @@ namespace BECore {
 
         BE_REFLECT_FIELD bool enabled = false;
         BE_REFLECT_FIELD ArenaVector<ProfilerAllocName> names;
+        BE_REFLECT_FIELD uint64_t namesDropped = 0;  // allocations a full table could not take (AllocTracker::GetNameOverflow)
         BE_REFLECT_FIELD ArenaVector<ProfilerAllocSizes> sizes;
         BE_REFLECT_FIELD ProfilerAllocTotals totals;
         BE_REFLECT_FIELD ArenaVector<ProfilerAllocZone> zones;

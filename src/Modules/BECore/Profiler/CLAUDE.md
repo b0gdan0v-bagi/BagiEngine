@@ -40,7 +40,7 @@ The frames the views show come from `FrameRingBackend`: `Ring/CLAUDE.md` (epochs
 
 `Mutex` / `SharedMutex` report the blocking lock that follows a failed `try_lock` through `LockHooks`. A wait of at least `Profiler::GetLockWaitThresholdUs()` becomes a zone **after the fact** (`RecordZone` with both ticks), so it needs no token and never leaves a begin open: the pair nests inside what the thread has open.
 
-**Raw on purpose:** the recording path takes no engine `Mutex`, because a wait inside it would record itself without end. The profiler's own locks are `std::mutex` with a `//-NoStd:` marker (the allowed raw uses: `Threading/CLAUDE.md`), and no `Mutex` is taken in `RecordZone`, `SetThreadName`, `GetThreadBuffer` or `ProfilerClock`. Both recorders find a thread's buffer by `std::thread::id`, which the OS may give to a later thread: such a thread writes under the earlier one's id.
+**Raw on purpose:** the recording path takes no engine `Mutex`, because a wait inside it would record itself without end. The profiler's own locks are `std::mutex` with a `//-NoStd:` marker (the allowed raw uses: `Threading/CLAUDE.md`), and no `Mutex` is taken in `RecordZone`, `SetThreadName`, `GetThreadBuffer` or `ProfilerClock`. Both recorders find a thread's buffer through `ThreadBufferRegistry`, by `std::thread::id`, which the OS may give to a later thread: such a thread writes under the earlier one's id.
 
 ## Allocations (`ENGINE_PROFILER_ALLOC`)
 

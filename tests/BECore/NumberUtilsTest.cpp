@@ -1,5 +1,6 @@
 #include <BECore/Math/NumberUtils.h>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -19,6 +20,26 @@ namespace BECore::Tests {
             EXPECT_GE(aligned, value);
             EXPECT_LT(aligned - value, 8u);
         }
+    }
+
+    TEST(NumberUtilsTest, ANumberThatIsNotFiniteTakesTheFallback) {
+        constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        for (const float value : {std::numeric_limits<float>::quiet_NaN(), kInfinity, -kInfinity}) {
+            // The fallback is outside the range: it is given as it is
+            EXPECT_EQ(ClampFinite(value, 0.0f, 1.0f, 5.0f), 5.0f);
+            EXPECT_EQ(FiniteOr(value, 5.0f), 5.0f);
+            EXPECT_FALSE(IsFiniteAndNotNegative(value));
+        }
+    }
+
+    TEST(NumberUtilsTest, AFiniteNumberIsKeptWithinTheBounds) {
+        EXPECT_EQ(ClampFinite(0.0f, 0.0f, 1.0f, 5.0f), 0.0f);
+        EXPECT_EQ(ClampFinite(1.0f, 0.0f, 1.0f, 5.0f), 1.0f);
+        EXPECT_EQ(ClampFinite(-2.0f, 0.0f, 1.0f, 5.0f), 0.0f);
+        EXPECT_EQ(ClampFinite(2.0f, 0.0f, 1.0f, 5.0f), 1.0f);
+        EXPECT_EQ(FiniteOr(-2.0f, 5.0f), -2.0f);
+        EXPECT_TRUE(IsFiniteAndNotNegative(0.0f));
+        EXPECT_FALSE(IsFiniteAndNotNegative(-2.0f));
     }
 
 }  // namespace BECore::Tests
