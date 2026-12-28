@@ -59,30 +59,26 @@ namespace BECore {
             return VK_COMPARE_OP_ALWAYS;
         }
 
-        String Refusal(const PipelineDesc& desc, StringView reason) {
-            return Format("Vulkan: pipeline '{}' of the shader '{}': {}", desc.debugName.ToStringView(), desc.shader.ToStringView(), reason);
-        }
-
     }  // namespace
 
     std::expected<IntrusivePtr<VulkanGpuPipeline>, String> VulkanGpuPipeline::Create(const VulkanGpuPipelineContext& context, VulkanGpuRenderPasses& renderPasses, VulkanRetireQueue& queue,
                                                                                      const PipelineDesc& desc) {
         BE_PROFILE_SCOPE("VulkanGpuPipeline::Create");
         if (const GpuValidation valid = ValidatePipelineDesc(desc); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
+            return std::unexpected(PipelineRefusal("Vulkan", desc, valid.error()));
         }
         const Optional<VulkanShaderInfo> shader = FindVulkanShader(desc.shader);
         if (!shader) {
-            return std::unexpected(Refusal(desc, "the library has no such shader, or none that this backend can load"));
+            return std::unexpected(PipelineRefusal("Vulkan", desc, "the library has no such shader, or none that this backend can load"));
         }
         const ShaderInterface& declared = shader->declared;
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
-            return std::unexpected(Refusal(desc, valid.error()));
+            return std::unexpected(PipelineRefusal("Vulkan", desc, valid.error()));
         }
 
         const uint32_t numberedSlots = declared.NumberedTextureSlots();
         if (!VulkanTextureSlotsFit(numberedSlots, context.maxBoundDescriptorSets)) {
-            return std::unexpected(Refusal(desc, Format("it reads {} numbered textures and each is a bound descriptor set after set 0, but the device binds {} sets at most", numberedSlots,
+            return std::unexpected(PipelineRefusal("Vulkan", desc, Format("it reads {} numbered textures and each is a bound descriptor set after set 0, but the device binds {} sets at most", numberedSlots,
                                                         context.maxBoundDescriptorSets)));
         }
 
@@ -130,19 +126,19 @@ namespace BECore {
         }
         const VkRenderPass renderPass = renderPasses.Get(passKey);
         if (renderPass == VK_NULL_HANDLE) {
-            return std::unexpected(Refusal(desc, "no render pass"));
+            return std::unexpected(PipelineRefusal("Vulkan", desc, "no render pass"));
         }
 
         VulkanGpuHandles handles;
         if (vkCreatePipelineLayout(context.device, &layoutInfo, nullptr, &handles.pipelineLayout) != VK_SUCCESS) {
-            return std::unexpected(Refusal(desc, "vkCreatePipelineLayout failed"));
+            return std::unexpected(PipelineRefusal("Vulkan", desc, "vkCreatePipelineLayout failed"));
         }
 
         const VulkanRasterState state{desc.colorAttachment, ToVkCullMode(desc.cullMode), desc.depthTest, desc.depthWrite, ToVkCompareOp(desc.depthCompare), desc.blend};
         handles.pipeline = CreateGraphicsPipeline(context.device, renderPass, handles.pipelineLayout, shader->vertex, shader->fragment, vertexInput, state);
         if (handles.pipeline == VK_NULL_HANDLE) {
             handles.Destroy(context.device);
-            return std::unexpected(Refusal(desc, "vkCreateGraphicsPipelines failed"));
+            return std::unexpected(PipelineRefusal("Vulkan", desc, "vkCreateGraphicsPipelines failed"));
         }
         return New<VulkanGpuPipeline>(desc, declared.textureSlots, setZero, queue, handles);
     }

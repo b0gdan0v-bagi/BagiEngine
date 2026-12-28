@@ -16,8 +16,13 @@ namespace BECore {
     /// The rules every IGpuDevice applies to a description, so the backends and the test double agree: the constant sizes (each at most
     /// MaxConstantsBytes() of its slot, a multiple of kConstantsAlignment), vertex and instance layouts that fit their strides with locations distinct
     /// across both, depth state only with a depth attachment, a depth attachment where there is no color one, a storage stride that is a multiple
-    /// of 4 and only next to a Frame block.
+    /// of 4 and only next to a Frame block. A stride and an attribute offset of either layout are multiples of 4 and a stride is at most 255: the
+    /// strictest of the APIs behind the backends (Metal and WebGPU for the multiple, WebGL for the maximum), so what one takes they all take.
+    /// No backend has a layout rule of its own.
     [[nodiscard]] GpuValidation ValidatePipelineDesc(const PipelineDesc& desc);
+
+    /// Why @p backend (its name in a log) made no pipeline of @p desc: the line CreatePipeline() of every backend answers with
+    [[nodiscard]] String PipelineRefusal(StringView backend, const PipelineDesc& desc, StringView reason);
 
     /// What a backend that has the shader asks of a description: a fragment stage for a colour attachment (a depth-only pipeline may have one
     /// too, or none), the constant sizes and the storage stride the shader declares, and an attribute of one of the two layouts for every

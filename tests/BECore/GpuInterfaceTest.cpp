@@ -356,6 +356,45 @@ namespace BECore::Tests {
         EXPECT_NE(layout.FindAttribute(kInstanceLightsLocation), nullptr);
     }
 
+    TEST(GpuInterfacePipelineTest, ALayoutOffTheAlignmentOrOverTheLongestStrideIsRefused) {
+        constexpr uint32_t kLongestAlignedStride = 252;
+        constexpr uint32_t kFirstAlignedStrideOverTheLimit = 256;
+        RecordingGpuDevice device;
+        PipelineDesc longest = MakeInstancedDesc();
+        longest.vertexLayout.stride = kLongestAlignedStride;
+        longest.instanceLayout.stride = kLongestAlignedStride;
+        EXPECT_TRUE(device.CreatePipeline(longest).has_value());
+
+        for (const bool instance : {false, true}) {
+            SCOPED_TRACE(instance ? "instance" : "vertex");
+            const auto layoutOf = [instance](PipelineDesc& desc) -> VertexLayout& { return instance ? desc.instanceLayout : desc.vertexLayout; };
+            const char* const name = instance ? "the instance layout" : "the vertex layout";
+            PipelineDesc oddStride = MakeInstancedDesc();
+            layoutOf(oddStride).stride += 2;
+            PipelineDesc oddOffset = longest;
+            layoutOf(oddOffset).attributes[0].offset = 2;
+            PipelineDesc tooLong = longest;
+            layoutOf(tooLong).stride = kFirstAlignedStrideOverTheLimit;
+
+            for (const PipelineDesc& refused : {oddStride, oddOffset, tooLong}) {
+                const auto made = device.CreatePipeline(refused);
+                ASSERT_FALSE(made.has_value());
+                EXPECT_NE(made.error().find(name), String::npos) << made.error().c_str();
+            }
+        }
+    }
+
+    TEST(GpuInterfacePipelineTest, EveryLayoutOfTheEngineKeepsTheLimitsOfEveryBackend) {
+        for (const PipelineDesc& desc :
+             {GpuPainter2D::MakePipelineDesc(BlendMode::Alpha), GpuPainter2D::MakeSpritePipelineDesc("Draw2D"_intern, BlendMode::Alpha, 0), Renderer3D::MakeLitPipelineDesc(),
+              Renderer3D::MakeInstancedShadowedLitPipelineDesc(), Renderer3D::MakeSkinnedShadowedLitPipelineDesc(), Renderer3D::MakeBillboardPipelineDesc(BlendMode::Alpha, ColorFormat::Output),
+              Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output), MotionPass::MakeObjectPipelineDesc(true), MotionPass::MakeWindPipelineDesc(), MotionPass::MakeReactiveBillboardPipelineDesc(),
+              DecalPass::MakePipelineDesc(true, BlendMode::Alpha, ColorFormat::Output), ScreenReflectionPass::MakePipelineDesc(CullMode::Back), UpscalePass::MakePipelineDesc()}) {
+            const GpuValidation valid = ValidatePipelineDesc(desc);
+            EXPECT_TRUE(valid.has_value()) << desc.debugName.ToStringView().data() << ": " << valid.error_or(String()).c_str();
+        }
+    }
+
     TEST(GpuInterfacePipelineTest, AShaderInputMayComeFromEitherLayout) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();

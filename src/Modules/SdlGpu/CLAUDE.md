@@ -23,7 +23,7 @@ The start turns the `IRenderer` batcher on. `SubmitBatch()` is the only 2D draw:
 - **Half-float textures:** `CreateHdrTexture()` makes an `R16G16B16A16_FLOAT` texture of the levels as given (`SdlGpuTexture`, the same sampler), refusing, logged, where `SDL_GPUTextureSupportsFormat()` says no, since SDL asserts.
 - **Block textures:** `GetSampledBlockFormat()` is ASTC 4x4, else BC7 (SDL has no ETC2), as `SDL_GPUTextureSupportsFormat` says; SDL 3.2.0's Vulkan driver enables no compression feature, and needs none for a format it reports. The loader hands it to the load job, and a cooked file is uploaded as blocks. Their transfer rows are given as 0: SDL's Vulkan driver takes no row shorter than a block.
 - **Files:** `SdlGpuTextureLoader` serves image files while this backend is the active renderer. A file it cannot make a texture of gives a failed one without an SDL texture, which `IsOwnedBy()` refuses, so nothing draws or counts it.
-- **What Metal would end the process for** is refused or avoided: a vertex stride or attribute offset that is no multiple of 4 (a pipeline refusal of this backend alone), a buffer copy of another size (the buffer is made larger than asked), a texture past `kSdlGpuMaxTextureSide`, a vertex or instance buffer that no input of the shader reads (the pipeline declares only the ones it reads).
+- **What Metal would end the process for** is refused or avoided: a vertex stride or attribute offset that is no multiple of 4 (refused for every backend by `ValidatePipelineDesc()`), a buffer copy of another size (the buffer is made larger than asked), a texture past `kSdlGpuMaxTextureSide`, a vertex or instance buffer that no input of the shader reads (the pipeline declares only the ones it reads).
 
 ## `SdlGpuDevice`
 
