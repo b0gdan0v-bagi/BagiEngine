@@ -478,4 +478,101 @@ namespace BECore::Tests {
         EXPECT_EQ(model.GetPlace(kConsole), PanelPlace::Bottom);
     }
 
+    // ---- Two editors that run at once over one folder
+
+    TEST_F(PanelShellModelTest, TwoEditorsKeepEachOthersPinsPlacesOpenPanelsAndSizes) {
+        PanelShellModel first = MakeModel(_directory);
+        PanelShellModel second = MakeModel(_directory);
+        Screen firstScreen(Panels());
+        Screen secondScreen(Panels());
+        (void)firstScreen.Step(first);
+        (void)secondScreen.Step(second);
+
+        ASSERT_TRUE(first.Pin(kProfiler));
+        first.SetLeftWidth(0.4f);
+        ASSERT_TRUE(first.Save());
+
+        secondScreen.Open(second, kHistory);
+        ASSERT_TRUE(second.Move(kConsole, PanelPlace::Window));
+        (void)secondScreen.Step(second);
+        second.SetChatWidth(0.35f);
+        ASSERT_TRUE(second.Save());
+
+        const PanelShellModel reader = MakeModel(_directory);
+        EXPECT_TRUE(reader.IsPinned(kProfiler));
+        EXPECT_FLOAT_EQ(reader.GetLeftWidth(), 0.4f);
+        EXPECT_FLOAT_EQ(reader.GetChatWidth(), 0.35f);
+        EXPECT_EQ(reader.GetPlace(kConsole), PanelPlace::Window);
+        EXPECT_EQ(reader.FindOpen(kHistory), Optional<bool>(true));
+    }
+
+    TEST_F(PanelShellModelTest, WhatTheOtherEditorOpenedStaysOpenAndInItsOrderThroughAFirstLookAndASave) {
+        PanelShellModel first = MakeModel(_directory);
+        PanelShellModel second = MakeModel(_directory);
+        Screen firstScreen(Panels());
+        (void)firstScreen.Step(first);
+        firstScreen.Open(first, kHistory);
+        firstScreen.Open(first, kProfiler);
+        first.SetLeftWidth(0.4f);
+        ASSERT_TRUE(first.Save());
+
+        // The second editor's screen has its own idea of what is open, which nothing it did: a panel open as its asset says, the rest closed
+        Screen secondScreen(Panels());
+        secondScreen.At(kScene).open = true;
+        (void)secondScreen.Step(second);
+        second.SetChatShown(false);
+        ASSERT_TRUE(second.Save());
+
+        PanelShellModel reader = MakeModel(_directory);
+        EXPECT_EQ(reader.FindOpen(kHistory), Optional<bool>(true));
+        EXPECT_EQ(reader.FindOpen(kProfiler), Optional<bool>(true));
+        EXPECT_FALSE(reader.IsChatShown());
+        Screen screen(Panels());
+        (void)screen.Step(reader);
+        EXPECT_EQ(Rail(reader), (Vector<PoolString>{kScene, kFiles, kConsole, kTodo, kHistory, kProfiler}));
+    }
+
+    TEST_F(PanelShellModelTest, APanelTheSecondEditorOpensAndClosesItselfIsStoredAsItsChoice) {
+        PanelShellModel first = MakeModel(_directory);
+        PanelShellModel second = MakeModel(_directory);
+        Screen firstScreen(Panels());
+        Screen secondScreen(Panels());
+        (void)firstScreen.Step(first);
+        (void)secondScreen.Step(second);
+        firstScreen.Open(first, kProfiler);
+        first.SetLeftWidth(0.4f);
+        ASSERT_TRUE(first.Save());
+
+        secondScreen.Open(second, kProfiler);
+        secondScreen.At(kProfiler).open = false;
+        (void)secondScreen.Step(second);
+        ASSERT_TRUE(second.Save());
+
+        const PanelShellModel reader = MakeModel(_directory);
+        EXPECT_EQ(reader.FindOpen(kProfiler), Optional<bool>(false));
+        EXPECT_FLOAT_EQ(reader.GetLeftWidth(), 0.4f);
+    }
+
+    TEST_F(PanelShellModelTest, AResetInOneEditorErasesOnlyWhatItKnew) {
+        const WorkspaceCatalog catalog;
+        {
+            PanelShellModel seed = MakeModel(_directory);
+            ASSERT_TRUE(seed.Pin(kProfiler));
+            ASSERT_TRUE(seed.Move(kConsole, PanelPlace::Window));
+            ASSERT_TRUE(seed.Save());
+        }
+        PanelShellModel first = MakeModel(_directory);
+        PanelShellModel second = MakeModel(_directory);
+        ASSERT_TRUE(second.Pin(kHistory));
+        ASSERT_TRUE(second.Save());
+
+        first.ResetToStart(catalog);
+        ASSERT_TRUE(first.Save());
+
+        const PanelShellModel reader = MakeModel(_directory);
+        EXPECT_FALSE(reader.IsPinned(kProfiler));
+        EXPECT_EQ(reader.GetPlace(kConsole), PanelPlace::Bottom);
+        EXPECT_TRUE(reader.IsPinned(kHistory));
+    }
+
 }  // namespace BECore::Tests

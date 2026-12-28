@@ -6,6 +6,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Widgets/EditorLayout/EditorUserFile.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <cstddef>
@@ -47,6 +48,9 @@ namespace BECore {
      * keys kept and written back, a value of a wrong type gives the default with a warning, a file that does not parse gives the defaults with one warning and
      * is moved to `.bad` by the first Save, the text the first Save replaces is kept in `panels.json.bak`, Load never writes. Without a folder (an empty path)
      * the model works in memory.
+     *
+     * Every running editor saves the same file (EditorSharedFile): over a file another one changed, Save puts only what this model changed, per panel and
+     * member. An open flag that is only what the screen first showed of a panel is no change.
      */
     class PanelShellModel {
     public:
@@ -202,8 +206,9 @@ namespace BECore {
             bool follows = false;    // the screen has been set by the stored flag
             bool shown = false;
             bool front = false;
-            bool frontDue = false;  // stored: a workspace, a loaded layout or a move had it in front, which is put so once its window has appeared
-            bool moved = false;     // by a command: the next Note opens it, whoever keeps its open flag
+            bool frontDue = false;      // stored: a workspace, a loaded layout or a move had it in front, which is put so once its window has appeared
+            bool moved = false;         // by a command: the next Note opens it, whoever keeps its open flag
+            bool openUnchosen = false;  // `open` is what the screen first showed, which nobody chose
             Optional<PanelPlace> seenPlace;
         };
 
@@ -212,8 +217,8 @@ namespace BECore {
         /// The record of @p id, made when there is none; a new one moves the others
         [[nodiscard]] Record& Obtain(PoolString id);
 
-        /// The members of `panels.json`, the unknown ones included
-        [[nodiscard]] JsonMemberMap BuildContent() const;
+        /// The members of `panels.json`, the unknown ones included; @p chosenOnly leaves out what is only a first sighting of a panel
+        [[nodiscard]] JsonMemberMap BuildContent(bool chosenOnly) const;
         /// Puts those members into the model; @p fromLayout: a mentioned panel forgets what the content leaves out
         void ReadContent(JsonView content, bool fromLayout);
 
@@ -224,8 +229,9 @@ namespace BECore {
         /// The highest order a tab has or would take back
         [[nodiscard]] uint32_t LastPin() const;
 
-        /// Sets the stored flag and the order of the open panels; a first value of a flag is no change to save
-        void StoreOpen(Record& record, bool open);
+        /// Sets the stored flag and the order of the open panels; a first value of a flag is no change to save. @p fromScreen: the flag is what a Note saw,
+        /// not what a command, a preset or a reset says
+        void StoreOpen(Record& record, bool open, bool fromScreen = false);
         /// Closes every other panel open in the column of @p keeper; @p onScreen: the orders of this Note close it, else the next Note does
         void TakeColumn(size_t keeper, bool onScreen);
         /// Puts the pins of @p definition over the asset's, a panel it leaves closed pinned among them: its tab is how a person reaches it
@@ -237,6 +243,7 @@ namespace BECore {
         void RebuildRail();
 
         Path _directory;
+        EditorSharedFile _file;
         Vector<Record> _records;
         Vector<PoolString> _order;  // the open panels, the one opened last at the end
         Vector<PoolString> _rail;
@@ -256,7 +263,6 @@ namespace BECore {
         Vector<StringView> _retiredNotices;
         size_t _retiredTold = 0;
         bool _changed = false;
-        bool _unreadable = false;
         bool _copyDue = true;  // no Save has changed the file yet, so what is there is what this instance found
     };
 
