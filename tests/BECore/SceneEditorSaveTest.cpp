@@ -1663,6 +1663,33 @@ namespace BECore::Tests {
         EXPECT_EQ(CountNodeElements(FindSceneElement(ConfigRoot(), "Main").child("nodes")), 2u);
     }
 
+    TEST_F(SceneEditorSaveTest, TheCountOfNodesLeftOutIsOfTheTopmostAuthoredOnes) {
+        ASSERT_NO_FATAL_FAILURE(LoadOwnScenes(kMakerScenesXml));
+        Scene& main = GetScene("Main");
+        EXPECT_EQ(CountAuthoredNodesLeftOut(main.GetRootNode()), 0u);
+        SceneNode& part = *MakerNode(main).GetChildren()[0];
+        const IntrusivePtr<SceneNode> deep = part.AddChild("Deep"_intern);
+        deep->SetGenerated(false);
+        deep->AddChild("Deeper"_intern)->SetGenerated(false);
+
+        EXPECT_EQ(CountAuthoredNodesLeftOut(main.GetRootNode()), 1u);
+    }
+
+    TEST_F(SceneEditorSaveReferencesTest, AGeneratedInstanceOfANodeFileWithChildrenLeavesNothingToCount) {
+        WriteFile(_dir / "nodes" / "Group.xml", R"(<node name="Group"><children><node name="Part"/></children></node>)");
+        ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
+        Scene& main = GetScene("Main");
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(R"(<node ref="nodes/Group"/>)"));
+
+        const auto instance = main.InstantiateNode(reference.document_element(), _loader);
+        ASSERT_TRUE(instance);
+        ASSERT_TRUE(instance->IsGenerated());
+        ASSERT_EQ(instance->GetChildren().size(), 1u);
+
+        EXPECT_EQ(CountAuthoredNodesLeftOut(main.GetRootNode()), 0u);
+    }
+
     TEST_F(SceneEditorSaveReferencesTest, AnInstanceWhoseComponentMakesChildrenIsStillAReference) {
         WriteFile(_dir / "nodes" / "Maker.xml", R"(<node name="Maker"><components><component type="GeneratingTestComponent" count="2"/></components></node>)");
         ASSERT_TRUE(_document.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node ref="nodes/Maker"/></nodes></scene></scenes></SceneManager>)"));

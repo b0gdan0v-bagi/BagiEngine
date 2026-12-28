@@ -40,15 +40,24 @@ namespace BECore {
             return state == ConfigDiskState::Gone ? kGoneConfigReason : kChangedConfigReason;
         }
 
-        /// A note for the topmost authored node of every subtree whose parent was made at run time: the parent is not written, so neither is the node
-        void NoteOrphans(const SceneNode& node, bool underGenerated, Vector<SceneWriteNote>& notes) {
+        /// Calls @p visit for the topmost authored node of every subtree whose parent was made at run time (that parent is not written, so neither is the node),
+        /// without entering a node @p skip answers true for
+        void ForEachOrphan(const SceneNode& node, bool underGenerated, FunctionRef<bool(const SceneNode&)> skip, FunctionRef<void(const SceneNode&)> visit) {
             for (const auto& child : node.GetChildren()) {
                 if (!child->IsGenerated() && underGenerated) {
-                    notes.push_back({SceneWriteNoteKind::NotSaved, child.Get(), Format("node '{}': not saved, its parent was made at run time", child->GetName().CStr())});
-                } else {
-                    NoteOrphans(*child, child->IsGenerated(), notes);
+                    visit(*child);
+                } else if (!skip(*child)) {
+                    ForEachOrphan(*child, child->IsGenerated(), skip, visit);
                 }
             }
+        }
+
+        void NoteOrphans(const SceneNode& root, Vector<SceneWriteNote>& notes) {
+            const auto everywhere = [](const SceneNode&) { return false; };
+            const auto note = [&notes](const SceneNode& node) {
+                notes.push_back({SceneWriteNoteKind::NotSaved, &node, Format("node '{}': not saved, its parent was made at run time", node.GetName().CStr())});
+            };
+            ForEachOrphan(root, false, everywhere, note);
         }
 
         /// The `<scene>` of @p scenesEl whose `name` is @p name, or an invalid node
@@ -238,7 +247,7 @@ namespace BECore {
             }
         }
         if (wanted) {
-            NoteOrphans(scene.GetRootNode(), false, *wanted);
+            NoteOrphans(scene.GetRootNode(), *wanted);
         }
 
         const pugi::xml_node oldEl = FindInScenes(scenesEl, scene.GetName().CStr());
@@ -257,6 +266,15 @@ namespace BECore {
         }
         HandOutNotes(collected, notes, details);
         return true;
+    }
+
+    size_t CountAuthoredNodesLeftOut(const SceneNode& root) {
+        // What a generated instance of a node file holds is read from that file, not flagged generated, and made again by whoever made the instance
+        const auto madeInstance = [](const SceneNode& node) { return node.IsGenerated() && !node.GetSourceRef().Empty(); };
+        size_t count = 0;
+        const auto add = [&count](const SceneNode&) { ++count; };
+        ForEachOrphan(root, false, madeInstance, add);
+        return count;
     }
 
     std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, SceneSaveMode mode) {

@@ -52,6 +52,23 @@ namespace BECore::Tests {
                           kContentVersion, main, other);
         }
 
+        /// The Warning toasts
+        class WarningToastRecorder : public SubscriptionHolder {
+        public:
+            WarningToastRecorder() {
+                Subscribe<EditorToastEvent, &WarningToastRecorder::OnToast>(this);
+            }
+
+            Vector<String> warnings;
+
+        private:
+            void OnToast(const EditorToastEvent& event) {
+                if (event.level == ToastLevel::Warning) {
+                    warnings.push_back(event.text);
+                }
+            }
+        };
+
         /// The toasts that are no errors
         class InfoToastRecorder : public SubscriptionHolder {
         public:
@@ -146,6 +163,23 @@ namespace BECore::Tests {
         IntrusivePtr<SceneManager> _scenes;
         IntrusivePtr<SceneEditorWidget> _editor;
     };
+
+    TEST_F(SceneEditorOutsideChange, ASaveThatLeavesAnAuthoredNodeOutSaysHowMany) {
+        const WarningToastRecorder toasts;
+        AddMine();
+        Run(EditorCommandIds::kSceneSave);
+        EXPECT_TRUE(toasts.warnings.empty());
+
+        const IntrusivePtr<SceneNode> made = GetScene("Main"_intern).CreateNode("Made"_intern);
+        made->AddChild("Deep"_intern)->SetGenerated(false);
+        CoreManager::GetSceneEditHistory().MarkChangedOutside();
+        Run(EditorCommandIds::kSceneSave);
+
+        ASSERT_EQ(toasts.warnings.size(), 1u);
+        EXPECT_NE(toasts.warnings.front().find("1 node"), String::npos) << toasts.warnings.front().c_str();
+        EXPECT_FALSE(_editor->GetInspected().dirty) << "the save still counts";
+        EXPECT_FALSE(FileHas("Deep"));
+    }
 
     TEST_F(SceneEditorOutsideChange, ASceneWithNoEditIsLoadedAgainAndASaveKeepsTheOutsideNode) {
         const InfoToastRecorder toasts;

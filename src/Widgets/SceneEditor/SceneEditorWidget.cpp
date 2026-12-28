@@ -1600,6 +1600,9 @@ namespace BECore {
             if (nodeFiles.notes.size() > nodeFiles.overridesKept) {
                 EditorToastEvent::Emit(ToastLevel::Warning, kNodeFilesNotWrittenText);
             }
+            if (const size_t leftOut = CountAuthoredNodesLeftOut(scene->GetRootNode()); leftOut > 0) {
+                EditorToastEvent::Emit(ToastLevel::Warning, "Scene saved without {} node(s) under one made at run time (see log)"_format(leftOut));
+            }
             return true;
         }
         EditorToastEvent::Emit(ToastLevel::Error, saved.error() == kSceneWriteFailedReason ? String(kSaveFailedText) : "{}: {}"_format(kSaveFailedText, saved.error()));
