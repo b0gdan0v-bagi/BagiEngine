@@ -3,6 +3,8 @@
 
 include(${BAGI_ENGINE_DIR}/tests/Common/WebTestPage.cmake)
 be_add_web_test_page(BagiWebGlTests WebGlModule)
+include(${BAGI_ENGINE_DIR}/tests/Common/GpuCases/GpuCases.cmake)
+be_add_gpu_cases(BagiWebGlTests WebGl)
 
 target_link_options(BagiWebGlTests PRIVATE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2)
 

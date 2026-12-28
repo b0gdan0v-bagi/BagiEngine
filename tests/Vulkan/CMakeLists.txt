@@ -20,6 +20,8 @@ be_add_app_tests(BagiVulkanTests
         RESOURCE_LOCK bagi_gpu
         ENVIRONMENT_MODIFICATION "VK_INSTANCE_LAYERS=set:VK_LAYER_KHRONOS_validation"
 )
+include(${BAGI_ENGINE_DIR}/tests/Common/GpuCases/GpuCases.cmake)
+be_add_gpu_cases(BagiVulkanTests VulkanGpu)
 be_deploy_vulkan_loader(BagiVulkanTests)
 
 # The cases of the block textures cook their pictures; the cook exists on a desktop only, as these tests do

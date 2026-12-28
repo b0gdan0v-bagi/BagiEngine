@@ -1,0 +1,23 @@
+#include <Common/GpuCases/GpuTestBackend.h>
+#include <WebGl/WebGlTestSupport.h>
+#include <emscripten/html5.h>
+
+namespace BECore::Tests::GpuBackend {
+
+    void ForEach(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer)> body) {
+        WithWebGlBackend(width, height, [&body](WebGlRendererBackend& backend) { body(backend); });
+    }
+
+    uint32_t FramesInFlight() {
+        return kWebGlFramesInFlight;
+    }
+
+    bool DrawsOnSwiftShader() {
+        // GL_RENDERER is masked without the extension
+        emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "WEBGL_debug_renderer_info");
+        constexpr GLenum kUnmaskedRenderer = 0x9246;
+        const auto* name = reinterpret_cast<const char*>(glGetString(kUnmaskedRenderer));
+        return name && StringView(name).find("SwiftShader") != StringView::npos;
+    }
+
+}  // namespace BECore::Tests::GpuBackend
