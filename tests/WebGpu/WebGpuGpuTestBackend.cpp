@@ -1,4 +1,5 @@
 #include <Common/GpuCases/GpuTestBackend.h>
+#include <CoreWebGpu/WebGpuDevice.h>
 #include <WebGpu/WebGpuTestSupport.h>
 
 namespace BECore::Tests::GpuBackend {
@@ -13,6 +14,18 @@ namespace BECore::Tests::GpuBackend {
 
     bool DrawsOnSwiftShader() {
         return false;
+    }
+
+    PixelBuffer ReadTarget(IRenderer& renderer, IRenderTarget& target) {
+        return ReadWebGpuTarget(static_cast<WebGpuRendererBackend&>(renderer), target);
+    }
+
+    uint64_t FrameGeometryCapacity(IRenderer& renderer) {
+        return static_cast<WebGpuDevice*>(renderer.GetGpuDevice())->GetFrameGeometryCapacity();
+    }
+
+    bool SaysATargetCallInsideAPassOnce() {
+        return true;
     }
 
 }  // namespace BECore::Tests::GpuBackend

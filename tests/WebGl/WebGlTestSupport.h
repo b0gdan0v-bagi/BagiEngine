@@ -60,7 +60,10 @@ namespace BECore::Tests {
         const IntrusivePtr<WebGlRendererBackend> backend = New<WebGlRendererBackend>();
         ASSERT_TRUE(backend->InitializeOffscreen(width, height)) << "the backend did not start";
         body(*backend);
-        ExpectNoGlError();
+        // A case may destroy its backend, which leaves no context to ask
+        if (backend->GetGpuDevice()) {
+            ExpectNoGlError();
+        }
         backend->Destroy();
     }
 

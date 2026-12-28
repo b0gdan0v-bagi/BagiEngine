@@ -1,4 +1,5 @@
 #include <Common/GpuCases/GpuTestBackend.h>
+#include <CoreSdlGpu/SdlGpuDevice.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
 namespace BECore::Tests::GpuBackend {
@@ -13,6 +14,18 @@ namespace BECore::Tests::GpuBackend {
 
     bool DrawsOnSwiftShader() {
         return false;
+    }
+
+    PixelBuffer ReadTarget(IRenderer& renderer, IRenderTarget& target) {
+        return ReadSdlGpuTarget(static_cast<SdlGpuRendererBackend&>(renderer), target);
+    }
+
+    uint64_t FrameGeometryCapacity(IRenderer& renderer) {
+        return static_cast<SdlGpuDevice&>(*renderer.GetGpuDevice()).GetFrameGeometryCapacity();
+    }
+
+    bool SaysATargetCallInsideAPassOnce() {
+        return true;
     }
 
 }  // namespace BECore::Tests::GpuBackend

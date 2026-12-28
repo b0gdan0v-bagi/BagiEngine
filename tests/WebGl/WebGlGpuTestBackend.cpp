@@ -1,4 +1,5 @@
 #include <Common/GpuCases/GpuTestBackend.h>
+#include <CoreWebGl/WebGlDevice.h>
 #include <WebGl/WebGlTestSupport.h>
 #include <emscripten/html5.h>
 
@@ -18,6 +19,18 @@ namespace BECore::Tests::GpuBackend {
         constexpr GLenum kUnmaskedRenderer = 0x9246;
         const auto* name = reinterpret_cast<const char*>(glGetString(kUnmaskedRenderer));
         return name && StringView(name).find("SwiftShader") != StringView::npos;
+    }
+
+    PixelBuffer ReadTarget(IRenderer& /*renderer*/, IRenderTarget& target) {
+        return ReadWebGlTarget(target);
+    }
+
+    uint64_t FrameGeometryCapacity(IRenderer& renderer) {
+        return static_cast<WebGlDevice*>(renderer.GetGpuDevice())->GetFrameGeometryCapacity();
+    }
+
+    bool SaysATargetCallInsideAPassOnce() {
+        return false;
     }
 
 }  // namespace BECore::Tests::GpuBackend

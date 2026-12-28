@@ -1,7 +1,9 @@
 #pragma once
 
+#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Common/FrameCapture.h>
 #include <cstdint>
 
 // The suite of the shared cases of a topic in the executable being built. BE_GPU_SUITE_PREFIX comes from be_add_gpu_cases()
@@ -22,5 +24,14 @@ namespace BECore::Tests::GpuBackend {
 
     /// Whether the pictures are drawn by SwiftShader, a rasteriser in software. Asked inside the body of ForEach()
     bool DrawsOnSwiftShader();
+
+    /// The pixels of a render target of @p renderer as the frames submitted so far left it, the top row first
+    PixelBuffer ReadTarget(IRenderer& renderer, IRenderTarget& target);
+
+    /// How much frame geometry the device of @p renderer holds room for
+    uint64_t FrameGeometryCapacity(IRenderer& renderer);
+
+    /// Whether the backend logs a target call inside a pass of the device once, not at every call
+    bool SaysATargetCallInsideAPassOnce();
 
 }  // namespace BECore::Tests::GpuBackend
