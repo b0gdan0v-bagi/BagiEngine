@@ -254,7 +254,8 @@ namespace BECore {
         const ArtInbox& inbox = GetSession().GetInbox();
         bool same = _tiles.size() == order.variants.size();
         for (size_t i = 0; same && i < _tiles.size(); ++i) {
-            same = _tiles[i].path == order.variants[i].path;
+            const ArtInboxVariant& variant = order.variants[i];
+            same = _tiles[i].path == variant.path && _tiles[i].fileSize == variant.fileSize && _tiles[i].fileTimeNs == variant.fileTimeNs;
         }
         if (!same) {
             StopSound();
@@ -264,6 +265,8 @@ namespace BECore {
                 ArtInboxTile& tile = _tiles.emplace_back();
                 tile.seed = variant.seed;
                 tile.path = variant.path;
+                tile.fileSize = variant.fileSize;
+                tile.fileTimeNs = variant.fileTimeNs;
                 tile.kind = variant.kind;
                 if (variant.kind == kKindImage) {
                     tile.texture = resources.Load<ITexture>(StringView(variant.path));

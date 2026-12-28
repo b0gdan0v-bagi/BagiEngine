@@ -1,5 +1,6 @@
 #include "ArtGenReferencePanel.h"
 
+#include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -14,6 +15,8 @@ namespace BECore {
     namespace {
 
         constexpr float kPictureSize = 72.0f;
+        /// How often the file of the shown picture is looked at, in seconds of `ImGui::GetTime()`
+        constexpr double kPictureCheckSeconds = 0.5;
 
     }  // namespace
 
@@ -32,13 +35,25 @@ namespace BECore {
     }
 
     void ArtGenReferencePanel::SyncThumbnail(const String& appRoot, const String& image) {
+        const double now = ImGui::GetTime();
         if (_image == image && _root == appRoot && !_path.empty()) {
-            return;
+            if (now - _checkedAt < kPictureCheckSeconds) {
+                return;
+            }
+            _checkedAt = now;
+            const FileInfo info = GetFileInfo(StringView(_path.data(), _path.size())).value_or(FileInfo{});
+            if (info.size == _fileSize && info.modifyTimeNs == _fileTimeNs) {
+                return;
+            }
         }
         DropThumbnail();
         _root = appRoot;
         _image = image;
         _path = ArtGenReferenceFilePath(StringView(appRoot.data(), appRoot.size()), StringView(image.data(), image.size()));
+        const FileInfo info = GetFileInfo(StringView(_path.data(), _path.size())).value_or(FileInfo{});
+        _fileSize = info.size;
+        _fileTimeNs = info.modifyTimeNs;
+        _checkedAt = now;
         _texture = CoreManager::GetResourceManager().Load<ITexture>(StringView(_path.data(), _path.size()));
     }
 

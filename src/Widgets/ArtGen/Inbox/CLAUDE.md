@@ -44,7 +44,7 @@ An accept takes the acceptors of the Generate panel (`AcceptInboxVariant`); what
 `config/panels/ArtInboxPanel.xml` over `ArtInboxPanelModel` (no ImGui) and the slot `artInboxVariants` (`ArtInboxPanelSlots`): Assets, Art Inbox (`view.artInbox`). Every action is an asset button with an `artInbox.*` command; the slot only picks a variant.
 
 - The view is made again only when the inbox, the server's reader or the pick moved, so a steady frame builds nothing. Opening the panel reads `artgen/out/` again, since an archive can be put there by hand.
-- Picking an order marks it seen and picks its chosen variant, else the first not rejected. Pictures are loaded only for the picked order and evicted with it.
+- Picking an order marks it seen and picks its chosen variant, else the first not rejected. Pictures are loaded only for the picked order and evicted with it, and loaded again when a scan finds a file of another size or time under a shown path.
 - The model gives the server's reader its transport and ticks it on every frame, open or not; it is listed after the Generate panel in `WidgetsConfig.xml`, whose model installs the acceptors and the app root.
 - A sound plays on the `Ui` bus, one at a time, and stops when the pick moves; the panel drops clips and pictures when it closes. A model turns in `ArtGenModelView`. The waveform drawing (`ArtInboxWaveform`) is the Generate panel's too.
 - Accept writes the picked variant under the name field, which starts as the subject's (a set row: its job's); what the field does not say comes from the record, a sound takes the default processing into `assets/artgen/<name>.wav`. Replacing an app's clip is `artgen_accept`'s and the Generate panel's only.

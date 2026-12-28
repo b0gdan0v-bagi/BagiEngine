@@ -563,14 +563,13 @@ namespace BECore {
         if (const Optional<String> other = FindAppPresetOfOtherCase(name)) {
             return std::unexpected(OtherCaseError(name, *other));
         }
-        if (const Optional<JsonView> member = FindParam(preset, "reference"); member && !member->IsNull()) {
-            const auto reference = ReadArtGenReference(*member);
-            if (!reference) {
-                return std::unexpected(reference.error());
-            }
-            if (const Optional<StringView> outside = ArtGenReferenceOutside(StringView(_appRoot), *reference)) {
-                return std::unexpected(
-                    Format("the preset's reference picture '{}' is not inside the app, so a run would refuse it: copy it into the app and pick it there, or remove the preset's reference", *outside));
+        if (const Optional<JsonView> member = FindParam(preset, "reference")) {
+            // The shape check above has refused one that does not read
+            if (const auto reference = ReadArtGenReference(*member)) {
+                if (const Optional<StringView> outside = ArtGenReferenceOutside(StringView(_appRoot), *reference)) {
+                    return std::unexpected(Format(
+                        "the preset's reference picture '{}' is not inside the app, so a run would refuse it: copy it into the app and pick it there, or remove the preset's reference", *outside));
+                }
             }
         }
         const Path path = PresetFile(name);

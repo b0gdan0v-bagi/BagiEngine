@@ -87,6 +87,8 @@ namespace BECore {
     struct ArtInboxTile {
         int64_t seed = 0;
         String path;
+        uint64_t fileSize = 0;  // what `path` held when it was loaded (ArtInboxVariant)
+        int64_t fileTimeNs = 0;
         String kind;
         bool chosen = false;
         bool rejected = false;
