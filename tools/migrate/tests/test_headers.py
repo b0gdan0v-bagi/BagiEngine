@@ -2,6 +2,7 @@
 on disk would be rewritten by a run over the engine."""
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -191,3 +192,48 @@ def test_the_pass_follows_the_report_of_the_program(tree, capfd):
 
     out = capfd.readouterr().out.splitlines()
     assert out.index("migrate: 1 content file: done") < out.index('a.jsonl: header "game" to "app"')
+
+
+def test_a_marked_backup_folder_is_left_alone_outside_config(tmp_path):
+    kept = write(tmp_path, "tests/copies/a.jsonl")
+    write(tmp_path, f"tests/copies/{migrate.BACKUP_MARKER}", b"")
+    # Below `config` the engine loads everything, and the program searches it all
+    searched = write(tmp_path, "config/copies/a.jsonl")
+    write(tmp_path, f"config/copies/{migrate.BACKUP_MARKER}", b"")
+
+    assert run(tmp_path) == 0
+    assert kept.read_bytes() == OLD
+    assert searched.read_bytes() == NEW
+
+
+def run_over_a_program(monkeypatch, root: Path, backup: str, code: int, marks: bool) -> int:
+    """`main` with a program that only marks the backup folder, as `BagiMigrate` does when it takes it, and returns `code`."""
+
+    def program(command, **_):
+        if marks:
+            write(root, f"{backup}/{migrate.BACKUP_MARKER}", b"")
+        return subprocess.CompletedProcess(command, code)
+
+    monkeypatch.setattr(migrate, "ready_program", lambda *_: Path("BagiMigrate"))
+    monkeypatch.setattr(migrate.subprocess, "run", program)
+    return migrate.main([str(root), "--backup", str(root / backup)])
+
+
+@pytest.mark.parametrize("backup", ["copies", "config/copies"])
+def test_the_pass_does_not_run_when_the_program_refused_the_backup_folder(tmp_path, monkeypatch, backup):
+    path = write(tmp_path, "a.jsonl")
+    write(tmp_path, f"{backup}/theirs.txt", b"")
+
+    assert run_over_a_program(monkeypatch, tmp_path, backup, code=2, marks=False) == 2
+    assert path.read_bytes() == OLD
+    assert [entry.name for entry in (tmp_path / backup).iterdir()] == ["theirs.txt"]
+
+
+@pytest.mark.parametrize("backup, marks", [("copies", True), ("build/copies", False), ("../outside", False)])
+def test_the_pass_runs_when_a_content_file_failed(tmp_path, monkeypatch, backup, marks):
+    root = tmp_path / "root"
+    path = write(root, "a.jsonl")
+
+    assert run_over_a_program(monkeypatch, root, backup, code=2, marks=marks) == 2
+    assert path.read_bytes() == NEW
+    assert (root / backup / "a.jsonl").read_bytes() == OLD
