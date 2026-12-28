@@ -4,8 +4,11 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneControlPutPlan.h>
@@ -335,8 +338,14 @@ namespace BECore {
                 call.Fail(fits.error());
                 return;
             }
+            const auto nodeFiles = [](StringView path, pugi::xml_document& out, String& error) { return CoreManager::GetNodeFileImages().MakeLoader()(path, out, error); };
+            const std::expected<bool, String> moved = MoveNodeKeepingReferences(source.history, **scene, *named->node, parent->node, *index, nodeFiles);
+            if (!moved) {
+                call.Fail(ControlErrors::kInvalidParams, moved.error());
+                return;
+            }
             // False here means the node is at that place already
-            if (source.history.MoveNode(**scene, *named->node, parent->node, *index)) {
+            if (*moved) {
                 SceneEvents::SceneStructureEditedEvent::Emit(*scene);
             }
             ReportAndReply(call, service, *named->node);

@@ -64,6 +64,7 @@ namespace BECore::HierarchyModel {
      * @brief Applies @p operation to @p scene; a request that cannot be done (anything of the root but a component it takes, a node of another scene, a refused move) changes nothing
      *
      * With a @p history the change is one step of it; without one nothing takes it back and nothing marks the scene unsaved.
+     * A Move with a history is MoveNodeKeepingReferences: one it refuses changes nothing and is told to the person in a toast.
      * A node with an EditRefusal() takes no change and nothing is moved into one; Duplicate of a locked node that is not IsRefusedAsGenerated() is done.
      * After a Delete the node is gone: the caller must note beforehand whether the selection lies in its subtree (IsSelfOrAncestorOf).
      */

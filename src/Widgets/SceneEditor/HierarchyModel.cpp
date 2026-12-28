@@ -6,10 +6,13 @@
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Widgets/EditorLayout/IconTable.h>
+#include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore::HierarchyModel {
 
@@ -299,12 +302,23 @@ namespace BECore::HierarchyModel {
                 }
                 break;
             }
-            case OperationKind::Move:
-                if (history != nullptr ? history->MoveNode(scene, *node, operation.parent, operation.index) : scene.MoveNode(*node, operation.parent, operation.index)) {
-                    result.changed = true;
+            case OperationKind::Move: {
+                if (history == nullptr) {
+                    result.changed = scene.MoveNode(*node, operation.parent, operation.index);
+                } else {
+                    const auto nodeFiles = [](StringView ref, pugi::xml_document& out, String& error) { return CoreManager::GetNodeFileImages().MakeLoader()(ref, out, error); };
+                    const std::expected<bool, String> moved = MoveNodeKeepingReferences(*history, scene, *node, operation.parent, operation.index, nodeFiles);
+                    if (!moved) {
+                        LOG_WARNING("Hierarchy: {}", moved.error());
+                        EditorToastEvent::Emit(ToastLevel::Warning, moved.error());
+                    }
+                    result.changed = moved.value_or(false);
+                }
+                if (result.changed) {
                     result.reveal = node->GetParent();
                 }
                 break;
+            }
             case OperationKind::Rename:
                 if (history != nullptr) {
                     result.changed = history->RenameNode(scene, *node, operation.name);
