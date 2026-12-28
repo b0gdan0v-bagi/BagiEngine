@@ -9,6 +9,8 @@
 
 namespace BECore {
 
+    // References of the shaders for the tests: the engine calls nothing of this header
+
     /// What the metallic-roughness model reads of a surface; the lit Slang shaders (`config/shaders/Pbr.slangh`) must compute the same.
     /// Every colour is linear.
     struct PbrSurface {

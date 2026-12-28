@@ -27,8 +27,7 @@ namespace BECore {
      *
      * Knows no scene; PostChain owns it. It makes three `Rgba16Float` targets of half the picture's size, rounded up, and records the four
      * passes of DepthOfFieldStep; the last one writes into the HDR target (`Load`, `Alpha`, no depth). A pixel in focus that nothing blurred
-     * covers is blended with the weight 0 and so keeps its bytes. Main thread, with the device of Prepare(); call Reset() before the renderer
-     * is destroyed.
+     * covers is blended with the weight 0 and so keeps its bytes.
      */
     class DepthOfFieldChain {
     public:
@@ -38,7 +37,7 @@ namespace BECore {
          * The targets are made again when the size changed (the old ones are let go first). Allocates only then.
          *
          * @return why the chain cannot run: settings that are off (IsDepthOfFieldOn()), a device without ColorFormat::Rgba16Float, a picture
-         * below 4 x 4, a pipeline or a target the device refuses. Nothing is recorded by it either way.
+         * below 4 x 4, a pipeline or a target the device refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const DepthOfFieldSettings& settings);
 
@@ -46,13 +45,10 @@ namespace BECore {
         /// that pass, which has the same size; valid after a successful Prepare()
         void Record(IGpuDevice& device, IRenderTarget& hdr, const SceneDepth& depth);
 
-        /// Lets go of the targets, keeps the pipelines
         void Release();
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the targets and the pipelines
         void Reset();
 
         /// The description of the pipeline of @p step: `Rgba16Float`, a full-screen triangle, no depth, blended over its target

@@ -4,6 +4,7 @@
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
+#include <algorithm>
 #include <cstdint>
 
 namespace BECore {
@@ -43,6 +44,27 @@ namespace BECore {
         /// draw that reaches past TranslucentBegin() never has it set, and its instances before that take decals
         bool refusesDecals = false;
     };
+
+    /// The instances from `first` up to `end` of the array a pass draws from; none when `end` is not past `first`
+    struct InstanceRange {
+        uint32_t first = 0;
+        uint32_t end = 0;
+
+        [[nodiscard]] bool Empty() const {
+            return end <= first;
+        }
+    };
+
+    /// The instances of @p draw before the see-through ones, which begin at @p translucentBegin (InstanceBatches::TranslucentBegin()): a run of
+    /// one binding may reach into them
+    [[nodiscard]] inline InstanceRange OpaquePart(const InstanceBatch& draw, uint32_t translucentBegin) {
+        return {draw.firstInstance, std::clamp(translucentBegin, draw.firstInstance, draw.firstInstance + draw.instanceCount)};
+    }
+
+    /// The instances of @p draw from @p translucentBegin on
+    [[nodiscard]] inline InstanceRange SeeThroughPart(const InstanceBatch& draw, uint32_t translucentBegin) {
+        return {OpaquePart(draw, translucentBegin).end, draw.firstInstance + draw.instanceCount};
+    }
 
     /**
      * @brief Turns the instances of a Scene3D into one array of InstanceData and the instanced draws over it. Needs no device.

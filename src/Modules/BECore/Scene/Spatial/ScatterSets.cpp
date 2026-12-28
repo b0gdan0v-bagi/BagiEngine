@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/ModelImpostor.h>
 #include <BECore/Model/ModelPose.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
@@ -373,7 +374,7 @@ namespace BECore {
                 }
                 primitive.groups.push_back(made);
             }
-            const Span<const std::byte> bytes{reinterpret_cast<const std::byte*>(instances.data()), instances.size() * sizeof(InstanceData)};
+            const Span<const std::byte> bytes = AsByteSpan(Span<const InstanceData>{instances.data(), instances.size()});
             primitive.buffer = device.CreateBuffer({.usage = BufferUsage::Vertex, .size = static_cast<uint32_t>(bytes.size()), .debugName = Names::instances}, bytes);
             if (!primitive.buffer) {
                 report(Format("the renderer made no instance buffer for the model '{}'", resource.GetPath().ToStringView()));

@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MotionBlurChain.h>
+#include <BECore/Renderer/Render3D/OptionalStep.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Renderer/Render3D/TemporalChain.h>
 #include <BECore/Types/Types.h>
@@ -29,34 +30,26 @@ namespace BECore {
      * replaces all of those.
      *
      * Knows no scene: Renderer3D draws its lit pass into ColorTarget() and then calls Resolve(). Owns the target (the picture's size, made again
-     * when that changes), one pipeline per operator and per view it has been asked for and the chains of the steps. Main thread, with the device of Prepare(); call Reset() before
-     * the renderer is destroyed.
+     * when that changes), one pipeline per operator and per view it has been asked for and the chains of the steps.
+     *
+     * The picture replaces what the output held: ColorTarget() starts with the clear colour of the caller's PassDesc, or with
+     * IRenderer::GetOutputClearColor() when that pass loads.
      */
     class PostChain {
     public:
         /**
-         * @brief Makes or keeps the HDR target of the picture's size and the pipeline of @p settings.tonemap, and the bloom of @p settings.bloom
+         * @brief Makes or keeps the HDR target of the picture's size, the pipeline of @p settings.tonemap and the steps @p settings asks for
          *
-         * A bloom the BloomChain cannot make is one warning for a run of such frames and the chain goes on with the tonemap alone; a strength
-         * not above 0 lets go of the bloom's targets. The same for the LDR steps of `settings.ldr`: ones the LdrChain cannot make are one warning
-         * for a run of such frames and the tonemap writes the output as without them; with none on its targets are let go of.
+         * A step that is on and cannot be made is one warning for a run of such frames (OptionalStep) and the picture is drawn without it;
+         * TemporalActive() and MotionBlurActive() say so, so that no camera is jittered and no motion vectors are made for it.
          *
-         * The depth of field of `settings.depthOfField` likewise: one the DepthOfFieldChain cannot make is one warning for a run of such frames
-         * and the picture is drawn without it; when it is off (IsDepthOfFieldOn()) its targets and pipelines are let go of.
+         * A step that is off lets go of its targets and keeps its pipelines.
          *
-         * The temporal anti-aliasing of `settings.taa` likewise: one the TemporalChain cannot make is one warning for a run of such frames and
-         * the picture is drawn without it (TemporalActive() says so, so that the camera is not jittered); when it is off its targets and
-         * pipelines are let go of.
-         *
-         * The motion blur of `settings.motionBlur` likewise: one the MotionBlurChain cannot make is one warning for a run of such frames and the
-         * picture is drawn without it (MotionBlurActive() says so, so that no motion vectors are made for it); when it is off (IsMotionBlurOn())
-         * its targets and pipelines are let go of.
-         *
-         * A `settings.view` other than the picture makes the pipeline of that view, lets go of every step of the chain and makes none; a
-         * pipeline the device refuses is one warning for a run of such frames and the picture is drawn as without the view.
+         * A `settings.view` other than the picture makes the pipeline of that view and switches every step off; a pipeline the device refuses
+         * is a warning of the same kind and the picture is drawn as without the view.
          *
          * @return why the chain cannot run: a device without ColorFormat::Rgba16Float, no tonemap or an exposure not above 0 in @p settings, no
-         * size, a target or a pipeline the device refuses. Nothing is recorded by it either way.
+         * size, a target or a pipeline the device refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
 
@@ -72,12 +65,12 @@ namespace BECore {
 
         /// Whether the last Prepare() can anti-alias: then the picture is to be drawn jittered and Resolve() given a TemporalInput
         [[nodiscard]] bool TemporalActive() const {
-            return _temporalActive;
+            return _taaStep.IsActive();
         }
 
         /// Whether the last Prepare() can blur by the motion: then Resolve() is to be given the motion vectors and the moment's interval
         [[nodiscard]] bool MotionBlurActive() const {
-            return _motionBlurActive;
+            return _motionBlurStep.IsActive();
         }
 
         /// TemporalChain::Advance(): which picture Resolve() anti-aliases next. Returns whether the depth of the last one is the previous one now
@@ -117,7 +110,6 @@ namespace BECore {
         void Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth = nullptr, IRenderTarget* motion = nullptr, const TemporalInput* temporal = nullptr,
                      float interval = 0.0f);
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
         /// Lets go of the target and of what the chains of the steps hold for a picture, the history too; the pipelines stay. For a picture drawn
@@ -134,20 +126,8 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeViewPipelineDesc(PostView view);
 
     private:
-        /// Makes the bloom for the output or lets it go; never fails the chain
-        void PrepareBloom(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const BloomSettings& settings);
-
-        /// Makes the LDR chain for the output or lets it go; never fails the chain
-        void PrepareLdr(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const LdrSettings& settings);
-
-        /// Makes the depth of field for the picture or lets it go; never fails the chain
-        void PrepareDepthOfField(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const DepthOfFieldSettings& settings);
-
-        /// Makes the motion blur for the picture or lets it go; never fails the chain
-        void PrepareMotionBlur(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const MotionBlurSettings& settings);
-
-        /// Makes the anti-aliasing for the picture or lets it go; never fails the chain
-        void PrepareTemporal(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const TemporalAaSettings& settings);
+        /// Makes each step that @p settings asks for and lets the others go; never fails the chain
+        void PrepareSteps(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
 
         /// Makes the pipeline of @p view and says in _view whether Resolve() may draw it; never fails the chain
         void PrepareView(IGpuDevice& device, PostView view);
@@ -166,20 +146,15 @@ namespace BECore {
         bool _viewFailureReported = false;   ///< until the view is drawn or off again
         float _exposure = 1.0f;
         BloomChain _bloom;
-        bool _bloomActive = false;           ///< the last Prepare() made the bloom, so Resolve() records it
-        bool _bloomFailureReported = false;  ///< until the bloom runs or is off again
+        OptionalStep _bloomStep;
         LdrChain _ldr;
-        bool _ldrActive = false;           ///< the last Prepare() made the LDR chain, so Resolve() records it and the tonemap writes its first target
-        bool _ldrFailureReported = false;  ///< until the LDR steps run or are off again
+        OptionalStep _ldrStep;  ///< active: the tonemap writes the chain's first target
         DepthOfFieldChain _depthOfField;
-        bool _depthOfFieldActive = false;           ///< the last Prepare() made the depth of field, so Resolve() records it when it has a depth
-        bool _depthOfFieldFailureReported = false;  ///< until the depth of field runs or is off again
+        OptionalStep _depthOfFieldStep;
         MotionBlurChain _motionBlur;
-        bool _motionBlurActive = false;           ///< the last Prepare() made the motion blur, so Resolve() records it when it has a depth and motion
-        bool _motionBlurFailureReported = false;  ///< until the motion blur runs or is off again
+        OptionalStep _motionBlurStep;
         TemporalChain _temporal;
-        bool _temporalActive = false;           ///< the last Prepare() made the anti-aliasing
-        bool _temporalFailureReported = false;  ///< until the anti-aliasing runs or is off again
+        OptionalStep _taaStep;
     };
 
 }  // namespace BECore

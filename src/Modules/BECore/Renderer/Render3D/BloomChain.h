@@ -25,8 +25,7 @@ namespace BECore {
      *
      * Knows no scene; PostChain owns it. It makes a chain of `Rgba16Float` targets, level i of the size `max(1, w >> (i + 1))`, and records
      * 2n passes for n levels: the threshold (HDR target to level 0), n - 1 downsamples, n - 1 upsamples that add level i + 1 into level i and
-     * a last one that adds level 0, times the strength, into the HDR target (`Load`, no depth). The tonemap reads the sum. Main thread, with
-     * the device of Prepare(); call Reset() before the renderer is destroyed.
+     * a last one that adds level 0, times the strength, into the HDR target (`Load`, no depth). The tonemap reads the sum.
      */
     class BloomChain {
     public:
@@ -38,7 +37,7 @@ namespace BECore {
          * let go first). Allocates only then.
          *
          * @return why the chain cannot run: a strength not above 0 (or not a number), a device without ColorFormat::Rgba16Float, an output below
-         * 4 x 4, a pipeline or a target the device refuses. Nothing is recorded by it either way.
+         * 4 x 4, a pipeline or a target the device refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const BloomSettings& settings);
 
@@ -48,10 +47,8 @@ namespace BECore {
         /// Lets go of the level targets (a frame without bloom), keeps the pipelines
         void Release();
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the targets and the pipelines
         void Reset();
 
         /// How many levels an output of @p width x @p height has for @p requested: at most kMaxBloomLevels, and the last keeps 2 x 2 texels; 0 for an output below 4 x 4

@@ -159,11 +159,10 @@ namespace BECore::Tests {
         EXPECT_EQ(fixture.device->pipelinesCreated, pipelines + 1);  // the upscale of the scaled frame
     }
 
-    TEST(DepthOfFieldTest, TurningItOffLetsGoOfTheTargetsAndThePipelines) {
+    TEST(DepthOfFieldTest, TurningItOffLetsGoOfTheTargets) {
         Fixture fixture;
         ASSERT_EQ(fixture.Render().size(), 4u);
         const uint32_t targets = fixture.renderer.colorTargetsMade;
-        const uint32_t pipelines = fixture.device->pipelinesCreated;
 
         fixture.scene.post.depthOfField.aperture = 0.0f;
         EXPECT_TRUE(fixture.Render().empty());
@@ -172,7 +171,6 @@ namespace BECore::Tests {
         fixture.scene.post.depthOfField.aperture = 0.5f;
         ASSERT_EQ(fixture.Render().size(), 4u);
         EXPECT_EQ(fixture.renderer.colorTargetsMade, targets + 3);
-        EXPECT_EQ(fixture.device->pipelinesCreated, pipelines + 4);
     }
 
     TEST(DepthOfFieldTest, ARefusedPipelineOrTargetOrATooSmallOutputIsOneWarningAndThePictureWithoutIt) {

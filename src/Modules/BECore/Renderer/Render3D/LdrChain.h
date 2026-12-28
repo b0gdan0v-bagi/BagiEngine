@@ -34,8 +34,7 @@ namespace BECore {
      *
      * The last pass writes the target of the `outputPass` of Record(), clearing it: the triangle replaces every pixel. With no step on there is no
      * target, no pass and no pipeline, and the tonemap writes the output itself. Each pass reads its source at slot 0 (the sampler decodes the 8-bit
-     * sRGB, so a shader sees linear light) and writes linear light; the target encodes. Main thread, with the device of Prepare(); call Reset()
-     * before the renderer is destroyed.
+     * sRGB, so a shader sees linear light) and writes linear light; the target encodes.
      */
     class LdrChain {
     public:
@@ -51,7 +50,7 @@ namespace BECore {
          * let go of. Allocates only then.
          *
          * @return why the chain cannot run: no step is on (AnyStepOn() is false; everything is let go of), no size, a pipeline or a target the
-         * device refuses (the targets are let go of). Nothing is recorded by it either way.
+         * device refuses (the targets are let go of).
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const LdrSettings& settings);
 
@@ -67,10 +66,8 @@ namespace BECore {
         /// Lets go of the targets and the table, keeps the pipelines
         void Release();
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the targets and the pipelines
         void Reset();
 
         /// The description of the pipeline of @p pass: the output's format, a full-screen triangle, no depth

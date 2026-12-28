@@ -28,7 +28,7 @@ namespace BECore {
      *
      * Knows no scene; PostChain owns it. It makes four `Rgba16Float` targets, the three of tiles (MotionBlurShutter::tileSize) and one of the
      * picture's size, and records the four passes of MotionBlurStep, which change nothing they read. A pixel that nothing moving reaches is
-     * written as the texel it was read from. Main thread, with the device of Prepare(); call Reset() before the renderer is destroyed.
+     * written as the texel it was read from.
      */
     class MotionBlurChain {
     public:
@@ -38,7 +38,7 @@ namespace BECore {
          * The targets are made again when the size or the side of a tile changed (the old ones are let go first). Allocates only then.
          *
          * @return why the chain cannot run: settings that are off (IsMotionBlurOn()), a picture without a size, a device without
-         * ColorFormat::Rgba16Float, a pipeline or a target the device refuses. Nothing is recorded by it either way.
+         * ColorFormat::Rgba16Float, a pipeline or a target the device refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const MotionBlurSettings& settings);
 
@@ -52,13 +52,10 @@ namespace BECore {
          */
         IRenderTarget& Record(IGpuDevice& device, IRenderTarget& hdr, const SceneDepth& depth, IRenderTarget& motion, float interval);
 
-        /// Lets go of the targets, keeps the pipelines
         void Release();
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the targets and the pipelines
         void Reset();
 
         /// The description of the pipeline of @p step: `Rgba16Float`, a full-screen triangle, no depth

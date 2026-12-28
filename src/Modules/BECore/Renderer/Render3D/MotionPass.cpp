@@ -1,5 +1,6 @@
 #include "MotionPass.h"
 
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
@@ -14,36 +15,19 @@ namespace BECore {
         constexpr uint32_t kReactiveImageSlot = 0;
         constexpr uint32_t kReactiveDepthSlot = 1;
 
-        template <typename T>
-        Span<const std::byte> BytesOf(Span<const T> values) {
-            return {reinterpret_cast<const std::byte*>(values.data()), values.size() * sizeof(T)};
-        }
-
         /// Fills @p pipeline from @p desc, culling @p cull, when it is empty. A refusal is left in @p error
         void Make(IGpuDevice& device, PipelineDesc desc, CullMode cull, IntrusivePtr<IGpuPipeline>& pipeline, std::expected<void, String>& error) {
             if (pipeline) {
                 return;
             }
             desc.cullMode = cull;
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                error = std::unexpected(Format("MotionPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-                return;
+            if (std::expected<void, String> made = MakePipelineOnce(device, desc, pipeline, "MotionPass"); !made) {
+                error = std::move(made);
             }
-            pipeline = std::move(*made);
         }
 
         bool SameWind(const WindConstants& first, const WindConstants& second) {
             return first.wind == second.wind && first.windPhase == second.windPhase;
-        }
-
-        /// The see-through instances of @p draw, which are its last ones; none for a count of 0
-        InstanceBatch TranslucentPart(const InstanceBatch& draw, uint32_t translucentBegin) {
-            InstanceBatch part = draw;
-            const uint32_t end = draw.firstInstance + draw.instanceCount;
-            part.firstInstance = std::max(draw.firstInstance, translucentBegin);
-            part.instanceCount = end > part.firstInstance ? end - part.firstInstance : 0;
-            return part;
         }
 
         /// A description of a pipeline that draws geometry again into the motion target; the shader tests the depth itself, as the lit pass's
@@ -95,12 +79,8 @@ namespace BECore {
     }
 
     std::expected<void, String> MotionPass::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
-        if (!_cameraPipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(MakeCameraPipelineDesc());
-            if (!made) {
-                return std::unexpected(Format("MotionPass: the pipeline {} was refused: {}", MakeCameraPipelineDesc().shader.ToStringView(), made.error()));
-            }
-            _cameraPipeline = std::move(*made);
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakeCameraPipelineDesc(), _cameraPipeline, "MotionPass"); !made) {
+            return made;
         }
         if (!_target || _target->GetWidth() != width || _target->GetHeight() != height) {
             _target = renderer.CreateColorTarget(width, height, ColorFormat::Rgba16Float);
@@ -127,7 +107,7 @@ namespace BECore {
             }
         }
         for (const InstanceBatch& draw : geometry.litDraws) {
-            if (TranslucentPart(draw, geometry.translucentBegin).instanceCount != 0) {
+            if (!SeeThroughPart(draw, geometry.translucentBegin).Empty()) {
                 Make(device, MakeReactivePipelineDesc(draw.skinned), draw.cull, _reactivePipelines[ObjectPipelineIndex(draw.skinned, draw.cull)], prepared);
             }
         }
@@ -135,10 +115,10 @@ namespace BECore {
             Make(device, MakeReactiveBillboardPipelineDesc(), CullMode::None, _billboardPipeline, prepared);
         }
         if (!moved.Instances().empty()) {
-            _instances = device.AddFrameInstances(BytesOf(moved.Instances()), sizeof(MotionInstanceData));
+            _instances = device.AddFrameInstances(AsByteSpan(moved.Instances()), sizeof(MotionInstanceData));
         }
         if (!moved.Joints().empty()) {
-            _joints = device.AddFrameStorage(BytesOf(moved.Joints()), kJointStorageStride);
+            _joints = device.AddFrameStorage(AsByteSpan(moved.Joints()), kJointStorageStride);
         }
         return prepared;
     }
@@ -154,8 +134,7 @@ namespace BECore {
         device.BeginPass(pass);
         device.SetPipeline(*_cameraPipeline);
         device.SetDepthTexture(0, *depth.texture);
-        const Vec2 texelSize{1.0f / static_cast<float>(depth.texture->GetWidth()), 1.0f / static_cast<float>(depth.texture->GetHeight())};
-        const SceneDepthConstants camera{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, texelSize, {}};
+        const SceneDepthConstants camera = MakeSceneDepthConstants(depth, depth.texture->GetWidth(), depth.texture->GetHeight());
         SetFrameConstants(device, CameraMotionConstants{PreviousFromView(current, previous), camera, Vec4{jitter.x, jitter.y, 0.0f, 0.0f}});
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
 
@@ -222,9 +201,9 @@ namespace BECore {
                 device.SetFrameStorage(geometry.joints);
             }
             for (const InstanceBatch& draw : geometry.litDraws) {
-                const InstanceBatch part = TranslucentPart(draw, geometry.translucentBegin);
+                const InstanceRange part = SeeThroughPart(draw, geometry.translucentBegin);
                 const IntrusivePtr<IGpuPipeline>& pipeline = _reactivePipelines[ObjectPipelineIndex(draw.skinned, draw.cull)];
-                if (part.instanceCount == 0 || !pipeline || (draw.skinned && geometry.joints.Empty())) {
+                if (part.Empty() || !pipeline || (draw.skinned && geometry.joints.Empty())) {
                     continue;
                 }
                 device.SetPipeline(*pipeline);
@@ -233,8 +212,8 @@ namespace BECore {
                 SetFrameConstants(device, constants);
                 device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
                 device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
-                device.SetFrameInstances(geometry.instances, part.firstInstance);
-                device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, part.instanceCount);
+                device.SetFrameInstances(geometry.instances, part.first);
+                device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, part.end - part.first);
             }
         }
         if (geometry.billboardInstances.Empty() || !_billboardPipeline) {
@@ -254,15 +233,9 @@ namespace BECore {
 
     void MotionPass::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
         RemakeIfShaderReplaced(device, library, seenRevision, _cameraPipeline);
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _objectPipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _windPipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _reactivePipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _objectPipelines);
+        RemakeIfShaderReplaced(device, library, seenRevision, _windPipelines);
+        RemakeIfShaderReplaced(device, library, seenRevision, _reactivePipelines);
         RemakeIfShaderReplaced(device, library, seenRevision, _billboardPipeline);
     }
 

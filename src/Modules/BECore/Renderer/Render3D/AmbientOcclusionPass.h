@@ -20,8 +20,14 @@ namespace BECore {
      * picture's size.
      *
      * Knows no scene: the caller records a depth pass into Depth() from the camera and then calls Record(). Result() holds the share of the
-     * ambient light in red, 1 for all of it and where no geometry is, written linear into an 8-bit target (a sampler decodes it back). Main
-     * thread, with the device of Prepare(); call Reset() before the renderer is destroyed.
+     * ambient light in red, 1 for all of it and where no geometry is, written linear into an 8-bit target (a sampler decodes it back).
+     *
+     * Renderer3D draws into Depth() what the camera sees of the opaque meshes, with the depth pipelines of the shadow map. Left out: what is
+     * see-through (InstanceBatches::IsOpaque()), an instance that fades by its own value and the billboards; a mesh of a material with its
+     * own shader is drawn as the plain mesh. The instanced lit pipelines multiply their ambient and environment light, never a light or the
+     * emission, by Result(), which they read from their screen texture, the slot behind the environment's; a material's own shader is given
+     * it by the name `ambientOcclusionMap`. The slot holds white for a picture without occlusion and for a batch the depth pass leaves out,
+     * and a pixel with an alpha below 1 takes none.
      */
     class AmbientOcclusionPass {
     public:
@@ -48,8 +54,10 @@ namespace BECore {
             return *_result;
         }
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
+
+        /// Lets go of the depth texture and the targets (a frame without occlusion), keeps the pipelines
+        void Release();
 
         /// Lets go of the depth texture, the targets and the pipelines
         void Reset();
@@ -61,8 +69,6 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeBlurPipelineDesc();
 
     private:
-        void ReleaseTextures();
-
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IRenderTarget> _raw;  ///< the occlusion pass writes it, the blur reads it
         IntrusivePtr<IRenderTarget> _result;
