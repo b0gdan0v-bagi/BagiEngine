@@ -37,12 +37,12 @@ namespace BECore {
     }
 
     bool WebGlRenderTarget::Remake() {
-        const WebGlHandles handles = MakeTargetHandles(_width, _height, _colorFormat);
+        const WebGlHandles handles = MakeTargetHandles(GetWidth(), GetHeight(), GetColorFormat());
         if (handles.IsEmpty()) {
             return false;
         }
         _handles.Adopt(handles);
-        _written = false;
+        ForgetContent();
         return true;
     }
 
