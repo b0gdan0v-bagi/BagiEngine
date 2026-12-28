@@ -13,6 +13,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Text/Utf8.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/ScriptComponent.h>
 #include <LuauHost/ScriptDeclarations.h>
@@ -47,15 +48,12 @@ namespace BECore {
             if (message.size() <= kMaxCalledErrorBytes) {
                 return String(message);
             }
-            size_t head = kMaxCalledErrorBytes / 2;
+            const StringView head = Utf8::CutToBytes(message, kMaxCalledErrorBytes / 2);
             size_t tail = message.size() - kMaxCalledErrorBytes / 2;
-            while (head > 0 && IsInsideSequence(message, head)) {
-                --head;
-            }
             while (IsInsideSequence(message, tail)) {
                 ++tail;
             }
-            return Format("{} ... {}", message.substr(0, head), message.substr(tail));
+            return Format("{} ... {}", head, message.substr(tail));
         }
 
         StringView NameOf(const SceneNode* node) {

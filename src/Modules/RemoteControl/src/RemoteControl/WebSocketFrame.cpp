@@ -1,5 +1,7 @@
 #include "WebSocketFrame.h"
 
+#include <BECore/Text/Utf8.h>
+
 namespace BECore {
 
     namespace {
@@ -112,8 +114,7 @@ namespace BECore {
     Vector<uint8_t> EncodeClosePayload(uint16_t code, StringView reason) {
         Vector<uint8_t> payload(kCloseCodeSize);
         WriteBigEndian(payload.data(), code, kCloseCodeSize);
-        const size_t reasonSize = std::min(reason.size(), kMaxControlPayload - kCloseCodeSize);
-        const Span<const uint8_t> kept = StringUtils::AsBytes(reason.substr(0, reasonSize));
+        const Span<const uint8_t> kept = StringUtils::AsBytes(Utf8::CutToBytes(reason, kMaxControlPayload - kCloseCodeSize));
         payload.insert(payload.end(), kept.begin(), kept.end());
         return payload;
     }

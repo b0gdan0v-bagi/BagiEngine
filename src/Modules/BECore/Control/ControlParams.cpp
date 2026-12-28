@@ -1,5 +1,6 @@
 #include "ControlParams.h"
 
+#include <BECore/Text/Utf8.h>
 #include <cmath>
 
 namespace BECore {
@@ -94,12 +95,7 @@ namespace BECore {
     }
 
     String ShownClientText(StringView text) {
-        if (text.size() <= kMaxShownBytes) {
-            return String(text);
-        }
-        String shown(text.substr(0, kMaxShownBytes));
-        shown += "...";
-        return shown;
+        return Utf8::QuotableText(text, kMaxShownBytes);
     }
 
     Optional<ControlError> CheckParamNames(JsonView params, StringView method, Span<const StringView> names) {

@@ -9,6 +9,7 @@
 #include <BECore/Telemetry/TelemetryCrashReport.h>
 #include <BECore/Telemetry/TelemetryPageCrash.h>
 #include <BECore/Telemetry/TelemetryScrubber.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Utils/HexText.h>
@@ -29,21 +30,6 @@ namespace BECore {
         StringView HomeFolder() {
             const char* const home = SDL_GetUserFolder(SDL_FOLDER_HOME);
             return home != nullptr ? StringView(home) : StringView();
-        }
-
-        /// Cuts @p text to at most @p maxBytes, at the end of a UTF-8 character
-        void CutAtCharacter(String& text, size_t maxBytes) {
-            if (text.size() <= maxBytes) {
-                return;
-            }
-            constexpr uint8_t kContinuationMask = 0xC0;
-            constexpr uint8_t kContinuationBits = 0x80;
-            size_t length = maxBytes;
-            // text[length] is the first byte left out: while it continues a character, the cut is inside one
-            while (length > 0 && (static_cast<uint8_t>(text[length]) & kContinuationMask) == kContinuationBits) {
-                --length;
-            }
-            text.resize(length);
         }
 
         /// A run that began before this (Unix seconds) is too old to keep, for a session that began at @p now
@@ -400,7 +386,7 @@ namespace BECore {
         }
         const StringView home = HomeFolder();
         TelemetryFeedback feedback{.text = ScrubTelemetryText(written, home), .scene = draft.scene, .language = draft.language};
-        CutAtCharacter(feedback.text, kMaxTelemetryFeedbackTextBytes);
+        feedback.text.resize(Utf8::CutToBytes(feedback.text, kMaxTelemetryFeedbackTextBytes).size());
         feedback.log.reserve(draft.log.size());
         for (const String& line : draft.log) {
             feedback.log.push_back(ScrubTelemetryText(line, home));
