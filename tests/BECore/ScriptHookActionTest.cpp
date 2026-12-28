@@ -380,6 +380,41 @@ end)",
         }
     }
 
+    TEST_F(ScriptHookActionTest, AWorldAskedToLoadWhileItsSubtreeLeavesMakesNothing) {
+        WriteScript("load.luau", Format(R"({}
+function S:start() log = self:find('Log', 'ScriptProbeComponent') end
+function S:stop()
+    local world = self:find('World', 'WorldStreamingComponent')
+    log:Note(code(function() world:LoadNow() end))
+end)",
+                                        kCode));
+        for (const bool sceneDies : {false, true}) {
+            SCOPED_TRACE(sceneDies ? "the scene dies" : "the node of the world is removed");
+            EngineEnvironment::UseSceneManager({});
+            _manager.Reset();
+            ASSERT_NO_FATAL_FAILURE(Arrange("World", "load.luau"));
+            Prepare(Preparation::MoveFocus);
+            const IntrusivePtr<SceneNode> node(&Node("World"));
+            const IntrusivePtr<WorldStreamingComponent> world(&Require(node->GetComponent<WorldStreamingComponent>()));
+            const IntrusivePtr<ScriptProbeComponent> notes(&Log());
+            const size_t nodes = CountSubtreeNodes(*node);
+            LogRecorder log;
+
+            if (sceneDies) {
+                EngineEnvironment::UseSceneManager({});
+                _manager.Reset();
+            } else {
+                Root().RemoveChild(node.Get());
+            }
+
+            EXPECT_EQ(TakeNotes(*notes), "ok");
+            EXPECT_EQ(CountSubtreeNodes(*node), nodes);
+            EXPECT_EQ(world->GetLoadedCount(), 0);
+            LogEvent::Flush();
+            EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        }
+    }
+
     TEST_F(ScriptHookActionTest, ARemovedItemWhoseStopShowsANewKeyGetsItAfterTheRemoval) {
         WriteScript("item.luau", Format(R"({}
 function S:start() log = self:find('Log', 'ScriptProbeComponent') end
