@@ -325,6 +325,8 @@ namespace BECore {
         void RenumberInto(EditStep& step, uint64_t node, StringView type, FunctionRef<Optional<uint32_t>(uint32_t)> renumber);
         /// Every step goes through here: into the open group, or onto the history
         void PushStep(EditStep step);
+        /// Takes out of the edit journal what @p step put there, for a step CommandHistory::Push() did not keep; nothing for an empty one
+        void TakeBackKeys(const Optional<EditStep>& step);
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
         bool EndWholeGroup();
         /// Runs @p run over the steps with the apply function of a scene edit, and announces what it did; the common part of JumpTo and RollbackGroup

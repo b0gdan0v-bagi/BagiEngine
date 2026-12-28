@@ -660,7 +660,7 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        void HandleModelLods(ControlCall& call, AssetInspectorWidget& widget) {
+        void HandleModelLods(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kPathKey, kLevelsKey, kRatiosKey, kScreenSizesKey, kReplaceKey};
             if (const Optional<ControlError> unknown = CheckParamNames(call.Params(), kModelLodsMethod, keys)) {
                 call.Fail(*unknown);
@@ -703,7 +703,7 @@ namespace BECore {
                 return;
             }
             widget.GetHost().ReloadModel(PoolString::Intern(*path));
-            widget.AssetFilesChanged();
+            ReportWritten(service, widget, {&*path, 1});
 
             ModelLodsAnswer answer;
             FillLevels(answer.levels, {made->levels.data(), made->levels.size()});
@@ -723,7 +723,7 @@ namespace BECore {
         service.RegisterHandler(kMakeMethod, [&service, &widget](ControlCall& call) { HandleMake(call, service, widget); });
         service.RegisterHandler(kDeleteMethod, [&service, &widget](ControlCall& call) { HandleDelete(call, service, widget); });
         service.RegisterHandler(kModelCheckMethod, [&widget](ControlCall& call) { HandleModelCheck(call, widget); });
-        service.RegisterHandler(kModelLodsMethod, [&widget](ControlCall& call) { HandleModelLods(call, widget); });
+        service.RegisterHandler(kModelLodsMethod, [&service, &widget](ControlCall& call) { HandleModelLods(call, service, widget); });
         service.DescribeMethod(kListMethod, {"The content files by kind, sorted by path, with the sprites of a picture's library entries; reads nothing but the file system",
                                              {{"kind", "string", false, "An AssetKind name, case ignored: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config, HeightMap or Other"},
                                               {"folder", "string", false, "A virtual folder such as assets/ui: every file below it"},

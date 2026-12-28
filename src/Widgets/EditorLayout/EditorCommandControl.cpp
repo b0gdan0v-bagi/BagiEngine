@@ -6,7 +6,10 @@
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/SceneControlGroup.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
@@ -25,6 +28,7 @@ namespace BECore {
 
         constexpr StringView kListMethod = "editor_commands";
         constexpr StringView kRunMethod = "editor_command";
+        constexpr StringView kGroupGate = "editor_command_group";
 
         /// What both handlers read the rows through; shared, because each registered handler owns a copy of the pointer
         struct CommandSource : RefCounted {
@@ -64,6 +68,23 @@ namespace BECore {
                 }
             }
             return nullptr;
+        }
+
+        /// What an open edit group refuses of `editor_command`, by the rule of the row it names. A call that names no row is left to the handler's answer
+        Optional<ControlError> AskGroupGate(CommandSource& source, const ControlCall& call) {
+            if (call.GetMethod() != kRunMethod) {
+                return std::nullopt;
+            }
+            const Optional<String> id = GetParamString(call.Params(), "id");
+            if (!id) {
+                return std::nullopt;
+            }
+            const EditorCommand* const row = FindRow(source.provider(), *id);
+            if (row == nullptr || row->sceneGroup == SceneGroupRule::Nothing) {
+                return std::nullopt;
+            }
+            SceneManager* const scenes = CoreManager::FindSceneManager();
+            return RefuseInOpenGroup(CoreManager::GetSceneEditHistory(), scenes != nullptr ? scenes->GetActiveScene() : nullptr, call, row->sceneGroup);
         }
 
         /// The panels that own the row as a button: the first open one, else the first of all
@@ -596,6 +617,7 @@ namespace BECore {
 
     void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved, EditorReadyProvider ready) {
         const CommandSourcePtr source = New<CommandSource>(std::move(provider), std::move(unsaved), std::move(ready));
+        service.SetCallGate(kGroupGate, [source](const ControlCall& call) { return AskGroupGate(*source, call); });
         service.RegisterHandler(kListMethod, [source](ControlCall& call) { HandleList(call, *source); });
         service.RegisterHandler(kRunMethod, [&service, source](ControlCall& call) { RunWhenReady(service, call, source); });
         service.DescribeMethod(kListMethod, {"The commands of the editor's command table, which the menus, the toolbar and the palette run. No argument: the groups with their counts. 'group' or "
@@ -616,6 +638,8 @@ namespace BECore {
     }
 
     void UnregisterEditorCommandControl(ControlService& service) {
+        // The gate reads the rows through what is about to die; `mode.toggle` alone is left, which no group refuses
+        service.SetCallGate(kGroupGate, {});
         service.UnregisterHandler(kListMethod);
         service.UnregisterHandler(kRunMethod);
         service.RegisterHandler(kRunMethod, &HandleRunInPlay);

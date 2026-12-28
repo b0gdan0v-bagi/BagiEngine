@@ -26,8 +26,9 @@ namespace BECore {
 
         void AddWrites(Vector<AgentChangeRow>& rows, const EditDescription& description, const String& label) {
             for (const EditDescription::Change& change : description.changes) {
-                auto* row = eastl::find_if(rows.begin(), rows.end(),
-                                           [&](const AgentChangeRow& known) { return known.action == EditAction::Write && IsOfThing(known, description) && known.field == change.path; });
+                auto* row = eastl::find_if(rows.begin(), rows.end(), [&](const AgentChangeRow& known) {
+                    return known.action == EditAction::Write && !known.listMoved && IsOfThing(known, description) && known.field == change.path;
+                });
                 if (row == rows.end()) {
                     row = &rows.emplace_back();
                     row->node = description.node;
@@ -140,10 +141,25 @@ namespace BECore {
                        rows.end());
         }
 
+        /// Marks the rows below the list that @p element, a path such as `elements[0].children[1]`, was put into or taken out of
+        void CloseListRows(Vector<AgentChangeRow>& rows, const EditDescription& description, const String& element) {
+            const size_t bracket = element.rfind('[');
+            if (bracket == String::npos) {
+                return;
+            }
+            const StringView list = StringView(element).substr(0, bracket + 1);
+            for (AgentChangeRow& row : rows) {
+                if (IsOfThing(row, description) && StringView(row.field).starts_with(list)) {
+                    row.listMoved = true;
+                }
+            }
+        }
+
         /// Takes a node, a component or a list element that came, went or moved into @p rows
         void AddStructure(Vector<AgentChangeRow>& rows, const EditDescription& description, const String& label) {
             const String field = description.changes.empty() ? String{} : description.changes.front().path;
             // A list element is named by its place, which says nothing about which element an earlier row meant: its rows are all kept
+            CloseListRows(rows, description, field);
             if (field.empty()) {
                 const bool isNode = description.component.empty();
                 // An added one takes a place others move from, a moved one is looked for where it is now; a removed one's rows go first
