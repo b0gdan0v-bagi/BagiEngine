@@ -20,7 +20,12 @@ namespace BECore {
 
     /**
      * @brief Turns the instance sets of a Scene3D into the draws of the two passes and the counts of what they leave out. Needs no device and
-     * visits no instance. The lists keep their capacity, so a build of no more draws than one before allocates nothing.
+     * visits no instance.
+     *
+     * A group is culled whole by its box, against the camera's frustum for the picture and against the light's box or every cascade for the
+     * shadow map, where it casts only within the set's shadow distance; the groups that cast are casters of the cascade fit.
+     *
+     * The lists keep their capacity, so a build of no more draws than one before allocates nothing.
      *
      * A set with no mesh, a skinned mesh, no buffer or no group has no draw and no count.
      */

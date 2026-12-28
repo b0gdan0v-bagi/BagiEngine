@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <bit>
@@ -20,10 +21,6 @@ namespace BECore {
 
         size_t StepIndex(BloomStep step) {
             return static_cast<size_t>(step);
-        }
-
-        uint32_t LevelSide(uint32_t outputSide, uint32_t level) {
-            return std::max(1u, outputSide >> (level + 1));
         }
 
         /// A float in [min, max]; not a number is @p fallback
@@ -67,22 +64,15 @@ namespace BECore {
             return std::unexpected(Format("BloomChain: the output of {} x {} is too small", width, height));
         }
         for (size_t step = 0; step < kStepCount; ++step) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[step];
-            if (pipeline) {
-                continue;
+            if (std::expected<void, String> made = MakePipelineOnce(device, MakePipelineDesc(static_cast<BloomStep>(step)), _pipelines[step], "BloomChain"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(static_cast<BloomStep>(step));
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("BloomChain: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         if (_levelCount != levelCount || _width != width || _height != height) {
             Release();
             for (uint32_t level = 0; level < levelCount; ++level) {
-                const uint32_t levelWidth = LevelSide(width, level);
-                const uint32_t levelHeight = LevelSide(height, level);
+                const uint32_t levelWidth = MipChain::LevelSide(width, level + 1);
+                const uint32_t levelHeight = MipChain::LevelSide(height, level + 1);
                 _levels[level] = renderer.CreateColorTarget(levelWidth, levelHeight, ColorFormat::Rgba16Float);
                 if (!_levels[level]) {
                     Release();
@@ -143,9 +133,7 @@ namespace BECore {
     }
 
     void BloomChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
     }
 
     void BloomChain::Reset() {

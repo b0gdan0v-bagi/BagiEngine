@@ -1,9 +1,11 @@
 #include "ScreenReflectionPass.h"
 
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/EnvironmentBinding.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
+#include <BECore/Renderer/Render3D/MeshMapBinding.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <cmath>
 
@@ -20,11 +22,6 @@ namespace BECore {
         constexpr uint32_t kSourceSlot = 5;
         constexpr uint32_t kEnvironmentSlot = 6;
         constexpr uint32_t kAmbientOcclusionSlot = 7;
-
-        template <typename T>
-        Span<const std::byte> BytesOf(const T& value) {
-            return {reinterpret_cast<const std::byte*>(&value), sizeof(T)};
-        }
 
     }  // namespace
 
@@ -45,12 +42,12 @@ namespace BECore {
     bool ScreenReflectionPass::Select(Span<const InstanceBatch> draws, Span<const InstanceData> instances, uint32_t translucentBegin, float maxRoughness) {
         _draws.clear();
         for (const InstanceBatch& draw : draws) {
-            if (draw.material != nullptr || draw.skinned || draw.fades || draw.firstInstance >= translucentBegin) {
+            const InstanceRange opaque = OpaquePart(draw, translucentBegin);
+            if (draw.material != nullptr || draw.skinned || draw.fades || opaque.Empty()) {
                 continue;
             }
-            // A run of one binding may reach into the see-through instances
-            const uint32_t count = std::min(draw.instanceCount, translucentBegin - draw.firstInstance);
-            const Span<const InstanceData> own = instances.subspan(draw.firstInstance, count);
+            const uint32_t count = opaque.end - opaque.first;
+            const Span<const InstanceData> own = instances.subspan(opaque.first, count);
             const bool smooth = draw.metallicRoughnessMap != nullptr || std::any_of(own.begin(), own.end(), [maxRoughness](const InstanceData& data) { return data.pbr.y < maxRoughness; });
             if (!smooth) {
                 continue;
@@ -64,16 +61,11 @@ namespace BECore {
 
     std::expected<void, String> ScreenReflectionPass::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
         for (const InstanceBatch& draw : _draws) {
-            IntrusivePtr<IGpuPipeline>& pipeline = _pipelines[draw.cull == CullMode::None ? 1 : 0];
-            if (pipeline) {
-                continue;
+            const bool doubleSided = draw.cull == CullMode::None;
+            const PipelineDesc desc = MakePipelineDesc(doubleSided ? CullMode::None : CullMode::Back);
+            if (std::expected<void, String> made = MakePipelineOnce(device, desc, _pipelines[doubleSided ? 1 : 0], "ScreenReflectionPass"); !made) {
+                return made;
             }
-            const PipelineDesc desc = MakePipelineDesc(draw.cull == CullMode::None ? CullMode::None : CullMode::Back);
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("ScreenReflectionPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
         }
         return _source.Prepare(renderer, device, width, height);
     }
@@ -103,13 +95,6 @@ namespace BECore {
         constants.maxDistance = input.settings.maxDistance;
         constants.thickness = input.settings.thickness;
 
-        const auto bindMap = [&](uint32_t slot, ITexture* texture, const TextureWrapping& wrap) {
-            if (texture == nullptr) {
-                device.SetTexture(slot, *input.white);
-                return;
-            }
-            device.SetTexture(slot, *texture, TextureSampling{.wrap = wrap, .anisotropy = input.anisotropy});
-        };
         const IGpuPipeline* bound = nullptr;
         for (const InstanceBatch& draw : _draws) {
             IGpuPipeline& pipeline = *_pipelines[draw.cull == CullMode::None ? 1 : 0];
@@ -117,22 +102,18 @@ namespace BECore {
                 bound = &pipeline;
                 device.SetPipeline(pipeline);
                 // A change of pipeline drops the constants
-                device.SetConstants(ConstantsSlot::Frame, BytesOf(*input.frame));
+                device.SetConstants(ConstantsSlot::Frame, ByteSpanOf(*input.frame));
                 device.SetDepthTexture(kDepthSlot, *input.depth);
                 device.SetTargetTexture(kSourceSlot, _source.GetAtlas());
                 BindEnvironment(device, kEnvironmentSlot, *input.environment);
-                if (input.occlusion != nullptr) {
-                    device.SetTargetTexture(kAmbientOcclusionSlot, *input.occlusion);
-                } else {
-                    device.SetTexture(kAmbientOcclusionSlot, *input.white);
-                }
+                BindTargetOrWhite(device, kAmbientOcclusionSlot, input.occlusion, *input.white);
             }
             constants.maps = Vec4{draw.normalMap != nullptr ? 1.0f : 0.0f, draw.metallicRoughnessMap != nullptr ? 1.0f : 0.0f, 0.0f, 0.0f};
-            device.SetConstants(ConstantsSlot::Draw, BytesOf(constants));
-            bindMap(kBaseColorSlot, draw.texture, draw.wraps.baseColor);
-            bindMap(kNormalSlot, draw.normalMap, draw.wraps.normal);
-            bindMap(kMetallicRoughnessSlot, draw.metallicRoughnessMap, draw.wraps.metallicRoughness);
-            bindMap(kOcclusionSlot, draw.occlusionMap, draw.wraps.occlusion);
+            device.SetConstants(ConstantsSlot::Draw, ByteSpanOf(constants));
+            BindMeshMap(device, kBaseColorSlot, draw.texture, draw.wraps.baseColor, *input.white, input.anisotropy);
+            BindMeshMap(device, kNormalSlot, draw.normalMap, draw.wraps.normal, *input.white, input.anisotropy);
+            BindMeshMap(device, kMetallicRoughnessSlot, draw.metallicRoughnessMap, draw.wraps.metallicRoughness, *input.white, input.anisotropy);
+            BindMeshMap(device, kOcclusionSlot, draw.occlusionMap, draw.wraps.occlusion, *input.white, input.anisotropy);
             device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
             device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
             device.SetFrameInstances(instances, draw.firstInstance);
@@ -147,9 +128,7 @@ namespace BECore {
 
     void ScreenReflectionPass::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
         _source.FollowShaderReplacements(device, library, seenRevision);
-        for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
-            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
-        }
+        RemakeIfShaderReplaced(device, library, seenRevision, _pipelines);
     }
 
     void ScreenReflectionPass::Reset() {

@@ -34,7 +34,8 @@ namespace BECore {
         /// The turn of the sky about +Y in radians, positive turns the sky's +X toward -Z; any finite value
         float yawRadians = 0.0f;
         /// Whether the lit pass draws the environment as its background (level 0 of `specular`, the sky itself) before every instance. The
-        /// sky does not depend on `intensity`: an environment of intensity 0 gives no light and may still show it
+        /// sky does not depend on `intensity`: an environment of intensity 0 gives no light and may still show it. It is never fogged, and a
+        /// scene with nothing to draw has no pass, so its sky is the clear colour
         bool showSky = true;
         /// A factor of the sky's linear light, above 0 and finite for the sky to be drawn; it lights nothing
         float skyIntensity = 1.0f;

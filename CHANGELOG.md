@@ -46,6 +46,16 @@ Entry: `two-editors-user-files`. Bump: patch.
 - A waiting todo entry is sent by one editor at a time, so it is no longer filed twice.
 - A running editor does not take the other one's settings; the next start reads both.
 
+## 1.90.1 - 2026-12-28 - A picture effect switched on again no longer compiles its pipelines in the middle of a game
+
+Entry: `renderer3d-pass-helpers`. Bump: patch.
+
+### Changed
+
+- Depth of field, motion blur, temporal anti-aliasing and ambient occlusion keep their pipelines while they are switched off, as bloom did; only their textures are let go.
+- A tonemap or a sky the device refuses warns again after it was switched off and on, as every other step does.
+- `Renderer3D::Render()` plans the frame first and then records it, the lit pass is a class of its own (`LitPass`), and the passes share one set of helpers. The picture does not change.
+
 ## 1.90.0 - 2026-12-28 - A project from somebody else cannot run code or choose settings of the program
 
 Entry: `foreign-project-trust`. Bump: minor.

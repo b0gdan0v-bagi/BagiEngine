@@ -16,8 +16,10 @@ namespace BECore {
      * @brief The pass that stretches a 3D picture drawn below the output's size over the output
      *
      * Knows no scene: Renderer3D has whatever would write the output write ColorTarget() instead, then calls Record(). Owns that target (of
-     * `ColorFormat::Output` and the scaled size) and the pipeline; both are made only when missing or when the size changed. Main thread, with
-     * the device of Prepare(); call Reset() before the renderer is destroyed.
+     * `ColorFormat::Output` and the scaled size) and the pipeline; both are made only when missing or when the size changed.
+     *
+     * The lit pass, its depth and the post chain then have the scaled size, with or without a tonemap; the stretched picture replaces what the
+     * output held. Every aspect stays the output's, and the shadow map keeps its size.
      */
     class UpscalePass {
     public:
@@ -30,7 +32,7 @@ namespace BECore {
          * @brief Makes or keeps the pipeline and the target for an output of @p width x @p height drawn at @p scale, for which IsScaled() holds
          *
          * A side of the target is that of the output times the scale, rounded, and at least 1.
-         * @return why the pass cannot run: a pipeline or a target the device refuses. Nothing is recorded by it either way.
+         * @return why the pass cannot run: a pipeline or a target the device refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
 
@@ -43,15 +45,12 @@ namespace BECore {
         /// and `depth` are not read: the pass clears, since the picture replaces the target). Valid after a successful Prepare()
         void Record(IGpuDevice& device, const PassDesc& outputPass, uint32_t width, uint32_t height);
 
-        /// Lets go of the target, keeps the pipeline
         void Release() {
             _target = {};
         }
 
-        /// Makes the pipeline of a shader replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the target and the pipeline
         void Reset() {
             _target = {};
             _pipeline = {};

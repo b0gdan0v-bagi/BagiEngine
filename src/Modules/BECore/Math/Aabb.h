@@ -32,6 +32,13 @@ namespace BECore {
         Vec3 half;
     };
 
+    /// Whether the nearest point of @p box is within @p distance of @p from. The distance counts squared, so a caller for which one below 0
+    /// reaches nothing checks that itself
+    [[nodiscard]] inline bool IsWithin(const Aabb& box, const Vec3& from, float distance) {
+        const Vec3 nearest{std::clamp(from.x, box.min.x, box.max.x), std::clamp(from.y, box.min.y, box.max.y), std::clamp(from.z, box.min.z, box.max.z)};
+        return (nearest - from).LengthSquared() <= distance * distance;
+    }
+
     /// @p box as its center and half size
     [[nodiscard]] inline CenterExtents CenterExtentsOf(const Aabb& box) {
         return {(box.min + box.max) * 0.5f, (box.max - box.min) * 0.5f};

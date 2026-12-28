@@ -37,8 +37,8 @@ namespace BECore {
      *
      * Knows no scene; PostChain owns it. It keeps two `Rgba16Float` histories of the picture's size: the one of the previous moment, which is
      * read, and the one of this moment, which is written, so a moment drawn again reads and writes the same. Advance() says which picture is
-     * drawn and Record() draws it; the caller keeps the depth of the previous moment and swaps it when Advance() says so. Main thread, with the
-     * device of Prepare(); call Reset() before the renderer is destroyed.
+     * drawn and Record() draws it; the caller keeps the depth of the previous moment and swaps it when Advance() says so. Renderer3D jitters
+     * the camera of the lit pass, the sky and the ambient occlusion; culling, shadows and picking are not jittered.
      */
     class TemporalChain {
     public:
@@ -47,7 +47,7 @@ namespace BECore {
          *
          * The histories are made again when the size changed, and hold nothing then. Allocates only then.
          *
-         * @return why the chain cannot run: a pipeline or a target the device refuses. Nothing is recorded by it either way.
+         * @return why the chain cannot run: a pipeline or a target the device refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const TemporalAaSettings& settings);
 
@@ -74,13 +74,10 @@ namespace BECore {
             _hasHistory = false;
         }
 
-        /// Lets go of the histories, keeps the pipelines
         void Release();
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the histories and the pipelines
         void Reset();
 
         /// The description of the pipeline of @p pass: `Rgba16Float`, a full-screen triangle, no depth

@@ -51,6 +51,7 @@ namespace BECore {
     }
 
     /// The signed radius, in pixels, of the circle of confusion of a point at @p viewDepth (above 0): negative before the focus, 0 at it
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] constexpr float CircleOfConfusion(float viewDepth, const DepthOfFieldLens& lens) {
         return std::clamp(lens.farBlur * (1.0f - lens.focusDistance / viewDepth), -lens.maxBlur, lens.maxBlur);
     }

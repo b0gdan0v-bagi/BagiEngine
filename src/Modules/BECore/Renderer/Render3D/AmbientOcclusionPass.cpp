@@ -31,18 +31,6 @@ namespace BECore {
             return {1, 16};
         }
 
-        std::expected<void, String> MakeOnce(IGpuDevice& device, const PipelineDesc& desc, IntrusivePtr<IGpuPipeline>& pipeline) {
-            if (pipeline) {
-                return {};
-            }
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
-            if (!made) {
-                return std::unexpected(Format("AmbientOcclusionPass: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
-            }
-            pipeline = std::move(*made);
-            return {};
-        }
-
         bool HasSize(const IntrusivePtr<IRenderTarget>& target, uint32_t width, uint32_t height) {
             return target && target->GetWidth() == width && target->GetHeight() == height;
         }
@@ -74,12 +62,12 @@ namespace BECore {
         if (width == 0 || height == 0) {
             return std::unexpected(String("AmbientOcclusionPass: the picture has no size"));
         }
-        if (std::expected<void, String> made = MakeOnce(device, MakeOcclusionPipelineDesc(), _occlusion); !made) {
-            ReleaseTextures();
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakeOcclusionPipelineDesc(), _occlusion, "AmbientOcclusionPass"); !made) {
+            Release();
             return made;
         }
-        if (std::expected<void, String> made = MakeOnce(device, MakeBlurPipelineDesc(), _blur); !made) {
-            ReleaseTextures();
+        if (std::expected<void, String> made = MakePipelineOnce(device, MakeBlurPipelineDesc(), _blur, "AmbientOcclusionPass"); !made) {
+            Release();
             return made;
         }
 
@@ -97,7 +85,7 @@ namespace BECore {
             _result = renderer.CreateColorTarget(width, height, ColorFormat::Output);
         }
         if (!_depth || !_raw || !_result) {
-            ReleaseTextures();
+            Release();
             return std::unexpected(Format("AmbientOcclusionPass: no depth texture or target of {} x {}", width, height));
         }
         _radius = settings.radius;
@@ -112,7 +100,7 @@ namespace BECore {
         const uint32_t rawWidth = _raw->GetWidth();
         const uint32_t rawHeight = _raw->GetHeight();
         AmbientOcclusionConstants constants;
-        constants.camera = {depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, {1.0f / static_cast<float>(_depth->GetWidth()), 1.0f / static_cast<float>(_depth->GetHeight())}, {}};
+        constants.camera = MakeSceneDepthConstants(depth, _depth->GetWidth(), _depth->GetHeight());
         constants.radius = _radius;
         constants.strength = _strength;
         constants.taps = static_cast<float>(_taps);
@@ -140,14 +128,14 @@ namespace BECore {
         RemakeIfShaderReplaced(device, library, seenRevision, _blur);
     }
 
-    void AmbientOcclusionPass::ReleaseTextures() {
+    void AmbientOcclusionPass::Release() {
         _depth = {};
         _raw = {};
         _result = {};
     }
 
     void AmbientOcclusionPass::Reset() {
-        ReleaseTextures();
+        Release();
         _occlusion = {};
         _blur = {};
     }

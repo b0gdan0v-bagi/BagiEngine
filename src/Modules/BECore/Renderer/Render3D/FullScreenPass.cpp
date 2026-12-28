@@ -39,7 +39,7 @@ namespace BECore {
     namespace {
 
         void DrawInViewport(IGpuDevice& device, const Rect& viewport) {
-            device.SetFrameGeometry({reinterpret_cast<const std::byte*>(kTriangle.data()), sizeof(kTriangle)}, {kTriangleIndices.data(), kTriangleIndices.size()});
+            device.SetFrameGeometry(ByteSpanOf(kTriangle), {kTriangleIndices.data(), kTriangleIndices.size()});
             device.SetViewport(viewport);
             device.DrawIndexed(static_cast<uint32_t>(kTriangleIndices.size()), 0, 0);
         }
