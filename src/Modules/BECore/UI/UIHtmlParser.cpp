@@ -2,6 +2,7 @@
 
 #include <BECore/UI/UIWebText.h>
 #include <BECore/Utils/AsciiText.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -18,32 +19,19 @@ namespace BECore {
         constexpr uint32_t kFirstSurrogate = 0xD800;  // not characters: UTF-8 has no form for them
         constexpr uint32_t kLastSurrogate = 0xDFFF;
 
-        const char* const kVoidElements[] = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"};
-        const char* const kRawTextElements[] = {"style", "script"};
-
-        bool IsOneOf(StringView tag, const char* const* names, size_t count) {
-            for (size_t i = 0; i < count; ++i) {
-                if (tag == names[i]) {
-                    return true;
-                }
-            }
-            return false;
-        }
+        constexpr StringView kVoidElements[] = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"};
+        constexpr StringView kRawTextElements[] = {"style", "script"};
 
         bool IsVoidElement(StringView tag) {
-            return IsOneOf(tag, kVoidElements, std::size(kVoidElements));
+            return eastl::find(eastl::begin(kVoidElements), eastl::end(kVoidElements), tag) != eastl::end(kVoidElements);
         }
 
         bool IsRawTextElement(StringView tag) {
-            return IsOneOf(tag, kRawTextElements, std::size(kRawTextElements));
+            return eastl::find(eastl::begin(kRawTextElements), eastl::end(kRawTextElements), tag) != eastl::end(kRawTextElements);
         }
 
         bool IsNameChar(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ':';
-        }
-
-        bool IsAlpha(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+            return AsciiText::IsNameCharacter(c) || c == ':';
         }
 
         void AppendCodePoint(String& out, uint32_t codePoint) {
@@ -137,7 +125,7 @@ namespace BECore {
                         }
                     } else if (StartsWith("</")) {
                         ReadEndTag();
-                    } else if (_pos + 1 < _html.size() && IsAlpha(_html[_pos + 1])) {
+                    } else if (_pos + 1 < _html.size() && AsciiText::IsAlpha(_html[_pos + 1])) {
                         ReadStartTag();
                     } else {
                         // A '<' that starts no tag is text

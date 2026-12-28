@@ -111,9 +111,6 @@ namespace BECore {
         BE_CPP_ONLY("tools and tests: the boxes of the last layout") [[nodiscard]] int GetContextWidth() const {
             return _width;
         }
-        BE_CPP_ONLY("tools and tests: the boxes of the last layout") [[nodiscard]] int GetContextHeight() const {
-            return _height;
-        }
 
         BE_CPP_ONLY("engine: the input order") [[nodiscard]] int GetInputOrder() const {
             return _input.GetOrder();

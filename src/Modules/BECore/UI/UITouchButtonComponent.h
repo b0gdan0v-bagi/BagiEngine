@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Input/InputPointerHold.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/UI/UIComponent.h>
 
@@ -29,10 +30,7 @@ namespace BECore {
         [[nodiscard]] bool GivesStateLook() const override;
 
     private:
-        void Release();
-
-        Optional<uint32_t> _which;   ///< the pointer that holds the action in the map
-        uint32_t _releaseCount = 0;  ///< of InputMap when it fed: a later release of all pointers took the action already
+        InputPointerHold _hold;
         bool _warned = false;
     };
 

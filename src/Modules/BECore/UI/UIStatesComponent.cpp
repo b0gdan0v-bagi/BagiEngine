@@ -2,16 +2,14 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIListItemScope.h>
+#include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIVars.h>
-#include <BECore/Utils/AsciiText.h>
 #include <Generated/UIStatesComponent.gen.hpp>
 
 namespace BECore {
 
     namespace {
 
-        constexpr char kBindingSeparator = ';';
-        constexpr char kVariableSeparator = ':';
         constexpr StringView kOnValue = "true";
 
     }  // namespace
@@ -48,24 +46,19 @@ namespace BECore {
         }
         _parsed = bind;
         _bindings.clear();
-        for (const StringView rawPart : StringUtils::Split(StringView(bind), kBindingSeparator)) {
-            const StringView part = AsciiText::TrimBlanks(rawPart);
-            if (part.empty()) {
-                continue;
-            }
-            const size_t colon = part.find(kVariableSeparator);
-            const StringView state = AsciiText::TrimBlanks(part.substr(0, colon));
-            const StringView variable = colon == StringView::npos ? StringView{} : AsciiText::TrimBlanks(part.substr(colon + 1));
-            if (state.empty() || variable.empty()) {
-                LOG_WARNING("UIStatesComponent: '{}' is not 'state:variable' and is ignored", part);
-                continue;
+        UIText::ForEachStateVariable(bind, [this](const UIText::StateVariablePart& entry) {
+            const StringView variable = entry.variable.value_or(StringView{});
+            if (entry.state.empty() || variable.empty()) {
+                LOG_WARNING("UIStatesComponent: '{}' is not 'state:variable' and is ignored", entry.part);
+                return true;
             }
             if (_bindings.size() == kMaxBindings) {
                 LOG_WARNING("UIStatesComponent: at most {} states are bound, the rest of '{}' is ignored", kMaxBindings, bind);
-                break;
+                return false;
             }
-            _bindings.push_back({PoolString::Intern(state), PoolString::Intern(variable)});
-        }
+            _bindings.push_back({PoolString::Intern(entry.state), PoolString::Intern(variable)});
+            return true;
+        });
     }
 
 }  // namespace BECore

@@ -12,6 +12,8 @@ paths:
 
 A source-to-source compiler: `UIWebCompiler::Compile(html, loadStylesheet, report)` turns HTML-like markup and CSS-like styles into the text of a `.ui.xml`; everything after that is the XML front-end (`src/Modules/BECore/UI/CLAUDE.md`). `UIWebDocumentLoader` takes `.ui.html` (`source="ui/menu.ui.html"` on a canvas), reads the `<link rel="stylesheet" href>` files beside it and logs what it left out with file and line. An `href` is relative to the HTML file and may climb with `..`: the joined path is folded before the lookup, so one that climbs above the first name of the document's path is not read, and an absolute one never names a real file. **A subset on purpose, not a browser:** whatever falls outside is an issue in `UIWebReport`, never silent.
 
+Where a change goes, in `src/Modules/BECore/UI/`: a new property into `UIWebProperties`, a new attribute into `UIWebAttributes`, a new element or widget into `UIWebCompiler` (the tree and its checks) and, when it has an XML form of its own, `UIWebWriter`; what these share is in `UIWebTree.h`.
+
 ```html
 <link rel="stylesheet" href="hud.css">
 <div id="Hud" class="hud">
@@ -57,7 +59,7 @@ A group takes clicks only with a visible `background` or `pointer-events: auto` 
 
 ## Cascade and properties
 
-CSS's cascade: `!important`, `style=""`, specificity, source order. Selectors: tag, `*`, `#id`, `.class`, compounds, lists, descendant and `>`, `:hover` / `:active` / `:disabled` / `:checked` on the last part. Inherited: `color`, `font-size`, `font-family`, `font-weight`, `text-shadow`, `-be-text-outline`, `text-align`, `line-height`, `white-space`. Shorthands and longhands are separate names: the later declaration wins by order. A declaration without a `:`, a property or a value is reported. A comment or `{` of a sheet that is never closed is reported and makes the report `broken` (in `style=""` the comment is only reported).
+Styles come from `<style>`, `<link rel="stylesheet" href>` and `style=""`, in the order of the document. CSS's cascade: `!important`, `style=""`, specificity, source order. Selectors: tag, `*`, `#id`, `.class`, compounds, lists, descendant and `>`, `:hover` / `:active` / `:disabled` / `:checked` on the last part. Inherited: `color`, `font-size`, `font-family`, `font-weight`, `text-shadow`, `-be-text-outline`, `text-align`, `line-height`, `white-space`. Shorthands and longhands are separate names: the later declaration wins by order. A declaration without a `:`, a property or a value is reported. A comment or `{` of a sheet that is never closed is reported and makes the report `broken` (in `style=""` the comment is only reported).
 
 | CSS | Engine |
 |-----|--------|

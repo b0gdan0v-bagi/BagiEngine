@@ -8,7 +8,7 @@
 namespace BECore {
 
     UITouchButtonComponent::~UITouchButtonComponent() {
-        Release();
+        _hold.Release();
     }
 
     void UITouchButtonComponent::OnHold(UIElement& owner, uint32_t which, float /*x*/, float /*y*/) {
@@ -17,29 +17,13 @@ namespace BECore {
             _warned = true;
             LOG_WARNING("UITouchButtonComponent of '{}': the input map has no action '{}'", owner.name.ToStringView(), action.ToStringView());
         }
-        _which = which;
-        _releaseCount = map.GetPointerReleaseCount();
+        _hold.Begin(which);
         // Last: the handlers of the action may do anything
         map.SetPointerAction(which, action, true);
     }
 
     void UITouchButtonComponent::OnHoldEnd(UIElement& /*owner*/, uint32_t which) {
-        if (_which == which) {
-            Release();
-        }
-    }
-
-    void UITouchButtonComponent::Release() {
-        if (!_which) {
-            return;
-        }
-        const uint32_t which = *_which;
-        _which.reset();
-        InputMap& map = CoreManager::GetInputMap();
-        // After a release of all pointers the number may be that of a new hold elsewhere
-        if (map.GetPointerReleaseCount() == _releaseCount) {
-            map.ReleasePointer(which);
-        }
+        _hold.End(which);
     }
 
     bool UITouchButtonComponent::MakesInteractive() const {

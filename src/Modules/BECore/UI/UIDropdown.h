@@ -7,27 +7,19 @@
 namespace BECore {
 
     /**
-     * @brief A choice of many values behind one row: the header shows the chosen option and an arrow, a click opens a list of the options above everything of the canvas.
+     * @brief A choice of many values behind one row: the header shows the chosen option and an arrow, a click opens a list of the options above everything of the canvas (`UI/CLAUDE.md`, "Canvases").
      *
      * `<element type="UIDropdown" name="Level" bind="level" action="SetLevel" optionHeight="56">` with a `UITextComponent` in `<components>` (the header text) and an option per
      * child in `<children>`: an element with a `UIInputClicker` and a `value` (`UIChoice`; an option has no `action`, the dropdown emits it). `bind` names a `UIVars` variable, like
-     * `UISegmented`: the option (a direct child) whose `value` equals it is the chosen one, and the header shows its caption (`UIChoice::GetText`, so a language switch rewords the
-     * header); with none chosen it shows the `text` of the component, a placeholder or empty. The component draws in `GetComponentArea()` and shows `GetTextOverride()`, the two hooks of
-     * `UIElement` that this class answers. Anything but the options among the children is ignored.
+     * `UISegmented`: the option (a direct child) whose `value` equals it is the chosen one. Anything but the options among the children is ignored.
      *
      * **The dropdown owns no choice.** A click on an option emits `ActionEvent(action, value)` with the option's `value` and changes nothing else; the game answers by setting the
      * variable (game -> `UIVars` -> widget). That the list is open is runtime UI state (like `hovered`), neither reflected nor saved.
      *
-     * The list is a popup (`UIElement::HasPopupChildren`): closed, the options have no rect (not drawn, not hit, not validated, not visible to `ui_tree`); open, `GetPopupGeometry` puts
-     * them in a column under the header, at least as wide as it, flipped above the header when they do not fit below, otherwise shifted into the safe area of the canvas. There is no
-     * scrolling: a list taller than the canvas is reported by the validator. **Every option needs a height**: its own authored `height`, else `optionHeight`, else the height of the
-     * header. A click on the header toggles the list (`disabled` never opens it); a `disabled` option takes the click and does nothing, the list stays open; a press anywhere else closes
-     * the list and is consumed (`UICanvasComponent`).
+     * **Input.** The header is the touch target (`interactive`) and a click on it toggles the list. A `disabled` option takes the click and does nothing, the list stays open; a press
+     * anywhere else closes the list and is consumed. There is no scrolling: a list taller than the canvas is reported by the validator.
      *
-     * The header is the touch target (`interactive`). Its box is any element's (`box`), its fill and gradient end take the hover, press and disabled shifts of a button
-     * (`GetCurrentBox`); an option is drawn by the canvas in its own state, the children of a composed option in the state of the option. The text is laid out left of the arrow, and
-     * `CheckContent()` measures it there. `arrowColor` is derived from the `textColor` of the text component when left transparent; the arrow points down closed and up open, so the
-     * state does not rest on color alone.
+     * The arrow points down closed and up open, so the state does not rest on color alone.
      */
     class UIDropdown : public UIElement {
         BE_CLASS(UIDropdown)

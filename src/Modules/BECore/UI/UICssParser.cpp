@@ -1,5 +1,6 @@
 #include "UICssParser.h"
 
+#include <BECore/Config/XmlLineIndex.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebText.h>
 #include <BECore/Utils/AsciiText.h>
@@ -16,33 +17,20 @@ namespace BECore {
         constexpr StringView kImportantSuffix = "important";
         constexpr StringView kHtmlSource = "html";
 
-        bool IsIdentChar(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
-        }
-
         /// Line numbers of positions in one text
         class LineIndex {
         public:
-            LineIndex(StringView text, uint32_t firstLine) : _begin(text.data()), _firstLine(firstLine) {
-                _newlines.push_back(0);
-                for (size_t i = 0; i < text.size(); ++i) {
-                    if (text[i] == '\n') {
-                        _newlines.push_back(i + 1);
-                    }
-                }
-            }
+            LineIndex(StringView text, uint32_t firstLine) : _begin(text.data()), _lines(text), _firstLine(firstLine) {}
 
-            /// 1-based line of the character at @p pointer
+            /// Line of the character at @p pointer, counted from the line the text starts on
             [[nodiscard]] uint32_t LineOf(const char* pointer) const {
-                const size_t offset = static_cast<size_t>(pointer - _begin);
-                const auto it = std::upper_bound(_newlines.begin(), _newlines.end(), offset);
-                return static_cast<uint32_t>(it - _newlines.begin()) + _firstLine - 1;
+                return static_cast<uint32_t>(_lines.LineAt(pointer - _begin)) + _firstLine - 1;
             }
 
         private:
             const char* _begin = nullptr;
+            XmlLineIndex _lines;
             uint32_t _firstLine = 1;
-            Vector<size_t> _newlines;
         };
 
         /// The text with the comments replaced by spaces (line breaks stay, so line numbers do). @p unclosed gets where a comment that is never closed starts
@@ -149,9 +137,9 @@ namespace BECore {
                 pending = UICssCombinator::None;
                 if (c == '*') {
                     ++pos;
-                } else if (IsIdentChar(c)) {
+                } else if (AsciiText::IsNameCharacter(c)) {
                     const size_t start = pos;
-                    while (pos < text.size() && IsIdentChar(text[pos])) {
+                    while (pos < text.size() && AsciiText::IsNameCharacter(text[pos])) {
                         ++pos;
                     }
                     compound.tag = AsciiText::ToLowerString(text.substr(start, pos - start));
@@ -174,7 +162,7 @@ namespace BECore {
                         return std::nullopt;
                     }
                     const size_t start = pos;
-                    while (pos < text.size() && IsIdentChar(text[pos])) {
+                    while (pos < text.size() && AsciiText::IsNameCharacter(text[pos])) {
                         ++pos;
                     }
                     const StringView name = text.substr(start, pos - start);
@@ -390,7 +378,7 @@ namespace BECore {
 
             size_t ReadAtRule(size_t pos, size_t end, int media) {
                 size_t nameEnd = pos + 1;
-                while (nameEnd < end && IsIdentChar(_text[nameEnd])) {
+                while (nameEnd < end && AsciiText::IsNameCharacter(_text[nameEnd])) {
                     ++nameEnd;
                 }
                 const String name = AsciiText::ToLowerString(_text.substr(pos + 1, nameEnd - pos - 1));
