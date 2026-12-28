@@ -77,5 +77,5 @@ The run state of the component names the shown pieces and every piece node in th
 - `ReadNow` does the first half on the caller's thread.
 - **On the main thread:** `MakeRoot` and `MakeChild` make the nodes from that and log the findings, reading no file.
 - **An XML file that nests a cooked one** (a project over a cooked package) is expanded again in `MakeRoot`: the elements of a cooked file come from its node. The task keeps every file it met for that.
-- The file system is read on the worker without a lock, so nothing may mount or unmount on it; the engine's is mounted at start.
+- A mount or an unmount beside the read is safe (`FileSystem/CLAUDE.md`, "Threads"); a file of a name that is unmounted meanwhile is not found.
 - Dropping the request abandons it: the task holds its own reference and writes only into the request.

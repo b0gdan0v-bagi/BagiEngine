@@ -48,6 +48,10 @@ A **restore** reads every file first (a size and time may hide a change) and mak
 
 With no content root added, `Initialize()` takes the first directory with a `config/` folder, walking up from the working directory, so a target not built through `be_add_app_executable` must be started inside the repository tree.
 
+## Threads
+
+The mount table has a lock of its own, so `Mount`, `Unmount` and the lookups (`ResolvePath` and `Exists`, the layer queries, `EnumerateFiles`, `WriteTarget`) may run on any thread at once. The content roots, the overlay and the project folder have none: they are set before `Initialize()`, so before any worker. Two calls are not one step: a lookup between an `Unmount` and the `Mount` that follows finds the name unmounted, and `EnumerateFiles` walks the layers as they were when it began.
+
 ## Files a page does not carry
 
 A web page does not preload the `streamed/` folders (`tools/web/CLAUDE.md`, "Streamed folders"). `RemoteContent` (`CoreManager::GetRemoteContent()`, main thread only) brings such a file into the page's file system while somebody holds it, so what reads it then reads any file. For the rest `ResolvePath` and `Exists` answer that there is none.
