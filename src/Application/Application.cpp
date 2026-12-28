@@ -458,14 +458,14 @@ namespace BECore {
         if (CoreManager::GetLifecycle().IsInBackground()) {
             // No GPU work in the background (a phone may have taken the surface); the events still come, and with them the return
             BE_PROFILE_SCOPE("Background");
-            CoreManager::GetInstance().OnIdleCycle({});
+            CoreManager::GetInstance().RunIdleCycle();
             LogEvent::Flush();
             return _isRunning;
         }
         if (control.IsManualClock() && !pause.IsStepDue()) {
             // Game time moves only for the frames that a `step` asks for; in between the window and the requests stay alive
             BE_PROFILE_SCOPE("Idle");
-            CoreManager::GetInstance().OnIdleCycle({});
+            CoreManager::GetInstance().RunIdleCycle();
             PublishControlStatus();
             LogEvent::Flush();
             return _isRunning;
