@@ -633,21 +633,32 @@ namespace BECore {
             size_t Read(Span<float> out) override {
                 const size_t channels = _decoder.Get()->channels;
                 const size_t frames = out.size() / channels;
-                if (frames == 0) {
+                if (frames == 0 || _ended) {
                     return 0;
                 }
                 const auto read = static_cast<size_t>(drflac_read_pcm_frames_f32(_decoder.Get(), frames, out.data()));
+                // The rule of DecodeFlac(): dr_flac would go on from the next sync code, and the stream would outlast the clip
+                _ended = read < frames;
                 ZeroNonFinite(out.first(read * channels));
                 return read;
             }
 
             bool Rewind() override {
-                return drflac_seek_to_pcm_frame(_decoder.Get(), 0) != DRFLAC_FALSE;
+                // dr_flac does not move a decoder that gave no frame, so after a bad first frame it still stands past it
+                const bool moves = _decoder.Get()->currentPCMFrame != 0;
+                if (drflac_seek_to_pcm_frame(_decoder.Get(), 0) == DRFLAC_FALSE) {
+                    return false;
+                }
+                if (moves) {
+                    _ended = false;
+                }
+                return true;
             }
 
         private:
             Vector<uint8_t> _bytes;  ///< dr_flac reads from these: declared first, so they outlive the decoder
             FlacDecoder _decoder;
+            bool _ended = false;
         };
 
     }  // namespace

@@ -48,7 +48,8 @@ namespace BECore {
     [[nodiscard]] AudioDecodeResult DecodeOgg(Span<const uint8_t> bytes, size_t decoderScratchBytes = kOggDecoderScratchBytes, size_t maxFrames = kMaxDecodedClipFrames);
 
     /// Decodes a native FLAC file (what ComfyUI saves) with the vendored dr_flac; refuses one longer than @p maxFrames. Fuzzed (`AudioFlac`),
-    /// so it may also read generated files
+    /// so it may also read generated files. The sound ends at the first frame that cannot be decoded, here and in OpenAudioStream(); a frame
+    /// with a wrong checksum is skipped
     [[nodiscard]] AudioDecodeResult DecodeFlac(Span<const uint8_t> bytes, size_t maxFrames = kMaxDecodedClipFrames);
 
     /// DecodeWav(), DecodeOgg() or DecodeFlac() by the magic of the first bytes (`RIFF....WAVE`, `OggS`, `fLaC`)

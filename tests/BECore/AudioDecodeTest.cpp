@@ -325,6 +325,17 @@ namespace BECore::Tests {
         constexpr size_t kFlacMonoFrames = 2205;  ///< mono-24bit.flac: 660 Hz, 24 bits, a tenth of a second
         constexpr double kTwoPi = 6.283185307179586;
 
+        constexpr size_t kFlacBlockFrames = 4608;         ///< stereo-tone.flac: the samples of its first frame
+        constexpr size_t kFlacFirstSubframeByte = 96;     ///< stereo-tone.flac: the first subframe header of the first frame
+        constexpr size_t kFlacSecondSubframeByte = 2061;  ///< the same of the second frame
+
+        /// stereo-tone.flac with a subframe header that has its pad bit set: dr_flac fails on that frame and can still find the next one
+        Vector<uint8_t> FlacWithBadFrame(size_t subframeByte) {
+            Vector<uint8_t> bytes = ReadFixture("stereo-tone.flac");
+            bytes[subframeByte] = 0x80;
+            return bytes;
+        }
+
     }  // namespace
 
     TEST(AudioDecodeTest, TheStereoFlacFixtureDecodesExactly) {
@@ -389,6 +400,37 @@ namespace BECore::Tests {
         EXPECT_EQ((*stream)->Read(after), 0u) << "the end stays the end";
         ASSERT_TRUE((*stream)->Rewind());
         EXPECT_EQ(ReadAll(**stream, 4096).size(), whole->samples.size());
+    }
+
+    TEST(AudioDecodeTest, AFlacEndsAtABadFrameForTheClipAndTheStream) {
+        const auto intact = DecodeFlac(ReadFixture("stereo-tone.flac"));
+        ASSERT_TRUE(intact.has_value()) << ErrorOf(intact).c_str();
+        const Vector<uint8_t> bytes = FlacWithBadFrame(kFlacSecondSubframeByte);
+        const auto whole = DecodeFlac(bytes);
+        ASSERT_TRUE(whole.has_value()) << ErrorOf(whole).c_str();
+        ASSERT_EQ(whole->GetFrameCount(), kFlacBlockFrames);
+        EXPECT_TRUE(eastl::equal(whole->samples.begin(), whole->samples.end(), intact->samples.begin()));
+
+        // The bad frame inside a chunk, at the end of one, and in the first one
+        for (const size_t chunkFrames : {size_t{1000}, kFlacBlockFrames, size_t{8192}}) {
+            auto stream = OpenAudioStream(bytes);
+            ASSERT_TRUE(stream.has_value()) << stream.error().c_str();
+            EXPECT_EQ(ReadAll(**stream, chunkFrames), whole->samples) << "chunks of " << chunkFrames;
+            Vector<float> after(16);
+            EXPECT_EQ((*stream)->Read(after), 0u) << "chunks of " << chunkFrames;
+            ASSERT_TRUE((*stream)->Rewind());
+            EXPECT_EQ(ReadAll(**stream, chunkFrames), whole->samples) << "rewound, chunks of " << chunkFrames;
+        }
+    }
+
+    TEST(AudioDecodeTest, AFlacStreamWithABadFirstFrameStaysEnded) {
+        const Vector<uint8_t> bytes = FlacWithBadFrame(kFlacFirstSubframeByte);
+        EXPECT_EQ(ErrorOf(DecodeFlac(bytes)), "the FLAC file holds no sample frame");
+        auto stream = OpenAudioStream(bytes);
+        ASSERT_TRUE(stream.has_value()) << stream.error().c_str();
+        EXPECT_TRUE(ReadAll(**stream, 1000).empty());
+        EXPECT_TRUE((*stream)->Rewind());
+        EXPECT_TRUE(ReadAll(**stream, 1000).empty());
     }
 
     TEST(AudioDecodeTest, EncodeWavPcm16RoundTrips) {
