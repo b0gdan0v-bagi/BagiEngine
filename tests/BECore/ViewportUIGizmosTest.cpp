@@ -1,3 +1,4 @@
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -113,6 +114,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
             _recorder.entries.clear();
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
@@ -300,6 +302,7 @@ namespace BECore::Tests {
 
     TEST_F(ViewportUIGizmosTest, ANodeMadeAtRunTimeTakesNoDragAndOffersNoHandle) {
         _hud->SetGenerated(true);
+        CoreManager::GetPlaySession().BeginEditing();
         EXPECT_FALSE(BeginMove(*_child, UIDragHandle::Body, {150.0f, 80.0f}));
         EXPECT_TRUE(_recorder.entries.empty());
 

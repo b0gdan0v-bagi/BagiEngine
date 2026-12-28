@@ -1,6 +1,8 @@
 #include "HierarchyModel.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/ClassMeta.h>
@@ -92,9 +94,13 @@ namespace BECore::HierarchyModel {
 
     }  // namespace
 
+    bool IsRefusedAsGenerated(const SceneNode& node) {
+        return CoreManager::GetPlaySession().IsEditing() && node.IsGeneratedInTree();
+    }
+
     StringView EditRefusal(const SceneNode& node) {
         // Ahead of the lock: unlocking such a node would not let it be edited
-        if (node.IsGeneratedInTree()) {
+        if (IsRefusedAsGenerated(node)) {
             return kGeneratedRefusal;
         }
         return node.HasEditorFlag(EditorFlags::Locked) ? kLockedRefusal : StringView{};
@@ -102,7 +108,8 @@ namespace BECore::HierarchyModel {
 
     StringView ComponentRefusal(const SceneNode& node) {
         const StringView refusal = EditRefusal(node);
-        return refusal.empty() && node.GetParent() == nullptr ? kRootComponentRefusal : refusal;
+        const bool unsavedRoot = node.GetParent() == nullptr && CoreManager::GetPlaySession().IsEditing();
+        return refusal.empty() && unsavedRoot ? kRootComponentRefusal : refusal;
     }
 
     SceneNode* FindNode(SceneNode& root, const SceneNode* wanted) {
@@ -254,11 +261,12 @@ namespace BECore::HierarchyModel {
         if (node == nullptr || (node != &scene.GetRootNode() && !node->IsDescendantOf(scene.GetRootNode()))) {
             return result;
         }
-        if (node->GetParent() == nullptr) {
+        // The root takes a component and nothing else
+        if (node->GetParent() == nullptr && (operation.kind != OperationKind::AddComponent || !ComponentRefusal(*node).empty())) {
             return result;
         }
-        // A copy of a locked node is allowed: the copy is unlocked. A generated one is not copied (Scene::DuplicateNode)
-        const bool refused = operation.kind == OperationKind::Duplicate ? node->IsGeneratedInTree() : !EditRefusal(*node).empty();
+        // A copy of a locked node is allowed: the copy is unlocked. It is authored, so one of a node made at run time would be saved
+        const bool refused = operation.kind == OperationKind::Duplicate ? IsRefusedAsGenerated(*node) : !EditRefusal(*node).empty();
         const bool parentRefused = operation.kind == OperationKind::Move && operation.parent != nullptr && !EditRefusal(*operation.parent).empty();
         if (refused || parentRefused) {
             return result;

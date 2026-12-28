@@ -14,7 +14,7 @@ namespace BECore {
         bool hasSelection = false;
         size_t selectionCount = 0;
         bool locked = false;
-        /// The node or one above it was made at run time, so a save writes no edit of it
+        /// The node takes no edit as made at run time (HierarchyModel::IsRefusedAsGenerated)
         bool generated = false;
         /// Read-only on their own, besides `locked`: the node's name, its layer, and what it holds (its components)
         bool nameReadOnly = false;
@@ -79,10 +79,10 @@ namespace BECore {
         /// The primary node of the selection, checked to be alive in the active scene at this call
         [[nodiscard]] virtual SceneInspectedNode GetInspected() const = 0;
 
-        /// Renames the inspected node, which leaves the scene unsaved; nothing for no selection, a locked node, a generated one or a read-only name
+        /// Renames the inspected node, which leaves the scene unsaved; nothing for no selection, a node with an EditRefusal() or a read-only name
         virtual void RenameInspected(StringView name) = 0;
 
-        /// Sets the draw layer of the inspected node, which leaves the scene unsaved; nothing for no selection, a locked node, a generated one or a read-only layer
+        /// Sets the draw layer of the inspected node, which leaves the scene unsaved; nothing for no selection, a node with an EditRefusal() or a read-only layer
         virtual void SetInspectedLayer(int32_t layer) = 0;
 
         /**

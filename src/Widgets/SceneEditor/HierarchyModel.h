@@ -46,17 +46,21 @@ namespace BECore::HierarchyModel {
         SceneNode* reveal = nullptr;   ///< the node whose children the panel opens so the result is seen
     };
 
-    /// Why the editor takes no edit of @p node, as the person is told; empty when it takes them
+    /// True while the scenes are edited for a node that is SceneNode::IsGeneratedInTree(), which a save does not write. In a Play the Stop throws every edit
+    /// away, so such a node is edited as any other
+    [[nodiscard]] bool IsRefusedAsGenerated(const SceneNode& node);
+
+    /// Why the editor takes no edit of @p node, as the person is told (IsRefusedAsGenerated, or the node's lock); empty when it takes them
     [[nodiscard]] StringView EditRefusal(const SceneNode& node);
 
-    /// Why the editor adds no component to @p node and edits none it has; empty when it does. What EditRefusal() says, and the scene root
+    /// Why the editor adds no component to @p node and edits none it has; empty when it does. What EditRefusal() says, and, while the scenes are edited, the scene root
     [[nodiscard]] StringView ComponentRefusal(const SceneNode& node);
 
     /**
-     * @brief Applies @p operation to @p scene; a request that cannot be done (anything of the root, a node of another scene, a refused move) changes nothing
+     * @brief Applies @p operation to @p scene; a request that cannot be done (anything of the root but a component it takes, a node of another scene, a refused move) changes nothing
      *
      * With a @p history the change is one step of it; without one nothing takes it back and nothing marks the scene unsaved.
-     * A node with an EditRefusal() takes no change and nothing is moved into one; Duplicate of a locked node that a save writes is done.
+     * A node with an EditRefusal() takes no change and nothing is moved into one; Duplicate of a locked node that is not IsRefusedAsGenerated() is done.
      * After a Delete the node is gone: the caller must note beforehand whether the selection lies in its subtree (IsSelfOrAncestorOf).
      */
     OperationResult ApplyOperation(Scene& scene, const Operation& operation, SceneEditHistory* history = nullptr);
@@ -163,7 +167,7 @@ namespace BECore::HierarchyModel {
      *
      * Refused: the root; a drop onto itself or into its own subtree; a dragged node with an EditRefusal(); a drop whose new parent (the target for Into,
      * the target's parent for Before and After) has one or does not exist (Before or After the root); a drop that would leave the node where it is.
-     * Only the node's own lock counts, not the locks above it; a generated node above does count.
+     * Only the node's own lock counts, not the locks above it; for IsRefusedAsGenerated() a generated node above does count.
      */
     bool CanDrop(const SceneNode& dragged, const SceneNode& target, DropPlace place);
 

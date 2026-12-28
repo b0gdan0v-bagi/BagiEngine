@@ -4,6 +4,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/RopeComponent.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 #include <cmath>
 #include <numbers>
 
@@ -188,7 +189,7 @@ namespace BECore {
         const char* notice = nullptr;
         if (node == nullptr) {
             notice = kNothingSelectedNotice;
-        } else if (node->IsGeneratedInTree()) {
+        } else if (HierarchyModel::IsRefusedAsGenerated(*node)) {
             notice = kGeneratedNotice;
         } else if (node->HasEditorFlag(EditorFlags::Locked)) {
             notice = kLockedNotice;

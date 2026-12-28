@@ -143,6 +143,10 @@ namespace BECore {
         if (node == nullptr) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("no node is selected in the scene editor")});
         }
+        // Art goes into a component of the node, so what keeps its card from being edited keeps it from this
+        if (const StringView refusal = HierarchyModel::ComponentRefusal(*node); !refusal.empty()) {
+            return std::unexpected(ControlError{String(kAcceptFailedCode), String(refusal.data(), refusal.size())});
+        }
         return node;
     }
 

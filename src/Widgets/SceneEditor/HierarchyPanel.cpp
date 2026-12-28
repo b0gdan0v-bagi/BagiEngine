@@ -181,7 +181,7 @@ namespace BECore {
             const bool isRoot = node.GetParent() == nullptr;
             // A refused node is read-only: nothing is added to it, renamed or deleted (a copy of a locked one is allowed)
             const StringView refusal = HierarchyModel::EditRefusal(node);
-            const StringView copyRefusal = node.IsGeneratedInTree() ? refusal : StringView{};
+            const StringView copyRefusal = HierarchyModel::IsRefusedAsGenerated(node) ? refusal : StringView{};
             if (ImGui::MenuItem(ICON_LC_FOLDER_PLUS " Add Child", nullptr, false, refusal.empty())) {
                 state.addNodeRequested = true;
                 state.addNodeParent = &node;
@@ -264,7 +264,7 @@ namespace BECore {
                 }
             } else {
                 const SceneNode* const newParent = place == HierarchyModel::DropPlace::Into ? &node : node.GetParent();
-                if (newParent != nullptr && newParent->IsGeneratedInTree()) {
+                if (newParent != nullptr && HierarchyModel::IsRefusedAsGenerated(*newParent)) {
                     const StringView refusal = HierarchyModel::EditRefusal(*newParent);
                     ImGui::SetTooltip("%.*s", static_cast<int>(refusal.size()), refusal.data());
                 }
@@ -341,7 +341,7 @@ namespace BECore {
                     DrawRowMark(RowMark::Agent, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y);
                 }
             }
-            if (node != nullptr && node->IsGeneratedInTree() && ImGui::IsItemHovered()) {
+            if (node != nullptr && HierarchyModel::IsRefusedAsGenerated(*node) && ImGui::IsItemHovered()) {
                 const StringView refusal = HierarchyModel::EditRefusal(*node);
                 ImGui::SetTooltip("%.*s", static_cast<int>(refusal.size()), refusal.data());
             }

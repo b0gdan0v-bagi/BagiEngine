@@ -1,6 +1,7 @@
 // The edits a scene history makes and records, taken back and made again, and what it knows about the saved scene (Edit/SceneEditHistory).
 
 #include <BECore/Control/JsonDeserializer.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
@@ -83,6 +84,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
             _manager.Reset();
         }
 
@@ -254,7 +256,8 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
     }
 
-    TEST_F(SceneEditHistoryTest, TheSceneRootTakesNoComponent) {
+    TEST_F(SceneEditHistoryTest, TheSceneRootTakesNoComponentWhileTheScenesAreEdited) {
+        CoreManager::GetPlaySession().BeginEditing();
         SceneNode& root = _scene->GetRootNode();
 
         EXPECT_FALSE(_history.AddComponent(*_scene, root, New<TransformComponent>()));
@@ -263,6 +266,16 @@ namespace BECore::Tests {
         EXPECT_TRUE(root.GetComponents().empty());
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
         EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, InAPlayTheSceneRootTakesAComponent) {
+        CoreManager::GetPlaySession().Reset();  // a session that plays
+        SceneNode& root = _scene->GetRootNode();
+
+        EXPECT_TRUE(_history.AddComponent(*_scene, root, New<TransformComponent>()));
+        EXPECT_TRUE(_history.InsertComponent(*_scene, root, New<QuadRendererComponent>(), 0));
+
+        EXPECT_EQ(root.GetComponents().size(), 2u);
     }
 
     TEST_F(SceneEditHistoryTest, TheRenamesAndLayersOfOneGestureMerge) {

@@ -578,6 +578,41 @@ namespace BECore::Tests {
         EXPECT_TRUE(eastl::none_of(documents.begin(), documents.end(), [](const EditorDocumentState& document) { return document.kind == EditorDocumentKind::NodeFile; }));
     }
 
+    TEST_F(SceneEditorHierarchyTest, InAPlayANodeMadeAtRunTimeIsEditedAndTheStopTakesItBack) {
+        CoreManager::GetPlaySession().Play(true);
+        Frames(2);
+        const IntrusivePtr<SceneNode> made = Node("Board").AddChild("Made"_intern);
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        made->AddComponent(transform);
+        Select("Made");
+
+        const SceneInspectedNode inspected = _editor->GetInspected();
+        EXPECT_FALSE(inspected.generated);
+        EXPECT_FALSE(inspected.nameReadOnly);
+        EXPECT_FALSE(inspected.layerReadOnly);
+        EXPECT_FALSE(inspected.structureReadOnly);
+
+        NodeTransformEdit edit;
+        edit.node = made.Get();
+        const Span<const NodeTransformEdit> edits{&edit, 1};
+        NodeTransformEditEvent::Emit(NodeTransformEditPhase::Begin, &ActiveScene(), edits);
+        transform->SetRotationDegrees(30.0f);
+        NodeTransformEditEvent::Emit(NodeTransformEditPhase::Commit, &ActiveScene(), edits);
+        _editor->SetInspectedLayer(7);
+        EXPECT_EQ(made->GetLayer(), 7);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 2u);
+
+        SelectRoot();
+        EXPECT_FALSE(_editor->GetInspected().structureReadOnly);
+        EXPECT_TRUE(_editor->GetInspected().nameReadOnly);
+
+        CoreManager::GetPlaySession().Stop();
+        Frames(2);
+        EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Made"), nullptr);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(History().IsDirty());
+    }
+
     TEST_F(SceneEditorHierarchyTest, ARequestThatShowsNoEditorSelectsAndAnnouncesWithTheWindowClosed) {
         // A widget whose window was never drawn
         _editor.Reset();

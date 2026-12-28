@@ -321,7 +321,7 @@ namespace BECore {
             inspected.hasSelection = true;
             inspected.selectionCount = _selection.Count();
             inspected.locked = node->HasEditorFlag(EditorFlags::Locked);
-            inspected.generated = node->IsGeneratedInTree();
+            inspected.generated = HierarchyModel::IsRefusedAsGenerated(*node);
             inspected.structureRefusal = HierarchyModel::ComponentRefusal(*node);
             inspected.structureReadOnly = !inspected.structureRefusal.empty();
             // A scene file holds the root's children alone, and the history takes neither of these two edits of it
@@ -989,7 +989,7 @@ namespace BECore {
                     geometry.reserve(event.edits.size() * 2);
                     for (const NodeTransformEdit& edit : event.edits) {
                         // No file holds such a node, so its drag is no step, as a control client's write of it is none
-                        if (edit.node->IsGeneratedInTree()) {
+                        if (HierarchyModel::IsRefusedAsGenerated(*edit.node)) {
                             continue;
                         }
                         if (TransformComponent* const transform = edit.node->FindTransform()) {
@@ -1024,7 +1024,7 @@ namespace BECore {
         const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
         switch (event.phase) {
             case ColliderEditPhase::Begin:
-                if (local && !event.node->IsGeneratedInTree()) {
+                if (local && !HierarchyModel::IsRefusedAsGenerated(*event.node)) {
                     IComponent* const edited[] = {event.component};
                     History().BeginEdit(*scene, _colliderCapture, edited);
                 }
@@ -1049,7 +1049,7 @@ namespace BECore {
         const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
         switch (event.phase) {
             case RopeEditPhase::Begin:
-                if (local && !event.node->IsGeneratedInTree()) {
+                if (local && !HierarchyModel::IsRefusedAsGenerated(*event.node)) {
                     IComponent* const edited[] = {event.component};
                     History().BeginEdit(*scene, _ropeCapture, edited);
                 }
@@ -1115,7 +1115,7 @@ namespace BECore {
         const IntrusivePtr<UICanvasComponent> canvas = node != nullptr ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
         switch (event.phase) {
             case UIRectDragPhase::Begin:
-                if (canvas && !node->IsGeneratedInTree()) {
+                if (canvas && !HierarchyModel::IsRefusedAsGenerated(*node)) {
                     IComponent* const edited[] = {canvas.Get()};
                     History().BeginEdit(*scene, _rectCapture, edited);
                 }
@@ -1130,7 +1130,7 @@ namespace BECore {
                 // The element is found in its canvas by pointer, never dereferenced before
                 if (UIElement* const element = canvas ? ScenePick::FindElement(*canvas, event.element) : nullptr) {
                     History().CommitEdit(*scene, _rectCapture, "Edit the rect of {}"_format(element->name.CStr()));
-                    if (!node->IsGeneratedInTree()) {
+                    if (!HierarchyModel::IsRefusedAsGenerated(*node)) {
                         _uiFileSession.Note(IntrusivePtr<UIElement>(element));
                     }
                     TouchHighlights::GetInstance().Dismiss(node->GetRuntimeId(), canvas->GetTypeMeta().typeName, kCanvasElementsField);

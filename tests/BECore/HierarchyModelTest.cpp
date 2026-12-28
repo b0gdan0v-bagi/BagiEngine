@@ -1,5 +1,7 @@
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeControlEndpoint.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
@@ -81,9 +83,11 @@ namespace BECore::Tests {
             _manager->Initialize();
             _scene = _manager->GetSceneByName("Main"_intern);
             ASSERT_NE(_scene, nullptr);
+            CoreManager::GetPlaySession().BeginEditing();
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
             _manager.Reset();
         }
 
@@ -611,6 +615,22 @@ namespace BECore::Tests {
 
         // Beside a generated sibling, under an authored parent
         EXPECT_TRUE(CanDrop(Node("A"), *made, DropPlace::Before));
+    }
+
+    TEST_F(HierarchyModelTest, InAPlayANodeMadeAtRunTimeIsEditedAndTheRootTakesAComponent) {
+        const IntrusivePtr<SceneNode> made = Node("Branch").AddChild("Made"_intern);
+        CoreManager::GetPlaySession().Reset();  // a session that plays
+
+        EXPECT_TRUE(EditRefusal(*made).empty());
+        EXPECT_TRUE(CanDrop(Node("A"), *made, DropPlace::Into));
+        EXPECT_TRUE(ApplyOperation(*_scene, {OperationKind::Rename, made.Get(), nullptr, 0, "Renamed"_intern}).changed);
+        EXPECT_TRUE(ComponentRefusal(Root()).empty());
+        EXPECT_TRUE(ApplyOperation(*_scene, {OperationKind::AddComponent, &Root(), nullptr, 0, {}, New<ClickableComponent>()}).changed);
+        EXPECT_EQ(Root().GetComponents().size(), 1u);
+        EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, &Root(), nullptr, 0}).changed);
+
+        made->SetEditorFlags(EditorFlags::Locked);
+        EXPECT_FALSE(EditRefusal(*made).empty()) << "the lock holds in a Play too";
     }
 
     TEST_F(HierarchyModelTest, TheSceneManagerClearsTheEditorFlagsOfEveryScene) {
