@@ -18,12 +18,14 @@ among the full ones, and a raised format would make it refuse the file.
 
 import json
 import os
-import subprocess
 import sys
-import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import write_atomic  # noqa: E402
+from bagi_git import GitError, common_dir, git  # noqa: E402
 
 FORMAT = 1
 HOME_VARIABLE = "BAGI_ALLTESTS_HOME"
@@ -43,17 +45,6 @@ PROFILE_MARK = "-profile"
 SCRIPT = Path("tools") / "alltests" / "alltests.py"
 
 
-class GitError(Exception):
-    """A git command failed; the message is git's."""
-
-
-def git(repo: Path, *args: str, strip: bool = True) -> str:
-    completed = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
-    if completed.returncode != 0:
-        raise GitError(completed.stderr.strip() or f"git {' '.join(args)} failed with exit code {completed.returncode}")
-    return completed.stdout.strip() if strip else completed.stdout
-
-
 def home() -> Path:
     value = os.environ.get(HOME_VARIABLE)
     return Path(value).expanduser() if value else DEFAULT_HOME
@@ -61,7 +52,7 @@ def home() -> Path:
 
 def repo_key(repo: Path) -> str:
     """The name the results of `repo` are kept under: the folder of its main checkout, the same for every worktree of it."""
-    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    common = common_dir(repo)
     # A submodule keeps its repository in <super>/.git/modules/<name>, a bare one in <name>.git
     return common.parent.name if common.name == ".git" else common.name
 
@@ -129,12 +120,7 @@ def save(path: Path, data: dict) -> None:
             oldest = sorted(results, key=lambda sha: results[sha].get("finished", ""))
             for sha in oldest[: len(results) - MAX_RESULTS]:
                 del results[sha]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
-    with os.fdopen(handle, "w", encoding="utf-8") as stream:
-        json.dump(data, stream, indent=1, sort_keys=True)
-        stream.write("\n")
-    os.replace(temp, path)
+    write_atomic(path, json.dumps(data, indent=1, sort_keys=True) + "\n")
 
 
 class Verdict(NamedTuple):

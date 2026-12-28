@@ -15,7 +15,6 @@ import argparse
 import json
 import os
 import shlex
-import signal
 import subprocess
 import sys
 import tempfile
@@ -25,6 +24,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+import bagi_process  # noqa: E402
 
 DATABASE_NAME = "compile_commands.json"
 # Far above what any source takes on a loaded machine, far below a compiler that never ends
@@ -92,14 +94,8 @@ def precompiled_headers(source: Source) -> list[Path]:
 
 
 def kill_tree(process: subprocess.Popen) -> None:
-    """The compiler driver starts the compiler as a child, which outlives a kill of the driver alone."""
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, check=False)
-        return
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    """The compiler driver starts the compiler as a child, which outlives a kill of the driver alone. Waits for neither."""
+    bagi_process.kill_tree(process, wait=False)
 
 
 class Compilers:
@@ -119,7 +115,7 @@ class Compilers:
                     return Outcome(source, 0.0, error="interrupted")
                 try:
                     process = subprocess.Popen(redirect_output(source.arguments, output), cwd=source.directory, stdin=subprocess.DEVNULL,
-                                               stdout=stream, stderr=stream, start_new_session=True)
+                                               stdout=stream, stderr=stream, **bagi_process.group_options())
                 except OSError as error:
                     return Outcome(source, 0.0, error=str(error))
                 self._running.add(process)

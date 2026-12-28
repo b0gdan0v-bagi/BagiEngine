@@ -26,7 +26,6 @@ and the type and `strerror` of a socket error; what `bagi-ci` prints on stdout i
 Standard library only.
 """
 
-import hashlib
 import http.client
 import json
 import os
@@ -35,12 +34,19 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tarfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+
+import bagi_env  # noqa: E402
+import bagi_git  # noqa: E402
+from bagi_files import file_sha256  # noqa: E402
+
 ENV_VARIABLE = "ENGINE_SITE_UPLOAD_TOKEN"
-ENV_FILE = ".env"
+ENV_FILE = bagi_env.ENV_FILE
 # Printable ASCII with no space: whatever the value holds ends up in one header line, so nothing that could end the line may pass
 TOKEN_PATTERN = re.compile(r"[!-~]{1,512}")
 PAGE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -105,40 +111,21 @@ def _clean_line(text: str, token: str | None = None) -> str:
 
 
 def env_value(path: Path, variable: str = ENV_VARIABLE) -> str | None:
-    """The value of `variable` in the `.env` file (the last one when it is repeated); None when the name is absent."""
+    """`bagi_env.env_value` with the error of an upload."""
     try:
-        text = path.read_text(encoding="utf-8-sig")
-    except UnicodeDecodeError:
-        raise UploadError(f"{path} is not UTF-8 text, so {variable} cannot be read from it") from None
-    except OSError as error:
-        raise UploadError(f"cannot read {path}: {type(error).__name__}") from None
-    value = None
-    for number, line in enumerate(text.splitlines(), 1):
-        line = line.strip()
-        if line.startswith("export "):
-            line = line[len("export "):].lstrip()
-        name, separator, raw = line.partition("=")
-        if not separator or name.strip() != variable:
-            continue
-        raw = raw.strip()
-        if raw[:1] in ("'", '"'):
-            closing = raw.find(raw[0], 1)
-            rest = raw[closing + 1:].strip() if closing > 0 else "-"
-            if closing < 0 or (rest and not rest.startswith("#")):
-                raise UploadError(f"line {number} of {path} is malformed: the quote of {variable} does not close cleanly")
-            value = raw[1:closing]
-        else:
-            value = re.split(r"\s#", raw, maxsplit=1)[0].strip()
-    return value
+        return bagi_env.env_value(path, variable)
+    except bagi_env.EnvError as error:
+        raise UploadError(str(error)) from None
 
 
 def main_checkout(folder: Path) -> Path:
     """The folder whose `.env` holds the secrets of `folder`: the main checkout when `folder` is a linked worktree of a repository (a CI job
     builds in a worktree it cleans each time, so no `.env` survives there), else `folder` itself (no git, a submodule)."""
-    completed = subprocess.run(["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
-    common = Path(completed.stdout.strip()) if completed.returncode == 0 and completed.stdout.strip() else None
-    return common.parent if common is not None and common.name == ".git" else Path(folder)
+    try:
+        common = bagi_git.common_dir(folder)
+    except bagi_git.GitError:
+        return Path(folder)
+    return common.parent if common.name == ".git" else Path(folder)
 
 
 def read_token(env_dir: Path, environ=os.environ) -> str:
@@ -267,14 +254,6 @@ def extract_tar(tar_path: Path, folder: Path) -> int:
             return count
     except (tarfile.TarError, OSError) as error:
         raise UploadError(f"cannot extract {tar_path} into {folder}: {_error_text(error)}") from None
-
-
-def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        while piece := handle.read(PIECE_BYTES):
-            digest.update(piece)
-    return digest.hexdigest()
 
 
 def _error_text(error: BaseException) -> str:

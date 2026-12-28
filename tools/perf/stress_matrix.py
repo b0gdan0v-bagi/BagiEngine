@@ -95,6 +95,16 @@ def name_list(allowed: tuple[str, ...]):
     return parse
 
 
+def publish(report: str, out: str | None) -> None:
+    """Writes `out` and prints the report; neither a stdout that lacks a character of it nor an `out` that cannot be written loses the measured rounds."""
+    sys.stdout.reconfigure(errors="backslashreplace")
+    try:
+        if out:
+            Path(out).write_text(report, encoding="utf-8")
+    finally:
+        print(report, end="")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--exe", required=True, help="the BagiStress executable (a Release build)")
@@ -122,9 +132,7 @@ def main() -> int:
             if reason is not None:
                 notes.append(f"{scene} on {backend}: {reason}")
     report = format_report(perf_baseline.machine_fingerprint(), args.backends, rows, notes, args.repetitions, args.budget_ms)
-    print(report, end="")
-    if args.out:
-        Path(args.out).write_text(report, encoding="utf-8")
+    publish(report, args.out)
     return 1 if failed else 0
 
 

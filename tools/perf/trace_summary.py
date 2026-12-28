@@ -37,10 +37,6 @@ def load_trace(path: str) -> tuple[list[dict], dict]:
     return data, {}
 
 
-def load_events(path: str) -> list[dict]:
-    return load_trace(path)[0]
-
-
 def percentile(ordered: list[float], fraction: float) -> float:
     return ordered[min(len(ordered) - 1, int(fraction * len(ordered)))] if ordered else 0.0
 

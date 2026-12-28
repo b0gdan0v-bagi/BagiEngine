@@ -23,18 +23,19 @@ Exit 2 on a bad argument or a git failure. Standard library only.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "runlog"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "common"))
 
 import freshness  # noqa: E402
+from bagi_files import write_atomic  # noqa: E402
+from bagi_git import GitError, common_dir, git  # noqa: E402
 
 EXIT_OK, EXIT_MISS, EXIT_ERROR = 0, 1, 2
 EXIT_REFUSED = EXIT_MISS
@@ -45,25 +46,12 @@ SECONDS_PER_DAY = 24 * 60 * 60
 PRESET_NAME = re.compile(r"[A-Za-z0-9._-]+")
 
 
-class GitError(Exception):
-    pass
-
-
-def git(root: Path, args: List[str]) -> str:
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if result.returncode != 0:
-        raise GitError(result.stderr.strip() or f"git {' '.join(args)} failed")
-    return result.stdout.strip()
-
-
 def cache_folder(root: Path) -> Path:
-    common = Path(git(root, ["rev-parse", "--git-common-dir"]))
-    # A relative answer is relative to the directory git ran in, which is `root`.
-    return (common if common.is_absolute() else root / common).resolve() / CACHE_FOLDER
+    return common_dir(root).resolve() / CACHE_FOLDER
 
 
 def cache_file(root: Path, commit: str, preset: str) -> Path:
-    full = git(root, ["rev-parse", "--verify", f"{commit}^{{commit}}"])
+    full = git(root, "rev-parse", "--verify", f"{commit}^{{commit}}")
     return cache_folder(root) / f"{full}-{preset}.txt"
 
 
@@ -87,7 +75,7 @@ def confirmed(first: List[str], again: List[str]) -> str:
 
 def build_refusal(root: Path, preset: str) -> Optional[str]:
     """Why a run in the build folder of `preset` is not a run of this commit, or None. A root that builds nowhere there passes."""
-    top = Path(git(root, ["rev-parse", "--show-toplevel"]))
+    top = Path(git(root, "rev-parse", "--show-toplevel"))
     build = top / "build" / freshness.build_folder_name(preset)
     if not (build / "CMakeCache.txt").is_file():
         return None
@@ -104,14 +92,6 @@ def remove_stale(folder: Path, now: float) -> None:
                 entry.unlink()
         except OSError:
             pass  # another loop removed or replaced it first
-
-
-def store(target: Path, text: str) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".", suffix=".tmp")
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
-        out.write(text)
-    os.replace(temporary, target)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -164,7 +144,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             return EXIT_REFUSED
         again = names_in(args.again.read_text(encoding="utf-8")) if args.again else []
-        store(target, confirmed(first, again))
+        write_atomic(target, confirmed(first, again))
         remove_stale(target.parent, time.time())
         return EXIT_OK
     except (GitError, OSError) as error:

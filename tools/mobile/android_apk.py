@@ -58,7 +58,6 @@ NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
 SDL_JAVA = ENGINE_ROOT / "external" / "SDL" / "android-project" / "app" / "src" / "main" / "java"
 SDL_RES = ENGINE_ROOT / "external" / "SDL" / "android-project" / "app" / "src" / "main" / "res"
 ENGINE_ANDROID = ENGINE_ROOT / "mobile" / "android"
-ENGINE_MOBILE_CONFIG = ENGINE_ROOT / "mobile" / "config"
 
 ORIENTATIONS = {"landscape": "sensorLandscape", "portrait": "sensorPortrait", "all": "fullSensor"}
 TARGET_SDK = 35

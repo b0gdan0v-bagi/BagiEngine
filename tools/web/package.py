@@ -42,7 +42,6 @@ A build that sends telemetry (a BAGI_TELEMETRY_URL_<app> in its CMakeCache.txt),
 
 import argparse
 import gzip
-import hashlib
 import importlib
 import json
 import re
@@ -53,6 +52,11 @@ import zlib
 from pathlib import Path
 
 from serve import EDITOR_MARKER_SUFFIX
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+
+from bagi_files import file_sha256 as sha256_of  # noqa: E402
+from bagi_png import chunk as png_chunk  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "telemetry"))
 
@@ -78,7 +82,6 @@ STREAMED_FOLDER = "streamed"
 STREAMED_COMPRESSED_SUFFIXES = (".xml", ".glb")
 GZIP_LEVEL = 9
 BROTLI_QUALITY = 11
-HASH_CHUNK = 1 << 20
 
 # The web app manifest and its icons (the page links them; the name is never manifest.json, that is the package manifest)
 WEB_MANIFEST_NAME = "manifest.webmanifest"
@@ -122,14 +125,6 @@ def find_page(build_dir: Path, app: str | None) -> Path:
         names = ", ".join(page.name for page in pages)
         raise PackageError(f"{build_dir} holds several pages ({names}): name the app with --app")
     return pages[0]
-
-
-def sha256_of(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while chunk := stream.read(HASH_CHUNK):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def holds_editor_page(manifest_path: Path) -> bool:
@@ -186,10 +181,6 @@ def streamed_sources(build_dir: Path, stem: str) -> list[tuple[Path, str]]:
     folder = build_dir / f"{stem}{STREAMED_BUILD_SUFFIX}"
     return [(source, f"{STREAMED_FOLDER}/{source.relative_to(folder).as_posix()}")
             for source in sorted(folder.rglob("*")) if source.is_file()]
-
-
-def png_chunk(kind: bytes, data: bytes) -> bytes:
-    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
 
 def flat_color_png(size: int, color: str) -> bytes:

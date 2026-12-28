@@ -10,11 +10,15 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import replace  # noqa: E402
 
 STREAM_PATTERN = re.compile(r"[0-9a-f]{32}")
 MAX_INDEX = 2**32 - 1
@@ -245,7 +249,7 @@ class Mirror:
         try:
             with os.fdopen(handle, "wb") as file:
                 file.write(body)
-            os.replace(temp, folder / f"{index}{suffix}")
+            replace(temp, folder / f"{index}{suffix}")
         finally:
             Path(temp).unlink(missing_ok=True)
 

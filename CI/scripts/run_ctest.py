@@ -31,32 +31,25 @@ import time
 from pathlib import Path
 from typing import Callable, List, Optional
 
-import stuck_processes
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "common"))
+
+import bagi_process  # noqa: E402
+import stuck_processes  # noqa: E402
 
 EXIT_ERROR, EXIT_DEADLINE, EXIT_STUCK = 2, 124, 125
 DEFAULT_DEADLINE_SECONDS = 1800
 DEFAULT_GRACE_SECONDS = 15
 SEPARATOR = "--"
 WINDOWS = os.name == "nt"
-# A name of its own: the module `subprocess` has this flag only on Windows
-CREATE_NEW_PROCESS_GROUP = 0x00000200
 WINDOWS_WAIT_SLICE_SECONDS = 0.2
 CALLER_SIGNALS = ("SIGTERM", "SIGHUP", "SIGBREAK")
 
 
 def kill_group(process: subprocess.Popen) -> None:
-    if WINDOWS:
-        try:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, check=False)
-        except OSError as error:
-            print(f"run_ctest: taskkill did not start, only ctest itself is killed: {error}", file=sys.stderr)
-            process.kill()
-        return
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    """Kills ctest with everything it started; the caller waits for it, within its grace."""
+    error = bagi_process.kill_tree(process, system=bagi_process.WINDOWS if WINDOWS else None, wait=False)
+    if error is not None:
+        print(f"run_ctest: the process tree was not killed, only ctest itself is: {error}", file=sys.stderr)
 
 
 def wait_within(process: subprocess.Popen, seconds: float) -> int:
@@ -112,7 +105,7 @@ def run(ctest: str, ctest_args: List[str], root: Path, deadline: float, grace: f
     # group the way Ctrl-C does
     numbers = [getattr(signal, name) for name in CALLER_SIGNALS if hasattr(signal, name)]
     previous = {number: signal.signal(number, raise_terminated) for number in numbers if signal.getsignal(number) != signal.SIG_IGN}
-    group = {"creationflags": CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
+    group = bagi_process.group_options(bagi_process.CREATE_NEW_PROCESS_GROUP, bagi_process.WINDOWS if WINDOWS else None)
     process = None
     try:
         process = subprocess.Popen([ctest, *ctest_args], cwd=root, **group)

@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import perf_baseline  # noqa: E402
 import stress_frames  # noqa: E402
+from stress_matrix import name_list, publish  # noqa: E402
 
 BACKENDS = stress_frames.BACKENDS_3D
 SCENES = stress_frames.SCENES_3D
@@ -144,19 +145,6 @@ def format_report(fingerprint: dict, scene: str, args: argparse.Namespace, resul
     return "\n".join(text) + "\n"
 
 
-def name_list(allowed: tuple[str, ...]):
-    """An argparse type: a comma-separated list of names out of `allowed`."""
-
-    def parse(text: str) -> list[str]:
-        names = [name.strip() for name in text.split(",") if name.strip()]
-        unknown = [name for name in names if name not in allowed]
-        if unknown or not names:
-            raise argparse.ArgumentTypeError(f"takes {', '.join(allowed)}, not {text!r}")
-        return names
-
-    return parse
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--exe", required=True, help="the BagiStress executable (a Release build)")
@@ -180,9 +168,7 @@ def main() -> int:
     exe = Path(args.exe).resolve()
     results = {backend: run_rows(exe, args.scene, backend, args) for backend in args.backends}
     report = format_report(perf_baseline.machine_fingerprint(), args.scene, args, results)
-    print(report, end="")
-    if args.out:
-        Path(args.out).write_text(report, encoding="utf-8")
+    publish(report, args.out)
     failed = any(rows is None or (not rows and reason is None) for lines, reason in results.values() for rows in lines.values())
     return 1 if failed else 0
 

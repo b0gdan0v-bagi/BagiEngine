@@ -51,7 +51,6 @@ KEEP_PREFIXES = ("-D", "-I", "-F", "-idirafter", "-iquote", "-isystem", "-isysro
 KEEP_EXACT = {"-pthread"}
 SEPARATE_VALUE = {"-D", "-I", "-F", "-idirafter", "-iquote", "-isystem", "-isysroot", "-arch", "-target", "--target"}
 DROP_WITH_VALUE = {"-Xclang", "-Xpreprocessor", "-include", "-include-pch", "-o", "-MT", "-MF", "-MQ", "-x", "-imacros"}
-OUTPUT_LINES = 3
 
 Compile = Callable[[str, list[str], Path, Path], "str | None"]
 

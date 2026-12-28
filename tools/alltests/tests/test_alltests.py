@@ -7,6 +7,7 @@ import html
 import importlib.util
 import json
 import os
+import stat
 import platform
 import shlex
 import subprocess
@@ -556,6 +557,28 @@ def test_a_submodule_is_cloned_from_the_local_checkout(rig, tmp_path):
     assert (copy / "lib.txt").read_text(encoding="utf-8") == "lib"
 
 
+def test_a_submodule_clone_of_read_only_files_is_replaced_when_the_commit_moves_past_it(rig, tmp_path, monkeypatch):
+    library = tmp_path / "library"
+    library.mkdir()
+    git(library, "init", "-q", "-b", "main")
+    commit(library, "lib")
+    git(rig.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "external/lib")
+    git(rig.repo, "commit", "-q", "-m", "submodule")
+    assert rig.run() == alltests.EXIT_GREEN
+    moved = commit(rig.repo / "external" / "lib", "later")
+    git(rig.repo, "commit", "-q", "-am", "the submodule moved")
+    unlink = os.unlink
+
+    def as_windows(path, *, dir_fd=None):
+        if not os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode & stat.S_IWRITE:
+            raise PermissionError(f"read-only: {path}")
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", as_windows)
+    assert rig.run() == alltests.EXIT_GREEN  # git writes its objects read-only
+    assert git(rig.work / "worktree" / "external" / "lib", "rev-parse", "HEAD") == moved
+
+
 def test_the_venv_of_the_repository_and_of_its_engine_is_linked_so_the_configure_finds_its_python(rig, tmp_path):
     engine = tmp_path / "engine-origin"
     engine.mkdir()
@@ -1040,6 +1063,22 @@ def test_a_skip_of_the_stress_smoke_fails_a_run_only_without_its_executable(tmp_
                     encoding="utf-8")
     junit = alltests.read_junit(path)
     assert (junit.skipped, list(junit.smoke_skipped)) == (["Skip"], [] if built else ["Skip"])
+
+
+def test_the_results_file_is_saved_while_a_reader_refuses_the_replace_for_a_moment(tmp_path, monkeypatch):
+    real, refused = os.replace, []
+
+    def replace(source, target):
+        if not refused:
+            refused.append(target)
+            raise PermissionError("a deploy reads the file")
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+    path = tmp_path / "work" / "results.json"
+    alltests_results.save(path, alltests_results.empty_results("Game"))
+    assert refused == [path] and alltests_results.load(path)["results"] == {}
+    assert [entry.name for entry in path.parent.iterdir()] == ["results.json"]
 
 
 class TestGate:

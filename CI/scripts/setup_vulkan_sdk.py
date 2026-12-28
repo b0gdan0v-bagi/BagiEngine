@@ -26,7 +26,6 @@ refused, not overwritten. The downloads go to a temporary folder (`TMPDIR`, Wind
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
 import platform
 import shutil
@@ -36,6 +35,10 @@ import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "common"))
+
+from bagi_files import file_sha256  # noqa: E402
 
 # Not older than the SDK the engine names for its oldest slangc (kMinSlangcVulkanSdk, BECore/Renderer/Shader/ShaderToolRun.h)
 SDK_VERSION = "1.4.363.0"
@@ -106,14 +109,6 @@ def download_file(url: str, path: Path) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "setup_vulkan_sdk"})
     with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response, path.open("wb") as file:
         shutil.copyfileobj(response, file)
-
-
-def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as file:
-        while block := file.read(1 << 20):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def installer_command(installer: Path, root: Path) -> list[str]:

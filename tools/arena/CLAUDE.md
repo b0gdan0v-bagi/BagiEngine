@@ -102,7 +102,7 @@ An unscaled run claims each portion before it plays it (against its copy of the 
 
 A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **one process at a time** (for a started run its worker). Its `run.json` is written last: a folder without it is no run.
 
-**After it is made a run reads nothing of the checkout**, so no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. It works on copies, the runner's own included (with `tools/alltests/alltests_host.py`). A copy that changed or went fails the run, so a program writes nothing into its own files.
+**After it is made a run reads nothing of the checkout**, so no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. It works on copies, the runner's own included (with `tools/alltests/alltests_host.py`, `tools/common/bagi_files.py` and `bagi_process.py`). A copy that changed or went fails the run, so a program writes nothing into its own files.
 
 **The result pack** (`arena_pack.py`): nothing reads its seed ranges back; the game's file in git stays the only seed list the PCs share. A run of cases takes no seed, so the ranges of its pack are empty; it holds `cases.csv` instead ("Export and rerun").
 

@@ -7,7 +7,6 @@ files differ byte for byte or the atlas differs in pixels (another zlib may comp
 
 import argparse
 import math
-import os
 import struct
 import sys
 import zlib
@@ -16,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import write_atomic  # noqa: E402
 from skeleton_xml import Attachment, AttachmentKey, Bone, BoneTimeline, Clip, ClipEvent, Color, Influence, Key, Skeleton, Skin, SkinEntry, Slot, SlotTimeline, render
 
 ENGINE_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -495,10 +496,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"error: {target}: differs from what the script builds", file=sys.stderr)
                     result = EXIT_DIFFERS
             else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                temporary = target.with_name(target.name + ".tmp")
-                temporary.write_bytes(data)
-                os.replace(temporary, target)
+                write_atomic(target, data)
         except OSError as error:
             print(f"error: {target}: {error.strerror}", file=sys.stderr)
             return EXIT_USAGE

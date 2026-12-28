@@ -13,7 +13,6 @@ The app writes its output to a temporary file; log_tail() gives the end of it fo
 """
 
 import re
-import socket
 import subprocess
 import sys
 import tempfile
@@ -21,7 +20,10 @@ import time
 from pathlib import Path
 from typing import Callable, Mapping, Sequence, TypeVar
 
-from bagi_control_client import BagiControlClient
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+
+from bagi_control_client import BagiControlClient  # noqa: E402
+from bagi_net import free_port  # noqa: E402
 
 # Both only end a hung app: beside other test runs a sound one takes far longer than on a quiet machine
 DEFAULT_STARTUP_TIMEOUT = 60.0
@@ -43,13 +45,6 @@ Ready = TypeVar("Ready")
 
 class AppLaunchError(Exception):
     """The app did not start, exited early or did not bring the control API up in time; the message has the end of its log."""
-
-
-def free_port() -> int:
-    """A TCP port on 127.0.0.1 that nobody listens on right now."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def preset_executable(preset: str, app: str, root: Path | None = None) -> Path:

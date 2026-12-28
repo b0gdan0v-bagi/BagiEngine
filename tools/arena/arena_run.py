@@ -39,7 +39,8 @@ REGISTER_DIR = "register"
 LIBRARY_PATTERNS = ("*.dll", "*.dylib", "*.so")
 NOT_COPIED_DIRS = {"tests", "__pycache__"}
 # What the runner's copy needs of the engine's other tools.
-TOOL_NEIGHBOURS = (Path("alltests") / "alltests_host.py",)
+TOOL_NEIGHBOURS = (Path("alltests") / "alltests_host.py", Path("common") / "bagi_files.py",
+                   Path("common") / "bagi_process.py")
 # The engine of the runner that makes a run, which is not always a folder of the game's checkout.
 ENGINE_DIR = arena_project.ARENA_DIR.parent.parent
 GIT_SECONDS = 5

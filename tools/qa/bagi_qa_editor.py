@@ -64,7 +64,6 @@ APP_PANEL_CHORD = ("G", ("ctrl", "shift"))  # `view.app`, rebindable
 PALETTE_ESCAPES = 2  # the first Escape leaves the focused query field, the second closes the popup
 FIELD_LABEL_FORMAT = "##{}"
 ICON_ROW = re.compile("^[\ue000-\uf8ff] (?P<name>[^#]+)$")  # a hierarchy row is a Lucide glyph, a space and the node's name
-FIELD_LABEL = re.compile(r"^##\d+$")
 # the header of a component's card in the inspector: a Lucide glyph, a space, the type name and `##card`; of a type a node holds several of,
 # the file it is of in parentheses (a script) and `###card`
 COMPONENT_TYPE = re.compile("^[\ue000-\uf8ff] (?P<type>[A-Za-z_][A-Za-z0-9_]*)(?: \\((?P<instance>.*)\\))?#?##card$")
@@ -91,7 +90,6 @@ PIN_LABEL = "##pin.{}"  # the pin of a row of "All", by the panel's id
 HEADER_LEFT = "##panelLeft"
 HEADER_BOTTOM = "##panelBottom"
 HEADER_WINDOW = "##panelWindow"
-HEADER_PIN = "##panelPin"
 DOCK_SPACE_CHILD = "##EditorRoot/DockSpace"  # the window that holds the header buttons of docked panels
 PLACE_LEFT = "Left"  # the places as `places` of `editor_panels` names them
 PLACE_BOTTOM = "Bottom"

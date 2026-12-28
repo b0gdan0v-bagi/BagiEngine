@@ -3,10 +3,12 @@
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,6 +60,20 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual((self.mirror / "streams" / FIRST / "1.bin").read_bytes(), b"\x89PNG")
         self.assertEqual(self.run_tool(), 0, self.output)
         self.assertEqual(self.receiver.piece_requests(), [])
+
+    def test_a_piece_is_stored_when_the_replace_is_refused_for_a_moment(self):
+        real, refused = os.replace, []
+
+        def replace(source, target):
+            if not refused:
+                refused.append(target)
+                raise PermissionError("a scanner holds the piece")
+            real(source, target)
+
+        with mock.patch("os.replace", replace):
+            telemetry_receiver.Mirror(self.mirror).store(FIRST, 0, b"first\n", ".jsonl")
+        self.assertEqual(len(refused), 1)
+        self.assertEqual(self.files(), [f"mirror/streams/{FIRST}/0.jsonl"])
 
     def test_what_is_no_longer_listed_goes_with_the_report(self):
         self.filled()

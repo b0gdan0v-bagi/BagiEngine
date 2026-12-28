@@ -19,7 +19,11 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from bagi_files import write_atomic  # noqa: E402
 
 STAMP_NAME = "bagi-build.json"
 STAMP_FORMAT = 1
@@ -158,9 +162,7 @@ def write_stamp(build_dir, inputs, passed, targets, clean):
     if not build_dir.is_dir():
         return
     stamp = next_stamp(None if clean else read_stamp(build_dir), inputs, passed, targets)
-    temporary = path.with_name(f"{STAMP_NAME}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(stamp), encoding="utf-8")
-    os.replace(temporary, path)
+    write_atomic(path, json.dumps(stamp))
 
 
 def stale_reason(build_dir, root):

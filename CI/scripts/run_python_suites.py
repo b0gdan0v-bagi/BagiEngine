@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SUITES = ("tools/artgen/tests", "tools/export/tests", "tools/mobile/tests", "CI/scripts/tests")
+SUITES = ("tools/artgen/tests", "tools/common/tests", "tools/export/tests", "tools/mobile/tests", "CI/scripts/tests")
 
 
 def interpreter(root: Path) -> str:

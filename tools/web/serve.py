@@ -166,7 +166,6 @@ STATE_SECONDS = 600
 # A secret shorter than this is refused at start: it signs every session, and the collect token opens every match
 SECRET_MIN_CHARS = 32
 EMAIL_MAX_CHARS = 254
-PROVIDER_ID_PATTERN = re.compile(r"[a-z][a-z0-9]{0,15}")
 # Sign-in requests (start, callback, guest) per client address and hour
 AUTH_RATE_LIMIT = 30
 AUTH_RATE_WINDOW_SECONDS = 3600

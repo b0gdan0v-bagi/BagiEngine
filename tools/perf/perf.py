@@ -16,16 +16,17 @@ whose `requires` command (run before the build, for what a build needs: an SDK) 
 import argparse
 import datetime
 import json
-import os
 import re
-import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 
+import bagi_git  # noqa: E402
+import bagi_process  # noqa: E402
 import perf_baseline  # noqa: E402
 import perf_stats  # noqa: E402
 
@@ -169,7 +170,7 @@ def expand(command: list[str], root: Path, preset: str, trace: str = "") -> list
 def requirement_failure(command: list[str], root: Path) -> str | None:
     """Runs a `requires` command: None when it exits 0, else why the benchmark cannot run here (the first line of its output, the OS error or the timeout)."""
     try:
-        process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=True)
+        process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **bagi_process.group_options())
     except OSError as error:
         return f"requires cannot start: {command[0]}: {error.strerror or error}"  # the text of the error names no program on Windows
     try:
@@ -215,7 +216,11 @@ def check_requirements(benches: list[dict], bench_set: dict, root: Path) -> tupl
 
 
 def git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+    """What git prints, "" when it fails: a commit that cannot be read does not stop a measurement."""
+    try:
+        return bagi_git.git(root, *args)
+    except bagi_git.GitError:
+        return ""
 
 
 def commit_of(root: Path) -> str:
@@ -310,21 +315,9 @@ def read_metrics(bench: dict, stdout: str, wall: float) -> dict[str, float]:
 
 
 def kill_group(process: subprocess.Popen) -> None:
-    """SIGKILL to the whole process group of a benchmark started by `run_command`: the children of a script (the app a `stress_frames.py` started)
-    must not outlive it. Windows has no such groups: the tree under the process, which misses the children of one that has already ended."""
-    if sys.platform == "win32":
-        taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")  # a bare name is looked up in the current folder first
-        try:
-            subprocess.run([taskkill, "/T", "/F", "/PID", str(process.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, check=False, timeout=KILL_WAIT_SECONDS)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        process.kill()  # for a taskkill that did not do it; nothing for a process that has ended
-        return
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    """Kills the whole process group of a benchmark started by `run_command`: the children of a script (the app a `stress_frames.py` started)
+    must not outlive it. It waits for nothing: the caller does, within KILL_WAIT_SECONDS."""
+    bagi_process.kill_tree(process, KILL_WAIT_SECONDS, wait=False)
 
 
 def working_folder(bench: dict, root: Path, preset: str) -> Path:
@@ -344,7 +337,7 @@ def run_command(bench: dict, root: Path, command: list[str], what: str, cwd: Pat
     The output is the program's own bytes (a test may print binary): a byte that is not UTF-8 is replaced, it never ends the run."""
     timeout = bench.get("timeoutSeconds", DEFAULT_TIMEOUT_SECONDS)
     try:
-        process = subprocess.Popen(command, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=True)
+        process = subprocess.Popen(command, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **bagi_process.group_options())
     except OSError as error:
         raise PerfError(f"{bench['name']}: cannot run {' '.join(command)}: {error}") from error
     try:
