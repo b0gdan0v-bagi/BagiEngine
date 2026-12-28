@@ -1,7 +1,6 @@
 #include "TodoWorkersModel.h"
 
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogTime.h>
 #include <Generated/TodoWorkersModel.gen.hpp>
@@ -114,7 +113,7 @@ namespace BECore {
 
     void TodoWorkersModel::Initialize() {
         if (_source == nullptr) {
-            _source = MakeDesktopTodoWorkersSource(CoreManager::GetFileSystem().GetMountLayers(MountPoints::config));
+            _source = MakeDesktopTodoWorkersSource(CoreManager::GetFileSystem());
         }
         if (!_changedFileSet) {
             _changedFile = ResolveTodoChangedFile();

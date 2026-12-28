@@ -203,6 +203,12 @@ namespace BECore {
         _rootPath = _roots.back();
     }
 
+    Vector<Path> FileSystem::GetProgramRoots() const {
+        Vector<Path> roots = _roots;
+        roots.erase(eastl::remove(roots.begin(), roots.end(), _projectFolder), roots.end());
+        return roots;
+    }
+
     void FileSystem::SetRootPath(const Path& rootPath) {
         _roots.clear();
         _rootPath.Clear();

@@ -1,9 +1,13 @@
+#include <BECore/FileSystem/FileSystem.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
 #include <Widgets/EditorLayout/EngineTools.h>
+#include <Widgets/Export/ExportLaunch.h>
+#include <Widgets/Todo/TodoWorkersSource.h>
 #include <chrono>
 #include <gtest/gtest.h>
 #include <thread>
@@ -16,12 +20,14 @@ namespace BECore::Tests {
         const Path game = base / "game";
         MakeDirectory(engine / "config");
         MakeDirectory(game / "config");
-        Vector<Path> layers{engine / "config", game / "config"};
-        EXPECT_FALSE(FindArtGenBridge(layers).has_value());
+        FileSystem files;
+        files.AddContentRoot(engine);
+        files.AddContentRoot(game);
+        EXPECT_FALSE(FindArtGenBridge(files).has_value());
 
         const Path script = engine / "tools" / "artgen" / "artgen_bridge.py";
         WriteFile(script, "");
-        const auto found = FindArtGenBridge(layers);
+        const auto found = FindArtGenBridge(files);
         ASSERT_TRUE(found.has_value());
         EXPECT_EQ(*found, script);
         RemoveDirectory(base);
@@ -35,15 +41,50 @@ namespace BECore::Tests {
         MakeDirectory(engine / "config");
         MakeDirectory(game / "config");
         MakeDirectory(game / "tools" / "artgen" / "artgen_bridge.py");
-        const Vector<Path> layers{game / "config", engine / "config"};
-        EXPECT_FALSE(FindArtGenBridge(layers).has_value());
+        FileSystem files;
+        files.AddContentRoot(game);
+        files.AddContentRoot(engine);
+        EXPECT_FALSE(FindArtGenBridge(files).has_value());
 
         const Path script = engine / "tools" / "artgen" / "artgen_bridge.py";
         WriteFile(script, "");
-        const auto found = FindArtGenBridge(layers);
+        const auto found = FindArtGenBridge(files);
         ASSERT_TRUE(found.has_value());
         EXPECT_EQ(*found, script);
         RemoveDirectory(base);
+    }
+
+    // A project may come from somebody else, and these files are run as code
+    TEST(ArtGenLaunchTest, NoToolIsTakenFromTheProjectOrTheOverlay) {
+        const TestTempFolder folder("artgen_launch_project");
+        const Path program = folder.Root() / "engine";
+        const Path project = folder.Root() / "project";
+        const Path overlay = folder.Root() / "overlay";
+        const auto plantTools = [](const Path& root) {
+            WriteFile(root / kArtGenBridgeScript, "");
+            WriteFile(root / kExportScript, "");
+            WriteFile(root / kTodoWorkersScript, "");
+            MakeDirectory(root / kArtGenEngineFolder / "workflows");
+        };
+        MakeDirectory(program / "config");
+        plantTools(project);
+        plantTools(overlay);
+        FileSystem files;
+        files.AddContentRoot(program);
+        ASSERT_TRUE(files.SetContentOverlay(overlay).has_value());
+        ASSERT_TRUE(files.SetProjectFolder(project).has_value());
+        files.Initialize();
+
+        EXPECT_FALSE(FindArtGenBridge(files).has_value());
+        EXPECT_FALSE(FindProgramScript(files, kExportScript).has_value());
+        EXPECT_TRUE(FindArtGenEngineFolder(files).Empty());
+        EXPECT_FALSE(MakeDesktopTodoWorkersSource(files)->IsAvailable());
+
+        plantTools(program);
+        EXPECT_EQ(Require(FindArtGenBridge(files)), program / kArtGenBridgeScript);
+        EXPECT_EQ(Require(FindProgramScript(files, kExportScript)), program / kExportScript);
+        EXPECT_EQ(FindArtGenEngineFolder(files), program / kArtGenEngineFolder);
+        EXPECT_TRUE(MakeDesktopTodoWorkersSource(files)->IsAvailable());
     }
 
     TEST(ArtGenLaunchTest, TheBridgeIsToldThePortAndToLeaveWithTheEditor) {

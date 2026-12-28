@@ -1,6 +1,7 @@
 #include "EngineTools.h"
 
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <SDL3/SDL_stdinc.h>
 
 namespace BECore {
@@ -24,6 +25,17 @@ namespace BECore {
             }
         }
         return std::nullopt;
+    }
+
+    Optional<Path> FindProgramScript(const FileSystem& files, StringView script) {
+        return FindScriptInRoots(files.GetProgramRoots(), script);
+    }
+
+    void WarnOfProjectTool(const FileSystem& files, StringView tool) {
+        const Path& project = files.GetProjectFolder();
+        if (!project.Empty() && GetFileInfo(project / tool)) {
+            LOG_WARNING("[Tools] The project's {} is not run: tools come from the program", tool);
+        }
     }
 
     Optional<Path> FindEngineScript(const Vector<Path>& configLayers, StringView script) {

@@ -46,6 +46,10 @@ namespace BECore {
             return _roots;
         }
 
+        /// The content roots of the program itself, lowest priority first: those of AddContentRoot() without the project folder. What is run as
+        /// code is looked for here only, since a project (and an overlay) may come from somebody else
+        Vector<Path> GetProgramRoots() const;
+
         /// Whether SetProjectFolder() would take @p folder, asked without making or changing anything. The project that is open is not counted
         /// among the roots, so the answer also holds for a program started on @p folder
         [[nodiscard]] std::expected<void, String> CheckProjectFolder(const Path& folder) const;
