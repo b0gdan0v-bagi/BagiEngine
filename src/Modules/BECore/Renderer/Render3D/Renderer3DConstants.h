@@ -503,6 +503,7 @@ namespace BECore {
     }
 
     /// The index of light @p slot of @p packed (ObjectLights::indices)
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline uint32_t UnpackLightIndex(const Vec4& packed, uint32_t slot) {
         const Array<float, 4> floats{packed.x, packed.y, packed.z, packed.w};
         const uint32_t pair = static_cast<uint32_t>(floats[slot / kLightIndicesPerFloat]);
@@ -522,6 +523,7 @@ namespace BECore {
 
     /// The share a spot gives at the angle of cosine @p cosine from its axis, with LocalLightData's scale and offset. The lit Slang shader must
     /// compute the same.
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline float SpotFactor(float cosine, float scale, float offset) {
         const float share = std::clamp(cosine * scale + offset, 0.0f, 1.0f);
         return share * share;
@@ -631,12 +633,14 @@ namespace BECore {
 
     /// The share of a directional light a surface gets: `max(0, dot(normal, toLight))`, both unit and in the same space. The lit Slang shader
     /// must compute the same.
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] constexpr float LambertTerm(const Vec3& normal, const Vec3& toLight) {
         return std::max(0.0f, Dot(normal, toLight));
     }
 
     /// Where a point of the light's clip space (after the divide by w) lies in the shadow map: u to the right, v from the top row down, since
     /// clip Y points up. The same on every backend; the shadowed lit Slang shader must compute the same.
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] constexpr Vec2 ShadowMapUv(const Vec3& ndc) {
         return {Details::kClipToUv + ndc.x * Details::kClipToUv, Details::kClipToUv - ndc.y * Details::kClipToUv};
     }

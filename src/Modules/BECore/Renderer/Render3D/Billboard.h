@@ -20,7 +20,9 @@ namespace BECore {
         Vec2 uvSize{1.0f, 1.0f};          ///< and its size
     };
 
-    /// Billboards that share a texture, a blend mode and whether the scene's light falls on them. The order of groups and of billboards is not the draw order (BillboardBatches)
+    /// Billboards that share a texture, a blend mode and whether the scene's light falls on them. The order of groups and of billboards is not
+    /// the draw order (BillboardBatches). They are drawn in the lit pass, depth-tested but not written; every group fades into the scene's fog,
+    /// and none casts or receives a shadow
     struct BillboardGroup {
         Span<const Billboard> billboards{};  ///< not owned; alive and unchanged during Renderer3D::Render()
         ITexture* texture = nullptr;         ///< not owned, as `billboards`; null: white

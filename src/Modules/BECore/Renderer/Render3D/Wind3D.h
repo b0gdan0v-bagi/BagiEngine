@@ -77,6 +77,8 @@ namespace BECore {
      * @param root xyz: the foot of the plant in the world, which does not move; w: the plant's own turn of the sway
      * @param bend per metre, 0 for a rigid one
      * @param y the point's height in the world; at the root or below it nothing moves
+     *
+     * Reference of the shader for the tests, the engine does not call it.
      */
     [[nodiscard]] inline Vec2 WindOffset(const WindConstants& constants, const Vec4& root, float bend, float y) {
         constexpr float kTurn = 2.0f * std::numbers::pi_v<float>;

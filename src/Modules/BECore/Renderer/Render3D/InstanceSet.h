@@ -28,6 +28,8 @@ namespace BECore {
     /**
      * @brief Instances of one static mesh and material that lie in a buffer of the device, written once and drawn in groups.
      *
+     * Each draws with the pipelines, textures and shadow variant an instance of its mesh and material takes.
+     *
      * The renderer visits no instance of them: its cost is by the group. A group is one instanced draw of its first
      * `min(count, floor(density * count + phase))` instances, so whoever writes the buffer orders a group for any such prefix to be an even
      * thinning, and what a density draws is drawn at every higher one.
@@ -40,7 +42,8 @@ namespace BECore {
      * translucent blends in the order of the groups.
      *
      * With a `fade` each copy is drawn by its own distance from the camera, the levels of a model being sets of the same copies: it keeps the
-     * pixels of LodFadeShares, in the picture and in the shadow map, and a group is drawn only when its box can give such a copy. The data of
+     * pixels of LodFadeShares, in the picture and in the shadow map (seen from the same camera), with depth written and nothing blended or
+     * sorted, and a group is drawn only when its box can give such a copy. The data of
      * the copies must be written with InstanceBatches::Fade(). A material with a shader or a parameter block of its own cannot fade: the set is
      * drawn as without a `fade`, every copy.
      */

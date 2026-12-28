@@ -71,7 +71,9 @@ namespace BECore {
         Ambient ambient;
     };
 
-    /// Which moment a picture is of, for what one picture takes from the pictures before it: the motion vectors and what stands on them
+    /// Which moment a picture is of, for what one picture takes from the pictures before it: the motion vectors and what stands on them. The
+    /// previous picture is that of the previous moment: what was drawn last under another key. A changed cut or size, another device, a
+    /// picture with nothing to draw and one that needs no motion vectors forget it
     struct TemporalFrame {
         /// The key of the moment drawn: pictures of one key read the same previous moment, so the same scene gives the same picture however
         /// often it is drawn; a new key makes what was drawn last the previous one. None: Renderer3D counts its own Render() calls
@@ -110,13 +112,16 @@ namespace BECore {
         Ambient ambient;
         /// The sky as light for the instanced lit shaders, in place of `ambient`, and as the background of the lit pass (`Environment3D::showSky`);
         /// none: the flat `ambient` and the clear colour (an environment Renderer3D finds unusable counts as none, with one warning).
-        /// `EnvironmentComponent` fills it
+        /// `EnvironmentComponent` fills it. It reaches the instanced lit pipelines (the plain, surface and skinned ones; not the single-draw
+        /// ones), as `fog` does: its texture is at the last numbered slot of each, the white texture standing in when there is none. A material's
+        /// own shader gets the numbers when it declares that part of the Frame block, and the texture when it declares `environmentMap`
         Optional<Environment3D> environment;
         /// The fog the instanced lit shaders fade into; the default draws none
         Fog3D fog;
         /// Bends the instances that carry a bend (InstanceBatches::Bend()); the default is still
         Wind3D wind;
-        /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection)
+        /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection). They reach the
+        /// lit pass and the decals alone, cast no shadow, and the single-draw pipelines have none
         Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;
         Vector<InstanceSet> instanceSets;

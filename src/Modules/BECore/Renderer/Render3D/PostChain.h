@@ -30,8 +30,10 @@ namespace BECore {
      * replaces all of those.
      *
      * Knows no scene: Renderer3D draws its lit pass into ColorTarget() and then calls Resolve(). Owns the target (the picture's size, made again
-     * when that changes), one pipeline per operator and per view it has been asked for and the chains of the steps. Main thread, with the device of Prepare(); call Reset() before
-     * the renderer is destroyed.
+     * when that changes), one pipeline per operator and per view it has been asked for and the chains of the steps.
+     *
+     * The picture replaces what the output held: ColorTarget() starts with the clear colour of the caller's PassDesc, or with
+     * IRenderer::GetOutputClearColor() when that pass loads.
      */
     class PostChain {
     public:
@@ -47,7 +49,7 @@ namespace BECore {
          * is a warning of the same kind and the picture is drawn as without the view.
          *
          * @return why the chain cannot run: a device without ColorFormat::Rgba16Float, no tonemap or an exposure not above 0 in @p settings, no
-         * size, a target or a pipeline the device refuses. Nothing is recorded by it either way.
+         * size, a target or a pipeline the device refuses.
          */
         [[nodiscard]] std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
 
@@ -108,7 +110,6 @@ namespace BECore {
         void Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth = nullptr, IRenderTarget* motion = nullptr, const TemporalInput* temporal = nullptr,
                      float interval = 0.0f);
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
         /// Lets go of the target and of what the chains of the steps hold for a picture, the history too; the pipelines stay. For a picture drawn

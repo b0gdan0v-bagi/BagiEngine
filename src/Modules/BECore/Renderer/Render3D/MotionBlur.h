@@ -61,6 +61,7 @@ namespace BECore {
 
     /// The half streak, in pixels, of a pixel of the motion vector @p motion: cut to the longest one, and none for what had no place on the
     /// previous picture (kOffPictureMotion on both axes), whose direction means nothing
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline Vec2 HalfStreak(const Vec2& motion, const MotionBlurShutter& shutter) {
         if (motion.x == kOffPictureMotion && motion.y == kOffPictureMotion) {
             return Vec2{};

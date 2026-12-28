@@ -14,7 +14,8 @@ namespace BECore {
      * The projection is that of `Camera3D::ProjectionMatrix()`, a perspective one; these functions do not hold for another. A texel holds 0 at the
      * near plane and 1 at the far one, not linearly between (LinearViewDepth()), and row 0 is the top of the picture. Exactly 1 is no geometry: the
      * sky and the background. Of what Renderer3D draws, a mesh writes its depth, a translucent one too; a billboard and the sky do not, and neither
-     * does a pixel that a cutout discards. The functions below and those of `config/shaders/SceneDepth.slangh` are one definition in two languages.
+     * does a pixel that a cutout discards. The functions below and those of `config/shaders/SceneDepth.slangh` are one definition in two
+     * languages; the engine calls none of them, they are the reference for the tests.
      */
     struct SceneDepth {
         IGpuDepthTexture* texture = nullptr;  ///< not owned

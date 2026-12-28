@@ -34,128 +34,55 @@ namespace BECore {
     class IRenderer;
 
     /**
-     * @brief The 3D renderer, written once for any IGpuDevice: turns a Scene3D into a depth-tested pass, after a depth-only pass that draws the
-     * shadow map when the light casts a shadow (DirectionalLight::shadow).
+     * @brief The 3D renderer, written once for any IGpuDevice: turns a Scene3D into its passes.
      *
-     * Needs a renderer that has a device to draw a mesh, an instance set or a billboard (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
-     * made for the last device it drew on (the pipelines it has needed, a depth texture of the size it draws at, the shadow map, a white 1 x 1
-     * texture), and makes it again for another device; a pipeline whose shader was replaced in the ShaderLibrary is made anew at the next
-     * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
-     * renderer is destroyed.
+     * Needs a renderer that has a device to draw a mesh, an instance set or a billboard (RequireGpuDevice(); the SDL 2D renderer has none, so
+     * Render() says why and records nothing). Owns what it made for the last device it drew on (the pipelines it has needed, the depth textures,
+     * the shadow map, a white 1 x 1 texture, the passes below) and makes it again for another device; a pipeline whose shader was replaced in
+     * the ShaderLibrary is made anew at the next Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset()
+     * before the renderer is destroyed.
      *
-     * The passes that draw a mesh again (the shadow map, the ambient occlusion, the motion vectors) drop the faces the lit pass drops
-     * (InstanceBatches::CullOf()).
+     * The passes, in order; what a scene does not ask for records nothing:
+     * 1. the shadow map, when DirectionalLight::shadow asks for one;
+     * 2. the ambient occlusion: a depth pass of the opaque meshes and the AmbientOcclusionPass;
+     * 3. the lit pass: the sky, the instance sets (InstanceSetDraws), the instances (Scene3D says the order) and the billboards
+     *    (BillboardBatches); cut in two around the DecalPass, and followed by the ScreenReflectionPass, what is see-through drawn after it;
+     * 4. the MotionPass, for what reads the previous moment;
+     * 5. the PostChain, when Scene3D::post asks for a tonemap;
+     * 6. the UpscalePass, when Scene3D::renderScale is below 1.
+     * They are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load. The lifecycle
+     * the passes share is at `Gpu/PipelineRemake.h`.
      *
-     * The point and spot lights of the scene reach the lit pass and the decals alone: at most kMaxLocalLights of them the picture, and each
-     * instance and each decal at most kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines
-     * below have none.
-     *
-     * With a decal of Scene3D::decals in view over something that takes it the lit pass is three: the sky and the opaque instances and sets
-     * that receive decals; DecalPass over the same colour target, with no depth attachment and the depth of the first read as a texture; then,
-     * into the target and the depth as they were left, the opaque ones that receive none, the see-through ones and the billboards. So what is
-     * in front of a decal and takes none covers it by being drawn over it. Without such a decal the pass is one. A buffer or a pipeline the
-     * device refuses leaves the picture without decals, with one warning.
-     *
-     * With Scene3D::screenReflections on, a tonemap and a surface that can reflect, the lit pass is followed by ScreenReflectionPass, which adds
-     * the reflections of the opaque picture into the same colour target; what is see-through, billboards included, is then drawn over them in a
-     * pass of its own. A pipeline or a target the device refuses leaves the picture without reflections, with one warning.
-     *
-     * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
-     *
-     * Scene3D::instanceSets are drawn group by group from their own buffers (SetInstanceBuffer()), with no work by the instance and nothing of them
-     * written by a frame; each with the pipelines, textures and shadow variant an instance of its mesh and material takes. A group is culled whole by
-     * its box, against the camera's frustum for the picture and against the light's box or every cascade for the shadow map, where it casts only
-     * within the set's shadow distance (InstanceSetDraws); the groups that cast are casters of the cascade fit. Their draws come after the sky and
-     * before every instance of the list, so what is translucent there and the billboards stay over them. They take no local light.
-     *
-     * A set with a fade (InstanceSet::fade) takes surface pipelines whose vertex stage gives each copy its share of the pixels by its distance
-     * from the camera and whose fragment stage drops the rest by a screen pattern, depth written, nothing blended or sorted; the shadow map
-     * drops the same way, seen from the same camera. The Draw block (LodFadeConstants) is set once for a set.
-     *
-     * Scene3D::wind bends the instances of a set that carry a bend (InstanceSet), in both passes; a group of them is culled by its box with
-     * the wind's reach.
-     *
-     * With Scene3D::ambientOcclusion on, what the camera sees of the opaque meshes is drawn once more before the lit pass, depth only, with
-     * the depth pipelines of the shadow map, and the AmbientOcclusionPass works the occlusion out of that depth at the lit pass's size. Left
-     * out of it: what is see-through (InstanceBatches::IsOpaque()), an instance that fades by its own value and the billboards; a mesh of a
-     * material with its own shader is drawn as the plain mesh. Off, it records and makes nothing and keeps only its pipelines. A texture, a target or a pipeline
-     * the device refuses leaves the picture without occlusion, with one warning.
-     *
-     * The instanced lit pipelines multiply their ambient and environment light, never a light or the emission, by the occlusion, which they
-     * read from their screen texture, the slot behind the environment's; a material's own shader is given it by the name `ambientOcclusionMap`.
-     * The slot holds white for a picture without occlusion and for a batch the depth pass leaves out, and a pixel with an alpha below 1 takes
-     * none.
-     *
-     * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines (the plain, surface and skinned ones; not the single-draw ones): the
-     * environment texture is bound to the last numbered slot of each, the white texture standing in when the scene has none. A material's own
-     * shader gets the numbers when it declares that part of the Frame block, and the texture when it declares `environmentMap`. The environment's
-     * sky (Environment3D::showSky) is the first draw of the lit pass, a full-screen triangle that every instance then covers or blends over; a
-     * scene with nothing to draw has no pass, so its sky is the clear colour. The sky is never fogged, and does not need the environment's light
-     * (an intensity of 0).
-     *
-     * Scene3D::billboardGroups are drawn in the lit pass far to near across all groups (BillboardBatches): quads that face the camera,
-     * depth-tested but not written, blended by their group's mode. A lit group takes the scene's light, every group fades into its fog, and
-     * none casts or receives a shadow. All come after the instances with an opaque tint; among those that keep the list order, which stays as
-     * it is, a billboard is drawn before the first one whose box's centre is nearer to the camera than the billboard, and after the last one
-     * when none is.
-     *
-     * With Scene3D::post asking for a tonemap, and a device that has ColorFormat::Rgba16Float, the lit pass draws into a float target of the
-     * output's size instead (its pipelines are made for that format) and the PostChain draws the tonemapped picture over the whole output after
-     * it, which replaces what the output held: that target starts with the clear colour of @p base, or with IRenderer::GetOutputClearColor()
-     * when @p base loads. Where the chain cannot run (the device lacks the format, no target) the pass is the plain one and one warning says why.
-     * The chain is also given the lit pass's depth with the camera's projection (SceneDepth), which `post.depthOfField` blurs by and `post.view` can
-     * show in the picture's place.
-     *
-     * With a tonemap and `post.taa` on the picture is anti-aliased over time (TemporalChain): the camera of the lit pass, the sky and the ambient
-     * occlusion is jittered by JitterOfKey() (culling, shadows and picking are not), and the depth of the previous moment is kept besides.
-     * NeedsTemporalFrames() says whether drawing the next moment would still refine a still picture.
-     *
-     * With a tonemap and `post.motionBlur` on, what moved since the previous moment is blurred along its way (MotionBlurChain) by the time
-     * between the two (TemporalFrame::seconds); NeedsTemporalFrames() then also says that the picture drawn holds a streak of a movement.
-     *
-     * With a tonemap and `post.taa` or `post.motionBlur` on or the view PostView::Motion, the MotionPass writes the motion vectors of the lit picture after the lit
-     * pass. The previous picture it compares with is that of the previous moment (Scene3D::temporal): what was drawn last under another key.
-     * A changed cut or size, another device, a picture with nothing to draw and one that needs no motion vectors forget it. An instance
-     * with a `motionId` is followed by it: where it moved or changed its pose, its own motion is drawn over the camera's, and so is that of the
-     * instance sets the wind moves. See-through instances and billboards mark their pixels reactive.
-     *
-     * With Scene3D::renderScale below 1 the lit pass, its depth and the post chain have the output's size times the scale, the finished picture
-     * goes into a target of that size, and one last pass stretches it over the whole output (UpscalePass), with or without a tonemap. It
-     * replaces what the output held, as a tonemap does. Every aspect stays the output's, and the shadow map keeps its size. Where the target or
-     * the pipeline cannot be made the picture is drawn at the whole size and one warning says why.
+     * A step the device refuses is left out of the picture, with one warning; what the picture cannot do without is the error of Render().
      */
     class Renderer3D {
     public:
         /**
          * @brief Draws @p scene on @p renderer's device.
          *
-         * A scene without an instance that has a mesh, without a drawable instance set and without a billboard succeeds and asks nothing of the renderer: no pass (so `colorLoadOp`
-         * clears nothing either), no pipeline, no depth texture, so a 2D game pays nothing. One of billboards alone draws them, with no shadow
-         * pass.
+         * A scene without an instance that has a mesh, without a drawable instance set and without a billboard succeeds and asks nothing of
+         * the renderer: no pass (so `colorLoadOp` clears nothing either), no pipeline, no depth texture, so a 2D game pays nothing. One of
+         * billboards alone draws them, with no shadow pass.
          *
          * @p base says where the lit pass draws (its `target`, see PassDesc) and what the color attachment does on opening (`colorLoadOp`,
          * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size it draws at (that of the target, or the output
-         * size when it is null, times Scene3D::renderScale), cleared to 1. An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
+         * size when it is null, times Scene3D::renderScale), cleared to 1. An instance without a mesh is skipped; one without a texture is
+         * drawn with a white one, so its tint is its color. A material with content of its own (Material::asset) gives the shader, the state
+         * and the parameter block of its instances (`Renderer/Material/CLAUDE.md`, "Drawing").
          *
-         * A material with content of its own (Material::asset) gives the shader, the state and the parameter block of its instances
-         * (`Renderer/Material/CLAUDE.md`, "Drawing").
-         *
-         * Instances of one mesh that bind the same textures and want the same pipeline are one instanced draw (Scene3D says the order). Their data
-         * goes to the device once per call and both passes draw from it; when the device has no memory for it (it logs why) the passes open and
-         * draw nothing.
-         *
-         * A skinned mesh is drawn in the pose of its instance's joints, in both passes. The matrices go to the device once per call too; when it
-         * has no memory for them (it logs why) the skinned meshes are left out and the rest is drawn.
+         * The instance data and the joint matrices of the skinned meshes go to the device once per call, and every pass draws from them. When
+         * it has no memory for the first the passes open and draw nothing; for the second the skinned meshes are left out (it logs why).
          *
          * A pass draws only the instances whose box (WorldBounds()) reaches what it looks through: the camera's frustum in the lit pass, the
-         * light's box in the shadow map (with cascades: the box of any of them); one whose mesh has no box is drawn in both. So the picture is that of the whole list, and what was left
-         * out is counted (IRenderer::CountCulled()). The passes open even when everything is left out.
+         * light's box in the shadow map (with cascades: the box of any of them); one whose mesh has no box is drawn in both. So the picture is
+         * that of the whole list, and what was left out is counted (IRenderer::CountCulled()). The passes open even when everything is left
+         * out.
          *
          * With a shadow, every instance with a mesh whose box reaches the light's box casts it, whatever the alpha of its tint or texture; a
-         * cutout (InstanceBatch::cutout) casts only where its texel alpha times tint alpha reaches the cutoff. Every one drawn receives it. With
-         * cascades (DirectionalShadow::cascades) the one depth pass draws the map of each into its tile of an atlas, with the same instances.
+         * cutout (InstanceBatch::cutout) casts only where its texel alpha times tint alpha reaches the cutoff. Every one drawn receives it.
          * @return why nothing was drawn (no device, no size, a shadow of no resolution or of a light without a direction, of no radius when it
-         * has no cascades or with a distance not above the near plane when it has, a skinned mesh with fewer joint matrices than Mesh::JointCount(), a pipeline or a resource that could not be made)
+         * has no cascades or with a distance not above the near plane when it has, a skinned mesh with fewer joint matrices than
+         * Mesh::JointCount(), a pipeline or a resource that could not be made)
          */
         [[nodiscard]] std::expected<void, String> Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base);
 

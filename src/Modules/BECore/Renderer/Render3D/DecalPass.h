@@ -33,8 +33,11 @@ namespace BECore {
      * @brief The pass of Renderer3D that lays the decals over the lit depth: it draws into the colour target of the lit pass with no depth
      * attachment and reads that pass's depth as a texture.
      *
-     * Knows no scene: DecalBatches says the draws. Owns the box and the pipelines, each made when first needed. Main thread, with the device of
-     * Prepare(); call Reset() before the renderer is destroyed.
+     * Knows no scene: DecalBatches says the draws. Owns the box and the pipelines, each made when first needed.
+     *
+     * Renderer3D cuts the lit pass in two around it: before it the sky and the opaque instances and sets that receive decals, after it, into
+     * the target and the depth as they were left, the opaque ones that receive none, the see-through ones and the billboards. So what is in
+     * front of a decal and takes none covers it by being drawn over it.
      */
     class DecalPass {
     public:
@@ -50,10 +53,8 @@ namespace BECore {
         /// for these draws, this shadow and this format
         void Record(IGpuDevice& device, const DecalPassInput& input, Span<const DecalDraw> draws, const GpuFrameInstances& instances);
 
-        /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the box and the pipelines
         void Reset();
 
         /**

@@ -30,6 +30,7 @@ namespace BECore {
 
     /// Which pixels a copy keeps: those whose LodFadeNoise() is at or above `out` and below `in`. Two sets that name one border share the
     /// pixels of a copy exactly, at every distance and with no state
+    /// Reference of the shader for the tests, the engine does not call it
     struct LodFadeShares {
         float in = 1.0f;   ///< switched in past the near border
         float out = 0.0f;  ///< gone past the far border or the draw distance
@@ -51,6 +52,7 @@ namespace BECore {
     }
 
     /// The shares of an instance from what EncodeInstanceFade() wrote
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline LodFadeShares DecodeInstanceFade(float code) {
         const float value = -code;
         if (value >= kInstanceFadeOut) {
@@ -81,6 +83,7 @@ namespace BECore {
     }
 
     /// Of a copy of size @p size whose root is @p distance from the camera
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline LodFadeShares ComputeLodFadeShares(const LodFadeBorders& borders, float distance, float size) {
         const auto pastBorder = [distance, size](float border) {
             const float at = border * size;
@@ -118,6 +121,7 @@ namespace BECore {
     }
 
     /// The value in (0, 1) the pixel (@p x, @p y) of a target compares a copy's shares with: a 4 x 4 Bayer pattern
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline float LodFadeNoise(uint32_t x, uint32_t y) {
         constexpr uint32_t kSide = 4;
         // The 2 x 2 pattern {0, 2; 3, 1}, taken of the low bit of each coordinate and then of the high one
