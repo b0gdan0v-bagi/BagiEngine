@@ -786,13 +786,16 @@ namespace BECore::Tests {
         EXPECT_EQ(Ask("list_types", R"({"creatable":1})").ErrorCode(), "invalid_params");
     }
 
+    TEST_F(ReflectionControlTest, AnUnknownParamOfTheTypeMethodsNamesWhatTheyTake) {
+        const ControlReply list = Ask("list_types", R"({"bsae":"IWidget"})");
+        EXPECT_EQ(list.ErrorCode(), "invalid_params");
+        EXPECT_EQ(list.ErrorMessage(), "'bsae' is not a parameter of list_types: it takes base, recursive, creatable, query, limit, fields");
+        const ControlReply describe = Ask("describe_type", R"({"name":"RcTool","limit":3})");
+        EXPECT_EQ(describe.ErrorCode(), "invalid_params");
+        EXPECT_EQ(describe.ErrorMessage(), "'limit' is not a parameter of describe_type: it takes name, fields");
+    }
+
     TEST_F(ReflectionControlTest, ListTypesRefusesWhatItDoesNotTake) {
-        const ControlReply unknown = Ask("list_types", R"({"bsae":"IWidget"})");
-        EXPECT_EQ(unknown.ErrorCode(), "invalid_params");
-        const String message = unknown.ErrorMessage();
-        for (const char* name : {"base", "recursive", "creatable", "query", "limit", "fields"}) {
-            EXPECT_NE(message.find(name), String::npos) << "the message names " << name << ": " << message.c_str();
-        }
         for (const char* limit : {"0", "201", "-1", "\"x\"", "1.5", "true", "null"}) {
             EXPECT_EQ(Ask("list_types", Format(R"({{"base":"IWidget","limit":{}}})", limit)).ErrorCode(), "invalid_params") << limit;
         }
@@ -846,9 +849,6 @@ namespace BECore::Tests {
         EXPECT_EQ(Ask("describe_type", R"({"name":"RcTool","fields":"methods"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Ask("describe_type", R"({"name":"RcTool","fields":[3]})").ErrorCode(), "invalid_params");
 
-        const ControlReply unknown = Ask("describe_type", R"({"name":"RcTool","limit":3})");
-        EXPECT_EQ(unknown.ErrorCode(), "invalid_params");
-        EXPECT_NE(unknown.ErrorMessage().find("fields"), String::npos) << "the message names what it takes";
         const ControlReply badName = Ask("describe_type", R"({"name":"RcTool","fields":["nope"]})");
         EXPECT_NE(badName.ErrorMessage().find("allEvents"), String::npos);
     }

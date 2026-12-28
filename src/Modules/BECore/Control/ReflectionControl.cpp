@@ -287,20 +287,6 @@ namespace BECore {
             return joined;
         }
 
-        /// A member of @p params that is none of @p allowed is refused with the names the method takes, so a client that misspelled one learns it at once instead of getting the default
-        template <size_t N>
-        std::expected<void, ControlError> RefuseUnknownMembers(JsonView params, StringView method, const Array<StringView, N>& allowed) {
-            for (const JsonMember member : params.Members()) {
-                const auto known = [&member](StringView name) { return member.key.TextEquals(name); };
-                if (eastl::find_if(allowed.begin(), allowed.end(), known) == allowed.end()) {
-                    String key;
-                    member.key.ReadText(key);
-                    return InvalidParams(Format("'{}' is not an argument of {}; it takes: {}", ShownClientText(key), method, JoinNames(allowed)));
-                }
-            }
-            return {};
-        }
-
         /// The `fields` array: strings that are all in @p allowed, as their positions there; absent and `[]` are no name
         template <size_t N>
         std::expected<Vector<size_t>, ControlError> ReadFieldNames(JsonView params, const Array<StringView, N>& allowed) {
@@ -354,8 +340,8 @@ namespace BECore {
 
         void HandleListTypes(ControlCall& call, const ControlService& service) {
             const JsonView params = call.Params();
-            if (const auto refused = RefuseUnknownMembers(params, "list_types", kListTypesMembers); !refused) {
-                call.Fail(refused.error());
+            if (const Optional<ControlError> refused = CheckParamNames(params, "list_types", {kListTypesMembers.data(), kListTypesMembers.size()})) {
+                call.Fail(*refused);
                 return;
             }
             const TypeRegistry& registry = TypeRegistry::GetInstance();
@@ -414,8 +400,8 @@ namespace BECore {
 
         void HandleDescribeType(ControlCall& call, const ControlService& service) {
             const JsonView params = call.Params();
-            if (const auto refused = RefuseUnknownMembers(params, "describe_type", kDescribeTypeMembers); !refused) {
-                call.Fail(refused.error());
+            if (const Optional<ControlError> refused = CheckParamNames(params, "describe_type", {kDescribeTypeMembers.data(), kDescribeTypeMembers.size()})) {
+                call.Fail(*refused);
                 return;
             }
             const auto name = RequireParamString(params, "name");
