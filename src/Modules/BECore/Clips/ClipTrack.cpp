@@ -4,26 +4,6 @@
 
 namespace BECore {
 
-    float PositiveOrZero(float value) {
-        return value > 0.0f && std::isfinite(value) ? value : 0.0f;
-    }
-
-    float ClipTime(double time, float duration, bool loop) {
-        if (!(duration > 0.0f)) {
-            return 0.0f;
-        }
-        if (!loop) {
-            return static_cast<float>(eastl::clamp(time, 0.0, static_cast<double>(duration)));
-        }
-        double wrapped = std::fmod(time, static_cast<double>(duration));
-        if (wrapped < 0.0) {
-            wrapped += duration;
-        }
-        // Rounding to float may reach the end, which of a loop is its start
-        const float result = static_cast<float>(wrapped);
-        return result < duration ? result : 0.0f;
-    }
-
     ClipStep ClipHead::Advance(float seconds, float duration) {
         ClipStep step;
         if (!clip) {
@@ -34,7 +14,7 @@ namespace BECore {
         // In doubles: a long step at a high speed is past what a float holds
         step.length = static_cast<double>(seconds) * speed;
         const double next = static_cast<double>(time) + step.length;
-        time = ClipTime(next, duration, loop);
+        time = LoopedClipTime(next, duration, loop);
         isAtStart = false;
         step.to = time;
         if (loop && duration > 0.0f) {
@@ -45,7 +25,7 @@ namespace BECore {
 
     void ClipHead::Seek(float seconds, float duration) {
         if (clip && std::isfinite(seconds)) {
-            time = ClipTime(seconds, duration, loop);
+            time = LoopedClipTime(seconds, duration, loop);
             isAtStart = false;
         }
     }

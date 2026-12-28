@@ -121,7 +121,7 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 
 ## The clock of the animators (`ClipTrack.h`)
 
-`ModelAnimator` (`Model/CLAUDE.md`) and `SkeletonAnimator` (`Skeleton2D/CLAUDE.md`) play a layer on one `ClipFadeTrack`: the clip's time, what `Play()`, `Stop()` and a seek do, and the cross-fade. A rule of playing is changed there, once. The file is not about `AnimationClip`, and its names differ from `ClipTrack` of `AnimationClip.h`, a track of keys.
+`ModelAnimator` (`Model/CLAUDE.md`) and `SkeletonAnimator` (`Skeleton2D/CLAUDE.md`) play a layer on one `ClipFadeTrack`: the clip's time, what `Play()`, `Stop()` and a seek do, and the cross-fade. A rule of playing is changed there, once; where a clip is at a time (wrap or hold) is `LoopedClipTime()` of `Animation/ClipTime.h`. The file is not about `AnimationClip`, and its names differ from `ClipTrack` of `AnimationClip.h`, a track of keys.
 
 - It holds no pose: it knows a clip by index, the caller gives its duration, and sampling, mixing, masks, events and root motion stay with each player.
 - **An interrupting fade** calls the player's `freeze` before any field changes: the picture to keep is computed from the running fade.

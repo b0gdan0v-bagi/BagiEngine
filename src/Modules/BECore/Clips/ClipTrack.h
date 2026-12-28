@@ -1,16 +1,11 @@
 #pragma once
 
+#include <BECore/Animation/ClipTime.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 
 namespace BECore {
-
-    /// @p value when it is finite and above 0, else 0: what a speed, a fade, a weight and a time step of a clip player are kept to
-    [[nodiscard]] float PositiveOrZero(float value);
-
-    /// Where a clip of @p duration seconds is at @p time: a looping one wraps, a one-shot holds its ends
-    [[nodiscard]] float ClipTime(double time, float duration, bool loop);
 
     /// What one step did to a playing clip, in seconds of the clip
     struct ClipStep {
@@ -32,7 +27,7 @@ namespace BECore {
         /// Plays on by @p seconds, a finite number above 0; without a clip the step is empty
         ClipStep Advance(float seconds, float duration);
 
-        /// Moves the clip to @p seconds by ClipTime(); nothing without a clip or for a time that is not finite
+        /// Moves the clip to @p seconds by LoopedClipTime(); nothing without a clip or for a time that is not finite
         void Seek(float seconds, float duration);
 
         /// The clip does not loop and stands at its end
