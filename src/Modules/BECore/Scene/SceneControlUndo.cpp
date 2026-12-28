@@ -118,8 +118,9 @@ namespace BECore {
             return client->GetAuthorName();
         }
 
-        /// The state of the history after the call; a history bound to another scene has nothing to say about this one, so the answer keeps its zeros
-        void FillState(SceneUndoAnswer& answer, const SceneEditHistory& history, bool bound) {
+        /// The state of the history after the call; a history bound to another scene has no steps of this one, so the answer keeps their zeros
+        void FillState(SceneUndoAnswer& answer, const SceneEditHistory& history, Scene& scene, bool bound) {
+            answer.dirty = history.IsDirty(scene);
             if (!bound) {
                 return;
             }
@@ -127,7 +128,6 @@ namespace BECore {
             answer.canRedo = steps.CanRedo();
             answer.canUndo = steps.CanUndo();
             answer.count = steps.GetStepCount();
-            answer.dirty = history.IsDirty();
             answer.position = steps.GetPosition();
         }
 
@@ -165,7 +165,7 @@ namespace BECore {
                     answer.dropped = result == EditResult::StepDropped;
                 }
             }
-            FillState(answer, source.history, bound);
+            FillState(answer, source.history, **scene, bound);
             call.ReplyObject(answer);
         }
 
@@ -199,7 +199,7 @@ namespace BECore {
                 writer.Member("canRedo", bound && steps.CanRedo());
                 writer.Member("canUndo", bound && steps.CanUndo());
                 writer.Member("count", count);
-                writer.Member("dirty", bound && source.history.IsDirty());
+                writer.Member("dirty", source.history.IsDirty(**scene));
                 writer.Key("group");
                 if (const SceneEditHistory::OpenGroup* const group = bound ? source.history.GetOpenGroup() : nullptr) {
                     writer.BeginObject();

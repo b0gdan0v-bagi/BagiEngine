@@ -116,10 +116,11 @@ namespace BECore {
         const bool complete = snapshot.RestoreByName(scenes);
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
         if (history.IsBoundTo(*scene)) {
-            // The steps name nodes that are gone; what the scene holds now is what the file holds
+            // The steps name nodes that are gone
             history.DropSteps();
-            history.MarkSaved();
         }
+        // What the scene holds now is what the file holds
+        history.MarkSaved(*scene);
         ScenesRestoredEvent::Emit();
         return complete;
     }

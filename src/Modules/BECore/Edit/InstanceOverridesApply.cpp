@@ -481,7 +481,7 @@ namespace BECore {
             if (applied > 0) {
                 _result.replaced = _sync.Apply(&_result.notes);
                 // The saved scene still holds the overrides that have left it
-                CoreManager::GetSceneEditHistory().MarkChangedOutside();
+                CoreManager::GetSceneEditHistory().MarkChangedOutside(_scene);
                 const AuthoredView left(_scene);
                 PrefabApplyUndo& undo = _result.undo;
                 undo._scene = _scene.GetRootNode().GetRuntimeId();
