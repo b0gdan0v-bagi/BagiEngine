@@ -16,7 +16,6 @@ namespace BECore {
         _storeHandle = ConfigDocumentStoreRegistry::GetInstance().Register(_store);
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveDocument(id); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
-        _configFiles = AssetConfigFilesRegistry::GetInstance().Register(*this);
         Subscribe<AssetSelectedEvent, &ConfigEditorPanelModel::OnAssetSelected>(this);
     }
 
@@ -28,10 +27,6 @@ namespace BECore {
         _store.UseConfigManager(manager);
         _view.reloadConfirmOpen = false;
         _view.saveRefusedOpen = false;
-    }
-
-    void ConfigEditorPanelModel::AppendConfigFiles(Vector<PoolString>& out) const {
-        AppendConfigFilePaths(_store.GetConfigManager(), out);
     }
 
     void ConfigEditorPanelModel::AppendDocuments(Vector<EditorDocumentState>& out) {

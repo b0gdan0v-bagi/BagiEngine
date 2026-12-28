@@ -8,9 +8,10 @@
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Utils/AsciiText.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
-#include <Widgets/AssetBrowser/AssetConfigFiles.h>
+#include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 
 namespace BECore {
 
@@ -203,12 +204,12 @@ namespace BECore {
     }
 
     void AssetCatalog::AppendConfigFiles(const FileSystem& fileSystem) {
-        const IAssetConfigFiles* const source = AssetConfigFilesRegistry::GetInstance().Get();
-        if (source == nullptr) {
+        const ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get();
+        if (store == nullptr) {
             return;
         }
         Vector<PoolString> configs;
-        source->AppendConfigFiles(configs);
+        AppendConfigFilePaths(store->GetConfigManager(), configs);
         HashMap<PoolString, size_t> listed;
         listed.reserve(_files.size());
         for (size_t i = 0; i < _files.size(); ++i) {

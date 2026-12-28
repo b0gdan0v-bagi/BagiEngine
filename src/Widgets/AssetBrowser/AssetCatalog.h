@@ -67,7 +67,7 @@ namespace BECore {
      */
     class AssetCatalog {
     public:
-        /// Lists every layer of the asset mounts again, then the files of `AssetConfigFilesRegistry`; reads the `.xml` files under `config` to tell their kinds
+        /// Lists every layer of the asset mounts again, then the config files of the store in `ConfigDocumentStoreRegistry`; reads the `.xml` files under `config` to tell their kinds
         void Rebuild(const FileSystem& fileSystem);
 
         /// The mounts in the order of `GetAssetMounts`, each in the order of `FileSystem::EnumerateFiles`, then the config files that listing misses
