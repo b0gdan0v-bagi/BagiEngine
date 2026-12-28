@@ -125,6 +125,7 @@ namespace BECore {
         // A file that now holds the edits also leaves none unsaved, but does not move the current form
         _lastSaveLostEdits = hadEdits && !HasUnsavedEdits() && _revision != revision;
         if (!HasUnsavedEdits()) {
+            _history.MarkSaved();
             return std::exchange(_pendingNotes, {});
         }
         if (const Vector<String> problems = FindSaveProblems(); !problems.empty()) {
@@ -147,7 +148,7 @@ namespace BECore {
             return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be written", ClientName())));
         }
         _fileText = std::move(written);
-        _base = _current;
+        TakeCurrentAsSaved();
         LOG_INFO("{}: saved to {}", LogName(), target.View());
         NoteProjectFileWritten(_fileSystem, target);
         for (String& note : _pendingNotes) {
@@ -176,10 +177,19 @@ namespace BECore {
             return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be written", ClientName())));
         }
         _fileText = String(text);
-        _base = _current;
+        TakeCurrentAsSaved();
         LOG_INFO("{}: restored to the bytes it had, in {}", LogName(), target.View());
         NoteProjectFileWritten(_fileSystem, target);
         return {};
+    }
+
+    void XmlFileDocument::TakeCurrentAsSaved() {
+        _base = _current;
+        _history.MarkSaved();
+        // Left stale, what the save itself moved would read as another writer's change and drop the steps
+        if (std::expected<String, String> dependencies = ReadDependencies(_fileText)) {
+            _dependencies = std::move(*dependencies);
+        }
     }
 
     std::expected<Optional<String>, ControlError> XmlFileDocument::PatchCopy(XmlDocument& document) {

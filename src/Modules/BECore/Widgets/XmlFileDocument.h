@@ -180,6 +180,8 @@ namespace BECore {
         /// Makes @p document, an empty one, the file with the unsaved edits, which loads as the current form. Answers the note of an element that had to
         /// be rewritten, and `save_failed` when no such text can be made
         [[nodiscard]] std::expected<Optional<String>, ControlError> PatchCopy(XmlDocument& document);
+        /// For a file just written as the current form: it becomes the base and the saved point of the history
+        void TakeCurrentAsSaved();
         bool Apply(IEditCommand& command, EditSide side);
         /// Makes @p form the current one, and moves the revision when that changes it
         void SetCurrent(String form);
