@@ -24,7 +24,8 @@ namespace BECore {
 
     /**
      * @brief Writes the generated model @p sourceFile into @p assetsDir (the game's top `assets` layer) as `artgen/<name>.glb`, with
-     * `artgen/<name>.artgen.json`: the generation's record plus `accepted`, replacing an earlier accept of the name. No services.
+     * `artgen/<name>.glb.artgen.json`: the generation's record plus `accepted`, replacing an earlier accept of the name (a legacy record of the
+     * model goes, RemoveLegacyProvenance). No services. A name whose file or record the folder holds in other letters is refused, nothing written.
      *
      * The bytes go in as they are, and only after ImportGlb read them: a bad name, an unreadable source, a file the engine refuses and an
      * `attribution` of the provenance that ReadArtGenAttribution refuses are errors and nothing is written. The game's notices file, beside

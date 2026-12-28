@@ -1,6 +1,7 @@
 #include "ArtGenAccept.h"
 
 #include <BECore/Audio/AudioSourceComponent.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonMemberMap.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -43,6 +44,11 @@ namespace BECore {
                 return std::unexpected(Format("cannot copy '{}' to '{}': {}", from.View(), to.View(), copied.error()));
             }
             return {};
+        }
+
+        /// The record of an older editor, named by the stem alone, so media files of one stem shared it
+        Path LegacyProvenanceFileOf(const Path& mediaFile) {
+            return mediaFile.ReplaceExtension(kProvenanceExtension);
         }
 
         /// The record an image or a sound accept merges into: a variant may have no provenance file, but one that is there has to read
@@ -119,6 +125,61 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// Whether the file name of the path at `accepted.<key>` is @p name, ASCII case ignored
+        bool AcceptedNames(JsonView accepted, StringView key, StringView name) {
+            const Optional<String> path = GetParamString(accepted, key);
+            return path && AsciiText::EqualsIgnoreCase(PathFilename(StringView(*path)), name);
+        }
+
+        /// Whether the legacy record @p record is the one of @p media: what its `accepted` names, or with none its `kind`. One that is not there
+        /// or does not read is nobody's
+        bool IsLegacyRecordOf(const Path& record, const Path& media) {
+            const auto text = ReadTextFile(record);
+            if (!text) {
+                return false;
+            }
+            JsonTape tape;
+            if (!tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
+                return false;
+            }
+            const JsonView root(tape, 0);
+            const StringView extension = PathExtension(media.View());
+            if (const Optional<JsonView> accepted = FindParam(root, "accepted")) {
+                if (AsciiText::EqualsIgnoreCase(extension, kPngExtension)) {
+                    const Optional<String> sprite = GetParamString(*accepted, "sprite");
+                    return sprite && AsciiText::EqualsIgnoreCase(StringView(*sprite), PathStem(media.View()));
+                }
+                const StringView name = PathFilename(media.View());
+                if (AsciiText::EqualsIgnoreCase(extension, kWavExtension)) {
+                    return AcceptedNames(*accepted, "clip", name);
+                }
+                return AsciiText::EqualsIgnoreCase(extension, kArtGenModelExtension) && AcceptedNames(*accepted, "model", name);
+            }
+            const Optional<String> kind = GetParamString(root, "kind");
+            const Optional<StringView> ofKind = GameExtensionOf(kind ? StringView(*kind) : StringView(kKindImage));
+            return ofKind && AsciiText::EqualsIgnoreCase(*ofKind, extension);
+        }
+
+        /// Removes @p record; a file that is not there is no error
+        std::expected<void, String> RemoveRecord(const Path& record) {
+            if (!GetFileInfo(record)) {
+                return {};
+            }
+            if (const auto removed = RemoveFile(record); !removed) {
+                return std::unexpected(Format("cannot remove the old '{}': {}", record.View(), removed.error()));
+            }
+            return {};
+        }
+
+        /// The app's file of @p name under @p assetsDir, in the spelling the folder holds it: a sprite renamed in case only keeps the file it has
+        Path AppMediaFile(const Path& assetsDir, StringView name, StringView extension) {
+            Path file = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, extension);
+            if (const Optional<String> other = FindFileOfOtherCase(file)) {
+                return file.Parent() / StringView(*other);
+            }
+            return file;
+        }
+
         /// The `seed` of the record when it is an integer that fits 64 bits
         Optional<int64_t> SeedOf(const JsonMemberMap& record) {
             const String* text = record.Find("seed");
@@ -172,16 +233,6 @@ namespace BECore {
             return !a->source.has_value() || (a->source->texturePath == b->source->texturePath && IsSameRect(a->source->rect, b->source->rect));
         }
 
-        /// Refuses a write where the folder has @p media or its @p record in other letters: on Windows and macOS it would be that file
-        std::expected<void, String> CheckFileCase(const Path& media, const Path& record) {
-            for (const Path* const file : {&media, &record}) {
-                if (const Optional<String> other = FindFileOfOtherCase(*file)) {
-                    return std::unexpected(OtherCaseError(PathFilename(file->View()), *other));
-                }
-            }
-            return {};
-        }
-
         void ReloadUnder(SceneNode& node, PoolString sprite, PoolString texturePath, uint32_t& count) {
             if (auto renderer = node.GetComponent<SpriteRendererComponent>()) {
                 if ((!sprite.Empty() && renderer->_spriteId == sprite) || (!texturePath.Empty() && renderer->_texturePath == texturePath)) {
@@ -195,6 +246,15 @@ namespace BECore {
         }
 
     }  // namespace
+
+    std::expected<void, String> CheckFileCase(const Path& media, const Path& record) {
+        for (const Path* const file : {&media, &record}) {
+            if (const Optional<String> other = FindFileOfOtherCase(*file)) {
+                return std::unexpected(OtherCaseError(PathFilename(file->View()), *other));
+            }
+        }
+        return {};
+    }
 
     std::expected<void, String> WriteArtGenProvenance(const Path& file, const JsonMemberMap& record) {
         String text;
@@ -403,6 +463,9 @@ namespace BECore {
         if (auto result = WriteArtGenProvenance(written.provenanceFile, *record); !result) {
             return std::unexpected(result.error());
         }
+        if (auto result = RemoveLegacyProvenance(written.wavFile); !result) {
+            return std::unexpected(result.error());
+        }
         return written;
     }
 
@@ -591,22 +654,23 @@ namespace BECore {
             if (auto result = WriteImageProvenance(png, std::move(record), sprite, copied); !result) {
                 return std::unexpected(result.error());
             }
-            return copied;
-        }
-        if (auto result = CopyOver(png, copied.pngFile); !result) {
-            return std::unexpected(result.error());
-        }
-        if (!provenance.Empty() && GetFileInfo(provenance).has_value()) {
-            if (auto result = CopyOver(provenance, copied.provenanceFile); !result) {
+        } else {
+            if (auto result = CopyOver(png, copied.pngFile); !result) {
                 return std::unexpected(result.error());
             }
-        } else {
-            // No record for this picture: the file an earlier accept of the name left describes another variant (its seed, its `kept`)
-            if (GetFileInfo(copied.provenanceFile).has_value()) {
-                if (const auto removed = RemoveFile(copied.provenanceFile); !removed) {
-                    return std::unexpected(Format("cannot remove the old '{}': {}", copied.provenanceFile.View(), removed.error()));
+            if (!provenance.Empty() && GetFileInfo(provenance).has_value()) {
+                if (auto result = CopyOver(provenance, copied.provenanceFile); !result) {
+                    return std::unexpected(result.error());
+                }
+            } else {
+                // No record for this picture: the file an earlier accept of the name left describes another variant (its seed, its `kept`)
+                if (auto result = RemoveRecord(copied.provenanceFile); !result) {
+                    return std::unexpected(result.error());
                 }
             }
+        }
+        if (auto result = RemoveLegacyProvenance(copied.pngFile); !result) {
+            return std::unexpected(result.error());
         }
         return copied;
     }
@@ -882,7 +946,26 @@ namespace BECore {
     }
 
     Path ProvenanceFileOf(const Path& mediaFile) {
-        return mediaFile.ReplaceExtension(kProvenanceExtension);
+        return Path(Format("{}{}", mediaFile.View(), kProvenanceExtension));
+    }
+
+    Path FindProvenanceFile(const Path& mediaFile) {
+        Path record = ProvenanceFileOf(mediaFile);
+        if (!GetFileInfo(record)) {
+            Path legacy = LegacyProvenanceFileOf(mediaFile);
+            if (IsLegacyRecordOf(legacy, mediaFile)) {
+                return legacy;
+            }
+        }
+        return record;
+    }
+
+    std::expected<void, String> RemoveLegacyProvenance(const Path& mediaFile) {
+        const Path legacy = LegacyProvenanceFileOf(mediaFile);
+        if (!IsLegacyRecordOf(legacy, mediaFile)) {
+            return {};
+        }
+        return RemoveRecord(legacy);
     }
 
     std::expected<void, String> MarkProvenanceKept(const Path& file, int64_t seed, StringView date) {
@@ -939,8 +1022,8 @@ namespace BECore {
         if (!extension || !IsValidSpriteName(name) || assetsDir.Empty()) {
             return std::nullopt;
         }
-        const Path media = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, *extension);
-        return IsSameArtGenGeneration(ProvenanceFileOf(media), Path(variantProvenance));
+        const Path media = AppMediaFile(assetsDir, name, *extension);
+        return IsSameArtGenGeneration(FindProvenanceFile(media), Path(variantProvenance));
     }
 
     std::expected<void, ControlError> KeepForControl(StringView kind, StringView name, int64_t seed, StringView date) {
@@ -956,11 +1039,11 @@ namespace BECore {
         if (assetsDir.Empty()) {
             return fail(String("the app has no assets folder"));
         }
-        const Path media = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, *extension);
-        if (auto marked = MarkProvenanceKept(ProvenanceFileOf(media), seed, date); !marked) {
+        const Path record = FindProvenanceFile(AppMediaFile(assetsDir, name, *extension));
+        if (auto marked = MarkProvenanceKept(record, seed, date); !marked) {
             return fail(marked.error());
         }
-        NoteProjectFileWritten(CoreManager::GetFileSystem(), ProvenanceFileOf(media));
+        NoteProjectFileWritten(CoreManager::GetFileSystem(), record);
         return {};
     }
 

@@ -53,7 +53,7 @@ namespace BECore {
     /// The kind of a `.xml` under `config`, from its name and its document element (empty for a file that does not parse)
     [[nodiscard]] AssetKind AssetKindOfConfigXml(StringView virtualPath, StringView rootElementName);
 
-    /// Whether the file is a record beside a content file, the Generate panel's `<name>.artgen.json` or a published model's `<stem>.blendsource.json`:
+    /// Whether the file is a record beside a content file, the Generate panel's `<file>.artgen.json` or a published model's `<stem>.blendsource.json`:
     /// part of that file, not an asset of its own
     [[nodiscard]] bool IsAssetSidecar(StringView virtualPath);
 

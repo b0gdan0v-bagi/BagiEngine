@@ -62,8 +62,8 @@ namespace BECore {
 
     /**
      * @brief Writes a generated PNG and its provenance file into @p assetsDir (the game's top `assets` layer) as `artgen/<sprite>.png` and
-     * `artgen/<sprite>.artgen.json`, replacing an earlier accept of the same name (`plan.pictureStem` names the file instead of @p sprite, the
-     * record still says @p sprite). No services: the caller names the folder.
+     * `artgen/<sprite>.png.artgen.json`, replacing an earlier accept of the same name (`plan.pictureStem` names the file instead of @p sprite, the
+     * record still says @p sprite). A legacy record of the picture goes (RemoveLegacyProvenance). No services: the caller names the folder.
      *
      * With an identity plan both files are copied byte for byte. Otherwise the PNG is cut and scaled by the plan's frame (or, with none, by
      * the frame over this image's own drawn box), and the provenance is the generation's record plus `accepted`. A picture with nothing drawn,
@@ -72,7 +72,7 @@ namespace BECore {
      * Any other plan merges into the generation's record, so one that is there and does not read is an error and nothing is written.
      *
      * A variant with no provenance file (@p provenance empty or missing) leaves none of an earlier accept of the name: the identity plan
-     * removes it (a missing file is fine, a failed removal is an error), the other plans write a record with `accepted` only.
+     * removes it, the legacy one too (a missing file is fine, a failed removal is an error), the other plans write a record with `accepted` only.
      */
     std::expected<ArtGenCopied, String> CopyVariantIntoAssets(const Path& png, const Path& provenance, const Path& assetsDir, StringView sprite, const ArtGenImagePlan& plan);
 
@@ -256,8 +256,8 @@ namespace BECore {
 
     /**
      * @brief Decodes the generated sound @p sourceFile, processes it (ProcessArtGenSound with @p settings) and writes it as a 16-bit WAV into
-     * @p assetsDir (the game's top `assets` layer) at @p target, with `<file>.artgen.json`: the generation's provenance plus `accepted`
-     * (the settings, the source file, the result). No services: the caller names the folder.
+     * @p assetsDir (the game's top `assets` layer) at @p target, with `<file>.artgen.json` (ProvenanceFileOf): the generation's provenance plus
+     * `accepted` (the settings, the source file, the result). A legacy record of the clip goes. No services: the caller names the folder.
      */
     std::expected<ArtGenSoundWritten, String> WriteSoundIntoAssets(const Path& sourceFile, const Path& provenance, const Path& assetsDir, const ArtGenSoundTarget& target,
                                                                    const ArtGenSoundSettings& settings);
@@ -306,8 +306,25 @@ namespace BECore {
     /// Runs @p write, which writes into @p component of a node of the active scene, as one step of the scene edit history
     void WriteArtGenStep(IComponent& component, StringView label, FunctionRef<void()> write);
 
-    /// The provenance file beside a game's image, clip or model: the file's name with its extension replaced by `.artgen.json`
+    /// The provenance record an accept writes beside a game's image, clip or model: `<file name>.artgen.json`, so media files of one stem have
+    /// one each
     [[nodiscard]] Path ProvenanceFileOf(const Path& mediaFile);
+
+    /**
+     * @brief The record of @p mediaFile to read or mark: ProvenanceFileOf when it is there, else the legacy `<stem>.artgen.json` when that is
+     * this file's, else ProvenanceFileOf.
+     *
+     * A legacy record is the file's when its `accepted` names it (`sprite` the stem of a `.png`, `clip` or `model` the file name) or, with no
+     * `accepted`, when its `kind` (absent: `image`) is the file's; names compared ignoring ASCII case. Anything else is another file's.
+     */
+    [[nodiscard]] Path FindProvenanceFile(const Path& mediaFile);
+
+    /// Removes the legacy record of @p mediaFile when it is this file's (FindProvenanceFile's rule): a writer's step once the new record is
+    /// written or none is wanted. An error names the file that cannot be removed
+    std::expected<void, String> RemoveLegacyProvenance(const Path& mediaFile);
+
+    /// Refuses a write where the folder holds @p media or its @p record in other letters: on Windows and macOS it would be that file
+    std::expected<void, String> CheckFileCase(const Path& media, const Path& record);
 
     /// Adds `"kept": {"seed", "date"}` to the provenance file @p file (replacing an earlier one), the rest of it as it was, written atomically;
     /// a missing or unreadable file is an error that names it. The provenance records of an accept are by hand too: they merge into the
@@ -315,8 +332,9 @@ namespace BECore {
     std::expected<void, String> MarkProvenanceKept(const Path& file, int64_t seed, StringView date);
 
     /**
-     * @brief The editor's ArtGenSession::Keeper: MarkProvenanceKept on the game's file of the sprite, clip or model @p name (@p kind `image`,
-     * `audio` or `model`) under the top `assets` layer. A failure is `artgen_accept_failed` with the reason.
+     * @brief The editor's ArtGenSession::Keeper: MarkProvenanceKept on the record (FindProvenanceFile) of the game's file of the sprite, clip or
+     * model @p name (@p kind `image`, `audio` or `model`) under the top `assets` layer, the file found in other letters too. A failure is
+     * `artgen_accept_failed` with the reason.
      */
     std::expected<void, ControlError> KeepForControl(StringView kind, StringView name, int64_t seed, StringView date);
 

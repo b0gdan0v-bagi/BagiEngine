@@ -23,6 +23,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Model3D/ArtGenModelAccept.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteTextureCache.h>
 #include <gtest/gtest.h>
@@ -39,6 +40,13 @@ namespace BECore::Tests {
                 bytes[20 + i] = static_cast<uint8_t>(height >> (24 - 8 * i));
             }
             WriteFile(file, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        }
+
+        /// A short tone as a WAV: a generated sound
+        void WriteTone(const Path& file) {
+            const auto wav = EncodeWav(Vector<float>(2000, 0.25f), AudioFormat{22050, 1}, WavSampleFormat::Pcm16);
+            ASSERT_TRUE(wav.has_value());
+            WriteFile(file, StringView(reinterpret_cast<const char*>(wav->data()), wav->size()));
         }
 
         /// What the tests about the copy and not about the picture use: the PNGs they write are only a header
@@ -769,7 +777,7 @@ namespace BECore::Tests {
         EXPECT_EQ(copied->width, 1024u);
         EXPECT_EQ(copied->height, 768u);
         EXPECT_TRUE(PathExists(folder / "assets" / "artgen" / "white_queen.png"));
-        EXPECT_EQ(ReadFile(folder / "assets" / "artgen" / "white_queen.artgen.json"), "{\"seed\": 7}");
+        EXPECT_EQ(ReadFile(folder / "assets" / "artgen" / "white_queen.png.artgen.json"), "{\"seed\": 7}");
     }
 
     TEST_F(ArtGenAcceptTest, ASecondAcceptOfTheSameNameReplacesTheFiles) {
@@ -781,7 +789,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(copied.has_value());
         EXPECT_EQ(copied->width, 512u);
         EXPECT_EQ(Require(ReadPngSize(folder / "assets" / "artgen" / "queen.png")).first, 512u);
-        EXPECT_EQ(ReadFile(folder / "assets" / "artgen" / "queen.artgen.json"), "{\"seed\": 8}");
+        EXPECT_EQ(ReadFile(folder / "assets" / "artgen" / "queen.png.artgen.json"), "{\"seed\": 8}");
     }
 
     TEST_F(ArtGenAcceptTest, ABadNameOrANonPngIsRefusedAndWritesNothing) {
@@ -803,7 +811,7 @@ namespace BECore::Tests {
         ASSERT_FALSE(refused.has_value());
         EXPECT_NE(refused.error().find("'Hero.png'"), String::npos) << refused.error().c_str();
         EXPECT_EQ(Require(ReadPngSize(assets / "artgen" / "Hero.png")).first, 1024u);
-        EXPECT_EQ(ReadFile(assets / "artgen" / "Hero.artgen.json"), "{\"seed\": 7}");
+        EXPECT_EQ(ReadFile(assets / "artgen" / "Hero.png.artgen.json"), "{\"seed\": 7}");
         EXPECT_TRUE(CopyVariantIntoAssets(other, provenance, assets, "Hero", kIdentity).has_value());
     }
 
@@ -840,13 +848,13 @@ namespace BECore::Tests {
     }
 
     TEST_F(ArtGenAcceptTest, TheProvenanceFileIsBesideTheMediaFile) {
-        EXPECT_EQ(ProvenanceFileOf("assets/artgen/queen.png"), Path("assets/artgen/queen.artgen.json"));
-        EXPECT_EQ(ProvenanceFileOf("assets/sounds/move.wav"), Path("assets/sounds/move.artgen.json"));
+        EXPECT_EQ(ProvenanceFileOf("assets/artgen/queen.png"), Path("assets/artgen/queen.png.artgen.json"));
+        EXPECT_EQ(ProvenanceFileOf("assets/sounds/move.wav"), Path("assets/sounds/move.wav.artgen.json"));
     }
 
-    TEST_F(ArtGenAcceptTest, OnlyTheLastExtensionOfTheMediaFileIsReplacedByTheProvenanceOne) {
-        EXPECT_EQ(ProvenanceFileOf("x/a.b.png"), Path("x/a.b.artgen.json"));
-        EXPECT_EQ(ProvenanceFileOf("a.png"), Path("a.artgen.json"));
+    TEST_F(ArtGenAcceptTest, TheProvenanceNameKeepsTheWholeNameOfTheMediaFile) {
+        EXPECT_EQ(ProvenanceFileOf("x/a.b.png"), Path("x/a.b.png.artgen.json"));
+        EXPECT_EQ(ProvenanceFileOf("a.png"), Path("a.png.artgen.json"));
     }
 
     TEST_F(ArtGenAcceptTest, AFileShorterThanThePngHeaderHasNoSize) {
@@ -877,7 +885,7 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenAcceptTest, AnIdentityAcceptWithNoProvenanceRemovesTheOldRecordOfTheName) {
         ASSERT_TRUE(CopyVariantIntoAssets(png, provenance, folder / "assets", "queen", kIdentity).has_value());
-        const auto old = folder / "assets" / "artgen" / "queen.artgen.json";
+        const auto old = folder / "assets" / "artgen" / "queen.png.artgen.json";
         ASSERT_TRUE(PathExists(old));
 
         const auto copied = CopyVariantIntoAssets(png, folder / "out" / "none.artgen.json", folder / "assets", "queen", kIdentity);
@@ -1103,6 +1111,91 @@ namespace BECore::Tests {
             EXPECT_TRUE(Require(IsSameArtGenGeneration(copied->provenanceFile, provenance)));
         }
         EXPECT_FALSE(IsSameArtGenGeneration(assets / "artgen" / "none.artgen.json", provenance).has_value());
+    }
+
+    TEST_F(ArtGenAcceptTest, APictureASoundAndAModelOfOneNameKeepARecordEach) {
+        const Path assets = folder / "assets";
+        const Path sound = folder / "out" / "jump.wav";
+        ASSERT_NO_FATAL_FAILURE(WriteTone(sound));
+        const Path model = folder / "out" / "jump.glb";
+        WriteFile(model, MakeTriangleModelBytes(1));
+        ArtGenSoundTarget target;
+        target.name = "jump";
+
+        ASSERT_TRUE(CopyVariantIntoAssets(png, provenance, assets, "jump", kIdentity).has_value());
+        WriteFile(provenance, R"({"seed": 8})");
+        ASSERT_TRUE(WriteSoundIntoAssets(sound, provenance, assets, target, ArtGenSoundSettings{}).has_value());
+        WriteFile(provenance, R"({"seed": 9})");
+        ASSERT_TRUE(WriteModelIntoAssets(model, provenance, assets, "jump").has_value());
+
+        const auto seedOf = [&assets](const char* file) { return IntOf(JsonDoc(StringView(ReadFile(assets / "artgen" / file))).Root(), "seed").value_or(-1); };
+        EXPECT_EQ(seedOf("jump.png.artgen.json"), 7);
+        EXPECT_EQ(seedOf("jump.wav.artgen.json"), 8);
+        EXPECT_EQ(seedOf("jump.glb.artgen.json"), 9);
+    }
+
+    TEST_F(ArtGenAcceptTest, ALegacyRecordOfAPictureOutlivesASoundAndAModelOfItsName) {
+        const Path assets = folder / "assets";
+        const Path sound = folder / "out" / "jump.wav";
+        ASSERT_NO_FATAL_FAILURE(WriteTone(sound));
+        const Path model = folder / "out" / "jump.glb";
+        WriteFile(model, MakeTriangleModelBytes(1));
+        ArtGenSoundTarget target;
+        target.name = "jump";
+        MakeDirectory(assets / "artgen");
+        const Path legacy = assets / "artgen" / "jump.artgen.json";
+
+        // Named by its `accepted`, and by nothing but the kind a record without one is of
+        for (const char* record : {R"({"accepted": {"sprite": "jump"}, "seed": 1})", R"({"seed": 1})"}) {
+            SCOPED_TRACE(record);
+            WriteFile(legacy, record);
+            ASSERT_TRUE(WriteSoundIntoAssets(sound, provenance, assets, target, ArtGenSoundSettings{}).has_value());
+            ASSERT_TRUE(WriteModelIntoAssets(model, provenance, assets, "jump").has_value());
+            EXPECT_EQ(ReadFile(legacy), record);
+        }
+    }
+
+    TEST_F(ArtGenAcceptTest, AnAcceptOfTheSameFileTakesItsLegacyRecordAway) {
+        const Path assets = folder / "assets";
+        const Path sound = folder / "out" / "jump.wav";
+        ASSERT_NO_FATAL_FAILURE(WriteTone(sound));
+        const Path model = folder / "out" / "jump.glb";
+        WriteFile(model, MakeTriangleModelBytes(1));
+        const Path real = folder / "out" / "real.png";
+        ASSERT_NO_FATAL_FAILURE(WriteRealPng(real, 64, 64, {10, 10, 20, 20}));
+        ArtGenSoundTarget target;
+        target.name = "jump";
+        MakeDirectory(assets / "artgen");
+        const Path legacy = assets / "artgen" / "jump.artgen.json";
+
+        WriteFile(legacy, R"({"accepted": {"sprite": "Jump"}})");
+        ASSERT_TRUE(CopyVariantIntoAssets(png, provenance, assets, "jump", kIdentity).has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "identity";
+        WriteFile(legacy, R"({"kind": "image"})");
+        ASSERT_TRUE(CopyVariantIntoAssets(real, provenance, assets, "jump", ArtGenImagePlan{}).has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "processed";
+        WriteFile(legacy, R"({"accepted": {"clip": "assets/artgen/JUMP.wav"}})");
+        ASSERT_TRUE(WriteSoundIntoAssets(sound, provenance, assets, target, ArtGenSoundSettings{}).has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "sound";
+        WriteFile(legacy, R"({"accepted": {"model": "assets/artgen/jump.glb"}})");
+        ASSERT_TRUE(WriteModelIntoAssets(model, provenance, assets, "jump").has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "model";
+    }
+
+    TEST_F(ArtGenAcceptTest, AnIdentityAcceptWithNoRecordLeavesALegacyRecordThatIsNotThePictures) {
+        const Path assets = folder / "assets";
+        MakeDirectory(assets / "artgen");
+        const Path legacy = assets / "artgen" / "jump.artgen.json";
+
+        for (const char* record : {R"({"accepted": {"clip": "assets/artgen/jump.wav"}})", R"({"accepted": {"sprite": "other"}})", R"({"kind": "model"})", "not a record"}) {
+            SCOPED_TRACE(record);
+            WriteFile(legacy, record);
+            ASSERT_TRUE(CopyVariantIntoAssets(png, Path(), assets, "jump", kIdentity).has_value());
+            EXPECT_EQ(ReadFile(legacy), record);
+        }
+        WriteFile(legacy, R"({"seed": 3})");
+        ASSERT_TRUE(CopyVariantIntoAssets(png, Path(), assets, "jump", kIdentity).has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "the picture's own record says nothing of this variant";
     }
 
     namespace {
@@ -1557,6 +1650,25 @@ namespace BECore::Tests {
         Track("guard_shield");
         Library().AddOrUpdate(other);
         EXPECT_FALSE(Accept("Guard_Knight", 4).has_value());
+    }
+
+    TEST_F(ArtGenAcceptVariantTest, KeepAndTheInstalledCheckReadALegacyRecordOfAFileInOtherLetters) {
+        MakeDirectory(Written(""));
+        WriteFile(Written("hero.png"), "x");
+        WriteFile(Written("hero.wav"), "x");
+        const Path legacy = Written("hero.artgen.json");
+        WriteFile(legacy, R"({"accepted": {"sprite": "hero"}, "seed": 7})");
+
+        // The row was accepted as `Hero` over `hero.png`
+        EXPECT_EQ(IsInstalledForControl("image", "Hero", provenance.View()), Optional<bool>(true));
+        ASSERT_TRUE(KeepForControl("image", "Hero", 7, "2026-11-17T10:00:00Z").has_value());
+        const String kept = ReadFile(legacy);
+        EXPECT_NE(kept.find("\"kept\""), String::npos) << kept.c_str();
+        EXPECT_FALSE(PathExists(Written("hero.png.artgen.json")));
+
+        EXPECT_FALSE(IsInstalledForControl("audio", "hero", provenance.View()).has_value()) << "the record is the picture's";
+        EXPECT_FALSE(KeepForControl("audio", "hero", 7, "2026-11-17T11:00:00Z").has_value());
+        EXPECT_EQ(ReadFile(legacy), kept);
     }
 
     class ArtGenDropPlanTest : public ::testing::Test {
