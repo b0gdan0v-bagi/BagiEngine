@@ -22,6 +22,7 @@
 #define INTERMED_MAX 16
 
 #define CSI_ARGS_MAX 16
+#define CSI_ARG_VALUE_MAX 1000000
 #define CSI_LEADER_MAX 16
 
 #define BUFIDX_PRIMARY   0
@@ -86,7 +87,7 @@ struct VTermState
 
   /* lineinfo will == lineinfos[0] or lineinfos[1], depending on altscreen */
   VTermLineInfo *lineinfo;
-#define ROWWIDTH(state,row) ((state)->lineinfo[(row)].doublewidth ? ((state)->cols / 2) : (state)->cols)
+#define ROWWIDTH(state,row) ((state)->lineinfo[(row)].doublewidth ? ((state)->cols > 1 ? (state)->cols / 2 : 1) : (state)->cols)
 #define THISROWWIDTH(state) ROWWIDTH(state, (state)->pos.row)
 
   /* Mouse state */
