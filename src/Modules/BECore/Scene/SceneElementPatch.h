@@ -62,9 +62,11 @@ namespace BECore {
      *   above an element going with it. A node of the file that loads as nothing stays here, unlike a scene's.
      * - **Otherwise** (another writer changed the file since @p base was read): the three-way patch. What another writer changed in @p target stays
      *   unless @p current changes the same field, and no node or component of @p target is removed or moved. The children and components of @p current
-     *   are paired with those of @p base, and never by position, and through them with those of @p target: so in a node merged this way a removal
-     *   or a move is not moved over. A component of @p current that @p target lacks is added, and so is such a child node. Children pair as in
-     *   PatchSceneElement, but a node written under another `ref` or `type` than it had in @p base is told by its `name`.
+     *   are paired with those of @p base and through them with those of @p target: equal normal forms first, others only without a doubt (as many
+     *   unpaired ones match on both sides, at the same place among all that match). So a removal or a move is not moved over, and a changed one that
+     *   cannot be told from its siblings is added at the end while the old one stays. A component of @p current that @p target lacks is added, and so
+     *   is such a child node. Children match as in PatchSceneElement, but a node written under another `ref` or `type` than it had in @p base is told
+     *   by its `name`.
      *
      * Fields, references and their overrides are patched as PatchSceneElement patches them; a child that @p current writes as a node of another class or
      * node file than @p base takes the place of the element it pairs with.

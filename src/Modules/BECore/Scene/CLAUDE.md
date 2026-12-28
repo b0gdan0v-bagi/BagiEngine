@@ -39,7 +39,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 ## Node file documents
 
-`NodeFileDocument` is a node file edited as data for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`; the two headers hold the methods. Nested instances are expanded for a request and kept as `<node ref>` when saved. A save patches the file as "Saving" does; a change on disk of it or of a file it nests is read, the unsaved fields moved onto it (an unsaved removal or move is not), and it reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
+`NodeFileDocument` is a node file edited as data for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`; the two headers hold the methods. Nested instances are expanded for a request and kept as `<node ref>` when saved. A save patches the file as "Saving" does; a change on disk of it or of a file it nests is read, the unsaved fields moved onto it (an unsaved removal or move is not, and an edit that may belong to a sibling is added beside it), and it reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
 ## Layout import
 
