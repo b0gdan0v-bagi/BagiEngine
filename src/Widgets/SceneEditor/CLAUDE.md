@@ -63,6 +63,10 @@ A typed name is applied when committed (Enter, or the field is left), never per 
 - **What is typed belongs to the node it was typed for** and is dropped by another selection. The cards keep their ids from node to node, so a draft is tied to the value's address, and the inspector bar is drawn under the node's ImGui id.
 - **A commit ends its undo step** (`GetTextCommitCount`), since another item is already held after Tab or a press on a field above.
 
+## Nodes a save does not write
+
+The editor takes no edit of a generated node or of what is below one (`SceneNode::IsGeneratedInTree`): a save writes neither, so the edit would be lost. The one check of the editor's doors is `HierarchyModel::EditRefusal` (generated, then locked), with the reason the person is shown; `ComponentRefusal` adds the root. The viewport's gizmos and the Particle Editor ask the node themselves, and a drag another panel made of such a node is no step. The history does not refuse them: app code edits what it made.
+
 ## Play and Stop
 
 A Stop of the play session makes every node of the loaded scenes anew while the `Scene` objects stay (`Edit/CLAUDE.md`, "Play session"), so no panel notices by comparing scenes. A replacement of nodes with no Stop (`Edit/CLAUDE.md`, "A changed node file"; also during a Play) comes with the same two events.

@@ -8,6 +8,7 @@
     <element type="PanelEmptyState" id="noSelection" icon="mouse-pointer-click" text="Select a node to inspect" visible="!scene.hasSelection"/>
     <element type="PanelText" id="multiSelection" bind="scene.multiText" style="Disabled" visible="scene.multiSelection"/>
     <element type="PanelText" id="locked" icon="lock" text="Locked in the editor" style="Disabled" visible="scene.locked"/>
+    <element type="PanelText" id="generated" text="Made at run time: a Save does not write it" style="Disabled" visible="scene.generated"/>
     <element type="PanelRow" id="nameRow" visible="scene.hasSelection">
       <elements>
         <element type="PanelText" id="nameLabel" text="Name:"/>

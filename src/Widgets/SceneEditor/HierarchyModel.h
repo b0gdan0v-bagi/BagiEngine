@@ -56,7 +56,7 @@ namespace BECore::HierarchyModel {
      * @brief Applies @p operation to @p scene; a request that cannot be done (anything of the root, a node of another scene, a refused move) changes nothing
      *
      * With a @p history the change is one step of it; without one nothing takes it back and nothing marks the scene unsaved.
-     * A locked node (EditorFlags::Locked) takes no change and nothing is moved into a locked parent; Duplicate of a locked node is done.
+     * A node with an EditRefusal() takes no change and nothing is moved into one; Duplicate of a locked node that a save writes is done.
      * After a Delete the node is gone: the caller must note beforehand whether the selection lies in its subtree (IsSelfOrAncestorOf).
      */
     OperationResult ApplyOperation(Scene& scene, const Operation& operation, SceneEditHistory* history = nullptr);
@@ -161,9 +161,9 @@ namespace BECore::HierarchyModel {
     /**
      * @brief Whether @p dragged may be dropped at @p place of @p target
      *
-     * Refused: the root; a drop onto itself or into its own subtree; a locked node being dragged; a drop whose new parent (the target for Into, the
-     * target's parent for Before and After) is locked or does not exist (Before or After the root); a drop that would leave the node where it is.
-     * Only the node's own lock counts, not the locks above it.
+     * Refused: the root; a drop onto itself or into its own subtree; a dragged node with an EditRefusal(); a drop whose new parent (the target for Into,
+     * the target's parent for Before and After) has one or does not exist (Before or After the root); a drop that would leave the node where it is.
+     * Only the node's own lock counts, not the locks above it; a generated node above does count.
      */
     bool CanDrop(const SceneNode& dragged, const SceneNode& target, DropPlace place);
 

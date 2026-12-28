@@ -615,11 +615,8 @@ namespace BECore {
         if (capture._scene != _scene || !IsInScene(scene, from) || !IsInScene(scene, target) || target.HasEditorFlag(EditorFlags::Locked)) {
             return {};
         }
-        // The root is in no file as a node, so its own flag says nothing
-        for (const SceneNode* node = &target; node->GetParent() != nullptr; node = node->GetParent()) {
-            if (node->IsGenerated()) {
-                return {};
-            }
+        if (target.IsGeneratedInTree()) {
+            return {};
         }
         Vector<GivenNodeId> given;
         const Optional<PoolString> text = MakeReferenceText(from, target, &given);

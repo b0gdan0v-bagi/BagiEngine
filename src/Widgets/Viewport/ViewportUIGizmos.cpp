@@ -108,7 +108,7 @@ namespace BECore {
     }
 
     bool UIElementEditSession::Begin(Scene& scene, SceneNode& node, UICanvasComponent& canvas, UIElement& element) {
-        if (_active || node.HasEditorFlag(EditorFlags::Locked) || !canvas.IsEnabled()) {
+        if (_active || node.HasEditorFlag(EditorFlags::Locked) || node.IsGeneratedInTree() || !canvas.IsEnabled()) {
             return false;
         }
         const UICanvasLayout& layout = canvas.GetLayout();
@@ -337,8 +337,8 @@ namespace BECore {
         }
 
         const UICanvasLayout& layout = canvas->GetLayout();
-        // A World canvas follows its node and a locked node takes no edit: neither is a matter of the layout, so they give no reason
-        const bool fixedPlace = node->HasEditorFlag(EditorFlags::Locked) || canvas->_space == CanvasSpace::World;
+        // A World canvas follows its node and a locked or generated node takes no edit: neither is a matter of the layout, so they give no reason
+        const bool fixedPlace = node->HasEditorFlag(EditorFlags::Locked) || node->IsGeneratedInTree() || canvas->_space == CanvasSpace::World;
         const CanDragReason reason = UIElementDrag::CanDrag(layout, *element);
         if (fixedPlace || reason != CanDragReason::Ok) {
             DrawOutline(frame, *canvas, *element);

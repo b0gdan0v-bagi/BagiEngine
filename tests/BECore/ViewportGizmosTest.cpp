@@ -229,6 +229,15 @@ namespace BECore::Tests {
         EXPECT_EQ(rect.GetPivot(), (Vec2{0.1f, 0.2f}));
     }
 
+    TEST_F(ViewportGizmosTest, ANodeMadeAtRunTimeOrBelowOneIsNotMovable) {
+        SceneNode& node = Node("Main", "A");
+        ASSERT_TRUE(IsMovable(node));
+
+        node.SetGenerated(true);
+
+        EXPECT_FALSE(IsMovable(node));
+    }
+
     TEST_F(ViewportGizmosTest, ANodeIsMovableWithATransformAndNotLocked) {
         EXPECT_TRUE(IsMovable(Node("Main", "A")));
         EXPECT_FALSE(IsMovable(Node("Main", "Locked")));

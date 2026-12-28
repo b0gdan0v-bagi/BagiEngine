@@ -9,8 +9,10 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/UITestSupport.h>
+#include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
 #include <gtest/gtest.h>
+#include <imgui.h>
 
 namespace BECore::Tests {
 
@@ -294,6 +296,39 @@ namespace BECore::Tests {
 
         EXPECT_EQ(_recorder.entries.back().node, nullptr);
         EXPECT_EQ(_child->style.rect.x, UILength::Px(20.0f));
+    }
+
+    TEST_F(ViewportUIGizmosTest, ANodeMadeAtRunTimeTakesNoDragAndOffersNoHandle) {
+        _hud->SetGenerated(true);
+        EXPECT_FALSE(BeginMove(*_child, UIDragHandle::Body, {150.0f, 80.0f}));
+        EXPECT_TRUE(_recorder.entries.empty());
+
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        const ImVec2 size{800.0f, 600.0f};
+        io.DisplaySize = size;
+        io.IniFilename = nullptr;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        ViewportUIGizmos gizmos;
+        gizmos.OnSelected(UIElementSelectedEvent(&Main(), _hud, _child.Get()));
+        // The pointer on the right edge of the child, which is at x = 220
+        const auto overHandle = [&] {
+            io.AddMousePosEvent(220.0f, 90.0f);
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos({0.0f, 0.0f});
+            ImGui::SetNextWindowSize(size);
+            ImGui::Begin("Viewport");
+            const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, size, size, 1.0f);
+            gizmos.Update({&Main(), _hud, &frame, true, true, true, false});
+            ImGui::End();
+            ImGui::Render();
+            return gizmos.IsOverHandle();
+        };
+
+        EXPECT_FALSE(overHandle());
+        _hud->SetGenerated(false);
+        EXPECT_TRUE(overHandle()) << "the control: the same spot of an authored node is a handle";
+        ImGui::DestroyContext();
     }
 
     TEST_F(ViewportUIGizmosTest, ADragDoesNotBeginForALockedNodeNoHandleOrAnElementUnderAVariantOverride) {

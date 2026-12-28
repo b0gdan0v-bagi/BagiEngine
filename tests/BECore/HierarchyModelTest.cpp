@@ -585,6 +585,34 @@ namespace BECore::Tests {
         EXPECT_TRUE(ApplyOperation(*_scene, {OperationKind::Delete, &Node("B2"), nullptr, 0}).changed);
     }
 
+    TEST_F(HierarchyModelTest, AGeneratedNodeAndWhatIsBelowItTakeNoChangeAndNothingIsMovedIntoThem) {
+        const IntrusivePtr<SceneNode> made = Node("Branch").AddChild("Made"_intern);
+        const IntrusivePtr<SceneNode> below = made->AddChild("Below"_intern);
+        below->SetGenerated(false);
+        const size_t top = Root().GetChildren().size();
+        const size_t inBranch = Node("Branch").GetChildren().size();
+
+        for (SceneNode* const node : {made.Get(), below.Get()}) {
+            const String name = node->GetName().CStr();
+            SCOPED_TRACE(name.c_str());
+            EXPECT_FALSE(EditRefusal(*node).empty());
+            EXPECT_FALSE(CanDrop(*node, Node("A"), DropPlace::Before));
+            EXPECT_FALSE(CanDrop(Node("A"), *node, DropPlace::Into));
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, node, nullptr, 0}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Duplicate, node, nullptr, 0}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Move, node, &Root(), 0}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Move, &Node("A"), node, 0}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Rename, node, nullptr, 0, "Renamed"_intern}).changed);
+            EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::AddComponent, node, nullptr, 0, {}, New<ClickableComponent>()}).changed);
+        }
+        EXPECT_EQ(Root().GetChildren().size(), top);
+        EXPECT_EQ(Node("Branch").GetChildren().size(), inBranch);
+        EXPECT_EQ(made->GetChildren().size(), 1u);
+
+        // Beside a generated sibling, under an authored parent
+        EXPECT_TRUE(CanDrop(Node("A"), *made, DropPlace::Before));
+    }
+
     TEST_F(HierarchyModelTest, TheSceneManagerClearsTheEditorFlagsOfEveryScene) {
         Node("A").SetEditorFlags(EditorFlags::Hidden);
         Root().SetEditorFlags(EditorFlags::Locked);

@@ -147,6 +147,13 @@ namespace BECore::Tests {
         EXPECT_EQ(_model->GetView().addComponentTooltip, kAddComponentTooltip);
     }
 
+    TEST_F(SceneEditorPanelModelTest, AGeneratedNodeIsSaidToBeOne) {
+        _host.inspected.hasSelection = true;
+        _host.inspected.generated = true;
+        _model->Update();
+        EXPECT_TRUE(_model->GetView().generated);
+    }
+
     TEST_F(SceneEditorPanelModelTest, ARefusedEditIsToldWithItsCodeAndMessageUntilTheHostDropsIt) {
         _host.SelectOne(kFirstNode);
         ASSERT_FALSE(Updated().hasRefusal);

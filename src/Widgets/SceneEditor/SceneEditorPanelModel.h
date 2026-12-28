@@ -35,7 +35,9 @@ namespace BECore {
         BE_REFLECT_FIELD bool multiSelection = false;
         BE_REFLECT_FIELD String multiText;
         BE_REFLECT_FIELD bool locked = false;
-        /// The name, the layer or the node's components take no edit: the node is locked, or the host says so
+        /// The node was made at run time, so it is read-only
+        BE_REFLECT_FIELD bool generated = false;
+        /// The name, the layer or the node's components take no edit: the node is locked or generated, or the host says so
         BE_REFLECT_FIELD bool nameReadOnly = false;
         BE_REFLECT_FIELD bool layerReadOnly = false;
         BE_REFLECT_FIELD bool structureReadOnly = false;

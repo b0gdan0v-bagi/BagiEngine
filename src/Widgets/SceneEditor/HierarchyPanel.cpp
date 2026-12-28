@@ -179,23 +179,27 @@ namespace BECore {
                 return;
             }
             const bool isRoot = node.GetParent() == nullptr;
-            const bool locked = IsLocked(node);
-            // A locked node is read-only: nothing is added to it, renamed or deleted (a copy of it is allowed)
-            if (ImGui::MenuItem(ICON_LC_FOLDER_PLUS " Add Child", nullptr, false, !locked)) {
+            // A refused node is read-only: nothing is added to it, renamed or deleted (a copy of a locked one is allowed)
+            const StringView refusal = HierarchyModel::EditRefusal(node);
+            const StringView copyRefusal = node.IsGeneratedInTree() ? refusal : StringView{};
+            if (ImGui::MenuItem(ICON_LC_FOLDER_PLUS " Add Child", nullptr, false, refusal.empty())) {
                 state.addNodeRequested = true;
                 state.addNodeParent = &node;
             }
+            RefusalTooltip(refusal);
             const StringView componentRefusal = HierarchyModel::ComponentRefusal(node);
             DrawAddComponentMenu(state, node, componentRefusal.empty());
             RefusalTooltip(componentRefusal);
             ImGui::Separator();
-            if (ImGui::MenuItem(ICON_LC_PENCIL " Rename", "F2", false, !isRoot && !locked)) {
+            if (ImGui::MenuItem(ICON_LC_PENCIL " Rename", "F2", false, !isRoot && refusal.empty())) {
                 HierarchyPanel::BeginRename(state, node);
             }
-            if (ImGui::MenuItem(ICON_LC_COPY " Duplicate", "Ctrl+D", false, !isRoot)) {
+            RefusalTooltip(refusal);
+            if (ImGui::MenuItem(ICON_LC_COPY " Duplicate", "Ctrl+D", false, !isRoot && copyRefusal.empty())) {
                 state.pending = {HierarchyModel::OperationKind::Duplicate, &node, nullptr, 0};
             }
-            if (ImGui::MenuItem(ICON_LC_TRASH_2 " Delete", "Del", false, !isRoot && !locked)) {
+            RefusalTooltip(copyRefusal);
+            if (ImGui::MenuItem(ICON_LC_TRASH_2 " Delete", "Del", false, !isRoot && refusal.empty())) {
                 // The chord beside the item takes the whole selection, so on a selected row the item does too
                 if (selected) {
                     state.deleteRequested = true;
@@ -203,6 +207,7 @@ namespace BECore {
                     state.pending = {HierarchyModel::OperationKind::Delete, &node, nullptr, 0};
                 }
             }
+            RefusalTooltip(refusal);
             DrawNewNodeFileItem(state, node);
             ImGui::EndPopup();
         }
@@ -235,7 +240,7 @@ namespace BECore {
                 }
                 return;
             }
-            if (node.GetParent() != nullptr && !IsLocked(node) && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoHoldToOpenOthers)) {
+            if (node.GetParent() != nullptr && HierarchyModel::EditRefusal(node).empty() && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoHoldToOpenOthers)) {
                 const uint64_t dragged = node.GetRuntimeId();
                 ImGui::SetDragDropPayload(kNodePayload, &dragged, sizeof(dragged));
                 ImGui::Text("%s %s", IconOfNode(node), node.GetName().CStr());
@@ -256,6 +261,12 @@ namespace BECore {
                         const HierarchyModel::DropTarget target = HierarchyModel::ResolveDrop(*state.dragNode, node, place);
                         state.pending = {HierarchyModel::OperationKind::Move, state.dragNode, target.parent, target.index};
                     }
+                }
+            } else {
+                const SceneNode* const newParent = place == HierarchyModel::DropPlace::Into ? &node : node.GetParent();
+                if (newParent != nullptr && newParent->IsGeneratedInTree()) {
+                    const StringView refusal = HierarchyModel::EditRefusal(*newParent);
+                    ImGui::SetTooltip("%.*s", static_cast<int>(refusal.size()), refusal.data());
                 }
             }
             ImGui::EndDragDropTarget();
@@ -329,6 +340,10 @@ namespace BECore {
                 if (highlights.HasNodeMark(node->GetRuntimeId()) || AgentChanges::GetInstance().HasNodeChange(node->GetRuntimeId())) {
                     DrawRowMark(RowMark::Agent, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y);
                 }
+            }
+            if (node != nullptr && node->IsGeneratedInTree() && ImGui::IsItemHovered()) {
+                const StringView refusal = HierarchyModel::EditRefusal(*node);
+                ImGui::SetTooltip("%.*s", static_cast<int>(refusal.size()), refusal.data());
             }
             if ((node != nullptr && state.scrollTo == node) || source.IsRevealTarget(row)) {
                 ImGui::SetScrollHereY();
@@ -524,7 +539,7 @@ namespace BECore {
         }
 
         void BeginRename(HierarchyState& state, SceneNode& node) {
-            if (IsLocked(node) || node.GetParent() == nullptr) {
+            if (!HierarchyModel::EditRefusal(node).empty() || node.GetParent() == nullptr) {
                 return;
             }
             // The field would show the name cut, and Enter would give the node that
@@ -556,13 +571,15 @@ namespace BECore {
 
             ImGui::Separator();
             SceneNode* const parent = state.selected;
-            ImGui::BeginDisabled(IsLocked(parent != nullptr ? *parent : scene.GetRootNode()));
+            const StringView addRefusal = HierarchyModel::EditRefusal(parent != nullptr ? *parent : scene.GetRootNode());
+            ImGui::BeginDisabled(!addRefusal.empty());
             const char* const tooltip = parent != nullptr ? "Add a node under the selected node" : "Add a node at the root of the scene";
             if (IconTextButton(ICON_LC_CIRCLE_PLUS, "Add Node", tooltip, -1.0f)) {
                 state.addNodeRequested = true;
                 state.addNodeParent = parent;
             }
             ImGui::EndDisabled();
+            RefusalTooltip(addRefusal);
         }
 
     }  // namespace HierarchyPanel

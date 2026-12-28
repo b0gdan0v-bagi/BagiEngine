@@ -64,6 +64,7 @@ namespace BECore {
         _view.changedOnDisk = inspected.changedOnDisk;
         _view.hasSelection = inspected.hasSelection;
         _view.locked = inspected.locked;
+        _view.generated = inspected.generated;
         _view.nameReadOnly = inspected.locked || inspected.nameReadOnly;
         _view.layerReadOnly = inspected.locked || inspected.layerReadOnly;
         _view.structureReadOnly = inspected.locked || inspected.structureReadOnly;

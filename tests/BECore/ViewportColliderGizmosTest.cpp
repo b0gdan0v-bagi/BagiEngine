@@ -159,6 +159,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(_phases.empty());
     }
 
+    TEST_F(ViewportColliderGizmosTest, OnANodeMadeAtRunTimeNoPressIsTakenAndTheToolSaysWhy) {
+        Node("Box").SetGenerated(true);
+
+        EXPECT_FALSE(Press(kOnRight));
+
+        EXPECT_TRUE(_phases.empty());
+        EXPECT_NE(String(_gizmos.GetNotice()).find("run time"), String::npos);
+    }
+
     TEST_F(ViewportColliderGizmosTest, CtrlAtThePressFlipsThePositionSnapForTheWholeDrag) {
         _settings.snap.positionStep = 8.0f;
         ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);

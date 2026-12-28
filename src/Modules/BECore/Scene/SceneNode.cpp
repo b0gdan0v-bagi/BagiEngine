@@ -498,6 +498,15 @@ namespace BECore {
         _generated = generated;
     }
 
+    bool SceneNode::IsGeneratedInTree() const {
+        for (const SceneNode* node = this; node->GetParent() != nullptr; node = node->GetParent()) {
+            if (node->IsGenerated()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool SceneNode::IsSpawned() const {
         return _spawned;
     }

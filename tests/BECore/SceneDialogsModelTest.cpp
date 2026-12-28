@@ -289,6 +289,29 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().addComponentOpen);
     }
 
+    TEST_F(SceneDialogsModelTest, ANodeMadeAtRunTimeOrALockedOneOpensNoDialog) {
+        const IntrusivePtr<SceneNode> made = Node("Branch").AddChild("Made"_intern);
+        RequestAddNode(made.Get());
+        EXPECT_FALSE(View().addNodeOpen);
+        RequestAddComponent(made.Get());
+        EXPECT_FALSE(View().addComponentOpen);
+
+        Node("Branch").SetEditorFlags(EditorFlags::Locked);
+        RequestAddNode(&Node("Branch"));
+        EXPECT_FALSE(View().addNodeOpen);
+    }
+
+    TEST_F(SceneDialogsModelTest, ANodeLockedWhileTheAddNodeDialogIsOpenGetsNoChild) {
+        RequestAddNode(&Node("Branch"));
+        const size_t before = Node("Branch").GetChildren().size();
+        Node("Branch").SetEditorFlags(EditorFlags::Locked);
+
+        ASSERT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
+
+        EXPECT_EQ(Node("Branch").GetChildren().size(), before);
+        EXPECT_FALSE(View().addNodeOpen);
+    }
+
     TEST_F(SceneDialogsModelTest, ARequestForANodeOfAnotherSceneOrNoNodeOpensNothing) {
         SceneAddNodeRequestEvent::Emit(_manager->GetSceneByName("Other"_intern), nullptr);
         EXPECT_FALSE(View().addNodeOpen);

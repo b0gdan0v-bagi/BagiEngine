@@ -16,6 +16,7 @@ namespace BECore::HierarchyModel {
         constexpr float kDropBeforeLimit = 0.25f;
         constexpr float kDropAfterLimit = 0.75f;
         constexpr StringView kLockedRefusal = "The node is locked in the editor";
+        constexpr StringView kGeneratedRefusal = "Made at run time, or below such a node: a Save does not write it";
         constexpr StringView kRootComponentRefusal = "A scene file holds the root's children alone: a component of the root is not saved";
 
         bool IsSpace(char c) {
@@ -92,6 +93,10 @@ namespace BECore::HierarchyModel {
     }  // namespace
 
     StringView EditRefusal(const SceneNode& node) {
+        // Ahead of the lock: unlocking such a node would not let it be edited
+        if (node.IsGeneratedInTree()) {
+            return kGeneratedRefusal;
+        }
         return node.HasEditorFlag(EditorFlags::Locked) ? kLockedRefusal : StringView{};
     }
 
@@ -221,14 +226,14 @@ namespace BECore::HierarchyModel {
     }
 
     bool CanDrop(const SceneNode& dragged, const SceneNode& target, DropPlace place) {
-        if (dragged.GetParent() == nullptr || dragged.HasEditorFlag(EditorFlags::Locked)) {
+        if (dragged.GetParent() == nullptr || !EditRefusal(dragged).empty()) {
             return false;
         }
         if (&target == &dragged || target.IsDescendantOf(dragged)) {
             return false;
         }
         const SceneNode* const newParent = place == DropPlace::Into ? &target : target.GetParent();
-        if (newParent == nullptr || newParent->HasEditorFlag(EditorFlags::Locked)) {
+        if (newParent == nullptr || !EditRefusal(*newParent).empty()) {
             return false;
         }
 
@@ -252,10 +257,10 @@ namespace BECore::HierarchyModel {
         if (node->GetParent() == nullptr) {
             return result;
         }
-        // A copy of a locked node is allowed: the copy is unlocked
-        const bool locked = node->HasEditorFlag(EditorFlags::Locked) && operation.kind != OperationKind::Duplicate;
-        const bool parentLocked = operation.kind == OperationKind::Move && operation.parent != nullptr && operation.parent->HasEditorFlag(EditorFlags::Locked);
-        if (locked || parentLocked) {
+        // A copy of a locked node is allowed: the copy is unlocked. A generated one is not copied (Scene::DuplicateNode)
+        const bool refused = operation.kind == OperationKind::Duplicate ? node->IsGeneratedInTree() : !EditRefusal(*node).empty();
+        const bool parentRefused = operation.kind == OperationKind::Move && operation.parent != nullptr && !EditRefusal(*operation.parent).empty();
+        if (refused || parentRefused) {
             return result;
         }
         switch (operation.kind) {

@@ -321,10 +321,11 @@ namespace BECore {
             inspected.hasSelection = true;
             inspected.selectionCount = _selection.Count();
             inspected.locked = node->HasEditorFlag(EditorFlags::Locked);
+            inspected.generated = node->IsGeneratedInTree();
             inspected.structureRefusal = HierarchyModel::ComponentRefusal(*node);
             inspected.structureReadOnly = !inspected.structureRefusal.empty();
             // A scene file holds the root's children alone, and the history takes neither of these two edits of it
-            inspected.nameReadOnly = node == &_lastScene->GetRootNode();
+            inspected.nameReadOnly = node == &_lastScene->GetRootNode() || inspected.generated;
             inspected.layerReadOnly = inspected.nameReadOnly;
             inspected.name = node->GetName().ToStringView();
             inspected.layer = node->GetLayer();
@@ -335,7 +336,7 @@ namespace BECore {
 
     void SceneEditorWidget::RenameInspected(StringView name) {
         SceneNode* const node = FindInspected();
-        if (node == nullptr || node->HasEditorFlag(EditorFlags::Locked)) {
+        if (node == nullptr || !HierarchyModel::EditRefusal(*node).empty()) {
             return;
         }
         _edits.RenameNode(*_lastScene, *node, PoolString::Intern(name));
@@ -347,7 +348,7 @@ namespace BECore {
             return;
         }
         SceneNode* const node = FindInspected();
-        if (node == nullptr || node->HasEditorFlag(EditorFlags::Locked)) {
+        if (node == nullptr || !HierarchyModel::EditRefusal(*node).empty()) {
             return;
         }
         _edits.SetNodeLayer(*_lastScene, *node, layer);
@@ -747,7 +748,7 @@ namespace BECore {
             return;
         }
         const SceneNode* const root = &scene.GetRootNode();
-        const auto deletable = [root](const SceneNode* node) { return node != root && !node->HasEditorFlag(EditorFlags::Locked); };
+        const auto deletable = [root](const SceneNode* node) { return node != root && HierarchyModel::EditRefusal(*node).empty(); };
         const Span<SceneNode* const> selected = _selection.Nodes();
         Vector<SceneNode*> targets;
         for (SceneNode* const node : selected) {
@@ -759,7 +760,7 @@ namespace BECore {
             }
         }
         if (targets.empty()) {
-            EditorToastEvent::Emit(ToastLevel::Info, selected.empty() ? "Nothing is selected to delete" : "Nothing was deleted: the root and locked nodes stay");
+            EditorToastEvent::Emit(ToastLevel::Info, selected.empty() ? "Nothing is selected to delete" : "Nothing was deleted: the root, locked nodes and nodes made at run time stay");
             return;
         }
 
@@ -987,6 +988,10 @@ namespace BECore {
                     Vector<IComponent*> geometry;
                     geometry.reserve(event.edits.size() * 2);
                     for (const NodeTransformEdit& edit : event.edits) {
+                        // No file holds such a node, so its drag is no step, as a control client's write of it is none
+                        if (edit.node->IsGeneratedInTree()) {
+                            continue;
+                        }
                         if (TransformComponent* const transform = edit.node->FindTransform()) {
                             geometry.push_back(transform);
                         }
@@ -1019,7 +1024,7 @@ namespace BECore {
         const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
         switch (event.phase) {
             case ColliderEditPhase::Begin:
-                if (local) {
+                if (local && !event.node->IsGeneratedInTree()) {
                     IComponent* const edited[] = {event.component};
                     History().BeginEdit(*scene, _colliderCapture, edited);
                 }
@@ -1044,7 +1049,7 @@ namespace BECore {
         const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
         switch (event.phase) {
             case RopeEditPhase::Begin:
-                if (local) {
+                if (local && !event.node->IsGeneratedInTree()) {
                     IComponent* const edited[] = {event.component};
                     History().BeginEdit(*scene, _ropeCapture, edited);
                 }
@@ -1074,10 +1079,8 @@ namespace BECore {
         if (event.scene == nullptr || event.scene != CoreManager::GetSceneManager().GetActiveScene()) {
             return;
         }
-        for (const SceneNode* node = event.node; node != nullptr; node = node->GetParent()) {
-            if (node->IsGenerated()) {
-                return;
-            }
+        if (event.node != nullptr && event.node->IsGeneratedInTree()) {
+            return;
         }
         History().MarkChangedOutside();
     }
@@ -1112,7 +1115,7 @@ namespace BECore {
         const IntrusivePtr<UICanvasComponent> canvas = node != nullptr ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
         switch (event.phase) {
             case UIRectDragPhase::Begin:
-                if (canvas) {
+                if (canvas && !node->IsGeneratedInTree()) {
                     IComponent* const edited[] = {canvas.Get()};
                     History().BeginEdit(*scene, _rectCapture, edited);
                 }
@@ -1127,7 +1130,9 @@ namespace BECore {
                 // The element is found in its canvas by pointer, never dereferenced before
                 if (UIElement* const element = canvas ? ScenePick::FindElement(*canvas, event.element) : nullptr) {
                     History().CommitEdit(*scene, _rectCapture, "Edit the rect of {}"_format(element->name.CStr()));
-                    _uiFileSession.Note(IntrusivePtr<UIElement>(element));
+                    if (!node->IsGeneratedInTree()) {
+                        _uiFileSession.Note(IntrusivePtr<UIElement>(element));
+                    }
                     TouchHighlights::GetInstance().Dismiss(node->GetRuntimeId(), canvas->GetTypeMeta().typeName, kCanvasElementsField);
                 }
                 _rectCapture.Release();
