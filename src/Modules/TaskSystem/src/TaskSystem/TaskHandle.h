@@ -6,6 +6,7 @@
 #include <TaskSystem/Task.h>
 #include <TaskSystem/TaskMemory.h>
 #include <TaskSystem/TaskPriority.h>
+#include <TaskSystem/ThreadPool.h>
 #include <atomic>
 #include <expected>
 #include <type_traits>
@@ -25,6 +26,7 @@ namespace BECore {
 
         virtual void Cancel() = 0;
 
+        /// The contract of TaskHandle::Wait, never called from a pool job on an unfinished task
         virtual void Wait() = 0;
 
         /**
@@ -52,6 +54,9 @@ namespace BECore {
          * the reference it holds on itself, if any. Only LiveTasks::AbandonAll calls it.
          */
         [[nodiscard]] virtual IntrusivePtr<RefCountedAtomic> Abandon() = 0;
+
+        /// Makes the blocked Wait() calls look again at why they wait. Only LiveTasks::MarkPoolStopping calls it
+        virtual void WakeWaiters() = 0;
 
         std::atomic<TaskStatus> _status{TaskStatus::Pending};
 
@@ -121,16 +126,29 @@ namespace BECore {
         }
 
         /**
-         * Blocks until the task has finished or the handle has been cancelled.
-         * Never call it on the main thread for a task scheduled with ThreadType::MainThread: that queue is drained
-         * in TaskManager::Update, so the wait would block itself.
+         * Blocks until the task has finished or the handle has been cancelled. It belongs on a thread that is neither the pool's nor the main
+         * one, the start-up WaitAll aside.
+         * - Never from a pool job on an unfinished task (co_await the Task<T> instead): the wait holds its worker, so waiting parents can take
+         *   every worker while their children stay queued. It asserts, and TaskManager::Shutdown cancels the task so that the join can end.
+         * - Never on the main thread for a task scheduled with ThreadType::MainThread: that queue is drained in TaskManager::Update, so the
+         *   wait would block itself.
          */
         void Wait() override {
             if (!_task.IsValid()) {
                 return;
             }
 
-            _completion.WaitUntil([this] { return IsCancelled(); });
+            const bool onWorker = ThreadPool::IsWorkerThread();
+            ASSERT(!onWorker || IsDone() || IsCancelled(), "Wait() on an unfinished task in a pool job: co_await the Task<T> instead");
+
+            bool released = false;
+            _completion.WaitUntil([this, onWorker, &released] {
+                released = onWorker && Detail::LiveTasks::GetInstance().IsPoolStopping();
+                return released || IsCancelled();
+            });
+            if (released) {
+                Cancel();
+            }
         }
 
         /**
@@ -188,6 +206,10 @@ namespace BECore {
         IntrusivePtr<RefCountedAtomic> Abandon() override {
             Cancel();  // a task that has already finished keeps its result
             return _completion.ReleaseKeepAlive();
+        }
+
+        void WakeWaiters() override {
+            _completion.WakeWaiters();
         }
 
     private:

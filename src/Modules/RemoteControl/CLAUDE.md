@@ -89,5 +89,3 @@ One text message is one request, one response is one text message, JSON (`Contro
 ## Tests
 
 `tests/BECore/`, a `<Name>Test` per class; the rules of the page policy are in `HttpRequestTest`. `HttpClientTest` runs a scripted loopback server and, like the `wss://` cases of `WebSocketClientTest`, uses the fake TLS backend for `https`; `WebSocketServerTest`'s thread plays the main thread and calls `Drain()`. The TLS tests: `Tls/CLAUDE.md`.
-
-**Not yet run on Windows:** the client and `AnyAddress` / peer-address paths of `Socket.cpp`, `WebSocketClient`, `WebSocketListener` / `WebSocketConnection`, the room server and `HttpClient`; never checked there: `smoke.py --window`, the Vulkan backend.

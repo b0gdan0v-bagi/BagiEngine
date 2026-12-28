@@ -12,6 +12,16 @@ namespace BECore {
     }  // namespace
 #endif
 
+    namespace {
+
+        thread_local bool t_isWorkerThread = false;
+
+    }  // namespace
+
+    bool ThreadPool::IsWorkerThread() noexcept {
+        return t_isWorkerThread;
+    }
+
     ThreadPool::ThreadPool(size_t numThreads) {
         if (numThreads == 0) {
             numThreads = Thread::HardwareConcurrency();
@@ -270,6 +280,7 @@ namespace BECore {
     }
 
     void ThreadPool::WorkerLoop(size_t threadIndex) {
+        t_isWorkerThread = true;
         SetWorkerBusy(threadIndex, false);  // the first point of the graph of this worker
         TaskQueue::TaskFunc task;
         const auto run = [this, threadIndex](FunctionRef<void()> job) {

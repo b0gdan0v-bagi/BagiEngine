@@ -128,6 +128,9 @@ namespace BECore {
         /** Idempotent. Joins the workers, each of which first runs what is left in its own queue. */
         void Shutdown();
 
+        /// Whether the calling thread is a worker of some pool, so that blocking it takes the worker from the queues. Never true for an inline pool, whose jobs run on their caller
+        [[nodiscard]] static bool IsWorkerThread() noexcept;
+
         [[nodiscard]] bool IsStopped() const {
             return _stopped.load(std::memory_order_acquire);
         }

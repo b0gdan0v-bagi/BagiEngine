@@ -159,3 +159,45 @@ def test_the_repository_readme_must_link_the_guide(tmp_path):
     make_repo(tmp_path)
     write(tmp_path, "README.md", "no link\n")
     assert messages(tmp_path) == ["README.md:1: the repository README does not link docs/guide/README.md"]
+
+
+def core_repo(root: Path, rows: list[str], intro: str = "The folders of `src/Modules/BECore/`:") -> None:
+    make_repo(root)
+    write(root, "src/Modules/BECore/Audio/A.h", "")
+    write(root, "src/Modules/BECore/UI/Nested/B.h", "")
+    write(root, "src/Modules/BECore/Gone/.DS_Store", "")
+    (root / "src/Modules/BECore/Empty/Sub").mkdir(parents=True)
+    table = "".join(f"| `{name}` | stable |\n" for name in rows)
+    page(root, "compatibility.md", f"# C\n\n{intro}\n\n| Folder | Level |\n|--------|-------|\n{table}")
+
+
+def test_the_core_table_that_matches_the_folders_passes(tmp_path):
+    core_repo(tmp_path, ["Audio/", "UI/"])
+    assert messages(tmp_path) == []
+
+
+def test_a_core_folder_without_a_row(tmp_path):
+    core_repo(tmp_path, ["Audio/"])
+    assert messages(tmp_path) == [
+        "docs/guide/compatibility.md:3: the table has no row for the folder src/Modules/BECore/UI/"
+    ]
+
+
+def test_a_core_row_without_a_folder(tmp_path):
+    core_repo(tmp_path, ["Audio/", "Gone/", "UI/"])
+    assert messages(tmp_path) == [
+        "docs/guide/compatibility.md:8: the row `Gone/` names no folder of src/Modules/BECore/"
+    ]
+
+
+def test_a_reworded_intro_does_not_switch_the_core_table_check_off(tmp_path):
+    core_repo(tmp_path, ["Audio/", "UI/"], intro="Folders:")
+    found = messages(tmp_path)
+    assert len(found) == 1
+    assert "no table under" in found[0]
+
+
+def test_no_core_folder_is_not_checked(tmp_path):
+    make_repo(tmp_path)
+    page(tmp_path, "compatibility.md", "# C\n")
+    assert messages(tmp_path) == []

@@ -64,7 +64,7 @@ The server is public and every byte of a client is untrusted; each limit has a r
 
 - The Docker image of `tools/rooms/Dockerfile` (an app reuses it with `--build-arg SERVER_TARGET`) and the platform notes are in `tools/rooms/README.md`; `tools/rooms/docker_check.py` is its check.
 - **TLS is not here**: the server speaks plain `ws://`; `wss://` is the proxy's job. Behind a proxy every client has the proxy's address, so the image sets `BAGI_ROOMS_MAX_PER_ADDRESS=0` and no trusted proxy hops (a header any client can send is a lie unless the proxy is known to set it): the owner turns the per-address rules on with `BAGI_ROOMS_TRUSTED_PROXY_HOPS` once the platform is known to append the real client as the last entry.
-- IPv4 only (`Socket`). Linux is built and run in the Docker image (the gtest executables are not built there, so the stuck-client shutdown tests rely on macOS socket buffer sizes and are unchecked on Linux). Windows is not run: the Winsock branch of `Socket.cpp` is written and unchecked.
+- IPv4 only (`Socket`). Linux is built and run in the Docker image (the gtest executables are not built there, so the stuck-client shutdown tests rely on macOS socket buffer sizes and are unchecked on Linux).
 
 ## Tests
 

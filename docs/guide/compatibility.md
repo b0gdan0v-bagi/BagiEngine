@@ -1,6 +1,6 @@
 # What you can rely on
 
-**The promise holds from release 1.0.0 on.** Below 1.0.0 any minor release may break: a break of something stable is listed under `Breaking` in the [changelog](../../CHANGELOG.md), with `Adapt:` and how to follow. A patch breaks nothing stable.
+**The promise holds from release 1.0.0 on.** A patch breaks nothing stable.
 
 Before you build on a part of the engine, find it in a table below. What this page does not list is internal.
 
@@ -83,9 +83,12 @@ The folders of `src/Modules/BECore/`:
 | `Resource/` | stable |
 | `Rules/` | experimental |
 | `Save/` | stable |
+| `Scenario/` | experimental |
 | `Scene/` | stable |
 | `Scripting/` | experimental |
 | `Skeleton2D/` | experimental |
+| `Telemetry/` | experimental |
+| `Terrain/` | experimental |
 | `Tests/` | internal |
 | `Text/` | stable |
 | `Threading/` | stable |
@@ -249,8 +252,6 @@ None of these is promised in any release:
 - the agent skills and rules, and the todo store.
 
 ## Deprecated names
-
-Below 1.0.0 an old name stays only until the next merge into the engine, so read `Breaking` at every update.
 
 From 1.0.0 a deprecated name of a stable surface stays until the next major release, and at least one tagged release carries the warning before the name is removed:
 
