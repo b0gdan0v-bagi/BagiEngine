@@ -7,6 +7,10 @@
 
 namespace BECore {
 
+    namespace ProjectHistoryDetail {
+        class ProjectHistoryIndex;
+    }
+
     /// In kProjectBackupFolder of a project folder
     inline constexpr StringView kProjectHistoryFolder = "history";
 
@@ -56,11 +60,15 @@ namespace BECore {
      * @brief The restore points of a project folder: copies of the files a send of it takes (ProjectFileList.h)
      *
      * The store is `<folder>/.bagi-backup/history/`, which is never sent. A point names the files by path and content digest; a content is
-     * kept once. Reads and writes files: its calls take as long as the changed files are large.
+     * kept once. Reads and writes files: its calls take as long as the changed files are large. What the records name is also kept in memory,
+     * so that a record is parsed once while its file does not move.
      */
     class ProjectHistory {
     public:
         explicit ProjectHistory(Path folder, ProjectHistoryLimits limits = {});
+        ~ProjectHistory();
+        ProjectHistory(ProjectHistory&&) noexcept;
+        ProjectHistory& operator=(ProjectHistory&&) noexcept;
 
         /**
          * @brief Makes a point when the files differ from the newest one
@@ -105,9 +113,13 @@ namespace BECore {
         /// The newest point, when it holds a sound copy of the file @p path as it is now (the copy is read): the way back from a write over it
         [[nodiscard]] Optional<ProjectFileCopy> FindCopy(StringView path) const;
 
+        /// How often this instance has parsed a record file
+        [[nodiscard]] uint64_t RecordsRead() const;
+
     private:
         Path _folder;
         ProjectHistoryLimits _limits;
+        UniquePtr<ProjectHistoryDetail::ProjectHistoryIndex> _index;
     };
 
 }  // namespace BECore

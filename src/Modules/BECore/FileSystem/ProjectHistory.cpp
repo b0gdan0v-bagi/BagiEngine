@@ -1,56 +1,27 @@
 #include "ProjectHistory.h"
 
-#include <BECore/Control/ControlParams.h>
-#include <BECore/Control/JsonTape.h>
-#include <BECore/Control/JsonView.h>
-#include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
-#include <BECore/File/TextReader.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFileList.h>
 #include <BECore/FileSystem/ProjectFolder.h>
-#include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/FileSystem/ProjectHistoryIndex.h>
+#include <BECore/FileSystem/ProjectHistoryRecord.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Sha256.h>
 #include <chrono>
 
 namespace BECore {
 
+    using namespace ProjectHistoryDetail;
+
     namespace {
 
         constexpr StringView kObjectsFolder = "objects";
-        constexpr StringView kPointsFolder = "points";
-        constexpr StringView kPointExtension = ".json";
         /// The object being copied, before its digest names it
         constexpr StringView kIncomingObject = "incoming.tmp";
         constexpr StringView kIgnoreFile = ".gitignore";
 
-        constexpr int64_t kRecordVersion = 1;
-        constexpr size_t kDigestLength = 64;
         constexpr size_t kPieceBytes = 64 * 1024;
         constexpr size_t kPointsAlwaysKept = 2;
-
-        struct HistoryFile {
-            String path;
-            uint64_t size = 0;
-            int64_t modifyTimeNs = 0;
-            /// The name of the copy in the objects; empty for a file too large to be copied
-            String digest;
-            /// Who made this content; empty when no client did
-            String author;
-        };
-
-        struct HistoryRecord {
-            uint64_t number = 0;
-            int64_t timeMs = 0;
-            String author;
-            String label;
-            /// In the order of the paths
-            Vector<HistoryFile> files;
-            Vector<String> added;
-            Vector<String> changed;
-            Vector<String> removed;
-        };
 
         struct Content {
             String digest;
@@ -77,25 +48,6 @@ namespace BECore {
 
         Path HistoryRoot(const Path& folder) {
             return folder / kProjectBackupFolder / kProjectHistoryFolder;
-        }
-
-        Path RecordPath(const Path& history, uint64_t number) {
-            return history / kPointsFolder / "{:08}{}"_format(number, kPointExtension);
-        }
-
-        /// A path a record may name: a restore writes it below the project folder
-        bool IsRecordPath(StringView path) {
-#ifdef _WIN32
-            if (path.find('\\') != StringView::npos) {
-                return false;
-            }
-#endif
-            return IsConfinedVirtualPath(path) && IsProjectFilePath(path);
-        }
-
-        /// It names a file of the store, so nothing but hex digits passes
-        bool IsDigestName(StringView text) {
-            return text.size() == kDigestLength && text.find_first_not_of("0123456789abcdef") == StringView::npos;
         }
 
         const HistoryFile* FindFile(const Vector<HistoryFile>& files, StringView path) {
@@ -174,136 +126,6 @@ namespace BECore {
             return copied;
         }
 
-        /// The numbers of the points, the oldest first
-        std::expected<Vector<uint64_t>, String> ListNumbers(const Path& history) {
-            Vector<uint64_t> numbers;
-            const Path points = history / kPointsFolder;
-            if (!IsDirectory(points.View())) {
-                return numbers;
-            }
-            const auto walked = WalkDirectory(points.View(), WalkMode::Folder, [&numbers](StringView name, FileKind kind) {
-                if (kind == FileKind::File && name.ends_with(kPointExtension)) {
-                    TextReader reader(name.substr(0, name.size() - kPointExtension.size()));
-                    if (const Optional<uint64_t> number = reader.ReadInt<uint64_t>(); number && reader.AtEnd()) {
-                        numbers.push_back(*number);
-                    }
-                }
-                return true;
-            });
-            if (!walked) {
-                return std::unexpected(walked.error());
-            }
-            std::sort(numbers.begin(), numbers.end());
-            return numbers;
-        }
-
-        bool ReadPaths(JsonView root, StringView key, Vector<String>& out) {
-            const Optional<JsonView> list = root.Find(key);
-            if (!list || !list->IsArray()) {
-                return false;
-            }
-            for (const JsonView item : list->Items()) {
-                String path;
-                if (!item.ReadText(path) || !IsRecordPath(path)) {
-                    return false;
-                }
-                out.push_back(std::move(path));
-            }
-            return true;
-        }
-
-        bool ReadFiles(JsonView root, Vector<HistoryFile>& out) {
-            const Optional<JsonView> list = root.Find("files");
-            if (!list || !list->IsArray()) {
-                return false;
-            }
-            for (const JsonView item : list->Items()) {
-                Optional<String> path = GetParamString(item, "path");
-                const Optional<int64_t> size = GetParamInt(item, "size");
-                const Optional<int64_t> time = GetParamInt(item, "time");
-                Optional<String> digest = GetParamString(item, "sha256");
-                if (!path || !size || *size < 0 || !time || !digest || !IsRecordPath(*path) || !(digest->empty() || IsDigestName(*digest))) {
-                    return false;
-                }
-                HistoryFile file{std::move(*path), static_cast<uint64_t>(*size), *time, std::move(*digest), {}};
-                if (Optional<String> author = GetParamString(item, "author")) {
-                    file.author = std::move(*author);
-                }
-                if (!out.empty() && !(out.back().path < file.path)) {
-                    return false;
-                }
-                out.push_back(std::move(file));
-            }
-            return true;
-        }
-
-        std::expected<HistoryRecord, String> ReadRecord(const Path& history, uint64_t number) {
-            const auto refuse = [number](StringView why) { return std::unexpected(Format("Restore point {} cannot be read: {}", number, why)); };
-            const auto text = ReadTextFile(RecordPath(history, number).View(), ReaderLimits::kMaxJsonDocumentBytes);
-            if (!text) {
-                return refuse(text.error());
-            }
-            JsonTape tape;
-            if (!tape.Parse(*text)) {
-                return refuse("its record is damaged");
-            }
-            const JsonView root(tape, 0);
-            if (GetParamInt(root, "version") != Optional<int64_t>(kRecordVersion)) {
-                return refuse("its record is of another version");
-            }
-            const Optional<int64_t> time = GetParamInt(root, "time");
-            Optional<String> author = GetParamString(root, "author");
-            Optional<String> label = GetParamString(root, "label");
-            HistoryRecord record;
-            record.number = number;
-            if (!time || !author || !label || !ReadFiles(root, record.files) || !ReadPaths(root, "added", record.added) || !ReadPaths(root, "changed", record.changed) ||
-                !ReadPaths(root, "removed", record.removed)) {
-                return refuse("its record lacks a member, or names a path that is not a file of the project");
-            }
-            record.timeMs = *time;
-            record.author = std::move(*author);
-            record.label = std::move(*label);
-            return record;
-        }
-
-        std::expected<void, String> WriteRecord(const Path& history, const HistoryRecord& record) {
-            String text;
-            JsonWriter writer(text);
-            writer.BeginObject();
-            writer.Member("version", kRecordVersion);
-            writer.Member("time", record.timeMs);
-            writer.Member("author", record.author);
-            writer.Member("label", record.label);
-            writer.Key("files");
-            writer.BeginArray();
-            for (const HistoryFile& file : record.files) {
-                writer.BeginObject();
-                writer.Member("path", file.path);
-                writer.Member("size", file.size);
-                writer.Member("time", file.modifyTimeNs);
-                writer.Member("sha256", file.digest);
-                if (!file.author.empty()) {
-                    writer.Member("author", file.author);
-                }
-                writer.EndObject();
-            }
-            writer.EndArray();
-            const auto list = [&writer](StringView key, const Vector<String>& paths) {
-                writer.Key(key);
-                writer.BeginArray();
-                for (const String& path : paths) {
-                    writer.Value(StringView(path));
-                }
-                writer.EndArray();
-            };
-            list("added", record.added);
-            list("changed", record.changed);
-            list("removed", record.removed);
-            writer.EndObject();
-            // No disk sync: a point is made around every call of a client, and a record a power loss damaged is refused when read
-            return WriteFileAtomically(RecordPath(history, record.number).View(), text, WriteDurability::Flushed);
-        }
-
         std::expected<void, String> PrepareStore(const Path& history) {
             for (const StringView folder : {kObjectsFolder, kPointsFolder}) {
                 if (auto made = CreateDirectories((history / folder).View()); !made) {
@@ -318,12 +140,8 @@ namespace BECore {
         }
 
         /// Drops the oldest points past the limits, then the contents no point names
-        void Prune(const Path& history, const ProjectHistoryLimits& limits) {
-            const auto numbers = ListNumbers(history);
-            if (!numbers) {
-                LOG_WARNING("[ProjectHistory] {}", numbers.error());
-                return;
-            }
+        void Prune(const Path& history, const ProjectHistoryLimits& limits, ProjectHistoryIndex& index) {
+            // Listed before the records are looked at: a record another editor writes in between still names its contents
             Vector<String> objects;
             uint64_t stored = 0;
             const Path folder = history / kObjectsFolder;
@@ -340,49 +158,29 @@ namespace BECore {
                 LOG_WARNING("[ProjectHistory] {}", walked.error());
                 return;
             }
-            if (numbers->size() <= limits.maxPoints && stored <= limits.maxStoreBytes) {
+            if (const auto synced = index.Sync(); !synced) {
+                LOG_WARNING("[ProjectHistory] {}", synced.error());
                 return;
             }
-
-            HashSet<String> used;
-            uint64_t bytes = 0;
-            size_t kept = 0;
-            bool allRead = true;
-            while (kept < numbers->size()) {
-                const auto record = ReadRecord(history, (*numbers)[numbers->size() - 1 - kept]);
-                HashMap<String, uint64_t> fresh;
-                uint64_t added = 0;
-                if (record) {
-                    for (const HistoryFile& file : record->files) {
-                        if (!file.digest.empty() && used.find(file.digest) == used.end() && fresh.emplace(file.digest, file.size).second) {
-                            added += file.size;
-                        }
-                    }
-                }
-                if (kept >= kPointsAlwaysKept && (kept >= limits.maxPoints || bytes + added > limits.maxStoreBytes)) {
-                    break;
-                }
-                for (const auto& [digest, size] : fresh) {
-                    used.insert(digest);
-                }
-                bytes += added;
-                allRead = allRead && record.has_value();
-                ++kept;
+            if (index.Count() <= limits.maxPoints && stored <= limits.maxStoreBytes) {
+                return;
             }
 
             // The oldest first, so that a stop in the middle leaves the newer ones whole
-            for (size_t index = 0; index + kept < numbers->size(); ++index) {
-                if (const auto removed = RemoveFile(RecordPath(history, (*numbers)[index]).View()); !removed) {
+            while (index.Count() > kPointsAlwaysKept && (index.Count() > limits.maxPoints || index.Bytes() > limits.maxStoreBytes)) {
+                if (const auto removed = RemoveFile(RecordPath(history, index.OldestNumber()).View()); !removed) {
                     LOG_WARNING("[ProjectHistory] {}", removed.error());
                     return;
                 }
+                index.DropOldest();
             }
-            // A record that does not read may be a newer editor's: what it names is not known, so nothing is removed
-            if (!allRead) {
+            // A record that does not read may be a newer editor's: what it names is not known, so nothing is removed. Nor when no record is
+            // found, though one was just written
+            if (index.Count() == 0 || !index.AllRead()) {
                 return;
             }
             for (const String& name : objects) {
-                if (used.find(name) == used.end()) {
+                if (!index.Names(name)) {
                     if (const auto removed = RemoveFile((folder / name).View()); !removed) {
                         LOG_WARNING("[ProjectHistory] {}", removed.error());
                     }
@@ -390,7 +188,7 @@ namespace BECore {
             }
         }
 
-        std::expected<Captured, String> CapturePoint(const Path& folder, const ProjectHistoryLimits& limits, const CaptureRequest& request) {
+        std::expected<Captured, String> CapturePoint(const Path& folder, const ProjectHistoryLimits& limits, const CaptureRequest& request, ProjectHistoryIndex& index) {
             const Path history = HistoryRoot(folder);
             if (auto prepared = PrepareStore(history); !prepared) {
                 return std::unexpected(std::move(prepared.error()));
@@ -400,11 +198,11 @@ namespace BECore {
                 return std::unexpected(numbers.error());
             }
             Optional<HistoryRecord> newest;
-            for (size_t index = numbers->size(); index > 0 && !newest; --index) {
-                if (auto record = ReadRecord(history, (*numbers)[index - 1])) {
+            for (size_t left = numbers->size(); left > 0 && !newest; --left) {
+                if (auto record = index.Read((*numbers)[left - 1])) {
                     newest = std::move(*record);
                 } else {
-                    LOG_WARNING("[ProjectHistory] {}", record.error());
+                    LOG_WARNING("[ProjectHistory] {}", record.error().message);
                 }
             }
             const auto listed = ListProjectFiles(folder);
@@ -486,7 +284,7 @@ namespace BECore {
             }
             captured.made = true;
             if (request.prune) {
-                Prune(history, limits);
+                Prune(history, limits, index);
             }
             return captured;
         }
@@ -638,51 +436,44 @@ namespace BECore {
             return {};
         }
 
-        ProjectPoint ToPoint(HistoryRecord&& record) {
-            ProjectPoint point{record.number, record.timeMs, std::move(record.author), std::move(record.label), std::move(record.added), std::move(record.changed), std::move(record.removed), {}};
-            for (HistoryFile& file : record.files) {
-                if (file.digest.empty()) {
-                    point.notKept.push_back(std::move(file.path));
-                }
-            }
-            return point;
-        }
-
     }  // namespace
 
-    ProjectHistory::ProjectHistory(Path folder, ProjectHistoryLimits limits) : _folder(std::move(folder)), _limits(limits) {}
+    ProjectHistory::ProjectHistory(Path folder, ProjectHistoryLimits limits) : _folder(std::move(folder)), _limits(limits), _index(MakeUnique<ProjectHistoryIndex>(HistoryRoot(_folder))) {}
+
+    ProjectHistory::~ProjectHistory() = default;
+    ProjectHistory::ProjectHistory(ProjectHistory&&) noexcept = default;
+    ProjectHistory& ProjectHistory::operator=(ProjectHistory&&) noexcept = default;
+
+    uint64_t ProjectHistory::RecordsRead() const {
+        return _index->RecordsRead();
+    }
 
     std::expected<Optional<uint64_t>, String> ProjectHistory::Capture(StringView author, StringView label) {
-        const auto captured = CapturePoint(_folder, _limits, {author, label});
+        const auto captured = CapturePoint(_folder, _limits, {author, label}, *_index);
         if (!captured) {
             return std::unexpected(captured.error());
+        }
+        // Once for an instance, at its first capture, so that no later one has to read the whole store
+        if (!_index->IsSynced()) {
+            if (const auto synced = _index->Sync(); !synced) {
+                LOG_WARNING("[ProjectHistory] {}", synced.error());
+            }
         }
         return captured->made ? Optional<uint64_t>(captured->current.number) : Optional<uint64_t>();
     }
 
     std::expected<Vector<ProjectPoint>, String> ProjectHistory::Points() const {
-        const Path history = HistoryRoot(_folder);
-        const auto numbers = ListNumbers(history);
-        if (!numbers) {
-            return std::unexpected(numbers.error());
+        if (auto synced = _index->Sync(); !synced) {
+            return std::unexpected(std::move(synced.error()));
         }
-        Vector<ProjectPoint> points;
-        points.reserve(numbers->size());
-        for (size_t index = numbers->size(); index > 0; --index) {
-            if (auto record = ReadRecord(history, (*numbers)[index - 1])) {
-                points.push_back(ToPoint(std::move(*record)));
-            } else {
-                LOG_WARNING("[ProjectHistory] {}", record.error());
-            }
-        }
-        return points;
+        return _index->Points();
     }
 
     std::expected<ProjectPoint, String> ProjectHistory::Point(uint64_t number) const {
         const Path history = HistoryRoot(_folder);
-        auto record = ReadRecord(history, number);
+        auto record = _index->Read(number);
         if (!record) {
-            return std::unexpected(std::move(record.error()));
+            return std::unexpected(std::move(record.error().message));
         }
         for (const HistoryFile& file : record->files) {
             if (!file.digest.empty() && !HasObject(history, file.digest, file.size)) {
@@ -694,9 +485,9 @@ namespace BECore {
 
     std::expected<ProjectRestore, String> ProjectHistory::Restore(uint64_t number, Span<const String> paths, StringView author, StringView label) {
         const Path history = HistoryRoot(_folder);
-        const auto target = ReadRecord(history, number);
+        const auto target = _index->Read(number);
         if (!target) {
-            return std::unexpected(target.error());
+            return std::unexpected(target.error().message);
         }
         const auto refuse = [number](StringView why) { return std::unexpected(Format("Nothing was restored from point {}: {}", number, why)); };
         for (const String& path : paths) {
@@ -707,7 +498,7 @@ namespace BECore {
 
         // No author: what changed since the newest point is not the work of who restores. Nothing is pruned, the point restored from may be old
         const String beforeLabel = Format("Before restoring point {}", number);
-        const auto before = CapturePoint(_folder, _limits, {.author = {}, .label = beforeLabel, .readAll = true, .prune = false});
+        const auto before = CapturePoint(_folder, _limits, {.author = {}, .label = beforeLabel, .readAll = true, .prune = false}, *_index);
         if (!before) {
             return refuse(before.error());
         }
@@ -739,7 +530,7 @@ namespace BECore {
             restored.written.push_back(file.path);
             makers[file.path] = file.author;
         }
-        if (const auto after = CapturePoint(_folder, _limits, {.author = author, .label = label, .restored = &makers}); !after) {
+        if (const auto after = CapturePoint(_folder, _limits, {.author = author, .label = label, .restored = &makers}, *_index); !after) {
             LOG_WARNING("[ProjectHistory] The restore is done, its point is not made: {}", after.error());
         }
         return restored;
@@ -747,17 +538,17 @@ namespace BECore {
 
     std::expected<ProjectRestore, String> ProjectHistory::Preview(uint64_t number) const {
         const Path history = HistoryRoot(_folder);
-        const auto target = ReadRecord(history, number);
+        const auto target = _index->Read(number);
         if (!target) {
-            return std::unexpected(target.error());
+            return std::unexpected(target.error().message);
         }
         const auto numbers = ListNumbers(history);
         if (!numbers || numbers->empty()) {
             return std::unexpected(Format("Restore point {} has nothing to be compared with", number));
         }
-        const auto newest = ReadRecord(history, numbers->back());
+        const auto newest = _index->Read(numbers->back());
         if (!newest) {
-            return std::unexpected(newest.error());
+            return std::unexpected(newest.error().message);
         }
         RestorePlan plan = PlanRestore(*target, *newest, FilesOf(*target, *newest));
         ProjectRestore preview{{}, std::move(plan.removes), std::move(plan.left), numbers->back()};
@@ -773,7 +564,7 @@ namespace BECore {
         if (!numbers || numbers->empty() || !IsRecordPath(path)) {
             return std::nullopt;
         }
-        const auto newest = ReadRecord(history, numbers->back());
+        const auto newest = _index->Read(numbers->back());
         const HistoryFile* file = newest ? FindFile(newest->files, path) : nullptr;
         if (file == nullptr || file->author.empty()) {
             return std::nullopt;
@@ -796,7 +587,7 @@ namespace BECore {
         if (!numbers || numbers->empty() || !IsRecordPath(path)) {
             return std::nullopt;
         }
-        const auto newest = ReadRecord(history, numbers->back());
+        const auto newest = _index->Read(numbers->back());
         const HistoryFile* file = newest ? FindFile(newest->files, path) : nullptr;
         Vector<uint8_t> piece;
         if (file == nullptr || file->digest.empty() || !IsSoundObject(history, file->digest, piece)) {

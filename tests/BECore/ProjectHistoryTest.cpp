@@ -427,6 +427,104 @@ namespace BECore::Tests {
             EXPECT_EQ(ReadFile(copy), "one");
         }
 
+        TEST_F(ProjectHistoryTest, APointPastTheLimitReadsOnlyTheRecordsItHasNotSeen) {
+            ProjectHistory history(_project, {.maxPoints = 5});
+            String text;
+            for (uint32_t state = 0; state < 9; ++state) {
+                Write("assets/a.txt", text += 'x');
+                const uint64_t before = history.RecordsRead();
+                ASSERT_TRUE(Capture(history).has_value());
+                const uint64_t captured = history.RecordsRead();
+                const size_t points = Points(history).size();
+                if (state < 5) {
+                    continue;
+                }
+                EXPECT_LE(captured - before, 2u) << "the newest point and the one just made";
+                EXPECT_EQ(history.RecordsRead(), captured) << "the list needs no record read again";
+                EXPECT_EQ(points, 5u);
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, AStoreThatWasFullAtTheStartIsReadOnce) {
+            String text;
+            {
+                ProjectHistory history(_project, {.maxPoints = 5});
+                for (uint32_t state = 0; state < 5; ++state) {
+                    Write("assets/a.txt", text += 'x');
+                    Capture(history);
+                }
+            }
+            ProjectHistory reopened(_project, {.maxPoints = 5});
+            ASSERT_EQ(Capture(reopened), std::nullopt);
+            for (uint32_t state = 0; state < 2; ++state) {
+                Write("assets/a.txt", text += 'x');
+                const uint64_t before = reopened.RecordsRead();
+                ASSERT_TRUE(Capture(reopened).has_value());
+                EXPECT_LE(reopened.RecordsRead() - before, 2u);
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, WhatAnotherEditorAddedIsKeptByAPrune) {
+            ProjectHistory mine(_project, {.maxPoints = 4});
+            Capture(mine);
+            ProjectHistory other(_project);
+            for (const StringView text : {"22", "333", "4444"}) {
+                Write("assets/a.txt", text);
+                Capture(other);
+            }
+            Write("assets/a.txt", "55555");
+            Capture(mine);
+
+            ASSERT_EQ(Numbers(mine), (Vector<uint64_t>{5, 4, 3, 2}));
+            for (const uint64_t number : Numbers(mine)) {
+                EXPECT_TRUE(mine.Point(number).has_value()) << number;
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, ARecordChangedSinceItWasReadStopsTheRemovalOfContents) {
+            ProjectHistory history(_project, {.maxPoints = 3});
+            Capture(history);
+            Write("assets/a.txt", "22");
+            Capture(history);
+            Write("assets/a.txt", "333");
+            Capture(history);
+            // Another editor's record in its place, in a format this one cannot read, naming a content of its own
+            WriteFile(_store / "objects" / String(64, 'a'), "named by a newer record");
+            WriteFile(RecordOf(3), "{");
+            const Paths before = Objects();
+
+            Write("assets/a.txt", "4444");
+            Capture(history);
+
+            ASSERT_FALSE(PathExists(RecordOf(1))) << "the count was not passed";
+            const Paths after = Objects();
+            for (const String& name : before) {
+                EXPECT_NE(std::find(after.begin(), after.end(), name), after.end()) << name.c_str();
+            }
+        }
+
+        TEST_F(ProjectHistoryTest, PastTheBytesAKeptRecordThatDoesNotReadKeepsEveryContent) {
+            ProjectHistory history(_project, {.maxStoreBytes = 500});
+            Capture(history);
+            Write("assets/a.txt", String(1000, 'y'));
+            Capture(history);
+            WriteFile(RecordOf(2), "{");
+            Write("assets/a.txt", "333");
+            Capture(history);
+            const Paths before = Objects();
+            ASSERT_EQ(before.size(), 4u) << "what only the damaged record names is there";
+
+            Write("assets/a.txt", "4444");
+            const uint64_t read = history.RecordsRead();
+            Capture(history);
+
+            EXPECT_LE(history.RecordsRead() - read, 2u) << "the damaged record is not read again";
+            const Paths after = Objects();
+            for (const String& name : before) {
+                EXPECT_NE(std::find(after.begin(), after.end(), name), after.end()) << name.c_str();
+            }
+        }
+
     }  // namespace
 
 }  // namespace BECore::Tests
