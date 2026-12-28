@@ -7,12 +7,10 @@
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetModelLods.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/AssetInspector/ClipPlayback.h>
 #include <Widgets/AssetInspector/PreviewPicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
-#include <cfloat>
-#include <cstdio>
 #include <imgui.h>
 
 namespace BECore {
@@ -20,7 +18,6 @@ namespace BECore {
     namespace {
 
         constexpr float kWarningsHeightLines = 5.0f;
-        constexpr float kClipsHeightLines = 7.0f;
         /// The picture keeps this much height in a window whose rest leaves it less
         constexpr float kPictureHeightEm = 18.0f;
         constexpr float kLevelCountWidthEm = 8.0f;
@@ -75,8 +72,8 @@ namespace BECore {
         DrawSummary(*data);
         DrawWarnings(*data);
         DrawLevels(*data);
-        DrawClips(*data);
-        DrawPlayback(*data);
+        DrawClipList(_preview, data->clips, "Rest pose");
+        DrawClipPlayback(_preview, data->clips);
         DrawPicture();
     }
 
@@ -140,46 +137,6 @@ namespace BECore {
         for (const String& warning : _lodWarnings) {
             DrawAssetWarning(warning);
         }
-    }
-
-    void ModelAssetInspector::DrawClips(const ModelData& data) {
-        SectionTitle("Animation");
-        if (BeginAssetList("##clips", kClipsHeightLines)) {
-            const Optional<uint32_t> selected = _preview.GetClip();
-            if (ImGui::Selectable("Rest pose", !selected)) {
-                _preview.SelectClip(std::nullopt);
-            }
-            for (uint32_t i = 0; i < data.clips.size(); ++i) {
-                const ModelClip& clip = data.clips[i];
-                const StringView name = clip.name.ToStringView();
-                char label[kAssetLabelCapacity];
-                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", AssetNameLength(name), name.data(), clip.duration);
-                // Two clips may share a name
-                ImGui::PushID(static_cast<int>(i));
-                if (ImGui::Selectable(label, selected == i)) {
-                    _preview.SelectClip(i);
-                }
-                ImGui::PopID();
-            }
-        }
-        ImGui::EndChild();
-    }
-
-    void ModelAssetInspector::DrawPlayback(const ModelData& data) {
-        const Optional<uint32_t> clip = _preview.GetClip();
-        const bool playing = _preview.IsPlaying() && clip;
-        ImGui::BeginDisabled(!clip);
-        if (IconTextButton(playing ? ICON_LC_PAUSE : ICON_LC_PLAY, playing ? "Pause###play" : "Play###play", playing ? "Hold the pose" : "Play the clip in a loop")) {
-            _preview.SetPlaying(!playing);
-        }
-        ImGui::SameLine();
-        float time = _preview.GetTime();
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        const ScopedMonoFont mono;
-        if (ImGui::SliderFloat("##time", &time, 0.0f, clip ? data.clips[*clip].duration : 0.0f, "%.2f s", ImGuiSliderFlags_AlwaysClamp)) {
-            _preview.Seek(time);
-        }
-        ImGui::EndDisabled();
     }
 
     void ModelAssetInspector::DrawPicture() {

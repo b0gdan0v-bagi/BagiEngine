@@ -69,8 +69,8 @@ namespace BECore {
         }
         _skeleton = MakeUnique<Skeleton>(handle.GetPtr());
         ApplySkins();
-        if (!_isRestChosen && !_skeleton->Data().clips.empty()) {
-            SelectClip(_skeleton->Data().FindClip(_clipName).value_or(0));
+        if (!_transport.isRestChosen && !_skeleton->Data().clips.empty()) {
+            SelectClip(_skeleton->Data().FindClip(_transport.clipName).value_or(0));
         }
         return _skeleton.get();
     }
@@ -82,51 +82,34 @@ namespace BECore {
 
     void SkeletonPreview::SelectClip(Optional<uint32_t> clip) {
         Skeleton* const skeleton = Read();
-        if (skeleton == nullptr || (clip && *clip >= skeleton->Data().clips.size())) {
+        if (skeleton == nullptr || !_transport.Select(skeleton->animator, skeleton->Data().clips, clip)) {
             return;
         }
-        _isRestChosen = !clip;
         _passedCount = 0;
         _passedNext = 0;
-        if (clip) {
-            _clipName = skeleton->Data().clips[*clip].name;
-            skeleton->animator.Play(0, {.clip = *clip, .restart = true});
-        } else {
-            skeleton->animator.Stop(0);
-        }
         skeleton->animator.Evaluate();
     }
 
     Optional<uint32_t> SkeletonPreview::GetClip() const {
-        return _skeleton ? _skeleton->animator.GetClip(0) : Optional<uint32_t>();
+        return ClipTransport::GetClip(_skeleton ? &_skeleton->animator : nullptr);
     }
 
     void SkeletonPreview::SetPlaying(bool playing) {
-        _isPlaying = playing;
-        if (const Optional<uint32_t> clip = GetClip(); playing && clip) {
-            // Back to a loop after a seek: of the clip that plays already only the loop and the speed are taken
-            _skeleton->animator.Play(0, {.clip = *clip});
-        }
+        _transport.SetPlaying(_skeleton ? &_skeleton->animator : nullptr, playing);
     }
 
     void SkeletonPreview::Seek(float seconds) {
-        const Optional<uint32_t> clip = GetClip();
-        if (!clip) {
-            return;
+        if (_transport.Seek(_skeleton ? &_skeleton->animator : nullptr, seconds)) {
+            _skeleton->animator.Evaluate();
         }
-        _isPlaying = false;
-        // A looping time wraps its end to its start, so a seek is made on a one-shot
-        _skeleton->animator.Play(0, {.clip = *clip, .loop = false});
-        _skeleton->animator.SetTime(0, seconds);
-        _skeleton->animator.Evaluate();
     }
 
     float SkeletonPreview::GetTime() const {
-        return _skeleton ? _skeleton->animator.GetTime(0) : 0.0f;
+        return ClipTransport::GetTime(_skeleton ? &_skeleton->animator : nullptr);
     }
 
     void SkeletonPreview::Advance(float seconds) {
-        if (!_isPlaying || !GetClip()) {
+        if (!_transport.isPlaying || !GetClip()) {
             return;
         }
         for (const SkeletonPassedEvent& event : _skeleton->animator.Advance(seconds)) {

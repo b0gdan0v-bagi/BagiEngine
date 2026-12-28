@@ -30,8 +30,6 @@ namespace BECore {
     private:
         static void DrawSummary(const SkeletonData& data, Optional<uint32_t> clip);
         void DrawWarnings();
-        void DrawClips(const SkeletonData& data);
-        void DrawPlayback(const SkeletonData& data);
         void DrawSkins(const SkeletonData& data);
         void DrawEvents();
         void DrawPicture(const IRenderTarget* target);
