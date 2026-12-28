@@ -13,6 +13,7 @@
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/Feedback/ControlClientLabel.h>
 #include <Widgets/Feedback/ProjectRestoreFollow.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 
 namespace BECore {
@@ -22,6 +23,8 @@ namespace BECore {
         constexpr StringView kOpenedLabel = "Opened";
         constexpr StringView kOutsideLabel = "Changed outside the editor";
         constexpr StringView kSavedLabel = "Saved";
+        /// How many entries the line of a capture problem names before it counts the rest
+        constexpr size_t kNamedLeftOut = 2;
         constexpr StringView kUnsavedSceneMessage = "unsaved changes would be written over the restored files by the next save: save or undo them first";
 
         /// Content older than this editor writes is migrated as at the open of the project; content it cannot read is the error
@@ -67,6 +70,24 @@ namespace BECore {
             return joined;
         }
 
+        String DescribeLeftOut(const Vector<String>& leftOut) {
+            String line;
+            if (leftOut.empty()) {
+                return line;
+            }
+            line = "Not in restore points, cannot be read: ";
+            for (size_t i = 0; i < leftOut.size() && i < kNamedLeftOut; ++i) {
+                if (i > 0) {
+                    line.append(", ");
+                }
+                line.append(ShownClientText(leftOut[i]));
+            }
+            if (leftOut.size() > kNamedLeftOut) {
+                AppendFormat(line, " (+{} more)", leftOut.size() - kNamedLeftOut);
+            }
+            return line;
+        }
+
     }  // namespace
 
     void ProjectHistorySession::Connect(ControlService& service, const FileSystem& files, ProjectHistoryLimits limits) {
@@ -110,6 +131,7 @@ namespace BECore {
         _history.reset();
         _folder = {};
         _offReason = "The editor is not running";
+        _captureProblem.clear();
         _actingCalls = 0;
         _saveSeen = false;
         ++_revision;
@@ -122,15 +144,42 @@ namespace BECore {
         }
     }
 
-    void ProjectHistorySession::Capture(StringView author, StringView label) {
+    std::expected<Optional<uint64_t>, String> ProjectHistorySession::Capture(StringView author, StringView label) {
         if (!_history) {
-            return;
+            return Optional<uint64_t>();
         }
-        const auto made = _history->Capture(author, label);
+        auto made = _history->Capture(author, label);
         if (!made) {
             LOG_WARNING("Project history: no restore point: {}", made.error());
-        } else if (*made) {
+            SetCaptureProblem("No restore point: {}"_format(made.error()));
+            return made;
+        }
+        if (*made) {
             ++_revision;
+        }
+        NoteLeftOut();
+        return made;
+    }
+
+    void ProjectHistorySession::NoteLeftOut() {
+        SetCaptureProblem(DescribeLeftOut(_history->LeftOut()));
+    }
+
+    void ProjectHistorySession::SetCaptureProblem(String problem) {
+        // A toast shows one line, and a name or an error may hold a break
+        for (char& c : problem) {
+            if (c == '\n' || c == '\r') {
+                c = ' ';
+            }
+        }
+        if (problem == _captureProblem) {
+            return;
+        }
+        const bool started = _captureProblem.empty();
+        _captureProblem = std::move(problem);
+        ++_revision;
+        if (started) {
+            EditorToastEvent::Emit(ToastLevel::Warning, StringView(_captureProblem));
         }
     }
 
@@ -206,7 +255,11 @@ namespace BECore {
     }
 
     std::expected<ProjectRestore, String> ProjectHistorySession::UndoRestore(uint64_t point, uint64_t before, StringView author) {
-        return _history->Restore(before, {}, author, "Restore of point {} undone"_format(point));
+        auto undone = _history->Restore(before, {}, author, "Restore of point {} undone"_format(point));
+        if (undone) {
+            NoteLeftOut();
+        }
+        return undone;
     }
 
     std::expected<ProjectRestore, ControlError> ProjectHistorySession::Restore(uint64_t point, Span<const String> paths) {
@@ -223,7 +276,7 @@ namespace BECore {
         ++_revision;  // it makes points of its own, also when it stops half way
         if (!restored) {
             // One that stopped half way has written some of its files
-            if (const auto made = _history->Capture(author, "Restore stopped"); made && *made) {
+            if (const auto made = Capture(author, "Restore stopped"); made && *made) {
                 if (const auto stopped = _history->Point(**made)) {
                     Vector<String> written = stopped->added;
                     written.insert(written.end(), stopped->changed.begin(), stopped->changed.end());

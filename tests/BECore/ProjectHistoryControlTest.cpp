@@ -29,6 +29,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LockedFile.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
@@ -37,6 +38,7 @@
 #include <Widgets/AssetBrowser/AssetReload.h>
 #include <Widgets/Feedback/ProjectHistoryControl.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -56,6 +58,22 @@ namespace BECore::Tests {
             EXPECT_TRUE(wav.has_value());
             return wav ? String(reinterpret_cast<const char*>(wav->data()), wav->size()) : String();
         }
+
+        class WarningToasts : public SubscriptionHolder {
+        public:
+            WarningToasts() {
+                Subscribe<EditorToastEvent, &WarningToasts::OnToast>(this);
+            }
+
+            Vector<String> texts;
+
+        private:
+            void OnToast(const EditorToastEvent& event) {
+                if (event.level == ToastLevel::Warning) {
+                    texts.push_back(event.text);
+                }
+            }
+        };
 
         class ProjectHistoryControlTest : public ::testing::Test {
         protected:
@@ -556,6 +574,49 @@ namespace BECore::Tests {
             EXPECT_STREQ(Text(kSceneFile).c_str(), good.c_str());
             EXPECT_STREQ(Text(kScript).c_str(), "return { kept = 1 }");
             EXPECT_TRUE(HasNode("Main", "Board"));
+        }
+
+        TEST_F(ProjectHistoryControlTest, AnEntryThatCannotBeReadIsToldOnceAndWhileItLasts) {
+            const WarningToasts toasts;
+            {
+                // Changed, so that the capture has to read it: a file the newest point already holds is not opened
+                WriteFile(_project / kScript, "return { locked = 1 }");
+                const LockedFile lock(_project / kScript);
+                if (!lock.IsLocked()) {
+                    GTEST_SKIP() << kCannotLockMessage;
+                }
+                AgentWrites("first.txt", "1");
+                AgentWrites("second.txt", "2");
+
+                const ControlReply list = Call("project_history");
+                ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
+                EXPECT_STREQ(StringOf(list.Result(), "problem").c_str(), "Not in restore points, cannot be read: assets/scripts/a.luau");
+                EXPECT_STREQ(RawOf(list.Result(), "leftOut").c_str(), R"(["assets/scripts/a.luau"])");
+                const ControlReply one = Call("project_history", Format(R"({{"point":{}}})", Newest()));
+                EXPECT_STREQ(RawOf(one.Result(), "leftOut").c_str(), R"(["assets/scripts/a.luau"])");
+                ASSERT_EQ(toasts.texts.size(), 1u);
+                EXPECT_STREQ(toasts.texts.front().c_str(), StringOf(list.Result(), "problem").c_str());
+            }
+            AgentWrites("third.txt", "3");
+
+            const ControlReply list = Call("project_history");
+            ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
+            EXPECT_STREQ(StringOf(list.Result(), "problem").c_str(), "");
+            EXPECT_STREQ(RawOf(list.Result(), "leftOut").c_str(), "");
+            EXPECT_EQ(toasts.texts.size(), 1u);
+        }
+
+        TEST_F(ProjectHistoryControlTest, APointThatCannotBeMadeIsTold) {
+            const WarningToasts toasts;
+            const Path objects = _project / ".bagi-backup" / "history" / "objects";
+            RemoveDirectory(objects);
+            WriteFile(objects, "no folder");
+            AgentWrites("notes.txt", "1");
+
+            const ControlReply list = Call("project_history");
+            ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
+            EXPECT_TRUE(StringView(StringOf(list.Result(), "problem")).starts_with("No restore point: ")) << StringOf(list.Result(), "problem").c_str();
+            EXPECT_EQ(toasts.texts.size(), 1u);
         }
 
         TEST_F(ProjectHistoryControlTest, HistoryListsPointsAndTheFilesOfOne) {

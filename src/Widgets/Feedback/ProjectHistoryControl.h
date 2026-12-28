@@ -38,8 +38,12 @@ namespace BECore {
     struct ProjectHistoryAnswer {
         BE_CLASS(ProjectHistoryAnswer)
 
+        /// What the last capture could not read; a folder covers what is below it
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> leftOut;
         /// Newest first
         BE_REFLECT_FIELD ArenaVector<ProjectPointRowAnswer> points;
+        /// Why the last capture made no point, or what its point lacks (ProjectHistorySession::GetCaptureProblem())
+        BE_REFLECT_FIELD Optional<TextView> problem;
         BE_REFLECT_FIELD uint64_t total = 0;
         BE_REFLECT_FIELD Optional<bool> truncated;
     };
@@ -53,6 +57,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<TextView> author;
         BE_REFLECT_FIELD ArenaVector<TextView> changed;
         BE_REFLECT_FIELD TextView label;
+        /// What the point does not hold because it could not be read
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> leftOut;
         /// The files of the point too large to be copied, which a restore leaves as they are
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> notKept;
         BE_REFLECT_FIELD uint64_t point = 0;

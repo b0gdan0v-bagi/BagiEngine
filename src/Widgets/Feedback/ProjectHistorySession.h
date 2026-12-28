@@ -62,6 +62,15 @@ namespace BECore {
         }
 
         /**
+         * @brief Why the last capture made no point, or what its point lacks, as one line; empty when it kept everything and while off
+         *
+         * A warning toast says it once, when the trouble starts.
+         */
+        [[nodiscard]] StringView GetCaptureProblem() const {
+            return _captureProblem;
+        }
+
+        /**
          * @brief The first reason a Restore() would be refused now, of those that can be told on every frame; empty when none of them holds
          *
          * Allocates nothing. Unsaved documents other than the scene are told only by FindRestoreRefusal().
@@ -98,7 +107,11 @@ namespace BECore {
             StringView message;
         };
 
-        void Capture(StringView author, StringView label);
+        /// Nothing while off; the one way the session makes a point, so that a failure is never silent
+        std::expected<Optional<uint64_t>, String> Capture(StringView author, StringView label);
+        /// After a capture, those of Restore() included, that made or checked a point
+        void NoteLeftOut();
+        void SetCaptureProblem(String problem);
         /// Takes what no call of a client has made a point of
         void CaptureOutsideChanges();
         /// Nothing while neither the editor's state nor the scene forbids a restore
@@ -111,6 +124,7 @@ namespace BECore {
         Optional<ProjectHistory> _history;
         Path _folder;
         String _offReason{"The editor is not running"};
+        String _captureProblem;
         uint64_t _revision = 1;
         uint32_t _actingCalls = 0;
         bool _saveSeen = false;
