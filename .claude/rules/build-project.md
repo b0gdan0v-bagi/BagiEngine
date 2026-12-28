@@ -158,7 +158,7 @@ The test preset sets `TSAN_OPTIONS`. To run one executable by hand, from the bui
 cd build/macos-tsan && TSAN_OPTIONS="suppressions='$(cd ../.. && pwd)/cmake/sanitizers/tsan.supp'" bin/BagiEngineTests --gtest_filter='TaskSystem*:TaskManager*:TaskScheduler*:ThreadPool*:ParallelFor*:TaskMemory*:TaskAllocation*:TaskLabel*:EventAwaiter*:Threading*'
 ```
 
-Nothing is suppressed: `cmake/sanitizers/tsan.supp` takes only vendored, SDK and system code, under the rules in its header. A report depends on which threads met, so a finding may show in one run of several: repeat a run before calling a fix proven. The first runs (macOS, 2026-11-26) found races only in `TaskAllocationTest` and `TaskMemoryTest` (a job's count without a release, so the case reused its stack unordered), fixed there; after that `macos-tsan` ran clean. An app that includes the presets takes `macos-tsan` from its own root.
+`cmake/sanitizers/tsan.supp` takes only vendored, SDK and system code, under the rules in its header. A report depends on which threads met, so a finding may show in one run of several: repeat a run before calling a fix proven. The first runs (macOS, 2026-11-26) found races only in `TaskAllocationTest` and `TaskMemoryTest` (a job's count without a release, so the case reused its stack unordered), fixed there; after that `macos-tsan` ran clean. An app that includes the presets takes `macos-tsan` from its own root.
 
 **Coverage** (`cmake/CLAUDE.md`, "Coverage"). `macos-coverage` builds the whole engine, vendored code and SDL included, with Clang's source-based coverage (Debug, ccache off). By explicit name or for a coverage request only:
 

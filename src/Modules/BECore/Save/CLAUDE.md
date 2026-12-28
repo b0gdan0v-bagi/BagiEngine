@@ -2,7 +2,7 @@
 
 ## Overview
 
-`SaveGameService` (`Save/SaveGame.{h,cpp}`) keeps save games as **slots**: one file `<slot>.save` per slot in a folder that the service mounts in the `FileSystem` as `saves`. A plain class, **no `CoreManager` getter yet**: the caller passes the folder to `Initialize(directory)` and the file system the folder is mounted in to the constructor. Not thread safe (main thread, like `FileSystem`).
+`SaveGameService` (`Save/SaveGame.{h,cpp}`) keeps save games as **slots**: one file `<slot>.save` per slot in a folder that the service mounts in the `FileSystem` as `saves`. A plain class, **no `CoreManager` getter yet**: the caller passes the folder to `Initialize(directory)` and the file system the folder is mounted in to the constructor. Main thread; lookups may overlap `Initialize`.
 
 Two layers in one class:
 

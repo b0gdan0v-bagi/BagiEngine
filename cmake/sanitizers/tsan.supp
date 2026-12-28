@@ -7,3 +7,11 @@
 # Only vendored code, the SDK and system libraries are listed. Each line needs a comment that says: the library, the report text, why it
 # cannot be fixed here. An engine finding is never listed here.
 # No line is added without a finding behind it.
+
+# Box2D: "data race timer.c in b2GetMilliseconds", the lazy set-up of its static timebase when two worlds take their first step on
+# threads of their own. Both write the same value. Vendored code.
+race:b2GetMilliseconds
+
+# SDL GPU, Metal: "data race SDL_gpu_metal.m in __METAL_Submit_block_invoke", the completion handler reads the fence that METAL_Submit
+# stored before the commit. Metal orders the two inside a framework that is not instrumented. Vendored code.
+race:__METAL_Submit_block_invoke

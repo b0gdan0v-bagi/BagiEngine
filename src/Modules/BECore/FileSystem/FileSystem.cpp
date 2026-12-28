@@ -172,6 +172,9 @@ namespace BECore {
             return realFile;
         }
 
+        // Held to the end: bestLayer points into the table
+        const SharedLock lock(_mountLock.mutex);
+
         // The deepest layer wins when layers nest; the target's own layers were handled above
         const Path* bestLayer = nullptr;
         PoolString bestMount;
@@ -220,6 +223,7 @@ namespace BECore {
             return false;
         }
 
+        const LockGuard lock(_mountLock.mutex);
         auto& layers = _mountPoints[virtualPath];
         if (eastl::find(layers.begin(), layers.end(), normalizedPath) == layers.end()) {
             layers.push_back(eastl::move(normalizedPath));
@@ -228,6 +232,7 @@ namespace BECore {
     }
 
     void FileSystem::Unmount(PoolString virtualPath) {
+        const LockGuard lock(_mountLock.mutex);
         _mountPoints.erase(virtualPath);
     }
 
@@ -247,15 +252,18 @@ namespace BECore {
 
         const MountedName name = SplitMountPoint(virtualPath);
 
-        // Heterogeneous lookup: no allocation for the mount point; layers from the top
-        auto it = _mountPoints.Find(name.mountPoint);
+        {
+            const SharedLock lock(_mountLock.mutex);
+            // Heterogeneous lookup: no allocation for the mount point; layers from the top
+            auto it = _mountPoints.Find(name.mountPoint);
 
-        if (it != _mountPoints.end()) {
-            for (auto layer = it->second.rbegin(); layer != it->second.rend(); ++layer) {
-                Path fullPath = JoinLayer(*layer, name.remainder);
+            if (it != _mountPoints.end()) {
+                for (auto layer = it->second.rbegin(); layer != it->second.rend(); ++layer) {
+                    Path fullPath = JoinLayer(*layer, name.remainder);
 
-                if (PathExists(fullPath)) {
-                    return fullPath;
+                    if (PathExists(fullPath)) {
+                        return fullPath;
+                    }
                 }
             }
         }
@@ -287,6 +295,7 @@ namespace BECore {
             return {};
         }
         const MountedName name = SplitMountPoint(virtualPath);
+        const SharedLock lock(_mountLock.mutex);
         auto it = _mountPoints.Find(name.mountPoint);
         if (it == _mountPoints.end() || it->second.empty()) {
             return {};
@@ -301,6 +310,7 @@ namespace BECore {
             }
             return {};
         }
+        const SharedLock lock(_mountLock.mutex);
         const auto it = _mountPoints.find(mountPoint);
         if (it == _mountPoints.end()) {
             return {};
@@ -315,6 +325,7 @@ namespace BECore {
     }
 
     Path FileSystem::GetMountedPath(PoolString virtualPath) const {
+        const SharedLock lock(_mountLock.mutex);
         auto it = _mountPoints.find(virtualPath);
         if (it != _mountPoints.end() && !it->second.empty()) {
             return it->second.back();
@@ -323,6 +334,7 @@ namespace BECore {
     }
 
     Vector<Path> FileSystem::GetMountLayers(PoolString virtualPath) const {
+        const SharedLock lock(_mountLock.mutex);
         auto it = _mountPoints.find(virtualPath);
         if (it != _mountPoints.end()) {
             return it->second;
@@ -333,8 +345,9 @@ namespace BECore {
     Vector<PoolString> FileSystem::EnumerateFiles(PoolString mountPoint, Span<const StringView> extensions) const {
         Vector<PoolString> result;
 
-        auto it = _mountPoints.find(mountPoint);
-        if (it == _mountPoints.end()) {
+        // A copy, walked with no lock: a shared lock held over a tree walk stalls a writer and, behind a waiting writer, every new reader
+        const Vector<Path> layers = GetMountLayers(mountPoint);
+        if (layers.empty()) {
             return result;
         }
 
@@ -347,7 +360,7 @@ namespace BECore {
         // The arena keeps every block a growth leaves behind, so the first one already holds an ordinary folder of assets
         files.reserve(kFirstListedFiles);
 
-        for (const Path& layer : it->second) {
+        for (const Path& layer : layers) {
             const auto listed = WalkDirectory(layer.View(), WalkMode::Tree, [&](StringView relative, FileKind kind) {
                 if (kind == FileKind::File && MatchesExtension(PathExtension(relative), extensions)) {
                     ArenaString& text = files.emplace_back();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Format/Format.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
