@@ -59,6 +59,27 @@ namespace BECore {
         return TelemetryPostResultForHttp(status);
     }
 
+    void CancelTelemetryThroughActivity() {
+        auto* const env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+        if (env == nullptr) {
+            return;
+        }
+        const auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+        if (activity == nullptr) {
+            env->ExceptionClear();
+            return;
+        }
+        // The references are deleted by hand: the engine's thread never returns to Java, which would free them
+        const jclass activityClass = env->GetObjectClass(activity);
+        const jmethodID cancel = env->GetStaticMethodID(activityClass, "cancelTelemetry", "()V");
+        if (cancel != nullptr) {
+            env->CallStaticVoidMethod(activityClass, cancel);
+        }
+        env->ExceptionClear();
+        env->DeleteLocalRef(activityClass);
+        env->DeleteLocalRef(activity);
+    }
+
 }  // namespace BECore
 
 #endif  // PLATFORM_ANDROID
