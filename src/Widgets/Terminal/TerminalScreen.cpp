@@ -15,6 +15,8 @@ namespace BECore {
         constexpr char kFirstPrintable = ' ';
         constexpr char kDelete = '\x7f';
 
+        constexpr uint32_t kSpace = ' ';
+
         /// libvterm marks the right half of a wide character with this code point
         constexpr uint32_t kWideContinuation = static_cast<uint32_t>(-1);
 
@@ -466,6 +468,22 @@ namespace BECore {
 
     bool TerminalScreen::IsAlternateScreen() const {
         return _impl->altScreen;
+    }
+
+    bool TerminalScreen::ShowsNoText() const {
+        const Impl& impl = *_impl;
+        if (impl.count > 0) {
+            return false;
+        }
+        VTermScreenCell cell;
+        for (int row = 0; row < impl.rows; ++row) {
+            for (int col = 0; col < impl.cols; ++col) {
+                if (vterm_screen_get_cell(impl.screen, VTermPos{row, col}, &cell) != 0 && cell.chars[0] != 0 && cell.chars[0] != kSpace) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     uint64_t TerminalScreen::GetRowRevision(uint16_t row) const {

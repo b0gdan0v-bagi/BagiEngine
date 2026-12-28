@@ -93,8 +93,8 @@ if(WIN32 AND BE_EDITOR_ENABLED)
     add_executable(BagiPtyProbe PtyProbe/PtyProbe.cpp)
     set_target_properties(BagiPtyProbe PROPERTIES FOLDER "Tests")
     add_dependencies(BagiEngineTests BagiPtyProbe)
-    # On the one source that starts it: a path on the whole target would keep checkouts from sharing compiled objects
-    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/BECore/TerminalPtyWindowsTest.cpp"
+    # On the sources that start it only: a path on the whole target would keep checkouts from sharing compiled objects
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/BECore/TerminalPtyWindowsTest.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/BECore/TerminalChatsEndingTest.cpp"
         PROPERTIES COMPILE_DEFINITIONS "BAGI_PTY_PROBE_PATH=\"$<TARGET_FILE:BagiPtyProbe>\"")
 endif()
 

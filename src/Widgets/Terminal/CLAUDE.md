@@ -21,6 +21,7 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 - **Revoked once.** A client `terminal-<n>` is revoked (`RevokeMcpTerminalClient`, which refuses any other prefix, only on the server that issued it) when its chat closes or begins again, its program did not start or ended (seen in `Update`, also for a chat nobody looks at), and at the host's end ("The widget"). The chat's view has the name and `serverGeneration` of the server that issued it, never the token: the token is in the session's environment only.
 - **A chat is not renamed**, and its id is never reused, across runs too. The cap (`kMaxTerminalChats`) is there because the server's tokens are limited and an evicted one cuts a live chat off without a word.
 - **Close is a request**, settled by `TerminalChats::Update`: a draw may still hold the session.
+- **Nobody waits for a hung-up program.** It may handle or ignore the hang-up and end only after the kill grace, so a close and a restart move its `PtyProcess` to a list that `Update` drains and drops, and the list's end hangs every program up before it waits for any.
 
 ## Revert
 
@@ -51,7 +52,7 @@ An agent's chat (not the Shell) has a line above the screen naming the node sele
 - What a window's model keeps and is not the conversation is lost with the widget: a begin still waiting for the server, a Start agent paste still waiting for a quiet screen, the last selected asset, the keyboard focus.
 - **The chat column** is there while the widget is active (it is a source of `EditorChatWindows`), and without it while a change of an agent is pending. A hidden column draws no window, and `TerminalChats::Update` and the models go on; a chat that is made shows it (`EditorLayout/PanelShell/CLAUDE.md`, "The chat column").
 - Nothing is drawn in the Phone layout. Each window holds an `EditorChatWindowHandle` (`EditorLayout/EditorChatWindows.h`), so `PanelDock` docks it into the chat column by that id (`EditorLayout/PanelShell/CLAUDE.md`, "The dock shell"); the registration ends with the window.
-- **Starts.** The "New chat" dialog (`config/panels/NewChatPanel.xml`) and the Todo card's Start agent only ask with an event; the widget makes the chat, and its window begins at once if the server listens. Start agent takes the remembered launcher and pastes the entry id once the program's screen is quiet (an agent draws its input box late), with no Enter.
+- **Starts.** The "New chat" dialog (`config/panels/NewChatPanel.xml`) and the Todo card's Start agent only ask with an event; the widget makes the chat, and its window begins at once if the server listens. Start agent takes the remembered launcher and pastes the entry id once the program's screen shows text and is quiet (an agent draws its input box late, and a pseudo-console's setup or a resize changes a screen with nothing on it), with no Enter.
 
 ## Screen, view, session
 

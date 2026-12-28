@@ -98,6 +98,8 @@ namespace BECore {
     TerminalChats::~TerminalChats() {
         for (const UniquePtr<Chat>& chat : _chats) {
             Revoke(*chat);
+            // All before any is destroyed, which waits for its program: their graces run at the same time
+            HangUp(*chat);
         }
     }
 
@@ -208,6 +210,7 @@ namespace BECore {
         }
         // The old program loses its token only now that the new one is in hand
         Revoke(chat);
+        HangUp(chat);
         Start(chat, std::move(*line), std::move(*environment));
         return TerminalBeginResult::Started;
     }
@@ -218,6 +221,7 @@ namespace BECore {
             return false;
         }
         Revoke(*_chats[index]);
+        HangUp(*_chats[index]);
         _chats.erase(_chats.begin() + static_cast<std::ptrdiff_t>(index));
         for (Optional<TerminalChatId>* flow : {&_closeRequest, &_pendingClose}) {
             if (*flow == id) {
@@ -246,6 +250,7 @@ namespace BECore {
     }
 
     void TerminalChats::Update() {
+        DropEnded();
         for (const UniquePtr<Chat>& chat : _chats) {
             chat->session->Update();
             SyncView(*chat);
@@ -379,6 +384,28 @@ namespace BECore {
             _revokeSink(chat.view.clientName);
         } else {
             RevokeMcpTerminalClient(chat.view.clientName, chat.view.serverGeneration);
+        }
+    }
+
+    void TerminalChats::HangUp(Chat& chat) {
+        if (UniquePtr<PtyProcess> process = chat.session->HangUp()) {
+            _ending.push_back(std::move(process));
+        }
+    }
+
+    void TerminalChats::DropEnded() {
+        for (size_t i = 0; i < _ending.size();) {
+            PtyProcess& process = *_ending[i];
+            // Read and thrown away: a program that writes while it saves would block on a full buffer until it is killed
+            process.Drain([](StringView) {}, kTerminalFrameOutputBytes);
+            if (process.GetExitCode()) {
+                _ending.erase(_ending.begin() + static_cast<std::ptrdiff_t>(i));
+                continue;
+            }
+            if (process.GetBufferedOutputBytes() > 0) {
+                WakeMainLoop();
+            }
+            ++i;
         }
     }
 
