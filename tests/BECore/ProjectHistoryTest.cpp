@@ -59,6 +59,19 @@ namespace BECore::Tests {
                 return names;
             }
 
+            /// Overwrites the copy that holds @p text with as many other bytes
+            Path DamageCopyOf(StringView text) const {
+                for (const String& name : Objects()) {
+                    const Path object = _store / "objects" / name;
+                    if (ReadFile(object) == text) {
+                        WriteFile(object, String(text.size(), '?'));
+                        return object;
+                    }
+                }
+                ADD_FAILURE() << "no copy holds " << text.data();
+                return {};
+            }
+
             Path RecordOf(uint64_t number) const {
                 return _store / "points" / "{:08}.json"_format(number);
             }
@@ -379,6 +392,39 @@ namespace BECore::Tests {
             ASSERT_TRUE(before.has_value() && after.has_value());
             EXPECT_EQ(after->fingerprint, before->fingerprint);
             EXPECT_EQ(after->stamp, before->stamp);
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreRepairsTheCopiesOfWhatItOverwrites) {
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "two");
+            Capture(history);
+            // The size the record has, other bytes: what a copy torn by a power loss may hold
+            DamageCopyOf("two");
+
+            const ProjectRestore restored = Restore(history, 1);
+            const auto back = history.Restore(restored.before, {}, {}, "restore");
+            ASSERT_TRUE(back.has_value()) << back.error().c_str();
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "two");
+        }
+
+        TEST_F(ProjectHistoryTest, ADamagedCopyIsNoWayBack) {
+            ProjectHistory history(_project);
+            Capture(history);
+            ASSERT_TRUE(history.FindCopy("assets/a.txt").has_value());
+            DamageCopyOf("one");
+            EXPECT_FALSE(history.FindCopy("assets/a.txt").has_value());
+        }
+
+        TEST_F(ProjectHistoryTest, ADamagedCopyIsMadeAgainWhenItsContentIsStoredAgain) {
+            ProjectHistory history(_project);
+            Capture(history);
+            const Path copy = DamageCopyOf("one");
+            Write("assets/a.txt", "two!");
+            Capture(history);
+            Write("assets/a.txt", "one");
+            Capture(history);
+            EXPECT_EQ(ReadFile(copy), "one");
         }
 
     }  // namespace

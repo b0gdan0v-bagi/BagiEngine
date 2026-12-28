@@ -133,16 +133,22 @@ namespace BECore {
             return ReadPieces(file, piece, [](Span<const uint8_t>) -> std::expected<void, String> { return {}; });
         }
 
-        /// The size tells a copy that a power loss cut short
+        /// Looks at the size only, which tells a copy cut short but not one with other bytes of the same length
         bool HasObject(const Path& history, StringView digest, uint64_t size) {
             const Optional<FileInfo> info = GetFileInfo((history / kObjectsFolder / digest).View());
             return info && info->kind == FileKind::File && info->size == size;
         }
 
-        /// Copies the content of @p source into the objects, unless it is there
+        /// Reads the whole copy: whether it still is the content it is named by
+        bool IsSoundObject(const Path& history, StringView digest, Vector<uint8_t>& piece) {
+            const auto content = HashFile(history / kObjectsFolder / digest, piece);
+            return content && content->digest == digest;
+        }
+
+        /// Copies the content of @p source into the objects, unless a sound copy is there
         std::expected<Content, String> StoreObject(const Path& history, const Path& source, Vector<uint8_t>& piece) {
             auto seen = HashFile(source, piece);
-            if (!seen || HasObject(history, seen->digest, seen->size)) {
+            if (!seen || (HasObject(history, seen->digest, seen->size) && IsSoundObject(history, seen->digest, piece))) {
                 return seen;
             }
             const Path incoming = history / kObjectsFolder / kIncomingObject;
@@ -792,10 +798,10 @@ namespace BECore {
         }
         const auto newest = ReadRecord(history, numbers->back());
         const HistoryFile* file = newest ? FindFile(newest->files, path) : nullptr;
-        if (file == nullptr || file->digest.empty() || !HasObject(history, file->digest, file->size)) {
+        Vector<uint8_t> piece;
+        if (file == nullptr || file->digest.empty() || !IsSoundObject(history, file->digest, piece)) {
             return std::nullopt;
         }
-        Vector<uint8_t> piece;
         const auto content = HashFile(_folder / path, piece);
         if (!content || content->digest != file->digest) {
             return std::nullopt;
