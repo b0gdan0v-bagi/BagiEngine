@@ -84,6 +84,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool recording = false;
         /// The recording is one this panel started, so Stop can end it
         BE_REFLECT_FIELD bool canStop = false;
+        /// The recorder holds a recording of this panel, so Write can save it, also after Stop
+        BE_REFLECT_FIELD bool hasRecording = false;
         BE_REFLECT_FIELD bool spikeOpened = false;
         BE_REFLECT_FIELD String openedText;
         BE_REFLECT_FIELD bool hasSpikes = false;
@@ -116,9 +118,9 @@ namespace BECore {
      * `profiler.trace` takes the literal argument `record`, `restart`, `stop`, `write` or `writeFrames`, `profiler.spikeLive`, `profiler.spikeClear` and
      * `profiler.resetZoneAllocs` take none; an unknown or empty argument does nothing.
      *
-     * `record` makes the process's Chrome trace the primary backend; `stop` and the destructor give back the one it replaced. A recording the panel did
-     * not start (`--trace=`, `--profiler=chrome`) is not theirs to end. `write` calls the file `Written` only when the recorder dropped nothing since
-     * the session started (the panel's `record` or `restart`; otherwise since the recorder was made), and else says how many events it lacks.
+     * `record` makes the process's Chrome trace the primary backend; `stop` and the destructor give back the one it replaced, and `write` still saves what was recorded until the next `record`. A
+     * recording the panel did not start (`--trace=`, `--profiler=chrome`) is not theirs to end. `write` calls the file `Written` only when the recorder dropped nothing since the session started (the
+     * panel's `record` or `restart`; otherwise since the recorder was made), and else says how many events it lacks.
      *
      * The slots (`ProfilerSlots`, registered in `Initialize`) read the history, the snapshot and the capture from here and report their clicks back through `SelectFrame`,
      * `OpenSpike`, `ShowLive` and `ShowWorstCall`.

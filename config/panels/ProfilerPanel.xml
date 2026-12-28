@@ -97,7 +97,7 @@
             <element type="PanelText" id="traceFileLabel" text="File"/>
           </elements>
         </element>
-        <element type="PanelButton" id="traceWrite" text="Write" command="profiler.trace" argument="write" width="6" visible="profiler.recording"/>
+        <element type="PanelButton" id="traceWrite" text="Write" command="profiler.trace" argument="write" width="6" visible="profiler.recording or profiler.hasRecording"/>
         <element type="PanelButton" id="traceWriteFrame" text="Write selected frame" command="profiler.trace" argument="writeFrames" width="13" visible="profiler.zonesRecorded and !profiler.hasSpikes"/>
         <element type="PanelButton" id="traceWriteFrozen" text="Write frozen frames" command="profiler.trace" argument="writeFrames" width="13" visible="profiler.zonesRecorded and profiler.hasSpikes"/>
         <element type="PanelText" id="traceMessage" bind="profiler.traceMessage" wrap="true"/>

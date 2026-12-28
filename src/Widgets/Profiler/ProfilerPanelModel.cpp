@@ -381,16 +381,21 @@ namespace BECore {
         if (argument == kRecord && !recording) {
             recorder->MarkTraceStart();
             _droppedAtStart = recorder->GetDroppedCount();
+            _view.traceMessage.clear();
             IProfilerBackend* const replaced = Profiler::GetPrimaryBackend();
-            if (Profiler::SetBackend(recorder)) {
+            _view.hasRecording = Profiler::SetBackend(recorder);
+            if (_view.hasRecording) {
                 _replacedBackend = replaced;
             }
-        } else if (argument == kStop) {
+        } else if (argument == kStop && _replacedBackend) {
             StopRecording();
+            if (!_replacedBackend) {
+                _view.traceMessage = "Stopped. Write saves the recording";
+            }
         } else if (argument == kRestart && recording) {
             recorder->MarkTraceStart();
             _droppedAtStart = recorder->GetDroppedCount();
-        } else if (argument == kWrite && recording) {
+        } else if (argument == kWrite && (recording || _view.hasRecording)) {
             // Read first: the zone of the write itself may be dropped too, and it is no part of the file
             const uint64_t dropped = recorder->GetDroppedCount();
             const uint64_t lost = dropped > _droppedAtStart ? dropped - _droppedAtStart : 0;

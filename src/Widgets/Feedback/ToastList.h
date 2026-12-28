@@ -27,7 +27,8 @@ namespace BECore {
         static constexpr float kFadeOutSeconds = 0.6f;
 
         /// A live toast of this level and text counts one more, becomes the newest and starts its life again without fading in a second time.
-        /// Otherwise a new one is added; the oldest leaves a full list
+        /// Otherwise a new one is added, and a full list
+        /// gives up the oldest toast of the lowest level (the order of `ToastLevel`); a new one lower than all that are there is not added
         void Push(ToastLevel level, StringView text);
 
         /// Ages every toast by @p seconds and drops those whose life is over
