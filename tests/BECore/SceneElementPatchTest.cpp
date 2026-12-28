@@ -812,4 +812,29 @@ namespace BECore::Tests {
                 R"(<node name="F" layer="5"><children><node name="Box"><components><component type="Quad"/></components></node><node name="R"><components><component type="Quad"/></components></node></children></node>)"));
     }
 
+    namespace {
+
+        /// How many texts of elements a patch of a scene of @p count sibling nodes makes when every node of it changed
+        size_t TextsToPatch(size_t count) {
+            String loaded = "<scene name=\"Main\"><nodes>";
+            String current = loaded;
+            for (size_t i = 0; i < count; ++i) {
+                loaded += "<node name=\"{}\" layer=\"1\"/>"_format(i);
+                current += "<node name=\"{}\" layer=\"2\"/>"_format(i);
+            }
+            loaded += "</nodes></scene>";
+            current += "</nodes></scene>";
+
+            const size_t before = XmlFieldDiff::CompactTextCount();
+            Patched(loaded.c_str(), loaded.c_str(), current.c_str());
+            return XmlFieldDiff::CompactTextCount() - before;
+        }
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, TheTextsAPatchMakesGrowWithTheSiblingsAndNotWithTheirPairs) {
+        // A text per pair of siblings would make about four times as many for twice the nodes
+        EXPECT_LT(TextsToPatch(128), 3 * TextsToPatch(64));
+    }
+
 }  // namespace BECore::Tests
