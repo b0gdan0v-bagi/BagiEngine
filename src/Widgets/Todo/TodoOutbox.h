@@ -17,6 +17,9 @@ namespace BECore {
     /// Held (`EditorFileLock`) by whoever reads or writes the outbox file: the running editors share it
     inline constexpr StringView kTodoOutboxLockFile = "todo-outbox.json.lock";
 
+    /// Held by the editor whose request with an outbox entry is on its way, so no other editor sends one meanwhile
+    inline constexpr StringView kTodoSendLockFile = "todo-outbox.send.lock";
+
     /// The most entries the outbox holds; the form says why a 51st is refused instead of growing without bound
     inline constexpr size_t kMaxTodoOutbox = 50;
 
