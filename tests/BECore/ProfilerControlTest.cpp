@@ -559,6 +559,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(result.Find("zones").has_value());
         EXPECT_TRUE(MemberOf(result, "names").IsArray());
         EXPECT_TRUE(MemberOf(result, "sizes").IsArray());
+        EXPECT_EQ(IntOf(result, "namesDropped"), static_cast<int64_t>(AllocTracker::GetNameOverflow()));
         const JsonView totals = MemberOf(result, "totals");
         ASSERT_TRUE(totals.IsObject());
         for (const char* key : {"count", "bytes", "frees", "liveBytes", "peakLiveBytes", "largest", "noAllocViolations"}) {
