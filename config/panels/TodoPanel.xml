@@ -8,7 +8,7 @@
   <elements>
     <element type="PanelTabs" id="tabs">
       <elements>
-        <element type="PanelTab" id="newEntry" title="New entry" icon="list-checks" selectRequestBind="todo.selectNewEntryTab">
+        <element type="PanelTab" id="newEntry" title="New entry" icon="list-checks" selectRequestBind="todo.selectNewEntryTab" selectedBind="todo.newEntryShown">
           <elements>
             <element type="PanelRow" id="stateRow">
               <elements>

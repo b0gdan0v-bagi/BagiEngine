@@ -788,6 +788,8 @@ namespace BECore::Tests {
 
         _history.Add(LogLevel::Warning, "Something odd happened", LogSite{}, "12:00:00.000");
         Settle();
+        EXPECT_FALSE(Has(View().contextPreview, "Something odd happened")) << "the log alone waits for its turn";
+        Wait(kTodoLogPreviewSeconds);
         EXPECT_TRUE(Has(View().contextPreview, "Something odd happened"));
 
         View().attachContext = false;
@@ -797,6 +799,30 @@ namespace BECore::Tests {
         Settle();
         // +2 above, one rebuild for the capture and one for the log line; none for the switched-off context and the event after it
         EXPECT_EQ(_host.selectionReads, reads + 4) << "a context that is not attached reads nothing";
+    }
+
+    TEST_F(TodoPanelModelTest, DebugLinesAndAHiddenTabReadNothing) {
+        Open();
+        const size_t reads = _host.selectionReads;
+
+        _history.Add(LogLevel::Debug, "noise", LogSite{}, "12:00:00.000");
+        Wait(kTodoLogPreviewSeconds * 3);
+        EXPECT_EQ(_host.selectionReads, reads);
+
+        View().newEntryShown = false;
+        _history.Add(LogLevel::Info, "Loaded", LogSite{}, "12:00:00.000");
+        _history.Add(LogLevel::Debug, "more noise", LogSite{}, "12:00:00.000");
+        Wait(kTodoLogPreviewSeconds * 3);
+        EXPECT_EQ(_host.selectionReads, reads);
+
+        View().newEntryShown = true;
+        Settle();
+        EXPECT_EQ(_host.selectionReads, reads + 1);
+        EXPECT_TRUE(Has(View().contextPreview, "Loaded"));
+
+        _history.Add(LogLevel::Info, "Again", LogSite{}, "12:00:00.000");
+        Settle();
+        EXPECT_EQ(_host.selectionReads, reads + 1) << "not twice within the limit";
     }
 
     TEST_F(TodoPanelModelTest, TheContextIsSentOnlyWhenAttached) {

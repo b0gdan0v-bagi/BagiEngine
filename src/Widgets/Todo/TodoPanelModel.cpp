@@ -507,7 +507,7 @@ namespace BECore {
         _view.tagHint = split.newTags.empty() ? String() : Format("{}{}", kNewTagPrefix, Join(split.newTags));
     }
 
-    bool TodoPanelModel::ContextKeyMoved() const {
+    bool TodoPanelModel::ContextKeyMoved() {
         if (!_previewBuilt || _view.attachContext != _previewAttach || KeepsContext() != _previewKept) {
             return true;
         }
@@ -517,17 +517,30 @@ namespace BECore {
         if (_contextStale || GetLastViewportCapture().serial != _seenCaptureSerial || CurrentTodoGame() != _seenGame || CurrentTodoScene() != _seenScene) {
             return true;
         }
+        if (_source.GetHistory() != _seenHistory) {
+            return true;
+        }
+        NoteNewLogRecords();
+        return _logPending && _view.newEntryShown && Now() - _previewAt >= kTodoLogPreviewSeconds;
+    }
+
+    void TodoPanelModel::NoteNewLogRecords() {
         const LogHistory* history = _source.GetHistory();
-        return history != _seenHistory || (history != nullptr && history->GetVersion() != _seenHistoryVersion);
+        if (history == nullptr || history->GetVersion() == _seenHistoryVersion) {
+            return;
+        }
+        _seenHistoryVersion = history->GetVersion();
+        // Newest first, down to the records looked at before; Debug ones are not part of the context
+        for (size_t i = history->Size(); !_logPending && i > 0 && history->At(i - 1).sequence >= _seenLogSequence; --i) {
+            _logPending = history->At(i - 1).level != LogLevel::Debug;
+        }
+        _seenLogSequence = history->GetNextSequence();
     }
 
     String TodoPanelModel::MakeContext() {
-        const LogHistory* history = _source.GetHistory();
         _seenCaptureSerial = GetLastViewportCapture().serial;
         _seenGame = CurrentTodoGame();
         _seenScene = CurrentTodoScene();
-        _seenHistory = history;
-        _seenHistoryVersion = history != nullptr ? history->GetVersion() : 0;
         return _source.GatherJson();
     }
 
@@ -543,6 +556,12 @@ namespace BECore {
             _view.contextPreview = FormatPreview(_editingContext);
             return;
         }
+        const LogHistory* history = _source.GetHistory();
+        _seenHistory = history;
+        _seenHistoryVersion = history != nullptr ? history->GetVersion() : 0;
+        _seenLogSequence = history != nullptr ? history->GetNextSequence() : 0;
+        _logPending = false;
+        _previewAt = Now();
         _view.contextPreview = FormatPreview(MakeContext());
         _contextStale = false;
     }
