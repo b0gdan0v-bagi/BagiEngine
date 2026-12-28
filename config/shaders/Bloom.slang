@@ -7,6 +7,7 @@
 
 #include "ShaderBindings.slangh"
 #include "Finite.slangh"
+#include "FullScreen.slangh"
 
 // BloomThresholdConstants and BloomSampleConstants of Renderer3DConstants.h: the bytes arrive as they are
 struct FrameConstants {
@@ -21,24 +22,6 @@ struct FrameConstants {
 
 BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
 BAGI_TEXTURE(0) Sampler2D source;
-
-struct VertexInput {
-    [[vk::location(0)]] float2 position : POSITION;  // clip space
-};
-
-struct VertexOutput {
-    float4 position : SV_Position;
-    [[vk::location(0)]] float2 uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-VertexOutput vsMain(VertexInput input) {
-    VertexOutput output;
-    output.position = float4(input.position, 0.0, 1.0);
-    // Row 0 of a target is the top of the picture, where clip y is +1, on every backend
-    output.uv = float2(input.position.x, -input.position.y) * 0.5 + 0.5;
-    return output;
-}
 
 float3 SampleHeld(float2 uv) {
     return HoldHdr(source.Sample(uv).rgb);

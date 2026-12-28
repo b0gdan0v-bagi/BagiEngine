@@ -18,6 +18,7 @@
 #include "Finite.slangh"
 #include "SceneDepth.slangh"
 #include "DepthOfField.slangh"
+#include "FullScreen.slangh"
 
 // DepthOfFieldConstants of Renderer3DConstants.h: the bytes arrive as they are
 struct FrameConstants {
@@ -27,24 +28,6 @@ struct FrameConstants {
 };
 
 BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
-
-struct VertexInput {
-    [[vk::location(0)]] float2 position : POSITION;  // clip space
-};
-
-struct VertexOutput {
-    float4 position : SV_Position;
-    [[vk::location(0)]] float2 uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-VertexOutput vsMain(VertexInput input) {
-    VertexOutput output;
-    output.position = float4(input.position, 0.0, 1.0);
-    // Row 0 of a target is the top of the picture, where clip y is +1, on every backend
-    output.uv = float2(input.position.x, -input.position.y) * 0.5 + 0.5;
-    return output;
-}
 
 // What a shader returns for the blend to store (color, alpha); alpha is not 0
 float4 Stored(float3 color, float alpha) {
