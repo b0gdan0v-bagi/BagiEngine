@@ -1,3 +1,4 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Renderer/Shader/WgslProgram.h>
 #include <WebGpu/WebGpuTestSupport.h>

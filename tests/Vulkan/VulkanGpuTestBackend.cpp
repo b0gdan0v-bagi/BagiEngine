@@ -1,6 +1,9 @@
+#include <Common/CookedPicture.h>
 #include <Common/GpuCases/GpuTestBackend.h>
 #include <Common/GpuSkinningCases.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
+#include <CoreVulkan/VulkanTextureLoader.h>
+#include <CoreVulkan/VulkanTextureUpload.h>
 #include <Vulkan/VulkanTestSupport.h>
 
 namespace BECore::Tests::GpuBackend {
@@ -20,6 +23,31 @@ namespace BECore::Tests::GpuBackend {
             }
             backend->Destroy();
         });
+    }
+
+    IntrusivePtr<IResourceLoader> MakeTextureLoader() {
+        return New<VulkanTextureLoader>();
+    }
+
+    bool SamplesBlockFormat(IRenderer& renderer, TextureBlockFormat format) {
+        return static_cast<VulkanRendererBackend&>(renderer).SamplesBlockFormat(format);
+    }
+
+    Optional<TextureBlockFormat> SampledBlockFormat(IRenderer& renderer) {
+        return static_cast<VulkanRendererBackend&>(renderer).GetSampledBlockFormat();
+    }
+
+    IntrusivePtr<ITexture> CreateFileTexture(IRenderer& renderer, PoolString path, const TextureImage& image) {
+        auto& backend = static_cast<VulkanRendererBackend&>(renderer);
+        if (const BlockImage* blocks = std::get_if<BlockImage>(&image)) {
+            return VulkanTextureUpload::Upload(backend, path, *blocks);
+        }
+        const RgbaLevels& rgba = std::get<RgbaLevels>(image);
+        return VulkanTextureUpload::Upload(backend, path, rgba.image.pixels.data(), rgba.chain, TexelContent::Color);
+    }
+
+    BlockPictures MakeBlockPictures(const TestTempFolder& folder) {
+        return CookBlockPictures(folder);
     }
 
     uint32_t FramesInFlight() {

@@ -1,8 +1,6 @@
 #pragma once
 
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/RefCounted/New.h>
-#include <BECore/Renderer/RendererManager.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
@@ -17,19 +15,6 @@ namespace BECore::Tests {
 
     /// What the shared cases take for the frames a GPU may still be drawing: the browser says nothing of how many it has queued
     inline constexpr uint32_t kWebGpuFramesInFlight = 2;
-
-    /// The backend as the active renderer, which is what picks its loader
-    class ActiveWebGpuRenderer {
-    public:
-        explicit ActiveWebGpuRenderer(WebGpuRendererBackend& backend) {
-            CoreManager::GetRendererManager().SetRenderer(IntrusivePtr<IRenderer>(&backend));
-        }
-        ~ActiveWebGpuRenderer() {
-            CoreManager::GetRendererManager().SetRenderer({});
-        }
-        ActiveWebGpuRenderer(const ActiveWebGpuRenderer&) = delete;
-        ActiveWebGpuRenderer& operator=(const ActiveWebGpuRenderer&) = delete;
-    };
 
     /// What level @p level of @p texture holds: @p rows rows of @p rowBytes bytes, of texels or of blocks, without the padding of a copy.
     /// @p size is what they cover, in texels

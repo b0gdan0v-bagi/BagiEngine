@@ -4,8 +4,11 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Shader/CompiledShader.h>
+#include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/FrameCapture.h>
+#include <Common/GpuBlockCases.h>
+#include <Common/TempPath.h>
 #include <cstdint>
 
 // The suite of the shared cases of a topic in the executable being built. BE_GPU_SUITE_PREFIX comes from be_add_gpu_cases()
@@ -24,6 +27,20 @@ namespace BECore::Tests::GpuBackend {
     /// ForEach() for a case that destroys the backend: @p start starts it again, off screen at the same size on the same driver or adapter,
     /// and says whether it did
     void ForEachRestartable(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer, FunctionRef<bool()> start)> body);
+
+    /// The loader of texture files of the backend, which loads for the active renderer
+    IntrusivePtr<IResourceLoader> MakeTextureLoader();
+
+    bool SamplesBlockFormat(IRenderer& renderer, TextureBlockFormat format);
+
+    /// The block format the loader of @p renderer asks a cooked file for
+    Optional<TextureBlockFormat> SampledBlockFormat(IRenderer& renderer);
+
+    /// A texture of @p renderer from what was read of a picture, as its file loader makes one
+    IntrusivePtr<ITexture> CreateFileTexture(IRenderer& renderer, PoolString path, const TextureImage& image);
+
+    /// Pictures with their cooked files beside them: cooked into @p folder on a desktop, preloaded on a page, which has no encoder
+    BlockPictures MakeBlockPictures(const TestTempFolder& folder);
 
     /// The frames a GPU may still be drawing
     uint32_t FramesInFlight();

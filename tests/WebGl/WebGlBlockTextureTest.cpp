@@ -2,6 +2,7 @@
 #include <BECore/Renderer/BlockImage.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Common/GpuBlockCases.h>
+#include <Common/ScopedActiveRenderer.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGl/WebGlTexture.h>
 #include <Events/SDLEvents.h>
@@ -15,7 +16,6 @@ namespace BECore::Tests {
 
         // Where CMakeLists.txt preloads CookedSample/
         constexpr const char* kPicture = "/cooked_sample/picture.png";
-        constexpr const char* kFlatPicture = "/cooked_sample/flat.png";
         const Color kBackground{10, 20, 30, 255};
 
         IntrusivePtr<ITexture> Upload(WebGlRendererBackend& backend, PoolString path, const TextureImage& image) {
@@ -51,15 +51,6 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(WebGlBlockTextureTest, TheBlocksOfACookedPictureDrawAsThePictureInEveryFormatOfTheContext) {
-        WithWebGlBackend(kBlockFrameSide, kBlockFrameSide, [](WebGlRendererBackend& backend) {
-            const auto samples = [&backend](TextureBlockFormat format) { return backend.SamplesBlockFormat(format); };
-            const auto upload = [&backend](PoolString path, const TextureImage& image) { return Upload(backend, path, image); };
-            const auto draw = [&backend](ITexture& texture, float side) { return DrawCorner(backend, texture, side); };
-            ExpectBlockFormatsDraw({backend, samples, upload, draw}, kPicture, kFlatPicture);
-        });
-    }
-
     // The loader asks the context for its format, and a context made again reads the file again in the format of that one
     TEST(WebGlBlockTextureTest, ALoadedCookedFileIsABlockTextureAlsoInARemadeContext) {
         EngineEnvironment::EnsureCoreServices();
@@ -71,7 +62,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(backend->GetSampledBlockFormat().has_value());
         ResourceManager& resources = CoreManager::GetResourceManager();
         {
-            const ActiveWebGlRenderer active(*backend);
+            const ScopedActiveRenderer active(*backend);
             const ResourceHandle<ITexture> texture = resources.Load<ITexture>(kPicture);
             ASSERT_TRUE(texture);
             ASSERT_EQ(texture->GetState(), ResourceState::Loaded);

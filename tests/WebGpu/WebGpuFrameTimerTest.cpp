@@ -1,3 +1,4 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <CoreWebGpu/WebGpuFrameTimer.h>
 #include <WebGpu/WebGpuTestSupport.h>

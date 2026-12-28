@@ -2,6 +2,7 @@
 #include <Common/GpuPageCases/GpuPageTestBackend.h>
 #include <CoreWebGpu/WebGpuDevice.h>
 #include <CoreWebGpu/WebGpuTexture.h>
+#include <CoreWebGpu/WebGpuTextureLoader.h>
 #include <WebGpu/WebGpuTestSupport.h>
 
 namespace BECore::Tests::GpuBackend {
@@ -12,6 +13,32 @@ namespace BECore::Tests::GpuBackend {
 
     void ForEachRestartable(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer, FunctionRef<bool()> start)> body) {
         WithWebGpuBackend(width, height, [width, height, &body](WebGpuRendererBackend& backend) { body(backend, [&backend, width, height] { return backend.InitializeOffscreen(width, height); }); });
+    }
+
+    IntrusivePtr<IResourceLoader> MakeTextureLoader() {
+        return New<WebGpuTextureLoader>();
+    }
+
+    bool SamplesBlockFormat(IRenderer& renderer, TextureBlockFormat format) {
+        return static_cast<WebGpuRendererBackend&>(renderer).SamplesBlockFormat(format);
+    }
+
+    Optional<TextureBlockFormat> SampledBlockFormat(IRenderer& renderer) {
+        return static_cast<WebGpuRendererBackend&>(renderer).GetSampledBlockFormat();
+    }
+
+    IntrusivePtr<ITexture> CreateFileTexture(IRenderer& renderer, PoolString path, const TextureImage& image) {
+        auto& backend = static_cast<WebGpuRendererBackend&>(renderer);
+        if (const BlockImage* blocks = std::get_if<BlockImage>(&image)) {
+            return backend.CreateFileTexture(path, *blocks);
+        }
+        const RgbaLevels& rgba = std::get<RgbaLevels>(image);
+        return backend.CreateFileTexture(path, rgba.image.pixels.data(), rgba.chain);
+    }
+
+    BlockPictures MakeBlockPictures(const TestTempFolder& /*folder*/) {
+        // Where CMakeLists.txt preloads CookedSample/; the flat one has levels smaller than a block
+        return {"/cooked_sample/picture.png", "/cooked_sample/flat.png"};
     }
 
     uint32_t FramesInFlight() {
