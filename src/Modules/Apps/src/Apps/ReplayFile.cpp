@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/TextReader.h>
 #include <cmath>
 
 namespace BECore {
@@ -286,11 +287,9 @@ namespace BECore {
         bool haveHeader = false;
         size_t lineNumber = 0;
 
-        size_t position = 0;
-        while (position <= text.size()) {
-            const size_t end = std::min(text.find('\n', position), text.size());
-            const StringView line = TrimLineEnd(text.substr(position, end - position));
-            position = end + 1;
+        TextReader reader(text);
+        while (const Optional<StringView> next = reader.ReadLine()) {
+            const StringView line = TrimLineEnd(*next);
             ++lineNumber;
             if (IsBlank(line)) {
                 continue;

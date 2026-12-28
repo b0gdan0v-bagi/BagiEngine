@@ -8,7 +8,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Utils/AsciiText.h>
-#include <random>
+#include <BECore/Utils/HexText.h>
 
 namespace BECore {
 
@@ -49,19 +49,6 @@ namespace BECore {
         /// 256 bits from the system's generator
         constexpr size_t kTokenWords = 8;
         constexpr size_t kTokenLength = kTokenWords * 2 * sizeof(uint32_t);
-
-        String MakeToken() {
-            std::random_device random;
-            String token;
-            for (size_t i = 0; i < kTokenWords; ++i) {
-                token += Format("{:08x}", static_cast<uint32_t>(random()));
-            }
-            return token;
-        }
-
-        bool IsToken(StringView text) {
-            return text.size() == kTokenLength && std::all_of(text.begin(), text.end(), [](char letter) { return AsciiText::IsDigit(letter) || (letter >= 'a' && letter <= 'f'); });
-        }
 
     }  // namespace
 
@@ -170,7 +157,7 @@ namespace BECore {
             _journal.ForgetClient(_issued.front().name);
             _issued.erase(_issued.begin());
         }
-        IssuedEntry entry = MakeIssuedEntry(Format("{}-{}", prefix, ++_lastIssued), MakeToken());
+        IssuedEntry entry = MakeIssuedEntry(Format("{}-{}", prefix, ++_lastIssued), RandomHex(kTokenWords));
         entry.lifetime = lifetime;
         IssuedClient issued{entry.name, entry.token};
         _issued.push_back(std::move(entry));
@@ -208,7 +195,7 @@ namespace BECore {
         const LockGuard lock(_groupsMutex);
         _lastIssued = std::max(_lastIssued, handover.lastIssued);
         for (const McpIssuedToken& client : handover.clients) {
-            if (_issued.size() < kMaxIssuedClients && IsToken(client.token)) {
+            if (_issued.size() < kMaxIssuedClients && IsLowerHex(client.token, kTokenLength)) {
                 _issued.push_back(MakeIssuedEntry(client.name, client.token));
             }
         }
@@ -375,7 +362,7 @@ namespace BECore {
         if (!file.empty()) {
             if (const auto text = ReadTextFile(file)) {
                 const StringView kept = AsciiText::TrimBlanks(StringView(*text).substr(0, text->find('\n')));
-                if (IsToken(kept)) {
+                if (IsLowerHex(kept, kTokenLength)) {
                     if (IsPrivateFile(file)) {
                         return String(kept.data(), kept.size());
                     }
@@ -383,7 +370,7 @@ namespace BECore {
                 }
             }
         }
-        String token = IsToken(fallback) ? String(fallback.data(), fallback.size()) : MakeToken();
+        String token = IsLowerHex(fallback, kTokenLength) ? String(fallback.data(), fallback.size()) : RandomHex(kTokenWords);
         if (file.empty()) {
             LOG_WARNING("MCP: there is no folder to keep the token in: a setup line works until the program ends");
         } else if (const auto written = WritePrivateFile(file, token); !written) {

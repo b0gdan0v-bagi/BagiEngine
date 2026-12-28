@@ -11,10 +11,10 @@
 #include <BECore/Telemetry/TelemetryScrubber.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <BECore/Utils/HexText.h>
 #include <Generated/TelemetryEvents.gen.hpp>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform.h>
-#include <random>
 
 namespace BECore {
 
@@ -22,15 +22,8 @@ namespace BECore {
 
         constexpr StringView kStartEventName = "start";
 
-        /// 128 random bits as 32 lower-case hex digits: the shape a receiver accepts for a stream and an install
-        String MakeRandomId() {
-            std::random_device device;  //-NoStd: an id must differ between runs; BECore/Random is the seeded, reproducible generator
-            String id;
-            for (int word = 0; word < 4; ++word) {
-                AppendFormat(id, "{:08x}", static_cast<uint32_t>(device()));
-            }
-            return id;
-        }
+        /// 128 random bits: the shape a receiver accepts for a stream and an install
+        constexpr size_t kRandomIdWords = 4;
 
         /// The home folder of the user, which no text may name; empty where the system has none
         StringView HomeFolder() {
@@ -78,7 +71,7 @@ namespace BECore {
 
     }  // namespace
 
-    Telemetry::Telemetry() : _stream(MakeRandomId()) {}
+    Telemetry::Telemetry() : _stream(RandomHex(kRandomIdWords)) {}
 
     void Telemetry::Open(TelemetryOptions options) {
         if (_open) {
@@ -152,7 +145,7 @@ namespace BECore {
         }
         _consent = consent;
         if (consent == TelemetryConsent::Granted && _install.empty()) {
-            _install = MakeRandomId();
+            _install = RandomHex(kRandomIdWords);
         }
         // The answer is kept before anything is removed: a run that ends in between removes the pieces at its next Open
         SaveState();

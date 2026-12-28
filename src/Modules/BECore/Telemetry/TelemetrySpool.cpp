@@ -5,7 +5,9 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/File/TextReader.h>
 #include <BECore/Save/SaveStorage.h>
+#include <BECore/Utils/HexText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Generated/TelemetryState.gen.hpp>
@@ -18,10 +20,6 @@ namespace BECore {
         constexpr size_t kStartedDigits = 12;
         constexpr size_t kIdDigits = 32;
         constexpr size_t kIndexDigits = 10;
-
-        bool IsRandomId(StringView text) {
-            return text.size() == kIdDigits && text.find_first_not_of("0123456789abcdef") == StringView::npos;
-        }
 
         String FileName(int64_t started, StringView stream, uint32_t number, StringView extension) {
             return Format("{:012}-{}-{:010}{}", started, stream, number, extension);
@@ -37,7 +35,7 @@ namespace BECore {
             const auto started = StringUtils::ParseNumber<int64_t>(name.substr(0, kStartedDigits));
             const auto index = StringUtils::ParseNumber<uint32_t>(name.substr(kIndexAt, kIndexDigits));
             const StringView stream = name.substr(kStreamAt, kIdDigits);
-            if (!started || !index || !IsRandomId(stream)) {
+            if (!started || !index || !IsLowerHex(stream, kIdDigits)) {
                 return std::nullopt;
             }
             return TelemetryPiece{.stream = String(stream.data(), stream.size()), .index = *index, .started = *started};
@@ -55,19 +53,18 @@ namespace BECore {
 
         /// Whether the bytes of `piece` are whole lines of JSON objects, its start line first; counts its events
         bool CheckPieceBytes(TelemetryPiece& piece) {
-            StringView rest(piece.bytes);
-            if (rest.empty() || rest.back() != '\n') {
+            const StringView bytes(piece.bytes);
+            if (bytes.empty() || bytes.back() != '\n') {
                 return false;
             }
             JsonTape tape;
             uint32_t lines = 0;
-            while (!rest.empty()) {
-                const size_t end = rest.find('\n');
-                if (!tape.Parse(rest.substr(0, end)) || !JsonView(tape, 0).IsObject() || (lines == 0 && !IsStartLine(JsonView(tape, 0), piece))) {
+            TextReader reader(bytes);
+            while (const Optional<StringView> line = reader.ReadLine()) {
+                if (!tape.Parse(*line) || !JsonView(tape, 0).IsObject() || (lines == 0 && !IsStartLine(JsonView(tape, 0), piece))) {
                     return false;
                 }
                 ++lines;
-                rest.remove_prefix(end + 1);
             }
             piece.events = lines - 1;
             return piece.events > 0;
@@ -94,8 +91,9 @@ namespace BECore {
                 state.Deserialize(reader);
                 reader.FinishLoad();
                 const bool granted = state.consent == TelemetryConsent::Granted;
-                const bool forgetOk = state.forget.size() <= kMaxTelemetryDeletions && eastl::all_of(state.forget.begin(), state.forget.end(), [](const String& id) { return IsRandomId(id); });
-                if (!reader.HasErrors() && forgetOk && (IsRandomId(state.install) || (!granted && state.install.empty()))) {
+                const bool forgetOk =
+                    state.forget.size() <= kMaxTelemetryDeletions && eastl::all_of(state.forget.begin(), state.forget.end(), [](const String& id) { return IsLowerHex(id, kIdDigits); });
+                if (!reader.HasErrors() && forgetOk && (IsLowerHex(state.install, kIdDigits) || (!granted && state.install.empty()))) {
                     return state;
                 }
             }
