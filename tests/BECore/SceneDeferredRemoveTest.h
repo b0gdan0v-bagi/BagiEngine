@@ -28,6 +28,10 @@ namespace BECore::Tests {
 
         void OnAttached() override;
         void OnDetached() override;
+        /// So that one node holds a list of them for a removal to walk
+        bool AllowsSeveral() const override {
+            return true;
+        }
 
     private:
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);

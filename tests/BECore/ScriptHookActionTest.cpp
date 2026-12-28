@@ -117,11 +117,13 @@ end }))";
             {"__index looking up stop at a write of script", HookTrigger::ScriptWrite, kStopLookup, true},
         };
 
-        /// Whose node holds the list of children the call changes at once
-        CORE_ENUM(ChangedList, uint8_t, None, Board, World)
-
         /// What the test does first, so that the call has something to put into the tree
         CORE_ENUM(Preparation, uint8_t, None, TakeItemAway, MoveFocus)
+
+        /// Whether the call asks the scene to insert a node, which it refuses while a subtree leaves; `MayAsk` for one that a kept instance may serve
+        CORE_ENUM(Insert, uint8_t, None, MayAsk, Asks)
+
+        constexpr StringView kRefusal = "a subtree is being removed";
 
         struct Action {
             const char* name;
@@ -129,12 +131,12 @@ end }))";
             const char* code;
             /// An edit of the tree by the script itself
             bool edit = false;
-            ChangedList changes = ChangedList::None;
             /// Run from the event handler it leaves other nodes than there were
             bool changesTree = true;
             /// Also with the actor under the world, so that the node acted on is once its parent and once another
             bool bothPlacements = false;
             Preparation preparation = Preparation::None;
+            Insert inserts = Insert::None;
         };
 
         constexpr Action kActions[] = {
@@ -147,16 +149,12 @@ end }))";
             {.name = "clone below", .code = "v:clone(PARENT .. '/Sibling', v:node())", .edit = true},
             {.name = "board Show of a new key",
              .code = "v:find('Board', 'ItemBoardComponent'):Show({ items = { { key = 7, zone = 'Hand', index = 0 } } })",
-             .changes = ChangedList::Board,
-             .bothPlacements = true},
-            {.name = "board FinishMoves",
-             .code = "v:find('Board', 'ItemBoardComponent'):FinishMoves()",
-             .changes = ChangedList::Board,
              .bothPlacements = true,
-             .preparation = Preparation::TakeItemAway},
-            {.name = "write of the board's prefab", .code = "v:find('Board', 'ItemBoardComponent').prefab = 'nodes/HookOther'", .changes = ChangedList::Board, .bothPlacements = true},
-            {.name = "board disabled", .code = "v:find('Board', 'ItemBoardComponent'):SetEnabled(false)", .changes = ChangedList::Board, .changesTree = false, .bothPlacements = true},
-            {.name = "world LoadNow", .code = "v:find('World', 'WorldStreamingComponent'):LoadNow()", .changes = ChangedList::World, .bothPlacements = true, .preparation = Preparation::MoveFocus},
+             .inserts = Insert::Asks},
+            {.name = "board FinishMoves", .code = "v:find('Board', 'ItemBoardComponent'):FinishMoves()", .bothPlacements = true, .preparation = Preparation::TakeItemAway, .inserts = Insert::MayAsk},
+            {.name = "write of the board's prefab", .code = "v:find('Board', 'ItemBoardComponent').prefab = 'nodes/HookOther'", .bothPlacements = true, .inserts = Insert::Asks},
+            {.name = "board disabled", .code = "v:find('Board', 'ItemBoardComponent'):SetEnabled(false)", .changesTree = false, .bothPlacements = true},
+            {.name = "world LoadNow", .code = "v:find('World', 'WorldStreamingComponent'):LoadNow()", .bothPlacements = true, .preparation = Preparation::MoveFocus, .inserts = Insert::Asks},
             {.name = "world AddPiece", .code = "v:find('World', 'WorldStreamingComponent'):AddPiece('nodes/HookPiece', { x = 0, y = 0, z = 0 }, 2)", .bothPlacements = true},
             {.name = "world ClearPieces", .code = "v:find('World', 'WorldStreamingComponent'):ClearPieces()", .bothPlacements = true},
             {.name = "world disabled", .code = "v:find('World', 'WorldStreamingComponent'):SetEnabled(false)", .changesTree = false, .bothPlacements = true},
@@ -165,12 +163,6 @@ end }))";
         };
 
         CORE_ENUM(Placement, uint8_t, UnderBoard, UnderWorld)
-
-        /// Undefined today (scene-lifetime-win): the removal walks the list of the parent while `stop` runs, and the call changes that list at once
-        bool IsUndefinedToday(const Hook& hook, const Action& action, Placement placement) {
-            const ChangedList parent = placement == Placement::UnderBoard ? ChangedList::Board : ChangedList::World;
-            return hook.trigger == HookTrigger::Removal && action.changes == parent;
-        }
 
         constexpr float kFarPiece = 100.0f;
 
@@ -300,7 +292,6 @@ end }))";
 
     TEST_F(ScriptHookActionTest, EveryActionFromEveryHookIsRefusedOrLeavesASoundTree) {
         int cells = 0;
-        int undefined = 0;
         for (const Hook& hook : kHooks) {
             for (const Action& action : kActions) {
                 for (const Placement placement : {Placement::UnderBoard, Placement::UnderWorld}) {
@@ -309,10 +300,6 @@ end }))";
                     }
                     const char* const parent = placement == Placement::UnderBoard ? "Board" : "World";
                     SCOPED_TRACE(Format("{}: {}, the actor under {}", hook.name, action.name, parent).c_str());
-                    if (IsUndefinedToday(hook, action, placement)) {
-                        ++undefined;
-                        continue;
-                    }
                     ++cells;
                     _session.Reset();
                     EngineEnvironment::UseSceneManager({});
@@ -336,8 +323,15 @@ end }))";
                     EXPECT_EQ(TakeNotes(), hook.sealed && action.edit ? "not_callable" : "ok");
                     ExpectSoundTree(Require(Root().TryGetScene()));
                     LogEvent::Flush();
+                    // The one error a cell may have: the scene refuses the insert of a call made from a `stop` of a removal
+                    const bool refused = hook.trigger == HookTrigger::Removal && action.inserts != Insert::None;
                     for (const String& error : log.Messages(LogLevel::Error, {})) {
-                        ADD_FAILURE() << error.c_str();
+                        if (!refused || StringView(error.data(), error.size()).find(kRefusal) == StringView::npos) {
+                            ADD_FAILURE() << error.c_str();
+                        }
+                    }
+                    if (refused && action.inserts == Insert::Asks) {
+                        EXPECT_GT(log.Count(LogLevel::Error, {kRefusal}), 0u);
                     }
                     if (isEvent) {
                         String after;
@@ -348,7 +342,81 @@ end }))";
             }
         }
         EXPECT_GT(cells, 0);
-        EXPECT_GT(undefined, 0);
+    }
+
+    TEST_F(ScriptHookActionTest, ABoardAskedForNodesWhileItsSubtreeLeavesInsertsNone) {
+        WriteScript("leaving.luau", Format(R"({}
+function S:start() log = self:find('Log', 'ScriptProbeComponent') end
+function S:stop()
+    local board = self:find('Board', 'ItemBoardComponent')
+    log:Note(code(function()
+        board:Show({{ items = {{ {{ key = 7, zone = 'Hand', index = 0 }} }} }})
+        board.prefab = 'nodes/HookOther'
+    end))
+end)",
+                                           kCode));
+        for (const bool sceneDies : {false, true}) {
+            SCOPED_TRACE(sceneDies ? "the scene dies" : "the node of the board is removed");
+            EngineEnvironment::UseSceneManager({});
+            _manager.Reset();
+            ASSERT_NO_FATAL_FAILURE(Arrange("Board", "leaving.luau"));
+            const IntrusivePtr<SceneNode> board(&Node("Board"));
+            const IntrusivePtr<ScriptProbeComponent> notes(&Log());
+            const size_t nodes = CountSubtreeNodes(*board);
+            LogRecorder log;
+
+            if (sceneDies) {
+                EngineEnvironment::UseSceneManager({});
+                _manager.Reset();
+            } else {
+                Root().RemoveChild(board.Get());
+            }
+
+            EXPECT_EQ(TakeNotes(*notes), "ok");
+            EXPECT_EQ(CountSubtreeNodes(*board), nodes);
+            LogEvent::Flush();
+            EXPECT_GT(log.Count(LogLevel::Error, {kRefusal}), 0u);
+            EXPECT_EQ(log.Count(LogLevel::Error, {}), log.Count(LogLevel::Error, {kRefusal}));
+        }
+    }
+
+    TEST_F(ScriptHookActionTest, ARemovedItemWhoseStopShowsANewKeyGetsItAfterTheRemoval) {
+        WriteScript("item.luau", Format(R"({}
+function S:start() log = self:find('Log', 'ScriptProbeComponent') end
+function S:stop()
+    if done then return end
+    done = true
+    local board = self:find('Board', 'ItemBoardComponent')
+    log:Note(code(function()
+        board:Show({{ items = {{ {{ key = 1, zone = 'Hand', index = 0 }}, {{ key = 7, zone = 'Hand', index = 1 }} }} }})
+    end))
+end)",
+                                        kCode));
+        WriteNodeFile(
+            "HookStopItem",
+            Format(R"(<components><component type="TransformComponent"/><component type="RectComponent" width="10" height="20"/><component type="ScriptComponent" script="{}"/></components>)",
+                   VirtualPath("item.luau")));
+        Load(R"(<node name="Board"><components><component type="ItemBoardComponent" prefab="nodes/HookStopItem"/></components><children>
+<node name="Hand"><components><component type="TransformComponent"/><component type="RowZoneComponent"/></components></node></children></node>)");
+        EngineEnvironment::UseSceneManager(_manager);
+        ItemBoardComponent& board = Require(Node("Board").GetComponent<ItemBoardComponent>());
+        board.Show(MakeBoardView({MakeBoardItem(1, "Hand"_intern, 0)}));
+        Frames();
+        const IntrusivePtr<SceneNode> item(&Require(board.FindItemNode(1)));
+        const size_t children = Node("Board").GetChildren().size();
+        LogRecorder log;
+
+        Node("Board").RemoveChild(item.Get());
+
+        EXPECT_EQ(TakeNotes(), "ok");
+        EXPECT_EQ(Node("Board").GetChildren().size(), children - 1);
+        LogEvent::Flush();
+        EXPECT_GT(log.Count(LogLevel::Error, {kRefusal}), 0u);
+
+        Frames();
+
+        EXPECT_NE(board.FindItemNode(7), nullptr);
+        ExpectSoundTree(Require(Root().TryGetScene()));
     }
 
     TEST_F(ScriptHookActionTest, TheLookupOfStopEditsNoTreeEither) {

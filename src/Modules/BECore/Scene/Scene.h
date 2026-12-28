@@ -35,7 +35,8 @@ namespace BECore {
     class Scene : public RefCounted {
         BE_CLASS(Scene, FACTORY_BASE)
     public:
-        /// Tells every component of the tree OnDetached(), destroys the systems, then the nodes forget the scene: one that somebody still holds outlives it
+        /// Tells every component of the tree OnDetached(), with inserts and moves refused as at a removal, destroys the systems, then the nodes forget the
+        /// scene: one that somebody still holds outlives it
         ~Scene() override;
 
         void Initialize();
@@ -296,10 +297,10 @@ namespace BECore {
          * the children of @p parent at @p index; its draw and input order follow from the tree. The new
          * node is generated (SceneNode::IsGenerated()): a game spawns it, so Save does not write it.
          *
-         * A reference that cannot be used, a scene that is not initialized and a @p parent that is not a live node of this scene are one
-         * LOG_ERROR that names the scene and the reference; an empty pointer is returned and the scene is not changed. A patch of the
-         * reference, or of a node file it nests, that is skipped or placed elsewhere is one LOG_WARNING and the node is made; a nested reference
-         * that cannot be used is one LOG_ERROR and the node is made without it.
+         * A reference that cannot be used, a scene that is not initialized, a @p parent that is not a live node of this scene and a call made while a
+         * subtree is being removed (an OnDetached(), a script's `stop`) are one LOG_ERROR that names the scene and the reference; an empty pointer is returned and the scene is not changed. A patch of
+         * the reference, or of a node file it nests, that is skipped or placed elsewhere is one LOG_WARNING and the node is made; a nested reference that cannot be used is one LOG_ERROR and the node
+         * is made without it.
          *
          * @param loader Reads the node file of the reference
          * @param parent The parent node, the scene's root when null
@@ -319,7 +320,8 @@ namespace BECore {
          *
          * @p index is clamped to the number of children, kAppend is the last. The node keeps its flags, so the caller says whether it is generated.
          * False, with nothing changed, for an empty pointer, a node that has a parent or a scene (the root of a scene, and a node RemoveChild() took
-         * out: its components were attached once) and a parent that is not in the tree of this scene.
+         * out: its components were attached once) and a parent that is not in the tree of this scene. Also false, with one LOG_ERROR, while a subtree
+         * of this scene is being removed.
          */
         bool InsertNode(IntrusivePtr<SceneNode> node, SceneNode* parent = nullptr, size_t index = kAppend);
 
@@ -331,7 +333,8 @@ namespace BECore {
          * subtree (no second `OnAttached`); its position and turn stay numbers of its parent's space, so under another parent it stands elsewhere.
          *
          * Refused, with nothing changed, and false returned: the root, a node or a parent that is not in the tree of this scene
-         * (another scene, or taken out by RemoveChild()), and a parent that is the node itself or below it.
+         * (another scene, or taken out by RemoveChild()), and a parent that is the node itself or below it. Also refused, with one LOG_ERROR, while a
+         * subtree of this scene is being removed.
          */
         bool MoveNode(SceneNode& node, SceneNode* newParent, size_t index = kAppend);
 
@@ -376,7 +379,8 @@ namespace BECore {
          * (not generated, whatever the original is) and leaves out the generated descendants of the original: a component that makes its
          * own children makes them again in the copy's `OnAttached`, so copying them would double them.
          *
-         * @return The copy, empty for the root and for a node that is not in this scene (nothing changed)
+         * @return The copy, empty for the root, for a node that is not in this scene and, with one LOG_ERROR, while a subtree of this scene is being
+         * removed (nothing changed)
          */
         IntrusivePtr<SceneNode> DuplicateNode(const SceneNode& node);
 
@@ -387,8 +391,8 @@ namespace BECore {
          * the source when @p name is empty: no name is made per copy, so siblings may share it. The ids are numbered as CopiedIdBase::Unnumbered, and
          * @p intern makes each id and reference text of the copy. Descendants being removed are left out too.
          *
-         * @return The copy, empty for the root as @p source, for a source or a parent that is not a live node of this scene and for a text that
-         * @p intern refused (nothing changed)
+         * @return The copy, empty for the root as @p source, for a source or a parent that is not a live node of this scene, for a text that
+         * @p intern refused and, with one LOG_ERROR, while a subtree of this scene is being removed (nothing changed)
          */
         IntrusivePtr<SceneNode> CopyNode(const SceneNode& source, SceneNode& parent, size_t index = kAppend, PoolString name = {}, CopiedTextIntern intern = &InternCopiedText);
 
@@ -405,6 +409,11 @@ namespace BECore {
 
         /// Clears the editor flags (SceneNode::GetEditorFlags()) of every node of the tree, the root included. The scene editor calls it when it goes away
         void ClearEditorFlags();
+
+        /// Called by SceneNode::RemoveChild() only, around the OnDetached() calls of a leaving subtree: in between, the calls that wire or move a node
+        /// refuse (InsertNode(), MoveNode() and the like; CreateNode() does not)
+        void BeginSubtreeRemoval(PassKey<SceneNode>);
+        void EndSubtreeRemoval(PassKey<SceneNode>);
 
         /// Called by SceneNode::RemoveChild() only, before the node leaves its parent: the draw order is stale, and the components of @p node and of its descendants leave the update lists
         void NodeRemoved(SceneNode& node, PassKey<SceneNode>);
@@ -475,6 +484,8 @@ namespace BECore {
             return nullptr;
         }
 
+        /// True, after a LOG_ERROR that names @p edit, while a subtree is being removed
+        bool RefusesWhileRemoving(StringView edit) const;
         /// @p node belongs to this scene and its parents lead up to the root: false for a node RemoveChild() took out, and for one made under it
         bool IsLiveNode(const SceneNode& node) const;
         /// True when following the parents from @p node ends at the root of this scene
@@ -536,6 +547,7 @@ namespace BECore {
         Vector<IntrusivePtr<SceneNode>> _uncheckedNodes;   // inserted under a ReferenceCheckHold
         Vector<IntrusivePtr<SceneNode>> _pendingRemovals;  // of RemoveNodeLater(); keeps its capacity
         uint32_t _updateDepth = 0;                         // Update() calls on the stack
+        uint32_t _removingSubtrees = 0;                    // subtrees being told OnDetached(), one inside another
         SceneUpdateList _frameUpdaters;
         SceneUpdateList _fixedUpdaters;
         SceneUpdateList _simulationUpdaters;
