@@ -59,7 +59,7 @@ A group takes clicks only with a visible `background` or `pointer-events: auto` 
 
 ## Cascade and properties
 
-CSS's cascade: `!important`, `style=""`, specificity, source order. Selectors: tag, `*`, `#id`, `.class`, compounds, lists, descendant and `>`, `:hover` / `:active` / `:disabled` / `:checked` on the last part. Inherited: `color`, `font-size`, `font-family`, `font-weight`, `text-shadow`, `-be-text-outline`, `text-align`, `line-height`, `white-space`. Shorthands and longhands are separate names: the later declaration wins by order. A declaration without a `:`, a property or a value is reported. A comment or `{` of a sheet that is never closed is reported and makes the report `broken` (in `style=""` the comment is only reported).
+Styles come from `<style>`, `<link rel="stylesheet" href>` and `style=""`, in the order of the document. CSS's cascade: `!important`, `style=""`, specificity, source order. Selectors: tag, `*`, `#id`, `.class`, compounds, lists, descendant and `>`, `:hover` / `:active` / `:disabled` / `:checked` on the last part. Inherited: `color`, `font-size`, `font-family`, `font-weight`, `text-shadow`, `-be-text-outline`, `text-align`, `line-height`, `white-space`. Shorthands and longhands are separate names: the later declaration wins by order. A declaration without a `:`, a property or a value is reported. A comment or `{` of a sheet that is never closed is reported and makes the report `broken` (in `style=""` the comment is only reported).
 
 | CSS | Engine |
 |-----|--------|
