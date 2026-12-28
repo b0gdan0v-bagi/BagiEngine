@@ -59,6 +59,8 @@ namespace BECore {
         String path;  // real path of the file the service wrote: a PNG, a FLAC for a sound or a .glb for a model
         String provenancePath;
         String kind = "image";  // "image", "audio" or "model"
+        /// A file written again under the same path has another one, so a cache of a path compares both; it is not a way to name a variant
+        uint64_t revision = 0;
 
         [[nodiscard]] bool IsAudio() const {
             return kind == kKindAudio;
@@ -629,6 +631,7 @@ namespace BECore {
         bool _inboxRunEnded = false;
         ArtGenSetup _setup;
         uint32_t _nextId = 1;
+        uint64_t _nextRevision = 1;
         bool _stopService = false;
         bool _refreshCatalog = false;  // a preset was saved: the next poll asks the service to look at the files again
         String _catalogPresets;        // the raw text of the two lists of the last poll, so an unchanged list is not read again

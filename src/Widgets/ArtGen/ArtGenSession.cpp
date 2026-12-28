@@ -884,6 +884,7 @@ namespace BECore {
             _run.variants.erase(same);
             --_run.keptVariants;
         }
+        variant.revision = _nextRevision++;
         _run.variants.push_back(std::move(variant));
         _run.image = static_cast<int32_t>(_run.variants.size()) - _run.keptVariants;
         RecordSetImage(_run.variants.back());

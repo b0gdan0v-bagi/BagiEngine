@@ -10,6 +10,7 @@
 #include <Common/ArtGenTestSupport.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/EvictProbe.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -1401,6 +1402,90 @@ namespace BECore::Tests {
         model.GetMutableView().accept.sprite = "crate";
         Run(EditorCommandIds::kArtGenAccept, ArtGenPanelArgs::kModel);
         EXPECT_EQ(gModelAccepted.path, second.View());
+    }
+
+    TEST_F(ArtGenPanelModelTest, AThumbnailWrittenAgainUnderItsPathIsLoadedAgain) {
+        RegisterEvictProbeLoader();
+        Catalog();
+        const PoolString path = "artgen_panel/written_again.evictprobe"_intern;
+        auto& cache = CoreManager::GetResourceManager().GetCache();
+        RunOne("White Knight", path.ToStringView(), 5, false);
+        model.Update();
+        // Held, so the next load cannot reuse its address
+        IntrusivePtr<IResource> shown = cache.Get(path);
+        ASSERT_TRUE(shown);
+
+        // In a run that keeps the variants, then in one made while the panel did not update
+        for (const bool keep : {true, false}) {
+            RunOne("Black Knight", path.ToStringView(), 5, keep);
+            model.Update();
+            const IntrusivePtr<IResource> loaded = cache.Get(path);
+            ASSERT_TRUE(loaded);
+            EXPECT_NE(loaded.Get(), shown.Get()) << "keep=" << keep;
+            shown = loaded;
+        }
+    }
+
+    TEST_F(ArtGenPanelModelTest, ASoundWrittenAgainUnderItsPathIsHeardFromTheNewFile) {
+        const SoundFolder sounds;
+        Catalog();
+        const String path = sounds.Save("move.wav");
+        RunOne("White Knight", path, 5, false, "audio");
+        Pick(5);
+        ASSERT_TRUE(SoundAccept().canListen);
+        Run(EditorCommandIds::kArtGenListen, "");
+        ASSERT_TRUE(SoundAccept().hasPreview);
+
+        size_t frames = kSoundFrames;
+        for (const bool keep : {true, false}) {
+            frames += kSoundFrames;
+            sounds.Save("move.wav", frames);
+            RunOne("Black Knight", path, 5, keep, "audio");
+            model.Update();
+            Run(EditorCommandIds::kArtGenListen, "");
+            EXPECT_EQ(SoundAccept().previewText.find(Format("{:.2f} s", static_cast<double>(frames) / kSoundRate)), 0u) << "keep=" << keep << ": " << SoundAccept().previewText.c_str();
+        }
+    }
+
+    TEST_F(ArtGenPanelModelTest, AModelWrittenAgainUnderItsPathIsReadAgain) {
+        const TempGame game;
+        Call("artgen_poll", kModelPoll);
+        const Path crate = game.Root() / "crate.glb";
+        size_t triangles = 2;
+        WriteFile(crate, MakeTriangleModelBytes(triangles));
+        RunOne("Old Crate", crate.View(), 5, false, "model", "crate", kModelPoll);
+        Pick(5);
+        model.Update();
+        ASSERT_NE(model.GetModelSlot().GetPreview(), nullptr);
+
+        for (const bool keep : {true, false}) {
+            WriteFile(crate, MakeTriangleModelBytes(++triangles));
+            RunOne("New Crate", crate.View(), 5, keep, "model", "crate", kModelPoll);
+            model.Update();
+            const auto& rows = model.GetModelSlot().GetRows();
+            ASSERT_EQ(rows.size(), 1u);
+            EXPECT_EQ(rows[0].counts.triangles, triangles) << "keep=" << keep;
+            ModelPreview* const preview = model.GetModelSlot().GetPreview();
+            ASSERT_NE(preview, nullptr);
+            EXPECT_EQ(CountModel(Require(preview->GetData())).triangles, triangles) << "keep=" << keep;
+        }
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheSummaryIsReadAgainFromAPictureWrittenUnderTheSamePath) {
+        Catalog();
+        const String path = TempGame::SavePngAt(appRoot.Root() / "knight.png", true);
+        RunOne("White Knight", path, 5, false);
+        Pick(5);
+        ASSERT_EQ(Accept().summaryStyle, PanelTextStyle::Disabled);
+
+        const uint32_t id = Require(session.Request("wood", "Black Knight", 1, Optional<int64_t>(5), true));
+        Call("artgen_poll", kCatalogPoll);
+        // The panel reads the kept picture while the new one is still being made
+        model.Update();
+        TempGame::SavePngAt(appRoot.Root() / "knight.png", false);
+        Call("artgen_image", Report(id, Format(R"("path":"{}","seed":5)", path)));
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+        EXPECT_EQ(Accept().summary, "Nothing is drawn: Accept would refuse this picture");
     }
 
     TEST_F(ArtGenPanelModelTest, ASteadyUpdateWithARunAndAPickAllocatesNothing) {

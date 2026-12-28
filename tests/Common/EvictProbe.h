@@ -30,8 +30,17 @@ namespace BECore::Tests {
         }
     };
 
+    /// Registers EvictProbeLoader, once per process
+    inline void RegisterEvictProbeLoader() {
+        static const bool registered = [] {
+            CoreManager::GetResourceManager().RegisterLoader(New<EvictProbeLoader>());
+            return true;
+        }();
+        static_cast<void>(registered);
+    }
+
     /**
-     * @brief A sprite of the library whose texture comes from EvictProbeLoader; the loader is registered once per process.
+     * @brief A sprite of the library whose texture comes from EvictProbeLoader.
      *
      * The destructor drops the sprite and the cached texture, so tests do not depend on each other.
      */
@@ -39,11 +48,7 @@ namespace BECore::Tests {
     public:
         explicit EvictProbeSprite(StringView name = "EvictProbeSprite", const Rect& source = {0.0f, 0.0f, 8.0f, 8.0f})
             : _name(PoolString::Intern(name)), _path(PoolString::Intern(Format("evictprobe/{}.evictprobe", name))) {
-            static const bool registered = [] {
-                CoreManager::GetResourceManager().RegisterLoader(New<EvictProbeLoader>());
-                return true;
-            }();
-            static_cast<void>(registered);
+            RegisterEvictProbeLoader();
             SetSource(source);
         }
 
