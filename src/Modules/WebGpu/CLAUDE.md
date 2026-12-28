@@ -55,7 +55,7 @@ The pixels of the back buffer are copied into a buffer in the frame that takes t
 
 ## `WebGpuDevice`
 
-The `IGpuDevice` of the backend, from its start to `Destroy()`, with the whole contract: both colour formats, sampled depth and targets, instance and storage blocks. Every rule is checked before the API and logged once per kind.
+The `IGpuDevice` of the backend, from its start to `Destroy()`, with the whole contract: both colour formats, sampled depth and targets, instance and storage blocks. Every rule is checked before the API and logged once per kind: those of the recording calls are `GpuPassRecorder`'s (`BECore/Renderer/Gpu/`), and the device adds what needs a WebGPU object.
 
 - **One encoder:** passes and 2D draws go into the frame's command encoder in call order. It records one pass at a time, so `BeginPass()` flushes the 2D batch and ends the 2D pass.
 - **Rings** (`WebGpuRing`): constants, frame geometry, instance blocks and storage blocks are gathered on the CPU and written by the queue just before the submit. Such a write lands before the whole submit, so every `SetConstants()`, `SetFrameGeometry()`, `AddFrameInstances()` and `AddFrameStorage()` takes a range of its own, and nothing is reused within a frame. Constants and storage blocks are bound at dynamic offsets. The first instance of `SetFrameInstances()` is the offset of the vertex buffer's binding, not of the draw, so a shader's instance index starts at 0 as on WebGL.

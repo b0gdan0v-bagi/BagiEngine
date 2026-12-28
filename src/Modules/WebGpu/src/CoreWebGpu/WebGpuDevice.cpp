@@ -1,7 +1,6 @@
 #include "WebGpuDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreWebGpu/WebGpuRendererBackend.h>
 
 namespace BECore {
@@ -57,7 +56,7 @@ namespace BECore {
         if (_backend == nullptr) {
             return;
         }
-        _pass = WebGpuPassState::Closed;
+        _recorder.Stop();
         _ownPass.reset();
         _encoder = nullptr;
         _bound = {};
@@ -75,9 +74,8 @@ namespace BECore {
     }
 
     void WebGpuDevice::BeginFrame() {
-        _pass = WebGpuPassState::Closed;
+        _recorder.BeginFrame();
         _bound = {};
-        ++_frame;
         _instanceBlocks.clear();
         _storageBlocks.clear();
         _bindings.BeginFrame();
@@ -87,11 +85,9 @@ namespace BECore {
     }
 
     void WebGpuDevice::ClosePassAtPresent() {
-        if (_pass == WebGpuPassState::Recording) {
-            Report(WebGpuFault::PassOrder, "Present() found a pass still open (BeginPass() without EndPass()), it is ended");
+        if (_recorder.IsPassLeftOpen()) {
             EndPass();
         }
-        _pass = WebGpuPassState::Closed;
     }
 
     void WebGpuDevice::UploadFrameData(WGPUQueue queue) {
@@ -101,16 +97,15 @@ namespace BECore {
     }
 
     void WebGpuDevice::RecordInto2DPass(PassKey<WebGpuRendererBackend>, WGPURenderPassEncoder pass, uint32_t width, uint32_t height, bool newPass, FunctionRef<void()> record) {
-        ASSERT(_backend != nullptr && _pass == WebGpuPassState::Closed);
-        _pass = WebGpuPassState::In2DPass;
-        _passHasColor = true;
-        _passDepth = {};
-        _passTarget = {};
+        ASSERT(_backend != nullptr && _recorder.GetState() == GpuPassState::Closed);
+        // The encoder of a new pass has the viewport and the scissor of the whole target
+        _recorder.Enter2DPass(width, height, newPass);
+        _encoder = pass;
         if (newPass) {
-            StartTarget(pass, width, height);
+            _bound = {};
         }
         record();
-        _pass = WebGpuPassState::Closed;
+        _recorder.Leave2DPass();
     }
 
     IntrusivePtr<IGpuBuffer> WebGpuDevice::CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) {
@@ -144,29 +139,21 @@ namespace BECore {
     }
 
     GpuFrameInstances WebGpuDevice::AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) {
-        if (_backend == nullptr || !_backend->IsInFrame({})) {
-            return {};
-        }
-        if (const GpuValidation valid = ValidateFrameInstances(bytes.size(), stride); !valid) {
-            Report(WebGpuFault::Buffer, valid.error());
+        if (_backend == nullptr || !_backend->IsInFrame({}) || !_recorder.AcceptsInstanceData(bytes.size(), stride)) {
             return {};
         }
         const Optional<WebGpuRingRange> range = _geometry.Add(bytes);
         if (!range) {
             return {};  // logged
         }
-        const GpuFrameInstances handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_instanceBlocks.size()), _frame};
-        _instanceBlocks.push_back({handle, *range});
+        const GpuFrameInstances handle = _recorder.AddInstanceBlock(static_cast<uint32_t>(bytes.size() / stride), stride);
+        _instanceBlocks.push_back(*range);
         _backend->CountGpuUpload({}, bytes.size());
         return handle;
     }
 
     GpuFrameStorage WebGpuDevice::AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) {
-        if (_backend == nullptr || !_backend->IsInFrame({})) {
-            return {};
-        }
-        if (const GpuValidation valid = ValidateFrameStorage(bytes.size(), stride); !valid) {
-            Report(WebGpuFault::Buffer, valid.error());
+        if (_backend == nullptr || !_backend->IsInFrame({}) || !_recorder.AcceptsStorageData(bytes.size(), stride)) {
             return {};
         }
         const uint64_t bindingBytes = StorageBindingBytes(bytes.size());
@@ -174,25 +161,10 @@ namespace BECore {
         if (!range) {
             return {};  // logged
         }
-        const GpuFrameStorage handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_storageBlocks.size()), _frame};
-        _storageBlocks.push_back({handle, *range, bindingBytes});
+        const GpuFrameStorage handle = _recorder.AddStorageBlock(static_cast<uint32_t>(bytes.size() / stride), stride);
+        _storageBlocks.push_back({*range, bindingBytes});
         _backend->CountGpuUpload({}, bytes.size());
         return handle;
-    }
-
-    void WebGpuDevice::Report(WebGpuFault fault, StringView reason) {
-        const uint32_t bit = 1u << +fault;
-        if ((_reportedFaults & bit) == 0) {
-            _reportedFaults |= bit;
-            LOG_ERROR("WebGpuDevice: {}; the call is dropped (said once for this kind of fault)", reason);
-        }
-    }
-
-    bool WebGpuDevice::RequirePass(StringView call) {
-        if (_backend != nullptr && _pass == WebGpuPassState::Closed) {
-            Report(WebGpuFault::PassOrder, Format("{} outside a pass", call));
-        }
-        return _pass == WebGpuPassState::Recording || _pass == WebGpuPassState::In2DPass;
     }
 
     bool WebGpuDevice::SupportsColorFormat(ColorFormat format) const {
@@ -202,30 +174,23 @@ namespace BECore {
 
     void WebGpuDevice::BeginPass(const PassDesc& desc) {
         BE_PROFILE_SCOPE("WebGpuDevice::BeginPass");
-        if (_backend == nullptr) {
-            return;
-        }
-        if (_pass != WebGpuPassState::Closed) {
-            if (_pass == WebGpuPassState::Recording) {
-                Report(WebGpuFault::PassOrder, "BeginPass inside a pass");
-            }
+        if (!_recorder.MayBeginPass()) {
             return;
         }
         _backend->Flush();  // the 2D quads gathered before the pass are drawn before it
         _backend->EndDrawPass({});
         if (!_backend->IsInFrame({})) {
-            _pass = WebGpuPassState::Skipped;
+            _recorder.SkipPass();
             return;
         }
-        if (const GpuValidation valid = ValidatePassDesc(desc); !valid) {
-            Report(WebGpuFault::Pass, valid.error());
+        if (!_recorder.AcceptsPass(desc)) {
             return;
         }
         WebGpuColorTarget target;
         if (desc.colorAttachment) {
             const std::expected<WebGpuColorTarget, StringView> found = _backend->FindGpuColorTarget({}, desc);
             if (!found) {
-                Report(WebGpuFault::Pass, found.error());
+                _recorder.Report(GpuFault::Pass, found.error());
                 return;
             }
             target = *found;
@@ -234,15 +199,14 @@ namespace BECore {
         if (desc.depth) {
             depth = dynamic_cast<WebGpuDepthTexture*>(desc.depth->texture);
             if (depth == nullptr || !depth->IsOwnedBy(*_resources)) {
-                Report(WebGpuFault::Pass, "the depth texture of the pass is not one of this device");
+                _recorder.Report(GpuFault::Pass, "the depth texture of the pass is not one of this device");
                 return;
             }
             // A depth-only pass has the size of its depth texture
             if (!desc.colorAttachment) {
                 target.width = depth->GetWidth();
                 target.height = depth->GetHeight();
-            } else if (const GpuValidation fits = ValidateDepthSize(depth->GetWidth(), depth->GetHeight(), target.width, target.height); !fits) {
-                Report(WebGpuFault::Pass, fits.error());
+            } else if (!_recorder.AcceptsDepthSize(*depth, target.width, target.height)) {
                 return;
             }
         }
@@ -274,28 +238,20 @@ namespace BECore {
         }
         descriptor.timestampWrites = _backend->NextPassTimestamps({});
         _ownPass.reset(wgpuCommandEncoderBeginRenderPass(_backend->FrameEncoder({}), &descriptor));
-        _pass = WebGpuPassState::Recording;
-        _passHasColor = desc.colorAttachment;
+        _recorder.OpenPass({.width = target.width,
+                            .height = target.height,
+                            .hasColor = desc.colorAttachment,
+                            .colorFormat = target.renderTarget != nullptr ? target.renderTarget->GetColorFormat() : ColorFormat::Output,
+                            .target = target.renderTarget,
+                            .depth = depth});
         _passDepth = IntrusivePtr<WebGpuDepthTexture>(depth);
         _passTarget = IntrusivePtr<WebGpuRenderTarget>(target.renderTarget);
-        StartTarget(_ownPass.get(), target.width, target.height);
-    }
-
-    void WebGpuDevice::StartTarget(WGPURenderPassEncoder pass, uint32_t width, uint32_t height) {
-        _encoder = pass;
-        _targetWidth = width;
-        _targetHeight = height;
-        _viewportEmpty = false;
-        _scissorEmpty = false;
+        _encoder = _ownPass.get();
         _bound = {};
     }
 
     void WebGpuDevice::EndPass() {
-        if (_pass == WebGpuPassState::Skipped) {
-            _pass = WebGpuPassState::Closed;
-            return;
-        }
-        if (!RequirePass("EndPass")) {
+        if (!_recorder.EndPass()) {
             return;
         }
         if (_ownPass) {
@@ -305,70 +261,64 @@ namespace BECore {
         _encoder = nullptr;
         _passDepth = {};
         _passTarget = {};
-        _pass = WebGpuPassState::Closed;
         _bound = {};
     }
 
     void WebGpuDevice::SetPipeline(IGpuPipeline& pipeline) {
-        if (!RequirePass("SetPipeline")) {
+        if (!_recorder.RequirePass("SetPipeline")) {
             return;
         }
         auto* webGpuPipeline = dynamic_cast<WebGpuPipeline*>(&pipeline);
         if (webGpuPipeline == nullptr || !webGpuPipeline->IsOwnedBy(_id)) {
-            Report(WebGpuFault::Pipeline, "the pipeline is not one of this device");
+            _recorder.Report(GpuFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (const GpuValidation fits =
-                ValidatePipelineInPass(webGpuPipeline->GetDesc(), _passHasColor, static_cast<bool>(_passDepth), _passTarget ? _passTarget->GetColorFormat() : ColorFormat::Output);
-            !fits) {
-            Report(WebGpuFault::Pipeline, fits.error());
+        if (!_recorder.BindPipeline(webGpuPipeline->GetDesc(), webGpuPipeline->GetTextureSlotCount())) {
             return;
         }
         _bound.pipeline = IntrusivePtr<WebGpuPipeline>(webGpuPipeline);
-        _bound.constantsSet = {};
     }
 
-    WebGpuBuffer* WebGpuDevice::FindBuffer(IGpuBuffer& buffer, BufferUsage usage) {
+    WebGpuBuffer* WebGpuDevice::FindBuffer(IGpuBuffer& buffer, StringView refusal) {
         auto* webGpuBuffer = dynamic_cast<WebGpuBuffer*>(&buffer);
-        if (webGpuBuffer == nullptr || !webGpuBuffer->IsOwnedBy(_id) || buffer.GetDesc().usage != usage) {
-            Report(WebGpuFault::Buffer, usage == BufferUsage::Vertex ? "SetVertexBuffer got no vertex buffer of this device" : "SetIndexBuffer got no index buffer of this device");
+        if (webGpuBuffer == nullptr || !webGpuBuffer->IsOwnedBy(_id)) {
+            _recorder.Report(GpuFault::Buffer, refusal);
             return nullptr;
         }
         return webGpuBuffer;
     }
 
     void WebGpuDevice::SetVertexBuffer(IGpuBuffer& buffer) {
-        if (!RequirePass("SetVertexBuffer")) {
+        if (!_recorder.RequirePass("SetVertexBuffer")) {
             return;
         }
-        if (WebGpuBuffer* found = FindBuffer(buffer, BufferUsage::Vertex)) {
-            _bound.vertexBuffer = found->GetHandle();
-            _bound.vertexOffset = 0;
-            _bound.vertexBytes = buffer.GetDesc().size;
-            _bound.heldVertices = IntrusivePtr<WebGpuBuffer>(found);
+        WebGpuBuffer* found = FindBuffer(buffer, "SetVertexBuffer got no vertex buffer of this device");
+        if (found == nullptr || !_recorder.BindVertexBuffer(buffer.GetDesc())) {
+            return;
         }
+        _bound.vertexBuffer = found->GetHandle();
+        _bound.vertexOffset = 0;
+        _bound.vertexBytes = buffer.GetDesc().size;
+        _bound.heldVertices = IntrusivePtr<WebGpuBuffer>(found);
     }
 
     void WebGpuDevice::SetIndexBuffer(IGpuBuffer& buffer, IndexType type) {
-        if (!RequirePass("SetIndexBuffer")) {
+        if (!_recorder.RequirePass("SetIndexBuffer")) {
             return;
         }
-        if (WebGpuBuffer* found = FindBuffer(buffer, BufferUsage::Index)) {
-            _bound.indexBuffer = found->GetHandle();
-            _bound.indexOffset = 0;
-            _bound.indexType = type;
-            _bound.indexCapacity = buffer.GetDesc().size / IndexTypeSize(type);
-            _bound.indexBytes = uint64_t{_bound.indexCapacity} * IndexTypeSize(type);
-            _bound.heldIndices = IntrusivePtr<WebGpuBuffer>(found);
+        WebGpuBuffer* found = FindBuffer(buffer, "SetIndexBuffer got no index buffer of this device");
+        if (found == nullptr || !_recorder.BindIndexBuffer(buffer.GetDesc(), type)) {
+            return;
         }
+        _bound.indexBuffer = found->GetHandle();
+        _bound.indexOffset = 0;
+        _bound.indexType = type;
+        _bound.indexBytes = uint64_t{buffer.GetDesc().size / IndexTypeSize(type)} * IndexTypeSize(type);
+        _bound.heldIndices = IntrusivePtr<WebGpuBuffer>(found);
     }
 
     void WebGpuDevice::SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) {
-        if (!RequirePass("SetFrameGeometry")) {
-            return;
-        }
-        if (const GpuValidation valid = ValidateFrameGeometry(vertices.size(), indices.size()); !valid) {
-            Report(WebGpuFault::Buffer, valid.error());
+        if (!_recorder.RequirePass("SetFrameGeometry") || !_recorder.AcceptsFrameGeometry(vertices.size(), indices.size())) {
             return;
         }
         const Span<const std::byte> indexBytes{reinterpret_cast<const std::byte*>(indices.data()), indices.size_bytes()};
@@ -377,9 +327,7 @@ namespace BECore {
         _bound.heldVertices = {};
         _bound.heldIndices = {};
         if (!vertexRange || !indexRange) {
-            // Logged. A draw that follows is dropped, not made of the geometry bound before
-            _bound.vertexBuffer = nullptr;
-            _bound.indexCapacity = 0;
+            _recorder.GiveUpFrameGeometry();  // logged
             return;
         }
         _bound.vertexBuffer = vertexRange->buffer;
@@ -389,30 +337,16 @@ namespace BECore {
         _bound.indexOffset = indexRange->offset;
         _bound.indexBytes = indexBytes.size();
         _bound.indexType = IndexType::Uint32;
-        _bound.indexCapacity = static_cast<uint32_t>(indices.size());
+        _recorder.BindFrameGeometry(static_cast<uint32_t>(indices.size()));
         _backend->CountGpuUpload({}, vertices.size() + indexBytes.size());
     }
 
     void WebGpuDevice::SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) {
-        if (!RequirePass("SetFrameInstances")) {
-            return;
-        }
-        if (instances.Empty()) {
-            _bound.instances = {};
-            return;
-        }
-        if (instances.index >= _instanceBlocks.size() || _instanceBlocks[instances.index].handle != instances) {
-            Report(WebGpuFault::Buffer, "SetFrameInstances got a block this frame did not add");
-            return;
-        }
-        if (const GpuValidation inside = ValidateFirstInstance(firstInstance, instances.count); !inside) {
-            Report(WebGpuFault::Buffer, inside.error());
+        if (!_recorder.RequirePass("SetFrameInstances") || !_recorder.BindFrameInstances(instances, firstInstance) || instances.Empty()) {
             return;
         }
         // The binding starts at the first instance rather than the draw, so that a shader's instance index counts from 0 as on WebGL
-        const WebGpuRingRange& range = _instanceBlocks[instances.index].range;
-        _bound.instances = instances;
-        _bound.firstInstance = firstInstance;
+        const WebGpuRingRange& range = _instanceBlocks[instances.index];
         _bound.instanceBuffer = range.buffer;
         _bound.instanceOffset = range.offset + uint64_t{firstInstance} * instances.stride;
         _bound.instanceBytes = uint64_t{instances.count - firstInstance} * instances.stride;
@@ -420,51 +354,27 @@ namespace BECore {
     }
 
     void WebGpuDevice::SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) {
-        if (!RequirePass("SetInstanceBuffer")) {
+        if (!_recorder.RequirePass("SetInstanceBuffer")) {
             return;
         }
-        auto* webGpuBuffer = dynamic_cast<WebGpuBuffer*>(&buffer);
-        if (webGpuBuffer == nullptr || !webGpuBuffer->IsOwnedBy(_id)) {
-            Report(WebGpuFault::Buffer, "SetInstanceBuffer got no vertex buffer of this device");
-            return;
-        }
-        if (const GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
-            Report(WebGpuFault::Buffer, valid.error());
+        WebGpuBuffer* found = FindBuffer(buffer, "SetInstanceBuffer got no vertex buffer of this device");
+        if (found == nullptr || !_recorder.BindInstanceBuffer(buffer.GetDesc(), stride, firstInstance)) {
             return;
         }
         const uint32_t count = buffer.GetDesc().size / stride;
-        _bound.instances = {count, stride};
-        _bound.firstInstance = firstInstance;
-        _bound.instanceBuffer = webGpuBuffer->GetHandle();
+        _bound.instanceBuffer = found->GetHandle();
         _bound.instanceOffset = uint64_t{firstInstance} * stride;
         _bound.instanceBytes = uint64_t{count - firstInstance} * stride;
-        _bound.heldInstances = IntrusivePtr<WebGpuBuffer>(webGpuBuffer);
+        _bound.heldInstances = IntrusivePtr<WebGpuBuffer>(found);
     }
 
     void WebGpuDevice::SetFrameStorage(const GpuFrameStorage& storage) {
-        if (!RequirePass("SetFrameStorage")) {
-            return;
-        }
-        if (storage.Empty()) {
-            _bound.storage = {};
-            return;
-        }
-        if (storage.index >= _storageBlocks.size() || _storageBlocks[storage.index].handle != storage) {
-            Report(WebGpuFault::Buffer, "SetFrameStorage got a block this frame did not add");
+        if (!_recorder.RequirePass("SetFrameStorage") || !_recorder.BindFrameStorage(storage) || storage.Empty()) {
             return;
         }
         const StorageBlock& block = _storageBlocks[storage.index];
-        _bound.storage = storage;
         _bound.storageRange = block.range;
         _bound.storageBindingBytes = block.bindingBytes;
-    }
-
-    bool WebGpuDevice::CheckSlot(uint32_t slot) {
-        if (slot >= kMaxTextureSlots) {
-            Report(WebGpuFault::Texture, Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
-            return false;
-        }
-        return true;
     }
 
     void WebGpuDevice::ClearSlot(uint32_t slot) {
@@ -475,34 +385,30 @@ namespace BECore {
     }
 
     void WebGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) {
-        if (!RequirePass("SetTexture") || !CheckSlot(slot)) {
+        if (!_recorder.RequirePass("SetTexture") || !_recorder.AcceptsSlot(slot)) {
             return;
         }
         auto* webGpuTexture = dynamic_cast<WebGpuTexture*>(&texture);
-        if (webGpuTexture == nullptr || !webGpuTexture->IsOwnedBy(*_resources)) {
-            Report(WebGpuFault::Texture, "SetTexture got no loaded texture of this backend");
+        if (webGpuTexture == nullptr || !webGpuTexture->IsOwnedBy(*_resources) || !webGpuTexture->GetView()) {
+            _recorder.Report(GpuFault::Texture, "SetTexture got no loaded texture of this backend");
             return;
         }
+        _recorder.BindTexture(slot);
         ClearSlot(slot);
         _bound.textures[slot] = IntrusivePtr<WebGpuTexture>(webGpuTexture);
         _bound.samplings[slot] = {sampling.wrap, ClampAnisotropy(sampling.anisotropy, GetMaxAnisotropy())};
     }
 
     void WebGpuDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
-        if (!RequirePass("SetDepthTexture") || !CheckSlot(slot)) {
+        if (!_recorder.RequirePass("SetDepthTexture") || !_recorder.AcceptsSlot(slot)) {
             return;
         }
         auto* depth = dynamic_cast<WebGpuDepthTexture*>(&texture);
-        if (depth == nullptr || !depth->IsOwnedBy(*_resources)) {
-            Report(WebGpuFault::Texture, "SetDepthTexture got no depth texture of this device");
+        if (depth == nullptr || !depth->IsOwnedBy(*_resources) || !depth->GetView()) {
+            _recorder.Report(GpuFault::Texture, "SetDepthTexture got no depth texture of this device");
             return;
         }
-        if (_passDepth.Get() == depth) {
-            Report(WebGpuFault::Texture, "SetDepthTexture got the depth attachment of the open pass");
-            return;
-        }
-        if (!depth->IsWritten()) {
-            Report(WebGpuFault::Texture, "SetDepthTexture got a depth texture no earlier pass has written");
+        if (!_recorder.BindDepthTexture(slot, *depth, depth->IsWritten())) {
             return;
         }
         ClearSlot(slot);
@@ -510,16 +416,15 @@ namespace BECore {
     }
 
     void WebGpuDevice::SetTargetTexture(uint32_t slot, IRenderTarget& target) {
-        if (!RequirePass("SetTargetTexture")) {
+        if (!_recorder.RequirePass("SetTargetTexture")) {
             return;
         }
         auto* webGpuTarget = dynamic_cast<WebGpuRenderTarget*>(&target);
-        if (webGpuTarget == nullptr || !webGpuTarget->IsOwnedBy(*_resources)) {
-            Report(WebGpuFault::Texture, "SetTargetTexture got no render target of this device");
+        if (webGpuTarget == nullptr || !webGpuTarget->IsOwnedBy(*_resources) || !webGpuTarget->GetView()) {
+            _recorder.Report(GpuFault::Texture, "SetTargetTexture got no render target of this device");
             return;
         }
-        if (const GpuValidation valid = ValidateTargetTexture(slot, _passTarget.Get() == webGpuTarget, webGpuTarget->IsWritten()); !valid) {
-            Report(WebGpuFault::Texture, valid.error());
+        if (!_recorder.BindTargetTexture(slot, *webGpuTarget, webGpuTarget->IsWritten())) {
             return;
         }
         ClearSlot(slot);
@@ -527,69 +432,33 @@ namespace BECore {
     }
 
     void WebGpuDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {
-        if (!RequirePass("SetConstants")) {
+        if (!_recorder.RequirePass("SetConstants") || !_recorder.AcceptsConstants(slot, bytes.size())) {
             return;
-        }
-        if (!_bound.pipeline) {
-            Report(WebGpuFault::Constants, "SetConstants without a pipeline");
-            return;
-        }
-        if (const GpuValidation valid = ValidateConstants(_bound.pipeline->GetDesc(), slot, bytes.size()); !valid) {
-            Report(WebGpuFault::Constants, valid.error());
-            return;
-        }
-        if (bytes.empty()) {
-            return;  // the pipeline declares no such block
         }
         // A range of its own at every set: the draws recorded so far keep theirs
         const Optional<WebGpuRingRange> range = _constants.Add(bytes);
-        _bound.constantsSet[+slot] = range.has_value();
+        _recorder.SetConstantsBound(slot, range.has_value());
         if (range) {
             _bound.constants[+slot] = *range;
         }
     }
 
     void WebGpuDevice::SetViewport(const Rect& rect) {
-        if (!RequirePass("SetViewport")) {
+        if (!_recorder.RequirePass("SetViewport")) {
             return;
         }
-        const Optional<Rect> inside = ViewportInTarget(rect, _targetWidth, _targetHeight);
-        _viewportEmpty = !inside;
-        if (inside) {
+        if (const Optional<Rect> inside = _recorder.SetViewport(rect)) {
             wgpuRenderPassEncoderSetViewport(_encoder, inside->x, inside->y, inside->w, inside->h, 0.0f, 1.0f);
         }
     }
 
     void WebGpuDevice::SetScissor(const Rect& rect) {
-        if (!RequirePass("SetScissor")) {
+        if (!_recorder.RequirePass("SetScissor")) {
             return;
         }
-        const Optional<GpuPixelRect> inside = ScissorInTarget(rect, _targetWidth, _targetHeight);
-        _scissorEmpty = !inside;
-        if (inside) {
+        if (const Optional<GpuPixelRect> inside = _recorder.SetScissor(rect)) {
             wgpuRenderPassEncoderSetScissorRect(_encoder, inside->x, inside->y, inside->width, inside->height);
         }
-    }
-
-    bool WebGpuDevice::HasAllInputs() {
-        if (const GpuValidation set = ValidateConstantsSet(_bound.pipeline->GetDesc(), _bound.constantsSet); !set) {
-            Report(WebGpuFault::Draw, set.error());
-            return false;
-        }
-        for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
-            const bool texture = _bound.textures[slot] && _bound.textures[slot]->GetView();
-            const bool depth = _bound.depthTextures[slot] && _bound.depthTextures[slot]->GetView();
-            const bool target = _bound.targetTextures[slot] && _bound.targetTextures[slot]->GetView();
-            if (!texture && !depth && !target) {
-                Report(WebGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
-                return false;
-            }
-        }
-        if (const GpuValidation fits = ValidateStorageDraw(_bound.pipeline->GetDesc(), _bound.storage); !fits) {
-            Report(WebGpuFault::Draw, fits.error());
-            return false;
-        }
-        return true;
     }
 
     void WebGpuDevice::BindForDraw() {
@@ -644,34 +513,12 @@ namespace BECore {
     }
 
     void WebGpuDevice::DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) {
-        if (!RequirePass("DrawIndexed")) {
-            return;
-        }
-        if (!_bound.pipeline) {
-            Report(WebGpuFault::Draw, "DrawIndexed without a pipeline");
-            return;
-        }
-        if (_bound.vertexBuffer == nullptr || _bound.indexCapacity == 0) {
-            Report(WebGpuFault::Draw, "DrawIndexed without a vertex buffer and an index buffer");
-            return;
-        }
-        if (!HasAllInputs()) {
-            return;
-        }
-        if (const GpuValidation inside = ValidateIndexRange(indexCount, firstIndex, _bound.indexCapacity); !inside) {
-            Report(WebGpuFault::Draw, inside.error());
-            return;
-        }
-        if (const GpuValidation fits = ValidateInstancedDraw(_bound.pipeline->GetDesc(), _bound.instances, _bound.firstInstance, instanceCount); !fits) {
-            Report(WebGpuFault::Draw, fits.error());
-            return;
-        }
-        if (indexCount == 0 || instanceCount == 0 || _viewportEmpty || _scissorEmpty) {
+        if (_recorder.CheckDraw(indexCount, firstIndex, instanceCount) != GpuDrawAnswer::Draw) {
             return;
         }
         BindForDraw();
         wgpuRenderPassEncoderDrawIndexed(_encoder, indexCount, instanceCount, firstIndex, vertexOffset, 0);
-        if (_pass == WebGpuPassState::Recording) {
+        if (_recorder.IsRecording()) {
             const ITexture* texture = _bound.pipeline->GetTextureSlotCount() > 0 ? _bound.textures[0].Get() : nullptr;
             _backend->CountGpuDraw({}, texture, indexCount / kIndicesPerTriangle, instanceCount);
         }
