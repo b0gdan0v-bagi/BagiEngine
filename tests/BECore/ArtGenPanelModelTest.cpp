@@ -682,6 +682,83 @@ namespace BECore::Tests {
         RemoveDirectory(root);
     }
 
+    TEST_F(ArtGenPanelModelTest, ALongPromptIsNeitherCutNorSentAsADraft) {
+        // Past what a panel input holds, two bytes a letter
+        String prompt = "{subject} ";
+        for (int letter = 0; letter < 1500; ++letter) {
+            prompt += "\xD0\xB6";
+        }
+        const String poll = Format(R"({{"generator":"fake","presets":[{{"name":"long","preset":{{"preset":1,"prompt":"{}","workflow":"sdxl_basic"}},"source":"app","title":"long"}}],"state":"ready",)"
+                                   R"("workflows":[{{"inputs":{{}},"name":"sdxl_basic","source":"engine"}}]}})",
+                                   prompt);
+        Call("artgen_poll", StringView(poll));
+        EXPECT_EQ(Preset().prompt, prompt);
+        EXPECT_FALSE(Preset().dirty);
+        const JsonDoc written{StringView(model.GetForm().ToJsonText())};
+        EXPECT_EQ(StringOf(written.Root(), "prompt"), prompt);
+
+        model.GetMutableView().run.subject = "queen";
+        model.Update();
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        const ControlReply reply = Call("artgen_poll", StringView(poll));
+        const JsonView request = Require(reply.Result().Find("request"));
+        EXPECT_EQ(StringOf(request, "preset"), "long") << "the saved preset goes by name";
+    }
+
+    TEST_F(ArtGenPanelModelTest, NewAndDuplicateTakeANameNoPresetHas) {
+        const Path root = TestTempDirectory("ArtGenPanelModelTest");
+        MakeEmptyDirectory(root);
+        session.SetAppRoot(root.View());
+        Catalog();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        EXPECT_EQ(Preset().name, "new_preset");
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        EXPECT_EQ(Preset().name, "new_preset_2");
+
+        // A file the list does not have yet, in other letters
+        WriteFile(root / "artgen" / "presets" / "Wood_Copy.json", "{}");
+        Edit().index = 0;
+        Preset();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kDuplicate);
+        EXPECT_EQ(Preset().name, "wood_copy_2");
+
+        Edit().name = String(ArtGenPresetForm::kNameSize - 1, 'n');
+        Preset();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kDuplicate);
+        EXPECT_EQ(Preset().name, String(ArtGenPresetForm::kNameSize - 6, 'n') + "_copy");
+        RemoveDirectory(root);
+    }
+
+    TEST_F(ArtGenPanelModelTest, SaveOverAnotherPresetWritesOnlyTheSecondTime) {
+        const Path root = TestTempDirectory("ArtGenPanelModelTest");
+        MakeEmptyDirectory(root);
+        session.SetAppRoot(root.View());
+        Catalog();
+        const Path wood = root / "artgen" / "presets" / "wood.json";
+        MakeDirectory(wood.Parent());
+        WriteFile(wood, "old");
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        Preset();
+        Edit().name = "wood";
+        Preset();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        EXPECT_EQ(ReadFile(wood), "old");
+        EXPECT_EQ(Preset().messageStyle, PanelTextStyle::Error);
+        EXPECT_NE(Preset().message.find("already exists"), String::npos);
+
+        // An edit between the two clicks asks again
+        Edit().prompt = "burnt {subject}";
+        Preset();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        EXPECT_EQ(ReadFile(wood), "old");
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        EXPECT_NE(ReadFile(wood).find("burnt"), String::npos) << ReadFile(wood).c_str();
+        EXPECT_TRUE(Preset().savedHere);
+        RemoveDirectory(root);
+    }
+
     TEST_F(ArtGenPanelModelTest, TheWorkflowListLeavesTheReferenceVariantOutAndAPickSetsIt) {
         Catalog();
         ASSERT_EQ(Preset().workflows.size(), 2u);
@@ -825,7 +902,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(Preset().sizeOverridden);
         EXPECT_TRUE(Preset().dirty);
         EXPECT_TRUE(model.GetForm().GetWorkflow().empty());
-        EXPECT_EQ(model.GetForm().negative[0], '\0');
+        EXPECT_TRUE(model.GetForm().negative.empty());
         EXPECT_TRUE(model.GetForm().GetParams().empty()) << "the provider has no input 'steps'";
 
         Edit().sizeIndex = 1;

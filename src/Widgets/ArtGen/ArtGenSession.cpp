@@ -22,6 +22,7 @@
 #include <Widgets/ArtGen/Inbox/ArtInboxControl.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <chrono>
 #include <cmath>
 
@@ -498,6 +499,51 @@ namespace BECore {
         return nullptr;
     }
 
+    Path ArtGenSession::PresetFile(StringView name) const {
+        return _appRoot.empty() ? Path() : Path(StringView(_appRoot)) / "artgen" / "presets" / Format("{}.json", name);
+    }
+
+    Optional<String> ArtGenSession::FindAppPresetOfOtherCase(StringView name) const {
+        if (HasAppPreset(name)) {
+            return {};
+        }
+        for (const ArtGenPreset& preset : _status.presets) {
+            if (StringView(preset.source) == "app" && AsciiText::EqualsIgnoreCase(StringView(preset.name), name)) {
+                return preset.name;
+            }
+        }
+        if (!_appRoot.empty()) {
+            if (const Optional<String> file = FindFileOfOtherCase(PresetFile(name))) {
+                return String(PathStem(StringView(*file)));
+            }
+        }
+        return {};
+    }
+
+    bool ArtGenSession::HasAppPreset(StringView name) const {
+        const ArtGenPreset* listed = FindPreset(name);
+        if (listed != nullptr && StringView(listed->source) == "app") {
+            return true;
+        }
+        if (_appRoot.empty()) {
+            return false;
+        }
+        const Path file = PresetFile(name);
+        return IsRegularFile(file.View()) && !FindFileOfOtherCase(file);
+    }
+
+    bool ArtGenSession::IsPresetNameTaken(StringView name) const {
+        const auto named = [name](const ArtGenPreset& preset) { return AsciiText::EqualsIgnoreCase(StringView(preset.name), name); };
+        if (std::any_of(_status.presets.begin(), _status.presets.end(), named)) {
+            return true;
+        }
+        if (_appRoot.empty()) {
+            return false;
+        }
+        const Path file = PresetFile(name);
+        return IsRegularFile(file.View()) || FindFileOfOtherCase(file).has_value();
+    }
+
     std::expected<String, String> ArtGenSession::SavePreset(StringView name, StringView presetText) {
         if (!IsValidSpriteName(name)) {
             return std::unexpected(String("a preset name is 1 to 64 of A-Z a-z 0-9 _ -"));
@@ -513,11 +559,14 @@ namespace BECore {
         if (_appRoot.empty()) {
             return std::unexpected(String("no app root to save into"));
         }
-        const Path folder = Path(StringView(_appRoot)) / "artgen" / "presets";
+        if (const Optional<String> other = FindAppPresetOfOtherCase(name)) {
+            return std::unexpected(OtherCaseError(name, *other));
+        }
+        const Path path = PresetFile(name);
+        const Path folder = path.Parent();
         if (auto made = CreateDirectories(folder); !made) {
             return std::unexpected(Format("cannot make {}: {}", folder.View(), made.error()));
         }
-        const Path path = folder / Format("{}.json", name);
         if (auto written = WriteFileAtomically(path, FormatArtGenPresetFile(preset)); !written) {
             return std::unexpected(written.error());
         }

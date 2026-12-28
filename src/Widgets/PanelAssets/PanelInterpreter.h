@@ -146,6 +146,10 @@ namespace BECore {
         [[nodiscard]] bool ReadRowFlag(const PanelBinding& list, size_t row, StringView path);
         /// Copies @p current into `_inputBuffer`, cut at a character boundary when it does not fit
         void FillInputBuffer(StringView current);
+        /// A field shows a longer text cut and read-only: an edit of it would keep only what the buffer holds
+        [[nodiscard]] static bool FitsInputBuffer(StringView text) {
+            return text.size() < kInputBufferSize;
+        }
         /// Shows @p current in a text field under @p label, @p widthPixels wide (0: ImGui's default item width); true when the user changed it (with @p enterOnly: pressed
         /// Enter), the new text being in `_inputBuffer`
         [[nodiscard]] bool DrawTextBox(const char* label, StringView current, const char* hint, float widthPixels, bool enterOnly = false);

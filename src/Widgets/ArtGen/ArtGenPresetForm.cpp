@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonViewOps.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
@@ -19,9 +20,9 @@ namespace BECore {
         constexpr StringView kCopySuffix = "_copy";
 
         void CopyText(char* out, size_t size, StringView text) {
-            const size_t length = std::min(text.size(), size - 1);
-            std::memcpy(out, text.data(), length);
-            out[length] = '\0';
+            const StringView cut = Utf8::CutToBytes(text, size - 1);
+            std::memcpy(out, cut.data(), cut.size());
+            out[cut.size()] = '\0';
         }
 
         StringView ViewOf(const String& text) {
@@ -189,7 +190,10 @@ namespace BECore {
     }
 
     void ArtGenPresetForm::FromView(JsonView data) {
-        name[0] = title[0] = prompt[0] = negative[0] = '\0';
+        name[0] = '\0';
+        title.clear();
+        prompt.clear();
+        negative.clear();
         width = height = 0;
         _holdsPreset = data.IsObject();
         _provider = String(kArtGenDefaultProvider);
@@ -210,16 +214,14 @@ namespace BECore {
         }
         // Every key but the ones the form owns outright is kept; a key the form shows is taken out again below once it reads
         _extra.Assign(data, {"preset", "title", "workflow", "prompt", "negative"});
-        const auto copyText = [&](StringView key, char* out, size_t size) {
-            String text;
+        const auto readText = [&](StringView key, String& out) {
             if (const Optional<JsonView> value = data.Find(key)) {
-                value->ReadText(text);
+                value->ReadText(out);
             }
-            CopyText(out, size, ViewOf(text));
         };
-        copyText("title", title, sizeof(title));
-        copyText("prompt", prompt, sizeof(prompt));
-        copyText("negative", negative, sizeof(negative));
+        readText("title", title);
+        readText("prompt", prompt);
+        readText("negative", negative);
         if (auto provider = GetParamString(data, kProviderKey); provider && !provider->empty()) {
             _provider = std::move(*provider);
             _providerInFile = true;
@@ -255,8 +257,8 @@ namespace BECore {
     String ArtGenPresetForm::ToJsonText() const {
         JsonMemberMap data = _extra;
         data.SetWith("preset", [](JsonWriter& writer) { writer.Value(ArtGenPresetForm::kFormat); });
-        if (title[0] != '\0') {
-            data.SetWith("title", [&](JsonWriter& writer) { writer.Value(StringView(title)); });
+        if (!title.empty()) {
+            data.SetWith("title", [&](JsonWriter& writer) { writer.Value(ViewOf(title)); });
         }
         if (_providerInFile || StringView(_provider) != kArtGenDefaultProvider) {
             data.SetWith(kProviderKey, [&](JsonWriter& writer) { writer.Value(ViewOf(_provider)); });
@@ -264,9 +266,9 @@ namespace BECore {
         if (!_workflow.empty()) {
             data.SetWith("workflow", [&](JsonWriter& writer) { writer.Value(ViewOf(_workflow)); });
         }
-        data.SetWith("prompt", [&](JsonWriter& writer) { writer.Value(StringView(prompt)); });
-        if (negative[0] != '\0') {
-            data.SetWith("negative", [&](JsonWriter& writer) { writer.Value(StringView(negative)); });
+        data.SetWith("prompt", [&](JsonWriter& writer) { writer.Value(ViewOf(prompt)); });
+        if (!negative.empty()) {
+            data.SetWith("negative", [&](JsonWriter& writer) { writer.Value(ViewOf(negative)); });
         }
         if (width > 0 && height > 0) {
             data.SetWith("size", [&](JsonWriter& writer) {
@@ -317,7 +319,7 @@ namespace BECore {
         _holdsPreset = true;
         CopyText(name, sizeof(name), "new_preset");
         _workflow = String(workflow);
-        CopyText(prompt, sizeof(prompt), "{subject}");
+        prompt = "{subject}";
         _base.clear();
         _baseName.clear();
         _baseSource.clear();
@@ -325,11 +327,9 @@ namespace BECore {
     }
 
     void ArtGenPresetForm::Duplicate() {
-        const size_t length = std::strlen(name);
-        if (length + kCopySuffix.size() < sizeof(name)) {
-            std::memcpy(name + length, kCopySuffix.data(), kCopySuffix.size());
-            name[length + kCopySuffix.size()] = '\0';
-        }
+        const size_t length = Utf8::CutToBytes(StringView(name), sizeof(name) - 1 - kCopySuffix.size()).size();
+        std::memcpy(name + length, kCopySuffix.data(), kCopySuffix.size());
+        name[length + kCopySuffix.size()] = '\0';
         _base.clear();
         _baseName.clear();
         _baseSource.clear();
@@ -400,7 +400,7 @@ namespace BECore {
             width = height = 0;
         }
         if (!capabilities.negative) {
-            negative[0] = '\0';
+            negative.clear();
         }
         if (_reference) {
             _reference = ArtGenReferenceTakenBy(std::move(*_reference), capabilities);

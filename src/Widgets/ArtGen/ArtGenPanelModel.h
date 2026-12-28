@@ -655,6 +655,8 @@ namespace BECore {
         /// The Save-as dropdown opened: its name starts as the form's
         void OpenSaveAs();
         void SaveForm(StringView name);
+        /// Numbers the form's name (`_2`, `_3`, ...) until no preset has it, so that a new or copied preset is saved over none
+        void TakeFreeName();
         void SetFormMessage(String message, bool isError);
         /// The view's edits into the form, before the view is made again
         void ApplyPresetEdits();
@@ -743,6 +745,9 @@ namespace BECore {
         ArtGenPresetForm _form;
         String _formMessage;
         bool _formMessageIsError = false;
+        /// The app preset a Save was held back from, and the form's revision then: the same Save again replaces it
+        String _replaceName;
+        uint64_t _replaceRevision = 0;
         ArtGenPanelSlots _slots{*this};
         EditorProgressHandle _progressSource;
         ArtGenRunJobKind _runJobKind{*this};

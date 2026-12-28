@@ -962,6 +962,21 @@ namespace BECore::Tests {
         RemoveDirectory(parent);
     }
 
+    TEST_F(ArtGenSessionTest, SaveRefusesANameThatIsAnotherPresetsInOtherLetters) {
+        const Path root(TestTempDirectory("artgen_save_case"));
+        RemoveDirectory(root);
+        session.SetAppRoot(root.View());
+        ASSERT_TRUE(session.SavePreset("Foo", kDraftPreset).has_value());
+        EXPECT_FALSE(session.SavePreset("foo", kDraftPreset).has_value());
+        EXPECT_EQ(Call("artgen_save_preset", Format(R"({{"name":"FOO","preset":{}}})", kDraftPreset)).ErrorCode(), "invalid_params");
+        EXPECT_TRUE(session.SavePreset("Foo", kDraftPreset).has_value()) << "its own letters";
+
+        // A file the list does not have
+        WriteFile(root / "artgen" / "presets" / "Bar.json", "{}");
+        EXPECT_FALSE(session.SavePreset("bar", kDraftPreset).has_value());
+        RemoveDirectory(root);
+    }
+
     TEST_F(ArtGenSessionTest, SaveRefusesABadNameOrAShapeThatIsNotAPreset) {
         EXPECT_FALSE(session.SavePreset("../escape", kDraftPreset).has_value());
         EXPECT_FALSE(session.SavePreset("", kDraftPreset).has_value());

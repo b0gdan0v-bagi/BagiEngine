@@ -30,6 +30,14 @@ namespace BECore {
             return true;
         }
 
+        bool AssignIfChanged(StringView text, String& out) {
+            if (text == StringView(out)) {
+                return false;
+            }
+            out.assign(text.data(), text.size());
+            return true;
+        }
+
         int32_t IndexOfMaxSize(int32_t maxSize) {
             const auto& options = ArtGenImageSettings::kMaxSizeOptions;
             for (size_t i = 0; i < options.size(); ++i) {
@@ -62,6 +70,15 @@ namespace BECore {
     }
 
     void ArtGenPanelModel::SaveForm(StringView name) {
+        const bool own = StringView(_form.GetBaseSource()) == kAppSource && name == StringView(_form.GetBaseName());
+        const bool confirmed = name == StringView(_replaceName) && _form.GetRevision() == _replaceRevision;
+        if (!own && !confirmed && GetSession().HasAppPreset(name)) {
+            _replaceName.assign(name.data(), name.size());
+            _replaceRevision = _form.GetRevision();
+            SetFormMessage(Format("The preset '{}' already exists. Save again to replace it", name), true);
+            return;
+        }
+        _replaceName.clear();
         auto saved = GetSession().SavePreset(name, StringView(_form.ToJsonText()));
         if (!saved) {
             SetFormMessage(std::move(saved.error()), true);
@@ -70,6 +87,19 @@ namespace BECore {
         CopyIntoBuffer(name, _form.name);
         _form.MarkSaved();
         SetFormMessage(Format("Saved {}", *saved), false);
+    }
+
+    void ArtGenPanelModel::TakeFreeName() {
+        const ArtGenSession& session = GetSession();
+        const String base(_form.name);
+        String candidate = base;
+        for (int32_t number = 2; session.IsPresetNameTaken(StringView(candidate)); ++number) {
+            const String suffix = Format("_{}", number);
+            candidate = Format("{}{}", Utf8::CutToBytes(StringView(base), ArtGenPresetForm::kNameSize - 1 - suffix.size()), suffix);
+        }
+        if (CopyIntoBuffer(StringView(candidate), _form.name)) {
+            _form.Touch();
+        }
     }
 
     void ArtGenPanelModel::LoadFirstPreset() {
@@ -85,6 +115,7 @@ namespace BECore {
         }
         if (!status.workflows.empty()) {
             _form.New(StringView(status.workflows.front().name));
+            TakeFreeName();
         }
     }
 
@@ -94,6 +125,7 @@ namespace BECore {
         if (argument == ArtGenPanelArgs::kNew) {
             if (!workflows.empty()) {
                 _form.New(StringView(workflows.front().name));
+                TakeFreeName();
                 SetFormMessage(String(), false);
             }
             return;
@@ -103,6 +135,7 @@ namespace BECore {
         }
         if (argument == ArtGenPanelArgs::kDuplicate) {
             _form.Duplicate();
+            TakeFreeName();
             SetFormMessage(String(), false);
         } else if (argument == ArtGenPanelArgs::kSave) {
             SaveForm(StringView(_form.name));
@@ -133,7 +166,9 @@ namespace BECore {
     }
 
     void ArtGenPanelModel::OpenSaveAs() {
-        _view.preset.saveAsName = _form.name;
+        // A Save as that was held back closed the popup: the second one starts from the same name
+        const bool held = !_replaceName.empty() && _form.GetRevision() == _replaceRevision;
+        _view.preset.saveAsName = held ? _replaceName : String(_form.name);
     }
 
     void ArtGenPanelModel::InitPresetRows() {
@@ -164,9 +199,9 @@ namespace BECore {
             view.index = _shownIndex;
         }
         bool touched = CopyIntoBuffer(StringView(view.name), _form.name);
-        touched = CopyIntoBuffer(StringView(view.title), _form.title) || touched;
-        touched = CopyIntoBuffer(StringView(view.prompt), _form.prompt) || touched;
-        touched = CopyIntoBuffer(StringView(view.negative), _form.negative) || touched;
+        touched = AssignIfChanged(StringView(view.title), _form.title) || touched;
+        touched = AssignIfChanged(StringView(view.prompt), _form.prompt) || touched;
+        touched = AssignIfChanged(StringView(view.negative), _form.negative) || touched;
         if (view.providerIndex != _shownProviderIndex && view.providerIndex >= 0 && static_cast<size_t>(view.providerIndex) < view.providers.size()) {
             if (touched) {
                 _form.Touch();

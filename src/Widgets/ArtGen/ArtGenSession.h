@@ -259,10 +259,15 @@ namespace BECore {
         /// Writes @p preset as `<game root>/artgen/presets/<name>.json` (an engine starter saved under its name becomes the game's own) and
         /// shows it at once; the service checks it at its next look (asked for in the next poll). The path, or why not: a bad name, a shape
         /// that is not a preset (CheckArtGenPresetShape: @p presetText is not a JSON object too), no game root, a write that failed. @p presetText
-        /// is compact text with its keys sorted, as for RequestDraft
+        /// is compact text with its keys sorted, as for RequestDraft. A name that is an app preset's in other letters is refused: on Windows and
+        /// macOS the two are one file
         std::expected<String, String> SavePreset(StringView name, StringView presetText);
         /// The workflow the service described by that name, or null
         [[nodiscard]] const ArtGenWorkflow* FindWorkflow(StringView name) const;
+        /// The app has a preset of exactly this name: a row of the list, or a file of its `artgen/presets/`
+        [[nodiscard]] bool HasAppPreset(StringView name) const;
+        /// A preset of the list, the engine's too, or a file of the app is named @p name in any letter case
+        [[nodiscard]] bool IsPresetNameTaken(StringView name) const;
         /// The preset the service reported by that name, or null
         [[nodiscard]] const ArtGenPreset* FindPreset(StringView name) const;
         /// The provider the service described by that name, or null
@@ -505,6 +510,10 @@ namespace BECore {
         std::expected<ArtGenStaleAnswer, ControlError> HandleSetupReport(JsonView params);
         std::expected<ArtGenSetupQueuedAnswer, ControlError> HandleSetup(JsonView params);
         std::expected<ArtGenSavedAnswer, ControlError> HandleSavePreset(JsonView params);
+        /// `<app root>/artgen/presets/<name>.json`; empty without an app root
+        [[nodiscard]] Path PresetFile(StringView name) const;
+        /// The app preset that is @p name in other letters; none when one is named exactly @p name
+        [[nodiscard]] Optional<String> FindAppPresetOfOtherCase(StringView name) const;
         std::expected<ArtGenEnqueueAnswer, ControlError> HandleEnqueue(JsonView params);
         std::expected<String, ControlError> HandleSet(JsonView params);
         std::expected<ArtGenPickAnswer, ControlError> HandlePick(JsonView params);
