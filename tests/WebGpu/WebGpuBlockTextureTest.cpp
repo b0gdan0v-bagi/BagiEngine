@@ -1,5 +1,6 @@
 #include <BECore/Renderer/BlockImage.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ScopedContentMount.h>
 #include <CoreSDL/ImageLoadJob.h>
 #include <CoreWebGpu/WebGpuTexture.h>
 #include <WebGpu/WebGpuTestSupport.h>
@@ -18,6 +19,7 @@ namespace BECore::Tests {
     TEST(WebGpuBlockTextureTest, TheBlocksOfACookedPictureAreTheLevelsOfTheTextureInEveryFormatOfTheDevice) {
         EngineEnvironment::EnsureCoreServices();
         WithWebGpuBackend(kSide, kSide, [](WebGpuRendererBackend& backend) {
+            const ScopedContentMount mount(Path(kPicture).Parent());
             size_t sampled = 0;
             for (const TextureBlockFormat format : EnumUtils<TextureBlockFormat>::Values()) {
                 if (!backend.SamplesBlockFormat(format)) {

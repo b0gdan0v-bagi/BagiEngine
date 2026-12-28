@@ -154,8 +154,8 @@ namespace BECore::Tests {
         EngineEnvironment::EnsureCoreServices();
         GpuBackend::ForEach(kBlockFrameSide, kBlockFrameSide, [](IRenderer& renderer) {
             const TestTempFolder folder("gpu_cooked_blocks");
-            const ScopedContentMount mount(folder.Root());
             const BlockPictures pictures = GpuBackend::MakeBlockPictures(folder);
+            const ScopedContentMount mount(Path(pictures.picture).Parent());  // a page has its pictures in a folder of its own
             const auto samples = [&renderer](TextureBlockFormat format) { return GpuBackend::SamplesBlockFormat(renderer, format); };
             const auto upload = [&renderer](PoolString path, const TextureImage& image) { return GpuBackend::CreateFileTexture(renderer, path, image); };
             const auto draw = [&renderer](ITexture& texture, float side) { return CaptureFrame(renderer, kBackground, [&] { renderer.DrawTexture(texture, nullptr, 0.0f, 0.0f, side, side); }); };
@@ -168,8 +168,8 @@ namespace BECore::Tests {
         GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
             const ScopedActiveRenderer active(renderer);
             const TestTempFolder folder("gpu_cooked_texture");
-            const ScopedContentMount mount(folder.Root());
             const BlockPictures pictures = GpuBackend::MakeBlockPictures(folder);
+            const ScopedContentMount mount(Path(pictures.picture).Parent());  // a page has its pictures in a folder of its own
             ASSERT_TRUE(GpuBackend::SampledBlockFormat(renderer).has_value());
             ResourceManager resources;
             resources.RegisterLoader(GpuBackend::MakeTextureLoader());

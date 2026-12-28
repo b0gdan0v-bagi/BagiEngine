@@ -3,6 +3,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <Common/GpuBlockCases.h>
 #include <Common/ScopedActiveRenderer.h>
+#include <Common/ScopedContentMount.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGl/WebGlTexture.h>
 #include <Events/SDLEvents.h>
@@ -62,6 +63,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(backend->GetSampledBlockFormat().has_value());
         ResourceManager& resources = CoreManager::GetResourceManager();
         {
+            const ScopedContentMount mount(Path(kPicture).Parent());
             const ScopedActiveRenderer active(*backend);
             const ResourceHandle<ITexture> texture = resources.Load<ITexture>(kPicture);
             ASSERT_TRUE(texture);
