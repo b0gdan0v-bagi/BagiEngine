@@ -298,7 +298,14 @@ namespace BECore::Tests {
             }
             const String after = session.State();
             EXPECT_EQ(CountOf(after, "null"), CountOf(before, "null")) << after.c_str();
-            if (!reply->IsOk()) {
+            if (reply->IsOk()) {
+                // A number that is not finite is written as `null`
+                EXPECT_EQ(CountOf(RawOf(reply->View(), "result"), "null"), 0u) << reply->Text().data();
+                if (method == "audio_set") {
+                    const Optional<ControlReply> state = session.Call("audio_state", "{}");
+                    EXPECT_TRUE(state && state->IsOk() && CountOf(RawOf(state->Result(), "levels"), "null") == 0) << params.c_str();
+                }
+            } else {
                 EXPECT_FALSE(reply->ErrorCode().empty());
                 EXPECT_EQ(after, before);
                 EXPECT_EQ(session.Steps(), steps);

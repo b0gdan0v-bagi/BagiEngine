@@ -27,7 +27,7 @@ namespace BECore::Tests {
         CORE_ENUM(Target, uint8_t, Held, Button, Slider, Toggle, TextField, ScrollView)
         CORE_ENUM(Goes, uint8_t, Stays, ElementHidden, AncestorHidden, NodeHidden, ParentNodeHidden, CanvasHidden, Disabled)
 
-        // The target is at (0, 0) 200x100 in a box, Other is at (400, 0), nothing is at (600, 400). %s is the target
+        // The target is at (0, 0) 200x100 in a box, Other is at (400, 0), nothing is at (600, 400). The target's XML goes between the two parts
         constexpr const char* kSceneHead = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

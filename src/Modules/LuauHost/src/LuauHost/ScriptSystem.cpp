@@ -236,9 +236,9 @@ namespace BECore {
         return _runtime->GetVm().SetNodeListMember(_self, name, ids);
     }
 
-    std::expected<bool, String> ScriptInstance::HasMethod(ScriptHook hook) {
-        // The lookup runs an `__index` of the class, which may edit the tree no more than `stop` itself
-        const ScriptCallScope running(*_runtime, *this, hook == ScriptHook::stop);
+    std::expected<bool, String> ScriptInstance::HasMethod(ScriptHook hook, bool sealed) {
+        // The lookup runs an `__index` of the class, which may edit the tree no more than the hook's call may
+        const ScriptCallScope running(*_runtime, *this, sealed || hook == ScriptHook::stop);
         return _runtime->GetVm().HasMethod(_self, EnumUtils<ScriptHook>::ToString(hook));
     }
 

@@ -94,12 +94,12 @@ namespace BECore {
             LOG_WARNING("Script '{}': `save` for a state dump failed: {}", instance.GetPath(), error);
             notes.CannotSave(what, Format("`save` failed: {}", error));
         };
-        const auto saves = instance.HasMethod(ScriptHook::save);
+        const auto saves = instance.HasMethod(ScriptHook::save, true);
         if (!saves) {
             failed(saves.error());
             return;
         }
-        const auto restores = instance.HasMethod(ScriptHook::restore);
+        const auto restores = instance.HasMethod(ScriptHook::restore, true);
         if (!restores) {
             failed(restores.error());
             return;

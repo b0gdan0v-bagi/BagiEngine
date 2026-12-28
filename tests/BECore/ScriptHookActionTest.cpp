@@ -88,6 +88,13 @@ setmetatable(S, { __index = function(_, key)
         return function() return {} end
     end
 end }))";
+        constexpr const char* kRestoreLookup = R"(function S:save() return {} end
+setmetatable(S, { __index = function(_, key)
+    if key == "restore" then
+        act(victim)
+        return function() end
+    end
+end }))";
         constexpr const char* kStopLookup = R"(setmetatable(S, { __index = function(_, key)
     if key == "stop" then
         act(victim)
@@ -104,6 +111,8 @@ end }))";
             {"restore at a dump load", HookTrigger::DumpLoad, kRestore},
             {"an event handler", HookTrigger::Event, ""},
             {"__index looking up save at a reload", HookTrigger::Reload, kSaveLookup},
+            {"__index looking up save at a state dump", HookTrigger::Dump, kSaveLookup, true},
+            {"__index looking up restore at a state dump", HookTrigger::Dump, kRestoreLookup, true},
             {"__index looking up stop at a removal", HookTrigger::Removal, kStopLookup, true},
             {"__index looking up stop at a write of script", HookTrigger::ScriptWrite, kStopLookup, true},
         };

@@ -100,7 +100,7 @@ namespace BECore::Tests {
              }},
         };
 
-        enum class Looping : uint8_t { Once, Forever, ForeverYoyo, Count };
+        CORE_ENUM(Looping, uint8_t, Once, Forever, ForeverYoyo)
 
         Timeline MakeTimeline(const TimelinePlace& place, float value, Looping looping, Counted& counted) {
             Timeline timeline;
@@ -355,8 +355,8 @@ namespace BECore::Tests {
     TEST(TimeHostileNumbersTest, ATimelineTakesEveryNumberAsATimeAndAsALength) {
         for (const HostileNumber& number : HostileFloats()) {
             for (const TimelinePlace& place : kTimelinePlaces) {
-                for (auto looping = Looping::Once; looping != Looping::Count; looping = static_cast<Looping>(static_cast<uint8_t>(looping) + 1)) {
-                    SCOPED_TRACE(::testing::Message() << place.name << " = " << number.name << ", looping " << static_cast<int>(looping));
+                for (const Looping looping : EnumUtils<Looping>::Values()) {
+                    SCOPED_TRACE(::testing::Message() << place.name << " = " << number.name << ", " << String(EnumUtils<Looping>::ToString(looping)).c_str());
                     RunTimeline(place, HostileFloat(number.value), looping);
                 }
             }
