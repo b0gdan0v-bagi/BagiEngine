@@ -27,46 +27,13 @@ namespace BECore {
     /**
      * @brief The editor panel of one panel asset (`<widget type="AssetPanelWidget" asset="FileChangesPanel"/>`): reads the file, hosts its models, draws it
      *
-     * `asset` is the config name (the file stem under `config/panels`). The widget keeps the last asset that read with no issue and draws it; a file
-     * with issues, or one that could not be read again, shows a banner above it (`PanelAssetHolder`), and a first load that failed shows the banner alone.
-     * The window is `<title>###<asset id>`, so a saved layout and the control API's lookup by name find it by the asset's id. With `titleBind` the title is
-     * the bound text, made again in `Update` only when the text differs from the last one; an unreadable text leaves the asset's `title`.
+     * `Initialize` (or `Connect`) subscribes and reads the asset; each frame `Update` applies a noted reload, runs the models and draws the window
+     * (a `Bar` asset is drawn by `DrawBar` instead, so the widget is listed before the window that calls it).
      *
-     * **Models.** Each `<source>` with a `model` is one `IPanelModel` made by `CreatePanelModel` and registered in the widget's own `PanelDataSources` (the
-     * global one stands behind it), so two panels may both name a source `files`. A reload keeps the instance of a source whose name and model did not change.
-     * While the panel is closed nothing is drawn and no command reaches a model (the open command apart), as with the panels it replaces. The models are
-     * told every change of the open flag (`IPanelModel::OnOpenChanged`), the focus arriving at the window (`OnFocusGained`) and the end of each drawn frame (`EndUpdate`).
+     * A change of the asset's config is only noted by the event and applied later: the event can come from inside a model's own command, and a
+     * reload may drop that very model. A click is emitted as `EditorCommandEvent` after the window is closed, never inside the walk.
      *
-     * A change of the asset's config is only noted by the event and applied at the next `Update` or at the end of the command being run: the event can
-     * come from inside a model's own command (applying the panel's file), and a reload may drop that very model.
-     *
-     * **Fade.** A `Docked` or `Floating` window fades in when it is opened and out when it is closed; one that is open when the widget first reads its
-     * asset is opaque at once. While it fades out the panel counts as closed (no command, no `Update`, the models already told) and the window is
-     * still begun, with no input and an empty body. `SetOpen` (a workspace switch) skips the fade.
-     *
-     * **Window kinds** (`PanelAsset::window`). `Docked` is an ordinary window. `Floating` is `ImGuiWindowFlags_NoDocking`. `Dialogs` is always open (the open flag is forced true every
-     * `Update`, and the asset's `command`, when it has one, does not toggle it): the host is a one-pixel window that draws nothing and takes no input, with no close button, so the only
-     * thing seen of it is the modals of its popups. A banner of a reload that failed is therefore not visible on a `Dialogs` host; the last good asset keeps working.
-     *
-     * `Bar` is no window at all: `Update` runs the models and keeps the asset registered in `PanelBarsRegistry` under the config name, and the C++ window that holds the
-     * bar calls `PanelBarsRegistry::Draw(<asset name>)`, which is `DrawBar` here. The open flag is forced true and the asset's `command` is ignored, as for `Dialogs`. The
-     * models' `EndUpdate` comes at the end of `DrawBar`, or in the next `Update` when nobody drew the bar in between. A bad reload shows as one error line above the bar.
-     * The widget must be listed before the window that draws it in `WidgetsConfig.xml`, so the models update before the draw.
-     *
-     * **Game commands.** A command a button, a menu item or a field names may be a row of the editor's table or, while a game is active, a command that game registered
-     * (`AppEditorTools::AddCommand`, `<prefix>.<name>`); the load checks it against the registry of that moment, so the asset is loaded again when the registry's version moves.
-     * With no game active (the registry is empty while the scenes are edited) such a name is an `unknown command` issue, and the asset turns valid when a game that registers it starts. The asset's
-     * own `command` stays an editor row.
-     *
-     * **Document commands.** A name may also be `<kind>.<name>` of an app's document kind (`AppDocuments`), which is there whether an app is active or not.
-     *
-     * **Not offered.** An asset whose `command` the editor's host does not offer (`EditorHost.h`) is a panel the host cannot run: it stays closed, makes no model and no
-     * window, and its command does nothing.
-     *
-     * **Control.** An offered asset that read with no issue once joins `PanelControlRegistry` (`IPanelControl`) for the widget's life, with the commands it names made
-     * again at every reload; a panel the host does not offer never joins. A fading-out window counts as closed there, a `Bar` and a `Dialogs` host as open.
-     *
-     * A click is emitted as `EditorCommandEvent` after the window is closed, never inside the walk (`PanelInterpreter`). Editor only.
+     * Title, fade, window kinds, models and commands: `src/Widgets/PanelAssets/CLAUDE.md`, "The widget and the models". Editor only, main thread.
      */
     class AssetPanelWidget : public IWidget, public IPanelBar, public IEditorPanel, public IPanelControl {
         BE_CLASS(AssetPanelWidget)
