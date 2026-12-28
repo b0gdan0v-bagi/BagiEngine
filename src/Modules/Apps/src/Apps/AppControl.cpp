@@ -142,9 +142,9 @@ namespace BECore {
         }
 
         void HandleSwitchApp(ControlCall& call) {
-            const auto name = GetParamString(call.Params(), "name");
+            const auto name = RequireParamString(call.Params(), "name");
             if (!name) {
-                call.Fail(ControlErrors::kInvalidParams, "'name' has to be a string");
+                call.Fail(name.error());
                 return;
             }
 
@@ -322,9 +322,9 @@ namespace BECore {
         }
 
         std::expected<void, ControlError> ReadRunUntilPointer(JsonView condition, RunUntilState& state) {
-            const auto pointer = GetParamString(condition, RunUntilNames::pointer.View());
+            const auto pointer = RequireParamString(condition, RunUntilNames::pointer.View());
             if (!pointer) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'pointer' has to be a string"));
+                return std::unexpected(pointer.error());
             }
             const Optional<JsonView> equals = FindParam(condition, RunUntilNames::equals.View());
             if (!equals) {
@@ -353,7 +353,7 @@ namespace BECore {
                     return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'event' has no member '{}' (it has 'name' and 'equal')", key)));
                 }
             }
-            const Optional<JsonView> equal = FindParam(*event, RunUntilNames::eventEqual.View());
+            const Optional<JsonView> equal = FindGivenParam(*event, RunUntilNames::eventEqual.View());
             if (equal && !equal->IsObject()) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'equal' has to be an object"));
             }
@@ -372,9 +372,9 @@ namespace BECore {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'condition' has to be an object"));
             }
 
-            const bool hasPointer = FindParam(*condition, RunUntilNames::pointer.View()).has_value();
-            const bool hasVersionMoved = FindParam(*condition, RunUntilNames::versionMoved.View()).has_value();
-            const bool hasEvent = FindParam(*condition, RunUntilNames::event.View()).has_value();
+            const bool hasPointer = FindGivenParam(*condition, RunUntilNames::pointer.View()).has_value();
+            const bool hasVersionMoved = FindGivenParam(*condition, RunUntilNames::versionMoved.View()).has_value();
+            const bool hasEvent = FindGivenParam(*condition, RunUntilNames::event.View()).has_value();
             if (static_cast<int>(hasPointer) + static_cast<int>(hasVersionMoved) + static_cast<int>(hasEvent) != 1) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'condition' has to have exactly one of 'pointer' (with 'equals'), 'versionMoved' and 'event'"));
             }

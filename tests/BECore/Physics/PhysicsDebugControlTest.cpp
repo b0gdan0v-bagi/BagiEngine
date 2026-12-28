@@ -61,7 +61,7 @@ namespace BECore::Tests {
 
     TEST_F(PhysicsDebugControlTest, AWrongTypeIsRefusedAndChangesNothing) {
         // The good param comes first: nothing is applied before every given one has been read
-        for (const char* params : {R"({"enabled":true,"joints":1})", R"({"enabled":true,"shapes":null})", R"({"enabled":"true"})"}) {
+        for (const char* params : {R"({"enabled":true,"joints":1})", R"({"enabled":"true"})"}) {
             EXPECT_FALSE(Call(params).IsValid()) << params;
             EXPECT_EQ(lastError, "invalid_params") << params;
             const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
@@ -69,6 +69,13 @@ namespace BECore::Tests {
             EXPECT_TRUE(options.joints) << params;
             EXPECT_TRUE(options.shapes) << params;
         }
+    }
+
+    TEST_F(PhysicsDebugControlTest, ANullParamIsLeftOut) {
+        const JsonView answer = Call(R"({"enabled":true,"shapes":null})");
+        ASSERT_TRUE(answer.IsObject()) << lastError.c_str();
+        EXPECT_EQ(BoolOf(answer, "enabled"), Optional<bool>(true));
+        EXPECT_EQ(BoolOf(answer, "shapes"), Optional<bool>(true));
     }
 
 }  // namespace BECore::Tests

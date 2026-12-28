@@ -28,15 +28,14 @@ namespace BECore {
             PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
             PhysicsDebugDrawOptions wanted = options;
             for (const DebugDrawParam& param : kParams) {
-                if (!FindParam(call.Params(), param.name)) {
-                    continue;
-                }
-                const auto value = GetParamBool(call.Params(), param.name);
+                const auto value = ReadOptionalParam<bool>(call.Params(), param.name);
                 if (!value) {
-                    call.Fail(ControlErrors::kInvalidParams, "'{}' has to be a boolean"_format(param.name));
+                    call.Fail(value.error());
                     return;
                 }
-                wanted.*param.option = *value;
+                if (*value) {
+                    wanted.*param.option = **value;
+                }
             }
             options = wanted;
             call.ReplyObject(options);

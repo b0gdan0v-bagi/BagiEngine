@@ -214,7 +214,7 @@ namespace BECore {
     }
 
     void ScenarioControl::HandleList(ControlCall& call) const {
-        if (!FindParam(call.Params(), "name")) {
+        if (!FindGivenParam(call.Params(), "name")) {
             ScenarioListAnswer answer;
             for (ScenarioListing& listing : List()) {
                 ScenarioListItemAnswer& item = answer.scenarios.emplace_back();
@@ -278,26 +278,22 @@ namespace BECore {
     }
 
     void ScenarioControl::HandleRun(ControlCall& call) {
-        Optional<String> name;
-        if (FindParam(call.Params(), "name")) {
-            const std::expected<String, ControlError> read = RequireParamString(call.Params(), "name");
-            if (!read) {
-                call.Fail(read.error());
-                return;
-            }
-            name = *read;
+        const std::expected<Optional<String>, ControlError> name = ReadOptionalParam<String>(call.Params(), "name");
+        if (!name) {
+            call.Fail(name.error());
+            return;
         }
-        const Optional<bool> update = GetParamBool(call.Params(), "update");
-        if (!update && FindParam(call.Params(), "update")) {
-            call.Fail(ControlErrors::kInvalidParams, "'update' has to be a boolean");
+        const std::expected<Optional<bool>, ControlError> update = ReadOptionalParam<bool>(call.Params(), "update");
+        if (!update) {
+            call.Fail(update.error());
             return;
         }
         const Optional<uint64_t> before = _service.Jobs().GetOperation(kScenarioJobKind);
         Optional<StringView> wanted;
-        if (name) {
-            wanted = StringView(*name);
+        if (*name) {
+            wanted = StringView(**name);
         }
-        if (const std::expected<void, ControlError> started = Run(wanted, update.value_or(false)); !started) {
+        if (const std::expected<void, ControlError> started = Run(wanted, update->value_or(false)); !started) {
             call.Fail(started.error());
             return;
         }

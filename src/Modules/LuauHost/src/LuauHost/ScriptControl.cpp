@@ -212,7 +212,7 @@ namespace BECore {
 
         void HandleReload(ControlCall& call) {
             Optional<String> path;
-            if (FindParam(call.Params(), "path")) {
+            if (FindGivenParam(call.Params(), "path")) {
                 path = GetParamString(call.Params(), "path");
                 if (!path) {
                     call.Fail(ControlErrors::kInvalidParams, "'path' has to be a virtual path of a script");
@@ -338,7 +338,7 @@ namespace BECore {
                 return;
             }
             Optional<String> old;
-            if (FindParam(call.Params(), "old")) {
+            if (FindGivenParam(call.Params(), "old")) {
                 old = GetParamString(call.Params(), "old");
                 if (!old) {
                     call.Fail(ControlErrors::kInvalidParams, "'old' has to be a string, or left out to write the whole file");
@@ -398,7 +398,7 @@ namespace BECore {
 
         void HandleGuide(ControlCall& call, const ControlService& service) {
             String type;
-            if (FindParam(call.Params(), "type")) {
+            if (FindGivenParam(call.Params(), "type")) {
                 const auto given = GetParamString(call.Params(), "type");
                 if (!given) {
                     call.Fail(ControlErrors::kInvalidParams, "'type' has to be the name of a type, or left out for the index");
@@ -437,7 +437,7 @@ namespace BECore {
 
         void HandleLog(ControlCall& call, const ScriptLog& log) {
             Optional<int64_t> mark;
-            if (FindParam(call.Params(), "mark")) {
+            if (FindGivenParam(call.Params(), "mark")) {
                 mark = GetParamInt(call.Params(), "mark");
                 if (!mark || *mark < 0) {
                     call.Fail(ControlErrors::kInvalidParams, "'mark' has to be an integer, 0 or more (the 'next' of an earlier answer)");
@@ -478,18 +478,6 @@ namespace BECore {
                 }
                 writer.EndObject();
             });
-        }
-
-        /// A boolean member that may be left out
-        std::expected<Optional<bool>, ControlError> ReadFlag(JsonView params, StringView key) {
-            if (!FindParam(params, key)) {
-                return Optional<bool>{};
-            }
-            const Optional<bool> value = GetParamBool(params, key);
-            if (!value) {
-                return std::unexpected(ControlError{String(ControlErrors::kInvalidParams), Format("'{}' has to be a boolean", key)});
-            }
-            return value;
         }
 
         double Milliseconds(uint64_t ticks) {
@@ -541,33 +529,29 @@ namespace BECore {
         }
 
         void HandleProfile(ControlCall& call) {
-            const auto enable = ReadFlag(call.Params(), "enable");
-            const auto reset = ReadFlag(call.Params(), "reset");
+            const auto enable = ReadOptionalParam<bool>(call.Params(), "enable");
+            const auto reset = ReadOptionalParam<bool>(call.Params(), "reset");
             if (!enable || !reset) {
                 call.Fail(!enable ? enable.error() : reset.error());
                 return;
             }
-            int64_t limit = kDefaultProfileRows;
-            if (FindParam(call.Params(), "limit")) {
-                const auto given = GetParamInt(call.Params(), "limit");
-                if (!given || *given < 1 || *given > kMaxProfileRows) {
-                    call.Fail(ControlErrors::kInvalidParams, Format("'limit' has to be an integer from 1 to {}", kMaxProfileRows));
-                    return;
-                }
-                limit = *given;
+            const auto limit = ReadParamInt(call.Params(), "limit", kDefaultProfileRows, 1, kMaxProfileRows);
+            if (!limit) {
+                call.Fail(limit.error());
+                return;
             }
 
             ScriptProfiler& profiler = ScriptProfiler::GetInstance();
             if (*enable) {
                 profiler.SetEnabled(**enable);
             }
-            call.Reply([&profiler, limit](JsonWriter& writer) {
+            call.Reply([&profiler, rows = static_cast<size_t>(*limit)](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("enabled", ScriptProfiler::IsRecording());
                 writer.Key("functions");
-                WriteFunctions(writer, profiler, static_cast<size_t>(limit));
+                WriteFunctions(writer, profiler, rows);
                 writer.Key("hooks");
-                WriteHooks(writer, profiler, static_cast<size_t>(limit));
+                WriteHooks(writer, profiler, rows);
                 writer.EndObject();
             });
             if (reset->value_or(false)) {
