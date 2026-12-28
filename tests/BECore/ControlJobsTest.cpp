@@ -204,6 +204,16 @@ namespace BECore::Tests {
         EXPECT_EQ(jobs.Find(*id)->GetReading().error, "replaced by another run");
     }
 
+    TEST_F(ControlJobsTest, ACancelOfAReplacedJobLeavesTheRunThatReplacedItAlone) {
+        const Optional<String> id = StartAndAdopt(fake, "fake");
+        fake.End(ControlJobState::Succeeded);
+        fake.Start();  // the person's next run, before the registry read the kind again
+
+        EXPECT_EQ(jobs.Cancel(*id), ControlJobState::Failed);
+        EXPECT_EQ(fake.cancels, 0);
+        EXPECT_TRUE(fake.running);
+    }
+
     TEST_F(ControlJobsTest, TheOldestFinishedJobIsDroppedPastTheLimit) {
         Vector<String> ids;
         for (size_t i = 0; i < kMaxFinishedJobs + 2; ++i) {

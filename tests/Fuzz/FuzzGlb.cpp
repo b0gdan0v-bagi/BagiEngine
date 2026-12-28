@@ -1,6 +1,10 @@
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/Model/GltfCollision.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/GltfLodWriter.h>
+#include <BECore/Model/ModelCheckCommand.h>
+#include <BECore/Model/ModelPickBounds.h>
 #include <BECore/Model/ModelPose.h>
 #include <Fuzz/FuzzChecks.h>
 #include <Fuzz/FuzzTargets.h>
@@ -16,6 +20,13 @@ namespace BECore::Fuzz {
         constexpr float kUnitTolerance = 1e-4f;
         /// The most vertices and indices a model may have and still get levels: primitives can share accessors, and the levels copy each one
         constexpr size_t kMaxLevelledSize = 1 << 14;
+        /// The most work (moments of the clips by what one pose touches) a model may ask of ComputeAnimatedSkinBounds() here: its own budget
+        /// is for one model at its first draw, not for every input of a run
+        constexpr uint64_t kMaxSkinBoundsSize = 1 << 14;
+        /// A model is tame when it has at most so many nodes and no number of it that places a vertex is larger: no chain of them then leaves
+        /// the range of a float
+        constexpr size_t kMaxTameNodes = 16;
+        constexpr float kMaxTameMagnitude = 4.0f;
 
         template <typename T>
         void CheckFinite(const T& value) {
@@ -212,6 +223,175 @@ namespace BECore::Fuzz {
             }
         }
 
+        void CheckBox(const ModelBounds& box) {
+            CheckFinite(box);
+            FUZZ_CHECK(box.min.x <= box.max.x && box.min.y <= box.max.y && box.min.z <= box.max.z);
+        }
+
+        bool Contains(const ModelBounds& outer, const Vec3& point) {
+            return point.x >= outer.min.x && point.y >= outer.min.y && point.z >= outer.min.z && point.x <= outer.max.x && point.y <= outer.max.y && point.z <= outer.max.z;
+        }
+
+        /// The boxes at rest: the vertices are finite (CheckMeshes), so every box is
+        void CheckMeshBounds(const ModelData& model, const ModelMeshBounds& bounds) {
+            FUZZ_CHECK(bounds.size() == model.meshes.size());
+            for (size_t mesh = 0; mesh < bounds.size(); ++mesh) {
+                const Vector<ModelPrimitive>& primitives = model.meshes[mesh].primitives;
+                FUZZ_CHECK(bounds[mesh].size() == primitives.size());
+                for (size_t p = 0; p < primitives.size(); ++p) {
+                    const ModelPrimitiveBounds& box = bounds[mesh][p];
+                    CheckBox(box.rest);
+                    for (const Vertex3D& vertex : primitives[p].mesh.vertices) {
+                        FUZZ_CHECK(Contains(box.rest, vertex.position));
+                    }
+                    FUZZ_CHECK(!primitives[p].influences.empty() || box.joints.empty());
+                    Array<bool, kMaxSkinJoints> used{};
+                    for (const JointBounds& joint : box.joints) {
+                        CheckBox(joint.bounds);
+                        FUZZ_CHECK(Contains(box.rest, joint.bounds.min) && Contains(box.rest, joint.bounds.max));
+                        if (joint.joint < used.size()) {
+                            FUZZ_CHECK(!used[joint.joint]);
+                            used[joint.joint] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        bool IsTameNumber(float value) {
+            return std::abs(value) <= kMaxTameMagnitude;
+        }
+
+        template <typename T>
+        bool IsTameValue(const T& value) {
+            static_assert(sizeof(T) % sizeof(float) == 0);
+            float floats[sizeof(T) / sizeof(float)];
+            std::memcpy(floats, &value, sizeof(T));
+            return std::all_of(std::begin(floats), std::end(floats), IsTameNumber);
+        }
+
+        /// Whether the poses of @p model stay finite: finite numbers of a file can still multiply past the range of a float
+        bool IsTameModel(const ModelData& model) {
+            if (model.nodes.size() > kMaxTameNodes) {
+                return false;
+            }
+            for (const ModelNode& node : model.nodes) {
+                if (!IsTameValue(node.rest.translation) || !IsTameValue(node.rest.scale) || (node.matrix && !IsTameValue(*node.matrix))) {
+                    return false;
+                }
+            }
+            for (const ModelSkin& skin : model.skins) {
+                for (const Mat4& matrix : skin.inverseBindMatrices) {
+                    if (!IsTameValue(matrix)) {
+                        return false;
+                    }
+                }
+            }
+            for (const ModelMesh& mesh : model.meshes) {
+                for (const ModelPrimitive& primitive : mesh.primitives) {
+                    for (const Vertex3D& vertex : primitive.mesh.vertices) {
+                        if (!IsTameValue(vertex.position)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            for (const ModelClip& clip : model.clips) {
+                for (const ModelChannel& channel : clip.channels) {
+                    // Times scale the tangents of a cubic spline
+                    if (!std::all_of(channel.times.begin(), channel.times.end(), IsTameNumber)) {
+                        return false;
+                    }
+                    for (const Vec4& value : channel.values) {
+                        if (!IsTameValue(value)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        void CheckSkinBounds(const ModelData& model, const ModelMeshBounds& bounds) {
+            bool skinned = false;
+            uint64_t pose = model.nodes.size();
+            for (const ModelSkin& skin : model.skins) {
+                pose += skin.joints.size();
+            }
+            for (const ModelNode& node : model.nodes) {
+                if (!node.mesh || !node.skin) {
+                    continue;
+                }
+                const Vector<ModelPrimitive>& primitives = model.meshes[*node.mesh].primitives;
+                for (size_t p = 0; p < primitives.size(); ++p) {
+                    pose += 1 + bounds[*node.mesh][p].joints.size();
+                    skinned = skinned || (!primitives[p].influences.empty() && !primitives[p].mesh.indices.empty());
+                }
+            }
+            uint64_t size = pose;
+            for (const ModelClip& clip : model.clips) {
+                for (const ModelChannel& channel : clip.channels) {
+                    size += channel.times.size() * (pose + clip.channels.size());
+                }
+            }
+            if (size > kMaxSkinBoundsSize) {
+                return;
+            }
+            const Optional<ModelBounds> animated = ComputeAnimatedSkinBounds(model, bounds);
+            FUZZ_CHECK(animated.has_value() == skinned);
+            if (animated && IsTameModel(model)) {
+                CheckBox(*animated);
+            }
+        }
+
+        /// What `--check-model` and the collider count of a model: every count is of something the model holds
+        void CheckCounts(const ModelData& model) {
+            size_t vertices = 0;
+            size_t indices = 0;
+            for (const ModelMesh& mesh : model.meshes) {
+                for (const ModelPrimitive& primitive : mesh.primitives) {
+                    vertices += primitive.mesh.vertices.size();
+                    indices += primitive.mesh.indices.size();
+                }
+            }
+            size_t parts = 0;
+            for (const ModelNode& node : model.nodes) {
+                parts += node.collision ? 1 : 0;
+            }
+            const ModelCounts counts = CountModel(model);
+            FUZZ_CHECK(counts.meshes == model.meshes.size() && counts.materials == model.materials.size());
+            FUZZ_CHECK(counts.images == model.images.size() && counts.skins == model.skins.size() && counts.clips == model.clips.size());
+            FUZZ_CHECK(counts.vertices <= vertices && counts.triangles <= indices / 3);
+            FUZZ_CHECK(counts.joints <= kMaxSkinJoints);
+            FUZZ_CHECK(counts.collisionParts == parts);
+
+            // The import refuses by the vertices of the parts alone: a hull reads no indices, so nothing bounds theirs
+            const ModelPlacedGeometry placed = CountPlacedGeometry(model);
+            FUZZ_CHECK(placed.collisionParts == parts);
+            FUZZ_CHECK(placed.collision.vertices <= kMaxPlacedVertices);
+
+            const Vector<ModelLevel> levels = CountModelLevels(model);
+            size_t deepest = 0;
+            for (const ModelLod& lod : model.lods) {
+                deepest = std::max<size_t>(deepest, lod.levels.size());
+            }
+            FUZZ_CHECK(levels.size() == deepest + 1);
+            FUZZ_CHECK(levels.front().triangles == placed.drawn.indices / 3);
+            for (size_t i = 0; i < levels.size(); ++i) {
+                FUZZ_CHECK(std::isfinite(levels[i].screenSize));
+                FUZZ_CHECK(i == 0 || levels[i].screenSize <= levels[i - 1].screenSize);
+            }
+            FUZZ_CHECK(!model.lods.empty() || levels.front().screenSize == 0.0f);
+
+            String json;
+            JsonWriter writer(json);
+            writer.BeginObject();
+            WriteModelLevels(writer, {levels.data(), levels.size()});
+            writer.EndObject();
+            JsonTape tape;
+            FUZZ_CHECK(tape.Parse(json).has_value());
+        }
+
         /// What the writer of levels answers imports, and the levels it made come off again
         void CheckMadeLevels(const std::expected<ModelLodFile, String>& made) {
             if (!made) {
@@ -364,6 +544,10 @@ namespace BECore::Fuzz {
         CheckClips(model);
         FUZZ_CHECK(DigestModel(model) == DigestModel(*second));
         SampleClips(model);
+        const ModelMeshBounds bounds = ComputeMeshBounds(model);
+        CheckMeshBounds(model, bounds);
+        CheckSkinBounds(model, bounds);
+        CheckCounts(model);
         CheckLevelWriter({data, size}, model);
     }
 

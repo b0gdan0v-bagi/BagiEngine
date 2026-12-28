@@ -188,7 +188,7 @@ namespace BECore {
 
     void UICanvasComponent::OnPropertyWritten(StringView field) {
         // The layout shares the authored elements, so it has to be told of an edit of one; the settings of the canvas it notices by itself
-        if (field == "elements") {
+        if (field.empty() || field == "elements") {
             if (_authoredAdopted && _elements != _adopted) {
                 AlignAuthoredElements();
             }

@@ -32,7 +32,7 @@ Answers `{client, elapsedSeconds, error?, fraction?, id, kind, lines: [{kind?, n
 
 ## `job_cancel {id}`, `job_list {}`
 
-- `job_cancel` asks the kind to cancel (once, however often it is called) and answers `{id, state}`; the panel may need frames to end, so the state is often still `running`: poll with `job_status`. A job that already ended answers its state, no error.
+- `job_cancel` asks the kind to cancel (once, however often it is called) and answers `{id, state}`; the panel may need frames to end, so the state is often still `running`: poll with `job_status`. A job that already ended answers its state, no error. A job whose run another one replaced, before the registry saw it end, ends `failed` without the kind being asked: the kind's cancel would stop the newer run.
 - `job_list` answers `{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`, the running jobs first (newest first), then the finished, the one that ended last first.
 - `job_status` and `job_list` are described `quiet`; `job_cancel` is journaled under its client (the Activity panel), like the `editor_command` that started the job. The job logs `Job <id> started by <client>` and `Job <id> ended: <state>`.
 

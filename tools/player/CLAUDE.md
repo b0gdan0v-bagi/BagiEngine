@@ -84,6 +84,8 @@ The page built above has the editor and opens `projects/sample`, packed into it 
 
 ## Tests
 
+The smokes work below a folder with Cyrillic letters and a space (`smoke_work_folder` of `tests/player_smoke.py`), ASCII on Windows until `windows-utf8-args` is fixed: a path the program cannot take in such a folder is a defect.
+
 `PlayerTests` (`tests/`) loads the sample and the templates from the source tree through the player's types, clicks their buttons and runs their scripts.
 
 ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each app template, played, and one made through the "New app" dialog. A build without the editor (`macos-profile`) leaves out what needs an editor session, each named as SKIPPED in `ctest -V`, and checks the migration in the Play run mode. `BagiPlayerCookVerify` cooks the player's own content, with no project.

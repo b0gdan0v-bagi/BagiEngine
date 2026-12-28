@@ -632,6 +632,24 @@ namespace BECore::Tests {
         EXPECT_EQ(Spy().Notes(), "running");
     }
 
+    TEST_F(BindingsComponentDumpTest, ADocumentTheInspectorWritesIsLoaded) {
+        Node("Logic").RemoveComponent("BindingsComponent"_intern);
+        SceneNode& logic = Node("Logic");
+        logic.AddComponent(New<BindingsComponent>());
+        BindingsComponent& bindings = Bindings();
+        Update();
+        ASSERT_EQ(bindings.GetRunner(), nullptr);
+
+        // As the inspector's generic editor writes: a component that does not ask to be told hears nothing
+        bindings._document = "BndDump"_intern;
+        if (bindings.WantsInspectorWrites()) {
+            bindings.OnPropertyWritten({});
+        }
+        Update();
+
+        EXPECT_NE(bindings.GetRunner(), nullptr);
+    }
+
     // A scene's root node is kept by a load, so its component is the live one and reads the dumped `document` only when it is asked to
     TEST_F(BindingsComponentDumpTest, AComponentThatLetItsDocumentGoSinceTheDumpResumesInIt) {
         Node("Logic").RemoveComponent("BindingsComponent"_intern);

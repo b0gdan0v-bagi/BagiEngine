@@ -2,7 +2,9 @@
 
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <Common/LiveCounts.h>
 #include <cstdint>
+#include <utility>
 
 namespace BECore::Tests {
 
@@ -10,7 +12,8 @@ namespace BECore::Tests {
     /// (itself), so a widget can put it on screen.
     class RecordedRenderTarget : public IRenderTarget {
     public:
-        RecordedRenderTarget(uint32_t width, uint32_t height, ColorFormat format, bool shownByImGui = false) : _width(width), _height(height), _format(format), _shownByImGui(shownByImGui) {}
+        RecordedRenderTarget(uint32_t width, uint32_t height, ColorFormat format, bool shownByImGui = false, IntrusivePtr<LiveCounts> live = {}, LiveKind kind = LiveKind::ColorTarget)
+            : _width(width), _height(height), _format(format), _shownByImGui(shownByImGui), _live(std::move(live), kind, uint64_t{width} * height * BytesPerPixel(format)) {}
 
         uint32_t GetWidth() const override {
             return _width;
@@ -26,10 +29,15 @@ namespace BECore::Tests {
         }
 
     private:
+        static uint64_t BytesPerPixel(ColorFormat format) {
+            return format == ColorFormat::Rgba16Float ? 4 * sizeof(uint16_t) : 4;
+        }
+
         uint32_t _width = 0;
         uint32_t _height = 0;
         ColorFormat _format = ColorFormat::Output;
         bool _shownByImGui = false;
+        LiveEntry _live;
     };
 
 }  // namespace BECore::Tests

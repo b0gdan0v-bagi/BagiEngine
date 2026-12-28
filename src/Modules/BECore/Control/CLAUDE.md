@@ -134,5 +134,6 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 5. Test it with a `ControlService` of its own, no transport (`tests/BECore/ControlServiceTest.cpp` is the pattern; the transport's tests: `RemoteControl/CLAUDE.md`).
 6. Write the method and its codes into the owning module's protocol description.
 7. A method that changes a content file calls `service.ReportFileTouch(path)` once that is done.
+8. Add its row to `tests/BECore/ControlMethodRulesTest.cpp`: what another client gets while an edit group is open, and whether a recording writes it. A method with no row fails the test; one that writes what a group addresses belongs in the gate (`Scene/SceneControlGroup.cpp`).
 
 An object a client may read or write by name is offered as a root: `service.Roots().Register("name", {provider})` where the owning module starts up. The provider is called on every request and its `TypedRef` is not kept past the handler.

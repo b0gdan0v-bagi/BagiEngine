@@ -32,7 +32,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `AudioFlac` | `DecodeFlac`, its stream, `EncodeWav` |
 | `AudioOgg` | `DecodeOgg` (scratch and heap) and the Ogg stream, the vendored `stb_vorbis` behind them |
 | `FontFile` | `CheckFontData` and every query of `Font` over what it accepts, the vendored `stb_truetype` behind it |
-| `Glb` | `ImportGlb` and the sampling of its clips; `MakeModelLods` on a model that imports: the result imports and its levels come off |
+| `Glb` | `ImportGlb` and the sampling of its clips; over a model that imports, its boxes, its counts and what it places node by node, and `MakeModelLods`: the result imports and its levels come off |
 | `JpegSides` | `ReadJpegSides` |
 | `Skeleton` | `ReadSkeletonData` and the animator over what passes |
 | `ShaderBinary` | `ReadShaderBinary` and its write-back |

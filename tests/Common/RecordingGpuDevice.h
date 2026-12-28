@@ -23,7 +23,8 @@ namespace BECore::Tests {
 
     class RecordedGpuBuffer : public IGpuBuffer {
     public:
-        RecordedGpuBuffer(const BufferDesc& desc, Span<const std::byte> initial) : _desc(desc), _bytes(desc.size, std::byte{0}) {
+        RecordedGpuBuffer(const BufferDesc& desc, Span<const std::byte> initial, IntrusivePtr<LiveCounts> live = {})
+            : _desc(desc), _bytes(desc.size, std::byte{0}), _live(std::move(live), LiveKind::Buffer, desc.size) {
             std::copy(initial.begin(), initial.end(), _bytes.begin());
         }
 
@@ -38,6 +39,7 @@ namespace BECore::Tests {
     private:
         BufferDesc _desc;
         Vector<std::byte> _bytes;
+        LiveEntry _live;
     };
 
     class RecordedGpuPipeline : public IGpuPipeline {
@@ -54,7 +56,8 @@ namespace BECore::Tests {
 
     class RecordedGpuDepthTexture : public IGpuDepthTexture {
     public:
-        RecordedGpuDepthTexture(uint32_t width, uint32_t height) : _width(width), _height(height) {}
+        RecordedGpuDepthTexture(uint32_t width, uint32_t height, IntrusivePtr<LiveCounts> live = {})
+            : _width(width), _height(height), _live(std::move(live), LiveKind::DepthTexture, uint64_t{width} * height * sizeof(float)) {}
 
         uint32_t GetWidth() const override {
             return _width;
@@ -77,6 +80,7 @@ namespace BECore::Tests {
         bool _written = false;
         uint32_t _width = 0;
         uint32_t _height = 0;
+        LiveEntry _live;
     };
 
     /// DrawIndexed is a draw of any instance count
@@ -167,13 +171,18 @@ namespace BECore::Tests {
      */
     class RecordingGpuDevice : public IGpuDevice {
     public:
+        /// The buffers and depth textures made here that still exist
+        [[nodiscard]] const LiveCounts& GetLive() const {
+            return *_live;
+        }
+
         IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override {
             if (desc.size == 0 || initial.size() > desc.size) {
                 Fail(Format("a buffer of {} bytes cannot hold {} bytes of initial data", desc.size, initial.size()));
                 return {};
             }
             ++buffersCreated;
-            return New<RecordedGpuBuffer>(desc, initial);
+            return New<RecordedGpuBuffer>(desc, initial, _live);
         }
 
         std::expected<IntrusivePtr<IGpuPipeline>, String> CreatePipeline(const PipelineDesc& desc) override {
@@ -205,7 +214,7 @@ namespace BECore::Tests {
                 return {};
             }
             ++depthTexturesCreated;
-            return New<RecordedGpuDepthTexture>(width, height);
+            return New<RecordedGpuDepthTexture>(width, height, _live);
         }
 
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override {
@@ -635,6 +644,8 @@ namespace BECore::Tests {
         uint32_t maxAnisotropy = kMaxTextureAnisotropy;
 
     private:
+        IntrusivePtr<LiveCounts> _live = New<LiveCounts>();
+
         /// What is bound in the open pass
         struct BoundState {
             const IGpuPipeline* pipeline = nullptr;
