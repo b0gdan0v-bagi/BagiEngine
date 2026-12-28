@@ -39,34 +39,13 @@ namespace BECore {
     /**
      * @brief A canvas of in-game UI on a scene node: the unit that owns a coordinate space, a scale and an input order. A scene may have many.
      *
+     * Its input, popups, tooltips, held controls and show / hide: `UI/CLAUDE.md`, "Canvases" (windows: `ui-windows.md`, the text field: `ui-text-field.md`, scrolling: `ui-scroll.md`).
+     *
      * The reflected fields choose the space and the scaler (UICanvasScaler); the element tree, the variants and the cached layout are a UICanvasLayout, which
      * the component feeds with the context of each frame (output size, window metrics, the scene's view size, the node's box for a World canvas).
      * `OnDraw()` runs in the scene's draw order (node layer, then scene order), sets the canvas's own view transform for its elements and restores the scene's afterwards.
      * It draws from a flat list of the visible elements (`UIDrawList`), made again when the layout ran since: **after an edit of the tree or of the `components` of an element, call
      * `Invalidate()`** (an edit with no call leaves the old list, which draws a removed element once more but never a dangling one). `OnDraw()` itself adds or removes no nodes or components.
-     * A theme switch and `UIElement::ResetTheme()` need no call: the draw reads the theme version once and resolves an element whose stamp is behind it.
-     *
-     * **Input** (the rules: `UI/CLAUDE.md`, "Canvases"). The canvas registers as a UIInput handler, with the draw rank of its node as the order, uses the layout of its
-     * last draw, and follows a press that it consumed to the release. Its press of an element is one pointer's at a time. The press of an element that `IsInteractive()` and the motion while it is
-     * held reach the element through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`. An element that `HoldsPointer()` takes its pointer apart
-     * from all of that (UICanvasHolds).
-     *
-     * **Scrolling.** The press, the motion and the wheel go through a UIScrollGesture to the scroll views under the pointer: a press that becomes a drag of a view is taken from its element (no
-     * click). The hit element is asked about a wheel turn before the views (`UIElement::OnWheel`). The draw moves the views by the game time of the frame and asks the loop for the next one while one
-     * moves.
-     *
-     * **Popups** (`UIElement::HasPopupChildren`, a dropdown's list). The children of an open popup are drawn after the whole tree and hit-tested before it. A click that ends inside an
-     * open popup goes to `UIElement::OnPopupChoice` of the popup instead of the child's `OnClick`. The canvas invalidates its layout when the set of open popups changed (the layout
-     * cache does not see element edits), at the latest on the next draw.
-     *
-     * **Tooltips.** The rules are `UITooltip::Tracker`, the time is `CoreManager::GetTime()`. The plate is drawn last, over the popups, by a text element the canvas owns: it is no element of
-     * the tree, so it takes no input, is never hit, and the layout, `ui_tree` and the validator do not see it.
-     *
-     * **Windows.** What a `UIWindowLayer` covers with its dim loses its press, hover, popup, text focus and scroll gesture at the next draw (`DropCovered`).
-     *
-     * **Text.** A click on a field (`UITextFieldComponent`) gives it the keyboard through UICanvasTextFocus.
-     *
-     * **Regions.** The game publishes named rectangles with SetRegion() and an element places itself in one with `region="name"` (UIRectSpec::region).
      */
     class UICanvasComponent : public IComponent, public IUIInputHandler {
         BE_CLASS(UICanvasComponent, ICON = layout - dashboard, CATEGORY = ui)
