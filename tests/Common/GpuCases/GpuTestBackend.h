@@ -21,6 +21,10 @@ namespace BECore::Tests::GpuBackend {
     /// @p body. Where there is none the case is skipped or failed, as the test support of the executable does
     void ForEach(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer)> body);
 
+    /// ForEach() for a case that destroys the backend: @p start starts it again, off screen at the same size on the same driver or adapter,
+    /// and says whether it did
+    void ForEachRestartable(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer, FunctionRef<bool()> start)> body);
+
     /// The frames a GPU may still be drawing
     uint32_t FramesInFlight();
 
@@ -38,6 +42,10 @@ namespace BECore::Tests::GpuBackend {
 
     /// Whether the backend logs a target call inside a pass of the device once, not at every call
     bool SaysATargetCallInsideAPassOnce();
+
+    /// Whether a target of CreateRenderTarget() is opaque black before anything writes it. The pages give a transparent one, against the
+    /// contract of the targets (SdlGpu/CLAUDE.md, "Targets")
+    bool StartsTargetsOpaqueBlack();
 
     /// Whether the executable can compile a shader a case writes while it runs. A page cannot: it has no shader tool
     bool CompilesShaders();

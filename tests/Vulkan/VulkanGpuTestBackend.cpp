@@ -9,6 +9,19 @@ namespace BECore::Tests::GpuBackend {
         ForEachOffscreenBackend(width, height, [&body](VulkanRendererBackend& backend) { body(backend); });
     }
 
+    void ForEachRestartable(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer, FunctionRef<bool()> start)> body) {
+        ForEachAdapter([width, height, &body](uint32_t adapter) {
+            const IntrusivePtr<VulkanRendererBackend> backend = New<VulkanRendererBackend>();
+            const auto start = [&backend, width, height, adapter] { return backend->InitializeOffscreen(width, height, adapter).has_value(); };
+            if (start()) {
+                body(*backend, start);
+            } else {
+                ADD_FAILURE() << "the backend did not start";
+            }
+            backend->Destroy();
+        });
+    }
+
     uint32_t FramesInFlight() {
         return static_cast<uint32_t>(VulkanRendererBackend::kMaxFramesInFlight);
     }
@@ -26,6 +39,10 @@ namespace BECore::Tests::GpuBackend {
     }
 
     bool SaysATargetCallInsideAPassOnce() {
+        return true;
+    }
+
+    bool StartsTargetsOpaqueBlack() {
         return true;
     }
 

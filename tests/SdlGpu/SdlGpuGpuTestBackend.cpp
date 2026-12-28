@@ -9,6 +9,12 @@ namespace BECore::Tests::GpuBackend {
         ForEachSdlGpuBackend(width, height, [&body](SdlGpuRendererBackend& backend, SdlGpuDriver) { body(backend); });
     }
 
+    void ForEachRestartable(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer, FunctionRef<bool()> start)> body) {
+        ForEachSdlGpuBackend(width, height, [width, height, &body](SdlGpuRendererBackend& backend, SdlGpuDriver driver) {
+            body(backend, [&backend, width, height, driver] { return backend.InitializeOffscreen(width, height, driver).has_value(); });
+        });
+    }
+
     uint32_t FramesInFlight() {
         return SdlGpuRendererBackend::kMaxFramesInFlight;
     }
@@ -26,6 +32,10 @@ namespace BECore::Tests::GpuBackend {
     }
 
     bool SaysATargetCallInsideAPassOnce() {
+        return true;
+    }
+
+    bool StartsTargetsOpaqueBlack() {
         return true;
     }
 

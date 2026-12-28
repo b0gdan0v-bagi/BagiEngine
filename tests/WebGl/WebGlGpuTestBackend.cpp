@@ -9,6 +9,10 @@ namespace BECore::Tests::GpuBackend {
         WithWebGlBackend(width, height, [&body](WebGlRendererBackend& backend) { body(backend); });
     }
 
+    void ForEachRestartable(uint32_t width, uint32_t height, FunctionRef<void(IRenderer& renderer, FunctionRef<bool()> start)> body) {
+        WithWebGlBackend(width, height, [width, height, &body](WebGlRendererBackend& backend) { body(backend, [&backend, width, height] { return backend.InitializeOffscreen(width, height); }); });
+    }
+
     uint32_t FramesInFlight() {
         return kWebGlFramesInFlight;
     }
@@ -30,6 +34,10 @@ namespace BECore::Tests::GpuBackend {
     }
 
     bool SaysATargetCallInsideAPassOnce() {
+        return false;
+    }
+
+    bool StartsTargetsOpaqueBlack() {
         return false;
     }
 

@@ -63,17 +63,6 @@ namespace BECore::Tests {
         });
     }
 
-    // What a floating ImGui window samples before a frame has drawn into the target
-    TEST(SdlGpuTargetTest, ATargetNothingWroteIsOpaqueBlack) {
-        ForEachTargetBackend([](SdlGpuRendererBackend& backend) {
-            const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
-            ASSERT_TRUE(target);
-            const PixelBuffer image = ReadSdlGpuTarget(backend, *target);
-            ExpectPixel(image, 0, 0, kBlack);
-            ExpectPixel(image, kTargetWidth - 1, kTargetHeight - 1, kBlack);
-        });
-    }
-
     // SDL would end the process on a pass begun inside a pass
     TEST(SdlGpuTargetTest, ATargetCallThatCannotBeServedChangesNothing) {
         ForEachTargetBackend([](SdlGpuRendererBackend& backend) {
