@@ -44,6 +44,7 @@ namespace BECore {
     void SpriteLibraryPanelModel::Initialize() {
         Subscribe<EditorCommandEvent, &SpriteLibraryPanelModel::OnCommand>(this);
         _seenRead = Library().GetReadCount();
+        _seenSave = Library().GetSaveCount();
         // A failed write is logged by the library and leaves the row dirty
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveForSaveAll(id); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
@@ -60,6 +61,7 @@ namespace BECore {
         _save = library != nullptr ? std::move(save) : LibrarySave{};
         _key.built = false;
         _seenRead = library != nullptr ? library->GetReadCount() : 0;
+        _seenSave = library != nullptr ? library->GetSaveCount() : 0;
     }
 
     void SpriteLibraryPanelModel::UseConfigManager(const ConfigManager* manager) {
@@ -146,6 +148,7 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::MarkClean() {
+        _seenSave = Library().GetSaveCount();
         _panelDirty = false;
         GetDocument().MarkSaved();
         ShowSaveError({}, false);
@@ -168,6 +171,10 @@ namespace BECore {
     bool SpriteLibraryPanelModel::SyncLibraryRead() {
         const uint32_t read = Library().GetReadCount();
         if (read == _seenRead) {
+            // The whole library went to the file, the edits of the panel with it
+            if (Library().GetSaveCount() != _seenSave) {
+                MarkClean();
+            }
             return false;
         }
         _seenRead = read;
@@ -217,6 +224,8 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::MarkDirty() {
+        // A save by another writer is older than this change, and a later look would count the change as saved
+        SyncLibraryRead();
         _panelDirty = true;
         // The steps know nothing of this change
         GetDocument().ForgetSteps();
@@ -565,6 +574,7 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::ApplyDraggedRect(const Rect& rect) {
+        SyncLibraryRead();
         const SpriteEntry* entry = GetSelected();
         if (entry == nullptr || IsPackedSprite(*entry)) {
             return;
@@ -581,6 +591,7 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::ApplyTexture(PoolString texturePath) {
+        SyncLibraryRead();
         const SpriteEntry* entry = GetSelected();
         if (entry == nullptr || IsPackedSprite(*entry) || entry->texturePath == texturePath) {
             return;
@@ -620,7 +631,8 @@ namespace BECore {
         _view.dropFailed = !result.ok;
         _view.dropMessage = std::move(result.message);
         _view.hasDropMessage = !_view.dropMessage.empty();
-        // The accept saved the library file itself, so the unsaved flag stays as it is
+        // The accept saved the library file itself
+        SyncLibraryRead();
         if (result.ok) {
             _libraryPanel.ResetFilter();
             SelectByName(PoolString::Intern(sprite));

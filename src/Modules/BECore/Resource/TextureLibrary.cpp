@@ -217,11 +217,18 @@ namespace BECore {
     }
 
     bool TextureLibrary::Save() {
-        return SaveFile(false);
+        return CountSave(SaveFile(false));
     }
 
     bool TextureLibrary::SaveOverDisk() {
-        return SaveFile(true);
+        return CountSave(SaveFile(true));
+    }
+
+    bool TextureLibrary::CountSave(bool saved) {
+        if (saved) {
+            ++_saveCount;
+        }
+        return saved;
     }
 
     bool TextureLibrary::SaveFile(bool overDisk) {
