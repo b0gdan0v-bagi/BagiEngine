@@ -1,3 +1,4 @@
+#include <BECore/Rooms/RoomMessageText.h>
 #include <Fuzz/FuzzChecks.h>
 #include <Fuzz/FuzzRoomInput.h>
 #include <Fuzz/FuzzTargets.h>
@@ -147,7 +148,7 @@ namespace BECore::Fuzz {
                 return;
             }
             FUZZ_CHECK(text.size() <= maxBytes);
-            FUZZ_CHECK(!GetClientMessageType(*parsed).empty());
+            FUZZ_CHECK(!Tests::ClientTypeOf(*parsed).empty());
 
             // The text a client sends for it reads back as the same message (the limit is lifted: the compact form is never longer, but the limit is not what is tested here)
             const String serialized = SerializeClientMessage(*parsed);
@@ -186,31 +187,31 @@ namespace BECore::Fuzz {
         /// The text the server would send for a message it read: the builders are the inverse of the parser. Empty for a type the builders do not know
         String RebuildServerText(const ServerMessage& message) {
             if (const auto* joined = std::get_if<JoinedMessage>(&message)) {
-                return MakeJoinedMessage(joined->room, joined->player, joined->token, joined->seat, joined->host, joined->account);
+                return Tests::JoinedText(joined->room, joined->player, joined->token, joined->seat, joined->host, joined->account);
             }
             if (const auto* lobby = std::get_if<LobbyMessage>(&message)) {
-                return MakeLobbyMessage(*lobby);
+                return Tests::LobbyText(*lobby);
             }
             if (const auto* view = std::get_if<ViewMessage>(&message)) {
-                return MakeViewMessage(view->room, view->seat, view->version, view->finished, view->view, view->actions, view->timeLeft);
+                return Tests::ViewText(view->room, view->seat, view->version, view->finished, view->view, view->actions, view->timeLeft);
             }
             if (const auto* error = std::get_if<ErrorMessage>(&message)) {
-                return MakeErrorMessage(error->code, error->message, error->ref);
+                return Tests::ErrorText(error->code, error->message, error->ref);
             }
             if (const auto* left = std::get_if<LeftMessage>(&message)) {
-                return MakeLeftMessage(left->reason);
+                return Tests::LeftText(left->reason);
             }
             if (std::holds_alternative<PongMessage>(message)) {
-                return MakePongMessage();
+                return Tests::PongText();
             }
             if (const auto* rooms = std::get_if<RoomListMessage>(&message)) {
-                return MakeRoomListMessage(*rooms);
+                return Tests::RoomListText(*rooms);
             }
             if (const auto* record = std::get_if<RecordMessage>(&message)) {
-                return MakeRecordMessage(record->game, record->record);
+                return Tests::RecordText(record->game, record->record);
             }
             if (std::holds_alternative<AccountDeletedMessage>(message)) {
-                return MakeAccountDeletedMessage();
+                return Tests::AccountDeletedText();
             }
             return {};
         }
@@ -257,7 +258,7 @@ namespace BECore::Fuzz {
                 return;
             }
             FUZZ_CHECK(text.size() <= maxBytes);
-            FUZZ_CHECK(std::holds_alternative<UnknownServerMessage>(*parsed) || !GetServerMessageType(*parsed).empty());  // an unknown type may be any string, an empty one too
+            FUZZ_CHECK(std::holds_alternative<UnknownServerMessage>(*parsed) || !Tests::ServerTypeOf(*parsed).empty());  // an unknown type may be any string, an empty one too
 
             if (const auto* joined = std::get_if<JoinedMessage>(&*parsed)) {
                 FUZZ_CHECK(joined->token.size() == RoomLimits::kTokenLength);

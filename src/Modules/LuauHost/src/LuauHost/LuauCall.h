@@ -14,4 +14,12 @@ namespace BECore::LuauCall {
     /// The text in the slot when it is a string; a number is not taken for one
     [[nodiscard]] Optional<StringView> ToText(lua_State* state, int index);
 
+    /// The key in the slot as a message shows it
+    [[nodiscard]] String ShownKey(lua_State* state, int index);
+
+    /// The optional text in the slot; false when there is something else there
+    [[nodiscard]] bool ReadOptionalText(lua_State* state, int index, Optional<StringView>& text);
+
+    inline constexpr StringView kScriptFileNotText = "the script of a component is named by the path of its file";
+
 }  // namespace BECore::LuauCall

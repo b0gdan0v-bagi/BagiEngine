@@ -10,6 +10,7 @@ Every file under `config/` (the engine's and the app's layers) is loaded at star
 - `XmlTextPatch` edits start tags and removes or inserts elements in the text and leaves every other byte: a pugixml re-save loses quote style, `<a />` forms and wrapping, and a person's files (`config/nodes/*.xml`) are read in a diff.
 - `StringXmlWriter`: every XML save to a `String` goes through it, no local writer.
 - `CreateDeserializer(name)` is the one way to read a named config through the reflection; the result must not outlive a `ReloadConfig` of it. `OpenDeserializer(virtualPath)` does the same for a file, `.xml` or `.bin` by extension.
+- A loader of a config that holds one type and refuses it as a whole goes through `TypedConfig.h`: a cooked document has no element name, so its stamp is what keeps another type from passing for an empty one.
 - `MakeFromConfig<T>(name)` (`ConfigFactory.h`) returns defaults for a missing config, keeps what could be read and logs each error and finding, under a `ValueLinkScope` of the config's name (`Values/CLAUDE.md`). Include it from `.cpp` files only (pulls in `CoreManager.h`).
 
 ## ConfigManager

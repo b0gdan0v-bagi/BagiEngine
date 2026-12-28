@@ -36,7 +36,7 @@ namespace BECore::Fuzz {
         /// handlers of events that are only kept, listeners that are called
         class ProbeInstances final : public ILuauInstanceHost {
         public:
-            explicit ProbeInstances(IScriptHost& host) : _host(host) {}
+            explicit ProbeInstances(ScriptHost& host) : _host(host) {}
 
             std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t /*instance*/, Optional<StringView> /*path*/, StringView type, Optional<StringView> /*script*/) override {
                 const auto root = _host.Root(type == "TransformComponent" ? StringView("math") : type);
@@ -84,7 +84,7 @@ namespace BECore::Fuzz {
                 return {};
             }
 
-            IScriptHost& _host;
+            ScriptHost& _host;
             LuauVm* _vm = nullptr;
             LuauRef _self;
             Vector<LuauRef> _handlers;

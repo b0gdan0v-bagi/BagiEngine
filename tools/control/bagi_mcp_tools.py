@@ -187,27 +187,6 @@ APP_TOOLS = (
     + HOWTO_TOOLS
 )
 
-# Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
-DENIED_BUILT_INS = (
-    "Bash",
-    "Read",
-    "Write",
-    "Edit",
-    "MultiEdit",
-    "Glob",
-    "Grep",
-    "WebFetch",
-    "WebSearch",
-    "Task",
-    "NotebookEdit",
-    "TodoWrite",
-    "BashOutput",
-    "KillShell",
-    "SlashCommand",
-    "ExitPlanMode",
-)
-
-
 def read_job(call, id: str, wait: float, since) -> dict:
     """The control call behind the `job_status` tools, which the local server and a profile declare apart: their schemas differ."""
     params = {"id": id, "wait": wait}

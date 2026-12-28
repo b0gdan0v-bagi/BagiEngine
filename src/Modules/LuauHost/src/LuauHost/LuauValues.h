@@ -28,7 +28,7 @@ namespace BECore {
     [[nodiscard]] std::expected<ScriptValue, LeafRefusal> ReadLuauWriteValue(lua_State* state, int index, Optional<MathType> target);
 
     /**
-     * @brief The tables of one `IScriptHost::Call` as the host reads them: a `ScriptTable` is the stack slot of a table
+     * @brief The tables of one `ScriptHost::Call` as the host reads them: a `ScriptTable` is the stack slot of a table
      *
      * Tables are read raw, so that no metamethod runs while the host reads. What `Field` and `Element` give stays on the stack
      * until `Release`, so the slots below the first `Mark` are not to be moved while a host reads. Raises no Lua error.

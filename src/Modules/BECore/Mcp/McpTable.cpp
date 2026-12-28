@@ -41,7 +41,6 @@ namespace BECore {
             constexpr StringView kTitle = "title";
             constexpr StringView kKeywords = "keywords";
             constexpr StringView kText = "text";
-            constexpr StringView kDeniedBuiltIns = "deniedBuiltIns";
             constexpr StringView kPrompts = "prompts";
             constexpr StringView kArgument = "argument";
             constexpr StringView kIntro = "intro";
@@ -304,10 +303,6 @@ namespace BECore {
                 }
             }
             WritePromptsList(table->_prompts, table->_promptsList);
-        }
-        const Optional<JsonView> denied = root.Find(Keys::kDeniedBuiltIns);
-        if (!denied || !ReadStrings(*denied, table->_deniedBuiltIns)) {
-            return wrong(Keys::kDeniedBuiltIns);
         }
         return table;
     }

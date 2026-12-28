@@ -34,10 +34,6 @@ namespace BECore {
             SceneEditHistory& history;
         };
 
-        std::unexpected<ControlError> BadParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         /// The member `name`: what a node may be called
         std::expected<String, ControlError> ReadNodeName(JsonView params) {
             auto name = RequireParamString(params, "name");
@@ -45,7 +41,7 @@ namespace BECore {
                 return name;
             }
             if (const auto named = CheckClientNodeName(*name); !named) {
-                return BadParams(Format("'name' {}", named.error()));
+                return RefuseInvalidParams(Format("'name' {}", named.error()));
             }
             return name;
         }
@@ -57,7 +53,7 @@ namespace BECore {
             }
             const Optional<int64_t> index = GetParamInt(params, "index");
             if (!index || *index < 0) {
-                return BadParams("'index' has to be an integer of 0 or more");
+                return RefuseInvalidParams("'index' has to be an integer of 0 or more");
             }
             return static_cast<size_t>(*index);
         }
@@ -69,7 +65,7 @@ namespace BECore {
             }
             const Optional<int64_t> layer = GetParamInt(params, "layer");
             if (!layer || *layer < std::numeric_limits<int32_t>::min() || *layer > std::numeric_limits<int32_t>::max()) {
-                return BadParams("'layer' has to be an integer of 32 bits");
+                return RefuseInvalidParams("'layer' has to be an integer of 32 bits");
             }
             return static_cast<int32_t>(*layer);
         }
@@ -95,7 +91,7 @@ namespace BECore {
             const Optional<double> y = GetParamNumber(*given, kAxes[1]);
             const Optional<double> z = FindParam(*given, kAxes[2]) ? GetParamNumber(*given, kAxes[2]) : Optional<double>{0.0};
             if (!x || !y || !z || CheckParamNames(*given, name, {kAxes.data(), kAxes.size()})) {
-                return BadParams(Format("'{}' has to be an object {{x, y, z?}} of numbers", name));
+                return RefuseInvalidParams(Format("'{}' has to be an object {{x, y, z?}} of numbers", name));
             }
             return Optional<Vec3>{Vec3{static_cast<float>(*x), static_cast<float>(*y), static_cast<float>(*z)}};
         }
@@ -133,7 +129,7 @@ namespace BECore {
             }
             const bool grid = FindParam(params, "columns").has_value();
             if (grid != rowStep->has_value() || (grid && !layout.step)) {
-                return BadParams("a grid takes 'columns', 'step' and 'rowStep' together");
+                return RefuseInvalidParams("a grid takes 'columns', 'step' and 'rowStep' together");
             }
             if (grid) {
                 const auto columns = ReadParamCount(params, "columns", 1, 1, SceneControlLimits::kMaxCopies + 1);

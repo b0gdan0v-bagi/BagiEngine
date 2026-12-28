@@ -1,6 +1,7 @@
 #include "TutorialLibrary.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/TypedConfig.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
@@ -131,7 +132,7 @@ namespace BECore {
         }
         Vector<String> problems;
         for (const DeserializeError& error : deserializer.GetErrors()) {
-            problems.push_back(error.path.empty() ? error.errorMessage : Format("{}: {}", error.path, error.errorMessage));
+            problems.push_back(DescribeReadError(error));
         }
         // What failed to load keeps its default, so the checks of a half-read document would only add noise
         if (problems.empty()) {

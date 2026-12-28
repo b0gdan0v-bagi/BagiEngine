@@ -44,10 +44,6 @@ namespace BECore {
             Optional<SceneNodeRef> parent;
         };
 
-        std::unexpected<ControlError> BadParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         std::unexpected<ControlError> BadLayout(String message) {
             return std::unexpected(MakeControlError(SceneControlErrors::kBadLayout, std::move(message)));
         }
@@ -61,7 +57,7 @@ namespace BECore {
             request.file = std::move(*file);
             const StringView path = request.file;
             if (!IsConfinedVirtualPath(path) || !path.starts_with(kAssetsFolder) || !path.ends_with(kLayoutExtension)) {
-                return BadParams(Format("'{}' has to be the virtual path of a {} file under {}", kFileParam, kLayoutExtension, kAssetsFolder));
+                return RefuseInvalidParams(Format("'{}' has to be the virtual path of a {} file under {}", kFileParam, kLayoutExtension, kAssetsFolder));
             }
             const bool named = FindParam(params, kNameParam).has_value();
             if (named) {
@@ -75,7 +71,8 @@ namespace BECore {
                 request.name.assign(stem.data(), stem.size());
             }
             if (const auto valid = CheckClientNodeName(request.name); !valid) {
-                return BadParams(named ? Format("'{}' {}", kNameParam, valid.error()) : Format("without '{}' the layout root takes the name of the file, which {}", kNameParam, valid.error()));
+                return RefuseInvalidParams(named ? Format("'{}' {}", kNameParam, valid.error())
+                                                 : Format("without '{}' the layout root takes the name of the file, which {}", kNameParam, valid.error()));
             }
             auto parent = ReadParamParent(params);
             if (!parent) {

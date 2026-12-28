@@ -1,4 +1,5 @@
 #include <BECore/Rooms/FakeRoomTransport.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/FrameWake.h>
 #include <Common/EngineEnvironment.h>
@@ -54,7 +55,7 @@ namespace BECore::Tests {
                 FakeLink& link = _transports.Last();
                 link.PushOpened();
                 Deliver();
-                link.PushText(MakeJoinedMessage(kRoom, 1, kToken, 0, true));
+                link.PushText(JoinedText(kRoom, 1, kToken, 0, true));
                 Deliver();
                 EXPECT_TRUE(_client->IsInRoom());
                 return link;

@@ -1,7 +1,9 @@
-// The members of LuauBinding behind `bagi.audio`, `bagi.theme`, `bagi.quality` and `bagi.takeBack`: the services of the app that are no root of the control API
+// The members of LuauBinding behind `bagi.audio`, `bagi.theme`, `bagi.quality`, `bagi.takeBack` and `input`: the services of the app that are no root of the control API
 #include <BECore/Audio/AudioLevels.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
@@ -122,6 +124,51 @@ namespace BECore {
     int LuauBinding::TakeBack(lua_State* state) {
         lua_pushboolean(state, CoreManager::GetLifecycle().TakeBack());
         return 1;
+    }
+
+    int LuauBinding::InputDown(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 2);
+        if (!lua_istable(state, 1) || !name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:down takes the name of an action");
+        }
+        const InputMap& map = CoreManager::GetInputMap();
+        // Found, never interned: a script could fill the pool with names that are mapped to nothing
+        const Optional<PoolString> action = PoolString::Find(*name);
+        if (!action || !map.HasAction(*action)) {
+            return PushError(state, kRaise, ScriptStatus::not_found, Format("there is no action '{}'", ShownName(*name)));
+        }
+        lua_pushboolean(state, map.IsDown(*action));
+        return 1;
+    }
+
+    int LuauBinding::InputAxis(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 2);
+        if (!lua_istable(state, 1) || !name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:axis takes the name of an axis");
+        }
+        const InputMap& map = CoreManager::GetInputMap();
+        const Optional<PoolString> axis = PoolString::Find(*name);
+        if (!axis || !map.HasAxis(*axis)) {
+            return PushError(state, kRaise, ScriptStatus::not_found, Format("there is no axis '{}'", ShownName(*name)));
+        }
+        lua_pushnumber(state, map.GetAxis(*axis));
+        return 1;
+    }
+
+    int LuauBinding::InputCaptureCursor(lua_State* state) {
+        if (!lua_istable(state, 1)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:captureCursor is called with ':'");
+        }
+        CoreManager::GetCursorCapture().Request(true);
+        return 0;
+    }
+
+    int LuauBinding::InputReleaseCursor(lua_State* state) {
+        if (!lua_istable(state, 1)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:releaseCursor is called with ':'");
+        }
+        CoreManager::GetCursorCapture().Request(false);
+        return 0;
     }
 
 }  // namespace BECore

@@ -1,4 +1,5 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <BECore/Rooms/RoomMessageText.h>
 #include <BECore/Rooms/TestClient.h>
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
@@ -84,7 +85,7 @@ namespace BECore::Tests {
 
         [[nodiscard]] String SentTypeOf(const String& text) {
             const auto parsed = ParseServerMessage(text);
-            return parsed ? String(GetServerMessageType(*parsed)) : String("unparsed");
+            return parsed ? String(ServerTypeOf(*parsed)) : String("unparsed");
         }
 
     }  // namespace
@@ -96,8 +97,8 @@ namespace BECore::Tests {
         world.Send(1, StartMessage{});
 
         ASSERT_EQ(world.sent.size(), 2u);
-        EXPECT_EQ(world.sent[0].text, MakePongMessage());
-        EXPECT_EQ(world.sent[1].text, MakeErrorMessage(RoomErrors::kNotInRoom, "You are not in a room", RoomMessageTypes::kStart));
+        EXPECT_EQ(world.sent[0].text, PongText());
+        EXPECT_EQ(world.sent[1].text, ErrorText(RoomErrors::kNotInRoom, "You are not in a room", RoomMessageTypes::kStart));
         EXPECT_EQ(world.sent[0].address, world.sent[1].address);
     }
 
@@ -135,7 +136,7 @@ namespace BECore::Tests {
         ASSERT_EQ(world.sent.size(), static_cast<size_t>(2 * kFlushMembers));
         const auto lobby = ParseServerMessage(world.sent[0].text);
         ASSERT_TRUE(lobby.has_value());
-        const String expectedLobby = MakeLobbyMessage(Require(std::get_if<LobbyMessage>(&*lobby)));
+        const String expectedLobby = LobbyText(Require(std::get_if<LobbyMessage>(&*lobby)));
         EXPECT_EQ(expectedLobby, world.sent[0].text);
         for (int member = 0; member < kFlushMembers; ++member) {
             const auto& lobbySent = At(world.sent, static_cast<size_t>(member));
@@ -148,7 +149,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(view.has_value());
             const ViewMessage& parsed = Require(std::get_if<ViewMessage>(&*view));
             EXPECT_EQ(parsed.seat, member);
-            EXPECT_EQ(viewSent.text, MakeViewMessage(parsed.room, parsed.seat, parsed.version, parsed.finished, parsed.view, parsed.actions));
+            EXPECT_EQ(viewSent.text, ViewText(parsed.room, parsed.seat, parsed.version, parsed.finished, parsed.view, parsed.actions));
         }
     }
 

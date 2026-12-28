@@ -336,7 +336,7 @@ namespace BECore {
                 }
                 const ControlRoot* root = service.Roots().Find(*rootName);
                 if (root == nullptr) {
-                    call.Fail(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(*rootName)));
+                    call.Fail(MakeUnknownRootError(*rootName));
                     return;
                 }
                 allowInterning = root->allowInterning;

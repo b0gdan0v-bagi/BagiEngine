@@ -105,7 +105,7 @@ namespace BECore {
         }
 
         /// The resource, or @p fallback until it is ready and after a failure
-        [[nodiscard]] T* GetOr(T* fallback) const {
+        [[deprecated("unused by the engine, removed in the next major release")]] [[nodiscard]] T* GetOr(T* fallback) const {
             T* resource = Get();
             return resource ? resource : fallback;
         }

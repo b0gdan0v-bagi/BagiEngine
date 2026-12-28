@@ -87,7 +87,7 @@ def build() -> dict[str, Any]:
     import bagi_native_prompts
     import bagi_native_texts
     import bagi_scripts
-    from bagi_mcp_tools import ART_WRITE_TOOLS, DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_mcp_tools import ART_WRITE_TOOLS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
     profile = bagi_mcp_profiles.APP
@@ -126,7 +126,6 @@ def build() -> dict[str, Any]:
         "prompts": prompt_rows(bagi_native_prompts, {(item.topic, item.recipe) for item in bagi_guide.recipes(profile.guide)}),
         "scriptGuide": bagi_scripts.INDEX_HEAD,
         "hints": bagi_hints.hints_for(True),
-        "deniedBuiltIns": list(DENIED_BUILT_INS),
     }
     check_names(content)
     return content
