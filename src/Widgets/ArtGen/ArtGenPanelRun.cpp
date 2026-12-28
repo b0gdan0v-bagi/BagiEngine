@@ -315,16 +315,14 @@ namespace BECore {
             view.messageStyle = _acceptFailed ? PanelTextStyle::Error : PanelTextStyle::Success;
         }
         if (variant != nullptr && !variant->IsAudio() && !variant->IsModel()) {
-            RefreshAcceptSummary(session.GetRun(), *variant);
+            RefreshAcceptSummary(*variant);
         }
     }
 
-    void ArtGenPanelModel::RefreshAcceptSummary(const ArtGenRun& run, const ArtGenVariant& variant) {
+    void ArtGenPanelModel::RefreshAcceptSummary(const ArtGenVariant& variant) {
         ArtGenAcceptView& view = _view.accept;
-        if (!_boundsRead || _boundsRun != run.id || _boundsPath != variant.path) {
-            _boundsRead = true;
-            _boundsRun = run.id;
-            _boundsPath = variant.path;
+        if (_boundsRevision != variant.revision) {
+            _boundsRevision = variant.revision;
             _summaryValid = false;
             _drawn.reset();
             view.summary.clear();
@@ -472,10 +470,10 @@ namespace BECore {
     }
 
     void ArtGenPanelModel::SyncThumbnails(const ArtGenRun& run) {
-        // Keep the thumbnails of the paths still in the run (a run that kept the variants), drop the rest, load the new ones
+        // Keep the thumbnails of the variants still in the run (a run that kept them), drop the rest, load the new ones
         bool same = _thumbnailPaths.size() <= run.variants.size();
         for (size_t i = 0; same && i < _thumbnailPaths.size(); ++i) {
-            same = _thumbnailPaths[i] == run.variants[i].path;
+            same = _thumbnailPaths[i] == run.variants[i].path && _thumbnailRevisions[i] == run.variants[i].revision;
         }
         if (!same) {
             DropThumbnails();
@@ -486,6 +484,7 @@ namespace BECore {
             // A sound and a model have no picture, so their slot stays empty: each kind has a list of its own
             _thumbnails.push_back(variant.IsAudio() || variant.IsModel() ? ResourceHandle<ITexture>() : resources.Load<ITexture>(StringView(variant.path.data(), variant.path.size())));
             _thumbnailPaths.push_back(variant.path);
+            _thumbnailRevisions.push_back(variant.revision);
             // Read once with the thumbnail: the service's image report carries no verdict, its provenance file does
             _verdicts.push_back(variant.IsAudio() ? ArtGenVerdict() : ReadArtGenVerdict(Path(variant.provenancePath)));
         }
@@ -501,6 +500,7 @@ namespace BECore {
         }
         _thumbnails.clear();
         _thumbnailPaths.clear();
+        _thumbnailRevisions.clear();
         _verdicts.clear();
     }
 

@@ -216,7 +216,7 @@ namespace BECore {
     void ArtGenPanelModel::SyncSounds(const ArtGenRun& run) {
         bool same = _sounds.size() <= run.variants.size();
         for (size_t i = 0; same && i < _sounds.size(); ++i) {
-            same = _sounds[i].path == run.variants[i].path;
+            same = _sounds[i].path == run.variants[i].path && _sounds[i].revision == run.variants[i].revision;
         }
         if (!same) {
             DropSounds();
@@ -226,6 +226,7 @@ namespace BECore {
             const ArtGenVariant& variant = run.variants[_sounds.size()];
             SoundRow& row = _sounds.emplace_back();
             row.path = variant.path;
+            row.revision = variant.revision;
             if (variant.IsAudio()) {
                 row.clip = resources.Load<AudioClip>(StringView(variant.path.data(), variant.path.size()));
             }

@@ -59,6 +59,8 @@ namespace BECore {
         String path;  // real path of the file the service wrote: a PNG, a FLAC for a sound or a .glb for a model
         String provenancePath;
         String kind = "image";  // "image", "audio" or "model"
+        /// A file written again under the same path has another one, so a cache of a path compares both; it is not a way to name a variant
+        uint64_t revision = 0;
 
         [[nodiscard]] bool IsAudio() const {
             return kind == kKindAudio;
@@ -538,6 +540,9 @@ namespace BECore {
         [[nodiscard]] std::expected<ArtInboxFound, ControlError> FindInboxVariant(StringView order, int64_t seed);
         /// The run a report of the service is about, or null when it is about an older one (a late message after a new request)
         ArtGenRun* RunOf(JsonView params);
+        /// The only way a variant enters the run, which holds one a seed (CLAUDE.md, "The contract"): it replaces one kept from an earlier run;
+        /// false when this run already has one of the seed, and the first stands
+        bool AddRunVariant(ArtGenVariant variant);
         std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
                                               Optional<double> maxCost, Optional<ArtGenTarget> target);
         /// @p asked, else the chosen target for a comfyui preset and the service for any other; why @p asked cannot be
@@ -626,6 +631,7 @@ namespace BECore {
         bool _inboxRunEnded = false;
         ArtGenSetup _setup;
         uint32_t _nextId = 1;
+        uint64_t _nextRevision = 1;
         bool _stopService = false;
         bool _refreshCatalog = false;  // a preset was saved: the next poll asks the service to look at the files again
         String _catalogPresets;        // the raw text of the two lists of the last poll, so an unchanged list is not read again

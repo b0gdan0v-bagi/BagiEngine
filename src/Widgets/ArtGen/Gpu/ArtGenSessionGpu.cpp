@@ -321,9 +321,10 @@ namespace BECore {
         _gpu->seenVersion.reset();
         if (!open) {
             run.state = ArtGenRunState::Done;
-            run.variants = order.variants;
-            run.image = static_cast<int32_t>(run.variants.size());
             _run = std::move(run);
+            for (const ArtGenVariant& variant : order.variants) {
+                AddRunVariant(variant);
+            }
             _gpu->taken = order.variants.size();
             ++_version;
             return;
@@ -429,8 +430,7 @@ namespace BECore {
 
     void ArtGenSession::TakeGpuVariant(const ArtGenVariant& variant) {
         ArtGenVariant taken = variant;
-        const bool job = !_run.setName.empty();
-        if (job) {
+        if (!_run.setName.empty()) {
             auto copy = CopyIntoJob(variant, Path(StringView(_appRoot)), StringView(_run.setName), StringView(_run.jobName));
             if (!copy) {
                 LOG_WARNING("ArtGen GPU: a file of the set '{}' is not taken: {}", _run.setName, copy.error());
@@ -439,20 +439,7 @@ namespace BECore {
             }
             taken = std::move(*copy);
         }
-        // One variant a seed: the first file of this run stands, and it replaces one that was kept from an earlier run
-        const auto same = std::find_if(_run.variants.begin(), _run.variants.end(), [&](const ArtGenVariant& known) { return known.seed == taken.seed; });
-        if (same != _run.variants.end()) {
-            if (same - _run.variants.begin() >= _run.keptVariants) {
-                return;
-            }
-            _run.variants.erase(same);
-            --_run.keptVariants;
-        }
-        _run.variants.push_back(std::move(taken));
-        _run.image = static_cast<int32_t>(_run.variants.size()) - _run.keptVariants;
-        if (job) {
-            RecordSetImage(_run.variants.back());
-        }
+        AddRunVariant(std::move(taken));
     }
 
     void ArtGenSession::SyncGpuRun() {

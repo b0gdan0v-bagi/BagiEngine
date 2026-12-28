@@ -705,7 +705,7 @@ namespace BECore {
         /// Takes the answer of an image Accept (the button's or a drop's) into the message line and the sprite Use as reference takes
         void NoteImageAccepted(StringView sprite, const std::expected<ArtGenAcceptAnswer, ControlError>& result);
         /// Reads the picked image's drawn box when the pick changes and makes the summary line again when that or a setting changed
-        void RefreshAcceptSummary(const ArtGenRun& run, const ArtGenVariant& variant);
+        void RefreshAcceptSummary(const ArtGenVariant& variant);
         void SyncThumbnails(const ArtGenRun& run);
         void DropThumbnails();
         /// The clicks the variants and sounds slots noted while they drew
@@ -782,6 +782,7 @@ namespace BECore {
         // One thumbnail per variant of the run, in its order; a path that leaves the run is evicted
         Vector<ResourceHandle<ITexture>> _thumbnails;
         Vector<String> _thumbnailPaths;
+        Vector<uint64_t> _thumbnailRevisions;
         Vector<ArtGenVerdict> _verdicts;
         ArtGenModelSlot _models;
         Optional<int64_t> _selectedSeed;
@@ -793,6 +794,7 @@ namespace BECore {
         /// One sound variant: its clip (loaded from the FLAC the service wrote), and once loaded its waveform and numbers
         struct SoundRow {
             String path;
+            uint64_t revision = 0;
             ResourceHandle<AudioClip> clip;
             Vector<float> waveform;
             ArtGenSoundStats stats;
@@ -820,9 +822,7 @@ namespace BECore {
 
         // What Accept would make of the picked image. The file is decoded once per pick (a slider drag must not decode it per frame), the line is made
         // again only when the box or a setting changes
-        uint32_t _boundsRun = 0;
-        String _boundsPath;
-        bool _boundsRead = false;
+        uint64_t _boundsRevision = 0;  // of the variant that was read; 0: none yet
         Optional<ArtGenIntRect> _drawn;
         int32_t _imageWidth = 0;
         int32_t _imageHeight = 0;
