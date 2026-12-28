@@ -1,6 +1,7 @@
 #include "GltfLayout.h"
 
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Math/Angles.h>
 #include <BECore/Model/GltfJson.h>
 #include <BECore/Model/GltfSkeleton.h>
 #include <BECore/Reflection/ReaderLimits.h>
@@ -12,7 +13,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kLightsExtension = "KHR_lights_punctual";
-        constexpr float kDegreesPerRadian = 180.0f / std::numbers::pi_v<float>;
         constexpr float kMaxOuterConeAngle = std::numbers::pi_v<float> / 2.0f;
 
         /// A camera or a light of the file, read once however many nodes name it: its value, or why the nodes go without it
@@ -52,7 +52,7 @@ namespace BECore {
                 }
             }
             LayoutCamera camera;
-            camera.fovYDegrees = *yfov * kDegreesPerRadian;
+            camera.fovYDegrees = *yfov * kDegreesInOneRadian;
             camera.nearPlane = *znear;
             if (numbers.Find("zfar")) {
                 camera.farPlane = *zfar;

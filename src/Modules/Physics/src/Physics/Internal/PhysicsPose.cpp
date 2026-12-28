@@ -1,18 +1,16 @@
 #include "PhysicsPose.h"
 
+#include <BECore/Math/Angles.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Internal/PhysicsFrameChain.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <cmath>
-#include <numbers>
 
 namespace BECore {
 
     namespace {
-
-        constexpr float kDegreesPerRadian = 180.0f / std::numbers::pi_v<float>;
 
         /// The map from the box space of @p node into that of its parent, applied after @p frame
         bool AppendNode(const SceneNode& node, PhysicsFrame& frame) {
@@ -91,7 +89,7 @@ namespace BECore {
     }
 
     void WriteHeading(const PhysicsFrame& above, b2Rot heading, TransformComponent& transform) {
-        transform.SetRotationDegrees(b2Rot_GetAngle(b2InvMulRot(above.rotation, heading)) * kDegreesPerRadian);
+        transform.SetRotationDegrees(b2Rot_GetAngle(b2InvMulRot(above.rotation, heading)) * kDegreesInOneRadian);
     }
 
 }  // namespace BECore

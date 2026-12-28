@@ -15,7 +15,7 @@ namespace BECore {
             return image;
         }
         for (const Vec3& coefficient : irradiance) {
-            if (!std::isfinite(coefficient.x) || !std::isfinite(coefficient.y) || !std::isfinite(coefficient.z)) {
+            if (!coefficient.IsFinite()) {
                 return std::unexpected(String("the environment's irradiance has a coefficient that is not finite"));
             }
         }

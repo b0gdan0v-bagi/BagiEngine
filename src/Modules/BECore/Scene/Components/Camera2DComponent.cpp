@@ -43,7 +43,7 @@ namespace BECore {
             return {};
         }
         const Vec2 position = ScenePositionOf(*node, *transform);
-        if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
+        if (!position.IsFinite()) {
             return {};
         }
         const float zoom = std::isfinite(_zoom) && _zoom > 0.0f ? std::clamp(_zoom, kMinZoom, kMaxZoom) : 1.0f;

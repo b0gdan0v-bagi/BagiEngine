@@ -22,11 +22,6 @@ namespace BECore {
             return {(point.x / point.w + 1.0f) * 0.5f * outputSize.x, (1.0f - point.y / point.w) * 0.5f * outputSize.y};
         }
 
-        /// False for what is not a number: it passes every clip plane
-        bool IsFinite(const Vec2& point) {
-            return std::isfinite(point.x) && std::isfinite(point.y);
-        }
-
     }  // namespace
 
     void PhysicsWireframe3D::Begin(const Camera3D& camera, const Vec2& outputSize, const ViewTransform& view) {
@@ -72,7 +67,7 @@ namespace BECore {
         const float y = last.y - first.y;
         const float length = std::sqrt(x * x + y * y);
         // A line seen end on has no direction to be widened across
-        if (!IsFinite(first) || !IsFinite(last) || !(length > 0.0f)) {
+        if (!first.IsFinite() || !last.IsFinite() || !(length > 0.0f)) {
             return;
         }
         const float half = 0.5f * kDebugLinePixels / length;
@@ -91,7 +86,7 @@ namespace BECore {
             }
         }
         const Vec2 center = ToOutput(clip, _outputSize);
-        if (!IsFinite(center)) {
+        if (!center.IsFinite()) {
             return;
         }
         const float half = 0.5f * pixels;

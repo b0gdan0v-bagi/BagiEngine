@@ -382,10 +382,9 @@ namespace BECore::UIChartMath {
         const double top = rect.y;
         const double right = static_cast<double>(rect.x) + rect.w;
         const double bottom = static_cast<double>(rect.y) + rect.h;
-        const auto finite = [](const Vec2& at) { return std::isfinite(at.x) && std::isfinite(at.y); };
         for (size_t i = 1; i < line.size(); ++i) {
             Segment segment{line[i - 1], line[i]};
-            if (finite(segment.a) && finite(segment.b) && Clip(segment, left, top, right, bottom)) {
+            if (segment.a.IsFinite() && segment.b.IsFinite() && Clip(segment, left, top, right, bottom)) {
                 out.push_back(segment);
             }
         }

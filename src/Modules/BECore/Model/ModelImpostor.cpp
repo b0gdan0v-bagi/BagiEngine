@@ -90,10 +90,6 @@ namespace BECore {
             }
         };
 
-        bool IsFinite(const Vec3& value) {
-            return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-        }
-
         Surface SurfaceOf(const ModelData& model, const ModelPrimitive& primitive, Span<const PixelBuffer> images) {
             const ModelMaterial material = primitive.material ? model.materials[*primitive.material] : ModelMaterial{};
             Surface surface{.factor = material.baseColorFactor};
@@ -339,7 +335,7 @@ namespace BECore {
         bool isFinite = true;
         ForEachTriangle(pieces, corners, [&](const Corner& a, const Corner& b, const Corner& c, const Surface&) {
             for (const Corner* const corner : {&a, &b, &c}) {
-                isFinite = isFinite && IsFinite(corner->position) && std::isfinite(corner->uv.x) && std::isfinite(corner->uv.y);
+                isFinite = isFinite && corner->position.IsFinite() && corner->uv.IsFinite();
                 if (around) {
                     around->Extend(corner->position);
                 } else {
@@ -355,7 +351,7 @@ namespace BECore {
             return std::unexpected("the model has nothing that a flat picture can show");
         }
         const Vec3 size = around->max - around->min;
-        if (!isFinite || !IsFinite(size)) {
+        if (!isFinite || !size.IsFinite()) {
             return std::unexpected("the model has a value that is not a number");
         }
         if (!(size.y > 0.0f) || !(std::max(size.x, size.z) > 0.0f)) {
