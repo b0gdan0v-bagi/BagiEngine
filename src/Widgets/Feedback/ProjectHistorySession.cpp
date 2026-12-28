@@ -195,17 +195,43 @@ namespace BECore {
         _writesSeen = _files->GetProjectWriteCount();
     }
 
-    void ProjectHistorySession::KeepNow(StringView label) {
+    std::expected<void, String> ProjectHistorySession::KeepNow(StringView label) {
         if (!_history) {
-            return;
-        }
-        if (_actingCalls == 0) {
-            CaptureOutsideChanges();
-            return;
+            return {};
         }
         Array<char, kControlClientLabelSize> buffer{};
-        const ControlClient* const client = _service->GetCurrentClient();
-        Capture(client != nullptr ? ControlClientLabel(client, buffer) : StringView{}, label);
+        StringView author;
+        StringView name = label;
+        if (_actingCalls > 0) {
+            const ControlClient* const client = _service->GetCurrentClient();
+            author = client != nullptr ? ControlClientLabel(client, buffer) : StringView{};
+        } else if (HasUnseenWrite()) {
+            name = kSavedLabel;
+        }
+        if (auto made = Capture(author, name); !made) {
+            return std::unexpected(std::move(made.error()));
+        }
+        return {};
+    }
+
+    std::expected<void, String> ProjectHistorySession::KeepFile(StringView label, const Path& file) {
+        if (!_history) {
+            return {};
+        }
+        const Path absolute = AbsoluteNormalPath(file);
+        if (!absolute.IsUnder(_folder)) {
+            return {};
+        }
+        const auto kept = KeepNow(label);
+        const Path relative = absolute.Relative(_folder);
+        // Also after a failed capture: an older point may hold these very bytes
+        if (_history->FindCopy(relative.View())) {
+            return {};
+        }
+        if (!kept) {
+            return std::unexpected(kept.error());
+        }
+        return std::unexpected("'{}' cannot be read, or is larger than a restore point takes"_format(ShownClientText(relative.View())));
     }
 
     Optional<ProjectHistorySession::RestoreBlock> ProjectHistorySession::FindStateBlock() const {

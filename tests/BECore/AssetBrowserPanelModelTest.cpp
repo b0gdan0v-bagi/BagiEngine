@@ -115,6 +115,13 @@ namespace BECore::Tests {
                 scene.dirty = _sceneDirty;
                 out.push_back(std::move(scene));
             });
+            _model.SetKeepPoint([this](StringView label, const Path& file) -> std::expected<void, String> {
+                _kept.push_back(Format("{}{}", label, PathExists(file) ? "" : " (gone)"));
+                if (_keepRefusal.empty()) {
+                    return {};
+                }
+                return std::unexpected(_keepRefusal);
+            });
             _model.SetDocuments(_documents);
             _model.SetContentDocuments(_contentDocuments);
             _service.RegisterHandler("write", [this](ControlCall& call) {
@@ -240,6 +247,9 @@ namespace BECore::Tests {
         FileWatcher _watcher{_fileSystem};
         IntrusivePtr<FakeFileWatchBackend> _backend;
         Vector<String> _evicted;
+        /// What the model asked a point for, and why none holds the file when not empty
+        Vector<String> _kept;
+        String _keepRefusal;
         TextureLibrary _library;
         ContentDocuments _contentDocuments;
         Vector<Path> _engineLayers;
@@ -684,6 +694,48 @@ namespace BECore::Tests {
         EXPECT_EQ(Listed(), (Vector<String>{"assets/click.wav", "config/GameConfig.xml"}));
     }
 
+    TEST_F(AssetBrowserPanelModelTest, AConfirmedDeleteAndRenameKeepTheFileInAPointFirst) {
+        Open();
+        _model.SelectAsset("assets/board.png");
+        Command(EditorCommandIds::kAssetBrowserDelete);
+        _sceneDirty = true;
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        EXPECT_EQ(_kept, Vector<String>()) << "a refused confirm changes nothing, so it keeps nothing";
+        _sceneDirty = false;
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        ASSERT_FALSE(OnDisk("assets/board.png"));
+
+        _model.SelectAsset("assets/click.wav");
+        Command(EditorCommandIds::kAssetBrowserRename);
+        View().change.newName = "tap";
+        _model.Update();
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        ASSERT_TRUE(OnDisk("assets/tap.wav"));
+
+        EXPECT_EQ(_kept, (Vector<String>{"Before deleting assets/board.png", "Before renaming assets/click.wav"}));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, AFileNoPointHoldsGoesOnlyOnASecondConfirm) {
+        Open();
+        _model.SelectAsset("assets/board.png");
+        _keepRefusal = "no room";
+
+        Command(EditorCommandIds::kAssetBrowserDelete);
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        EXPECT_TRUE(OnDisk("assets/board.png"));
+        EXPECT_TRUE(View().change.deleteOpen);
+        EXPECT_NE(View().change.problem.find("no room"), String::npos) << View().change.problem.c_str();
+
+        // A dialog opened again asks again
+        Command(EditorCommandIds::kAssetBrowserCancel);
+        Command(EditorCommandIds::kAssetBrowserDelete);
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        EXPECT_TRUE(OnDisk("assets/board.png"));
+
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        EXPECT_FALSE(OnDisk("assets/board.png"));
+    }
+
     TEST_F(AssetBrowserPanelModelTest, TheDialogAndTheLineTellACookedFormThatStaysFromALowerLayer) {
         Write("config/nodes/Hud.xml", "<node name=\"Hud\"/>");
         Write("config/nodes/Hud.bin");
@@ -762,6 +814,7 @@ namespace BECore::Tests {
         Write("assets/board.png", "another picture");
         Command(EditorCommandIds::kAssetBrowserConfirm);
         EXPECT_TRUE(OnDisk("assets/board.png"));
+        EXPECT_EQ(_kept, Vector<String>()) << "a confirm that only shows the change keeps nothing";
 
         Command(EditorCommandIds::kAssetBrowserConfirm);
         EXPECT_FALSE(OnDisk("assets/board.png"));

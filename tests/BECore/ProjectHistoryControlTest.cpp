@@ -409,6 +409,21 @@ namespace BECore::Tests {
             EXPECT_NE(eastl::find(Points().front().added.begin(), Points().front().added.end(), imported->path), Points().front().added.end());
         }
 
+        TEST_F(ProjectHistoryControlTest, AKeptFileIsInTheNewestPointOrTheErrorSaysWhy) {
+            WriteFile(_project / "assets/drawn.txt", "by the person's own tools");
+            const auto kept = _session.KeepFile("Before deleting assets/drawn.txt", _project / "assets/drawn.txt");
+            ASSERT_TRUE(kept.has_value()) << kept.error().c_str();
+            EXPECT_STREQ(Points().front().label.c_str(), "Before deleting assets/drawn.txt");
+            ExpectTexts(Points().front().added, {"assets/drawn.txt"});
+
+            WriteFile(_project / "assets/drawn.txt", "drawn again");
+            const LockedFile lock(_project / "assets/drawn.txt");
+            if (!lock.IsLocked()) {
+                GTEST_SKIP() << kCannotLockMessage;
+            }
+            EXPECT_FALSE(_session.KeepFile("Before deleting it", _project / "assets/drawn.txt").has_value());
+        }
+
         TEST_F(ProjectHistoryControlTest, WhatChangesWhileAParkedCallWaitsIsNotItsClients) {
             ControlReply reply;
             Start("write_parked", WriteParams(kScript, "return { parked = 1 }"), reply);

@@ -81,9 +81,19 @@ namespace BECore {
          * @brief Makes a point of the files as they are now, before a call writes over one: of the client whose call runs, since what differs from
          * the newest point is what its own code wrote
          *
-         * Nothing while off. FindHistory() then tells what the point holds.
+         * Nothing while off. Outside a call the point has @p label, unless a save waits for its point. FindHistory() then tells what it holds.
+         *
+         * @return the error of a point that could not be made
          */
-        void KeepNow(StringView label);
+        std::expected<void, String> KeepNow(StringView label);
+
+        /**
+         * @brief KeepNow(), then an error unless the newest point holds the file @p file as it is now: before a change of the person that has no
+         * other way back
+         *
+         * Success while off, and for a file outside the project folder.
+         */
+        [[nodiscard]] std::expected<void, String> KeepFile(StringView label, const Path& file);
 
         /// What Restore() of all of @p point would do to the files as they are now, which first become a point when they are not one
         [[nodiscard]] std::expected<ProjectRestore, ControlError> PreviewRestore(uint64_t point);
