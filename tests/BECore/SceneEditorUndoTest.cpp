@@ -569,6 +569,29 @@ namespace BECore::Tests {
         EXPECT_FALSE(_editor->GetInspected().hasSelection);
     }
 
+    // No history, so no event tells the editor, and nothing else holds the node: what still points at it would read freed memory
+    TEST_F(SceneEditorUndoTest, ASelectedNodeTheAppRemovedIsNotReadByTheNextFrame) {
+        Select(Node("Cell"));
+        ASSERT_TRUE(_editor->GetInspected().hasSelection);
+        Node("Board").RemoveChild(&Node("Cell"));
+
+        Frame();
+
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Token")));
+        ASSERT_TRUE(_editor->GetInspected().hasSelection);
+        ActiveScene().GetRootNode().RemoveChild(&Node("Token"));
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_F2, true);
+
+        Frame();
+
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_F2, false);
+        Settle();
+        EXPECT_FALSE(ImGui::GetIO().WantTextInput) << "a rename field of no node";
+    }
+
     TEST_F(SceneEditorUndoTest, ARenamedNodeRemovedOutsideThePanelIsNotReadByADeleteOfAnotherRow) {
         Select(Node("Cell"));
         ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
