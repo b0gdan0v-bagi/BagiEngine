@@ -28,6 +28,9 @@ namespace BECore::UIWebDetail {
     /// A number that keeps the precision of a double (a time, a large count), as the ends of a chart's axes are
     [[nodiscard]] Optional<double> ReadDouble(const UIHtmlNode& html, StringView attribute);
 
+    /// The `data-width` of a series, within what a chart draws
+    [[nodiscard]] Optional<float> ReadSeriesWidth(const UIHtmlNode& html);
+
     [[nodiscard]] Optional<UIChartZoom> ZoomOf(const String& name);
 
     [[nodiscard]] Optional<UIChartMode> ModeOf(const String& name);

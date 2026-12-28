@@ -1,12 +1,14 @@
 #pragma once
 
 #include <BECore/UI/UIHtmlParser.h>
+#include <BECore/UI/UIWebStates.h>
 #include <BECore/Utils/EnumUtils.h>
 
 /// The tree `UIWebCompiler` builds of a page and the attributes it gives each node, between the style sheets and the XML
 namespace BECore::UIWebDetail {
 
     constexpr StringView kCssSource = "css";
+    constexpr StringView kHtmlSource = "html";
 
     // The kinds of element the compile writes
     CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Table, Tree, Windows, Toggle, Slider, Progress, Input, Chart)
@@ -45,6 +47,11 @@ namespace BECore::UIWebDetail {
                 break;
         }
         return "UIElement";
+    }
+
+    template <size_t N>
+    bool IsKeyOf(const StringView (&keys)[N], StringView key) {
+        return std::find(std::begin(keys), std::end(keys), key) != std::end(keys);
     }
 
     struct WebNode {
@@ -114,5 +121,45 @@ namespace BECore::UIWebDetail {
     constexpr ComponentKey kColumnFields[] = {{"columnSortKey", "sortKey"}, {"columnResizable", "resizable"}};
     constexpr ComponentKey kRowClickerKeys[] = {{"rowAction", "action"}, {"rowValue", "value"}, {"rowDisabled", "disabled"}};
     constexpr StringView kSeriesColorKey = "series background ";
+    // The fields of the `UITransitionComponent` a `transition` makes (written as attributes of the node, moved into the component by the writers)
+    constexpr StringView kTransitionKeys[] = {"fade", "scaleFrom", "slideX", "slideY", "duration", "ease", "inputDuringTransition"};
+    constexpr const char* kSeriesAttribute = "data-series";  // makes a child of a chart one of its series
+
+    /// The names of the elements of one document: the ids of the page, which the tree takes first, and the made-up ones of the elements a variant has to find
+    class ElementNames {
+    public:
+        /// False when the name is taken already
+        [[nodiscard]] bool Take(const String& name) {
+            return _usedNames.insert(name).second;
+        }
+
+        [[nodiscard]] String Unique(const String& tag) {
+            // The names tried before are taken (an id of the document may be `div-7`), so counting goes on where the last call stopped: one call per element must not
+            // start at 1 again
+            int& suffix = _nextNameSuffix[tag];
+            while (true) {
+                String candidate = Format("{}-{}", tag.c_str(), ++suffix);
+                if (Take(candidate)) {
+                    return candidate;
+                }
+            }
+        }
+
+    private:
+        HashSet<String> _usedNames;
+        HashMap<String, int> _nextNameSuffix;  ///< per tag, where Unique goes on counting
+    };
+
+    /// What a variant changes of one node
+    struct Override {
+        int node = -1;
+        Vector<Pair<String, String>> values;
+    };
+
+    struct VariantOutput {
+        int media = -1;                         ///< index into the media blocks of the sheet, -1 none
+        const UIWebStateSet* states = nullptr;  ///< null: none
+        Vector<Override> overrides;
+    };
 
 }  // namespace BECore::UIWebDetail

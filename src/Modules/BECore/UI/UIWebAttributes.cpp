@@ -97,6 +97,11 @@ namespace BECore::UIWebDetail {
         return std::nullopt;
     }
 
+    Optional<float> ReadSeriesWidth(const UIHtmlNode& html) {
+        const auto width = ReadNumber(html, "data-width", 0.0f);
+        return width && *width <= UIChartComponent::kMaxWidth ? width : std::nullopt;
+    }
+
     Optional<UIChartMode> ModeOf(const String& name) {
         const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(name));
         for (const ModeName& entry : kModeNames) {
