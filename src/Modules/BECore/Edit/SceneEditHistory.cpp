@@ -549,6 +549,10 @@ namespace BECore {
                     return std::unexpected(PropertyError{PropertyErrorCode::component_exists, "path '{}': the element holds a component of that class already"_format(path)});
                 }
             }
+            if (!insert) {
+                // As SceneComponentPresenceCommand: the element's snapshot holds authored values
+                CoreManager::GetDrawWriteLedger().Release(component);
+            }
             BinarySerializer removed;
             const auto result = apply(&removed);
             if (result) {

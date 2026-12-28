@@ -51,7 +51,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **Only while edited**, and only in authored nodes. A Play and the Play mode save what the objects hold.
 - **Every other write is an edit**, also one a component makes when attached, updated or sent an event: nothing tells it from a tool's, and losing a real edit is worse than keeping an extra value. Canvas elements a draw adds, removes or moves stay too: no field write takes that back.
 - **A record** keeps the authored and the drawn value of one field. A draw over the drawn value keeps the authored one; over another value, that one is the authored; a draw that writes the authored value back ends it. Another value seen outside a draw supersedes the record; only an undo, redo or jump that brings the drawn one back revives it.
-- **It follows its target** (also to a new object at the same path and name). A component or element gone from its node takes its records; a node out of the scene keeps them, and a Play does too; whoever makes nodes anew from authored data calls `Forget`, but not in a Play: those nodes are thrown away at Stop, and the records are of the scenes that come back.
+- **It follows its target** (also to a new object at the same path and name). A component or element gone from its node takes its records, so a removal gives the authored values back (`Release`) ahead of its snapshot, else an undo would restore the drawn ones as authored; a node out of the scene keeps them, and a Play does too; whoever makes nodes anew from authored data calls `Forget`, but not in a Play: those nodes are thrown away at Stop, and the records are of the scenes that come back.
 - Whoever saves or copies the live objects holds an `AuthoredView`.
 
 ## The edit journal
