@@ -402,7 +402,6 @@ namespace BECore::Tests {
     TEST_F(ConfigEditorChangeTest, AChangeOfAnotherConfigKeepsTheStagedEdits) {
         StageNewValue("two");
 
-        EXPECT_FALSE(_model->DropStagedForChange(kOtherPanelConfig));
         _manager.ReloadConfig(kOtherPanelConfig);
 
         EXPECT_FALSE(_model->GetStagedChanges().IsEmpty());
@@ -410,7 +409,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConfigEditorChangeTest, AChangeWithNothingStagedSaysNothing) {
-        EXPECT_FALSE(_model->DropStagedForChange(kPanelConfig));
+        _manager.ReloadConfig(kPanelConfig);
+
         EXPECT_FALSE(_model->ShowsChangedOnDiskNotice());
     }
 

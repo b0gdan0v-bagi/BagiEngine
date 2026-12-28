@@ -156,6 +156,17 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(AssetListingTest, ARefusedKindThatIsLongComesBackCut) {
+        constexpr size_t kLongKindBytes = 500;
+        const String text(kLongKindBytes, 'q');
+        AssetListQuery query;
+        query.kind = text;
+        const std::expected<AssetListAnswer, String> answer = ListAssets(_fileSystem, nullptr, query);
+        ASSERT_FALSE(answer.has_value());
+        EXPECT_EQ(answer.error().find(text), String::npos) << answer.error().c_str();
+        EXPECT_NE(answer.error().find("Texture, Font"), String::npos) << answer.error().c_str();
+    }
+
     TEST_F(AssetListingTest, AFileOfSeveralLayersIsListedOnce) {
         AssetListQuery query;
         query.name = "hero.png";

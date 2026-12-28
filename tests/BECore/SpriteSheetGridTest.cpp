@@ -47,6 +47,16 @@ namespace BECore::Tests {
             return {Rect(3.0f, 2.0f, 11.0f, 20.0f), Rect(40.0f, 5.0f, 7.0f, 9.0f), Rect(12.0f, 60.0f, 30.0f, 4.0f)};
         }
 
+        /// The two calls the panel makes in the grid mode
+        std::expected<GridSlicePlan, SheetGridError> PlanGrid(const TextureLibrary& library, PoolString texturePath, int sheetWidth, int sheetHeight, const SheetGridSpec& spec,
+                                                              const SheetGridNaming& naming, SheetConflictPolicy policy) {
+            const auto cells = ComputeGridCells(sheetWidth, sheetHeight, spec);
+            if (!cells) {
+                return std::unexpected(cells.error());
+            }
+            return PlanRectSlice(library, texturePath, *cells, naming, policy);
+        }
+
         bool Overlap(const Rect& a, const Rect& b) {
             return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
         }
@@ -169,7 +179,7 @@ namespace BECore::Tests {
     TEST(SpriteSheetGridTest, NamesArePrefixAndPaddedIndex) {
         TextureLibrary library;
         const PoolString sheet = "assets/sheet.png"_intern;
-        auto plan = PlanGridSlice(library, sheet, 100, 100, Grid(4, 3), Named("piece"), SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, sheet, 100, 100, Grid(4, 3), Named("piece"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         ASSERT_EQ(plan->entries.size(), 12u);
         // The last index is 11, two digits, so the first ones are padded to it
@@ -183,7 +193,7 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, StartIndexShiftsTheNumbersAndTheWidth) {
         TextureLibrary library;
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 100, 100, Grid(2, 1), Named("a", 9), SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 100, 100, Grid(2, 1), Named("a", 9), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         ASSERT_EQ(plan->entries.size(), 2u);
         EXPECT_EQ(plan->entries[0].name.ToStringView(), "a_09");
@@ -194,7 +204,7 @@ namespace BECore::Tests {
         TextureLibrary library;
         SheetGridNaming naming = Named("p");
         naming.names = ParseSheetNames("king queen");
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 90, 10, Grid(3, 1), naming, SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 90, 10, Grid(3, 1), naming, SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         ASSERT_EQ(plan->entries.size(), 3u);
         EXPECT_EQ(plan->entries[0].name.ToStringView(), "king");
@@ -206,7 +216,7 @@ namespace BECore::Tests {
         TextureLibrary library;
         SheetGridNaming naming = Named("p");
         naming.names = {String("a"), String(), String("c")};
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 30, 10, Grid(3, 1), naming, SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 30, 10, Grid(3, 1), naming, SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         EXPECT_EQ(plan->entries[1].name.ToStringView(), "p_1");
     }
@@ -215,29 +225,29 @@ namespace BECore::Tests {
         TextureLibrary library;
         const PoolString sheet = "assets/s.png"_intern;
 
-        EXPECT_EQ(PlanGridSlice(library, PoolString{}, 100, 100, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite).error(), SheetGridError::NoSheet);
-        EXPECT_EQ(PlanGridSlice(library, sheet, 0, 100, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite).error(), SheetGridError::NoSheet);
-        EXPECT_EQ(PlanGridSlice(library, sheet, 100, 100, Grid(0, 1), Named("p"), SheetConflictPolicy::Overwrite).error(), SheetGridError::BadCount);
+        EXPECT_EQ(PlanGrid(library, PoolString{}, 100, 100, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite).error(), SheetGridError::NoSheet);
+        EXPECT_EQ(PlanGrid(library, sheet, 0, 100, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite).error(), SheetGridError::NoSheet);
+        EXPECT_EQ(PlanGrid(library, sheet, 100, 100, Grid(0, 1), Named("p"), SheetConflictPolicy::Overwrite).error(), SheetGridError::BadCount);
 
         // No prefix and no explicit name for the cell
-        EXPECT_EQ(PlanGridSlice(library, sheet, 100, 100, Grid(2, 1), Named(""), SheetConflictPolicy::Overwrite).error(), SheetGridError::BadName);
+        EXPECT_EQ(PlanGrid(library, sheet, 100, 100, Grid(2, 1), Named(""), SheetConflictPolicy::Overwrite).error(), SheetGridError::BadName);
 
         SheetGridNaming bad = Named("p");
         bad.names = {String("good"), String("no/slash")};
-        EXPECT_EQ(PlanGridSlice(library, sheet, 100, 100, Grid(2, 1), bad, SheetConflictPolicy::Overwrite).error(), SheetGridError::BadName);
+        EXPECT_EQ(PlanGrid(library, sheet, 100, 100, Grid(2, 1), bad, SheetConflictPolicy::Overwrite).error(), SheetGridError::BadName);
 
         SheetGridNaming twice = Named("p");
         twice.names = {String("same"), String("same")};
-        EXPECT_EQ(PlanGridSlice(library, sheet, 100, 100, Grid(2, 1), twice, SheetConflictPolicy::Overwrite).error(), SheetGridError::DuplicateName);
+        EXPECT_EQ(PlanGrid(library, sheet, 100, 100, Grid(2, 1), twice, SheetConflictPolicy::Overwrite).error(), SheetGridError::DuplicateName);
 
         // An explicit name that meets a generated one
         SheetGridNaming meets = Named("p");
         meets.names = {String(), String("p_0")};
-        EXPECT_EQ(PlanGridSlice(library, sheet, 100, 100, Grid(2, 1), meets, SheetConflictPolicy::Overwrite).error(), SheetGridError::DuplicateName);
+        EXPECT_EQ(PlanGrid(library, sheet, 100, 100, Grid(2, 1), meets, SheetConflictPolicy::Overwrite).error(), SheetGridError::DuplicateName);
 
         SheetGridNaming longName = Named("p");
         longName.prefix = String(kMaxSpriteNameLength + 1, 'x');
-        EXPECT_EQ(PlanGridSlice(library, sheet, 100, 100, Grid(2, 1), longName, SheetConflictPolicy::Overwrite).error(), SheetGridError::BadName);
+        EXPECT_EQ(PlanGrid(library, sheet, 100, 100, Grid(2, 1), longName, SheetConflictPolicy::Overwrite).error(), SheetGridError::BadName);
     }
 
     TEST(SpriteSheetGridTest, OverwriteListsTheReplacedNames) {
@@ -245,7 +255,7 @@ namespace BECore::Tests {
         library.AddOrUpdate(MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
         library.AddOrUpdate(MakeEntry("other", "assets/old.png", Rect()));
 
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         ASSERT_EQ(plan->entries.size(), 2u);
         ASSERT_EQ(plan->replaced.size(), 1u);
@@ -264,7 +274,7 @@ namespace BECore::Tests {
         old.atlas = link;
         library.AddOrUpdate(old);
 
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         ApplyGridSlice(library, *plan);
 
@@ -288,7 +298,7 @@ namespace BECore::Tests {
         packed.atlas = link;
         library.AddOrUpdate(packed);
 
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         ASSERT_EQ(plan->entries.size(), 1u);
         EXPECT_TRUE(plan->replaced.empty());
@@ -306,7 +316,7 @@ namespace BECore::Tests {
         TextureLibrary library;
         library.AddOrUpdate(MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
 
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Skip);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Skip);
         ASSERT_TRUE(plan.has_value());
         ASSERT_EQ(plan->entries.size(), 1u);
         EXPECT_EQ(plan->entries[0].name.ToStringView(), "p_1");
@@ -319,7 +329,7 @@ namespace BECore::Tests {
         library.AddOrUpdate(MakeEntry("P_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
 
         for (const SheetConflictPolicy policy : {SheetConflictPolicy::Overwrite, SheetConflictPolicy::Skip}) {
-            auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), policy);
+            auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), policy);
             ASSERT_TRUE(plan.has_value());
             ASSERT_EQ(plan->entries.size(), 1u);
             EXPECT_EQ(plan->entries[0].name.ToStringView(), "p_1");
@@ -334,7 +344,7 @@ namespace BECore::Tests {
         SheetGridNaming naming = Named("p");
         naming.names = {"Hero", "hero"};
 
-        const auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), naming, SheetConflictPolicy::Overwrite);
+        const auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), naming, SheetConflictPolicy::Overwrite);
 
         ASSERT_FALSE(plan.has_value());
         EXPECT_EQ(plan.error(), SheetGridError::DuplicateName);
@@ -344,7 +354,7 @@ namespace BECore::Tests {
         TextureLibrary library;
         library.AddOrUpdate(MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
 
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         ASSERT_EQ(library.GetAll().size(), 1u);
         EXPECT_EQ(library.GetAll()[0].texturePath.ToStringView(), "assets/old.png");
@@ -357,7 +367,7 @@ namespace BECore::Tests {
         library.AddOrUpdate(MakeEntry("p_1", "assets/old.png", Rect(9.0f, 9.0f, 9.0f, 9.0f)));
         library.AddOrUpdate(MakeEntry("last", "assets/old.png", Rect()));
 
-        auto plan = PlanGridSlice(library, "assets/s.png"_intern, 30, 10, Grid(3, 1), Named("p"), SheetConflictPolicy::Overwrite);
+        auto plan = PlanGrid(library, "assets/s.png"_intern, 30, 10, Grid(3, 1), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
         ApplyGridSlice(library, *plan);
 
@@ -468,27 +478,25 @@ namespace BECore::Tests {
         EXPECT_EQ(all[4].name.ToStringView(), "p_2");
     }
 
-    TEST(SpriteSheetGridTest, GridPlanEqualsRectPlanOfTheGridCells) {
+    TEST(SpriteSheetGridTest, APlanOfTheGridCellsHoldsOneEntryPerCellInCellOrder) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("p_3", "assets/old.png", Rect()));
+        library.AddOrUpdate(MakeEntry("p_03", "assets/old.png", Rect()));
         const PoolString sheet = "assets/s.png"_intern;
         const SheetGridSpec spec = Grid(4, 3, 2, 1);
 
-        auto viaGrid = PlanGridSlice(library, sheet, 200, 100, spec, Named("p"), SheetConflictPolicy::Overwrite);
-        auto cells = ComputeGridCells(200, 100, spec);
+        const auto cells = ComputeGridCells(200, 100, spec);
         ASSERT_TRUE(cells.has_value());
-        auto viaRects = PlanRectSlice(library, sheet, *cells, Named("p"), SheetConflictPolicy::Overwrite);
-        ASSERT_TRUE(viaGrid.has_value());
-        ASSERT_TRUE(viaRects.has_value());
+        const auto plan = PlanRectSlice(library, sheet, *cells, Named("p"), SheetConflictPolicy::Overwrite);
+        ASSERT_TRUE(plan.has_value());
 
-        ASSERT_EQ(viaGrid->entries.size(), viaRects->entries.size());
-        for (size_t i = 0; i < viaGrid->entries.size(); ++i) {
-            EXPECT_EQ(viaGrid->entries[i].name, viaRects->entries[i].name);
-            EXPECT_EQ(viaGrid->entries[i].texturePath, viaRects->entries[i].texturePath);
-            ExpectRect(viaGrid->entries[i].srcRect, viaRects->entries[i].srcRect);
+        ASSERT_EQ(plan->entries.size(), cells->size());
+        for (size_t i = 0; i < plan->entries.size(); ++i) {
+            EXPECT_EQ(plan->entries[i].texturePath, sheet);
+            ExpectRect(plan->entries[i].srcRect, (*cells)[i]);
         }
-        EXPECT_EQ(viaGrid->replaced.size(), viaRects->replaced.size());
-        EXPECT_EQ(viaGrid->skipped, viaRects->skipped);
+        EXPECT_EQ(plan->entries[3].name.ToStringView(), "p_03");
+        EXPECT_EQ(plan->replaced, (Vector<PoolString>{"p_03"_intern}));
+        EXPECT_EQ(plan->skipped, 0u);
     }
 
 }  // namespace BECore::Tests

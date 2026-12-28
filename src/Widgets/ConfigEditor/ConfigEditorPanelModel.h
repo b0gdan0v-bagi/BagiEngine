@@ -6,7 +6,6 @@
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Events/SubscriptionHolder.h>
-#include <Widgets/AssetBrowser/AssetConfigFiles.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSource.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
@@ -39,24 +38,15 @@ namespace BECore {
      * which closes the dialog of that refusal; `configEditor.select` (the argument is the name of a loaded config; any other text does nothing; its file is
      * shown in Files), `configEditor.reload` and the two that answer its question.
      */
-    class ConfigEditorPanelModel : public IPanelModel, public IAssetConfigFiles, public SubscriptionHolder {
+    class ConfigEditorPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(ConfigEditorPanelModel)
     public:
         ConfigEditorPanelModel() = default;
 
-        /// Starts the store and registers it, the `editor_state` source, the document source and the config files of the catalog; called once by the widget that
-        /// hosts the model
+        /// Starts the store and registers it, the `editor_state` source and the document source; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
         bool RunCommand(StringView id, StringView argument) override;
-
-        /**
-         * @brief The config @p changedConfig changed under its session: `ConfigDocumentStore::DropForChange`
-         *
-         * The store does this by itself on a `ConfigChangedEvent`.
-         * @return true when unsaved edits were dropped
-         */
-        bool DropStagedForChange(PoolString changedConfig);
 
         /// Whether the selected config lost edits to a change on disk (until the next selection, save or reload of its own)
         [[nodiscard]] bool ShowsChangedOnDiskNotice() const {
@@ -69,9 +59,6 @@ namespace BECore {
             const ConfigDocumentSession* const session = _store.GetSelected();
             return session != nullptr && session->HasUnsavedEdits();
         }
-
-        /// The files of the configs of this editor's manager, which the Files panel lists as `Config`
-        void AppendConfigFiles(Vector<PoolString>& out) const override;
 
         /// For `editor_state` (`.claude/rules/control-editor-api.md`): the selected config with its unsaved flag, and every other session with unsaved edits
         void AppendDocuments(Vector<EditorDocumentState>& out);
@@ -133,7 +120,6 @@ namespace BECore {
         ConfigDocumentStoreHandle _storeHandle;
         EditorDocumentsHandle _documents;  // the source of `editor_state`
         ContentDocumentsHandle _contentDocuments;
-        AssetConfigFilesHandle _configFiles;
     };
 
 }  // namespace BECore

@@ -38,6 +38,16 @@ namespace BECore::Tests {
 
     namespace {
 
+        // The click and Ctrl-click steps of the number fields, as the panel asset writes them: counts, pixels, alpha, the atlas padding
+        constexpr int kCountStep = 1;
+        constexpr int kCountStepFast = 4;
+        constexpr int kPixelStep = 1;
+        constexpr int kPixelStepFast = 8;
+        constexpr int kAlphaStep = 1;
+        constexpr int kAlphaStepFast = 16;
+        constexpr int kPaddingStep = 1;
+        constexpr int kPaddingStepFast = 4;
+
         /// Tall enough that no control of the form with its sections open is scrolled away
         constexpr ImVec2 kDisplaySize{1280.0f, 2400.0f};
         /// The default left column of the editor in a window 1280 wide
@@ -535,16 +545,16 @@ namespace BECore::Tests {
         };
         using Slice = SpriteSheetSlicePanel;
         const Expected expected[] = {
-            {"columns", 1, kMaxSheetGridAxis, Slice::kCountStep, Slice::kCountStepFast},
-            {"rows", 1, kMaxSheetGridAxis, Slice::kCountStep, Slice::kCountStepFast},
-            {"margin", 0, Slice::kMaxInsetPixels, Slice::kPixelStep, Slice::kPixelStepFast},
-            {"spacing", 0, Slice::kMaxInsetPixels, Slice::kPixelStep, Slice::kPixelStepFast},
-            {"alphaThreshold", 0, kMaxIslandAlphaThreshold, Slice::kAlphaStep, Slice::kAlphaStepFast},
-            {"minSize", 1, Slice::kMaxIslandMinSize, Slice::kPixelStep, Slice::kPixelStepFast},
-            {"padding", 0, kMaxIslandPadding, Slice::kPixelStep, Slice::kPixelStepFast},
-            {"mergeGap", 0, kMaxIslandMergeGap, Slice::kPixelStep, Slice::kPixelStepFast},
-            {"startIndex", 0, Slice::kMaxStartIndex, Slice::kCountStep, Slice::kCountStepFast},
-            {"atlasPadding", 0, kMaxAtlasPadding, SpriteAtlasPanel::kPaddingStep, SpriteAtlasPanel::kPaddingStepFast},
+            {"columns", 1, kMaxSheetGridAxis, kCountStep, kCountStepFast},
+            {"rows", 1, kMaxSheetGridAxis, kCountStep, kCountStepFast},
+            {"margin", 0, Slice::kMaxInsetPixels, kPixelStep, kPixelStepFast},
+            {"spacing", 0, Slice::kMaxInsetPixels, kPixelStep, kPixelStepFast},
+            {"alphaThreshold", 0, kMaxIslandAlphaThreshold, kAlphaStep, kAlphaStepFast},
+            {"minSize", 1, Slice::kMaxIslandMinSize, kPixelStep, kPixelStepFast},
+            {"padding", 0, kMaxIslandPadding, kPixelStep, kPixelStepFast},
+            {"mergeGap", 0, kMaxIslandMergeGap, kPixelStep, kPixelStepFast},
+            {"startIndex", 0, Slice::kMaxStartIndex, kCountStep, kCountStepFast},
+            {"atlasPadding", 0, kMaxAtlasPadding, kPaddingStep, kPaddingStepFast},
         };
         const PanelLoadResult loaded = LoadPanelAsset(ReadFile(ShippedAssetFile()), PanelValidationContext{});
         ASSERT_TRUE(loaded.asset);

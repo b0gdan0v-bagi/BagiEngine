@@ -62,21 +62,12 @@ namespace BECore {
         }
 
         String KindNames() {
-            String names;
-            for (const AssetMakeKind kind : AssetMakeKinds::Values()) {
-                if (!names.empty()) {
-                    names += ", ";
-                }
-                names += ShownKind(kind);
-            }
-            return names;
+            return StringUtils::Join(AssetMakeKinds::Values(), ", ", ShownKind);
         }
 
         std::expected<AssetMakeKind, AssetImportError> ReadKind(StringView text) {
-            for (const AssetMakeKind kind : AssetMakeKinds::Values()) {
-                if (AsciiText::EqualsIgnoreCase(AssetMakeKinds::ToString(kind), text)) {
-                    return kind;
-                }
+            if (const Optional<AssetMakeKind> kind = AssetMakeKinds::CastIgnoreCase(text)) {
+                return *kind;
             }
             return Refuse(AssetImportCode::InvalidParams, Format("'{}' is not a kind that is made: one of {}", ShownClientText(text), KindNames()));
         }

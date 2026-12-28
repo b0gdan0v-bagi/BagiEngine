@@ -36,6 +36,14 @@ namespace BECore::Tests {
         constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 10;
         constexpr int kMaxScrolls = 20;
+        // The range and the drag speed of each step of the Snap popup, as `ViewportToolbarPanel.xml` writes them
+        constexpr float kMinSnapStep = 0.01f;
+        constexpr float kMaxPositionStep = 1024.0f;
+        constexpr float kMaxAngleStep = 180.0f;
+        constexpr float kMaxScaleStep = 1.0f;
+        constexpr float kPositionStepSpeed = 0.5f;
+        constexpr float kAngleStepSpeed = 0.5f;
+        constexpr float kScaleStepSpeed = 0.01f;
         constexpr StringView kAsset = "ViewportToolbarPanel";
         constexpr const char* kHostName = "##Host";
         constexpr const char* kRowId = "tools";
@@ -507,7 +515,7 @@ namespace BECore::Tests {
         step = FindInDropdown("snapAngleRow", "angleStep");
         ASSERT_NE(step, nullptr);
         ASSERT_NO_FATAL_FAILURE(DragRight(*step, kLongDrag));
-        EXPECT_EQ(Toolbar().GetGizmoSettings().snap.angleStep, Gizmo::kMaxAngleStep);
+        EXPECT_EQ(Toolbar().GetGizmoSettings().snap.angleStep, kMaxAngleStep);
     }
 
     TEST_F(ViewportToolbarAssetTest, TheSnapStepsOfTheAssetHaveTheRangeAndSpeedOfTheGizmo) {
@@ -518,15 +526,13 @@ namespace BECore::Tests {
             float max = 0.0f;
             float speed = 0.0f;
         };
-        const Expected steps[] = {{"positionStep", Gizmo::kMaxPositionStep, Gizmo::kPositionStepSpeed},
-                                  {"angleStep", Gizmo::kMaxAngleStep, Gizmo::kAngleStepSpeed},
-                                  {"scaleStep", Gizmo::kMaxScaleStep, Gizmo::kScaleStepSpeed}};
+        const Expected steps[] = {{"positionStep", kMaxPositionStep, kPositionStepSpeed}, {"angleStep", kMaxAngleStep, kAngleStepSpeed}, {"scaleStep", kMaxScaleStep, kScaleStepSpeed}};
         for (const Expected& expected : steps) {
             const PanelElement* element = FindElement(asset->elements, expected.id);
             ASSERT_NE(element, nullptr) << String(expected.id.data(), expected.id.size()).c_str();
             const PanelNumber* number = element->Cast<PanelNumber>();
             ASSERT_NE(number, nullptr);
-            EXPECT_EQ(number->min, Gizmo::kMinSnapStep);
+            EXPECT_EQ(number->min, kMinSnapStep);
             EXPECT_EQ(number->max, expected.max);
             EXPECT_EQ(number->step, expected.speed);
         }

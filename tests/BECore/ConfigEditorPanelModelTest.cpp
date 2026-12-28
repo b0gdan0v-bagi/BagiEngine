@@ -269,7 +269,7 @@ namespace BECore::Tests {
         Select(kPanelConfig);
         StageNewValue("two");
 
-        EXPECT_TRUE(_model->DropStagedForChange(kPanelConfig));
+        _manager.ReloadConfig(kPanelConfig);  // what a file change on disk does
 
         EXPECT_TRUE(_model->ShowsChangedOnDiskNotice());
         EXPECT_FALSE(_model->HasUnsavedEdits());

@@ -5,6 +5,7 @@
 #include <BECore/Model/ModelResource.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
+#include <BECore/Renderer/WaitForRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <EASTL/algorithm.h>
 #include <cmath>
@@ -95,10 +96,7 @@ namespace BECore {
 
     void MaterialPreview::ReleaseGenerated() {
         if (_generated) {
-            const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
-            if (renderer && renderer->GetId() == _rendererId) {
-                renderer->WaitIdle();
-            }
+            WaitForRenderer(_rendererId);
             _generated.Reset();
         }
         _isGeneratedAsked = false;

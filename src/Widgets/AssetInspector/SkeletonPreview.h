@@ -6,6 +6,7 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Skeleton2D/SkeletonData.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/AssetInspector/ClipTransport.h>
 #include <cstdint>
 
 namespace BECore {
@@ -56,7 +57,7 @@ namespace BECore {
 
         void SetPlaying(bool playing);
         [[nodiscard]] bool IsPlaying() const {
-            return _isPlaying;
+            return _transport.isPlaying;
         }
 
         /// Pauses and shows the clip at @p seconds, kept inside it, so its end is its last pose and not the start of the loop
@@ -118,7 +119,7 @@ namespace BECore {
         UniquePtr<Skeleton> _skeleton;  // null: not read, or it did not load
         IntrusivePtr<IRenderTarget> _target;
         StringView _problem;
-        PoolString _clipName;         // of the clip the person last had, found again after a reload
+        ClipTransport _transport;
         Vector<PoolString> _skinsOn;  // by name, besides the default skin
         Optional<Affine2D> _fit;      // setup pose space to target pixels; none: nothing to fit
         Array<PassedEvent, kEventRing> _passed;
@@ -127,8 +128,6 @@ namespace BECore {
         uint64_t _rendererId = 0;     // of the renderer the textures and the target are of
         uint32_t _boundRevision = 0;  // of the `TextureLibrary` the set was bound at
         bool _isRead = false;
-        bool _isPlaying = true;
-        bool _isRestChosen = false;
         bool _isBound = false;
         bool _isFitStale = true;
         bool _isTargetAsked = false;

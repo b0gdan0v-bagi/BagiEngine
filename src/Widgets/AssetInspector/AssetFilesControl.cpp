@@ -542,12 +542,8 @@ namespace BECore {
 
         /// The first of @p names with the count of the rest
         [[nodiscard]] String ListSome(const Vector<String>& names) {
-            String list;
             const size_t shown = eastl::min(names.size(), kMaxListedUsers);
-            for (size_t i = 0; i < shown; ++i) {
-                list.append(i == 0 ? "" : ", ");
-                list.append(names[i]);
-            }
+            String list = StringUtils::Join(Span<const String>(names.data(), shown), ", ");
             if (names.size() > shown) {
                 list.append(Format(" and {} more", names.size() - shown));
             }

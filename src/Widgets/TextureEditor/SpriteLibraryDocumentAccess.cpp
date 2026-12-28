@@ -167,10 +167,6 @@ namespace BECore {
             return Refuse(PropertyErrorCode::not_found, Format("a sprite has no readable field '{}'", name));
         }
 
-        PoolString GroupOf(const SpriteEntry& entry) {
-            return entry.atlas ? entry.atlas->name : PoolString();
-        }
-
         bool HasPackedParts(const SpriteEntry& entry) {
             return entry.atlas && (entry.atlas->source || entry.atlas->pack);
         }
@@ -218,16 +214,16 @@ namespace BECore {
             if (after.atlas && after.atlas->name.Empty() && !HasPackedParts(after)) {
                 after.atlas.reset();
             }
-            const bool regrouped = GroupOf(after) != GroupOf(before);
+            const bool regrouped = after.GetAtlasGroup() != before.GetAtlasGroup();
             if (PackedPartsOf(after) != PackedPartsOf(before) && !(regrouped && !HasPackedParts(after))) {
                 return Refuse(PropertyErrorCode::read_only, Format("'{}.{}' and '{}.{}' are written by Pack", kAtlasKey, kSourceKey, kAtlasKey, kPackKey));
             }
             if (regrouped) {
-                auto link = LinkTo(GroupOf(after));
+                auto link = LinkTo(after.GetAtlasGroup());
                 if (!link) {
                     return std::unexpected(link.error());
                 }
-                if (const auto spelled = CheckAtlasCase(library, GroupOf(after).ToStringView(), before.name); !spelled) {
+                if (const auto spelled = CheckAtlasCase(library, after.GetAtlasGroup().ToStringView(), before.name); !spelled) {
                     return Refuse(PropertyErrorCode::out_of_range, spelled.error());
                 }
                 after.atlas = std::move(*link);

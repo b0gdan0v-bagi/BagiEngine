@@ -54,10 +54,6 @@ namespace BECore {
      */
     class SpriteAtlasPanel {
     public:
-        /// The click and Ctrl-click steps of the padding field, which the asset's stepper must repeat
-        static constexpr int kPaddingStep = 1;
-        static constexpr int kPaddingStepFast = 4;
-
         /**
          * @brief Takes the fields of @p view for the selected sprite @p entry and writes what the section shows.
          *

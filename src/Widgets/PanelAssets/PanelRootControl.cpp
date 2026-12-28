@@ -487,10 +487,7 @@ namespace BECore {
             if (info.kind == PanelControlKind::Choice) {
                 Vector<String> choices;
                 const size_t total = surface.Choices(info, sources, kMaxPanelChoices, choices);
-                String list;
-                for (size_t i = 0; i < choices.size(); ++i) {
-                    AppendFormat(list, "{}{}", i == 0 ? "" : ", ", choices[i]);
-                }
+                const String list = StringUtils::Join(choices, ", ");
                 return Format("'{}' takes one of: {}{}", info.bindText, list, total > choices.size() ? ", ..." : "");
             }
             if (info.kind == PanelControlKind::Number) {

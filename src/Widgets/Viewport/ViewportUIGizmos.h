@@ -98,10 +98,6 @@ namespace BECore {
             return _current;
         }
 
-        [[nodiscard]] bool IsExact() const {
-            return _exact;
-        }
-
         /// The snap lines (canvas units) the last Update() put the element on; none on an axis it did not snap on
         [[nodiscard]] const UISnapResult& Guides() const {
             return _guides;

@@ -334,11 +334,7 @@ namespace BECore {
 
         /// The names of the classes a factory list takes, for a refusal
         String ClassesOf(const ReflectedConfigDocument::List& list) {
-            String names;
-            for (const TypeInfo* type : list.types) {
-                names += names.empty() ? String(type->Name()) : Format(", {}", type->Name());
-            }
-            return names;
+            return StringUtils::Join(list.types, ", ", [](const TypeInfo* type) { return type->Name(); });
         }
 
         /// Puts a new element into the factory list the path names; its class is @p type or the `type` of @p element

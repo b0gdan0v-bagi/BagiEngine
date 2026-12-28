@@ -65,6 +65,11 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<bool> mipmaps;
         /// False keeps the whole file of `texturePath` in RGBA8 (TextureLibrary::CompressFor); absent or true asks for nothing
         BE_REFLECT_FIELD Optional<bool> compress;
+
+        /// The name of the atlas group, empty for a sprite in none
+        [[nodiscard]] PoolString GetAtlasGroup() const {
+            return atlas.has_value() ? atlas->name : PoolString();
+        }
     };
 
     /**
