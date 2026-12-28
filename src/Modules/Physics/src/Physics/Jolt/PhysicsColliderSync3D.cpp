@@ -3,19 +3,12 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 
 namespace BECore {
 
     namespace {
-
-        void Report(PhysicsColliderRecord3D& record, const ComponentProblems& problems) {
-            const bool found = !problems.GetAll().empty();
-            if (found && !record.reported) {
-                LogPhysicsProblems(*record.component, problems);
-            }
-            record.reported = found;
-        }
 
         void MakeShape(PhysicsWorld3DState& state, PhysicsColliderRecord3D& record, const ColliderPlacement3D& placement, PoolString modelPath) {
             ColliderComponent& component = *record.component;
@@ -40,7 +33,7 @@ namespace BECore {
                 }
             }
             record.tag->perCollider = builder.IsMadeOfParts();
-            Report(record, problems);
+            ReportWhileFound(record, problems);
             // A sensor's shape stays out of its body's, so that it adds no mass and pushes nothing
             const bool sensor = component.IsSensor();
             record.shape = sensor ? JPH::ShapeRefC() : builder.GetShape();
@@ -103,7 +96,7 @@ namespace BECore {
                 if (!record.reported) {
                     ComponentProblems problems;
                     ReportUnevenPlacement3D(problems);
-                    Report(record, problems);
+                    ReportWhileFound(record, problems);
                 }
                 return;
             }

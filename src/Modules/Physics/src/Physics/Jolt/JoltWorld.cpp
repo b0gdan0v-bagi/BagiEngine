@@ -1,6 +1,7 @@
 #include "JoltWorld.h"
 
 #include <BECore/Profiler/Profiler.h>
+#include <Jolt/Physics/Body/Body.h>
 #include <Physics/Jolt/JoltRuntime.h>
 
 namespace BECore {
@@ -60,6 +61,11 @@ namespace BECore {
 
     JPH::TempAllocator& JoltWorld::GetTempAllocator() const {
         return *_tempAllocator;
+    }
+
+    JPH::Body* JoltWorld::FindAddedBody(const JPH::BodyID& id) {
+        JPH::Body* const body = id.IsInvalid() ? nullptr : _system->GetBodyLockInterfaceNoLock().TryGetBody(id);
+        return body != nullptr && body->IsInBroadPhase() ? body : nullptr;
     }
 
     void JoltWorld::SetGravity(const JPH::Vec3& gravity) {

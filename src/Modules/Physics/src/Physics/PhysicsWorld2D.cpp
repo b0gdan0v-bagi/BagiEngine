@@ -12,6 +12,7 @@
 #include <Physics/Internal/PhysicsContactSync.h>
 #include <Physics/Internal/PhysicsDebugRender.h>
 #include <Physics/Internal/PhysicsJointSync.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/PhysicsDebugDraw.h>
 #include <Physics/PhysicsWorld3D.h>
@@ -55,7 +56,8 @@ namespace BECore {
     }
 
     bool PhysicsWorld2D::WillStep() const {
-        return !_state->worlds.empty() && _state->worlds.front()->IsEnabled() && !_state->buildFailed;
+        const PhysicsWorld2DComponent* const runner = _state->worlds.GetRunner();
+        return runner != nullptr && runner->IsEnabled() && !_state->buildFailed;
     }
 
     void PhysicsWorld2D::SetThreadCount(uint32_t threads) {
@@ -71,22 +73,11 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::AddWorld(PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
-        if (!_state->worlds.empty()) {
-            LOG_ERROR("Physics: the scene '{}' has a PhysicsWorld2DComponent already ('{}'), so that of the node '{}' does nothing while it is there", _scene.GetName().CStr(),
-                      PhysicsNodePath(_state->worlds.front()->GetNode()), PhysicsNodePath(component.GetNode()));
-        }
-        _state->worlds.push_back(&component);
+        _state->worlds.Add(component, _scene.GetName().CStr());
     }
 
     void PhysicsWorld2D::RemoveWorld(PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
-        Vector<PhysicsWorld2DComponent*>& worlds = _state->worlds;
-        const auto found = eastl::find(worlds.begin(), worlds.end(), &component);
-        if (found == worlds.end()) {
-            return;
-        }
-        const bool ran = found == worlds.begin();
-        worlds.erase(found);
-        if (ran) {
+        if (_state->worlds.Remove(component)) {
             Drop();
             // The next component has not tried yet
             _state->buildFailed = false;
@@ -94,7 +85,7 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::ApplySettings(const PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
-        if (!IsBuilt() || _state->worlds.front() != &component) {
+        if (!IsBuilt() || _state->worlds.GetRunner() != &component) {
             return;
         }
         ComponentProblems problems;
@@ -118,7 +109,7 @@ namespace BECore {
     }
 
     bool PhysicsWorld2D::Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>) {
-        if (_state->worlds.front() != &component) {
+        if (_state->worlds.GetRunner() != &component) {
             return false;
         }
         if (PhysicsWorld3D* const world3D = _scene.FindSystem<PhysicsWorld3D>()) {
@@ -185,7 +176,9 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>) {
-        ApplyPhysicsBodyField(*_state, _state->bodies.Get(component), field);
+        PhysicsBodyRecord& record = _state->bodies.Get(component);
+        MarkBodyTypeWritten(record, component.GetBodyType(), field, _state->structureStale);
+        ApplyPhysicsBodyField(*_state, record, field);
     }
 
     void PhysicsWorld2D::ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
@@ -248,9 +241,7 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>) {
-        PhysicsColliderRecord& record = _state->colliders.Get(component);
-        record.stale = true;
-        record.reported = false;
+        MarkColliderChanged(_state->colliders.Get(component));
     }
 
     void PhysicsWorld2D::AddJoint(JointComponent& component, PassKey<JointComponent>) {
@@ -264,12 +255,7 @@ namespace BECore {
     }
 
     void PhysicsWorld2D::ApplyChange(const JointComponent& component, StringView field, PassKey<JointComponent>) {
-        PhysicsJointRecord& record = _state->joints.Get(component);
-        record.stale = true;
-        record.refused = PhysicsJointRefusal::None;
-        if (field.empty() || field == "bodyA" || field == "bodyB") {
-            _state->structureStale = true;
-        }
+        MarkJointChanged(_state->joints.Get(component), field, _state->structureStale);
     }
 
     bool PhysicsWorld2D::Build(const PhysicsWorld2DComponent& settings) {
@@ -339,6 +325,7 @@ namespace BECore {
         state.structureStale = false;
         state.seenMoveCount = _scene.GetMoveCount();
         for (PhysicsBodyRecord& record : state.bodies.GetAll()) {
+            record.type = record.component->GetBodyType();
             record.underMovingBody = FindMovingBodyNodeAbove(record.component->GetNode()) != nullptr;
         }
         for (PhysicsColliderRecord& record : state.colliders.GetAll()) {

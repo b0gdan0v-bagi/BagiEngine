@@ -31,8 +31,8 @@ namespace BECore::Tests {
           <element type="UIElement" name="Group" x="50" y="50" width="600" height="500">
             <components><component type="UITransitionComponent" duration="1" ease="Linear" scaleFrom="0.3"/></components>
             <children>
-              <element type="UIElement" name="Title" x="0" y="0" width="300" height="50">
-                <components><component type="UITextComponent" text="Score" fontSize="31"/></components>
+              <element type="UIElement" name="Title" x="0" y="0" width="300" height="50" fontSize="31">
+                <components><component type="UITextComponent" text="Score"/></components>
               </element>
               <element type="UIElement" name="Menu" x="320" y="0" width="100" height="50" color="0,0,100,255">
                 <components><component type="UIBadgeComponent" bind="badge" kind="Count"/></components>

@@ -1,7 +1,6 @@
 #include "ShaderDescriptor.h"
 
-#include <BECore/Config/XmlDocument.h>
-#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/StrictDocument.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Generated/ShaderDescriptor.gen.hpp>
 #include <cmath>
@@ -65,11 +64,6 @@ namespace BECore {
             }
         }
 
-        String DescribeFinding(const DeserializeError& error) {
-            String text = error.path.empty() ? error.errorMessage : Format("{}: {}", error.path, error.errorMessage);
-            return error.line == 0 ? text : Format("{} (line {})", text, error.line);
-        }
-
     }  // namespace
 
     Vector<String> FindShaderDescriptorFindings(const ShaderDescriptor& descriptor) {
@@ -95,31 +89,10 @@ namespace BECore {
 
     std::expected<ShaderDescriptor, Vector<String>> ReadShaderDescriptor(StringView xmlText) {
         XmlDocument document;
-        if (!document.LoadFromString(xmlText)) {
-            return std::unexpected(Vector<String>{String("the text is not XML")});
-        }
-        const XmlNode root = document.GetRoot();
-        if (root.Name() != kRootName) {
-            return std::unexpected(Vector<String>{Format("the root element is '{}', not '{}'", root.Name(), kRootName)});
-        }
-
         ShaderDescriptor descriptor;
-        XmlDeserializer deserializer;
-        deserializer.SetDiagnostics(DiagnosticsMode::Error);
-        deserializer.SetStrictValues(true);
-        deserializer.SetStrictLayout(true);
-        if (!deserializer.LoadFromXmlNode(root, &document.GetLines())) {
-            return std::unexpected(Vector<String>{String("the document cannot be read")});
-        }
-        descriptor.Deserialize(deserializer);
-        deserializer.FinishLoad();
-
         Vector<String> findings;
-        for (const DeserializeError& error : deserializer.GetErrors()) {
-            findings.push_back(DescribeFinding(error));
-        }
-        for (const DeserializeError& warning : deserializer.GetWarnings()) {
-            findings.push_back(DescribeFinding(warning));
+        if (!ReadStrictDocument(document, xmlText, kRootName, descriptor, findings)) {
+            return std::unexpected(std::move(findings));
         }
         for (String& finding : FindShaderDescriptorFindings(descriptor)) {
             findings.push_back(std::move(finding));

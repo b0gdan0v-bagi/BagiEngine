@@ -2,6 +2,7 @@
 
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Profiler/Alloc/AllocRouting.h>
+#include <BECore/Utils/ByteStream.h>
 #include <climits>
 #include <cmath>
 #include <cstdlib>
@@ -489,19 +490,6 @@ namespace BECore {
         constexpr uint16_t kWavFmtSize = 16;
         constexpr size_t kWavHeaderSize = kRiffHeaderSize + kChunkHeaderSize + kWavFmtSize + kChunkHeaderSize;
         constexpr float kEncodeScale16 = 32767.0f;
-        constexpr uint32_t kByteMask = 0xFFU;
-        constexpr uint32_t kBitsPerWord = 32;
-
-        void PutU16(Vector<uint8_t>& out, uint16_t value) {
-            out.push_back(static_cast<uint8_t>(value & kByteMask));
-            out.push_back(static_cast<uint8_t>(value >> kBitsPerByte));
-        }
-
-        void PutU32(Vector<uint8_t>& out, uint32_t value) {
-            for (uint32_t shift = 0; shift < kBitsPerWord; shift += kBitsPerByte) {
-                out.push_back(static_cast<uint8_t>((value >> shift) & kByteMask));
-            }
-        }
 
         void PutTag(Vector<uint8_t>& out, const char* tag) {
             out.insert(out.end(), tag, tag + kTagSize);
@@ -531,27 +519,27 @@ namespace BECore {
         Vector<uint8_t> out;
         out.reserve(kWavHeaderSize + dataSize);
         PutTag(out, "RIFF");
-        PutU32(out, static_cast<uint32_t>(kWavHeaderSize - kChunkHeaderSize + dataSize));
+        AppendU32(out, static_cast<uint32_t>(kWavHeaderSize - kChunkHeaderSize + dataSize));
         PutTag(out, "WAVE");
         PutTag(out, "fmt ");
-        PutU32(out, kWavFmtSize);
-        PutU16(out, pcm ? kFormatPcm : kFormatFloat);
-        PutU16(out, format.channels);
-        PutU32(out, format.sampleRate);
-        PutU32(out, format.sampleRate * blockAlign);
-        PutU16(out, blockAlign);
-        PutU16(out, bits);
+        AppendU32(out, kWavFmtSize);
+        AppendU16(out, pcm ? kFormatPcm : kFormatFloat);
+        AppendU16(out, format.channels);
+        AppendU32(out, format.sampleRate);
+        AppendU32(out, format.sampleRate * blockAlign);
+        AppendU16(out, blockAlign);
+        AppendU16(out, bits);
         PutTag(out, "data");
-        PutU32(out, static_cast<uint32_t>(dataSize));
+        AppendU32(out, static_cast<uint32_t>(dataSize));
         for (const float sample : samples) {
             const float value = std::isfinite(sample) ? sample : 0.0f;
             if (pcm) {
                 const auto quantized = static_cast<int16_t>(std::lrint(eastl::clamp(value, -1.0f, 1.0f) * kEncodeScale16));
-                PutU16(out, static_cast<uint16_t>(quantized));
+                AppendU16(out, static_cast<uint16_t>(quantized));
             } else {
                 uint32_t word = 0;
                 std::memcpy(&word, &value, sizeof(word));
-                PutU32(out, word);
+                AppendU32(out, word);
             }
         }
         return out;

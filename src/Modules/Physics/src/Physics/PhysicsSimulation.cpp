@@ -28,7 +28,7 @@ namespace BECore {
         template <typename TWorld>
         auto FindSteppedWorld(const Scene& scene) {
             const TWorld* const physics = scene.FindSystem<TWorld>();
-            auto* const running = physics != nullptr && !physics->GetState().worlds.empty() ? physics->GetState().worlds.front() : nullptr;
+            auto* const running = physics != nullptr ? physics->GetState().worlds.GetRunner() : nullptr;
             return running != nullptr && running->IsEnabled() ? running : nullptr;
         }
 

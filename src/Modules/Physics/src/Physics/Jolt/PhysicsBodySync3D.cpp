@@ -13,6 +13,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsRecordRules.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsJointSync3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
@@ -74,13 +75,6 @@ namespace BECore {
             return record.massless ? 0.0f : gravityScale;
         }
 
-        void Report(PhysicsBodyRecord3D& record, const ComponentProblems& problems) {
-            if (!record.reported && !problems.GetAll().empty()) {
-                record.reported = true;
-                LogPhysicsProblems(*record.component, problems);
-            }
-        }
-
         /// Wakes what rests on or touches the box of the body: after the body was moved or reshaped, which Jolt does not tell them
         void WakeAround(PhysicsWorld3DState& state, const PhysicsBodyRecord3D& record) {
             const JPH::Body* const body = FindJoltBody(state, record);
@@ -95,7 +89,7 @@ namespace BECore {
             ComponentProblems problems;
             // `applied` stays the fields: a velocity left by a load is what the body has reached, and no write of a field
             const PhysicsBodyValues3D values = CheckBodyValues3D(component.GetStartSettings(), state.built.unitsPerMeter, problems);
-            Report(record, problems);
+            ReportOnce(record, problems);
 
             const RigidBodyType type = record.applied.bodyType;
             JPH::BodyCreationSettings settings(&shape, record.pose.position, record.pose.rotation, ToMotionType(type), ToLayer(type));
@@ -279,12 +273,8 @@ namespace BECore {
             const PhysicsBodyRefusal refusal = Sync(state, record, deltaTime);
             if (refusal != PhysicsBodyRefusal::None) {
                 DestroyPhysicsBody3D(state, record);
-                if (refusal != record.refused) {
-                    const SceneNode& node = record.component->GetNode();
-                    LOG_ERROR("Physics: no body for the node '{}': {}", PhysicsNodePath(node), DescribeBodyRefusal(refusal, node));
-                }
             }
-            record.refused = refusal;
+            NoteBodyRefusal(record, refusal);
         }
     }
 
@@ -355,7 +345,7 @@ namespace BECore {
             if ((force.cut || impulse.cut || torque.cut) && !record.reported) {
                 ComponentProblems problems;
                 ReportPushCut(problems);
-                Report(record, problems);
+                ReportOnce(record, problems);
             }
         }
     }
@@ -476,12 +466,7 @@ namespace BECore {
         const RigidBodySettings settings = record.component->GetSettings();
         ComponentProblems problems;
         JPH::BodyInterface& bodies = Bodies(state);
-        const auto apply = [&field, &settings, &record](StringView name, auto member, auto&& give) {
-            if (field.empty() ? !(settings.*member == record.applied.*member) : field == name) {
-                record.applied.*member = settings.*member;
-                give(settings.*member);
-            }
-        };
+        const auto apply = [&field, &settings, &record](StringView name, auto member, auto&& give) { ForWrittenField(field, settings, record.applied, name, member, give); };
         const auto isStatic = [&record] { return record.applied.bodyType == RigidBodyType::Static; };
         const auto wake = [&bodies, &record] {
             if (bodies.IsAdded(record.body) && record.applied.bodyType != RigidBodyType::Static) {
