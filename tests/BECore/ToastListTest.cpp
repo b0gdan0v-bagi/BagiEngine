@@ -41,6 +41,30 @@ namespace BECore::Tests {
         EXPECT_EQ(TextOf(list, ToastList::kCapacity - 1), "toast {}"_format(ToastList::kCapacity));
     }
 
+    TEST(ToastListTest, AnErrorOutlivesLaterNewsInAFullList) {
+        ToastList list;
+        list.Push(ToastLevel::Error, "broken");
+        for (size_t i = 0; i < ToastList::kCapacity; ++i) {
+            list.Push(ToastLevel::Info, "news {}"_format(i));
+        }
+
+        ASSERT_EQ(list.Size(), ToastList::kCapacity);
+        EXPECT_EQ(TextOf(list, 0), "broken");
+        EXPECT_EQ(TextOf(list, 1), "news 1");
+    }
+
+    TEST(ToastListTest, AToastBelowAllOfAFullListIsNotAdded) {
+        ToastList list;
+        for (size_t i = 0; i < ToastList::kCapacity; ++i) {
+            list.Push(ToastLevel::Error, "error {}"_format(i));
+        }
+        list.Push(ToastLevel::Info, "news");
+
+        ASSERT_EQ(list.Size(), ToastList::kCapacity);
+        EXPECT_EQ(TextOf(list, 0), "error 0");
+        EXPECT_EQ(TextOf(list, ToastList::kCapacity - 1), "error {}"_format(ToastList::kCapacity - 1));
+    }
+
     TEST(ToastListTest, ARepeatCountsBecomesTheNewestAndStartsItsLifeAgainWithoutFadingIn) {
         ToastList list;
         list.Push(ToastLevel::Info, "first");

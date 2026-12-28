@@ -263,6 +263,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().upload) << "a file that cannot be read sends nothing";
     }
 
+    TEST_F(ExportUploadRunTest, AKeyAnotherEditorAddedAfterTheReadSurvivesTheChoice) {
+        WriteFile(ChoiceFile(), R"({"later": 7})");
+        ExportUploadChoice first;
+        ExportUploadChoice second;
+        EXPECT_FALSE(first.Load(ChoiceFile()));
+        EXPECT_FALSE(second.Load(ChoiceFile()));
+        WriteFile(ChoiceFile(), R"({"later": 8, "added": true})");
+
+        first.Store(true);
+        second.Store(true);
+
+        const String kept = ReadFile(ChoiceFile());
+        EXPECT_TRUE(Contains(kept, "\"later\": 8")) << kept.c_str();
+        EXPECT_TRUE(Contains(kept, "\"added\": true")) << kept.c_str();
+        EXPECT_TRUE(Contains(kept, "\"upload\": true")) << kept.c_str();
+    }
+
     TEST_F(ExportUploadRunTest, TheTargetsThatSucceededAreSentInOnePutAsTheLastPhaseOfTheRun) {
         View().android = true;
         _service = MakeUnique<ControlService>();

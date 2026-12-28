@@ -42,13 +42,22 @@ namespace BECore {
         Optional<uint16_t> mcpPort;
         /// The port the control server holds; only for a start that asked for the control API, which the new program then asks for too
         Optional<uint16_t> controlPort;
+        /// The working folder the replaced program was started in, which its relative paths were written for; empty leaves them as they are
+        String startFolder;
     };
+
+    /**
+     * @brief @p programPath (`argv[0]`) made absolute by the working folder when a file is there, on Windows also with `.exe`; else as given,
+     * since a bare name may have been found on the search path.
+     */
+    [[nodiscard]] String AbsoluteProgramPath(StringView programPath);
 
     /**
      * @brief The arguments, without the program, of the editor that replaces a program started with @p current.
      *
      * A server keeps its port. A replay and a recording are of the run that ends, so they are not carried over, and neither is the content overlay
-     * to another project. Every other argument stays.
+     * to another project. A relative `--project=` or `--content-overlay=` is resolved against EditorRelaunch::startFolder: the replaced program may
+     * have left that folder. Every other argument stays.
      */
     [[nodiscard]] Vector<String> MakeRelaunchArguments(Span<const String> current, const EditorRelaunch& relaunch);
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <cstddef>
 #include <cstdint>
 
 namespace BECore {
@@ -12,5 +13,12 @@ namespace BECore {
      * can be: grey is a quarter of the bytes to compress.
      */
     [[nodiscard]] Vector<uint8_t> EncodeArtGenOrderPng(uint32_t width, uint32_t height, uint32_t channels, Span<const uint8_t> pixels);
+
+    /**
+     * @brief EncodeArtGenOrderPng(), given up as soon as the PNG is proven to be longer than @p maxBytes
+     *
+     * None is that proof. A PNG that is returned may still be a little longer: the proof is a lower bound.
+     */
+    [[nodiscard]] Optional<Vector<uint8_t>> EncodeArtGenOrderPngWithin(uint32_t width, uint32_t height, uint32_t channels, Span<const uint8_t> pixels, size_t maxBytes);
 
 }  // namespace BECore

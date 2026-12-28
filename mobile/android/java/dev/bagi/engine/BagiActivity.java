@@ -14,6 +14,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.Timer;
+import java.util.TimerTask;
 
 import javax.net.ssl.HttpsURLConnection;
 
@@ -32,6 +34,13 @@ public class BagiActivity extends SDLActivity {
     private static final String EDITOR_KEY = "dev.bagi.editor";
     private static final String FRAME_REPORT_KEY = "dev.bagi.frameReport";
     private static final int TELEMETRY_TIMEOUT_MS = 10000;
+    // The limit of a whole post, long enough for the largest attachment over a slow link: a post given up is sent from its start again
+    private static final int TELEMETRY_TOTAL_TIMEOUT_MS = 120000;
+    // Between two disconnects of a post past its limit: one that comes before the connection is made stops nothing
+    private static final int TELEMETRY_DISCONNECT_REPEAT_MS = 1000;
+
+    // The connection of the post under way, null between posts
+    private static volatile HttpsURLConnection telemetryConnection;
 
     // Pixels of the window's bottom under the on-screen keyboard, 0 where the system pans the window instead. The engine reads it over JNI
     public static volatile int keyboardInset;
@@ -82,10 +91,11 @@ public class BagiActivity extends SDLActivity {
     /**
      * One post of the telemetry channel, over https alone. It blocks, so the engine calls it on a thread of its own, over JNI
      * (src/Application/TelemetryTransportAndroid.cpp). Returns the HTTP status, 0 without an answer. Nothing is logged: the key is in
-     * the request.
+     * the request. The read timeout does not cover a write, so a watchdog bounds the whole post.
      */
     public static int postTelemetry(String address, String contentType, String key, byte[] body) {
         HttpsURLConnection connection = null;
+        Timer watchdog = new Timer("TelemetryWatchdog", true);
         try {
             URL url = new URL(address);
             if (!"https".equals(url.getProtocol())) {
@@ -101,6 +111,14 @@ public class BagiActivity extends SDLActivity {
             connection.setRequestProperty("Authorization", "Bearer " + key);
             connection.setDoOutput(true);
             connection.setFixedLengthStreamingMode(body.length);
+            telemetryConnection = connection;
+            final HttpsURLConnection posted = connection;
+            watchdog.schedule(new TimerTask() {
+                @Override
+                public void run() {
+                    posted.disconnect();
+                }
+            }, TELEMETRY_TOTAL_TIMEOUT_MS, TELEMETRY_DISCONNECT_REPEAT_MS);
             try (OutputStream out = connection.getOutputStream()) {
                 out.write(body);
             }
@@ -108,10 +126,30 @@ public class BagiActivity extends SDLActivity {
         } catch (IOException | RuntimeException ignored) {
             return 0;
         } finally {
+            watchdog.cancel();
+            telemetryConnection = null;
             if (connection != null) {
                 connection.disconnect();
             }
         }
+    }
+
+    /**
+     * Gives up the post under way, if any: its connection is closed and postTelemetry returns 0. Does not block and may be called on
+     * any thread, since the close is on a thread of its own. It stops nothing while the connection is not made yet: the engine asks
+     * again.
+     */
+    public static void cancelTelemetry() {
+        final HttpsURLConnection connection = telemetryConnection;
+        if (connection == null) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                connection.disconnect();
+            }
+        }, "TelemetryCancel").start();
     }
 
     private String gameLibrary() {

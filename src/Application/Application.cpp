@@ -165,7 +165,11 @@ namespace BECore {
         }
         CoreManager::GetCommandLine().Set(_arguments);
         if (argc > 0 && argv != nullptr && argv[0] != nullptr) {
-            CoreManager::GetCommandLine().SetProgramPath(argv[0]);
+            // Absolute now: a packaged program may move its working folder afterwards
+            CoreManager::GetCommandLine().SetProgramPath(AbsoluteProgramPath(argv[0]));
+        }
+        if (auto folder = CurrentDirectory()) {
+            _startFolder = std::move(*folder);
         }
         // Here, before anything can start a process that would inherit the secrets
         if (const Optional<String> handover = TakeEnvironmentVariable(kMcpHandoverVariable.data())) {
@@ -458,14 +462,14 @@ namespace BECore {
         if (CoreManager::GetLifecycle().IsInBackground()) {
             // No GPU work in the background (a phone may have taken the surface); the events still come, and with them the return
             BE_PROFILE_SCOPE("Background");
-            CoreManager::GetInstance().OnIdleCycle({});
+            CoreManager::GetInstance().RunIdleCycle();
             LogEvent::Flush();
             return _isRunning;
         }
         if (control.IsManualClock() && !pause.IsStepDue()) {
             // Game time moves only for the frames that a `step` asks for; in between the window and the requests stay alive
             BE_PROFILE_SCOPE("Idle");
-            CoreManager::GetInstance().OnIdleCycle({});
+            CoreManager::GetInstance().RunIdleCycle();
             PublishControlStatus();
             LogEvent::Flush();
             return _isRunning;
@@ -807,6 +811,7 @@ namespace BECore {
             return std::unexpected(program.error());
         }
         EditorRelaunch relaunch;
+        relaunch.startFolder = _startFolder;
         if (!projectFolder.empty()) {
             relaunch.projectFolder = String(projectFolder.data(), projectFolder.size());
         }

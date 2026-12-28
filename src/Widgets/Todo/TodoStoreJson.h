@@ -43,9 +43,9 @@ namespace BECore {
     /// object (text that is no JSON object is left out)
     [[nodiscard]] String WriteTodoNewEntry(const TodoNewEntry& entry);
 
-    /// The same object into @p writer, with the member `refusal` (between `priority` and `status`, so the keys stay sorted) when @p refusal is not empty;
-    /// the outbox file's row
-    void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal);
+    /// The same object into @p writer as the outbox file's row: with the members `refusal`, `store` and `sent` of the outbox when they are not
+    /// empty or false, the keys staying sorted
+    void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal, StringView store = {}, bool sent = false);
 
     /// The inverse of WriteTodoNewEntry: the same keys, an unknown one ignored, a missing optional one empty, a text cut at its cap. A row needs
     /// a non-empty string `id` and a non-empty string `title`; the error is a sentence that never quotes the text

@@ -66,6 +66,8 @@ namespace BECore {
         TerminalChatId id = 0;
         TerminalLauncherKind kind = TerminalLauncherKind::Shell;
         String title;
+        /// In the file only: the editor that has the chat (`TerminalChatStore`)
+        uint32_t slot = 1;
     };
 
     struct TerminalChatsSnapshot {
@@ -85,6 +87,9 @@ namespace BECore {
      * The client's token is revoked, once, as soon as its chat closes, begins again, its program did not start or ended, and at the destructor: a
      * program that is gone has no use for a secret that stands. Every chat is updated each frame, so one nobody looks at keeps draining its output
      * and its end is seen. The ids are a counter that is never reused.
+     *
+     * A program may handle or ignore the hang-up and end only after the kill grace, so `Close` and `Begin` do not wait for the one they hang up:
+     * `Update` reads its output away and drops it once it has ended.
      */
     class TerminalChats {
     public:
@@ -94,6 +99,7 @@ namespace BECore {
         using ServerStateSource = MoveOnlyFunction<McpServerState()>;
 
         TerminalChats();
+        /// Hangs every program up before it waits for any, so it takes about one kill grace however many there are
         ~TerminalChats();
         TerminalChats(const TerminalChats&) = delete;
         TerminalChats& operator=(const TerminalChats&) = delete;
@@ -175,6 +181,11 @@ namespace BECore {
 
         [[nodiscard]] TerminalChatsSnapshot Snapshot() const;
 
+        /// The programs of closed and restarted chats that have not ended yet (a test reads it)
+        [[nodiscard]] size_t GetEndingCount() const {
+            return _ending.size();
+        }
+
     private:
         struct Chat {
             TerminalChatView view;
@@ -193,10 +204,14 @@ namespace BECore {
         /// Hangs the old program up and starts the session of @p chat with @p environment's variables
         void Start(Chat& chat, TerminalStartLine line, McpTerminalEnvironment environment);
         void Revoke(Chat& chat);
+        /// Hangs the program of @p chat up and keeps it in `_ending`
+        void HangUp(Chat& chat);
+        void DropEnded();
         void SyncView(Chat& chat);
         [[nodiscard]] String WorkingDirectory() const;
 
         Vector<UniquePtr<Chat>> _chats;
+        Vector<UniquePtr<PtyProcess>> _ending;
         Optional<TerminalChatId> _closeRequest;
         Optional<TerminalChatId> _pendingClose;
         TerminalChatId _nextId = 1;

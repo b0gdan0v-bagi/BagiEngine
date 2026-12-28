@@ -12,6 +12,8 @@ namespace BECore {
 
         constexpr const char* kThreadName = "Telemetry";
         constexpr uint32_t kThreadOrder = 245;  // after the other network threads
+        // Between two aborts of one post at the end
+        constexpr std::chrono::milliseconds kAbortRepeat{100};
 
 #if BE_WITH_REMOTE_CONTROL
         // Long enough for the largest attachment over a slow link: a post that times out is sent from its start again
@@ -54,14 +56,19 @@ namespace BECore {
         return Format("{}/{}/{}", url, piece.stream, piece.index);
     }
 
-    ThreadedTelemetryTransport::ThreadedTelemetryTransport(PostFunction post) : _post(std::move(post)) {}
+    ThreadedTelemetryTransport::ThreadedTelemetryTransport(PostFunction post, AbortFunction abort) : _post(std::move(post)), _abort(std::move(abort)) {}
 
     ThreadedTelemetryTransport::~ThreadedTelemetryTransport() {
         {
-            LockGuard lock(_mutex);
+            UniqueLock lock(_mutex);
             _stop = true;
             _pending.reset();
             _cancel.store(true);
+            // An abort stops nothing while the post has no connection yet, so one is not enough
+            while (_abort && _posting) {
+                _abort();
+                _idle.wait_for(lock, kAbortRepeat, [this] { return !_posting; });
+            }
         }
         _wake.notify_all();
         if (_worker.joinable()) {
@@ -78,6 +85,10 @@ namespace BECore {
             _pending = piece;
             _result = TelemetryPostResult::Pending;
             _cancel.store(true);  // the post before this one is given up
+            // Under the lock the worker cannot take the new piece, so this cannot hit its post
+            if (_posting && _abort) {
+                _abort();
+            }
         }
         _wake.notify_one();
     }
@@ -97,9 +108,12 @@ namespace BECore {
             const TelemetryPiece piece = std::move(*_pending);
             _pending.reset();
             _cancel.store(false);
+            _posting = true;
             lock.unlock();
             const TelemetryPostResult result = _post(piece, _cancel);
             lock.lock();
+            _posting = false;
+            _idle.notify_all();
             // With another piece waiting, this answer is of a post that was given up
             if (!_pending) {
                 _result = result;
@@ -143,7 +157,8 @@ namespace BECore {
             return nullptr;
         }
         return MakeUnique<ThreadedTelemetryTransport>(
-            [url = String(url), key = String(key)](const TelemetryPiece& piece, const std::atomic<bool>& cancel) { return PostTelemetryThroughActivity(url, key, piece, cancel); });
+            [url = String(url), key = String(key)](const TelemetryPiece& piece, const std::atomic<bool>& cancel) { return PostTelemetryThroughActivity(url, key, piece, cancel); },
+            &CancelTelemetryThroughActivity);
 #elif BE_WITH_REMOTE_CONTROL
         if (key.empty()) {
             LOG_WARNING("[Telemetry] the build names a receiver but no key: nothing is sent");

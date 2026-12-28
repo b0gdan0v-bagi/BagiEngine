@@ -175,7 +175,15 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         EXPECT_FALSE(Has(reply.Result().Raw(), kTodoTestToken));
-        EXPECT_FALSE(Has(reply.Result().Raw(), "token"));
+        // The branch is the checkout's own name and may hold any word
+        for (const JsonMember member : reply.Result().Members()) {
+            const Optional<StringView> key = member.key.Text();
+            ASSERT_TRUE(key.has_value());
+            EXPECT_FALSE(Has(*key, "token")) << String(*key).c_str();
+            if (*key != "branch") {
+                EXPECT_FALSE(Has(member.value.Raw(), "token")) << String(*key).c_str();
+            }
+        }
     }
 
     TEST_F(TodoContextControlTest, WithTheTabClosedAndSignedOutTheMethodStillAnswers) {

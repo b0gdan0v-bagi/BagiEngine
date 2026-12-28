@@ -89,10 +89,22 @@ namespace BECore::Tests {
             _eventsStatus = status;
         }
 
-        /// What a `POST` is answered with
+        /// What a `POST` is answered with. Without it a `POST` is answered 201 with its own body, which is an entry: it has an id and a title
         void SetPostAnswer(int status, String body) {
             _postStatus = status;
             _postBody = std::move(body);
+            _postEchoes = false;
+        }
+
+        /// The answer of the next `POST`, in order, before the standing one
+        void PushPostAnswer(int status, String body) {
+            _nextPosts.emplace_back(status, std::move(body));
+        }
+
+        /// Back to the answer of a store that takes every entry
+        void EchoPosts() {
+            _postStatus = 201;
+            _postEchoes = true;
         }
 
         /// Every GET is answered with this status and body (an unauthorised answer, a failing store); 0 turns it off
@@ -196,8 +208,14 @@ namespace BECore::Tests {
                 return reply;
             }
             if (request.method == TodoMethod::Post) {
+                if (!_nextPosts.empty()) {
+                    reply.status = _nextPosts.front().first;
+                    reply.body = std::move(_nextPosts.front().second);
+                    _nextPosts.erase(_nextPosts.begin());
+                    return reply;
+                }
                 reply.status = _postStatus;
-                reply.body = _postBody;
+                reply.body = _postEchoes ? request.body : _postBody;
                 return reply;
             }
             if (_getStatus != 0) {
@@ -237,9 +255,10 @@ namespace BECore::Tests {
         String _areas = "[]";
         String _tags = "[]";
         String _events = "[]";
-        String _postBody = "{}";
+        String _postBody;
         String _loginStartBody = Format(R"({{"url": "{}", "code": "{}", "secret": "{}", "expiresIn": 600, "interval": 5}})", kTodoTestPage, kTodoTestCode, kTodoTestSecret);
         Vector<Pair<int, String>> _loginPolls;
+        Vector<Pair<int, String>> _nextPosts;
         int _loginStartStatus = 200;
         String _getBody;
         int _postStatus = 201;
@@ -248,6 +267,7 @@ namespace BECore::Tests {
         int _eventsStatus = 0;
         int _revision = 1;
         int _cancels = 0;
+        bool _postEchoes = true;
         bool _offline = false;
         bool _held = false;
         bool _answersAfterCancel = false;

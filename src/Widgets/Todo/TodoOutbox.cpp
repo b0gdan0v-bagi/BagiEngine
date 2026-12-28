@@ -71,6 +71,16 @@ namespace BECore {
             return load;
         }
 
+        /// The text of an optional member of a row, cut; empty when it is missing or no text
+        String ReadRowText(JsonView row, StringView key, size_t limit) {
+            String text;
+            const Optional<JsonView> found = FindParam(row, key);
+            if (!found || !found->IsString() || !found->ReadText(text)) {
+                return {};
+            }
+            return String(CutTodoText(text, limit));
+        }
+
         std::expected<EditorFileLock, String> LockOutbox(const Path& userDirectory) {
             auto lock = EditorFileLock::Acquire(userDirectory / kTodoOutboxLockFile);
             if (!lock) {
@@ -122,13 +132,14 @@ namespace BECore {
                 for (const JsonView row : entries->Items()) {
                     auto entry = ParseTodoNewEntry(row.Raw());
                     String refusal;
+                    String store;
+                    bool sent = false;
                     if (entry) {
-                        String refusalText;
-                        if (const Optional<JsonView> found = FindParam(row, "refusal"); found && found->IsString() && found->ReadText(refusalText)) {
-                            refusal = String(CutTodoText(refusalText, kMaxTodoRefusalBytes));
-                        }
+                        refusal = ReadRowText(row, "refusal", kMaxTodoRefusalBytes);
+                        store = ReadRowText(row, "store", kMaxTodoContextPathBytes);
+                        sent = GetParamBool(row, "sent").value_or(false);
                     }
-                    if (entry && load.outbox.Restore(std::move(*entry), std::move(refusal))) {
+                    if (entry && load.outbox.Restore(std::move(*entry), std::move(refusal), std::move(store), sent)) {
                         ++kept;
                     } else {
                         ++left;
@@ -156,7 +167,7 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<void, String> TodoOutbox::Add(TodoNewEntry entry) {
+    std::expected<void, String> TodoOutbox::Add(TodoNewEntry entry, String store) {
         if (entry.id.empty() || entry.title.empty()) {
             return std::unexpected(String("The entry has no title."));
         }
@@ -173,17 +184,17 @@ namespace BECore {
         if (bytes > kAddBudgetBytes) {
             return std::unexpected(String("The waiting entries are too big to keep another one; send or discard some first."));
         }
-        _items.push_back(TodoOutboxItem{std::move(entry), TodoOutboxState::Waiting, {}});
+        _items.push_back(TodoOutboxItem{std::move(entry), TodoOutboxState::Waiting, {}, std::move(store), false});
         ++_version;
         return {};
     }
 
-    bool TodoOutbox::Restore(TodoNewEntry entry, String refusal) {
+    bool TodoOutbox::Restore(TodoNewEntry entry, String refusal, String store, bool sent) {
         if (_items.size() >= kMaxTodoOutbox || Find(entry.id) != nullptr) {
             return false;
         }
         const TodoOutboxState state = refusal.empty() ? TodoOutboxState::Waiting : TodoOutboxState::Refused;
-        _items.push_back(TodoOutboxItem{std::move(entry), state, std::move(refusal)});
+        _items.push_back(TodoOutboxItem{std::move(entry), state, std::move(refusal), std::move(store), sent});
         ++_version;
         return true;
     }
@@ -206,13 +217,55 @@ namespace BECore {
         return nullptr;
     }
 
-    const TodoOutboxItem* TodoOutbox::NextToSend() const {
+    const TodoOutboxItem* TodoOutbox::NextToSend(StringView store) const {
+        if (store.empty()) {
+            return nullptr;
+        }
         for (const TodoOutboxItem& item : _items) {
-            if (item.state == TodoOutboxState::Waiting) {
+            if (item.state == TodoOutboxState::Waiting && item.store == store) {
                 return &item;
             }
         }
         return nullptr;
+    }
+
+    bool TodoOutbox::SetStore(StringView id, StringView store) {
+        TodoOutboxItem* item = FindMutable(id);
+        if (item == nullptr) {
+            return false;
+        }
+        if (item->store != store) {
+            item->store = String(store);
+            ++_version;
+        }
+        return true;
+    }
+
+    bool TodoOutbox::MarkSent(StringView id, bool sent) {
+        TodoOutboxItem* item = FindMutable(id);
+        if (item == nullptr) {
+            return false;
+        }
+        if (item->sent != sent) {
+            item->sent = sent;
+            ++_version;
+        }
+        return true;
+    }
+
+    bool TodoOutbox::Rename(StringView id, String newId) {
+        if (newId.empty() || Find(newId) != nullptr) {
+            return false;
+        }
+        TodoOutboxItem* item = FindMutable(id);
+        if (item == nullptr) {
+            return false;
+        }
+        item->entry.id = std::move(newId);
+        item->state = TodoOutboxState::Waiting;
+        item->sent = false;
+        ++_version;
+        return true;
     }
 
     bool TodoOutbox::MarkSending(StringView id) {
@@ -307,7 +360,7 @@ namespace BECore {
         members.SetWith("entries", [&outbox](JsonWriter& writer) {
             writer.BeginArray();
             for (const TodoOutboxItem& item : outbox.Items()) {
-                WriteTodoNewEntryObject(writer, item.entry, item.state == TodoOutboxState::Refused ? StringView(item.refusal) : StringView());
+                WriteTodoNewEntryObject(writer, item.entry, item.state == TodoOutboxState::Refused ? StringView(item.refusal) : StringView(), item.store, item.sent);
             }
             writer.EndArray();
         });

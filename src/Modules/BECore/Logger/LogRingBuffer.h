@@ -127,6 +127,12 @@ namespace BECore {
             return _dropped.load(std::memory_order_relaxed);
         }
 
+        /// The entries dropped since the last call. Only for the thread that drains
+        size_t TakeNewlyDropped() noexcept {
+            const size_t total = GetDroppedCount();
+            return total - std::exchange(_reportedDropped, total);
+        }
+
         static LogRingBuffer& GetGlobal() noexcept {
             static LogRingBuffer instance;
             return instance;
@@ -137,6 +143,7 @@ namespace BECore {
         alignas(64) std::atomic<size_t> _writeHead{0};
         alignas(64) size_t _readHead{0};
         alignas(64) std::atomic<size_t> _dropped{0};
+        size_t _reportedDropped{0};  // the draining thread's
 
         Cell _buffer[Capacity];
     };

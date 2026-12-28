@@ -11,7 +11,7 @@ Event-based logging. `Logger` pushes entries into a lock-free ring buffer, `LogE
 | `Logger` | Static helper (`Debug` / `Info` / `Warning` / `Error` / `Fatal`): `(site, StringView)` raw, `(site, "fmt {}", args...)` compile-time checked and formatted on the stack |
 | `LogEvent` | Event with level, message and site; `Emit` writes to the ring buffer, `Flush` dispatches it |
 | `LogSite` | `file` / `line` of a log call; `file` is the `__FILE__` literal, kept as a pointer through the ring buffer |
-| `LogRingBuffer` | Lock-free MPSC buffer, safe from any thread; entries are dropped when it is full |
+| `LogRingBuffer` | Lock-free MPSC buffer, safe from any thread; entries are dropped when it is full, and the next `Flush` says how many in one Warning |
 | `FlushLogsEvent` | Tells sinks to flush their output |
 | `ILogSink` | Interface for output destinations (`FACTORY_BASE`) |
 | `LoggerManager` | Creates and sorts sinks from `LoggerConfig`, accessed via `CoreManager::GetLoggerManager()` |

@@ -46,6 +46,19 @@ namespace BECore {
     }  // namespace
 
     void ConsoleOutput::Append(ConsoleOutputKind kind, StringView text) {
+        // The panel's clipper takes every line for one row high, so a line of the ring never holds a line break
+        do {
+            const size_t end = text.find('\n');
+            StringView line = text.substr(0, end);
+            if (end != StringView::npos && !line.empty() && line.back() == '\r') {
+                line.remove_suffix(1);
+            }
+            AppendLine(kind, line);
+            text = end == StringView::npos ? StringView() : text.substr(end + 1);
+        } while (!text.empty());
+    }
+
+    void ConsoleOutput::AppendLine(ConsoleOutputKind kind, StringView text) {
         StringView kept = text;
         String cutMark;
         if (text.size() > kMaxLineBytes) {

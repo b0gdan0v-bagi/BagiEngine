@@ -36,7 +36,7 @@ Coroutine-based asynchronous tasks (C++20 coroutines, no exceptions: results are
 | Method | Called from |
 |--------|-------------|
 | `Initialize()` | `CoreManager::InitializeCoreServices()` (app PreInit, `OnTestEnvironmentInit`), before `ConfigManager` |
-| `AdvanceGameTime(seconds)` | `OnGameCycle`, once per game frame right before `Update`, with `Time::GetDeltaTime()`. Neither `OnIdleCycle` nor a held frame of a paused app advances it, so a task finished on a worker reaches the app at the next game frame. No-op outside `Initialize`..`Shutdown` |
+| `AdvanceGameTime(seconds)` | `OnGameCycle`, once per game frame right before `Update`, with `Time::GetDeltaTime()`. Neither `RunIdleCycle` nor a held frame of a paused app advances it, so a task finished on a worker reaches the app at the next game frame. No-op outside `Initialize`..`Shutdown` |
 | `Update()` | `OnGameCycle`, once per game frame: releases delayed tasks, runs main-thread tasks, then (single-thread) the background slices within the budget |
 | `Shutdown()` | `OnApplicationDeinit`, `OnTestEnvironmentDeinit`: stops the scheduler, releases the waits of pool jobs ("Waiting"), joins the pool, abandons the remaining tasks |
 

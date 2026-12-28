@@ -393,10 +393,11 @@ namespace BECore {
         // but advances neither game time, tasks, tweens nor the scene
         void OnGameCycle(PassKey<Application>, FrameKind kind);
 
-        // Idle cycle of the manual clock: no frame runs, the window stays alive and control requests are answered (Control/CLAUDE.md)
-        void OnIdleCycle(PassKey<Application>);
-
         // The main loop between its frames (`Time/CLAUDE.md`, "The loop"): for Application::RunFrame, and for a test that plays the loop
+
+        /// In place of a frame on the manual clock between steps and in the background: the window stays alive and control requests are answered
+        /// (Control/CLAUDE.md). What it waits is no part of the next frame's time
+        void RunIdleCycle();
 
         /// What the loop does at @p now: a frame, or a wait. With FramePacingMode::Always it is a frame, and no service is asked
         [[nodiscard]] FramePlan PlanFrame(std::chrono::steady_clock::time_point now);

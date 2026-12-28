@@ -416,6 +416,18 @@ namespace BECore::Tests {
         EXPECT_EQ(Ids(), restored);
     }
 
+    TEST_F(TerminalChatWindowTest, AnotherRunningEditorsChatsGetNoWindowAndStayInTheFile) {
+        TerminalChatStore other;
+        static_cast<void>(other.Open(_file));
+        ASSERT_TRUE(other.Write(TerminalChatsSnapshot{{{3, TerminalLauncherKind::Shell, "Shell 3"}}, 4}, std::nullopt));
+
+        ASSERT_NO_FATAL_FAILURE(Start("exec cat", false));
+        EXPECT_EQ(_widget->GetWindowCount(), 0u);
+        AddByEvent(TerminalLauncherKind::Shell);
+
+        EXPECT_EQ(LoadTerminalSettings(_file).chats.size(), 2u);
+    }
+
     TEST_F(TerminalChatWindowTest, TheSettingsAreWrittenOnAddAndCloseAndNotByTheDestructor) {
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", false));
         const TerminalChatId first = AddByEvent(TerminalLauncherKind::Claude);

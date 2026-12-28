@@ -14,12 +14,13 @@ namespace BECore {
 
     /**
      * @brief The id of a new entry made from its title: lower-case ASCII letters and digits, a run of anything else one `-`, no `-` at
-     * either end, at most kMaxTodoIdBytes (cut at a `-` where there is one). A title with no ASCII letter or digit gives `entry`.
+     * either end, at most kMaxTodoIdBytes (cut at a `-` where there is one). A title with no ASCII letter or digit gives
+     * `entry-<fallbackSuffix>`: ids stay unique in the store for good, so the caller passes what makes this one its own.
      *
      * When @p isTaken says the id is used, `-2`, `-3`, ... is appended (the id stays within the limit). After a thousand taken ids the last one is
      * returned and the store has the last word.
      */
-    [[nodiscard]] String MakeTodoEntryId(StringView title, FunctionRef<bool(StringView)> isTaken);
+    [[nodiscard]] String MakeTodoEntryId(StringView title, StringView fallbackSuffix, FunctionRef<bool(StringView)> isTaken);
 
     /// A comma list as the person types it: trimmed, lower-cased (ASCII), empty and repeated items dropped, each at most
     /// kMaxTodoLabelBytes, at most kMaxTodoTags

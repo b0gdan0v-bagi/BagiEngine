@@ -295,6 +295,49 @@ namespace BECore::Tests {
         EXPECT_EQ(Post(transport, TelemetryPiece{.index = 1}), TelemetryPostResult::Sent);
     }
 
+    TEST(ThreadedTelemetryTransportTest, DestroyingItAbortsAgainUntilThePostReturns) {
+        std::atomic<bool> posting{false};
+        std::atomic<bool> aborted{false};
+        std::atomic<int> aborts{0};
+        {
+            // Blocked as a call that reads no flag, and whose first abort comes too early to stop it
+            ThreadedTelemetryTransport transport(
+                [&](const TelemetryPiece&, const std::atomic<bool>&) {
+                    posting = true;
+                    aborted = WaitUntil([&aborts] { return aborts.load() >= 2; });
+                    return TelemetryPostResult::Retry;
+                },
+                [&aborts] { ++aborts; });
+            transport.Start(TelemetryPiece{});
+            ASSERT_TRUE(WaitUntil([&] { return posting.load(); }));
+        }
+        EXPECT_TRUE(aborted.load()) << "the post returned by the wait limit, not by an abort";
+    }
+
+    TEST(ThreadedTelemetryTransportTest, ANewStartAbortsThePostUnderWayAndNothingElse) {
+        std::atomic<bool> posting{false};
+        std::atomic<int> aborts{0};
+        {
+            ThreadedTelemetryTransport transport(
+                [&](const TelemetryPiece& piece, const std::atomic<bool>&) {
+                    if (piece.index != 1) {
+                        return TelemetryPostResult::Sent;
+                    }
+                    posting = true;
+                    WaitUntil([&aborts] { return aborts.load() > 0; });
+                    return TelemetryPostResult::Refused;
+                },
+                [&aborts] { ++aborts; });
+            EXPECT_EQ(Post(transport, TelemetryPiece{.index = 0}), TelemetryPostResult::Sent);
+            transport.Start(TelemetryPiece{.index = 1});
+            ASSERT_TRUE(WaitUntil([&] { return posting.load(); }));
+            EXPECT_EQ(aborts.load(), 0) << "nothing was under way at either start";
+            EXPECT_EQ(Post(transport, TelemetryPiece{.index = 2}), TelemetryPostResult::Sent);
+            EXPECT_EQ(aborts.load(), 1);
+        }
+        EXPECT_EQ(aborts.load(), 1) << "nothing was under way at the end";
+    }
+
     TEST(PageTelemetryTransportTest, APostThePageDoesNotTakeIsTriedAgain) {
         PageTelemetryTransport transport("/telemetry/TestApp");
         transport.Start(TelemetryPiece{.stream = "0123", .bytes = "{}\n"});

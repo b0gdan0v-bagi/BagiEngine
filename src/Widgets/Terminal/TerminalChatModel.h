@@ -16,8 +16,9 @@ namespace BECore {
     /// How many frames a begin waits for the MCP server it asked to start before it gives up with a toast
     inline constexpr uint32_t kMcpStartWaitFrames = 120;
 
-    /// How many frames the program's screen must stay unchanged, after it wrote something, before `PasteWhenQuiet` pastes: an agent draws its input box
-    /// and then waits, and a text pasted earlier would land before it exists
+    /// How many frames the program's screen must stay unchanged, after it changed and while it shows text, before `PasteWhenQuiet` pastes: an agent
+    /// draws its input box and then waits, and a text pasted earlier would land before it exists. A change alone says nothing: a pseudo-console sets
+    /// its screen up and a resize damages it while the program has shown nothing
     inline constexpr uint32_t kPastePendingQuietFrames = 30;
     /// How many frames of a running program `PasteWhenQuiet` waits for a quiet screen before it pastes anyway (a program that never stops drawing)
     inline constexpr uint32_t kPastePendingWaitFrames = 600;
@@ -116,7 +117,7 @@ namespace BECore {
             _nodeChosen = false;
         }
 
-        /// Pastes @p text into the program once its screen has been quiet for `kPastePendingQuietFrames` after it wrote something, or after
+        /// Pastes @p text into the program once its screen shows text and has been quiet for `kPastePendingQuietFrames` after a change, or after
         /// `kPastePendingWaitFrames` of a running program (the Todo card's Start agent hands the entry's id over this way); no Enter. Replaces a text still
         /// waiting. A program that ended or a chat that closed drops it with a toast
         void PasteWhenQuiet(String text);

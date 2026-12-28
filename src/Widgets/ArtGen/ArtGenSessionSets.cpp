@@ -279,7 +279,7 @@ namespace BECore {
                 continue;
             }
             for (const ArtGenSetJob& row : other.jobs) {
-                if (!row.accepted || row.accepted->as != job.accepted->as) {
+                if (!row.accepted || !IsSameArtGenName(row.accepted->as, job.accepted->as)) {
                     continue;
                 }
                 // Equal dates are the legacy case: an accept now takes a date strictly after the others' (NewAcceptDate), but a manifest written
@@ -292,6 +292,19 @@ namespace BECore {
         return nullptr;
     }
 
+    bool ArtGenSession::IsAnotherFileInApp(const ArtGenSet& set, const ArtGenSetJob& job) const {
+        if (_installedCheck == nullptr || !job.accepted || !job.pick) {
+            return false;
+        }
+        const ArtGenSetVariant* picked = BECore::FindVariant(job, *job.pick);
+        if (picked == nullptr || picked->provenance.empty()) {
+            return false;
+        }
+        const Path record = AbsoluteInSet(RootPath(_appRoot), set.name, picked->provenance);
+        const Optional<bool> installed = _installedCheck(StringView(set.kind), StringView(job.accepted->as), record.View());
+        return installed && !*installed;
+    }
+
     String ArtGenSession::NewAcceptDate(const ArtGenSet& set, StringView name) const {
         // The dates are one format, so the text compares as the time does; a date of a hand-edited manifest that is not that format is not one
         StringView latest;
@@ -300,7 +313,7 @@ namespace BECore {
                 continue;
             }
             for (const ArtGenSetJob& row : other.jobs) {
-                if (row.accepted && StringView(row.accepted->as) == name && StringView(row.accepted->date) > latest && ParseArtGenTimestamp(row.accepted->date)) {
+                if (row.accepted && IsSameArtGenName(row.accepted->as, name) && StringView(row.accepted->date) > latest && ParseArtGenTimestamp(row.accepted->date)) {
                     latest = row.accepted->date;
                 }
             }
@@ -789,7 +802,8 @@ namespace BECore {
             NoteInboxPick(setName, jobName, seed);
             return ArtGenSetEdit::Ok;
         }
-        if (job->pick == seed) {
+        // The row's own pick again writes only to bring it back after another accept of the name; a newer set's file is left alone
+        if (job->pick == seed && (FindNewerOwner(*set, *job) != nullptr || !IsAnotherFileInApp(*set, *job))) {
             NoteInboxPick(setName, jobName, seed);
             return ArtGenSetEdit::Ok;
         }
@@ -1374,12 +1388,19 @@ namespace BECore {
 
         // The rows kept stay kept when a later one fails: the call can be made again for the rest
         Vector<String> kept;
+        const auto failRow = [&kept](const ArtGenSetJob& job, const String& reason) {
+            String doneNames;
+            AppendNames(doneNames, "kept before it", kept);
+            return std::unexpected(MakeError(kAcceptFailedCode, Format("the job '{}': {}; {}", job.name, reason, kept.empty() ? String("kept before it: none") : doneNames)));
+        };
         for (ArtGenSetJob* job : rows) {
+            // A single accept or a drop writes the app's file and no manifest, so the row's pick may not be what the app holds
+            if (IsAnotherFileInApp(*set, *job)) {
+                return failRow(*job, Format("the app's '{}' is another file now; pick a variant of the row again", job->accepted->as));
+            }
             const String date = ArtGenTimestamp(std::chrono::system_clock::now());
             if (auto written = _keeper(StringView(set->kind), StringView(job->accepted->as), *job->pick, StringView(date)); !written) {
-                String doneNames;
-                AppendNames(doneNames, "kept before it", kept);
-                return std::unexpected(MakeError(kAcceptFailedCode, Format("the job '{}': {}; {}", job->name, written.error().message, kept.empty() ? String("kept before it: none") : doneNames)));
+                return failRow(*job, written.error().message);
             }
             BECore::KeepJob(*job, StringView(date));
             kept.push_back(job->name);

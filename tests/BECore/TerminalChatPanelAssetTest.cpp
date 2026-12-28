@@ -1026,4 +1026,24 @@ namespace BECore::Tests {
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "fix-the-board"); })) << "the id is never lost";
     }
 
+    TEST_F(TerminalChatPanelAssetTest, AResizeOfAScreenWithNoTextIsNotTheProgramWaitingForInput) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        static_cast<void>(_model->TakeScreenFocusRequest());
+        // No window is drawn from here, as the screen slot would resize the terminal back. The model asks for the focus when it pastes
+        const auto update = [this] {
+            _chats.Update();
+            _model->Update();
+        };
+
+        _model->PasteWhenQuiet(String("fix-the-board"));
+        update();
+        TerminalSession& session = Session();
+        session.Resize(static_cast<uint16_t>(session.GetScreen()->GetRows() - 1), session.GetScreen()->GetCols());
+        for (uint32_t i = 0; i < kPastePendingQuietFrames * 2; ++i) {
+            update();
+        }
+
+        EXPECT_FALSE(_model->TakeScreenFocusRequest());
+    }
+
 }  // namespace BECore::Tests

@@ -14,7 +14,12 @@ namespace BECore {
             return;
         }
         if (_size == kCapacity) {
-            eastl::rotate(_toasts.begin(), _toasts.begin() + 1, _toasts.end());
+            // The first of the lowest level, so the oldest of them
+            const auto lowest = eastl::min_element(_toasts.begin(), end, [](const Toast& a, const Toast& b) { return a.level < b.level; });
+            if (level < lowest->level) {
+                return;
+            }
+            eastl::rotate(lowest, lowest + 1, end);
             --_size;
         }
         Toast& added = _toasts[_size++];

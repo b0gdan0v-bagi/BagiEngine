@@ -124,8 +124,8 @@ namespace BECore::Tests {
         ArtGenPresetForm form;
         form.Load(WoodPreset());
         EXPECT_STREQ(form.name, "wood");
-        EXPECT_STREQ(form.title, "Wood");
-        EXPECT_STREQ(form.prompt, "carved {subject}");
+        EXPECT_EQ(form.title, "Wood");
+        EXPECT_EQ(form.prompt, "carved {subject}");
         EXPECT_EQ(form.GetWorkflow(), "sdxl_basic");
         EXPECT_EQ(form.width, 512);
         EXPECT_EQ(form.height, 768);
@@ -148,13 +148,13 @@ namespace BECore::Tests {
     TEST(ArtGenPresetFormTest, AnEditMakesItDirtyAndRevertGoesBack) {
         ArtGenPresetForm form;
         form.Load(WoodPreset());
-        std::strcpy(form.prompt, "painted {subject}");
+        form.prompt = "painted {subject}";
         form.Touch();
         EXPECT_TRUE(form.IsDirty());
         EXPECT_EQ(MemberOf(form.ToJsonText(), "prompt"), R"("painted {subject}")");
         form.Revert();
         EXPECT_FALSE(form.IsDirty());
-        EXPECT_STREQ(form.prompt, "carved {subject}");
+        EXPECT_EQ(form.prompt, "carved {subject}");
 
         form.SetParam("steps", ArtGenInputValue::FromInteger(12));
         EXPECT_TRUE(form.IsDirty());
@@ -293,7 +293,7 @@ namespace BECore::Tests {
         EXPECT_NE(form.FindParam("steps"), nullptr) << "an input of that name stays";
         EXPECT_EQ(form.FindParam("cfg"), nullptr);
         EXPECT_EQ(form.width, 0) << "512x768 is not a size it lists";
-        EXPECT_STREQ(form.negative, "");
+        EXPECT_EQ(form.negative, "");
         const String text = form.ToJsonText();
         EXPECT_FALSE(Has(text, "workflow"));
         EXPECT_FALSE(Has(text, "negative"));
@@ -556,7 +556,7 @@ namespace BECore::Tests {
         form.Duplicate();
         EXPECT_EQ(MemberOf(form.ToJsonText(), "reference"), R"({"image":"assets/artgen/rook.png","mode":"init","weight":0.35})") << "a copy keeps it";
         form.Load(preset);
-        std::strcpy(form.prompt, "changed");
+        form.prompt = "changed";
         form.Touch();
         form.Revert();
         EXPECT_TRUE(SameJson(form.ToJsonText(), preset.data));

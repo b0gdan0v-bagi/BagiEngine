@@ -283,6 +283,10 @@ namespace BECore {
         return _gpu ? &_gpu->client : nullptr;
     }
 
+    const ArtGenOrderPictureCache* ArtGenSession::GetGpuPictureCache() const {
+        return _gpu ? &_gpu->pictures : nullptr;
+    }
+
     StringView ArtGenSession::GetGpuAddress() const {
         return _gpu ? StringView(_gpu->url) : StringView();
     }
@@ -377,6 +381,7 @@ namespace BECore {
         request.items.push_back(std::move(item));
         request.seed = run.seed;
         request.reference = run.reference;
+        request.pictureCache = &_gpu->pictures;
         auto order = WriteArtGenOrder(request);
         if (!order) {
             return std::unexpected(order.error());

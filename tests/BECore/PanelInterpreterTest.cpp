@@ -1326,30 +1326,28 @@ namespace BECore::Tests {
         EXPECT_EQ(probe.filter, "written") << "the field wrote its own text back";
     }
 
-    TEST_F(PanelInterpreterTest, AnInputOverATextLongerThanItsBufferShowsACutAtACharacterAndKeepsTheTextValid) {
-        // 'é' is two bytes and the buffer holds an odd number of them, so the cut falls inside a character
+    TEST_F(PanelInterpreterTest, AnInputOverATextLongerThanItsBufferIsReadOnlyAndWritesNothing) {
+        // 'é' is two bytes, so the shown cut falls inside a character
         probe.filter.clear();
         for (size_t i = 0; i < PanelInterpreter::kInputBufferSize; ++i) {
             probe.filter.append("\xC3\xA9");
         }
         Load(kInput);
         const String before = probe.filter;
-        Settle();
-        EXPECT_EQ(probe.filter, before) << "drawing alone must not write";
 
         ClickAt(Locate(Chain(HostId(), {"filter", "##filter"})));
         Type("x");
-        ASSERT_NE(probe.filter.find('x'), String::npos);
-        EXPECT_EQ(probe.filter.size(), PanelInterpreter::kInputBufferSize - 1);
-        // Every 'é' that is left is whole: two bytes, the second a continuation
-        size_t whole = 0;
-        for (size_t i = 0; i + 1 < probe.filter.size(); ++i) {
-            if (static_cast<uint8_t>(probe.filter[i]) == 0xC3) {
-                EXPECT_EQ(static_cast<uint8_t>(probe.filter[i + 1]), 0xA9);
-                ++whole;
-            }
-        }
-        EXPECT_EQ(whole, (PanelInterpreter::kInputBufferSize - 2) / 2);
+        Settle();
+        EXPECT_EQ(probe.filter, before);
+    }
+
+    TEST_F(PanelInterpreterTest, AnInputColumnOverATooLongTextWritesNothing) {
+        probe.rows[1].note = String(PanelInterpreter::kInputBufferSize, 'a');
+        Load(kInputColumn);
+
+        ClickAt(Locate(Chain(TableCellChain("rows", 1, "note"), {"##note"})));
+        Type("x");
+        EXPECT_EQ(probe.rows[1].note, String(PanelInterpreter::kInputBufferSize, 'a'));
     }
 
     TEST_F(PanelInterpreterTest, AnInputColumnEditsItsOwnRowAndStaysOffWhenItsEnableFieldIsFalse) {

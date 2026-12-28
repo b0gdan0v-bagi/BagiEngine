@@ -32,6 +32,7 @@ namespace BECore {
         constexpr const char* kDropdownPopup = "##dropdown";
         /// Where a wrapped text of a dropdown breaks, in font sizes; a narrower screen breaks it earlier
         constexpr float kDropdownWrapInEm = 24.0f;
+        constexpr const char* kTooLongToEdit = "Too long to edit here";
 
         /// How the text of a binding is parsed: the forms differ in what they accept
         CORE_ENUM(BindingForm, uint8_t, Field, Object)
@@ -1269,7 +1270,10 @@ namespace BECore {
     }
 
     bool PanelInterpreter::DrawTextBox(const char* label, StringView current, const char* hint, float widthPixels, bool enterOnly) {
-        const ImGuiInputTextFlags flags = enterOnly ? ImGuiInputTextFlags_EnterReturnsTrue : ImGuiInputTextFlags_None;
+        ImGuiInputTextFlags flags = enterOnly ? ImGuiInputTextFlags_EnterReturnsTrue : ImGuiInputTextFlags_None;
+        if (!FitsInputBuffer(current)) {
+            flags |= ImGuiInputTextFlags_ReadOnly;
+        }
         FillInputBuffer(current);
         if (widthPixels != 0.0f) {
             ImGui::SetNextItemWidth(widthPixels);
@@ -1303,13 +1307,15 @@ namespace BECore {
         const bool fills = input.fill && input.text.empty();
         const float width = input.width > 0.0f ? input.width * ImGui::GetFontSize() : (fills ? kFillWidth : 0.0f);
         ImGui::BeginDisabled(!ReadCondition(prepared.enableWhen));
+        const bool fits = FitsInputBuffer(shown);
         bool result = false;
         if (input.lines > 0) {
             FillInputBuffer(shown);
+            const ImGuiInputTextFlags flags = ImGuiInputTextFlags_Multiline | (fits ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_ReadOnly);
             const ImGuiStyle& style = ImGui::GetStyle();
             const ImVec2 size(width, static_cast<float>(input.lines) * ImGui::GetTextLineHeight() + style.FramePadding.y * 2.0f);
             // `InputTextMultiline` takes no hint; this is the call it makes, with the hint
-            result = ImGui::InputTextEx(_label.c_str(), OrNull(prepared.hint), _inputBuffer, static_cast<int>(sizeof(_inputBuffer)), size, ImGuiInputTextFlags_Multiline);
+            result = ImGui::InputTextEx(_label.c_str(), OrNull(prepared.hint), _inputBuffer, static_cast<int>(sizeof(_inputBuffer)), size, flags);
         } else {
             result = DrawTextBox(_label.c_str(), shown, OrNull(prepared.hint), width, submits);
         }
@@ -1323,7 +1329,7 @@ namespace BECore {
         if (submits && result) {
             NoteClick(input.submitCommand, StringView{});
         }
-        ElementTooltip(prepared);
+        ElementTooltip(prepared, fits ? StringView() : kTooLongToEdit);
         DrawTrailingText(input.text);
         ImGui::EndDisabled();
     }
@@ -1551,11 +1557,16 @@ namespace BECore {
         _label.assign(kIdSuffix);
         _label.append(column.id);
         ImGui::BeginDisabled(!ReadRowCondition(list, row, column.enableField));
+        const bool fits = FitsInputBuffer(text);
         if (DrawTextBox(_label.c_str(), text, OrNull(prepared.hint), kFillWidth)) {
             static_cast<void>(_writer.WriteRowText(*_sources, list, row, column.field, StringView(_inputBuffer)));
         }
         ImGui::EndDisabled();
-        RowTooltip(column.tooltip, list, row, column.tooltipField);
+        if (fits) {
+            RowTooltip(column.tooltip, list, row, column.tooltipField);
+        } else if (TooltipHovered()) {
+            ShowTooltip(kTooLongToEdit);
+        }
     }
 
     void PanelInterpreter::DrawCheckboxCell(const PreparedColumn& prepared, const PanelBinding& list, size_t row) {

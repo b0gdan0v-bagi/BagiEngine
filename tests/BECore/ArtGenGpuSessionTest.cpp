@@ -8,6 +8,9 @@
 #include <Common/TempPath.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuClient.h>
+#include <Widgets/ArtGen/Gpu/ArtGenOrderPictures.h>
+#include <Widgets/ArtGen/Gpu/ArtGenOrderPng.h>
+#include <random>
 
 namespace BECore::Tests {
 
@@ -267,6 +270,32 @@ namespace BECore::Tests {
             EXPECT_EQ(job.state, ArtGenSetJobState::Done) << job.name.c_str();
             EXPECT_EQ(job.variants.size(), 1u) << job.name.c_str();
         }
+    }
+
+    TEST_F(ArtGenGpuSessionTest, TheJobsOfASetShareTheirShrunkReference) {
+        constexpr uint32_t kSide = 600;
+        std::mt19937 random(3);
+        Vector<uint8_t> pixels(size_t{kSide} * kSide);
+        for (uint8_t& value : pixels) {
+            value = static_cast<uint8_t>(random() & 0xFF);
+        }
+        const Vector<uint8_t> png = EncodeArtGenOrderPng(kSide, kSide, 1, pixels);
+        MakeDirectory(App() / "art");
+        WriteFile(App() / "art" / "big.png", StringView(reinterpret_cast<const char*>(png.data()), png.size()));
+        _server->AnswerOnce(ArtGenGpuMethod::Post, kArtGenGpuOrdersPath, 200, R"({"id": "o1"})");
+        _server->AnswerOnce(ArtGenGpuMethod::Post, kArtGenGpuOrdersPath, 200, R"({"id": "o2"})");
+        Serve("o1", "done", {{"gem_5.png", "first picture", 5}});
+        Serve("o2", "done", {{"coin_5.png", "second picture", 5}});
+
+        ASSERT_TRUE(Call("artgen_enqueue", R"({"preset":"sprite","subjects":"a gem\na coin","count":1,"seed":5,"set":"things","reference":{"mode":"init","image":"art/big.png"}})").IsOk());
+        Pump();
+        Pump();
+
+        ASSERT_EQ(PostsOfOrders(), 2u);
+        const ArtGenOrderPictureCache* cache = _session->GetGpuPictureCache();
+        ASSERT_NE(cache, nullptr);
+        EXPECT_EQ(cache->GetDecodes(), 1u);
+        EXPECT_EQ(cache->GetEncodes(), 1u);
     }
 
     TEST_F(ArtGenGpuSessionTest, ASetsOrderOutlivesARestart) {

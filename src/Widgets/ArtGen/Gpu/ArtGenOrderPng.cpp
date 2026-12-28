@@ -1,6 +1,7 @@
 #include "ArtGenOrderPng.h"
 
 #include <SDL3/SDL.h>
+#include <cmath>
 
 /// RFC 1950 (zlib), RFC 1951 (deflate) and the PNG specification: one deflate block with its own Huffman codes over LZ77 matches
 namespace BECore {
@@ -22,6 +23,8 @@ namespace BECore {
         constexpr uint32_t kCodeLengthBits = 4;
         constexpr uint32_t kDynamicBlock = 2;
         constexpr uint32_t kAdlerModulus = 65521;
+        /// How often the matcher asks whether the block can still fit its budget
+        constexpr size_t kTokensPerBoundCheck = 4096;
 
         constexpr Array<uint16_t, 29> kLengthBase{3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
         constexpr Array<uint8_t, 29> kLengthExtra{0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
@@ -35,7 +38,52 @@ namespace BECore {
             uint16_t value = 0;
         };
 
-        Vector<Token> FindMatches(Span<const uint8_t> data) {
+        /// The symbol whose range of @p bases holds @p value
+        template <size_t Count>
+        size_t SymbolOf(const Array<uint16_t, Count>& bases, uint16_t value) {
+            return static_cast<size_t>(std::upper_bound(bases.begin(), bases.end(), value) - bases.begin()) - 1;
+        }
+
+        /// How often each symbol of the block's two codes occurs, and the bits that are written beside the codes
+        struct Counts {
+            Vector<uint32_t> literals = Vector<uint32_t>(kLiteralSymbols, 0);
+            Vector<uint32_t> distances = Vector<uint32_t>(kDistanceSymbols, 0);
+            uint64_t extraBits = 0;
+
+            void Add(const Token& token) {
+                if (token.length == 0) {
+                    ++literals[token.value];
+                    return;
+                }
+                const size_t length = SymbolOf(kLengthBase, token.length);
+                const size_t distance = SymbolOf(kDistanceBase, token.value);
+                ++literals[kFirstLengthSymbol + length];
+                ++distances[distance];
+                extraBits += kLengthExtra[length] + kDistanceExtra[distance];
+            }
+        };
+
+        /// No prefix code writes symbols of these counts in fewer bits than their entropy
+        double EntropyBits(const Vector<uint32_t>& weights) {
+            double total = 0;
+            double sum = 0;
+            for (const uint32_t weight : weights) {
+                if (weight > 0) {
+                    total += weight;
+                    sum += weight * std::log2(static_cast<double>(weight));
+                }
+            }
+            return total > 0 ? total * std::log2(total) - sum : 0;
+        }
+
+        /**
+         * None once the block is proven to be longer than @p maxBytes. The proof holds for the whole block from the tokens so far: the
+         * entropy of all symbols is at least that of any part of them taken alone, and the extra bits only add up
+         */
+        Optional<Vector<Token>> FindMatches(Span<const uint8_t> data, Counts& counts, size_t maxBytes) {
+            const auto tooLong = [&counts, maxBytes]() {
+                return (EntropyBits(counts.literals) + EntropyBits(counts.distances) + static_cast<double>(counts.extraBits)) / 8 > static_cast<double>(maxBytes);
+            };
             Vector<Token> tokens;
             Vector<int64_t> head(kHashSlots, -1);
             Vector<int64_t> previous(kWindow, -1);
@@ -72,10 +120,17 @@ namespace BECore {
                     best = 1;
                     tokens.push_back({0, data[at]});
                 }
+                counts.Add(tokens.back());
+                if (tokens.size() % kTokensPerBoundCheck == 0 && tooLong()) {
+                    return std::nullopt;
+                }
                 for (size_t i = 0; i < best; ++i) {
                     remember(at + i);
                 }
                 at += best;
+            }
+            if (tooLong()) {
+                return std::nullopt;
             }
             return tokens;
         }
@@ -201,27 +256,16 @@ namespace BECore {
             Vector<uint32_t> _codes;
         };
 
-        /// The symbol whose range of @p bases holds @p value
-        template <size_t Count>
-        size_t SymbolOf(const Array<uint16_t, Count>& bases, uint16_t value) {
-            return static_cast<size_t>(std::upper_bound(bases.begin(), bases.end(), value) - bases.begin()) - 1;
-        }
-
-        void Deflate(Span<const uint8_t> data, Vector<uint8_t>& out) {
-            const Vector<Token> tokens = FindMatches(data);
-            Vector<uint32_t> literalWeights(kLiteralSymbols, 0);
-            Vector<uint32_t> distanceWeights(kDistanceSymbols, 0);
-            for (const Token& token : tokens) {
-                if (token.length == 0) {
-                    ++literalWeights[token.value];
-                } else {
-                    ++literalWeights[kFirstLengthSymbol + SymbolOf(kLengthBase, token.length)];
-                    ++distanceWeights[SymbolOf(kDistanceBase, token.value)];
-                }
+        /// False when given up as FindMatches() does
+        bool Deflate(Span<const uint8_t> data, size_t maxBytes, Vector<uint8_t>& out) {
+            Counts counts;
+            const Optional<Vector<Token>> tokens = FindMatches(data, counts, maxBytes);
+            if (!tokens) {
+                return false;
             }
-            ++literalWeights[kEndOfBlock];
-            const HuffmanCode literals(CodeLengths(std::move(literalWeights)));
-            const HuffmanCode distances(CodeLengths(std::move(distanceWeights)));
+            ++counts.literals[kEndOfBlock];
+            const HuffmanCode literals(CodeLengths(std::move(counts.literals)));
+            const HuffmanCode distances(CodeLengths(std::move(counts.distances)));
 
             BitWriter bits(out);
             bits.Put(1, 1);  // the last block
@@ -239,7 +283,7 @@ namespace BECore {
                     bits.PutCode(length, kCodeLengthBits);
                 }
             }
-            for (const Token& token : tokens) {
+            for (const Token& token : *tokens) {
                 if (token.length == 0) {
                     literals.Put(bits, token.value);
                     continue;
@@ -253,6 +297,7 @@ namespace BECore {
             }
             literals.Put(bits, kEndOfBlock);
             bits.Flush();
+            return true;
         }
 
         /// Each row behind the filter whose differences add up to the least, as the PNG specification suggests
@@ -314,9 +359,11 @@ namespace BECore {
             PutBigEndian(png, SDL_crc32(0, png.data() + start, png.size() - start));
         }
 
-        Vector<uint8_t> Zlib(Span<const uint8_t> data) {
+        Optional<Vector<uint8_t>> Zlib(Span<const uint8_t> data, size_t maxBytes) {
             Vector<uint8_t> out{0x78, 0x9C};
-            Deflate(data, out);
+            if (!Deflate(data, maxBytes, out)) {
+                return std::nullopt;
+            }
             uint32_t low = 1;
             uint32_t high = 0;
             for (const uint8_t byte : data) {
@@ -330,6 +377,11 @@ namespace BECore {
     }  // namespace
 
     Vector<uint8_t> EncodeArtGenOrderPng(uint32_t width, uint32_t height, uint32_t channels, Span<const uint8_t> pixels) {
+        // No block is proven longer than this
+        return *EncodeArtGenOrderPngWithin(width, height, channels, pixels, SIZE_MAX);
+    }
+
+    Optional<Vector<uint8_t>> EncodeArtGenOrderPngWithin(uint32_t width, uint32_t height, uint32_t channels, Span<const uint8_t> pixels, size_t maxBytes) {
         const uint8_t colourType = channels == 1 ? 0 : (channels == 3 ? 2 : 6);
         Vector<uint8_t> header;
         PutBigEndian(header, width);
@@ -338,7 +390,11 @@ namespace BECore {
 
         Vector<uint8_t> png{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
         PutChunk(png, "IHDR", header);
-        PutChunk(png, "IDAT", Zlib(FilterRows(height, static_cast<size_t>(width) * channels, channels, pixels)));
+        const Optional<Vector<uint8_t>> data = Zlib(FilterRows(height, static_cast<size_t>(width) * channels, channels, pixels), maxBytes);
+        if (!data) {
+            return std::nullopt;
+        }
+        PutChunk(png, "IDAT", *data);
         PutChunk(png, "IEND", {});
         return png;
     }

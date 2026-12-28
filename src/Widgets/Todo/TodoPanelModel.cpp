@@ -4,8 +4,10 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogHistory.h>
+#include <BECore/Utils/HexText.h>
 #include <Events/RenderEvents.h>
 #include <Generated/TodoPanelModel.gen.hpp>
+#include <SDL3/SDL_time.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
@@ -33,6 +35,9 @@ namespace BECore {
         constexpr StringView kPreviewIndent = "  ";
         constexpr StringView kSigningIn = "Signing in...";
         constexpr StringView kOpenByHand = "Open the store's page in a browser and enter the code there.";
+        constexpr StringView kBeingEdited = "Being edited: Send replaces it, Clear leaves it as it is";
+        constexpr StringView kEditedElsewhere = "Another editor asked to send the entry you are editing: discard it in the list, or clear the form.";
+        constexpr StringView kMaybeSentBefore = "the store holds an entry with this id; it may be this one, sent before: look in the Entries tab";
         constexpr StringView kNoCliLogin = "No sign-in of todo.py was found: open Advanced and type the store's address, or run `todo.py login <address>` in a terminal.";
 
         /// Copies @p value into @p field when it differs; true when it did
@@ -95,15 +100,38 @@ namespace BECore {
             return name.empty() ? Format("Signed in at {}", session.GetStoreAddress()) : Format("Signed in as {} at {}", name, session.GetStoreAddress());
         }
 
-        void WriteRow(TodoPendingRow& row, const TodoOutboxItem& item, bool storeOffline) {
+        /// What makes the id of a title with no ASCII letter or digit its own: the local date, when the system tells it, and random digits
+        String MakeIdSuffix() {
+            String random = RandomHex(1).substr(0, kTodoIdRandomDigits);
+            SDL_Time now = 0;
+            SDL_DateTime date{};
+            if (!SDL_GetCurrentTime(&now) || !SDL_TimeToDateTime(now, &date, true)) {
+                return random;
+            }
+            return Format("{:04}{:02}{:02}-{}", date.year, date.month, date.day, random);
+        }
+
+        void WriteRow(TodoPendingRow& row, const TodoOutboxItem& item, bool storeOffline, StringView address, bool edited) {
             row.id = item.entry.id;
             row.title = item.entry.title;
             row.status = String(EnumUtils<TodoOutboxState>::ToString(item.state));
             row.canEdit = item.state == TodoOutboxState::Refused;
             row.canSendNow = item.state != TodoOutboxState::Sending;
             row.canDiscard = item.state != TodoOutboxState::Sending;
+            if (edited && item.state == TodoOutboxState::Refused) {
+                row.canEdit = false;
+                row.canSendNow = false;
+                row.text = String(kBeingEdited);
+                row.style = PanelTextStyle::Warning;
+                return;
+            }
             switch (item.state) {
                 case TodoOutboxState::Waiting:
+                    if (item.store.empty() || item.store != address) {
+                        row.text = Format("Waiting, filed for {}: Send now sends it to the store you are signed in to", item.store.empty() ? StringView("no store") : StringView(item.store));
+                        row.style = PanelTextStyle::Warning;
+                        break;
+                    }
                     row.text = storeOffline ? "Waiting: the store did not answer" : "Waiting to be sent";
                     row.style = storeOffline ? PanelTextStyle::Warning : PanelTextStyle::Disabled;
                     break;
@@ -266,7 +294,7 @@ namespace BECore {
         TodoSession& session = TodoSession::GetInstance();
         const bool addressMoved = SetIf(_seenLoginAddress, _view.loginAddress);
         const bool listsMoved = _dirty || !_listsBuilt || session.GetVersion() != _seenSessionVersion || session.GetState() != _seenState || _outbox.GetVersion() != _seenOutboxVersion ||
-                                session.GetStatusText() != _seenStatusText || session.GetSignIn().GetVersion() != _seenSignInVersion;
+                                session.GetStatusText() != _seenStatusText || session.GetSignIn().GetVersion() != _seenSignInVersion || session.IsSignInRejected() != _seenRejected;
         if (listsMoved) {
             RebuildLists();
         } else if (addressMoved) {
@@ -309,6 +337,7 @@ namespace BECore {
         const TodoState previousState = _seenState;
         _seenState = session.GetState();
         _seenStatusText = session.GetStatusText();
+        _seenRejected = session.IsSignInRejected();
         _dirty = false;
         _listsBuilt = true;
 
@@ -353,12 +382,13 @@ namespace BECore {
         const bool storeOffline = _seenState == TodoState::Offline || _submitOffline;
         _view.pending.resize(_outbox.Items().size());
         for (size_t i = 0; i < _view.pending.size(); ++i) {
-            WriteRow(_view.pending[i], _outbox.Items()[i], storeOffline);
+            const TodoOutboxItem& item = _outbox.Items()[i];
+            WriteRow(_view.pending[i], item, storeOffline, session.GetStoreAddress(), item.entry.id == _editingId);
         }
         _view.showPending = !_view.pending.empty();
         _view.windowTitle = _view.pending.empty() ? String(kWindowTitle) : Format("{} ({})", kWindowTitle, _view.pending.size());
 
-        _view.showSignIn = _seenState == TodoState::NoSignIn;
+        _view.showSignIn = _seenState == TodoState::NoSignIn || _seenRejected;
         _view.canSend = _view.hasAreas && _outboxUsable;
         _view.notice = _notice;
         _view.hasNotice = !_notice.empty();
@@ -395,7 +425,7 @@ namespace BECore {
                 _view.stateStyle = PanelTextStyle::Warning;
                 break;
             case TodoState::Refused:
-                _view.stateText = Format("The store said no: {}", status);
+                _view.stateText = _seenRejected ? Format("The store does not accept the sign-in: {}", status) : Format("The store said no: {}", status);
                 _view.stateStyle = PanelTextStyle::Error;
                 break;
         }
@@ -424,7 +454,7 @@ namespace BECore {
         _view.hasSignInText = !_view.signInText.empty();
         // The asset draws a line per style, so no text is the style no line is drawn for
         _view.signInStyle = !_view.hasSignInText ? PanelTextStyle::Disabled : (running ? PanelTextStyle::Normal : PanelTextStyle::Error);
-        _view.canSignIn = !session.IsBusy() && session.GetState() == TodoState::NoSignIn;
+        _view.canSignIn = !session.IsBusy() && (session.GetState() == TodoState::NoSignIn || session.IsSignInRejected());
     }
 
     // The flow decides that the page is the store's own; the model only hands it to the browser, once, and a failure is no stop: the code is on screen
@@ -447,22 +477,25 @@ namespace BECore {
         _pageNote.clear();
         _dirty = true;
         TodoSession& session = TodoSession::GetInstance();
-        if (session.GetState() == TodoState::NoSignIn && !session.IsBusy()) {
+        const bool rejected = session.IsSignInRejected();
+        const bool typed = !TrimTodoText(_view.loginAddress).empty();
+        // A rejected sign-in still knows its store, so the browser flow goes there with no address typed
+        const String address = rejected && !typed ? String(session.GetStoreAddress()) : _view.loginAddress;
+        if ((rejected || session.GetState() == TodoState::NoSignIn) && !session.IsBusy()) {
             const std::expected<Optional<TodoLogin>, String> cli = ImportTodoCliLogin(_cliLoginPath);
-            const bool typed = !TrimTodoText(_view.loginAddress).empty();
-            if (cli && *cli) {
+            if (cli && *cli && !session.IsRejectedToken((*cli)->token)) {
                 const std::expected<String, String> checked = typed ? CheckTodoAddress(_view.loginAddress) : std::expected<String, String>(String());
                 if (checked && (!typed || *checked == (*cli)->url)) {
                     UseCliLogin(**cli);
                     return;
                 }
             }
-            if (!typed) {
+            if (!typed && !rejected) {
                 _notice = cli ? String(kNoCliLogin) : cli.error();
                 return;
             }
         }
-        if (std::expected<void, String> started = session.StartSignIn(_view.loginAddress); !started) {
+        if (std::expected<void, String> started = session.StartSignIn(address); !started) {
             _notice = std::move(started.error());
         } else {
             _notice.clear();
@@ -474,37 +507,61 @@ namespace BECore {
         _view.tagHint = split.newTags.empty() ? String() : Format("{}{}", kNewTagPrefix, Join(split.newTags));
     }
 
-    bool TodoPanelModel::ContextKeyMoved() const {
-        if (!_previewBuilt || _view.attachContext != _previewAttach) {
+    bool TodoPanelModel::ContextKeyMoved() {
+        if (!_previewBuilt || _view.attachContext != _previewAttach || KeepsContext() != _previewKept) {
             return true;
         }
-        if (!_view.attachContext) {
+        if (!_view.attachContext || _previewKept) {
             return false;
         }
         if (_contextStale || GetLastViewportCapture().serial != _seenCaptureSerial || CurrentTodoGame() != _seenGame || CurrentTodoScene() != _seenScene) {
             return true;
         }
+        if (_source.GetHistory() != _seenHistory) {
+            return true;
+        }
+        NoteNewLogRecords();
+        return _logPending && _view.newEntryShown && Now() - _previewAt >= kTodoLogPreviewSeconds;
+    }
+
+    void TodoPanelModel::NoteNewLogRecords() {
         const LogHistory* history = _source.GetHistory();
-        return history != _seenHistory || (history != nullptr && history->GetVersion() != _seenHistoryVersion);
+        if (history == nullptr || history->GetVersion() == _seenHistoryVersion) {
+            return;
+        }
+        _seenHistoryVersion = history->GetVersion();
+        // Newest first, down to the records looked at before; Debug ones are not part of the context
+        for (size_t i = history->Size(); !_logPending && i > 0 && history->At(i - 1).sequence >= _seenLogSequence; --i) {
+            _logPending = history->At(i - 1).level != LogLevel::Debug;
+        }
+        _seenLogSequence = history->GetNextSequence();
     }
 
     String TodoPanelModel::MakeContext() {
-        const LogHistory* history = _source.GetHistory();
         _seenCaptureSerial = GetLastViewportCapture().serial;
         _seenGame = CurrentTodoGame();
         _seenScene = CurrentTodoScene();
-        _seenHistory = history;
-        _seenHistoryVersion = history != nullptr ? history->GetVersion() : 0;
         return _source.GatherJson();
     }
 
     void TodoPanelModel::RebuildPreview() {
         _previewBuilt = true;
         _previewAttach = _view.attachContext;
+        _previewKept = KeepsContext();
         if (!_view.attachContext) {
             _view.contextPreview = String(kNoContext);
             return;
         }
+        if (_previewKept) {
+            _view.contextPreview = FormatPreview(_editingContext);
+            return;
+        }
+        const LogHistory* history = _source.GetHistory();
+        _seenHistory = history;
+        _seenHistoryVersion = history != nullptr ? history->GetVersion() : 0;
+        _seenLogSequence = history != nullptr ? history->GetNextSequence() : 0;
+        _logPending = false;
+        _previewAt = Now();
         _view.contextPreview = FormatPreview(MakeContext());
         _contextStale = false;
     }
@@ -604,9 +661,31 @@ namespace BECore {
             return false;
         }
         item = _outbox.Find(target);
+        const StringView address = session.GetStoreAddress();
+        if (item == nullptr || item->state != TodoOutboxState::Waiting || address.empty() || item->store != address) {
+            return false;
+        }
+        const bool wasSent = item->sent;
+        // On disk before the request: an editor that ends with it on its way still knows that the store may hold the entry
+        String notice = _notice;
+        std::expected<void, String> marked = ChangeOutbox([&target](TodoOutbox& outbox) -> std::expected<void, String> {
+            outbox.MarkSent(target, true);
+            return {};
+        });
+        if (!marked) {
+            _notice = std::move(marked.error());
+            _sendBlockedAt = Now();
+            _dirty = true;
+            return false;
+        }
+        if (_notice.empty()) {
+            _notice = std::move(notice);
+        }
+        item = _outbox.Find(target);
         if (item == nullptr || item->state != TodoOutboxState::Waiting || !session.SubmitNewEntry(item->entry)) {
             return false;
         }
+        _sendingWasSent = wasSent;
         _sendLock = std::move(*lock);
         _sendingId = target;
         _outbox.MarkSending(target);
@@ -618,10 +697,10 @@ namespace BECore {
 
     void TodoPanelModel::SendNextWaiting() {
         const TodoSession& session = TodoSession::GetInstance();
-        if (!_open || session.IsBusy() || session.GetState() == TodoState::NoSignIn) {
+        if (!_open || session.IsBusy() || session.GetState() == TodoState::NoSignIn || session.IsSignInRejected()) {
             return;
         }
-        const TodoOutboxItem* next = _outbox.NextToSend();
+        const TodoOutboxItem* next = _outbox.NextToSend(session.GetStoreAddress());
         if (next == nullptr || (_sendBlockedAt && Now() - *_sendBlockedAt < kTodoSendLockRetrySeconds)) {
             return;
         }
@@ -637,10 +716,13 @@ namespace BECore {
         if (!result) {
             return;
         }
-        // Another model of an earlier open of the tab may have sent it: the result names the entry
+        // Another model of an earlier open of the tab may have sent it: the result names the entry, and whether it was tried before is not
+        // known here, so it counts as tried
+        const bool earlierTry = _sendingId.empty() || _sendingWasSent;
         const String sent = _sendingId.empty() ? result->id : std::move(_sendingId);
         _sendingId.clear();
         _dirty = true;
+        const bool forgetSent = !result->mayBeStored && !earlierTry;
         switch (result->kind) {
             case TodoSubmitKind::Done:
                 _submitOffline = false;
@@ -651,23 +733,72 @@ namespace BECore {
                 }
                 break;
             case TodoSubmitKind::Offline:
-                _submitOffline = true;
-                _lastTry = Now();
+            case TodoSubmitKind::SignInRejected:
+                // A rejected sign-in is no fault of the entry and no offline store: it waits for the next sign-in
+                _submitOffline = result->kind == TodoSubmitKind::Offline;
+                if (_submitOffline) {
+                    _lastTry = Now();
+                }
                 _outbox.OnOffline(sent);
+                if (forgetSent) {
+                    ChangeOutboxOrKeep([&sent](TodoOutbox& outbox) { outbox.MarkSent(sent, false); }, {});
+                }
                 break;
             case TodoSubmitKind::Refused:
                 _submitOffline = false;
-                ChangeOutboxOrKeep(
-                    [&sent, &result](TodoOutbox& outbox) {
-                        // The file's row is waiting, and only one that is being sent takes a refusal
-                        outbox.MarkSending(sent);
-                        outbox.OnRefused(sent, result->text);
-                    },
-                    {});
+                Refuse(sent, result->text, forgetSent);
                 break;
+            case TodoSubmitKind::IdTaken: {
+                _submitOffline = false;
+                const auto found = _idRenames.find(sent);
+                const uint32_t renames = found != _idRenames.end() ? found->second : 0;
+                if (earlierTry) {
+                    Refuse(sent, String(kMaybeSentBefore), false);
+                } else if (renames < kTodoMaxIdRenames) {
+                    RenameTakenEntry(sent, renames + 1);
+                } else {
+                    Refuse(sent, result->text, true);
+                }
+                break;
+            }
         }
         // Only now: another editor that takes the lock reads what became of the entry
         _sendLock.reset();
+    }
+
+    void TodoPanelModel::Refuse(const String& id, const String& refusal, bool forgetSent) {
+        ChangeOutboxOrKeep(
+            [&id, &refusal, forgetSent](TodoOutbox& outbox) {
+                // The file's row is waiting, and only one that is being sent takes a refusal
+                outbox.MarkSending(id);
+                outbox.OnRefused(id, refusal);
+                if (forgetSent) {
+                    outbox.MarkSent(id, false);
+                }
+            },
+            {});
+    }
+
+    void TodoPanelModel::RenameTakenEntry(const String& id, uint32_t renames) {
+        // The store holds it, though the list may not show it: a closed entry, or one this token cannot read
+        _retiredIds.push_back(id);
+        const String suffix = MakeIdSuffix();
+        String renamed;
+        ChangeOutboxOrKeep(
+            [this, &id, &suffix, &renamed](TodoOutbox& outbox) {
+                const TodoOutboxItem* item = outbox.Find(id);
+                if (item == nullptr) {
+                    return;
+                }
+                if (renamed.empty()) {
+                    renamed = MakeTodoEntryId(item->entry.title, suffix, [this, &outbox](StringView candidate) { return outbox.Find(candidate) != nullptr || IsTaken(candidate); });
+                }
+                outbox.Rename(id, renamed);
+            },
+            {});
+        if (!renamed.empty()) {
+            _idRenames[renamed] = renames;
+        }
     }
 
     void TodoPanelModel::Send() {
@@ -689,12 +820,18 @@ namespace BECore {
         entry.newTags = std::move(tags.newTags);
         entry.inbox = true;
         if (_view.attachContext) {
-            entry.context = MakeContext();
+            entry.context = KeepsContext() ? _editingContext : MakeContext();
         }
         // The id, the limit and the size are checked against the file as it is now: another editor may have queued since
-        std::expected<void, String> added = ChangeOutbox([this, &entry](TodoOutbox& outbox) {
-            entry.id = MakeTodoEntryId(entry.title, [this, &outbox](StringView id) { return outbox.Find(id) != nullptr || IsTaken(id); });
-            return outbox.Add(entry);
+        const String suffix = MakeIdSuffix();
+        const String store(session.GetStoreAddress());
+        std::expected<void, String> added = ChangeOutbox([this, &entry, &suffix, &store](TodoOutbox& outbox) -> std::expected<void, String> {
+            // The edited entry goes out in the same write: one that is waiting again may be on its way from another editor
+            if (!_editingId.empty() && outbox.Find(_editingId) != nullptr && !outbox.TakeForEdit(_editingId)) {
+                return std::unexpected(String(kEditedElsewhere));
+            }
+            entry.id = MakeTodoEntryId(entry.title, suffix, [this, &outbox](StringView id) { return outbox.Find(id) != nullptr || IsTaken(id); });
+            return outbox.Add(entry, store);
         });
         if (!added) {
             // What is not on disk is not queued: the form keeps the text
@@ -707,22 +844,31 @@ namespace BECore {
         _view.body.clear();
         _view.tagsText.clear();
         _view.formError.clear();
+        EndEdit();
         _dirty = true;
     }
 
     void TodoPanelModel::SendNow(StringView id) {
         const TodoOutboxItem* item = _outbox.Find(id);
-        if (item == nullptr) {
+        if (item == nullptr || item->state == TodoOutboxState::Sending || id == _editingId) {
             return;
         }
-        if (item->state == TodoOutboxState::Refused) {
-            ChangeOutboxOrKeep([id](TodoOutbox& outbox) { outbox.Retry(id); }, {});
-        } else if (item->state != TodoOutboxState::Waiting) {
-            return;
+        const TodoSession& session = TodoSession::GetInstance();
+        // The person's word that it goes to this store, whatever it was filed for
+        const String target(id);
+        const String address(session.GetStoreAddress());
+        if (item->state == TodoOutboxState::Refused || (!address.empty() && item->store != address)) {
+            ChangeOutboxOrKeep(
+                [&target, &address](TodoOutbox& outbox) {
+                    outbox.Retry(target);
+                    if (!address.empty()) {
+                        outbox.SetStore(target, address);
+                    }
+                },
+                {});
         }
         _dirty = true;
         _sendBlockedAt.reset();
-        const TodoSession& session = TodoSession::GetInstance();
         if (session.GetState() == TodoState::NoSignIn || session.IsBusy() || !SendItem(id)) {
             // A later frame sends it; the delay after an offline try is for the loop, not for the person
             _hasTried = false;
@@ -734,29 +880,48 @@ namespace BECore {
             _view.formError = "Clear the form or send it before editing a waiting entry.";
             return;
         }
-        const TodoOutboxItem* item = _outbox.Find(id);
+        // Copied first: the id may be a view into the list the read below replaces
+        const String target(id);
+        // The file as it is now: another editor may have discarded it or asked to send it again, and then there is nothing to edit
+        if (!ReadOutbox()) {
+            return;
+        }
+        const TodoOutboxItem* item = _outbox.Find(target);
         if (item == nullptr || item->state != TodoOutboxState::Refused) {
             return;
         }
-        // Taken from the file as it is now: another editor may have discarded it or asked to send it again, and then there is nothing to edit
-        Optional<TodoNewEntry> entry;
-        ChangeOutboxOrKeep([&entry, id](TodoOutbox& outbox) { entry = outbox.TakeForEdit(id); }, id);
-        if (!entry) {
-            return;
-        }
-        _retiredIds.push_back(entry->id);
-        _view.title = std::move(entry->title);
-        _view.body = std::move(entry->body);
-        Vector<String> tags = std::move(entry->tags);
-        for (String& tag : entry->newTags) {
-            tags.push_back(std::move(tag));
+        const TodoNewEntry& entry = item->entry;
+        // The store may hold this id, so the edited entry gets another
+        _retiredIds.push_back(entry.id);
+        _editingId = entry.id;
+        _editingContext = entry.context;
+        _view.title = entry.title;
+        _view.body = entry.body;
+        Vector<String> tags = entry.tags;
+        for (const String& tag : entry.newTags) {
+            tags.push_back(tag);
         }
         _view.tagsText = Join(tags);
-        _view.area = std::move(entry->area);
+        _view.area = entry.area;
         _modelArea = _view.area;
         _areaChosen = true;
-        _view.attachContext = !entry->context.empty();
+        _view.attachContext = !entry.context.empty();
+        _view.keepContext = true;
+        _view.canKeepContext = !entry.context.empty();
         _view.formError.clear();
+        _previewBuilt = false;
+        _dirty = true;
+    }
+
+    void TodoPanelModel::EndEdit() {
+        _editingId.clear();
+        _editingContext.clear();
+        _view.canKeepContext = false;
+        _dirty = true;
+    }
+
+    bool TodoPanelModel::KeepsContext() const {
+        return !_editingContext.empty() && _view.keepContext;
     }
 
     void TodoPanelModel::Discard(StringView id) {
@@ -764,6 +929,10 @@ namespace BECore {
         // The file does not know what is being sent, so the guard is on the list
         if (item == nullptr || item->state == TodoOutboxState::Sending) {
             return;
+        }
+        // Before the change replaces the list the id may be a view into
+        if (id == _editingId) {
+            EndEdit();
         }
         ChangeOutboxOrKeep([id](TodoOutbox& outbox) { outbox.Discard(id); }, id);
     }
@@ -786,6 +955,7 @@ namespace BECore {
         _view.body.clear();
         _view.tagsText.clear();
         _view.formError.clear();
+        EndEdit();
     }
 
     bool TodoPanelModel::RunCommand(StringView id, StringView argument) {

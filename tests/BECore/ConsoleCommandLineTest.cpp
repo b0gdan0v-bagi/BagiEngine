@@ -356,6 +356,21 @@ namespace BECore::Tests {
         EXPECT_EQ(output.At(0).text.find("... ("), ConsoleOutput::kMaxLineBytes - 1);
     }
 
+    TEST_F(ConsoleCommandLineTest, ATextOfSeveralLinesGivesAnOutputLineEach) {
+        ConsoleOutput& output = session.GetOutput();
+        output.Append(ConsoleOutputKind::Error, "one\ntwo\r\n\nfour\n");
+        ASSERT_EQ(output.Size(), 4u);
+        EXPECT_EQ(output.At(0).text, "one");
+        EXPECT_EQ(output.At(1).text, "two");
+        EXPECT_EQ(output.At(2).text, "");
+        EXPECT_EQ(output.At(3).text, "four");
+        EXPECT_EQ(output.At(3).kind, ConsoleOutputKind::Error);
+
+        output.Clear();
+        output.Append(ConsoleOutputKind::Note, "");
+        EXPECT_EQ(output.Size(), 1u);
+    }
+
     TEST_F(ConsoleCommandLineTest, TheHistoryIsBoundedAndAnEqualCommandMovesToTheEnd) {
         ConsoleCommandHistory history;
         for (size_t i = 0; i < kMaxConsoleHistory + 6; ++i) {

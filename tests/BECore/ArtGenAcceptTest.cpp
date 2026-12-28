@@ -1041,6 +1041,50 @@ namespace BECore::Tests {
         EXPECT_FALSE(record.Root().Find("seed").has_value()) << "the earlier variant's seed is not carried over";
     }
 
+    TEST_F(ArtGenAcceptTest, ARecordThatIsThereAndDoesNotReadStopsAnImageAndASoundAccept) {
+        const Path assets = folder / "assets";
+        const Path image = folder / "out" / "real.png";
+        ASSERT_NO_FATAL_FAILURE(WriteRealPng(image, 256, 256, {40, 40, 100, 100}));
+        const Path sound = folder / "out" / "knock.wav";
+        const auto wav = EncodeWav(Vector<float>(2000, 0.25f), AudioFormat{22050, 1}, WavSampleFormat::Pcm16);
+        ASSERT_TRUE(wav.has_value());
+        WriteFile(sound, StringView(reinterpret_cast<const char*>(wav->data()), wav->size()));
+        ArtGenSoundTarget target;
+        target.name = "knock";
+
+        for (const char* broken : {R"({"seed": 7,)", "[7]"}) {
+            SCOPED_TRACE(broken);
+            WriteFile(provenance, broken);
+            const auto picture = CopyVariantIntoAssets(image, provenance, assets, "queen", ArtGenImagePlan{});
+            ASSERT_FALSE(picture.has_value());
+            EXPECT_NE(picture.error().find("queen_7.artgen.json"), String::npos) << picture.error().c_str();
+            const auto clip = WriteSoundIntoAssets(sound, provenance, assets, target, ArtGenSoundSettings{});
+            ASSERT_FALSE(clip.has_value());
+            EXPECT_NE(clip.error().find("queen_7.artgen.json"), String::npos) << clip.error().c_str();
+            EXPECT_FALSE(PathExists(assets / "artgen"));
+        }
+    }
+
+    TEST_F(ArtGenAcceptTest, AnAcceptedPictureIsItsVariantsGenerationAlsoAfterKeepAndAnotherPictureOfTheSeedIsNot) {
+        const Path assets = folder / "assets";
+        const Path source = folder / "out" / "real.png";
+        ASSERT_NO_FATAL_FAILURE(WriteRealPng(source, 256, 256, {40, 40, 100, 100}));
+        WriteFile(provenance, R"({"seed": 7, "subject": "queen", "checks": {"passed": true, "b": [1, 2.5]}})");
+        const Path other = folder / "out" / "other_7.artgen.json";
+        WriteFile(other, R"({"seed": 7, "subject": "king", "checks": {"passed": true, "b": [1, 2.5]}})");
+
+        for (const ArtGenImagePlan& plan : {ArtGenImagePlan{}, kIdentity}) {
+            SCOPED_TRACE(plan.settings.IsIdentity() ? "identity" : "processed");
+            const auto copied = CopyVariantIntoAssets(source, provenance, assets, "queen", plan);
+            ASSERT_TRUE(copied.has_value()) << copied.error().c_str();
+            EXPECT_TRUE(Require(IsSameArtGenGeneration(copied->provenanceFile, provenance)));
+            EXPECT_FALSE(Require(IsSameArtGenGeneration(copied->provenanceFile, other)));
+            ASSERT_TRUE(MarkProvenanceKept(copied->provenanceFile, 7, "2026-11-17T10:00:00Z").has_value());
+            EXPECT_TRUE(Require(IsSameArtGenGeneration(copied->provenanceFile, provenance)));
+        }
+        EXPECT_FALSE(IsSameArtGenGeneration(assets / "artgen" / "none.artgen.json", provenance).has_value());
+    }
+
     namespace {
 
         class FakeTexture : public IResource {

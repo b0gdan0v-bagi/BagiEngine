@@ -8,6 +8,7 @@
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Utils/Environment.h>
 #include <SDL3/SDL_filesystem.h>
 #include <filesystem>
 #include <random>
@@ -398,8 +399,8 @@ namespace BECore {
     }
 
     Path EditorUserDirectory() {
-        if (const char* overridden = std::getenv(kEditorDirectoryEnvironmentVariable); overridden != nullptr && overridden[0] != '\0') {
-            return Path(overridden);
+        if (const Optional<String> overridden = ReadEnvironmentVariable(kEditorDirectoryEnvironmentVariable)) {
+            return Path(overridden->c_str());
         }
         if (const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow(); !window || !window->IsUnattended()) {
             return PersonDirectory();

@@ -130,6 +130,10 @@ namespace BECore {
             {"assetBrowser.reveal", Text("the virtual path of a content file or folder, as `asset_list` gives it")},
             {"assetBrowser.filter", Literal("which kind of file the Files panel lists", EnumUtils<AssetTypeFilter>::Names())},
             {"todo.entries.select", Text("the id of an entry of the Todo panel's list (`id` of its row)")},
+            {"todo.sendNow", Text("the id of an entry waiting to be sent (`id` of its row in the Todo panel)")},
+            {"todo.edit", Text("the id of a refused entry, which goes back into the form (`id` of its row in the Todo panel)")},
+            {"todo.discard", Text("the id of a waiting entry, which is thrown away for good (`id` of its row in the Todo panel)")},
+            {"console.showClient", Text("the name of a control client, whose calls the Console then shows")},
             {"mcpConnect.showCalls", Text("the name of a client of the MCP panel (`name` of its row)")},
             {"shaders.open", Text("the file and line of a problem (`location` of its row on the Shader Problems panel)")},
         };

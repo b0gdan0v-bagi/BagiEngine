@@ -12,6 +12,7 @@ namespace BECore::Tests {
 
     namespace {
 
+        constexpr StringView kStore = "https://todo.example.org";
         constexpr StringView kSecretTitle = "Private title of the person";
         constexpr StringView kSecretBody = "private-body-text-4711";
 
@@ -33,7 +34,7 @@ namespace BECore::Tests {
         TodoOutbox MakeOutbox(int count) {
             TodoOutbox outbox;
             for (int i = 1; i <= count; ++i) {
-                EXPECT_TRUE(outbox.Add(MakeEntry(Format("e{}", i))).has_value());
+                EXPECT_TRUE(outbox.Add(MakeEntry(Format("e{}", i)), String(kStore)).has_value());
             }
             return outbox;
         }
@@ -71,18 +72,18 @@ namespace BECore::Tests {
     TEST(TodoOutboxStateTest, AnOutboxKeepsTheOrderAndSendsTheOldestWaitingFirst) {
         TodoOutbox outbox = MakeOutbox(3);
         ASSERT_EQ(outbox.Items().size(), 3U);
-        ASSERT_NE(outbox.NextToSend(), nullptr);
-        EXPECT_EQ(outbox.NextToSend()->entry.id, "e1");
+        ASSERT_NE(outbox.NextToSend(kStore), nullptr);
+        EXPECT_EQ(outbox.NextToSend(kStore)->entry.id, "e1");
 
         ASSERT_TRUE(outbox.MarkSending("e1"));
         EXPECT_EQ(outbox.Items()[0].state, TodoOutboxState::Sending);
-        ASSERT_NE(outbox.NextToSend(), nullptr);
-        EXPECT_EQ(outbox.NextToSend()->entry.id, "e2");
+        ASSERT_NE(outbox.NextToSend(kStore), nullptr);
+        EXPECT_EQ(outbox.NextToSend(kStore)->entry.id, "e2");
 
         EXPECT_TRUE(outbox.OnDone("e1"));
         EXPECT_EQ(outbox.Items().size(), 2U);
         EXPECT_EQ(outbox.Items()[0].entry.id, "e2");
-        EXPECT_EQ(MakeOutbox(0).NextToSend(), nullptr);
+        EXPECT_EQ(MakeOutbox(0).NextToSend(kStore), nullptr);
     }
 
     TEST(TodoOutboxStateTest, OfflineBringsASendingItemBackAndARefusalIsNeverRetriedByItself) {
@@ -95,13 +96,49 @@ namespace BECore::Tests {
         EXPECT_TRUE(outbox.OnRefused("e1", "an id is taken"));
         EXPECT_EQ(outbox.Items()[0].state, TodoOutboxState::Refused);
         EXPECT_EQ(outbox.Items()[0].refusal, "an id is taken");
-        ASSERT_NE(outbox.NextToSend(), nullptr);
-        EXPECT_EQ(outbox.NextToSend()->entry.id, "e2");
+        ASSERT_NE(outbox.NextToSend(kStore), nullptr);
+        EXPECT_EQ(outbox.NextToSend(kStore)->entry.id, "e2");
 
         EXPECT_TRUE(outbox.Retry("e1"));
         EXPECT_EQ(outbox.Items()[0].state, TodoOutboxState::Waiting);
         EXPECT_TRUE(outbox.Items()[0].refusal.empty());
-        EXPECT_EQ(outbox.NextToSend()->entry.id, "e1");
+        EXPECT_EQ(outbox.NextToSend(kStore)->entry.id, "e1");
+    }
+
+    TEST(TodoOutboxStateTest, OnlyAnEntryOfTheAskedStoreIsNextAndARenameStartsAfresh) {
+        TodoOutbox outbox = MakeOutbox(2);
+        ASSERT_TRUE(outbox.Add(MakeEntry("no-store")).has_value());
+        ASSERT_TRUE(outbox.SetStore("e1", "https://other.example.org"));
+
+        ASSERT_NE(outbox.NextToSend(kStore), nullptr);
+        EXPECT_EQ(outbox.NextToSend(kStore)->entry.id, "e2");
+        EXPECT_EQ(outbox.NextToSend(""), nullptr) << "an entry of no store is not sent signed out";
+
+        ASSERT_TRUE(outbox.MarkSent("e2", true));
+        EXPECT_FALSE(outbox.Rename("e2", "e1")) << "a taken id";
+        ASSERT_TRUE(outbox.Rename("e2", "e2-2"));
+        ASSERT_NE(outbox.Find("e2-2"), nullptr);
+        EXPECT_FALSE(outbox.Find("e2-2")->sent);
+        EXPECT_EQ(outbox.Find("e2-2")->store, kStore);
+    }
+
+    TEST_F(TodoOutboxTest, TheStoreAndTheTryOfARowSurviveTheFileAndAreNotInTheRequest) {
+        TodoOutbox outbox;
+        ASSERT_TRUE(outbox.Add(MakeEntry("tried"), String(kStore)).has_value());
+        ASSERT_TRUE(outbox.Add(MakeEntry("fresh")).has_value());
+        ASSERT_TRUE(outbox.MarkSent("tried", true));
+        ASSERT_TRUE(WriteTodoOutbox(User(), outbox).has_value());
+
+        const TodoOutboxLoad load = Load();
+
+        ASSERT_EQ(load.outbox.Items().size(), 2U);
+        EXPECT_EQ(load.outbox.Items()[0].store, kStore);
+        EXPECT_TRUE(load.outbox.Items()[0].sent);
+        EXPECT_TRUE(load.outbox.Items()[1].store.empty());
+        EXPECT_FALSE(load.outbox.Items()[1].sent);
+        const String body = WriteTodoNewEntry(load.outbox.Items()[0].entry);
+        EXPECT_FALSE(Has(body, "store")) << body;
+        EXPECT_FALSE(Has(body, "sent")) << body;
     }
 
     TEST(TodoOutboxStateTest, ARefusalWithNoWordsGetsOneAndALongOneIsCut) {

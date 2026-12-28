@@ -32,6 +32,7 @@ namespace BECore {
         static constexpr size_t kMaxLines = 200;
         static constexpr size_t kMaxLineBytes = 4096;
 
+        /// A text of several lines gives a line for each of them; a break at the end adds no empty one
         void Append(ConsoleOutputKind kind, StringView text);
         void Clear();
 
@@ -50,6 +51,8 @@ namespace BECore {
         }
 
     private:
+        void AppendLine(ConsoleOutputKind kind, StringView text);
+
         Vector<ConsoleOutputLine> _lines;
         size_t _first = 0;  // the oldest line once the ring is full; 0 before
         uint64_t _version = 0;

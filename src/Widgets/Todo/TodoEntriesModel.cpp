@@ -182,8 +182,18 @@ namespace BECore {
             _view.tagItems.push_back(std::move(tag));
         }
         KeepItem(_view.status, _view.statusItems);
-        KeepItem(_view.areaFilter, _view.areaItems);
-        KeepItem(_view.tag, _view.tagItems);
+        // Before the store has answered the lists are short of what it holds, which is no reason to drop a choice
+        if (session.GetState() == TodoState::Ready) {
+            KeepItem(_view.areaFilter, _view.areaItems);
+            KeepItem(_view.tag, _view.tagItems);
+        } else {
+            if (_view.areaFilter.empty()) {
+                _view.areaFilter = _view.areaItems.front();
+            }
+            if (_view.tag.empty()) {
+                _view.tag = _view.tagItems.front();
+            }
+        }
     }
 
     void TodoEntriesModel::RebuildRows() {
@@ -267,7 +277,8 @@ namespace BECore {
         const TodoEntry* entry = FindSelected();
         _historyDirty = true;
         if (entry == nullptr) {
-            if (!_selectedId.empty()) {
+            // Only a list the store has just given says an entry is gone
+            if (!_selectedId.empty() && session.GetState() == TodoState::Ready) {
                 _view.goneText = Format("{} is no longer in the list", _selectedId);
                 _view.hasGone = true;
                 _selectedId.clear();

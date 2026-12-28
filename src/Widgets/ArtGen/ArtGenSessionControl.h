@@ -26,6 +26,9 @@ namespace BECore::ArtGenControl {
 
     /// The error of a setup action cancelled before the service took it: the job of the setup reads it as cancelled, not failed
     inline constexpr StringView kSetupCancelledText = "cancelled";
+    /// The errors of an action whose service no longer has it
+    inline constexpr StringView kRunLostText = "the service lost the run";
+    inline constexpr StringView kSetupLostText = "the service lost the setup action";
 
     inline ControlError InvalidParams(StringView message) {
         return ControlError{String(ControlErrors::kInvalidParams), String(message)};

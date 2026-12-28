@@ -93,4 +93,23 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(DecodePngImage(pictures[0].bytes, kWidth)).pixels[0], 12);
     }
 
+    TEST(ArtGenOrderPicturesTest, APngProvenLongerThanItsBudgetIsGivenUpAndOneThatFitsIsTheSame) {
+        constexpr uint32_t kSide = 300;
+        const Vector<uint8_t> pixels = Mixed(kSide, kSide, 3);
+        const Vector<uint8_t> whole = EncodeArtGenOrderPng(kSide, kSide, 3, pixels);
+
+        EXPECT_FALSE(EncodeArtGenOrderPngWithin(kSide, kSide, 3, pixels, whole.size() / 2).has_value());
+        EXPECT_TRUE(Require(EncodeArtGenOrderPngWithin(kSide, kSide, 3, pixels, whole.size())) == whole);
+    }
+
+    TEST(ArtGenOrderPicturesTest, TheCacheHoldsItsNewestFiles) {
+        ArtGenOrderPictureCache cache;
+        const auto file = [](size_t n) { return ArtGenOrderPictureFile{Format("{}.png", n), 1, 1}; };
+        for (size_t i = 0; i <= kMaxArtGenOrderCachedPictures; ++i) {
+            cache.Add(file(i), 1, 1);
+        }
+        EXPECT_EQ(cache.Find(file(0)), nullptr);
+        EXPECT_NE(cache.Find(file(kMaxArtGenOrderCachedPictures)), nullptr);
+    }
+
 }  // namespace BECore::Tests

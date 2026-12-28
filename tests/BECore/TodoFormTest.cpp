@@ -6,7 +6,7 @@ namespace BECore::Tests {
     namespace {
 
         String IdOf(StringView title) {
-            return MakeTodoEntryId(title, [](StringView) { return false; });
+            return MakeTodoEntryId(title, "20260102-1a2b", [](StringView) { return false; });
         }
 
         TodoNewEntry ValidEntry() {
@@ -35,12 +35,12 @@ namespace BECore::Tests {
         EXPECT_EQ(IdOf("v2.0 Release"), "v2-0-release");
     }
 
-    TEST(TodoFormTest, NonAsciiLettersAreSeparatorsAndATitleWithNoneIsEntry) {
+    TEST(TodoFormTest, NonAsciiLettersAreSeparatorsAndATitleWithNoneTakesTheCallersSuffix) {
         EXPECT_EQ(IdOf("Ошибка в Board"), "board");
         EXPECT_EQ(IdOf("caf\xC3\xA9 menu"), "caf-menu");
-        EXPECT_EQ(IdOf("Ошибка"), "entry");
-        EXPECT_EQ(IdOf(""), "entry");
-        EXPECT_EQ(IdOf("!!! ???"), "entry");
+        EXPECT_EQ(IdOf("Ошибка"), "entry-20260102-1a2b");
+        EXPECT_EQ(IdOf(""), "entry-20260102-1a2b");
+        EXPECT_EQ(IdOf("!!! ???"), "entry-20260102-1a2b");
     }
 
     TEST(TodoFormTest, IdIsCutAtADashWithinTheLimit) {
@@ -66,20 +66,20 @@ namespace BECore::Tests {
             }
             return false;
         };
-        EXPECT_EQ(MakeTodoEntryId("My title", isTaken), "my-title-3");
-        EXPECT_EQ(MakeTodoEntryId("Other", isTaken), "other");
+        EXPECT_EQ(MakeTodoEntryId("My title", {}, isTaken), "my-title-3");
+        EXPECT_EQ(MakeTodoEntryId("Other", {}, isTaken), "other");
     }
 
     TEST(TodoFormTest, ASuffixStaysWithinTheLimit) {
         const String longId(kMaxTodoIdBytes, 'x');
         const auto isTaken = [&longId](StringView id) { return id == longId; };
-        const String id = MakeTodoEntryId(longId, isTaken);
+        const String id = MakeTodoEntryId(longId, {}, isTaken);
         EXPECT_EQ(id.size(), kMaxTodoIdBytes);
         EXPECT_TRUE(StringView(id).ends_with("-2")) << id;
     }
 
     TEST(TodoFormTest, AStoreThatTakesEveryIdDoesNotLoopForever) {
-        const String id = MakeTodoEntryId("a", [](StringView) { return true; });
+        const String id = MakeTodoEntryId("a", {}, [](StringView) { return true; });
         EXPECT_TRUE(StringView(id).starts_with("a-")) << id;
     }
 
