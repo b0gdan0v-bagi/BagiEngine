@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/File/Path.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <expected>
 
@@ -13,12 +14,17 @@ namespace BECore {
      *
      * @note This header does not include CoreManager.h (ResourceManager.h includes it), the definition does.
      *
-     * @param virtualPath  Virtual path of the file (e.g., "config/SDLWindowConfig.xml").
+     * @param virtualPath  Virtual path of the file (e.g., "config/SDLWindowConfig.xml"), or an absolute one of the content
+     *                     (FileSystem::ResolveContentPath).
      * @param strictLayout IDeserializer::SetStrictLayout of an `.xml`, set before the load so that its errors have lines; a `.bin` has no layout.
      * @return The deserializer positioned at the root of the file, or a message when the extension is not supported,
      *         the path does not resolve or the file does not load.
      */
     std::expected<UniquePtr<IDeserializer>, String> OpenDeserializer(StringView virtualPath, bool strictLayout = false);
+
+    /// OpenDeserializer() for a `.xml` or `.bin` file of the disk that the program found itself, in a layer of a FileSystem of its own say.
+    /// The file is not held to the content: never for a path that content data names
+    std::expected<UniquePtr<IDeserializer>, String> OpenDeserializerOfFile(const Path& file, bool strictLayout = false);
 
     /**
      * @brief Write what the deserializer collected to the log: one LOG_ERROR per error, one LOG_WARNING per warning (finding).

@@ -91,7 +91,7 @@ namespace BECore {
 
     bool SpriteAtlasPanel::Pack(TextureLibrary& library, PoolString group) {
         FileSystem& files = CoreManager::GetFileSystem();
-        auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
+        auto resolve = [&files](StringView path) { return files.ResolveContentPath(path); };
         const AtlasIo io = _files != nullptr ? _files->io : AtlasIo{files.GetMountedPath(MountPoints::assets), resolve};
 
         auto written = WriteAtlas(library, group.ToStringView(), _settings, io);

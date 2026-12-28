@@ -36,7 +36,7 @@ namespace BECore {
         }
 
         if (virtualPath.ends_with(kBinaryExtension)) {
-            const Path realPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
+            const Path realPath = CoreManager::GetFileSystem().ResolveContentPath(virtualPath);
             if (realPath.Empty()) {
                 return Error(Format("Failed to resolve virtual path '{}'", virtualPath));
             }
@@ -48,6 +48,25 @@ namespace BECore {
         }
 
         return Error(Format("Unsupported file extension (expected .xml or .bin): '{}'", virtualPath));
+    }
+
+    std::expected<UniquePtr<IDeserializer>, String> OpenDeserializerOfFile(const Path& file, bool strictLayout) {
+        using Error = std::unexpected<String>;
+
+        if (file.View().ends_with(kBinaryExtension)) {
+            auto deserializer = MakeUnique<BinaryDeserializer>();
+            if (!deserializer->LoadFromFile(file)) {
+                return Error(Format("Failed to load binary '{}': {}", file.View(), FirstError(*deserializer)));
+            }
+            return UniquePtr<IDeserializer>(eastl::move(deserializer));
+        }
+
+        auto deserializer = MakeUnique<XmlDeserializer>();
+        deserializer->SetStrictLayout(strictLayout);
+        if (!deserializer->LoadFromFile(file)) {
+            return Error(Format("Failed to load XML '{}': {}", file.View(), FirstError(*deserializer)));
+        }
+        return UniquePtr<IDeserializer>(eastl::move(deserializer));
     }
 
     void LogDeserializeErrors(StringView configName, const IDeserializer& deserializer) {

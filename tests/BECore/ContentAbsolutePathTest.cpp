@@ -4,12 +4,15 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/ModelLoader.h>
 #include <BECore/Model/ModelResource.h>
+#include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Renderer/Material/MaterialLoader.h>
 #include <BECore/Renderer/Render3D/EnvironmentTexture.h>
 #include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/AssetParts.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/XmlResourceLoader.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -17,11 +20,18 @@
 #include <BECore/Scene/Spatial/DecalComponent.h>
 #include <BECore/Scene/Spatial/EnvironmentComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <BECore/Skeleton2D/SkeletonLoader.h>
+#include <BECore/SkeletonTest/SkeletonTestData.h>
 #include <BECore/Terrain/HeightMapLoader.h>
 #include <BECore/Terrain/HeightMapResource.h>
 #include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/Text/Font.h>
 #include <BECore/Text/FontLoader.h>
+#include <BECore/UI/UIDocument.h>
+#include <BECore/UI/UIDocumentLoader.h>
+#include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIScreenContent.h>
+#include <BECore/UI/UIWebDocumentLoader.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/EnvironmentFiles.h>
 #include <Common/GlbBuilder.h>
@@ -50,6 +60,9 @@ namespace BECore::Tests {
         constexpr uint32_t kStripHeight = 2;
         /// A side of a height map is 2^n + 1 samples of two bytes
         constexpr size_t kHeightMapBytes = 5 * 5 * 2;
+        /// The red channel of the box of kSheet, which the colour of an unstyled element does not have
+        constexpr uint8_t kSheetRed = 0x44;
+        constexpr StringView kSheet = "#Box { width: 8px; height: 8px; background: #445566; }";
 
         using Bytes = Vector<uint8_t>;
 
@@ -139,6 +152,43 @@ namespace BECore::Tests {
             return SplitAssetFile(path.ToStringView());
         }
 
+        bool LoadsXmlResource(PoolString path) {
+            XmlResourceLoader loader;
+            return loader.LoadSync(path)->GetState() == ResourceState::Loaded;
+        }
+
+        bool LoadsScreen(PoolString path) {
+            UIDocumentLoader loader;
+            return loader.LoadSync(path)->GetState() == ResourceState::Loaded;
+        }
+
+        bool LoadsWebScreen(PoolString path) {
+            UIWebDocumentLoader loader;
+            return loader.LoadSync(path)->GetState() == ResourceState::Loaded;
+        }
+
+        /// Whether the first element of the web screen at @p path got the colour of the style sheets these cases link
+        bool TakesTheSheetColour(PoolString path) {
+            UIWebDocumentLoader loader;
+            const IntrusivePtr<IResource> document = loader.LoadSync(path);
+            UIScreenContent content;
+            if (document->GetState() != ResourceState::Loaded || !static_cast<UIDocument&>(*document).Instantiate(content) || content.elements.empty()) {
+                ADD_FAILURE() << "no screen at " << path.ToStringView().data();
+                return false;
+            }
+            const Color colour = content.elements.front()->color;
+            return colour.r == kSheetRed;
+        }
+
+        bool OpensDocument(PoolString path) {
+            return OpenDeserializer(path.ToStringView()).has_value();
+        }
+
+        bool LoadsSkeleton(PoolString path) {
+            SkeletonLoader loader;
+            return loader.LoadSync(path)->GetState() == ResourceState::Loaded;
+        }
+
         /// A scatter field places its copies of @p model only when its density map was read
         bool PlacesByDensity(PoolString map, PoolString model) {
             constexpr const char* kScene = R"(
@@ -192,6 +242,14 @@ namespace BECore::Tests {
             const uint32_t square = builder.Accessor<float>("VEC3", {-0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.5f, 0.5f, 0.0f, -0.5f, 0.5f, 0.0f});
             const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
             return builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0}}])", square, indices));
+        }
+
+        Bytes BinaryDocument(const Path& scratch) {
+            BinarySerializer serializer;
+            EXPECT_TRUE(serializer.BeginObject("probe"));
+            serializer.EndObject();
+            EXPECT_TRUE(serializer.SaveToFile(scratch));
+            return Tests::ReadFileBytes(scratch);
         }
 
         Bytes Sound() {
@@ -395,6 +453,53 @@ namespace BECore::Tests {
     /// With no whole file the split one is what opens, so it is asked for by the whole file's name
     TEST_F(ContentAbsolutePathTest, ASplitAssetPartIsOpenedOnlyFromTheContent) {
         ExpectConfined("gem.sim.xml", "gem.asset.xml", ToBytes("<sim/>"), &OpensAssetPart);
+    }
+
+    TEST_F(ContentAbsolutePathTest, AWholeAssetIsOpenedOnlyFromTheContent) {
+        ExpectConfined("gem.asset.xml", ToBytes("<asset><sim/></asset>"), &OpensAssetPart);
+    }
+
+    /// A virtual path is also looked up in the working folder, which is no content: the split file found beside such an asset is left alone
+    TEST_F(ContentAbsolutePathTest, AnAssetOfTheWorkingFolderOpensByItsWholeFileThoughASplitOneLiesBesideIt) {
+        Write("outside", "cwd-gem.asset.xml", ToBytes("<asset><sim/></asset>"));
+        Write("outside", "cwd-gem.sim.xml", ToBytes("<sim/>"));
+        SetWriteTime(_folder.Root() / "outside" / "cwd-gem.asset.xml", -std::chrono::hours(1));
+        const ScopedCurrentDirectory enter(_folder.Root() / "outside");
+
+        EXPECT_TRUE(OpensAssetPart("cwd-gem.asset.xml"_intern));
+    }
+
+    TEST_F(ContentAbsolutePathTest, AnXmlResourceIsLoadedOnlyFromTheContent) {
+        ExpectConfined("table.xml", ToBytes("<root/>"), &LoadsXmlResource);
+    }
+
+    TEST_F(ContentAbsolutePathTest, AScreenInXmlIsLoadedOnlyFromTheContent) {
+        ExpectConfined("screen.ui.xml", ToBytes("<ui/>"), &LoadsScreen);
+    }
+
+    TEST_F(ContentAbsolutePathTest, AScreenInHtmlIsLoadedOnlyFromTheContent) {
+        ExpectConfined("screen.ui.html", ToBytes(R"(<div id="Box"></div>)"), &LoadsWebScreen);
+    }
+
+    TEST_F(ContentAbsolutePathTest, AStyleSheetOfAWebScreenIsReadOnlyFromTheContent) {
+        Write("inside", "own.css", ToBytes(kSheet));
+        Write("outside", "style.css", ToBytes(kSheet));
+        const auto screen = [this](const char* name, StringView href) { return Write("inside", name, ToBytes(Format(R"(<link rel="stylesheet" href="{}"><div id="Box"></div>)", href))); };
+
+        EXPECT_TRUE(TakesTheSheetColour(screen("beside.ui.html", "own.css"))) << "the control: a sheet of the content styles its screen";
+        EXPECT_FALSE(TakesTheSheetColour(screen("climbs.ui.html", "../outside/style.css")));
+    }
+
+    TEST_F(ContentAbsolutePathTest, AnXmlDocumentIsOpenedOnlyFromTheContent) {
+        ExpectConfined("values.xml", ToBytes("<root/>"), &OpensDocument);
+    }
+
+    TEST_F(ContentAbsolutePathTest, ABinaryDocumentIsOpenedOnlyFromTheContent) {
+        ExpectConfined("values.bin", BinaryDocument(_folder.Root() / "written.bin"), &OpensDocument);
+    }
+
+    TEST_F(ContentAbsolutePathTest, ASkeletonIsLoadedOnlyFromTheContent) {
+        ExpectConfined("arm.skeleton.xml", ToBytes(SaveSkeletonXml(MakeArmSkeleton())), &LoadsSkeleton);
     }
 
     TEST_F(ContentAbsolutePathTest, AnAssetIsSplitOnlyFromTheContentAndIntoIt) {

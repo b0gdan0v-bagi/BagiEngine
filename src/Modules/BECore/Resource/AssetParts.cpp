@@ -36,7 +36,8 @@ namespace BECore {
                 return fileSystem.ResolveContentPath(splitPath).Empty() ? String{} : splitPath;
             }
             const Path sibling = wholeReal.Parent() / PathFilename(splitPath);
-            return IsFresh(sibling, wholeReal) ? String(sibling.View()) : String{};
+            // A whole file of the working folder is found by its virtual path only: the loader refuses the real path of a split file beside it
+            return IsFresh(sibling, wholeReal) && !fileSystem.ResolveContentPath(sibling.View()).Empty() ? String(sibling.View()) : String{};
         }
 
         constexpr AssetPurpose kParts[] = {AssetPurpose::Sim, AssetPurpose::Visual, AssetPurpose::Editor};

@@ -284,6 +284,25 @@ namespace BECore::Tests {
         EXPECT_NE(MessageOf(answer, "Error Reference Windows|SpriteRendererComponent|texturePath").find("is outside the content"), String::npos) << "a drive path needs no disk";
     }
 
+    TEST_F(ContentValidateSceneTest, AScreenFileOutsideTheContentIsNotRead) {
+        constexpr StringView kFaulty = R"(<screen><elements>
+  <element type="UIElement" name="Logo"><components><component type="UIImageComponent" sprite="nowhere"/></components></element>
+</elements></screen>)";
+        const Path outside = _folder / "outside.ui.xml";
+        WriteFile(outside, kFaulty);
+        Write("assets/ui/faulty.ui.xml", kFaulty);
+        ASSERT_NO_FATAL_FAILURE(Start(Format(R"(
+<node name="Inside"><components><component type="UICanvasComponent" source="assets/ui/faulty.ui.xml"/></components></node>
+<node name="Outside"><components><component type="UICanvasComponent" source="{}"/></components></node>
+)",
+                                             outside.View())));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference Inside|UICanvasComponent|source", "Error Reference Outside|UICanvasComponent|source"}))
+            << "the control: the fault of the screen of the content is found; of the outside one only its path is";
+    }
+
     TEST_F(ContentValidateSceneTest, AKnownOrAnEmptyFontFamilyIsClean) {
         ASSERT_NO_FATAL_FAILURE(Start(R"(
 <node name="Known"><components><component type="TextComponent" fontFamily="Known"/></components></node>

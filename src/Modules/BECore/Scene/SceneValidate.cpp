@@ -407,7 +407,11 @@ namespace BECore {
                     finding.message = Format("{}: {}", ShownClientText(source), message);
                     _findings.Add(eastl::move(finding));
                 };
-                const Optional<String> text = XmlDocument::ReadFileBytes(files->ResolvePath(source));
+                const Path file = files->ResolveContentPath(source);
+                if (file.Empty()) {
+                    return;  // a file is there, so the path is one outside the content: the field has that finding already
+                }
+                const Optional<String> text = XmlDocument::ReadFileBytes(file);
                 if (!text) {
                     add(ContentFindingKind::Read, "the file cannot be read");
                     return;

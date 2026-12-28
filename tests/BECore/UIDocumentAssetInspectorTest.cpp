@@ -6,6 +6,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/UIInputEvents.h>
 #include <Widgets/AssetInspector/UIDocumentAssetInspector.h>
 #include <Widgets/AssetInspector/UIDocumentPreview.h>
@@ -84,11 +85,16 @@ namespace BECore::Tests {
             EngineEnvironment::EnsureCoreServices();
         }
 
+        void SetUp() override {
+            _mount.emplace(_temp.Root());
+        }
+
         void TearDown() override {
             CoreManager::GetUIVars().Clear();
             for (const String& path : _written) {
                 CoreManager::GetResourceManager().Evict(StringView(path.data(), path.size()));
             }
+            _mount.reset();
         }
 
         String Write(const char* name, const char* content) {
@@ -108,6 +114,7 @@ namespace BECore::Tests {
         }
 
         TestTempFolder _temp{"BagiEngineUIPreviewTest"};
+        Optional<ScopedContentMount> _mount;
         Vector<String> _written;
         TargetTally _targets;
         IntrusivePtr<TargetRenderer> _renderer = New<TargetRenderer>(_targets);
@@ -249,6 +256,7 @@ namespace BECore::Tests {
 
         void SetUp() override {
             AssetViewTest::SetUp();
+            _mount.emplace(_dir);
             WriteFile(_dir / kListed, "<ui/>");   // listed here; what it holds comes from the cache
             WriteFile(_dir / kUnknown, "<ui/>");  // listed here and unknown to the engine, so it does not load
             _renderer = New<TargetRenderer>(_targets);
@@ -257,6 +265,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            _mount.reset();
             AssetViewTest::TearDown();
             CoreManager::GetRendererManager().SetRenderer({});
             CoreManager::GetResourceManager().Evict(kUnknown);
@@ -305,6 +314,8 @@ namespace BECore::Tests {
 
         TargetTally _targets;
         IntrusivePtr<TargetRenderer> _renderer;
+
+        Optional<ScopedContentMount> _mount;
     };
 
     TEST_F(UIDocumentAssetInspectorTest, TheWindowShowsTheScreenFittedAndNeverAboveItsSize) {

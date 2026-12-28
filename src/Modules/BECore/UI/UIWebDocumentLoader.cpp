@@ -15,7 +15,7 @@ namespace BECore {
         constexpr StringView kHtmlExtension = ".ui.html";
 
         Optional<String> ReadVirtualFile(StringView virtualPath) {
-            const Path resolved = CoreManager::GetFileSystem().ResolvePath(virtualPath);
+            const Path resolved = CoreManager::GetFileSystem().ResolveContentPath(virtualPath);
             if (resolved.Empty()) {
                 return std::nullopt;
             }

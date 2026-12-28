@@ -10,6 +10,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/UICanvasRoundTrip.h>
 #include <Common/UITreeCompare.h>
@@ -75,9 +76,14 @@ namespace BECore::Tests {
             EngineEnvironment::EnsureCoreServices();
         }
 
+        void SetUp() override {
+            _mount.emplace(_temp.Root());
+        }
+
         void TearDown() override {
             _manager.Reset();
             CoreManager::GetResourceManager().ClearCache();
+            _mount.reset();
         }
 
         /// Loads a scene with one canvas on the node "Hud"
@@ -105,6 +111,7 @@ namespace BECore::Tests {
         }
 
         TestTempFolder _temp{"BagiEngineUIDocumentTest"};
+        Optional<ScopedContentMount> _mount;
         IntrusivePtr<SceneManager> _manager;
     };
 

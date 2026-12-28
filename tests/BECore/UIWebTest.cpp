@@ -45,6 +45,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UILayoutMatrix.h>
@@ -2652,6 +2653,7 @@ data-readout="true" data-zoom="x" data-heatmap="h" data-value-min="0" data-value
 
     TEST_F(UIWebTest, ADocumentInHtmlLoadsThroughTheResourceManagerAndBuildsTheSameElements) {
         const TestTempFolder temp("BagiEngineUIWebTest");
+        const ScopedContentMount mount(temp.Root());
         temp.Write("hud.css", kHudCss);
         const String path = temp.Write("hud.ui.html", Format("<link rel=\"stylesheet\" href=\"hud.css\">{}", kHudHtml));
 
