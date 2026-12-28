@@ -20,7 +20,7 @@ namespace BECore {
     /// What the lit pass of one picture draws and binds. All it refers to and points at outlives the LitPass
     struct LitPassInput {
         IGpuDevice& device;
-        PassDesc pass;  ///< the picture's colour target and depth, both cleared
+        PassDesc pass;  ///< the picture's colour target, opened as its `colorLoadOp` says, and its depth, cleared
         const LitFrameConstants& frame;
         LitSplit split;
 

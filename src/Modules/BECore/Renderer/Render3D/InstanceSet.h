@@ -43,9 +43,8 @@ namespace BECore {
      *
      * With a `fade` each copy is drawn by its own distance from the camera, the levels of a model being sets of the same copies: it keeps the
      * pixels of LodFadeShares, in the picture and in the shadow map (seen from the same camera), with depth written and nothing blended or
-     * sorted, and a group is drawn only when its box can give such a copy. The data of
-     * the copies must be written with InstanceBatches::Fade(). A material with a shader or a parameter block of its own cannot fade: the set is
-     * drawn as without a `fade`, every copy.
+     * sorted, and a group is drawn only when its box can give such a copy. The data of the copies must be written with InstanceBatches::Fade().
+     * A material with a shader or a parameter block of its own cannot fade: the set is drawn as without a `fade`, every copy.
      */
     struct InstanceSet {
         Mesh* mesh = nullptr;  ///< not owned; alive during Renderer3D::Render(). A skinned mesh has no pose here and the set is left out

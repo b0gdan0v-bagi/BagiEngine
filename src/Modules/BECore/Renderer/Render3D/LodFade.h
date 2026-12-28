@@ -30,7 +30,6 @@ namespace BECore {
 
     /// Which pixels a copy keeps: those whose LodFadeNoise() is at or above `out` and below `in`. Two sets that name one border share the
     /// pixels of a copy exactly, at every distance and with no state
-    /// Reference of the shader for the tests, the engine does not call it
     struct LodFadeShares {
         float in = 1.0f;   ///< switched in past the near border
         float out = 0.0f;  ///< gone past the far border or the draw distance
@@ -77,6 +76,7 @@ namespace BECore {
     }
 
     /// 0 up to the distance @p start, 1 from @p end, linear between
+    /// Reference of the shader for the tests, the engine does not call it
     [[nodiscard]] inline float LodFadeRamp(float distance, float start, float end) {
         constexpr float kLeastWidth = 1e-6f;
         return std::clamp((distance - start) / std::max(end - start, kLeastWidth), 0.0f, 1.0f);
