@@ -206,7 +206,7 @@ namespace BECore {
 
         /// The `level` filter of log_since and log_subscribe: "warning" (the default) or "error"
         std::expected<LogLevel, ControlError> ReadLogLevel(JsonView params) {
-            if (!FindParam(params, "level")) {
+            if (!FindGivenParam(params, "level")) {
                 return LogLevel::Warning;
             }
             const auto name = GetParamString(params, "level");
@@ -378,13 +378,11 @@ namespace BECore {
             }
 
             BatchState state;
-            if (FindParam(params, "continueOnError")) {
-                const auto continueOnError = GetParamBool(params, "continueOnError");
-                if (!continueOnError) {
-                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'continueOnError' has to be a boolean"));
-                }
-                state.continueOnError = *continueOnError;
+            const auto continueOnError = ReadOptionalParam<bool>(params, "continueOnError");
+            if (!continueOnError) {
+                return std::unexpected(continueOnError.error());
             }
+            state.continueOnError = continueOnError->value_or(false);
 
             state.entries.reserve(calls->Size());
             for (const JsonView call : calls->Items()) {
