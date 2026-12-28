@@ -1,5 +1,6 @@
 #include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/MipChain.h>
+#include <Common/GpuPassCases.h>
 #include <CoreVulkan/VulkanTexture.h>
 #include <CoreVulkan/VulkanTextureUpload.h>
 #include <Vulkan/VulkanTestSupport.h>
@@ -53,6 +54,28 @@ namespace BECore::Tests {
 
             ExpectNoResourceOfTheSize(backend, rgba.data(), 1, 1);
             EXPECT_EQ(UploadOfAWidePicture(backend, 1), ResourceState::Failed);
+        });
+    }
+
+    TEST(VulkanGpuContractTest, ADrawUnderAScissorWithoutAPixelIsNotCounted) {
+        ForEachOffscreenBackend(kBackSide, kBackSide, [](VulkanRendererBackend& backend) {
+            const GpuPass::Painter painter(backend, false);
+            const IntrusivePtr<Mesh> quad = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f);
+            backend.BeginFrame(GpuPass::kBackground);
+            backend.TakeRenderCounters();
+
+            painter.device->BeginPass(PassDesc{});
+            painter.device->SetScissor(Rect{static_cast<float>(kBackSide), 0.0f, 8.0f, 8.0f});
+            painter.Draw(*quad, GpuPass::kOrange);
+            EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 0u);
+            painter.device->SetScissor(Rect{0.0f, 0.0f, 8.0f, 8.0f});
+            painter.Draw(*quad, GpuPass::kOrange);
+            EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 1u);
+            painter.device->EndPass();
+
+            backend.EndFrame();
+            backend.Present();
+            backend.WaitIdle();
         });
     }
 

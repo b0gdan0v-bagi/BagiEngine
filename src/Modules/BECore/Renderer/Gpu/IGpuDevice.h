@@ -41,8 +41,10 @@ namespace BECore {
      * the viewport, no matrix has a variant per backend); the viewport and the scissor default to the whole target at the start of a pass.
      *
      * **Errors.** A call that breaks the contract (a draw without a pipeline, a block of the wrong size, a pipeline for other
-     * attachments or for another colour format) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules. In a
-     * frame the renderer skips (a minimized window) the recording calls do nothing and say nothing.
+     * attachments or for another colour format) is dropped and reported in the backend's log; GpuValidation.h holds the rules of the
+     * descriptions and GpuPassRecorder those of the recording calls. A refused call leaves what was bound as it was. A bind of frame data that
+     * fails for lack of memory (SetConstants(), SetFrameGeometry()) gives up what it was to replace, so a later draw is dropped instead of
+     * reading older data. In a frame the renderer skips (a minimized window) the recording calls do nothing and say nothing.
      *
      * **Lifetime.** A caller may hold the device and its resources after the renderer's Destroy(): they make and record nothing from then on.
      */
@@ -124,8 +126,9 @@ namespace BECore {
         virtual void SetViewport(const Rect& rect) = 0;
         virtual void SetScissor(const Rect& rect) = 0;
         /// Draws @p instanceCount instances of the triangles of the bound pipeline and buffers. @p firstIndex is in indices (not bytes),
-        /// @p vertexOffset is added to every index. An instance count of 0 draws nothing. Dropped and reported: a draw that leaves a texture slot
-        /// bound to nothing, for every slot the pipeline's shader declares, whether or not an `if` of the shader would read it.
+        /// @p vertexOffset is added to every index. Dropped and reported: a draw that leaves a texture slot bound to nothing, for every slot
+        /// the pipeline's shader declares, whether or not an `if` of the shader would read it. A draw that shows nothing (no index, no instance,
+        /// a viewport or a scissor without a pixel of the target) is neither recorded nor counted, and is no error.
         virtual void DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) = 0;
         /// DrawIndexedInstanced() of one instance
         void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) {
