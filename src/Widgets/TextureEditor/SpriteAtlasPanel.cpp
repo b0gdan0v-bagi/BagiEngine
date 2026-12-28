@@ -14,10 +14,6 @@ namespace BECore {
 
     namespace {
 
-        PoolString GroupOf(const SpriteEntry& entry) {
-            return entry.atlas.has_value() ? entry.atlas->name : PoolString{};
-        }
-
         /// The sprites of the active scene that show these library entries show the new pixels from the next frame
         void ReloadInActiveScene(const Vector<PoolString>& sprites) {
             SceneManager* scenes = CoreManager::FindSceneManager();
@@ -33,7 +29,7 @@ namespace BECore {
     }  // namespace
 
     void SpriteAtlasPanel::Sync(SpriteAtlasView& view, const TextureLibrary& library, const SpriteEntry& entry) {
-        const PoolString group = GroupOf(entry);
+        const PoolString group = entry.GetAtlasGroup();
         if (SyncNameField(library, entry, group)) {
             const StringView name = group.ToStringView();
             view.name.assign(name.data(), name.size());

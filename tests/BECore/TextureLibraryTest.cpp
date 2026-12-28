@@ -542,6 +542,11 @@ namespace BECore::Tests {
         EXPECT_EQ(written, WriteToString(byHand));
     }
 
+    TEST(TextureLibraryTest, TheAtlasGroupOfAnEntryIsTheNameOfItsLink) {
+        EXPECT_TRUE(MakeEntry("Plain", "assets/p.png", Rect(1, 2, 3, 4)).GetAtlasGroup().Empty());
+        EXPECT_EQ(MakeGroupMember("Member", "assets/m.png", Rect(5, 6, 7, 8), "ui").GetAtlasGroup().ToStringView(), "ui");
+    }
+
     TEST(TextureLibraryTest, AtlasLinksRoundTripInOrder) {
         TextureLibrary library;
         library.AddOrUpdate(MakeEntry("Plain", "assets/p.png", Rect(1, 2, 3, 4)));

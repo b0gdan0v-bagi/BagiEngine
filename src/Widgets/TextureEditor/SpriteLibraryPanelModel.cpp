@@ -415,7 +415,7 @@ namespace BECore {
         if (entry != nullptr) {
             _atlasPanel.Sync(_view.atlas, Library(), *entry);
         }
-        const PoolString group = entry != nullptr && entry->atlas.has_value() ? entry->atlas->name : PoolString{};
+        const PoolString group = entry != nullptr ? entry->GetAtlasGroup() : PoolString();
         SpriteAtlasPreviewView& preview = _view.preview;
         preview.hasGroup = !group.Empty();
         preview.anyPacked = preview.hasGroup && AtlasSummary(Library(), group.ToStringView()).packed > 0;
@@ -793,7 +793,7 @@ namespace BECore {
         }
         if (is(EditorCommandIds::kSpriteLibraryPack) || is(EditorCommandIds::kSpriteLibraryUnpack)) {
             const SpriteEntry* entry = GetSelected();
-            const PoolString group = entry != nullptr && entry->atlas.has_value() ? entry->atlas->name : PoolString{};
+            const PoolString group = entry != nullptr ? entry->GetAtlasGroup() : PoolString();
             if (group.Empty()) {
                 return true;
             }
