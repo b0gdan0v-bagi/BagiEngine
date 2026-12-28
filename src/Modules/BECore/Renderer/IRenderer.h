@@ -214,9 +214,8 @@ namespace BECore {
         // on the calling thread, from Present() or the RenderPresentEvent, not from here. A backend that reads its output back asynchronously
         // calls it frames later (GetMaxCaptureDelayFrames()). A new request replaces one not yet taken, whose callback gets an error; an empty
         // @p callback is never called and only drops the pending request. Once a lost device leaves a GPU backend drawing nothing, the pending
-        // request is answered with an error and a new one at once (not yet the WebGL one, which can hold a request until its context is back or
-        // Destroy()). The default, for a backend that cannot read its output back, calls @p callback at once with an error. In a skipped frame:
-        // SetPictureSkipped().
+        // request is answered with an error and a new one at once. The default, for a backend that cannot read its output back, calls @p callback
+        // at once with an error. In a skipped frame: SetPictureSkipped().
         virtual void RequestCapture(CaptureCallback callback);
 
         // RequestCapture() for @p target instead of the back buffer: @p callback gets the target as the frame being drawn leaves it, once, on the

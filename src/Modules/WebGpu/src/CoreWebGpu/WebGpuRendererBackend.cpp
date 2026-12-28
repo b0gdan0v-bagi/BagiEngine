@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Math/Vec4.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
@@ -30,8 +31,6 @@ namespace BECore {
         // How long WaitIdle() yields to the browser between two looks
         constexpr unsigned kWaitSliceMs = 1;
         constexpr StringView kDeviceLost = "the WebGPU device was lost";
-        // What a target bound without a Clear() before it starts with
-        const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 
         void OnWorkDone(WGPUQueueWorkDoneStatus /*status*/, WGPUStringView /*message*/, void* done, void* /*unused*/) {
             *static_cast<bool*>(done) = true;
@@ -173,7 +172,7 @@ namespace BECore {
             _gpuDevice = {};
         }
         _encoder.reset();
-        _boundTarget = {};
+        _output.ReleaseTargets();
         _resources.Destroy();
         _canvas.Destroy();
         _frameTimer.Destroy();
@@ -187,15 +186,12 @@ namespace BECore {
         _height = 0;
         _maxTextureSide = 0;
         _blockFormats = {};
-        _targetClearColor.reset();
-        _loggedBoundAtPresent = false;
-        _loggedDrawInGpuPass = false;
-        _loggedSetTargetInGpuPass = false;
-        _loggedUnsetTargetInGpuPass = false;
         _inFrame = false;
         _deviceLost = false;
 
-        AnswerCaptures(unanswered, "the renderer was destroyed before the capture was taken");
+        // Last: the callbacks may call the renderer
+        _output.Reset();
+        AnswerCaptures(unanswered, GpuOutputState::kDestroyed);
     }
 
     Vector<CaptureCallback> WebGpuRendererBackend::TakeReadbackCallbacks() {
@@ -213,7 +209,6 @@ namespace BECore {
         for (CaptureCallback& callback : taken) {
             callback(std::unexpected(String(error)));
         }
-        _capture.Answer(std::unexpected(String(error)));
     }
 
     bool WebGpuRendererBackend::NoteDeviceLoss() {
@@ -229,17 +224,9 @@ namespace BECore {
             TellWebGpuPageOfTheLoss();
         }
         Vector<CaptureCallback> unanswered = TakeReadbackCallbacks();
+        // Before any callback runs, so that one which asks again is refused
+        _output.LoseDevice(kDeviceLost);
         AnswerCaptures(unanswered, kDeviceLost);
-        return true;
-    }
-
-    bool WebGpuRendererBackend::RefuseCaptureOfLostDevice(CaptureCallback& callback) {
-        if (!NoteDeviceLoss()) {
-            return false;
-        }
-        if (callback) {
-            callback(std::unexpected(String(kDeviceLost)));
-        }
         return true;
     }
 
@@ -262,8 +249,7 @@ namespace BECore {
             }
             _frameTimer.BeginFrame();
         }
-        _frameClearColor = ColorToLinear(clearColor);
-        _frameClear = clearColor;
+        _output.SetFrameColor(clearColor);
     }
 
     bool WebGpuRendererBackend::FollowWindow() {
@@ -293,8 +279,7 @@ namespace BECore {
 
     void WebGpuRendererBackend::Clear(const Color& color) {
         Flush();
-        _targetClearColor = ColorToLinear(color);
-        _pendingClear = color;
+        _output.SetClearColor(color);
     }
 
     WGPUCommandEncoder WebGpuRendererBackend::FrameEncoder() {
@@ -311,11 +296,7 @@ namespace BECore {
         if (_gpuDevice) {
             _gpuDevice->ClosePassAtPresent();
         }
-        if (_boundTarget) {
-            if (!_loggedBoundAtPresent) {
-                _loggedBoundAtPresent = true;
-                LOG_ERROR("WebGpuRendererBackend: Present() found a render target still bound (SetRenderTarget() without UnsetRenderTarget()), it is unbound");
-            }
+        if (_output.IsTargetLeftBound()) {
             UnsetRenderTarget();
         }
         if (!_inFrame) {
@@ -326,18 +307,19 @@ namespace BECore {
         EndDrawPass();
         const WGPUCommandEncoder encoder = FrameEncoder();
         if (!_backBufferWritten) {
-            ClearColorView(encoder, _backBufferView.get(), _frameClearColor, _frameTimer.NextPass());
+            ClearColorView(encoder, _backBufferView.get(), ColorToLinear(_output.GetFrameColor()), _frameTimer.NextPass());
         }
         IntrusivePtr<WebGpuReadback> readback;
         bool unwritten = false;
-        if (_capture.callback) {
-            const auto* target = static_cast<const WebGpuRenderTarget*>(_capture.target.Get());
+        PendingCapture& capture = _output.GetCapture();
+        if (capture.callback) {
+            const auto* target = static_cast<const WebGpuRenderTarget*>(capture.target.Get());
             unwritten = target && !target->IsWritten();
             if (!unwritten) {
                 // What the alpha of a window's picture holds is not on the screen: the canvas is opaque. A target keeps its own
                 readback = WebGpuReadback::Record(_device.get(), encoder, target ? target->GetTexture() : _backBuffer.get(), target ? target->GetWidth() : _width,
-                                                  target ? target->GetHeight() : _height, !target && _window != nullptr, std::exchange(_capture.callback, {}));
-                _capture.target = {};
+                                                  target ? target->GetHeight() : _height, !target && _window != nullptr, std::exchange(capture.callback, {}));
+                capture.target = {};
             }
         }
         if (_canvas.IsCreated()) {
@@ -358,43 +340,28 @@ namespace BECore {
         }
         // Last: the callback may call the renderer
         if (unwritten) {
-            _capture.Answer(std::unexpected(String("nothing has drawn into the render target")));
+            capture.Answer(std::unexpected(String(GpuOutputState::kUnwrittenTarget)));
         }
     }
 
     void WebGpuRendererBackend::RequestCapture(CaptureCallback callback) {
-        if (!_device) {
-            if (callback) {
-                callback(std::unexpected(String("the WebGPU backend is not started")));
-            }
-            return;
+        // Without a start there is no device to have lost
+        if (_device) {
+            NoteDeviceLoss();
         }
-        if (RefuseCaptureOfLostDevice(callback)) {
-            return;
-        }
-        _capture.Replace(std::move(callback), {});
+        _output.RequestCapture(std::move(callback), _device ? StringView() : StringView("the WebGPU backend is not started"));
     }
 
     void WebGpuRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
+        if (_device) {
+            NoteDeviceLoss();
+        }
         const auto* webGpuTarget = dynamic_cast<const WebGpuRenderTarget*>(target.Get());
         // IsOwnedBy() also refuses a target of an earlier start, whose GPU texture is gone
         if (!_device || !webGpuTarget || !webGpuTarget->IsOwnedBy(_resources)) {
-            if (callback) {
-                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
-            }
-            return;
+            target = {};
         }
-        if (webGpuTarget->GetColorFormat() != ColorFormat::Output) {
-            // The read-back is of four bytes a pixel
-            if (callback) {
-                callback(std::unexpected(String("the capture reads a target of CreateRenderTarget(), not one of another colour format")));
-            }
-            return;
-        }
-        if (RefuseCaptureOfLostDevice(callback)) {
-            return;
-        }
-        _capture.Replace(std::move(callback), std::move(target));
+        _output.RequestTargetCapture(std::move(target), std::move(callback));
     }
 
     uint32_t WebGpuRendererBackend::GetMaxCaptureDelayFrames() const {
@@ -402,6 +369,7 @@ namespace BECore {
     }
 
     void WebGpuRendererBackend::WaitIdle() {
+        Flush();
         if (!_queue || !emscripten_has_asyncify()) {
             return;
         }
@@ -491,49 +459,25 @@ namespace BECore {
     void WebGpuRendererBackend::SetRenderTarget(IRenderTarget* target) {
         BE_PROFILE_SCOPE("WebGpu::SetRenderTarget");
         Flush();
-        // The colour of a Clear() is for this binding even when it is dropped: it must not wait for a later one of another target
-        const Vec4 clearColor = _targetClearColor.value_or(kOpaqueBlack);
-        _targetClearColor.reset();
-        _boundClear = _pendingClear;
-        _pendingClear = Color{0, 0, 0, 255};
-        if (!_inFrame) {
-            return;
-        }
-        if (_gpuDevice->IsPassOpen()) {
-            if (!_loggedSetTargetInGpuPass) {
-                _loggedSetTargetInGpuPass = true;
-                LOG_ERROR("WebGpuRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
-            }
-            return;
-        }
         auto* webGpuTarget = dynamic_cast<WebGpuRenderTarget*>(target);
-        if (webGpuTarget == nullptr || !webGpuTarget->IsOwnedBy(_resources)) {
-            LOG_ERROR("WebGpuRendererBackend: SetRenderTarget() got no render target of this backend");
-            return;
-        }
-        if (webGpuTarget->GetColorFormat() != ColorFormat::Output) {
-            // The 2D pipelines are made for the back buffer's format, and a pass of another one cannot draw them
-            LOG_ERROR("WebGpuRendererBackend: SetRenderTarget() takes a target of CreateRenderTarget(), not one of another colour format; the call does nothing");
+        const bool live = webGpuTarget != nullptr && webGpuTarget->IsOwnedBy(_resources);
+        const Optional<Color> clearColor = _output.BindTarget(live ? webGpuTarget : nullptr, _inFrame, _gpuDevice && _gpuDevice->IsPassOpen());
+        if (!clearColor) {
             return;
         }
         EndDrawPass();
-        _boundTarget = IntrusivePtr<WebGpuRenderTarget>(webGpuTarget);
-        ClearColorView(FrameEncoder(), webGpuTarget->GetView(), clearColor, _frameTimer.NextPass());
+        ClearColorView(FrameEncoder(), webGpuTarget->GetView(), ColorToLinear(*clearColor), _frameTimer.NextPass());
         webGpuTarget->MarkWritten();
     }
 
     void WebGpuRendererBackend::UnsetRenderTarget() {
         Flush();
-        if (_boundTarget && _gpuDevice && _gpuDevice->IsPassOpen() && !_loggedUnsetTargetInGpuPass) {
-            _loggedUnsetTargetInGpuPass = true;
-            LOG_ERROR("WebGpuRendererBackend: UnsetRenderTarget() inside a pass of the GPU device (end the pass first); the target is unbound");
-        }
         EndDrawPass();
-        _boundTarget = {};
+        _output.UnbindTarget(_gpuDevice && _gpuDevice->IsPassOpen());
     }
 
     std::expected<WebGpuColorTarget, StringView> WebGpuRendererBackend::FindColorTarget(const PassDesc& desc) const {
-        WebGpuRenderTarget* renderTarget = _boundTarget.Get();
+        WebGpuRenderTarget* renderTarget = GetBoundTarget();
         if (desc.target) {
             renderTarget = dynamic_cast<WebGpuRenderTarget*>(desc.target);
             if (renderTarget == nullptr || !renderTarget->IsOwnedBy(_resources)) {
@@ -553,7 +497,7 @@ namespace BECore {
         if (desc.colorLoadOp == PassLoadOp::Load && !written) {
             target.loadOp = PassLoadOp::Clear;
             if (!renderTarget) {
-                target.clearColor = _frameClearColor;
+                target.clearColor = ColorToLinear(_output.GetFrameColor());
             }
         }
         return target;
@@ -567,10 +511,7 @@ namespace BECore {
             return false;
         }
         if (_gpuDevice->IsPassOpen()) {
-            if (!_loggedDrawInGpuPass) {
-                _loggedDrawInGpuPass = true;
-                LOG_ERROR("WebGpuRendererBackend: a 2D draw inside a pass of the GPU device is dropped (end the pass first)");
-            }
+            _output.ReportDrawInGpuPass();
             return false;
         }
         PassDesc desc;

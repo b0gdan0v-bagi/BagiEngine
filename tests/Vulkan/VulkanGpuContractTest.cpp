@@ -1,7 +1,6 @@
 #include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/MipChain.h>
 #include <Common/GpuPassCases.h>
-#include <Common/GpuTargetContractCases.h>
 #include <CoreVulkan/VulkanTexture.h>
 #include <CoreVulkan/VulkanTextureUpload.h>
 #include <Vulkan/VulkanTestSupport.h>
@@ -87,22 +86,6 @@ namespace BECore::Tests {
 
             EXPECT_EQ(VulkanTextureUpload::Upload(backend, "cut"_intern, cut)->GetState(), ResourceState::Failed);
         });
-    }
-
-    TEST(VulkanGpuContractTest, ACallWithNoLiveTargetBindsNothing) {
-        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { GpuTargetContract::ExpectACallWithNoLiveTargetToBindNothing(backend); });
-    }
-
-    TEST(VulkanGpuContractTest, ATargetOfAnotherFormatIsNeitherBoundNorCaptured) {
-        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { GpuTargetContract::ExpectATargetOfAnotherFormatToBeNeitherBoundNorCaptured(backend); });
-    }
-
-    TEST(VulkanGpuContractTest, ATargetIsBoundOverAnotherAndAfterADraw) {
-        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { GpuTargetContract::ExpectATargetToBeBoundOverAnotherAndAfterADraw(backend); });
-    }
-
-    TEST(VulkanGpuContractTest, AnEmptyCallbackDropsThePendingRequest) {
-        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { GpuTargetContract::ExpectAnEmptyCallbackToDropThePendingRequest(backend); });
     }
 
 }  // namespace BECore::Tests

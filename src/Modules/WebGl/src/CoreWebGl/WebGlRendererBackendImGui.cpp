@@ -27,7 +27,7 @@ namespace BECore {
     void WebGlRendererBackend::OnImGuiRender() {
         BE_PROFILE_SCOPE("WebGl::ImGuiRender");
         Flush();  // ImGui's draws follow what the scene drew
-        if (!_imgui.IsStarted() || !_inFrame || _boundTarget || _gpuDevice->IsPassOpen()) {
+        if (!_imgui.IsStarted() || !_inFrame || _output.GetTarget() || _gpuDevice->IsPassOpen()) {
             return;
         }
         ImDrawData* drawData = ImGui::GetDrawData();

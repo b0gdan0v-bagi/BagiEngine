@@ -1,7 +1,7 @@
 #pragma once
 
-#include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/Gpu/GpuOutputState.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -27,6 +27,9 @@ namespace BECore {
      * IRenderer on WebGL 2 in the browser and on OpenGL ES 3.0 on Android, the GPU backend of a phone. In a window or without one it draws
      * into a back buffer of its own, which RequestCapture() reads back; with a window Present() also draws it into the window (the canvas
      * of a page). A frame is BeginFrame() .. Present(). One backend at a time: a page has one canvas and so one context. Main thread only.
+     *
+     * The rules of the target, clear and capture calls are GpuOutputState's. A context the browser takes, and one that cannot be made again,
+     * ends the frames and the captures.
      *
      * A context SDL had to make again (Android, SDLEvents::RenderDeviceResetEvent) has none of the backend's objects: the backend puts a
      * context of its own in its place and makes them again in two phases, as SDLRendererBackend does (RenderEvents::DeviceResetEvent,
@@ -94,10 +97,10 @@ namespace BECore {
         void UnsetRenderTarget() override;
 
         float GetOutputWidth() const override {
-            return static_cast<float>(_boundTarget ? _boundTarget->GetWidth() : _width);
+            return static_cast<float>(_output.GetTarget() ? _output.GetTarget()->GetWidth() : _width);
         }
         float GetOutputHeight() const override {
-            return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
+            return static_cast<float>(_output.GetTarget() ? _output.GetTarget()->GetHeight() : _height);
         }
 
         /// The device of a started backend, else null. It is a WebGlDevice
@@ -158,6 +161,12 @@ namespace BECore {
         bool CreatePresentPass();
         void CreateGpuDevice();
         [[nodiscard]] std::expected<WebGlColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
+        [[nodiscard]] WebGlRenderTarget* GetBoundTarget() const {
+            return static_cast<WebGlRenderTarget*>(_output.GetTarget());
+        }
+        // True while nothing can be drawn any more: a context the browser has taken, found here, or one that could not be made again. The
+        // first finding answers the pending capture, whose callback may call the renderer
+        bool NoteContextLoss();
         // True with _drawTarget set: the output the 2D draws go to, cleared if nothing had written it
         [[nodiscard]] bool EnsureDrawPass();
         void EndDrawPass() {
@@ -191,7 +200,7 @@ namespace BECore {
         void OnImGuiNewFrame();
         void OnImGuiRender();
         void ShutdownImGui();
-        [[nodiscard]] CaptureResult ReadCapture() const;
+        [[nodiscard]] CaptureResult ReadCapture();
 
         SDL_GLContextState* _context = nullptr;
         // The window of Initialize(), null for an offscreen start
@@ -216,8 +225,6 @@ namespace BECore {
         uint32_t _maxAnisotropy = 1;
         // What the textures and the targets own in the context
         WebGlObjects _objects;
-        // Bound by SetRenderTarget(), null for the back buffer
-        IntrusivePtr<WebGlRenderTarget> _boundTarget;
         IntrusivePtr<WebGlDevice> _gpuDevice;
         GpuPainter2D _painter;
         WebGlFrameTimer _frameTimer;
@@ -230,28 +237,17 @@ namespace BECore {
         bool _painterNeedsNewPass = false;
         // Something has written the back buffer in this frame
         bool _backBufferWritten = false;
-        bool _loggedDrawInGpuPass = false;
-        // The colour of BeginFrame(), linear: the back buffer encodes on write
-        Vec4 _frameClearColor;
-        // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
-        Optional<Vec4> _targetClearColor;
-        // The colours as the engine gave them, for GetOutputClearColor(): of BeginFrame(), of the Clear() the bound target was bound with, and of
-        // a Clear() no SetRenderTarget() has taken yet
-        Color _frameClear{0, 0, 0, 255};
-        Color _boundClear{0, 0, 0, 255};
-        Color _pendingClear{0, 0, 0, 255};
         // Between BeginFrame() and Present()
         bool _inFrame = false;
         bool _holdsVideo = false;
         bool _uncapped = false;
-        bool _loggedBoundAtPresent = false;
-        // The context was lost and none could be set up in its place: no frame is recorded
+        // The context was lost and nothing has taken its place: no frame is recorded
         bool _contextLost = false;
         // Of --webgl-lose-context, 0 for none
         uint64_t _loseContextAtFrame = 0;
         uint64_t _presentedFrames = 0;
-        // The capture request not yet served; its target is a WebGlRenderTarget of this start
-        PendingCapture _capture;
+        // Its targets are WebGlRenderTargets of this start
+        GpuOutputState _output{"WebGlRendererBackend"};
     };
 
 }  // namespace BECore

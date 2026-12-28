@@ -162,6 +162,20 @@ namespace BECore::Tests {
         EXPECT_NE(later.errors.back(), "the device is lost");
     }
 
+    TEST(GpuOutputStateTest, ARestoredDeviceTakesRequestsAgain) {
+        GpuOutputState state("TestBackend");
+        Answers refused;
+        Answers accepted;
+        state.LoseDevice("the device is lost");
+        EXPECT_FALSE(state.RequestCapture(refused.Callback(), {}));
+
+        state.RestoreDevice();
+        EXPECT_TRUE(state.RequestCapture(accepted.Callback(), {}));
+        EXPECT_EQ(refused.errors.size(), 1u);
+        EXPECT_TRUE(accepted.errors.empty()) << "the request waits for its frame";
+        EXPECT_TRUE(state.GetCapture().callback);
+    }
+
     TEST(GpuOutputStateTest, ReleasedTargetsKeepThePendingRequestForTheReset) {
         GpuOutputState state("TestBackend");
         IntrusivePtr<Target> target = New<Target>();

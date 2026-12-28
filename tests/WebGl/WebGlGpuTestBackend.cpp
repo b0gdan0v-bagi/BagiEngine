@@ -91,10 +91,6 @@ namespace BECore::Tests::GpuBackend {
         return static_cast<WebGlDevice*>(renderer.GetGpuDevice())->GetFrameGeometryCapacity();
     }
 
-    bool SaysATargetCallInsideAPassOnce() {
-        return false;
-    }
-
     bool StartsTargetsOpaqueBlack() {
         return false;
     }
