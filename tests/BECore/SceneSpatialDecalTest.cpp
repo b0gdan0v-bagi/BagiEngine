@@ -20,6 +20,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <CoreSDL/ImageFile.h>
 #include <gtest/gtest.h>
@@ -165,6 +166,7 @@ namespace BECore::Tests {
         }
 
         TestTempFolder _folder{"spatialdecal"};
+        ScopedContentMount _content{_folder.Root()};
         IntrusivePtr<RecordingRenderer> _renderer;
         IntrusivePtr<SceneManager> _manager;
     };

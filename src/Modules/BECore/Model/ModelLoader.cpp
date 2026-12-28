@@ -11,7 +11,7 @@
 namespace BECore {
 
     std::expected<IntrusivePtr<ModelResource>, String> ReadModelFile(const FileSystem& fileSystem, PoolString path) {
-        const Path realPath = fileSystem.ResolvePath(path.ToStringView());
+        const Path realPath = fileSystem.ResolveContentPath(path.ToStringView());
         if (realPath.Empty()) {
             return std::unexpected(String("cannot open the file"));
         }

@@ -49,6 +49,8 @@ tools/demo/config/SceneConfig.xml          <- the app's: hidden by the overlay
 config/SceneConfig.xml                     <- the engine's: hidden by the app's
 ```
 
+A project you open cannot choose where the program writes its log (only a `*.log` name in the usual folder), where it looks for a newer release, whether the control API is on, or which Python tools run.
+
 ### See the layers in a run
 
 Make an overlay with a copy of the demo's scene, and change the title:

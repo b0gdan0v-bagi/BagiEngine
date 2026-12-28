@@ -216,6 +216,10 @@ namespace BECore {
         _roots.clear();
         _rootPath.Clear();
         _projectFolder.Clear();
+        {
+            const LockGuard lock(_mountLock.mutex);
+            _pickedFiles.clear();
+        }
         AddContentRoot(rootPath);
     }
 
@@ -306,11 +310,27 @@ namespace BECore {
         }
         // The disk is given the folded form that was checked: POSIX would take a ".." after a link from the link's target
         Path path = Path(virtualPath).LexicallyNormal();
-        if (!LiesInContent(path)) {
+        if (!LiesInContent(path) && !IsPickedFile(path)) {
             LOG_WARNING("[FileSystem] Refused a content path outside the content roots and the project: '{}'", virtualPath);
             return {};
         }
         return PathExists(path) ? path : Path{};
+    }
+
+    void FileSystem::AllowPickedFile(const Path& file) {
+        if (!file.IsAbsolute()) {
+            return;
+        }
+        Path picked = file.LexicallyNormal();
+        const LockGuard lock(_mountLock.mutex);
+        if (eastl::find(_pickedFiles.begin(), _pickedFiles.end(), picked) == _pickedFiles.end()) {
+            _pickedFiles.push_back(eastl::move(picked));
+        }
+    }
+
+    bool FileSystem::IsPickedFile(const Path& path) const {
+        const SharedLock lock(_mountLock.mutex);
+        return eastl::find(_pickedFiles.begin(), _pickedFiles.end(), path) != _pickedFiles.end();
     }
 
     bool FileSystem::LiesInContent(const Path& path) const {

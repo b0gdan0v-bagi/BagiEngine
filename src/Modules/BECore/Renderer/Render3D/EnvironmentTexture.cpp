@@ -14,7 +14,7 @@ namespace BECore {
         /// The data of the cooked file beside the source @p sourcePath, or why there is none
         std::expected<EnvironmentData, String> ReadCookedEnvironment(PoolString sourcePath) {
             const String cookedPath = CookedEnvironmentPath(sourcePath.ToStringView());
-            const Path realPath = CoreManager::GetFileSystem().ResolvePath(cookedPath);
+            const Path realPath = CoreManager::GetFileSystem().ResolveContentPath(cookedPath);
             if (realPath.Empty()) {
                 return std::unexpected(Format("the environment '{}' has no cooked file '{}': run BagiTextureCook on the content roots", sourcePath.ToStringView(), cookedPath));
             }

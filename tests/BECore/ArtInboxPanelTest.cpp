@@ -15,6 +15,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeArtGenGpuServer.h>
 #include <Common/Printers.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/ArtInboxPanelTestModel.gen.hpp>
@@ -238,6 +239,7 @@ namespace BECore::Tests {
             }
 
             TestTempFolder _dir{"art_inbox_panel"};
+            ScopedContentMount _content{_dir.Root()};
             FileSystem _fileSystem;
             ConfigManager _manager{_fileSystem};
             ArtGenSession _session;

@@ -24,7 +24,7 @@ namespace BECore {
 
     IntrusivePtr<Font> FontLoader::LoadInternal(PoolString path) {
         BE_PROFILE_SCOPE("FontLoader::Load");
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
+        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
         if (realPath.Empty()) {
             LOG_ERROR("FontLoader: cannot open '{}'", path.ToStringView());
             return Font::CreateFromMemory(path, {});

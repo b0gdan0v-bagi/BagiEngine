@@ -19,6 +19,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SceneEvents.h>
@@ -92,6 +93,7 @@ namespace BECore::Tests {
 
         void SetUp() override {
             PlainListenerComponent::alive = 0;
+            _mount.emplace(_temp.Root());
             const Path content(_temp.PathOf("content"));
             WriteFile(content / "nodes" / "Hud.xml", kHudFile);
             _loader = MakeDirectoryNodeLoader(content);
@@ -102,6 +104,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _manager.Reset();
             CoreManager::GetResourceManager().ClearCache();
+            _mount.reset();
         }
 
         IntrusivePtr<SceneManager> Load(const String& config) {
@@ -186,6 +189,7 @@ namespace BECore::Tests {
         }
 
         TestTempFolder _temp{"scene_state_snapshot"};
+        Optional<ScopedContentMount> _mount;
         NodeFileLoader _loader;
         String _config;
         IntrusivePtr<SceneManager> _manager;

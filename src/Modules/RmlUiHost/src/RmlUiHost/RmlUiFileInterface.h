@@ -23,11 +23,11 @@ namespace BECore {
     /**
      * @brief Rml::FileInterface over FileSystem: a path is a virtual path (`assets/ui/menu.rml`), layered like every other file of the engine.
      *
-     * A file is read whole into memory when it is opened. A path that FileSystem cannot resolve is tried as a real path, so a test can point at a temporary directory;
-     * only an absolute path or one that passes `IsConfinedVirtualPath` gets that second try.
+     * A file is read whole into memory when it is opened. A path is resolved as content data (FileSystem::ResolveContentPath): an absolute one opens only from inside
+     * the content.
      *
      * Between BeginRecording() and EndRecording() it notes the stamp of every file it opens (taken before the file is read, so a write that comes after is seen as a change):
-     * these are the files a document is made of.
+     * these are the files a document is made of. A file that is not there is noted too when it would be content, so that its appearing is seen.
      */
     class RmlUiFileInterface final : public Rml::FileInterface {
     public:
@@ -45,6 +45,11 @@ namespace BECore {
         [[nodiscard]] Vector<RmlUiFileStamp> EndRecording();
 
     private:
+        /// Notes the stamp of @p file while recording, once
+        void Record(const Path& file);
+        /// Record() for a path that did not open: only where a file of that name could be content
+        void RecordMissing(StringView requested);
+
         struct OpenFile {
             Vector<uint8_t> bytes;
             size_t position = 0;

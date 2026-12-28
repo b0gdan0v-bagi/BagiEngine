@@ -137,8 +137,9 @@ namespace BECore::Tests {
      * A project of somebody else: `project/`, mounted under a mount point of the test (SetProjectFolder on the shared FileSystem cannot be taken
      * back), and `outside/` beside it, which nothing of the project may reach.
      *
-     * A new loader of content, or a new path field of content, gets a row here. Not asserted either way: LoggerConfig.xml, the scripts of
-     * `tools/` and absolute or network paths (`foreign-project-trust`), and the fonts of the editor (`editor-fonts-unchecked`).
+     * A new loader of content, or a new path field of content, gets a row here; its refusal of an absolute path is in ContentAbsolutePathTest.
+     * Not asserted either way: LoggerConfig.xml and the scripts of `tools/` (`foreign-project-trust`), and the fonts of the editor
+     * (`editor-fonts-unchecked`).
      */
     class HostileProjectTest : public ::testing::Test {
     protected:

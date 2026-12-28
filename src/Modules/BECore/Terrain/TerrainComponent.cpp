@@ -166,7 +166,7 @@ namespace BECore {
     }
 
     std::expected<HeightField, String> TerrainComponent::LoadHeightMap(const FileSystem& files) const {
-        const Path path = files.ResolvePath(_heightMap.ToStringView());
+        const Path path = files.ResolveContentPath(_heightMap.ToStringView());
         if (path.Empty()) {
             return std::unexpected(Format("the height map '{}' is not a file", _heightMap.ToStringView()));
         }

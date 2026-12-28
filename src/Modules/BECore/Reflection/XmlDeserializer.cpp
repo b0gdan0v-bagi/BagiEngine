@@ -77,7 +77,7 @@ namespace BECore {
     }
 
     bool XmlDeserializer::LoadFromVirtualPath(StringView virtualPath) {
-        auto realPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
+        auto realPath = CoreManager::GetFileSystem().ResolveContentPath(virtualPath);
         if (realPath.Empty()) {
             ResetDocument();
             AddError("", "Failed to resolve virtual path", 0);

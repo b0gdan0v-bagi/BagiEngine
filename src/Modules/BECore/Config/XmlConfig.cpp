@@ -12,7 +12,7 @@ namespace BECore {
     }
 
     bool XmlConfig::LoadFromVirtualPath(StringView virtualPath) {
-        const Path resolvedPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
+        const Path resolvedPath = CoreManager::GetFileSystem().ResolveContentPath(virtualPath);
         if (resolvedPath.Empty()) {
             return false;
         }

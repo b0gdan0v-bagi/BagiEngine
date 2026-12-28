@@ -3,6 +3,7 @@
 #include <Common/EnvironmentFiles.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <gtest/gtest.h>
 
@@ -27,6 +28,7 @@ namespace BECore::Tests {
 
             RecordingRenderer _renderer;
             TestTempFolder _folder{"EnvironmentTexture"};
+            ScopedContentMount _content{_folder.Root()};
         };
 
         void ExpectErrorNames(const std::expected<Environment3D, String>& loaded, PoolString path, StringView more) {
@@ -68,6 +70,7 @@ namespace BECore::Tests {
         ExpectErrorNames(LoadEnvironmentTexture(_renderer, SourcePath(&file)), SourcePath(&file), "refused");
 
         TestTempFolder folder("EnvironmentTextureDir");
+        const ScopedContentMount mount(folder.Root());
         const String source = folder.PathOf("dir.hdr");
         MakeDirectory(Path(source + ".env"));
         ExpectErrorNames(LoadEnvironmentTexture(_renderer, PoolString::Intern(source)), PoolString::Intern(source), "cannot be read");

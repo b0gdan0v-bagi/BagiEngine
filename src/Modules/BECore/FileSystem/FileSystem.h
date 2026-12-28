@@ -25,7 +25,7 @@ namespace BECore {
      *
      * Layers, roots and the lookup order: `FileSystem/CLAUDE.md`. Reached through CoreManager::GetFileSystem().
      *
-     * Threads: Mount(), Unmount() and the lookups in the mount table may run beside each other on any thread. The content roots, the overlay
+     * Threads: Mount(), Unmount(), AllowPickedFile() and the lookups in the mount table may run beside each other on any thread. The content roots, the overlay
      * and the project folder have no lock and are set before Initialize(). A copy or an assignment of a FileSystem takes no lock.
      */
     class FileSystem {
@@ -136,10 +136,18 @@ namespace BECore {
          * @brief ResolvePath() for a path that comes from content data
          *
          * A virtual path is looked up as there. An absolute one is taken only when it lies under a content root, the project folder, the
-         * content overlay or a mount layer once `.` and `..` are folded, and is returned in that folded form; else it is empty, with a
-         * warning, and the disk is not asked about it.
+         * content overlay or a mount layer once `.` and `..` are folded, or is a file of AllowPickedFile(), and is returned in that folded
+         * form; else it is empty, with a warning, and the disk is not asked about it.
          */
         [[nodiscard]] Path ResolveContentPath(StringView virtualPath) const;
+
+        /**
+         * @brief Let ResolveContentPath() take exactly the absolute @p file too, wherever it lies; never its folder or a file beside it
+         *
+         * Only for a file the person chose, never for a path read from content: that would let somebody else's project name what is read.
+         * A relative or empty path is ignored. SetRootPath() forgets the files.
+         */
+        void AllowPickedFile(const Path& file);
 
         bool Exists(StringView virtualPath) const;
 
@@ -210,12 +218,15 @@ namespace BECore {
         Path _projectFolder;                          // one of _roots; empty: no project
         Path _overlay;                                // empty: writes go to the project, else where the file was found
         UnorderedPoolMap<Vector<Path>> _mountPoints;  // layers, lowest priority first
-        mutable MountLock _mountLock;                 // of _mountPoints
+        Vector<Path> _pickedFiles;                    // absolute and lexically normal
+        mutable MountLock _mountLock;                 // of _mountPoints and _pickedFiles
         mutable WriteCount _projectWrites;
 
         Path FindRootDirectory() const;
         /// Whether the absolute @p path lies under a root, the overlay or a mount layer, lexically
         bool LiesInContent(const Path& path) const;
+        /// Whether the lexically normal @p path is a file of AllowPickedFile()
+        bool IsPickedFile(const Path& path) const;
     };
 
 }  // namespace BECore

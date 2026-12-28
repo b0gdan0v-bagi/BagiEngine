@@ -31,12 +31,13 @@ namespace BECore {
                 return {};
             }
             const FileSystem& fileSystem = CoreManager::GetFileSystem();
-            const Path wholeReal = fileSystem.ResolvePath(assetPath);
+            const Path wholeReal = fileSystem.ResolveContentPath(assetPath);
             if (wholeReal.Empty()) {
-                return fileSystem.Exists(splitPath) ? splitPath : String{};
+                return fileSystem.ResolveContentPath(splitPath).Empty() ? String{} : splitPath;
             }
             const Path sibling = wholeReal.Parent() / PathFilename(splitPath);
-            return IsFresh(sibling, wholeReal) ? String(sibling.View()) : String{};
+            // A whole file of the working folder is found by its virtual path only: the loader refuses the real path of a split file beside it
+            return IsFresh(sibling, wholeReal) && !fileSystem.ResolveContentPath(sibling.View()).Empty() ? String(sibling.View()) : String{};
         }
 
         constexpr AssetPurpose kParts[] = {AssetPurpose::Sim, AssetPurpose::Visual, AssetPurpose::Editor};
@@ -84,7 +85,7 @@ namespace BECore {
         /// The real folder for the split files: an existing virtual folder, else one made in the top layer of its mount point
         Path ResolveOutputFolder(StringView virtualFolder) {
             const FileSystem& fileSystem = CoreManager::GetFileSystem();
-            Path folder = fileSystem.ResolvePath(virtualFolder);
+            Path folder = fileSystem.ResolveContentPath(virtualFolder);
             if (!folder.Empty()) {
                 return folder;
             }
@@ -152,7 +153,7 @@ namespace BECore {
             LOG_ERROR("SplitAssetFile: '{}' is no .asset.xml file", virtualAssetPath);
             return false;
         }
-        const Path source = CoreManager::GetFileSystem().ResolvePath(virtualAssetPath);
+        const Path source = CoreManager::GetFileSystem().ResolveContentPath(virtualAssetPath);
         const Optional<FileInfo> info = source.Empty() ? Optional<FileInfo>{} : GetFileInfo(source);
         if (!info || info->kind != FileKind::File || info->size > ReaderLimits::kMaxXmlDocumentBytes) {
             LOG_ERROR("SplitAssetFile: cannot read '{}'", virtualAssetPath);

@@ -213,7 +213,7 @@ namespace BECore {
             Vector<PoolString> atlases;
             if (plan.kind == AssetKind::Texture && services.library != nullptr) {
                 const FileSystem& files = *plan.replaced->fileSystem;
-                const auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
+                const auto resolve = [&files](StringView path) { return files.ResolveContentPath(path); };
                 const AtlasIo io{files.GetMountedPath(MountPoints::assets), resolve};
                 ReplacedPicture picture{PoolString::Intern(plan.path), std::nullopt, {*plan.width, *plan.height}};
                 if (plan.replaced->oldWidth && plan.replaced->oldHeight) {

@@ -22,6 +22,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/UIScreenTestSupport.h>
@@ -282,6 +283,7 @@ namespace BECore::Tests {
 
     TEST_F(GuideExamplesTest, ASliderRowOfTwentyUnitsIsFoundOnTheMatrix) {
         const TestTempFolder temp("BagiGuideExamples");
+        const ScopedContentMount mount(temp.Root());
         String css = ReadUiScreen("assets/ui/settings.css");
         ASSERT_NO_FATAL_FAILURE(Replace(css, "#Volume   { flex: 1; height: 56px; }", "#Volume   { flex: 1; height: 20px; }"));
         temp.Write("settings.css", css);

@@ -29,7 +29,7 @@ namespace BECore {
         constexpr size_t kMaxDensityMapBytes = size_t{16} * 1024 * 1024;  // of the file
 
         std::expected<PixelBuffer, String> LoadDensityMap(IRenderer& renderer, PoolString path) {
-            const Path realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
+            const Path realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
             if (realPath.Empty()) {
                 return std::unexpected(Format("the density map '{}' is not a file", path.ToStringView()));
             }

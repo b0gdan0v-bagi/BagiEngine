@@ -19,7 +19,7 @@ namespace BECore {
     }
 
     std::expected<IntrusivePtr<ITexture>, String> LoadLutTexture(IRenderer& renderer, PoolString path) {
-        const Path realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
+        const Path realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
         if (realPath.Empty()) {
             return std::unexpected(Format("the colour table '{}' is not a file", path.ToStringView()));
         }

@@ -1,4 +1,5 @@
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
@@ -70,6 +71,8 @@ namespace BECore {
             const auto info = typed ? GetFileInfo(Path(file)) : Optional<FileInfo>();
             _view.ref.fileMissing = !info || info->kind != FileKind::File;
             if (!_view.ref.fileMissing) {
+                // The person's own choice, so its picture loads from outside the content too
+                CoreManager::GetFileSystem().AllowPickedFile(Path(file));
                 session.SetReferenceSlot(std::move(*typed));
             }
         } else if (argument == ArtGenPanelArgs::kClear) {

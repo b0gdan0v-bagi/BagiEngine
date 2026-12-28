@@ -10,6 +10,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/ScopedContentMount.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -61,6 +62,7 @@ namespace BECore::Tests {
         _layer->WriteShaderFile("GameTorn.slang", "#include \"Sprite2D.slangh\"\nfloat4 fsMain(");
         CoreManager::GetShaderLibrary().Refresh();
         const TestTempFolder folder("SpriteMaterial");
+        const ScopedContentMount mount(folder.Root());
         const String path = folder.Write("sprite.material.xml", String(Gpu2DMaterial::kMaterial));
         ResourceManager& resources = CoreManager::GetResourceManager();
         const IntrusivePtr<MaterialResource> sprite = resources.Load<MaterialResource>(path.c_str()).GetPtr();

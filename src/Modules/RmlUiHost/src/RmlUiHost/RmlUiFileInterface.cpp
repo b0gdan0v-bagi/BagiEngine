@@ -36,23 +36,38 @@ namespace BECore {
         return std::move(_recorded);
     }
 
+    void RmlUiFileInterface::Record(const Path& file) {
+        if (!_isRecording) {
+            return;
+        }
+        const bool known = std::any_of(_recorded.begin(), _recorded.end(), [&](const RmlUiFileStamp& stamp) { return stamp.path == file; });
+        if (!known) {
+            _recorded.push_back(RmlUiFileStamp::Of(file));
+        }
+    }
+
+    void RmlUiFileInterface::RecordMissing(StringView requested) {
+        const Path file(requested);
+        if (IsConfinedVirtualPath(requested)) {
+            Record(file);
+        } else if (file.IsAbsolute()) {
+            // Watching a file asks the disk about it, so only one whose folder is content: a refused network path must not be asked
+            const Path normal = file.LexicallyNormal();
+            if (!CoreManager::GetFileSystem().ResolveContentPath(normal.Parent().View()).Empty()) {
+                Record(normal);
+            }
+        }
+    }
+
     Rml::FileHandle RmlUiFileInterface::Open(const Rml::String& path) {
-        const StringView virtualPath(path.data(), path.size());
-        Path realPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
+        const StringView requested(path.data(), path.size());
+        const Path realPath = CoreManager::GetFileSystem().ResolveContentPath(requested);
         const Optional<FileInfo> info = realPath.Empty() ? Optional<FileInfo>() : GetFileInfo(realPath);
         if (!info || info->kind != FileKind::File) {
-            // A relative path that FileSystem refused must not reach the disk by the way round
-            if (!PathIsAbsolute(virtualPath) && !IsConfinedVirtualPath(virtualPath)) {
-                return 0;
-            }
-            realPath = Path(virtualPath);
+            RecordMissing(requested);
+            return 0;
         }
-        if (_isRecording) {
-            const bool known = std::any_of(_recorded.begin(), _recorded.end(), [&](const RmlUiFileStamp& stamp) { return stamp.path == realPath; });
-            if (!known) {
-                _recorded.push_back(RmlUiFileStamp::Of(realPath));
-            }
-        }
+        Record(realPath);
         auto bytes = ReadFileBytes(realPath);
         if (!bytes) {
             return 0;
