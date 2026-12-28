@@ -105,10 +105,21 @@ namespace BECore {
         /**
          * @brief The existing file or folder @p virtualPath names, or an empty path
          *
-         * An absolute path is returned as given when it exists. Any other path must pass `IsConfinedVirtualPath`: a refused one is looked up
-         * nowhere and logged as a warning.
+         * An absolute path is returned as given when it exists: this is the lookup for the real paths of the editor and the command line. On
+         * Windows a network or device path (`PathIsNetwork`) that lies under no content root, project folder, content overlay or mount layer
+         * is empty, with a warning, and the disk is not asked about it. Any other path must pass `IsConfinedVirtualPath`: a refused one is
+         * looked up nowhere and logged as a warning.
          */
         Path ResolvePath(StringView virtualPath) const;
+
+        /**
+         * @brief ResolvePath() for a path that comes from content data
+         *
+         * A virtual path is looked up as there. An absolute one is taken only when it lies under a content root, the project folder, the
+         * content overlay or a mount layer once `.` and `..` are folded, and is returned in that folded form; else it is empty, with a
+         * warning, and the disk is not asked about it.
+         */
+        [[nodiscard]] Path ResolveContentPath(StringView virtualPath) const;
 
         bool Exists(StringView virtualPath) const;
 
@@ -159,6 +170,8 @@ namespace BECore {
         UnorderedPoolMap<Vector<Path>> _mountPoints;  // layers, lowest priority first
 
         Path FindRootDirectory() const;
+        /// Whether the absolute @p path lies under a root, the overlay or a mount layer, lexically
+        bool LiesInContent(const Path& path) const;
     };
 
 }  // namespace BECore

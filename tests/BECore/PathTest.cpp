@@ -452,6 +452,17 @@ namespace BECore::Tests {
     }
 #endif
 
+    TEST(PathTest, IsNetworkTakesTwoLeadingSeparatorsOfEitherKindOnEveryPlatform) {
+        for (const StringView path : {StringView("//host/share/a.png"), StringView("\\\\host\\share\\a.png"), StringView("/\\host\\share"), StringView("\\/host/share"), StringView("\\\\?\\C:\\a"),
+                                      StringView("//?/C:/a"), StringView("/\\?\\C:\\a"), StringView("\\\\.\\pipe\\x"), StringView("//"), StringView("///x")}) {
+            EXPECT_TRUE(PathIsNetwork(path)) << String(path).c_str();
+        }
+        for (const StringView path : {StringView(""), StringView("/"), StringView("\\"), StringView("/a/b"), StringView("\\a\\b"), StringView("C:/a"), StringView("C:\\a"), StringView("C://a"),
+                                      StringView("\\??\\UNC\\host\\share"), StringView("a//b"), StringView("assets/a.png")}) {
+            EXPECT_FALSE(PathIsNetwork(path)) << String(path).c_str();
+        }
+    }
+
     TEST(PathTest, IsConfinedAcceptsNamesThatStayInTheFolder) {
         for (const StringView path : {StringView("a"), StringView("a/b.txt"), StringView("a/"), StringView("."), StringView("./a"), StringView("a/."), StringView("..a"), StringView("a..")}) {
             EXPECT_TRUE(PathIsConfined(path)) << String(path).c_str();

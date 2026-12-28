@@ -380,6 +380,113 @@ namespace BECore::Tests {
         EXPECT_EQ(fs.GetMountedPath("data"_intern), Normal(Path(*current) / "data"));
     }
 
+    TEST_F(FileSystemTest, ResolveContentPathTakesAnAbsolutePathOnlyFromInsideTheContent) {
+        Touch(_game / "config" / "A.xml");
+        Touch(_base / "outside.txt");
+
+        FileSystem fs;
+        fs.AddContentRoot(_game);
+        fs.Initialize();
+
+        const Path inside = Normal(_game / "config" / "A.xml");
+        EXPECT_EQ(fs.ResolveContentPath("config/A.xml"), inside);
+        EXPECT_EQ(fs.ResolveContentPath(inside.View()), inside);
+        const Path detour = _game / "config" / ".." / "config" / "A.xml";
+        EXPECT_EQ(fs.ResolveContentPath(detour.View()).View(), inside.View());
+
+        const Path outside = _base / "outside.txt";
+        ASSERT_FALSE(fs.ResolvePath(outside.View()).Empty());
+        EXPECT_TRUE(fs.ResolveContentPath(outside.View()).Empty());
+        const Path climbing = _game / ".." / "outside.txt";
+        EXPECT_TRUE(fs.ResolveContentPath(climbing.View()).Empty());
+        EXPECT_TRUE(fs.ResolveContentPath("../outside.txt").Empty());
+    }
+
+    TEST_F(FileSystemTest, ResolveContentPathTakesAFileOfTheOverlayAndOfAMountedFolder) {
+        const Path overlay = _base / "overlay";
+        const Path mounted = _base / "mounted";
+        MakeDirectory(mounted);
+        Touch(mounted / "A.txt");
+
+        FileSystem fs;
+        fs.AddContentRoot(_game);
+        ASSERT_TRUE(fs.SetContentOverlay(overlay).has_value());
+        fs.Initialize();
+        ASSERT_TRUE(fs.Mount("extra"_intern, mounted));
+        Touch(overlay / "B.txt");
+
+        EXPECT_FALSE(fs.ResolveContentPath((mounted / "A.txt").View()).Empty());
+        EXPECT_FALSE(fs.ResolveContentPath((overlay / "B.txt").View()).Empty());
+    }
+
+#ifdef _WIN32
+    // A device spelling of a local file stands for a network path here: both start with two separators, and no test may reach a host
+    namespace {
+
+        String Backslashed(const Path& path) {
+            String text(path.View().data(), path.View().size());
+            for (char& ch : text) {
+                if (ch == '/') {
+                    ch = '\\';
+                }
+            }
+            return text;
+        }
+
+    }  // namespace
+
+    TEST_F(FileSystemTest, ResolvePathRefusesANetworkOrDevicePathOutsideTheContentBeforeTheDisk) {
+        Touch(_base / "outside.txt");
+        const Path outside = Normal(_base / "outside.txt");
+
+        FileSystem fs;
+        fs.AddContentRoot(_game);
+        fs.Initialize();
+
+        const String forward(outside.View().data(), outside.View().size());
+        for (const String& spelled : {Format("\\\\?\\{}", Backslashed(outside)), Format("//?/{}", forward), Format("/\\?\\{}", Backslashed(outside)), Format("\\/./{}", forward)}) {
+            // The disk would answer for it, so an empty result is the rule's and not a missing file's
+            ASSERT_TRUE(GetFileInfo(spelled).has_value()) << spelled.c_str();
+            EXPECT_TRUE(fs.ResolvePath(spelled).Empty()) << spelled.c_str();
+            EXPECT_TRUE(fs.ResolveContentPath(spelled).Empty()) << spelled.c_str();
+        }
+    }
+
+    TEST_F(FileSystemTest, ResolvePathKeepsAProjectAndAMountedFolderThatAreSpelledAsNetworkPaths) {
+        const Path mounted = _base / "mounted";
+        MakeDirectory(mounted);
+        Touch(mounted / "A.txt");
+        Touch(_game / "config" / "A.xml");
+        Touch(_base / "outside.txt");
+        const String game = Format("\\\\?\\{}", Backslashed(Normal(_game)));
+        const String extra = Format("\\\\?\\{}", Backslashed(Normal(mounted)));
+
+        FileSystem fs;
+        fs.AddContentRoot(Path(game));
+        fs.Initialize();
+        ASSERT_TRUE(fs.Mount("extra"_intern, Path(extra)));
+
+        EXPECT_FALSE(fs.ResolvePath("config/A.xml").Empty());
+        EXPECT_FALSE(fs.ResolvePath(Format("{}\\config\\A.xml", game)).Empty());
+        EXPECT_FALSE(fs.ResolvePath(Format("{}\\A.txt", extra)).Empty());
+
+        const String climbing = Format("//?/{}/../outside.txt", Normal(_game).View());
+        ASSERT_TRUE(GetFileInfo(climbing).has_value());
+        EXPECT_TRUE(fs.ResolvePath(climbing).Empty());
+    }
+#else
+    TEST_F(FileSystemTest, ResolvePathTakesADoubledLeadingSlashAsALocalPath) {
+        Touch(_base / "outside.txt");
+
+        FileSystem fs;
+        fs.AddContentRoot(_game);
+        fs.Initialize();
+
+        const String doubled = Format("/{}", (_base / "outside.txt").View());
+        EXPECT_FALSE(fs.ResolvePath(doubled).Empty());
+    }
+#endif
+
 #ifndef _WIN32
     TEST_F(FileSystemTest, EnumerateFilesTurnsABackslashInAFileNameIntoASlash) {
         // A POSIX file name may hold a backslash; the virtual path has only slashes
