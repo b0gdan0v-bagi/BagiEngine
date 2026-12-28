@@ -107,11 +107,7 @@ namespace BECore {
                 known = known || key == name;
             }
             if (!known) {
-                String allowed;
-                for (const StringView name : names) {
-                    allowed.append(allowed.empty() ? "" : ", ");
-                    allowed.append(name.data(), name.size());
-                }
+                const String allowed = StringUtils::Join(names, ", ");
                 return MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is not a parameter of {}: it takes {}", ShownClientText(key), method, allowed));
             }
         }

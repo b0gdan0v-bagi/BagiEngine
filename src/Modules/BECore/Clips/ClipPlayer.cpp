@@ -104,12 +104,7 @@ namespace BECore {
         const ConfigManager& configs = scope.configs != nullptr ? *scope.configs : CoreManager::GetConfigManager();
         auto loaded = ReadClipConfig(configs, StringView(subTrack.clip.data(), subTrack.clip.size()));
         if (!loaded.has_value()) {
-            String reason;
-            for (const String& message : loaded.error()) {
-                reason += reason.empty() ? "" : "; ";
-                reason += message;
-            }
-            return std::unexpected(std::move(reason));
+            return std::unexpected(StringUtils::Join(loaded.error(), "; "));
         }
         return std::move(*loaded);
     }

@@ -43,13 +43,7 @@ namespace BECore {
             return std::nullopt;
         }
 
-        String listed;
-        for (const char32_t codePoint : missing) {
-            if (!listed.empty()) {
-                listed += ", ";
-            }
-            listed += "U+{:04X}"_format(static_cast<uint32_t>(codePoint));
-        }
+        const String listed = StringUtils::Join(missing, ", ", [](char32_t codePoint) { return "U+{:04X}"_format(static_cast<uint32_t>(codePoint)); });
         const String fonts = lacking->Empty() ? String{"the default font"} : "the family '{}'"_format(lacking->ToStringView());
         return "{} holds {}, which the fonts of {} lack"_format(subject(), listed, fonts);
     }

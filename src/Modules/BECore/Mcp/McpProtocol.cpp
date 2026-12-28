@@ -480,11 +480,7 @@ namespace BECore {
                 if (std::find(tool.arguments.begin(), tool.arguments.end(), key) != tool.arguments.end()) {
                     continue;
                 }
-                String takes;
-                for (const String& argument : tool.arguments) {
-                    takes.append(takes.empty() ? "" : ", ");
-                    takes.append(argument);
-                }
+                const String takes = StringUtils::Join(tool.arguments, ", ");
                 return MakeTextResult(id, Format("invalid_params: {} has no argument '{}'; it takes: {}", tool.name, key, takes.empty() ? String("none") : takes), true);
             }
             return {};
@@ -544,11 +540,7 @@ namespace BECore {
         /// The `prompts/get` of @p params: the intro, the person's request when given, then the text of each recipe the prompt reads
         String AnswerPromptsGet(const McpTable& table, StringView id, JsonView params) {
             const auto refuse = [&table, id](StringView what) {
-                String names;
-                for (const McpPrompt& prompt : table.GetPrompts()) {
-                    names.append(names.empty() ? "" : ", ");
-                    names.append(prompt.name);
-                }
+                const String names = StringUtils::Join(table.GetPrompts(), ", ", [](const McpPrompt& prompt) -> const String& { return prompt.name; });
                 return MakeError(id, RpcError::kInvalidParams, Format("{}; the prompts are: {}", what, names));
             };
             const Optional<String> name = GetParamString(params, "name");

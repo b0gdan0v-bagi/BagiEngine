@@ -173,12 +173,8 @@ namespace BECore {
             }
 
             [[nodiscard]] Rendered Function(StringView name, Span<const uint32_t> arguments) {
-                String text = Format("{}(", name);
-                for (size_t i = 0; i < arguments.size(); ++i) {
-                    text += Format("{}{}", i == 0 ? "" : ", ", Render(arguments[i]).text);
-                }
-                text += ")";
-                return Rendered{std::move(text), kPrecedenceAtom};
+                const String rendered = StringUtils::Join(arguments, ", ", [this](uint32_t argument) { return Render(argument).text; });
+                return Rendered{Format("{}({})", name, rendered), kPrecedenceAtom};
             }
 
             [[nodiscard]] Rendered PerText(uint32_t number, uint32_t key) {

@@ -116,23 +116,9 @@ namespace BECore {
                 return String(ProgramDomain::Type(type.domain).name.ToStringView());
             }
             if (type.type == ProgramType::Enum && type.enumType != nullptr) {
-                String names;
-                for (const StringView name : type.enumType->names) {
-                    names += names.empty() ? "" : ", ";
-                    names.append(name.data(), name.size());
-                }
-                return Format("enum {{{}}}", names);
+                return Format("enum {{{}}}", StringUtils::Join(type.enumType->names, ", "));
             }
             return String(ProgramTypeName(type.type));
-        }
-
-        String Join(Span<const String> words) {
-            String text;
-            for (const String& word : words) {
-                text += text.empty() ? "" : ", ";
-                text += word;
-            }
-            return text;
         }
 
         ArenaString Label(const ScriptStatement& statement) {
@@ -291,11 +277,7 @@ namespace BECore {
                 }
                 const EffectCommand command = EffectCommands::Command(*id);
                 if (command.parameterCount != statement.argumentCount) {
-                    String parameters;
-                    for (uint8_t i = 0; i < command.parameterCount; ++i) {
-                        parameters += i == 0 ? "" : ", ";
-                        parameters += DescribeParameter(command.parameters[i]);
-                    }
+                    const String parameters = StringUtils::Join(Span<const DomainValueType>(command.parameters.data(), command.parameterCount), ", ", &DescribeParameter);
                     return Refuse(statement.targetColumn, Format("{}: the command takes {} argument(s) ({}), but {} are given", label, command.parameterCount, parameters, statement.argumentCount));
                 }
                 Array<EffectOperand, kMaxCommandArguments> arguments{};
@@ -320,7 +302,7 @@ namespace BECore {
             Status UnknownCommand(const ScriptStatement& statement, StringView label) const {
                 const Vector<String> names = EffectCommands::Names();
                 const String hint = IDeserializer::MakeDidYouMeanHint(statement.target, {&names});
-                const String known = names.empty() ? String("no command is registered") : Format("the commands are: {}", Join(Span<const String>(names.data(), names.size())));
+                const String known = names.empty() ? String("no command is registered") : Format("the commands are: {}", StringUtils::Join(names, ", "));
                 return Refuse(statement.targetColumn, Format("{}: unknown command '{}'{}; {}", label, statement.target, hint, known));
             }
 
@@ -339,7 +321,7 @@ namespace BECore {
                     return Refuse(column, Format("{}: the script has no write targets, so it writes nothing; the host declares what a script may write", label));
                 }
                 if (!_options.targets->Permits(path)) {
-                    return Refuse(column, Format("{}: '{}' is not a path the host allows a script to write; it allows: {}", label, path, Join(_options.targets->Paths())));
+                    return Refuse(column, Format("{}: '{}' is not a path the host allows a script to write; it allows: {}", label, path, StringUtils::Join(_options.targets->Paths(), ", ")));
                 }
                 const auto type = CheckExpectedType(*linked->type);
                 if (!type.has_value()) {

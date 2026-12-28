@@ -18,12 +18,8 @@ namespace BECore {
         }
 
         String JoinNames(const Vector<String>& names) {
-            String text;
             const size_t listed = std::min(names.size(), kMaxListedNames);
-            for (size_t i = 0; i < listed; ++i) {
-                text += i == 0 ? "" : ", ";
-                text += names[i];
-            }
+            String text = StringUtils::Join(Span<const String>(names.data(), listed), ", ");
             if (names.size() > listed) {
                 text += ", ...";
             }

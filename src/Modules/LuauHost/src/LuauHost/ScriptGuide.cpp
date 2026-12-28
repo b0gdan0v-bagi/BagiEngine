@@ -394,10 +394,7 @@ function bagi.charts.cell(name, column, row, value) end
                 case TypeKind::Enum: {
                     String values;
                     if (desc->values) {
-                        for (const TextView& value : *desc->values) {
-                            values += values.empty() ? "" : "|";
-                            values += Quoted(value.View());
-                        }
+                        values = StringUtils::Join(*desc->values, "|", [](const TextView& value) { return Quoted(value.View()); });
                     }
                     return values.empty() ? String("string") : values;
                 }
@@ -666,23 +663,14 @@ function bagi.charts.cell(name, column, row, value) end
             Append(text, kElementsHead);
             Append(text, kElementByName);
             if (const TypeSchemaFactory* const factory = FindFactory(schema, kElementBase)) {
-                String names;
-                for (const TextView& name : factory->derived) {
-                    names += names.empty() ? "" : ", ";
-                    Append(names, name.View());
-                }
-                text += "Element types: {}\n"_format(names);
+                text += "Element types: {}\n"_format(StringUtils::Join(factory->derived, ", ", [](const TextView& name) { return name.View(); }));
             }
             Append(text, kElementComponentsHead);
             AppendFactoryFields(text, schema, kElementComponentBase, types);
         }
 
         String NameList(Span<const PoolString> names) {
-            String list;
-            for (const PoolString name : names) {
-                list += list.empty() ? "" : ", ";
-                Append(list, name.ToStringView());
-            }
+            const String list = StringUtils::Join(names, ", ", [](PoolString name) { return name.ToStringView(); });
             return list.empty() ? String(kNoNames) : list;
         }
 
@@ -748,12 +736,7 @@ function bagi.charts.cell(name, column, row, value) end
             return std::unexpected(
                 MakeControlError(ReflectionControlErrors::kUnknownType, Format("there is no type '{}' in this app; call script_guide with no type for the list", ShownClientText(type))));
         }
-        String blocks;
-        for (const TypeSchemaEntry* const entry : chain) {
-            blocks += blocks.empty() ? "" : "\n";
-            blocks += ClassBlock(*entry, types);
-        }
-        return Limited(std::move(blocks));
+        return Limited(StringUtils::Join(chain, "\n", [&types](const TypeSchemaEntry* entry) { return ClassBlock(*entry, types); }));
     }
 
 }  // namespace BECore

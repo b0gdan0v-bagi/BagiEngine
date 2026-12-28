@@ -33,18 +33,9 @@ namespace BECore {
             {"AssertEvent", "threads share it, and a subscription by name does not take its lock"},
         }};
 
-        String Join(const Vector<String>& names) {
-            String text;
-            for (const String& name : names) {
-                text += text.empty() ? "" : ", ";
-                text += name;
-            }
-            return text;
-        }
-
         /// `; its <kind> are: a, b`, or that the type has none
         String ListMembers(StringView kind, const Vector<String>& names) {
-            return names.empty() ? Format("; it has no {}", kind) : Format("; its {} are: {}", kind, Join(names));
+            return names.empty() ? Format("; it has no {}", kind) : Format("; its {} are: {}", kind, StringUtils::Join(names, ", "));
         }
 
         String UnknownMethod(const TypeInfo& type, StringView name, const TypeRegistry& registry) {
@@ -496,12 +487,9 @@ namespace BECore {
                 }
                 const Span<const ParamDesc> params = call.method->params;
                 if (arguments->size() != params.size()) {
-                    Vector<String> names;
-                    for (const ParamDesc& param : params) {
-                        names.push_back(String(param.name));
-                    }
-                    Fail(where, Format("args: the method '{}' takes {} argument(s){}; given: {}", call.method->name, params.size(), names.empty() ? String() : Format(" ({})", Join(names)),
-                                       arguments->size()));
+                    const String names = StringUtils::Join(params, ", ", [](const ParamDesc& param) { return param.name; });
+                    Fail(where,
+                         Format("args: the method '{}' takes {} argument(s){}; given: {}", call.method->name, params.size(), params.empty() ? String() : Format(" ({})", names), arguments->size()));
                     return;
                 }
                 if (scope == nullptr) {

@@ -64,10 +64,7 @@ namespace BECore {
                     }
                 }
             }
-            String list;
-            for (const StringView word : words) {
-                AppendFormat(list, "{}\"{}\"", list.empty() ? "" : ", ", word);
-            }
+            const String list = StringUtils::Join(words, ", ", [](StringView word) { return "\"{}\""_format(word); });
             return Refuse(Format("'{}' has to be one of {}", key, list));
         }
 

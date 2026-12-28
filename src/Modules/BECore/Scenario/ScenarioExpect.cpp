@@ -66,15 +66,8 @@ namespace BECore {
             if (events.empty()) {
                 return " (none arrived)";
             }
-            String note = " (arrived: ";
-            for (size_t i = 0; i < events.size() && i < kEventsShown; ++i) {
-                if (i != 0) {
-                    note += ", ";
-                }
-                note += CutScenarioText(events[i]);
-            }
-            note += ")";
-            return note;
+            const Span<const String> shown = events.first(std::min<size_t>(events.size(), kEventsShown));
+            return " (arrived: {})"_format(StringUtils::Join(shown, ", ", [](const String& event) { return CutScenarioText(event); }));
         }
 
         ScenarioFailure Fail(StringView expectation, String expected, String actual) {
@@ -345,14 +338,7 @@ namespace BECore {
                 isKnown = isKnown || candidate == name;
             }
             if (!isKnown) {
-                String list;
-                for (const StringView candidate : known) {
-                    if (!list.empty()) {
-                        list += ", ";
-                    }
-                    list.append(candidate.begin(), candidate.end());
-                }
-                return Refuse("unknown member \"{}\" in {} (known: {})"_format(CutScenarioText(name), where, list));
+                return Refuse("unknown member \"{}\" in {} (known: {})"_format(CutScenarioText(name), where, StringUtils::Join(known, ", ")));
             }
         }
         return {};

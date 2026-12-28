@@ -122,12 +122,7 @@ namespace BECore {
             WriteLuauData(serializer, kStateElement, *read.data);
         }
         if (!read.losses.empty()) {
-            String why = "`save` gave what a dump cannot hold, which is left out";
-            for (const String& loss : read.losses) {
-                why += "; ";
-                why += loss;
-            }
-            notes.CannotSave(what, std::move(why));
+            notes.CannotSave(what, "`save` gave what a dump cannot hold, which is left out; {}"_format(StringUtils::Join(read.losses, "; ")));
         }
     }
 
