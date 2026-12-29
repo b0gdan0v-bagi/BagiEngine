@@ -214,6 +214,20 @@ namespace BECore {
         }
 
         /**
+         * @brief The references the scene was built without, since they did not load
+         *
+         * A save keeps those the text of the scene writes in the file (SceneUnloadedReferences.h). Never saved; a SceneStateSnapshot carries
+         * them as it does IsCutByLimit().
+         */
+        Span<const UnloadedReference> GetUnloadedReferences() const {
+            return _unloadedReferences;
+        }
+
+        void SetUnloadedReferences(Vector<UnloadedReference> references) {
+            _unloadedReferences = eastl::move(references);
+        }
+
+        /**
          * @brief A tool's override of the pick: nullopt picks by the output as always, -1 forces the default view, `i` forces the variant `i`.
          *
          * An index out of range is the same as nullopt. It is not saved and not reflected: a tool (the editor viewport) sets it right before
@@ -573,6 +587,7 @@ namespace BECore {
         Vector<SystemEntry> _systems;  // in the order they were made
         String _sourceElement;         // see GetSourceElement(); never saved
         bool _cutByLimit = false;      // see IsCutByLimit()
+        Vector<UnloadedReference> _unloadedReferences;
         uint64_t _moveCount = 0;
         bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of what hides a node
     };

@@ -18,7 +18,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 - **Node file:** its document element is one inline-style `<node>`, not a reference; its `<children>` may hold references (nesting, cycles and limits: `Overrides/CLAUDE.md`, "Nesting"). The file's node replaces the reference in place, so the order of references is the scene, draw and input order.
 - **Overrides of an instance** ride on the reference (`Overrides/CLAUDE.md`); a migration that rewrites components treats those too.
 - **Where the file is found:** the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error (`Config/CLAUDE.md`, "Binary configs").
-- **Errors never stop an app:** a bad reference, override or node file is one `LOG_ERROR`; that element is dropped, the rest loads.
+- **Errors never stop an app:** a bad reference, override or node file is one `LOG_ERROR`; the app loads without it, a save keeps it.
 - **Limits** of size and depth, what they cut and which saves are then refused: `Config/CLAUDE.md`, "Content file limits".
 - **The expansion is done on a copy:** `ConfigManager`'s cached document keeps its references (`LoadSceneDocument`).
 - A node file made from a live node: `NodeFileEdit/CLAUDE.md`.

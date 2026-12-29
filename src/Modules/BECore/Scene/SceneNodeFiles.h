@@ -33,9 +33,9 @@ namespace BECore {
      * between them.
      *
      * Everything here works on pugixml documents: no CoreManager, no scene, no renderer. A bad reference never stops a
-     * game: it is one error in NodeExpansion::errors, the reference element is dropped and the rest of the scene stays,
-     * the rest of the instance it is nested in too. A patch whose target the file does not have is only a warning
-     * (NodeExpansion::warnings) and the instance stays.
+     * game: it is one error in NodeExpansion::errors, the reference element is dropped from the result (a save keeps it in
+     * the file, SceneUnloadedReferences.h) and the rest of the scene stays, the rest of the instance it is nested in too.
+     * A patch whose target the file does not have is only a warning (NodeExpansion::warnings) and the instance stays.
      *
      * A content file is untrusted input, so two limits hold besides those of the nesting: a file over
      * ReaderLimits::kMaxXmlDocumentBytes or nested deeper than ReaderLimits::kMaxXmlNesting elements is refused whole, and
@@ -148,6 +148,15 @@ namespace BECore {
         bool cutByLimit = false;  // NodeExpansion::cutByLimit
     };
 
+    /// A reference that an expansion of scenes dropped
+    struct UnloadedReference {
+        String scene;  // the name of the scene that was built without it
+        String ref;
+        String reason;         // the loader's
+        String element;        // the `<node ref>` as XmlFieldDiff::CompactText when the text of the scene writes it; empty when a node file does
+        bool patched = false;  // the text brings it by a patch
+    };
+
     /// The result of an expansion: how many references were replaced, one message per reference that was not and per patch
     /// that was skipped or placed elsewhere
     struct NodeExpansion {
@@ -156,6 +165,8 @@ namespace BECore {
         Vector<String> warnings;   // the same, of references that were replaced
         bool cutByLimit = false;   // something is missing from the result for a size or depth limit (an error says what)
         Vector<String> cutScenes;  // the names of the scenes ExpandNodeReferences cut something from
+
+        Vector<UnloadedReference> unloaded;  // of ExpandNodeReferences, one per reference it dropped
 
         bool Ok() const {
             return errors.empty();

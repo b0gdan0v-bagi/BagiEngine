@@ -74,7 +74,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(ContentValidateSceneTest, AReferenceOfTheFileThatCannotBeUsedIsWhatASaveRemoves) {
+    TEST_F(ContentValidateSceneTest, AReferenceOfTheFileThatCannotBeUsedIsDroppedFromTheSceneAndKeptByASave) {
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Gone"/><node name="Hero"/>)"));
 
         const ContentValidateAnswer answer = Validate();
@@ -82,7 +82,7 @@ namespace BECore::Tests {
         EXPECT_EQ(BriefsOf(answer), Vector<String>{"Error Dropped ||"});
         const String message = MessageOf(answer, "Error Dropped ||");
         EXPECT_NE(message.find("nodes/Gone"), String::npos) << message.c_str();
-        EXPECT_NE(message.find("a save removes it"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("a save keeps the line"), String::npos) << message.c_str();
     }
 
     TEST_F(ContentValidateSceneTest, APatchOfAReferenceThatFindsNoTargetIsAWarningAtItsNode) {

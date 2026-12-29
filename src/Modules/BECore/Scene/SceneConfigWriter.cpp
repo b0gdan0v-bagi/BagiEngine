@@ -17,6 +17,7 @@
 #include <BECore/Scene/SceneElementPatch.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/SceneUnloadedReferences.h>
 
 namespace BECore {
 
@@ -280,8 +281,12 @@ namespace BECore {
             // A copy is edited and takes the place of the element only when it holds, so the document is never left half patched
             pugi::xml_document edited;
             const pugi::xml_node patched = edited.append_copy(oldEl);
+            HeldReferences held;
+            held.TakeOut(patched, scene.GetUnloadedReferences());
             const bool holds = PatchToLoadAs(patched, current, files, Format("{}: scene '{}'", logName, scene.GetName().CStr()));
-            if (!holds && wanted) {
+            if (holds) {
+                held.PutBack(patched, wanted);
+            } else if (wanted) {
                 wanted->push_back({SceneWriteNoteKind::RewrittenWhole, nullptr, String(kRewrittenNote)});
             }
             scenesEl.insert_copy_before(holds ? patched : current, oldEl);

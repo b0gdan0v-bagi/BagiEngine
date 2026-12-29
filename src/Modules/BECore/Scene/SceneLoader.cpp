@@ -75,6 +75,13 @@ namespace BECore {
             if (eastl::find(expansion.cutScenes.begin(), expansion.cutScenes.end(), scene->GetName().ToStringView()) != expansion.cutScenes.end()) {
                 scene->SetCutByLimit(true);
             }
+            Vector<UnloadedReference> unloaded;
+            for (const UnloadedReference& reference : expansion.unloaded) {
+                if (StringView{reference.scene} == scene->GetName().ToStringView()) {
+                    unloaded.push_back(reference);
+                }
+            }
+            scene->SetUnloadedReferences(eastl::move(unloaded));
         }
         return manager;
     }

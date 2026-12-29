@@ -13,8 +13,8 @@ namespace BECore {
     class SceneNode;
 
     /// What a note of WriteSceneToConfig says: a top-level instance written inline, an instance below a node whose link is lost, an authored node that
-    /// is not saved, the element of the scene replaced whole
-    CORE_ENUM(SceneWriteNoteKind, uint8_t, WrittenInline, NestedLink, NotSaved, RewrittenWhole)
+    /// is not saved, the element of the scene replaced whole, a reference that did not load and stays as written
+    CORE_ENUM(SceneWriteNoteKind, uint8_t, WrittenInline, NestedLink, NotSaved, RewrittenWhole, KeptReference)
 
     /// A note of WriteSceneToConfig with what it is about
     struct SceneWriteNote {
@@ -64,6 +64,9 @@ namespace BECore {
      * scene leaves the element as it is. The patched element is read back; when it does not load as the live scene, or its type
      * is another, the element is replaced whole by the normal form and one line goes to @p notes.
      *
+     * A `<node ref>` of the element that did not load (Scene::GetUnloadedReferences()) has nothing in the live scene, so it is held out of the patch
+     * and stays as written (SceneUnloadedReferences.h), also when it would load by now; one line per reference goes to @p notes.
+     *
      * The normal form, in which new elements are written: the attributes come from Scene::Serialize (a new reflected
      * field of Scene is saved without a change here), `type` from the scene's type name, the `<nodes>` from the live
      * hierarchy as Scene::PrepareForSave() (called here) leaves it.
@@ -91,7 +94,7 @@ namespace BECore {
      * @param scene Scene to write
      * @param loader Reads the node files of the instances; null writes every instance inline
      * @param notes Receives a line `node 'X': written inline, <reason>` for every instance whose link is lost and `node 'X': not saved, its parent was made at run time` for every authored node under
-     * a generated one, and the line of a whole rewrite; may be null
+     * a generated one, the line of a whole rewrite and `node reference 'X': kept as written, ...`; may be null
      * @param details Receives the same notes with their kind and node; may be null
      * @param logName Who a message about reading the element of the file is logged as: a dry run is no save
      * @return false when @p configRoot is not a valid node (nothing is written); true when the element was written
