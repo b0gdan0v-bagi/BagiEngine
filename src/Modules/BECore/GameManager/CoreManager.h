@@ -293,7 +293,7 @@ namespace BECore {
             return *GetInstance()._uiDocumentHotReload;
         }
 
-        /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
+        /// The sound: clips on the voices of the backend CreateSdlApplication sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
         }
