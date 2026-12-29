@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlRunEvents.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/ProfilerControl.h>
@@ -35,6 +36,26 @@ namespace BECore::Tests {
             void OnQuit(const ApplicationEvents::QuitEvent&) {
                 ++count;
             }
+        };
+
+        /// Writes "began" and "ended" of the acting runs into @p log, between what the handlers write there
+        class ActingRunLog : public SubscriptionHolder {
+        public:
+            explicit ActingRunLog(Vector<String>& log) : _log(log) {
+                Subscribe<ControlActingRunBeganEvent, &ActingRunLog::OnBegan>(this);
+                Subscribe<ControlActingRunEndedEvent, &ActingRunLog::OnEnded>(this);
+            }
+
+            void OnBegan() {
+                _log.emplace_back("began");
+            }
+
+            void OnEnded() {
+                _log.emplace_back("ended");
+            }
+
+        private:
+            Vector<String>& _log;
         };
 
         void WriteEmptyObject(JsonWriter& writer) {
@@ -2548,6 +2569,95 @@ namespace BECore::Tests {
         ASSERT_EQ(responses.size(), 1u);
         ASSERT_EQ(service.Activity().Size(), 1u);
         EXPECT_EQ(service.Activity().At(0).method, "park");
+    }
+
+    TEST_F(ControlServiceTest, AnActingRunIsAnnouncedWithOrWithoutAClientAndAQuietOneIsNot) {
+        const ActingRunLog log(order);
+        RegisterRecording("act");
+        RegisterRecording("read");
+        service.DescribeMethod("read", {.quiet = true});
+
+        Post(MakeRequestText(1, "act"));
+        Post(MakeRequestText(2, "read"));
+        service.Post(MakeRequestText(3, "act"), Collect(), service.OpenLocalClient("actor"));
+        service.Drain();
+
+        EXPECT_EQ(order, (Vector<String>{"began", "act", "ended", "read", "began", "act", "ended"}));
+    }
+
+    TEST_F(ControlServiceTest, AQuietCallThatRunsActingOnesAnnouncesEachOfThem) {
+        const ActingRunLog log(order);
+        RegisterControlBuiltins(service);
+        RegisterRecording("act");
+
+        Post(MakeRequestText(1, "batch", R"({"calls":[{"method":"act"},{"method":"act"}]})"));
+        service.Drain();
+
+        EXPECT_EQ(order, (Vector<String>{"began", "act", "ended", "began", "act", "ended"}));
+    }
+
+    TEST_F(ControlServiceTest, AnActingCallThatRunsAnActingOneAnnouncesOneRun) {
+        const ActingRunLog log(order);
+        RegisterRecording("act");
+        service.RegisterHandler("outer", [this](ControlCall& call) {
+            order.emplace_back("outer");
+            EXPECT_TRUE(service.RunNested(call, "act", EmptyParamsView(), [](ControlCall&, ControlAnswer) {}).has_value());
+            order.emplace_back("outer-end");
+            call.ReplyEmpty();
+        });
+
+        Post(MakeRequestText(1, "outer"));
+        service.Drain();
+
+        EXPECT_EQ(order, (Vector<String>{"began", "outer", "act", "outer-end", "ended"}));
+    }
+
+    TEST_F(ControlServiceTest, ADeferredActingCallAnnouncesEveryRunAndNothingWhileItWaits) {
+        const ActingRunLog log(order);
+        RegisterDeferring("act", 2);
+
+        Post(MakeRequestText(1, "act"));
+        service.Drain();
+        service.EndFrame();
+        EXPECT_EQ(order, (Vector<String>{"began", "act", "ended"}));
+
+        service.EndFrame();
+        EXPECT_EQ(order, (Vector<String>{"began", "act", "ended", "began", "act-done", "ended"}));
+    }
+
+    // The batch is quiet itself, and what it goes on with after a frame still acts
+    TEST_F(ControlServiceTest, TheContinuationOfABatchThatRanAnActingCallIsAnActingRun) {
+        const ActingRunLog log(order);
+        RegisterControlBuiltins(service);
+        RegisterDeferring("act", 1);
+        RegisterRecording("read");
+        service.DescribeMethod("read", {.quiet = true});
+
+        Post(MakeRequestText(1, "batch", R"({"calls":[{"method":"act"},{"method":"read"}]})"));
+        service.Drain();
+        service.EndFrame();
+
+        EXPECT_EQ(order, (Vector<String>{"began", "act", "ended", "began", "act-done", "read", "ended"}));
+        EXPECT_EQ(responses.size(), 1u);
+    }
+
+    TEST_F(ControlServiceTest, AFailedRunEndsAndARefusedCallAnnouncesNone) {
+        const ActingRunLog log(order);
+        service.RegisterHandler("fail", [](ControlCall& call) { call.Fail("broken", "no"); });
+        RegisterRecording("act");
+        service.SetCallGate("test", [](const ControlCall& call) -> Optional<ControlError> {
+            if (call.GetMethod() == "act") {
+                return MakeControlError("refused", "no");
+            }
+            return std::nullopt;
+        });
+
+        Post(MakeRequestText(1, "fail"));
+        Post(MakeRequestText(2, "act"));
+        service.Drain();
+
+        EXPECT_EQ(order, (Vector<String>{"began", "ended"}));
+        EXPECT_EQ(responses.size(), 2u);
     }
 
 }  // namespace BECore::Tests

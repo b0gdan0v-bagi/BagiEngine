@@ -9,6 +9,7 @@
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlRoots.h>
+#include <BECore/Control/ControlRunEvents.h>
 #include <BECore/Control/ControlScriptErrors.h>
 #include <BECore/Control/ControlTouches.h>
 #include <BECore/Control/JsonView.h>
@@ -31,6 +32,29 @@ namespace BECore {
 
         /// How many pairs of request buffers wait for the next request; more than the posting threads of a transport that are ever busy at once
         constexpr size_t kMaxFreeBuffers = 16;
+
+        /// Announces one run of the code of a call, when it acts: the outermost of the scopes inside one another emits the events
+        class ActingRunScope {
+        public:
+            ActingRunScope(uint32_t& depth, bool acts) : _depth(depth), _acts(acts) {
+                if (_acts && _depth++ == 0) {
+                    ControlActingRunBeganEvent::Emit();
+                }
+            }
+
+            ~ActingRunScope() {
+                if (_acts && --_depth == 0) {
+                    ControlActingRunEndedEvent::Emit();
+                }
+            }
+
+            ActingRunScope(const ActingRunScope&) = delete;
+            ActingRunScope& operator=(const ActingRunScope&) = delete;
+
+        private:
+            uint32_t& _depth;
+            bool _acts;
+        };
 
         /// The buffer a message is written into: the service's scratch when it is free, else a local one (a send from inside a send). Marks the scratch busy
         /// for the lease's life, so the text handed to a callback is never overwritten while the callback runs
@@ -284,6 +308,11 @@ namespace BECore {
         return !_scriptErrorCategory.empty() && HasScriptErrors(*_log, _scriptErrorCategory, mark);
     }
 
+    bool ControlService::IsQuietMethod(const String& method) const {
+        const auto description = _descriptions.find(method);
+        return description != _descriptions.end() && description->second.quiet;
+    }
+
     bool ControlService::MovesApp(const String& method) const {
         const auto description = _descriptions.find(method);
         return description != _descriptions.end() && description->second.movesApp;
@@ -291,11 +320,7 @@ namespace BECore {
 
     void ControlService::WatchActingCall(ControlCall& call) {
         ControlCall& outermost = call._outermost != nullptr ? *call._outermost : call;
-        if (!_actingWatch.begin || outermost._watched || call.GetClient() == nullptr) {
-            return;
-        }
-        const auto description = _descriptions.find(call.GetMethod());
-        if (description != _descriptions.end() && description->second.quiet) {
+        if (!_actingWatch.begin || outermost._watched || call.GetClient() == nullptr || IsQuietMethod(call.GetMethod())) {
             return;
         }
         outermost._watched = true;
@@ -327,11 +352,7 @@ namespace BECore {
         ++_answeredCalls;
         // Open on an outermost call alone, and ended before the quiet ones return: a `batch` is quiet and its nested calls act
         EndActingRun(call);
-        if (call.IsQuiet()) {
-            return;
-        }
-        const auto description = _descriptions.find(call.GetMethod());
-        if (description != _descriptions.end() && description->second.quiet) {
+        if (call.IsQuiet() || IsQuietMethod(call.GetMethod())) {
             return;
         }
         _activity->RecordCall(PassKey<ControlService>{}, call.GetClient(), call.GetMethod(), call.Params().Raw(), error, call._touchedNode);
@@ -627,13 +648,19 @@ namespace BECore {
         // The running handler is moved out of the table: it may register and remove handlers, its own too, and its capture must outlive the call
         const uint64_t generation = entry.generation;
         Handler handler = std::move(entry.handler);
-        ControlCall* const outer = std::exchange(_currentCall, &call);
+        const bool acts = !IsQuietMethod(call.GetMethod());
+        if (acts) {
+            (call._outermost != nullptr ? *call._outermost : call)._acting = true;
+        }
         {
             // The answer struct a handler builds on the scratch arena is written into the reply inside the call and dies here, on this thread
             ScratchScope scratch;
+            // Around the current call, not inside it: what a listener writes for the events is not the client's doing
+            const ActingRunScope actingRun(_actingDepth, acts);
+            ControlCall* const outer = std::exchange(_currentCall, &call);
             handler(call);
+            _currentCall = outer;
         }
-        _currentCall = outer;
 
         const auto current = _handlers.find(call.GetMethod());
         if (current != _handlers.end() && current->second.generation == generation) {
@@ -725,12 +752,11 @@ namespace BECore {
     }
 
     void ControlService::RunContinuation(ControlCall& call, FunctionRef<void(ControlCall&)> done) {
+        ScratchScope scratch;  // as in InvokeHandler: the answer struct of `done` dies with the reply; the continuation of a nested call runs here too
+        const ActingRunScope actingRun(_actingDepth, call._acting);
         ControlCall* const outer = std::exchange(_currentCall, &call);
-        {
-            ScratchScope scratch;  // as in InvokeHandler: the answer struct of `done` dies with the reply; the continuation of a nested call runs here too
-            BeginActingRun(call);
-            done(call);
-        }
+        BeginActingRun(call);
+        done(call);
         _currentCall = outer;
     }
 

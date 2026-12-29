@@ -217,14 +217,38 @@ namespace BECore {
     }
 
     void SceneDragRecorder::Suspend(Scene& scene) {
+        if (_heldBack != nullptr) {
+            return;
+        }
         for (SceneEditCapture* const capture : {&_gizmoCapture, &_rectCapture, &_colliderCapture, &_ropeCapture}) {
             History().SuspendEdit(scene, *capture);
         }
     }
 
     void SceneDragRecorder::Rebase(Scene& scene) {
+        if (_heldBack != nullptr) {
+            return;
+        }
         for (SceneEditCapture* const capture : {&_gizmoCapture, &_rectCapture, &_colliderCapture, &_ropeCapture}) {
             History().RebaseEdit(scene, *capture);
+        }
+    }
+
+    void SceneDragRecorder::HoldBack(Scene& scene) {
+        if (IsOpen()) {
+            Suspend(scene);
+            _heldBack = &scene;
+            ViewportDragsHeldBackEvent::Emit(&scene);
+        }
+    }
+
+    void SceneDragRecorder::PutBack(Scene* active) {
+        const Scene* const held = eastl::exchange(_heldBack, nullptr);
+        if (held != nullptr) {
+            ViewportDragsHeldBackEvent::Emit(nullptr);
+        }
+        if (active != nullptr && active == held && History().IsBoundTo(*active)) {
+            Rebase(*active);
         }
     }
 

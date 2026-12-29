@@ -169,6 +169,10 @@ namespace BECore {
         /// Takes back what an open drag of the viewport has written, so that the steps meet what they were recorded over
         void OnSceneEditApplying(const SceneEditApplyingEvent& event);
 
+        /// Sets an open drag of the viewport aside for a control client's call, which neither sees what it has written nor records it
+        void OnControlActingRunBegan();
+        void OnControlActingRunEnded();
+
         /**
          * @brief Answers an undo or a redo: the canvas rects that now differ from the saved scene wait for the node files again, and the node the step was on is selected and revealed
          *

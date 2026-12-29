@@ -144,8 +144,9 @@ namespace BECore {
         bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
 
         /**
-         * @brief For an edit open while steps are about to be undone, redone or rolled back under it (SceneEditApplyingEvent): the components of @p capture
-         * get back what it took, so that nothing the edit has written so far passes for a value of the steps
+         * @brief For an edit open while steps are about to be undone, redone or rolled back under it (SceneEditApplyingEvent), or while a control client's call
+         * is about to run (ControlActingRunBeganEvent): the components of @p capture get back what it took, so that nothing the edit has written so far passes
+         * for a value of the steps or of the call
          *
          * A field that a step recorded since then, or the open group, names keeps the value of that step. Nothing when no edit of @p scene is open on
          * @p capture.
@@ -153,10 +154,10 @@ namespace BECore {
         void SuspendEdit(Scene& scene, SceneEditCapture& capture);
 
         /**
-         * @brief The other half, after the steps: takes the components as they are now, so that CommitEdit() records what changes from here on, and then
-         * writes again what SuspendEdit() took back, over what the steps left
+         * @brief The other half, after the steps or the call: takes the components as they are now, so that CommitEdit() records what changes from here on,
+         * and then writes again what SuspendEdit() took back, over what was left
          *
-         * Without a SuspendEdit() ahead of the steps it would take over what the edit has written too.
+         * Without a SuspendEdit() ahead of them it would take over what the edit has written too.
          */
         void RebaseEdit(Scene& scene, SceneEditCapture& capture);
 

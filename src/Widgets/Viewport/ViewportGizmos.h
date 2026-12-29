@@ -182,7 +182,8 @@ namespace BECore {
         /// The release: @c Commit when a node stores something other than at the start, otherwise a @c Cancel
         void Finish(Scene& scene);
 
-        /// Gives back the start values (to the nodes that are still in the tree of the scene of the drag, FindDragScene()) and tells @c Cancel. Nothing for no drag
+        /// Gives back the start values (to the nodes that are still in the tree of the scene of the drag, FindDragScene(); none while ViewportDragsHeldBackEvent holds that
+        /// scene) and tells @c Cancel. Nothing for no drag
         void Abort(Scene* activeScene);
 
         [[nodiscard]] bool IsActive() const {
@@ -204,13 +205,15 @@ namespace BECore {
         void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event);
         void OnScenesWillRestore();
         void OnScenesWillCapture();
+        void OnDragsHeldBack(const ViewportDragsHeldBackEvent& event);
 
         // One walk of the tree of @p scene: every node of the drag is in it and still has a transform
         bool ConfirmNodes(Scene& scene);
 
         Gizmo::GizmoDrag _drag;
         Gizmo::Handle _handle = Gizmo::Handle::None;
-        const Scene* _scene = nullptr;  // compared with the active scene, never dereferenced
+        const Scene* _scene = nullptr;     // compared with the active scene, never dereferenced
+        const Scene* _heldBack = nullptr;  // of the last ViewportDragsHeldBackEvent, only compared
         Vector<SceneNode*> _nodes;
         Vector<NodeTransformEdit> _edits;  // the nodes with their start and current values
         Vector<SceneNode*> _alive;         // scratch of ConfirmNodes
