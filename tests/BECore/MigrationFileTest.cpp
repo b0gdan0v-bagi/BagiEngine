@@ -2,6 +2,7 @@
 #include <BECore/Migrate/MigrationFile.h>
 #include <BECore/Migrate/MigrationRegistry.h>
 #include <BECore/Migrate/XmlTextDocument.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <gtest/gtest.h>
@@ -60,6 +61,12 @@ namespace BECore::Tests {
             }
         }
 
+        void GrowAndRename(XmlTextDocument& document, StringView /*fileName*/, MigrationContext& context) {
+            document.Root().Set("grown", "1");
+            context.Rename("Grown.xml");
+        }
+
+        constexpr MigrationStep kGrow{1, "grow", &MarkA, Migrate::kEngineTrack, "", &GrowAndRename};
         constexpr MigrationStep kMarkA{1, "mark-a", &MarkA};
         constexpr MigrationStep kMarkB{2, "mark-b", &MarkB};
         constexpr MigrationStep kRefuse{1, "refuse", &Refuse};
@@ -87,6 +94,17 @@ namespace BECore::Tests {
 
         String Error(const MigrationFileResult& result) {
             return result.error.value_or(String{});
+        }
+
+        /// @p root and whitespace after it, @p size bytes together
+        String Padded(StringView root, size_t size) {
+            String text(root);
+            text.append(size - text.size(), ' ');
+            return text;
+        }
+
+        String GrownTooLong(StringView rel) {
+            return Format("{}: the migrated text is {} bytes, over the {} of an XML document: not written", rel, ReaderLimits::kMaxXmlDocumentBytes + 1, ReaderLimits::kMaxXmlDocumentBytes);
         }
 
         String Scene(StringView version = "") {
@@ -172,6 +190,35 @@ namespace BECore::Tests {
         const MigrationRegistry registry = RegistryOf({kMarkA});
         EXPECT_EQ(Error(Process("<SceneManager>\n\xff</SceneManager>\n", registry)), "config/SceneConfig.xml:2:1: the file is not UTF-8");
         EXPECT_TRUE(StringView(Error(Process("<SceneManager><unclosed></SceneManager>", registry))).starts_with("config/SceneConfig.xml:1:"));
+    }
+
+    TEST(MigrationFileTest, ANewTextOverTheSizeLimitIsAnErrorOfTheFile) {
+        const MigrationRegistry registry = RegistryOf({kMarkA});
+        const size_t longest = ReaderLimits::kMaxXmlDocumentBytes - StringView(" contentVersion=\"2\"").size();
+
+        const MigrationFileResult fits = Process(Padded("<SceneManager/>", longest), registry);
+        const MigrationFileResult over = Process(Padded("<SceneManager/>", longest + 1), registry);
+
+        EXPECT_TRUE(fits.Ok()) << Error(fits).c_str();
+        EXPECT_EQ(After(fits).size(), ReaderLimits::kMaxXmlDocumentBytes);
+        EXPECT_EQ(Error(over), GrownTooLong("config/SceneConfig.xml"));
+        EXPECT_FALSE(over.after.has_value());
+    }
+
+    TEST(MigrationFileTest, AGrownDocumentOrManifestOverTheSizeLimitIsRefused) {
+        const size_t added = StringView(" grown=\"1\"").size();
+        const String panel = Padded("<PanelAsset/>", ReaderLimits::kMaxXmlDocumentBytes + 1 - added);
+        const MigrationFileResult document = Migrate::ProcessDocumentFile("config/Panel.xml", panel, RegistryOf({kGrow}));
+        EXPECT_EQ(Error(document), GrownTooLong("config/Panel.xml"));
+        EXPECT_FALSE(document.after.has_value());
+        EXPECT_FALSE(document.renamedTo.has_value());
+
+        const size_t stamp = StringView(" contentVersion=\"2\"").size();
+        const String project = Padded("<project startScene=\"Main\"/>", ReaderLimits::kMaxXmlDocumentBytes + 1 - stamp);
+        const Optional<MigrationFileResult> manifest = Migrate::ProcessManifest("project.xml", project, RegistryOf({kMarkA}));
+        ASSERT_TRUE(manifest.has_value());
+        EXPECT_EQ(Error(*manifest), GrownTooLong("project.xml"));
+        EXPECT_FALSE(manifest->after.has_value());
     }
 
     TEST(MigrationFileTest, AGameTrackHasItsOwnAttributeAndRunsAfterTheEngineTrack) {
