@@ -123,6 +123,16 @@ namespace BECore::Utf8 {
         return text.substr(0, length);
     }
 
+    bool CopyToBuffer(Span<char> buffer, StringView text) {
+        if (text == StringView(buffer.data())) {
+            return false;
+        }
+        const StringView cut = CutToBytes(text, buffer.size() - 1);
+        std::copy(cut.begin(), cut.end(), buffer.data());
+        buffer[cut.size()] = '\0';
+        return true;
+    }
+
     StringView WithoutByteOrderMark(StringView text) {
         return text.starts_with(kByteOrderMark) ? text.substr(kByteOrderMark.size()) : text;
     }
