@@ -46,7 +46,7 @@ namespace BECore {
         size_t maxOutboxBytes = 1024 * 1024;
 
         /// How long a client has to complete the handshake after it connected
-        std::chrono::milliseconds handshakeTimeout{5000};
+        std::chrono::milliseconds handshakeTimeout = kDefaultHandshakeTimeout;
 
         /// How long a connection may take to send its close frame before it is cut: a client that does not read must not keep its slot
         std::chrono::milliseconds closeTimeout{10'000};

@@ -24,6 +24,7 @@ namespace BECore {
             listener.maxConnectionsPerAddress = settings.maxConnectionsPerAddress;
             listener.maxMessageBytes = settings.hub.maxMessageBytes;
             listener.maxOutboxBytes = settings.maxOutboxBytes;
+            listener.handshakeTimeout = settings.handshakeTimeout;
             listener.closeTimeout = std::max(listener.closeTimeout, settings.shutdownGrace);  // Stop() gives its clients the whole grace
             listener.logName = String(kLogName);
             listener.busyMessage = String(kBusyMessage);

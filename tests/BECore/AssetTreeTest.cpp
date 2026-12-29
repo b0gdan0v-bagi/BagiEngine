@@ -13,6 +13,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr int kManyFolders = 30;
+        constexpr int kFewFolders = 2;
         constexpr int kFilesInFolder = 100;
 
         Vector<PoolString> Paths(std::initializer_list<StringView> texts) {
@@ -186,13 +187,15 @@ namespace BECore::Tests {
     }
 
     TEST_F(AssetTreeTest, ASecondRebuildOfThousandsOfFilesAllocatesNothing) {
-        for (int folder = 0; folder < kManyFolders; ++folder) {
+        // Without the tracker nothing is counted, so a small tree does for the other checks
+        const int folders = AllocTracker::kEnabled ? kManyFolders : kFewFolders;
+        for (int folder = 0; folder < folders; ++folder) {
             for (int file = 0; file < kFilesInFolder; ++file) {
                 Write("assets/many_{}/file_{}.wav"_format(folder, file));
             }
         }
         List();
-        for (int folder = 0; folder < kManyFolders; ++folder) {
+        for (int folder = 0; folder < folders; ++folder) {
             _tree.SetOpen(PoolString::Intern("assets/many_{}"_format(folder)), true);
         }
         _recent = Paths({"assets/many_0/file_0.wav"});
@@ -201,7 +204,7 @@ namespace BECore::Tests {
         _search.clear();
         Rebuild();
         // The header of each section, its file, the mount, the folders and every file
-        const size_t rows = 3u + 1u + kManyFolders + kManyFolders * kFilesInFolder;
+        const size_t rows = 3u + 1u + folders + folders * kFilesInFolder;
         ASSERT_EQ(_tree.GetRows().size(), rows);
 
         ExpectNoAllocations([&] {

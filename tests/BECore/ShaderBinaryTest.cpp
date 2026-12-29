@@ -123,22 +123,12 @@ namespace BECore::Tests {
     TEST(ShaderBinaryTest, ACompiledShaderOfTheEngineReadsBackEqual) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderBinaryTest");
-        struct Row {
-            const char* name;
-            ShaderDescriptor descriptor;
-        };
-        const Row rows[] = {
-            {"Draw2D", ShippedDescriptor("Draw2D")},
-            {"Lit3DSkinned", ShippedDescriptor("Lit3DSkinned")},
-        };
-        for (const Row& row : rows) {
-            const auto compiled = CompileShader(row.name, MakeEngineShaderRequest(row.descriptor, work.PathOf(".")));
-            const CompiledShader& shader = Require(compiled);
-            const Vector<uint8_t> bytes = WriteShaderBinary(shader);
-            const auto read = Read(bytes);
-            EXPECT_EQ(Require(read), shader) << row.name;
-            EXPECT_EQ(WriteShaderBinary(*read), bytes) << row.name;
-        }
+        const auto compiled = CompileShader("Lit3DSkinned", MakeEngineShaderRequest(ShippedDescriptor("Lit3DSkinned"), work.PathOf(".")));
+        const CompiledShader& shader = Require(compiled);
+        const Vector<uint8_t> bytes = WriteShaderBinary(shader);
+        const auto read = Read(bytes);
+        EXPECT_EQ(Require(read), shader);
+        EXPECT_EQ(WriteShaderBinary(*read), bytes);
     }
 
     TEST(ShaderBinaryTest, EveryCutOfAFileIsRefused) {

@@ -4,6 +4,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiLocate.h>
 #include <Common/JsonDoc.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -214,19 +215,13 @@ namespace BECore::Tests {
 
         /// A point of the screen over the control @p id: the mouse is moved over a grid until ImGui says it is over it
         ImVec2 Locate(ImGuiID id) {
-            ImGuiIO& io = ImGui::GetIO();
-            for (float y = 0.0f; y < kSearchHeight; y += kSearchStep) {
-                for (float x = 0.0f; x < kSearchWidth; x += kSearchStep) {
-                    io.AddMousePosEvent(x, y);
-                    Frame();
-                    Frame();
-                    if (ImGui::GetCurrentContext()->HoveredId == id) {
-                        return ImVec2(x, y);
-                    }
-                }
-            }
-            ADD_FAILURE() << "control not found on the screen";
-            return ImVec2(0.0f, 0.0f);
+            const auto frame = [this] {
+                Frame();
+                Frame();
+            };
+            const Optional<ImVec2> point = LocateImGuiItem(id, ImVec2(0.0f, 0.0f), ImVec2(kSearchWidth, kSearchHeight), kSearchStep, frame);
+            EXPECT_TRUE(point.has_value()) << "control not found on the screen";
+            return point.value_or(ImVec2(0.0f, 0.0f));
         }
 
         void ClickAt(ImVec2 point) {
@@ -590,6 +585,8 @@ namespace BECore::Tests {
         const ImGuiID button = ImHashStr(ICON_LC_IMAGE_PLUS "####reference", 0, ImHashData(&kFirstVariant, sizeof(kFirstVariant), RowId(0)));
         ASSERT_FALSE(session.GetReferenceSlot().has_value());
 
+        // The button is drawn only while the mouse is over its tile
+        Locate(PickId(0, kFirstVariant));
         ClickAt(Locate(button));
 
         ASSERT_TRUE(session.GetReferenceSlot().has_value());

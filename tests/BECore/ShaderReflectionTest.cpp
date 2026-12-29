@@ -3,6 +3,7 @@
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
 #include <BECore/Renderer/Shader/CompiledShader.h>
+#include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderReflection.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/Require.h>
@@ -212,6 +213,11 @@ float4 fsMain() : SV_Target { return baseColor.Sample(float2(0.5, 0.5)) + behind
         const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
         ExpectSameInterface(Require(reflected).ToInterface(), shader.reflection.ToInterface(), "Draw2D");
         EXPECT_TRUE(shader.blobs.Has(ShaderForm::Metal, ShaderStage::Fragment));
+
+        const Vector<uint8_t> bytes = WriteShaderBinary(shader);
+        const auto read = ReadShaderBinary({bytes.data(), bytes.size()});
+        EXPECT_EQ(Require(read), shader);
+        EXPECT_EQ(WriteShaderBinary(*read), bytes);
     }
 
     TEST(ShaderReflectionTest, AReflectedSyntaxErrorNamesTheStageAndTheFile) {

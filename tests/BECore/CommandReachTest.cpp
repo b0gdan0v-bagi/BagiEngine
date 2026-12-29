@@ -169,16 +169,19 @@ namespace BECore::Tests {
             ASSERT_TRUE(loaded.asset) << String(file.View()).c_str();
             assets.push_back(loaded.asset);
         }
+        Vector<String> namedByAssets;
+        for (const IntrusivePtr<PanelAsset>& asset : assets) {
+            for (String& name : CollectPanelCommands(*asset)) {
+                namedByAssets.push_back(std::move(name));
+            }
+        }
         Vector<String> unclickable;
         for (const EditorCommand& command : GetEditorCommands()) {
             const StringView id = command.id.ToStringView();
-            bool named = false;
+            const bool named = eastl::any_of(namedByAssets.begin(), namedByAssets.end(), [id](const String& name) { return StringView(name) == id; });
             bool clickable = false;
             for (const IntrusivePtr<PanelAsset>& asset : assets) {
                 clickable = clickable || HasPressFor(*asset, id) || StringView(asset->command) == id;
-                for (const String& name : CollectPanelCommands(*asset)) {
-                    named = named || StringView(name) == id;
-                }
             }
             if (named && !clickable) {
                 unclickable.emplace_back(id);

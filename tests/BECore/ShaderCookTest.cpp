@@ -36,6 +36,11 @@ namespace BECore::Tests {
             return CookContent(_tree.Sources(), _tree.Out(), _registry);
         }
 
+        /// A cook that takes from @p cache what an earlier process compiled, for the cases that do not check the compile itself
+        CookReport Cook(ShaderCache& cache) {
+            return CookContent(_tree.Sources(), _tree.Out(), _registry, &FindShaderToolPaths, &cache);
+        }
+
         /// The layer 0 of a game with one shader: the descriptor, the source and the include
         void WriteTiny(size_t layer = 0) {
             _tree.Write(layer, "shaders/Tiny.shader", kTinyDescriptor);
@@ -45,6 +50,20 @@ namespace BECore::Tests {
 
         Path CookedShaderFile(size_t layer, StringView name) const {
             return _tree.OutConfig(layer) / "shaders" / name;
+        }
+
+        static void WriteShader(const Path& file, const CompiledShader& shader) {
+            const Vector<uint8_t> bytes = WriteShaderBinary(shader);
+            WriteFile(file, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        }
+
+        /// The cooked layers a verify of WriteTiny() accepts, made by hand as a verify runs no tool
+        CompiledShader WriteTinyCooked() {
+            MakeDirectory(_tree.OutConfig(0));
+            MakeDirectory(_tree.OutConfig(1));
+            const CompiledShader tiny = MakeCookedInEveryForm("Tiny", 64);
+            WriteShader(CookedShaderFile(0, "Tiny.shaderbin"), tiny);
+            return tiny;
         }
 
         CookTestTree _tree;
@@ -91,7 +110,8 @@ namespace BECore::Tests {
         _tree.Write(0, "shaders/Surface.slang", SurfaceSource());
         WriteTinyBindings(_tree, 0);
 
-        const CookReport report = Cook();
+        ShaderCache cache{TestShaderCacheFolder()};
+        const CookReport report = Cook(cache);
         ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
         CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
         ShaderLibrary library;
@@ -103,18 +123,7 @@ namespace BECore::Tests {
         EXPECT_EQ(surface.parameters[2], (ShaderParameter{.name = "gloss", .offset = 24, .components = 1, .defaultValue = {0.5f, 0.0f, 0.0f, 1.0f}}));
     }
 
-    TEST_F(ShaderCookTest, TheSameInputsGiveTheSameBytes) {
-        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
-        WriteTiny();
-
-        ASSERT_TRUE(Cook().Ok());
-        const Vector<uint8_t> first = ReadFileBytes(CookedShaderFile(0, "Tiny.shaderbin"));
-        ASSERT_TRUE(Cook().Ok());
-        EXPECT_FALSE(first.empty());
-        EXPECT_EQ(ReadFileBytes(CookedShaderFile(0, "Tiny.shaderbin")), first);
-    }
-
-    TEST_F(ShaderCookTest, ACookThroughTheCacheWritesTheBytesOfACookWithoutIt) {
+    TEST_F(ShaderCookTest, TheSameInputsGiveTheSameBytesWithAndWithoutTheCache) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         WriteTiny();
         ASSERT_TRUE(Cook().Ok());
@@ -124,8 +133,9 @@ namespace BECore::Tests {
         const Path folder = TestTempDirectory("shadercook");
         {
             ShaderCache cache(folder);
+            // The folder starts empty: round 0 compiles afresh, round 1 reads what round 0 stored
             for (int round = 0; round < 2; ++round) {
-                const CookReport report = CookContent(_tree.Sources(), _tree.Out(), _registry, &FindShaderToolPaths, &cache);
+                const CookReport report = Cook(cache);
                 EXPECT_TRUE(report.Ok()) << report.ToText().c_str();
                 EXPECT_EQ(ReadFileBytes(CookedShaderFile(0, "Tiny.shaderbin")), uncached) << "round " << round;
             }
@@ -140,7 +150,8 @@ namespace BECore::Tests {
         _tree.Write(0, "shaders/Bad.shader", kBadDescriptor);
         _tree.Write(0, "shaders/Bad.slang", "this is not slang");
 
-        const CookReport report = Cook();
+        ShaderCache cache{TestShaderCacheFolder()};
+        const CookReport report = Cook(cache);
         EXPECT_FALSE(report.Ok());
         const CookRow& bad = Require(FindRow(report, 0, "shaders/Bad.shader"));
         EXPECT_EQ(bad.outcome, CookOutcome::Failed);
@@ -221,14 +232,12 @@ namespace BECore::Tests {
     }
 
     TEST_F(ShaderCookTest, VerifyRefusesWhatTheCookDoesNotWrite) {
-        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         WriteTiny();
-        ASSERT_TRUE(Cook().Ok());
-        const Vector<uint8_t> tiny = ReadFileBytes(CookedShaderFile(0, "Tiny.shaderbin"));
+        const CompiledShader tiny = WriteTinyCooked();
 
         // A source left in the cooked layer, a shader nothing is made from, and a file that holds another shader
         WriteFile(CookedShaderFile(0, "Tiny.slang"), "source");
-        WriteFile(CookedShaderFile(0, "Stray.shaderbin"), StringView(reinterpret_cast<const char*>(tiny.data()), tiny.size()));
+        WriteShader(CookedShaderFile(0, "Stray.shaderbin"), tiny);
         const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), _registry);
 
         EXPECT_FALSE(verified.Ok());
@@ -253,35 +262,31 @@ namespace BECore::Tests {
     }
 
     TEST_F(ShaderCookTest, VerifyChecksTheNameTheFormsAndTheStages) {
-        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         WriteTiny();
-        ASSERT_TRUE(Cook().Ok());
+        const CompiledShader tiny = WriteTinyCooked();
         const Path cooked = CookedShaderFile(0, "Tiny.shaderbin");
+        const CookReport unchanged = VerifyCooked(_tree.Sources(), _tree.Out(), _registry);
+        ASSERT_TRUE(unchanged.Ok()) << unchanged.ToText().c_str();
 
-        auto bytes = ReadFileBytes(cooked);
-        auto shader = ReadShaderBinary(Span<const uint8_t>(bytes.data(), bytes.size()));
-        CompiledShader changed = Require(shader);
+        CompiledShader changed = tiny;
         changed.name = "Other";
-        const Vector<uint8_t> renamed = WriteShaderBinary(changed);
-        WriteFile(cooked, StringView(reinterpret_cast<const char*>(renamed.data()), renamed.size()));
+        WriteShader(cooked, changed);
         EXPECT_TRUE(Contains(MessageOf(VerifyCooked(_tree.Sources(), _tree.Out(), _registry), 0, "shaders/Tiny.shader"), "holds the shader 'Other'"));
 
         changed.name = "Tiny";
         changed.blobs = {};
         changed.blobs.Set(ShaderForm::GlslEs, ShaderStage::Vertex, {1});
         changed.blobs.Set(ShaderForm::GlslEs, ShaderStage::Fragment, {2});
-        const Vector<uint8_t> fewer = WriteShaderBinary(changed);
-        WriteFile(cooked, StringView(reinterpret_cast<const char*>(fewer.data()), fewer.size()));
+        WriteShader(cooked, changed);
         EXPECT_TRUE(Contains(MessageOf(VerifyCooked(_tree.Sources(), _tree.Out(), _registry), 0, "shaders/Tiny.shader"), "has no VulkanSpirv form"));
 
-        changed = Require(ReadShaderBinary(Span<const uint8_t>(bytes.data(), bytes.size())));
+        changed = tiny;
         changed.reflection.fragmentStage = false;
         changed.blobs = {};
         for (const ShaderForm form : kAllShaderForms) {
             changed.blobs.Set(form, ShaderStage::Vertex, {1});
         }
-        const Vector<uint8_t> depthOnly = WriteShaderBinary(changed);
-        WriteFile(cooked, StringView(reinterpret_cast<const char*>(depthOnly.data()), depthOnly.size()));
+        WriteShader(cooked, changed);
         EXPECT_TRUE(Contains(MessageOf(VerifyCooked(_tree.Sources(), _tree.Out(), _registry), 0, "shaders/Tiny.shader"), "fragment stage"));
     }
 
