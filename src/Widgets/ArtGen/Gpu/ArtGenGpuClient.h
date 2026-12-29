@@ -6,6 +6,7 @@
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuLogin.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuOrders.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuReplyRules.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuTransport.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #include <chrono>
@@ -19,9 +20,6 @@ namespace BECore {
 
     /// Between two looks at an order that waits or runs
     inline constexpr std::chrono::seconds kArtGenGpuPollInterval{3};
-    /// The wait after a request that did not work, doubled with each further one up to kArtGenGpuMaxRetry
-    inline constexpr std::chrono::seconds kArtGenGpuFirstRetry{5};
-    inline constexpr std::chrono::seconds kArtGenGpuMaxRetry{60};
     /// Answers of a file that is not the one promised before it is left out
     inline constexpr uint32_t kArtGenGpuFileAttempts = 3;
 
@@ -213,7 +211,7 @@ namespace BECore {
         uint32_t _tag = 0;
         /// The epoch: due at the next Tick()
         ArtGenGpuClock::time_point _nextRequest{};
-        uint32_t _failures = 0;
+        ArtGenGpuBackoff _backoff;
         /// The server answered `/status`, so an order that never left may be posted
         bool _statusChecked = false;
         bool _statusWanted = false;
