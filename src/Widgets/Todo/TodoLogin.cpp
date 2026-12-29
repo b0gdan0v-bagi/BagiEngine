@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/Todo/SignInFile.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
@@ -46,7 +47,7 @@ namespace BECore {
         /// The sign-in a text holds; the errors name @p fileName and never quote the text
         std::expected<TodoLogin, String> ParseLogin(StringView text, StringView fileName, bool keepUnknown) {
             JsonTape tape;
-            if (const auto parsed = tape.Parse(WithoutTodoBom(text)); !parsed) {
+            if (const auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(text)); !parsed) {
                 return std::unexpected(Format("{} is no JSON: {} at offset {}", fileName, parsed.error().message, parsed.error().offset));
             }
             const JsonView root(tape, 0);

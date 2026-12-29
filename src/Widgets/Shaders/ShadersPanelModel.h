@@ -36,7 +36,6 @@ namespace BECore {
     struct ShadersPanelView {
         BE_CLASS(ShadersPanelView)
 
-        BE_REFLECT_FIELD bool hasProblems = false;
         BE_REFLECT_FIELD Vector<ShaderProblemRow> problems;
     };
 

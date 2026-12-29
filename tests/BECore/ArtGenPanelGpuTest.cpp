@@ -156,7 +156,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenPanelGpuTest, PasteTokenSignsInToTheTypedAddressWithTheClipboardsToken) {
         const ArtGenPanelView& view = SignIn();
 
-        EXPECT_FALSE(view.gpu.hasError) << view.gpu.error.c_str();
+        EXPECT_TRUE(view.gpu.error.empty()) << view.gpu.error.c_str();
         EXPECT_TRUE(view.gpu.signedIn);
         EXPECT_FALSE(view.gpu.needsSignIn);
         // The fake takes its own token alone, so the pasted line's blank and end were cut
@@ -174,7 +174,7 @@ namespace BECore::Tests {
         for (const StringView address : {"http://build.example.org", "https://[::1]:8443", ""}) {
             _model.GetMutableView().gpu.address = String(address);
             Run(EditorCommandIds::kArtGenPasteToken);
-            EXPECT_TRUE(Frame().gpu.hasError) << String(address).c_str();
+            EXPECT_FALSE(Frame().gpu.error.empty()) << String(address).c_str();
         }
         // The clipboard is not read for an address that takes no token
         EXPECT_EQ(_clipboardReads, 0);
@@ -192,7 +192,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenPanelGpuTest, AServerThatCannotBeReachedAndARefusedTokenShowOnTheLine) {
         _server->SetOffline(true);
         EXPECT_EQ(SignIn().gpu.statusText, "My GPU machine: the server cannot be reached");
-        EXPECT_TRUE(_model.GetView().gpu.hasNotice);
+        EXPECT_FALSE(_model.GetView().gpu.notice.empty());
 
         _server->SetOffline(false);
         _server->Answer(ArtGenGpuMethod::Get, kArtGenGpuStatusPath, 401, R"({"detail": "revoked"})");
@@ -232,7 +232,7 @@ namespace BECore::Tests {
         EXPECT_EQ(view.run.state, ArtGenRunState::Done);
         EXPECT_EQ(view.run.doneText, "1 image(s) of \"a gem\"");
         EXPECT_TRUE(view.run.hasImages);
-        EXPECT_FALSE(view.run.hasNote);
+        EXPECT_TRUE(view.run.noteText.empty());
         EXPECT_FALSE(_model.ReadProgress().has_value());
     }
 

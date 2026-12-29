@@ -6,7 +6,6 @@
 #include <BECore/Logger/LogHistorySink.h>
 #include <BECore/Logger/LoggerManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Viewport/ViewportCapture.h>
@@ -19,8 +18,7 @@ namespace BECore {
     }
 
     PoolString CurrentTodoScene() {
-        const SceneManager* scenes = CoreManager::FindSceneManager();
-        const Scene* scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        const Scene* scene = CoreManager::FindActiveScene();
         return scene != nullptr ? scene->GetName() : PoolString();
     }
 

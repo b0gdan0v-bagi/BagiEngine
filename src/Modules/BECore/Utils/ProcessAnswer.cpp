@@ -1,5 +1,6 @@
 #include "ProcessAnswer.h"
 
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
@@ -71,8 +72,7 @@ namespace BECore {
     }
 
     String ErrorTailLine(StringView errorTail) {
-        String line(errorTail.data(), errorTail.size());
-        std::replace(line.begin(), line.end(), '\n', ' ');
+        const String line = Utf8::OneLineText(errorTail);
         return String(AsciiText::TrimWhitespace(line));
     }
 

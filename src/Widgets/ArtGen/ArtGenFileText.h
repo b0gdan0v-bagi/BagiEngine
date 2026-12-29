@@ -8,16 +8,6 @@
 
 namespace BECore {
 
-    /// @p text without a leading UTF-8 byte order mark. A JsonTape refuses the mark, and a preset, a manifest or a provenance record saved by a
-    /// Windows editor carries it, so every ArtGen reader of a file skips it before it tapes the text
-    [[nodiscard]] inline StringView WithoutUtf8Bom(StringView text) {
-        constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
-        if (text.starts_with(kUtf8Bom)) {
-            text.remove_prefix(kUtf8Bom.size());
-        }
-        return text;
-    }
-
     /// The compact text of @p value, keys in byte order at every level (`WriteJsonSorted`): the form the session keeps and the manifest writes, so
     /// one document is one text whatever order the client wrote it in
     [[nodiscard]] inline String SortedTextOf(JsonView value) {

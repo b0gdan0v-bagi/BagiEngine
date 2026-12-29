@@ -52,14 +52,14 @@
         <element type="PanelSeparator" id="layoutsLine"/>
         <element type="PanelMenu" id="layouts" title="Layouts" enableWhen="menu.hasStore" openCommand="layouts.menuOpened">
           <elements>
-            <element type="PanelText" id="noLayouts" text="No saved layouts" style="Disabled" visible="!menu.hasLayouts"/>
+            <element type="PanelText" id="noLayouts" text="No saved layouts" style="Disabled" visible="!menu.layouts"/>
             <element type="PanelMenuItems" id="names" source="menu.layouts" command="layouts.load"/>
           </elements>
         </element>
         <element type="PanelMenuItem" id="saveLayout" text="Save Layout As..." command="view.saveLayout" enableWhen="menu.hasStore"/>
         <element type="PanelMenu" id="deleteLayout" title="Delete Layout" enableWhen="menu.hasStore" openCommand="layouts.menuOpened">
           <elements>
-            <element type="PanelText" id="noDeletable" text="No saved layouts" style="Disabled" visible="!menu.hasLayouts"/>
+            <element type="PanelText" id="noDeletable" text="No saved layouts" style="Disabled" visible="!menu.layouts"/>
             <element type="PanelMenuItems" id="deletable" source="menu.layouts" command="layouts.delete"/>
           </elements>
         </element>

@@ -113,7 +113,7 @@ namespace BECore {
         bool EvaluateTerm(PanelBindingReader& reader, const PanelDataSources& sources, const PanelConditionTerm& term, bool whenUnreadable, String& scratch) {
             if (term.compare == PanelCompare::Truth) {
                 bool value = false;
-                return reader.ReadBool(sources, term.binding, value) == PanelReadStatus::Ok ? value : whenUnreadable;
+                return reader.ReadTruth(sources, term.binding, value) == PanelReadStatus::Ok ? value : whenUnreadable;
             }
             if (term.numeric) {
                 double value = 0.0;

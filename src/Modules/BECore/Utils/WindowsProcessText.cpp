@@ -55,6 +55,10 @@ namespace BECore::WindowsProcessText {
         return AsciiText::EqualsIgnoreCase(extension, ".bat") || AsciiText::EqualsIgnoreCase(extension, ".cmd");
     }
 
+    String BatchFileRefusal(StringView program) {
+        return Format("cannot run {}: a batch file needs a shell; name the program it starts", program);
+    }
+
 #if defined(SDL_PLATFORM_WINDOWS)
 
     Vector<wchar_t> Wide(StringView text) {

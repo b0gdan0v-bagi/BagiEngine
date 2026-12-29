@@ -17,6 +17,7 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ActivityPanelModel.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
 
@@ -67,6 +68,7 @@ namespace BECore::Tests {
                 _scene = _manager->GetActiveScene();
                 ASSERT_NE(_scene, nullptr);
                 Subscribe<SelectSceneNodeRequestEvent, &ActivityPanelSelectTest::OnSelectRequest>(this);
+                Subscribe<EditorToastEvent, &ActivityPanelSelectTest::OnToast>(this);
             }
 
             void TearDown() override {
@@ -85,6 +87,11 @@ namespace BECore::Tests {
                 EXPECT_TRUE(model.RunCommand(command.ToStringView(), argument));
             }
 
+            void OnToast(const EditorToastEvent& event) {
+                EXPECT_EQ(event.level, ToastLevel::Warning);
+                _toasts.emplace_back(event.text);
+            }
+
             void OnSelectRequest(const SelectSceneNodeRequestEvent& event) {
                 EXPECT_EQ(event.scene, _scene);
                 _requested.push_back(event.node);
@@ -93,6 +100,7 @@ namespace BECore::Tests {
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
             Vector<const SceneNode*> _requested;
+            Vector<String> _toasts;
         };
 
     }  // namespace
@@ -138,6 +146,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(_requested.empty());
     }
 
+    TEST_F(ActivityPanelSelectTest, ARowOfARemovedNodeSaysThatItIsGone) {
+        const String id = "{}"_format(Node("B").GetRuntimeId());
+        Node("A").RemoveChild(&Node("B"));
+
+        Select(id);
+
+        EXPECT_TRUE(_requested.empty());
+        ASSERT_EQ(_toasts.size(), 1u);
+        EXPECT_EQ(_toasts.front(), "The node is no longer in the scene");
+    }
+
     TEST_F(ActivityPanelModelTest, TheRowsAreTheJournalNewestFirstWithWhoDidWhat) {
         const IntrusivePtr<ControlClient> client = service.OpenConnectionClient();
         Send("act", R"({"a":1})", client);
@@ -146,7 +165,7 @@ namespace BECore::Tests {
         model.Update();
 
         ASSERT_EQ(model.GetView().rows.size(), 4u);
-        EXPECT_TRUE(model.GetView().hasRows);
+        EXPECT_FALSE(model.GetView().rows.empty());
         EXPECT_EQ(Row(0).client, "engine") << "a call with no client";
         EXPECT_EQ(Row(1).method, "refused");
         EXPECT_EQ(Row(1).error, "not_now");
@@ -186,7 +205,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(model.RunCommand(clear.ToStringView(), {}));
         EXPECT_EQ(service.Activity().Size(), 0u);
         EXPECT_TRUE(model.GetView().rows.empty());
-        EXPECT_FALSE(model.GetView().hasRows);
+        EXPECT_TRUE(model.GetView().rows.empty());
 
         Send("refused");
         model.Update();

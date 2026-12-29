@@ -7,7 +7,7 @@ What the status bar shows besides the frame time: the GPU's temperature, load an
 | File | What |
 |------|------|
 | `HardwareTypes.h` | `HardwareKind`, `HardwareReadings` (plain data), `IHardwareReader`, `NormalizeReadings`, `SetHardwareName` |
-| `HardwareText.*` | thresholds, `ClassifyTemperature`, `ClassifyMemory`, `FormatHardware` (readings to segments, label, tooltip), `FormatHardwareLine` |
+| `HardwareText.*` | thresholds, `ClassifyTemperature`, `ClassifyMemory`, `FormatHardware` (readings to segments, label, tooltip) |
 | `HardwareMonitor.*` | `SampleHardware` (which reader wins) and `HardwareMonitor` (the worker thread, the hand-over to the frame) |
 | `CpuLoad.*` | `CpuLoadTracker` (ticks to a percent) and the pure parsers of the Linux files: `/proc/stat`, `/proc/cpuinfo`, a hwmon temperature and name; every platform |
 | `NvmlReader.*` | `NvmlApi` (the NVML functions as a table), `LoadNvmlApi` and `NvmlReader` (device 0); built everywhere, used on Windows and Linux |

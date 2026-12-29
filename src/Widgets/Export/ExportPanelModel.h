@@ -181,16 +181,13 @@ namespace BECore {
         BE_REFLECT_FIELD String checkSummary;
         /// Missing assets first, then unused files
         BE_REFLECT_FIELD Vector<ExportCheckRow> findings;
-        BE_REFLECT_FIELD bool hasFindings = false;
         /// Why nothing can run on a device now, or what is waited for; empty while a run can start
         BE_REFLECT_FIELD String deviceNote;
-        BE_REFLECT_FIELD bool hasDeviceNote = false;
         BE_REFLECT_FIELD bool canRefreshDevices = false;
         BE_REFLECT_FIELD Vector<ExportDeviceRow> devices;
         BE_REFLECT_FIELD bool hasDevices = false;
         /// The last run on a device in words
         BE_REFLECT_FIELD String deviceSummary;
-        BE_REFLECT_FIELD bool hasDeviceSummary = false;
         /// The last run took a picture of the screen
         BE_REFLECT_FIELD bool hasDeviceScreenshot = false;
     };

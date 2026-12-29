@@ -196,7 +196,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Updated().rows[0].result, "passed");
         EXPECT_EQ(Updated().rows[1].result, "failed");
         EXPECT_EQ(Updated().status, "1 passed, 0 failed");
-        EXPECT_FALSE(Updated().hasReport);
+        EXPECT_TRUE(Updated().report.empty());
     }
 
     TEST_F(ScenariosPanelTest, ARefusedStartSaysWhyAndAStopEndsTheRun) {
@@ -205,12 +205,12 @@ namespace BECore::Tests {
 
         host.playing = true;
         Run(EditorCommandIds::kScenarioRunAll);
-        EXPECT_TRUE(model->GetView().hasError);
+        EXPECT_FALSE(model->GetView().error.empty());
         EXPECT_FALSE(model->GetView().running);
 
         host.playing = false;
         Run(EditorCommandIds::kScenarioRunAll);
-        EXPECT_FALSE(model->GetView().hasError);
+        EXPECT_TRUE(model->GetView().error.empty());
         Run(EditorCommandIds::kScenarioStop);
         Finish();
 
@@ -223,7 +223,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Updated().canRecord);
 
         Run(EditorCommandIds::kScenarioRecord);
-        EXPECT_FALSE(model->GetView().hasError) << model->GetView().error.c_str();
+        EXPECT_TRUE(model->GetView().error.empty()) << model->GetView().error.c_str();
         EXPECT_TRUE(model->GetView().recording);
         EXPECT_FALSE(model->GetView().canRecord);
         EXPECT_TRUE(StringView(model->GetView().status).starts_with("Recording walk")) << model->GetView().status.c_str();
@@ -233,7 +233,7 @@ namespace BECore::Tests {
         PlayFrames();
 
         const ScenariosPanelView& view = Updated();
-        EXPECT_FALSE(view.hasError) << view.error.c_str();
+        EXPECT_TRUE(view.error.empty()) << view.error.c_str();
         EXPECT_FALSE(view.recording);
         EXPECT_FALSE(host.playing);
         EXPECT_EQ(view.status, "Recorded walk");
@@ -244,11 +244,11 @@ namespace BECore::Tests {
 
     TEST_F(ScenariosPanelTest, ARefusedRecordingSaysWhy) {
         Run(EditorCommandIds::kScenarioRecord, "no spaces");
-        EXPECT_TRUE(model->GetView().hasError);
+        EXPECT_FALSE(model->GetView().error.empty());
         EXPECT_FALSE(model->GetView().recording);
 
         Run(EditorCommandIds::kScenarioStopRecording);
-        EXPECT_TRUE(model->GetView().hasError);
+        EXPECT_FALSE(model->GetView().error.empty());
     }
 
     TEST_F(ScenariosPanelTest, AFrameWithNothingNewAllocatesNothing) {

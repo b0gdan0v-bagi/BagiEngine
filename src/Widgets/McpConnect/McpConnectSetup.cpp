@@ -11,15 +11,14 @@ namespace BECore {
 
         struct AgentRow {
             McpConnectAgent agent;
-            StringView key;
             StringView label;
         };
 
         constexpr AgentRow kAgents[] = {
-            {McpConnectAgent::ClaudeCode, "claude-code", "Claude Code"},
-            {McpConnectAgent::OpenCode, "opencode", "OpenCode"},
-            {McpConnectAgent::GeminiCli, "gemini-cli", "Gemini CLI"},
-            {McpConnectAgent::Other, "other", "Other MCP client"},
+            {McpConnectAgent::ClaudeCode, "Claude Code"},
+            {McpConnectAgent::OpenCode, "OpenCode"},
+            {McpConnectAgent::GeminiCli, "Gemini CLI"},
+            {McpConnectAgent::Other, "Other MCP client"},
         };
 
         static_assert(sizeof(kAgents) / sizeof(kAgents[0]) == EnumUtils<McpConnectAgent>::Count(), "an agent needs its row");
@@ -66,19 +65,6 @@ namespace BECore {
         }
 
     }  // namespace
-
-    StringView GetMcpConnectAgentKey(McpConnectAgent agent) {
-        return RowOf(agent).key;
-    }
-
-    Optional<McpConnectAgent> FindMcpConnectAgentByKey(StringView key) {
-        for (const AgentRow& row : kAgents) {
-            if (row.key == key) {
-                return row.agent;
-            }
-        }
-        return std::nullopt;
-    }
 
     StringView GetMcpConnectAgentLabel(McpConnectAgent agent) {
         return RowOf(agent).label;

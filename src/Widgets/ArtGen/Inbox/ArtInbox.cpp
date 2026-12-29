@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/File/File.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Sha256.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
@@ -59,7 +60,7 @@ namespace BECore {
                 return std::nullopt;
             }
             JsonTape tape;
-            if (!tape.Parse(WithoutUtf8Bom(StringView(*text)))) {
+            if (!tape.Parse(Utf8::WithoutByteOrderMark(StringView(*text)))) {
                 return std::nullopt;
             }
             const JsonView root(tape, 0);
@@ -389,7 +390,7 @@ namespace BECore {
     String ArtInboxPresetDataOf(StringView recordPath) {
         const auto text = ReadTextFile(recordPath, kArtInboxMaxRecordBytes);
         JsonTape tape;
-        if (!text || !tape.Parse(WithoutUtf8Bom(StringView(*text)))) {
+        if (!text || !tape.Parse(Utf8::WithoutByteOrderMark(StringView(*text)))) {
             return {};
         }
         const Optional<JsonView> data = FindParam(JsonView(tape, 0), "presetData");

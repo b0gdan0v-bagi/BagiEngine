@@ -202,7 +202,6 @@ namespace BECore {
         char overText[kArtGenPriceTextSize] = {};
         ArtGenPriceView& view = _view.price;
         view.shown = quote.has_value();
-        view.hasSpend = spend != nullptr;
         view.spendUnknown = spend != nullptr && !spend->error.empty();
         view.overLimit = false;
         if (quote) {
@@ -221,9 +220,8 @@ namespace BECore {
     void ArtGenPanelModel::RefreshRunCost() {
         const Optional<ArtGenRunCost>& cost = GetSession().GetRun().cost;
         ArtGenRunView& view = _view.run;
-        view.hasEstimate = cost && cost->estimate;
         view.estimateText.clear();
-        if (view.hasEstimate) {
+        if (cost && cost->estimate) {
             const ArtGenEstimate& estimate = *cost->estimate;
             view.estimateText = Format("This run costs up to ${:.4f}: {} file(s) at up to ${:.4f} each", estimate.total, estimate.count, estimate.perImage);
             if (estimate.maxExtra > 0) {
@@ -232,8 +230,7 @@ namespace BECore {
         }
         view.hasBudgetNote = cost && !cost->budgetNote.empty();
         view.budgetText = view.hasBudgetNote ? Format("Stopped for the budget: {}", cost->budgetNote) : String();
-        view.hasSpent = cost && cost->spent;
-        view.spentText = view.hasSpent ? Format("Spent: ${:.4f}", *cost->spent) : String();
+        view.spentText = cost && cost->spent ? Format("Spent: ${:.4f}", *cost->spent) : String();
     }
 
     void ArtGenPanelModel::RefreshRunTexts() {
@@ -243,7 +240,6 @@ namespace BECore {
         view.singleRunInWork = session.IsSingleRunInWork();
         RefreshRunCost();
         view.requestError = _requestError;
-        view.hasRequestError = !_requestError.empty();
         view.state = run.state;
         view.isSetJob = !run.setName.empty();
         view.setJobText = view.isSetJob ? Format("job {} of set {} (see the Set tab)", run.jobName, run.setName) : String();
@@ -269,7 +265,6 @@ namespace BECore {
         view.queuedText = String(gpu && run.state == ArtGenRunState::Queued ? StringView(static_cast<const char*>(stage)) : kWaitsForService);
         // A failed run shows its error as the failure itself
         view.noteText = !gpu || run.state == ArtGenRunState::Failed ? String() : (inWork ? run.note : run.error);
-        view.hasNote = !view.noteText.empty();
         view.doneText = run.state == ArtGenRunState::Done ? Format("{} {}(s) of \"{}\"", run.variants.size(), noun, run.subject) : String();
         view.failedText = run.state == ArtGenRunState::Failed ? Format("Failed: {}", run.error) : String();
         view.cancelledText = run.state == ArtGenRunState::Cancelled ? Format("Cancelled; {} {}(s) kept", run.variants.size(), noun) : String();
@@ -303,7 +298,6 @@ namespace BECore {
             _acceptShownSeed = _selectedSeed;
             view.seedText = _selectedSeed ? Format("seed {}", *_selectedSeed) : String();
             view.message = _acceptMessage;
-            view.hasMessage = !_acceptMessage.empty();
             view.messageStyle = _acceptFailed ? PanelTextStyle::Error : PanelTextStyle::Success;
         }
         if (variant != nullptr && !variant->IsAudio() && !variant->IsModel()) {
@@ -344,7 +338,6 @@ namespace BECore {
                 view.summaryStyle = PanelTextStyle::Error;
                 _summaryValid = true;
             }
-            view.hasSummary = !view.summary.empty();
         }
         const ArtGenImageSettings& settings = _form.GetImageAccept();
         if (_summaryValid && (!_drawn || _summarySettings == settings)) {
@@ -356,7 +349,6 @@ namespace BECore {
         auto frame = MakeArtGenFrame(Span<const ArtGenIntRect>(&bounds, 1), _imageWidth, _imageHeight, settings);
         view.summaryStyle = frame ? PanelTextStyle::Disabled : PanelTextStyle::Error;
         view.summary = frame ? Format("drawn {} x {}, written {} x {}", bounds.w, bounds.h, frame->outWidth, frame->outHeight) : frame.error();
-        view.hasSummary = !view.summary.empty();
     }
 
     void ArtGenPanelModel::RunAccept(StringView argument) {

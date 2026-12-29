@@ -9,13 +9,13 @@
         <element type="PanelText" id="noProject" text="Open a project first, then send it" style="Disabled" visible="send.noProject"/>
         <element type="PanelText" id="name" bind="send.name" visible="send.hasProject"/>
         <element type="PanelText" id="folder" bind="send.folder" style="Disabled" wrap="true" visible="send.hasProject"/>
-        <element type="PanelText" id="unsaved" bind="send.unsaved" style="Warning" wrap="true" visible="send.hasUnsaved"/>
-        <element type="PanelText" id="warning" bind="send.warning" style="Warning" wrap="true" visible="send.hasWarning"/>
+        <element type="PanelText" id="unsaved" bind="send.unsaved" style="Warning" wrap="true" visible="send.unsaved"/>
+        <element type="PanelText" id="warning" bind="send.warning" style="Warning" wrap="true" visible="send.warning"/>
         <element type="PanelText" id="noteLabel" text="Note:" visible="send.hasProject"/>
         <element type="PanelInput" id="note" bind="send.note" width="56" focus="true" submitCommand="project.send.start" visible="send.hasProject"/>
         <element type="PanelProgress" id="progress" bind="send.progress" visible="send.busy"/>
-        <element type="PanelText" id="status" bind="send.status" wrap="true" visible="send.hasStatus"/>
-        <element type="PanelText" id="sent" bind="send.sent" style="Success" wrap="true" visible="send.hasSent"/>
+        <element type="PanelText" id="status" bind="send.status" wrap="true" visible="send.status"/>
+        <element type="PanelText" id="sent" bind="send.sent" style="Success" wrap="true" visible="send.sent"/>
         <element type="PanelRow" id="buttons">
           <elements>
             <element type="PanelButton" id="start" icon="upload" text="Send" command="project.send.start" enableWhen="send.canSend"/>

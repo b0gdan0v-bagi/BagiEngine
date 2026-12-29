@@ -316,7 +316,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Find(ICON_LC_POWER " Start the service"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CLIPBOARD_PASTE " Paste token"));
 
-        EXPECT_TRUE(View().gpu.hasError) << "no address is typed";
+        EXPECT_FALSE(View().gpu.error.empty()) << "no address is typed";
         EXPECT_EQ(View().service.line, ArtGenServiceLine::Gpu);
     }
 

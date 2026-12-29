@@ -137,9 +137,7 @@ namespace BECore {
             note = "No device is ready: the State column says what to do";
         }
         _view.deviceNote = std::move(note);
-        _view.hasDeviceNote = !_view.deviceNote.empty();
         _view.deviceSummary = _device.GetSummary();
-        _view.hasDeviceSummary = !_view.deviceSummary.empty();
         // A run that is going has removed the picture of the one before
         _view.hasDeviceScreenshot = idle && !_device.GetScreenshot().empty();
     }

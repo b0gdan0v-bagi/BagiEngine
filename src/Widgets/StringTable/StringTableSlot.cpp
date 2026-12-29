@@ -233,7 +233,7 @@ namespace BECore {
         if (view.hasSelection) {
             lines = kSelectionLines + eastl::min(view.references.size(), kPlaceRows);
         }
-        if (view.hasLeftPlaces) {
+        if (!view.leftPlaces.empty()) {
             lines += kLeftPlacesLines + eastl::min(view.leftPlaces.size(), kPlaceRows);
         }
         return static_cast<float>(lines) * ImGui::GetFrameHeightWithSpacing();

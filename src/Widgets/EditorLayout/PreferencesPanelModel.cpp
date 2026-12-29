@@ -63,7 +63,6 @@ namespace BECore {
         _skipCapture = false;
         _view.error.clear();
         _view.message.clear();
-        _view.hasError = false;
         if (open) {
             if (IEditorLayoutHost* host = FindHost()) {
                 LoadFromSettings(host->GetSettings()->GetPreferences());
@@ -112,10 +111,8 @@ namespace BECore {
         _view.inConflict = _hotkeys.GetStage() == RebindStage::Conflict;
         _view.rebindText = _hotkeys.GetPrompt();
         _view.refusal = _hotkeys.GetRefusal();
-        _view.hasRefusal = !_view.refusal.empty();
         _view.conflictText = _hotkeys.GetConflictText();
         _view.hotkeysMessage = _hotkeys.GetMessage();
-        _view.hasHotkeysMessage = !_view.hotkeysMessage.empty();
     }
 
     void PreferencesPanelModel::UpdateCapture(EditorSettings& settings) {
@@ -188,12 +185,10 @@ namespace BECore {
             _unsaved = false;
             _view.error.clear();
             _view.message.clear();
-            _view.hasError = false;
             return;
         }
         _view.error = settings.GetLastSaveError();
         _view.message = Format("Not saved: {}", _view.error);
-        _view.hasError = true;
     }
 
     void PreferencesPanelModel::SaveOnClose() {
@@ -211,7 +206,7 @@ namespace BECore {
             return;
         }
         Save(*host->GetSettings());
-        if (_view.hasError) {
+        if (!_view.error.empty()) {
             // The closing window takes its own line about it away
             LOG_WARNING("Editor: preferences: {}", _view.message);
             EditorToastEvent::Emit(ToastLevel::Warning, Format("Preferences: {}", _view.message));

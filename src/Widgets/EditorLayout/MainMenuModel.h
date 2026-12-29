@@ -19,8 +19,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool canRedo = false;
         /// The host has a layouts folder; the three layout items are disabled without one
         BE_REFLECT_FIELD bool hasStore = false;
-        /// At least one layout is saved (`layouts` is not empty)
-        BE_REFLECT_FIELD bool hasLayouts = false;
         /// The names of the saved layouts, sorted, as of the last scan
         BE_REFLECT_FIELD Vector<String> layouts;
         /// The stored layout choice (the preferences' `layout`), so the View > Layout menu disables the item that is in force; none is true without a host that holds settings

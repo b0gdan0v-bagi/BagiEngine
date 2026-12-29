@@ -4,7 +4,6 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/File/File.h>
 #include <BECore/Text/Utf8.h>
-#include <Widgets/ArtGen/ArtGenFileText.h>
 
 namespace BECore {
 
@@ -131,7 +130,7 @@ namespace BECore {
             return {};
         }
         JsonTape tape;
-        if (!tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size())))) {
+        if (!tape.Parse(Utf8::WithoutByteOrderMark(StringView(text->data(), text->size())))) {
             return {};
         }
         return ArtGenVerdictFromProvenance(JsonView(tape, 0));

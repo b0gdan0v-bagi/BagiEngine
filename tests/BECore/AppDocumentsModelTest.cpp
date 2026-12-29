@@ -84,7 +84,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kDocumentNew, "number");
 
         EXPECT_TRUE(View().browseOpen);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_EQ(View().error, "The name is taken");
         EXPECT_EQ(AppDocuments::GetInstance().GetActive(), nullptr);
 

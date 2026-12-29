@@ -129,7 +129,6 @@ namespace BECore {
                 }
             }
         }
-        _view.hasWarning = !_view.warning.empty();
     }
 
     bool ArtSourcesPanelModel::RunCommand(StringView id, StringView argument) {

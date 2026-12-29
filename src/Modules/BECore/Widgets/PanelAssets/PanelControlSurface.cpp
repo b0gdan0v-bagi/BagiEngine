@@ -545,13 +545,22 @@ namespace BECore {
                 return ReadRows(info, sources, maxRows);
             case PanelControlKind::State: {
                 bool flag = false;
-                if (_reader.ReadBool(sources, info.bind, flag) == PanelReadStatus::Ok) {
+                StringView text;
+                // A bool is a bool and what a compare term reads is its text; the rest (a list, a `hasX` name) is what a plain term makes of it
+                if (_reader.ReadBool(sources, info.bind, flag) != PanelReadStatus::Ok) {
+                    value.status = _reader.ReadText(sources, info.bind, _scratch, text);
+                    if (value.status == PanelReadStatus::Ok) {
+                        value.kind = PanelValueKind::Text;
+                        value.text = String(text);
+                        return value;
+                    }
+                    value.status = _reader.ReadTruth(sources, info.bind, flag);
+                }
+                if (value.status == PanelReadStatus::Ok) {
                     value.kind = PanelValueKind::Bool;
                     value.flag = flag;
-                    return value;
                 }
-                // A compare term reads a number or an enum: its text
-                [[fallthrough]];
+                return value;
             }
             case PanelControlKind::Text:
             case PanelControlKind::Readout: {

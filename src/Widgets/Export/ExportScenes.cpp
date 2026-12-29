@@ -15,11 +15,6 @@ namespace BECore {
             return layer / Format("{}{}", kSceneConfigName, extension);
         }
 
-        bool IsFile(const Path& path) {
-            const auto info = GetFileInfo(path);
-            return info && info->kind == FileKind::File;
-        }
-
         std::expected<Vector<String>, String> ReadSceneNames(const Path& file) {
             XmlDocument document;
             if (!document.LoadFromFile(file)) {
@@ -42,10 +37,10 @@ namespace BECore {
     std::expected<Vector<String>, String> ReadExportScenes(Span<const Path> configLayers) {
         for (size_t above = configLayers.size(); above > 0; --above) {
             const Path& layer = configLayers[above - 1];
-            if (const Path xml = SceneFile(layer, kXmlExtension); IsFile(xml)) {
+            if (const Path xml = SceneFile(layer, kXmlExtension); IsRegularFile(xml.View())) {
                 return ReadSceneNames(xml);
             }
-            if (IsFile(SceneFile(layer, kCookedExtension))) {
+            if (IsRegularFile(SceneFile(layer, kCookedExtension).View())) {
                 return std::unexpected(Format("the app reads the cooked {}{}", kSceneConfigName, kCookedExtension));
             }
         }

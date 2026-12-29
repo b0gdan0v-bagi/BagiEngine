@@ -37,7 +37,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool autostartMcpSupported = true;
         /// The text of the last failed save; empty after a save that worked
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
         /// The line shown for `error`
         BE_REFLECT_FIELD String message;
         /// There is no editor host or it holds no settings: the fields are not applied, nor stored
@@ -48,12 +47,10 @@ namespace BECore {
         /// What the Capturing stage asks of the user
         BE_REFLECT_FIELD String rebindText;
         BE_REFLECT_FIELD String refusal;
-        BE_REFLECT_FIELD bool hasRefusal = false;
         BE_REFLECT_FIELD String conflictText;
         BE_REFLECT_FIELD bool inConflict = false;
         /// The last failed save of the hotkeys, or why a Reset did nothing
         BE_REFLECT_FIELD String hotkeysMessage;
-        BE_REFLECT_FIELD bool hasHotkeysMessage = false;
     };
 
     /**

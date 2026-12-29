@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/Todo/TodoStoreJson.h>
@@ -78,7 +79,7 @@ namespace BECore {
             }
 
             JsonTape tape;
-            if (!tape.Parse(WithoutTodoBom(*text))) {
+            if (!tape.Parse(Utf8::WithoutByteOrderMark(*text))) {
                 return MoveAside(file, "is no JSON");
             }
             const JsonView root(tape, 0);

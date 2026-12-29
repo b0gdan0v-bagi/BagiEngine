@@ -88,17 +88,14 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<String> areaHints;
         /// `new tag: a, b` for the typed names the store does not have; empty otherwise
         BE_REFLECT_FIELD String tagHint;
-        BE_REFLECT_FIELD bool hasTagHint = false;
         /// The context as the person will send it, one `key: value` line each
         BE_REFLECT_FIELD String contextPreview;
         /// Why the last Send was refused, until a field changes
         BE_REFLECT_FIELD String formError;
-        BE_REFLECT_FIELD bool hasFormError = false;
         BE_REFLECT_FIELD String stateText;
         BE_REFLECT_FIELD PanelTextStyle stateStyle = PanelTextStyle::Disabled;
         /// A problem with the files of the tab (the outbox, the sign-in), until it is dealt with
         BE_REFLECT_FIELD String notice;
-        BE_REFLECT_FIELD bool hasNotice = false;
         BE_REFLECT_FIELD String windowTitle = "Todo";
         BE_REFLECT_FIELD bool showSignIn = false;
         /// The store's address the person types to sign in; written by the control, read again by the model when the command runs
@@ -108,10 +105,8 @@ namespace BECore {
         BE_REFLECT_FIELD String signInCode;
         /// The page's address, only when the flow trusts it enough to show (`ClassifyTodoLoginPage`)
         BE_REFLECT_FIELD String signInPage;
-        BE_REFLECT_FIELD bool hasSignInPage = false;
         /// The flow's sentence while it runs or after it failed; never the secret or the token
         BE_REFLECT_FIELD String signInText;
-        BE_REFLECT_FIELD bool hasSignInText = false;
         /// `Normal` while it runs, `Error` after a failure, `Disabled` with no text (the asset draws a line for `Normal` and one for `Error`)
         BE_REFLECT_FIELD PanelTextStyle signInStyle = PanelTextStyle::Disabled;
         /// Signed out or rejected, and nothing runs

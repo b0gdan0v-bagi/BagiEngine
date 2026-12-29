@@ -1,6 +1,7 @@
 #include "ArtGenSources.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuRun.h>
@@ -62,7 +63,7 @@ namespace BECore {
         }
         const auto text = ReadTextFile(file.View(), kMaxTargetFileBytes);
         JsonTape tape;
-        if (text && tape.Parse(WithoutUtf8Bom(*text))) {
+        if (text && tape.Parse(Utf8::WithoutByteOrderMark(*text))) {
             const Optional<String> word = GetParamString(JsonView(tape, 0), "target");
             if (word && StringView(*word) == kArtGenGpuProvider) {
                 return Optional<ArtGenTarget>(ArtGenTarget::Gpu);

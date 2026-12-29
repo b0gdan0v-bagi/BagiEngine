@@ -2,6 +2,7 @@
 
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -223,7 +224,7 @@ namespace BECore {
         player.folder = package / kPlayerFolder;
         const auto broken = [&player](StringView what) { return std::unexpected(Format("the package's Android player in '{}' {}", player.folder.View(), what)); };
         const Path infoFile = player.folder / kPlayerInfo;
-        if (!IsFileAt(infoFile)) {
+        if (!IsRegularFile(infoFile.View())) {
             return std::unexpected(Format("the package has no Android player in '{}'", player.folder.View()));
         }
         const auto text = ReadTextFile(infoFile);
@@ -259,7 +260,7 @@ namespace BECore {
         const Path apk = player.folder / kApkFolder;
         const String library = Format("lib/{}/lib{}.so", player.abi, player.target);
         for (const StringView entry : {kManifestEntry, kResourcesEntry, kDexEntry, kNoticesEntry, StringView(library.data(), library.size())}) {
-            if (!IsFileAt(apk / entry)) {
+            if (!IsRegularFile((apk / entry).View())) {
                 return broken(Format("has no {}/{}", kApkFolder, entry));
             }
         }
@@ -297,7 +298,7 @@ namespace BECore {
                 return std::unexpected(added.error());
             }
         }
-        if (IsFileAt(project / kProjectManifestFile)) {
+        if (IsRegularFile((project / kProjectManifestFile).View())) {
             files[Format("{}/{}", appContent, kProjectManifestFile)] = project / kProjectManifestFile;
         }
         const Path shaders = player / kShaderFolder;

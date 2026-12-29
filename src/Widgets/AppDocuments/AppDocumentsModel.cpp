@@ -87,11 +87,8 @@ namespace BECore {
                 row.name = name;
             }
         }
-        _view.hasKinds = !_view.kinds.empty();
-        _view.hasRows = !_view.rows.empty();
         _view.newName.clear();
         _view.error.clear();
-        _view.hasError = false;
         _view.browseOpen = true;
     }
 
@@ -119,7 +116,6 @@ namespace BECore {
     void AppDocumentsModel::Report(const AppDocumentResult& result) {
         if (result) {
             _view.error.clear();
-            _view.hasError = false;
             return;
         }
         const String& sentence = result.error();
@@ -128,10 +124,8 @@ namespace BECore {
             _view.saveRefusedMessage = sentence;
         } else if (_view.confirmOpen && AppDocuments::GetInstance().HasQuestion()) {
             _view.confirmError = sentence;
-            _view.hasConfirmError = true;
         } else if (_view.browseOpen) {
             _view.error = sentence;
-            _view.hasError = true;
         } else {
             EditorToastEvent::Emit(ToastLevel::Warning, sentence);
         }
@@ -171,7 +165,6 @@ namespace BECore {
             const IAppDocument& active = *documents.GetActive();
             _view.confirmText = Format("{} '{}' has unsaved changes.", active.GetTitle(), active.GetDocumentName());
             _view.confirmError.clear();
-            _view.hasConfirmError = false;
         }
         if (asks) {
             _view.browseOpen = false;

@@ -119,11 +119,10 @@ namespace BECore {
         }
         if (_soundAcceptStale) {
             _soundAcceptStale = false;
-            view.hasPreview = _preview.Get() != nullptr;
-            view.previewText =
-                view.hasPreview ? Format("{:.2f} s, {} Hz, {}", _preview->GetDurationSeconds(), _preview->GetFormat().sampleRate, _preview->GetFormat().channels == 1 ? "mono" : "stereo") : String();
+            view.previewText = _preview.Get() != nullptr
+                                   ? Format("{:.2f} s, {} Hz, {}", _preview->GetDurationSeconds(), _preview->GetFormat().sampleRate, _preview->GetFormat().channels == 1 ? "mono" : "stereo")
+                                   : String();
             view.previewError = _previewError;
-            view.hasPreviewError = !_previewError.empty();
         }
         const StringView nodeTip = _view.accept.haveNode ? kUseOnSelectedTip : kSelectANodeTip;
         if (StringView(view.useOnSelectedTip) != nodeTip) {

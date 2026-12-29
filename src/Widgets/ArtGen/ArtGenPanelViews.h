@@ -34,10 +34,8 @@ namespace BECore {
         /// How to run the bridge by hand, with the control API's port; shown while no service polls
         BE_REFLECT_FIELD String byHandText;
         BE_REFLECT_FIELD String bridgeError;
-        BE_REFLECT_FIELD bool hasBridgeError = false;
         /// Why the form's provider is not ready, as the service said
         BE_REFLECT_FIELD String reason;
-        BE_REFLECT_FIELD bool hasReason = false;
         /// The form's provider is installed and run on the service's machine: setup, Start and Stop are of use
         BE_REFLECT_FIELD bool localSetup = true;
         /// The generator was started by a setup action, so Stop can end it
@@ -54,12 +52,10 @@ namespace BECore {
         BE_REFLECT_FIELD bool chosen = false;
         BE_REFLECT_FIELD String statusText;
         BE_REFLECT_FIELD PanelTextStyle statusStyle = PanelTextStyle::Disabled;
-        /// What the server says of the machine
+        /// What the server says of the machine; empty without a sign-in
         BE_REFLECT_FIELD String note;
-        BE_REFLECT_FIELD bool hasNote = false;
         /// Why the server cannot be used, or the last trouble with it
         BE_REFLECT_FIELD String notice;
-        BE_REFLECT_FIELD bool hasNotice = false;
         /// No sign-in, or the server refused its token: the address field and Paste token are shown
         BE_REFLECT_FIELD bool needsSignIn = false;
         BE_REFLECT_FIELD bool signedIn = false;
@@ -67,7 +63,6 @@ namespace BECore {
         /// The address field; no field of the panel holds a token
         BE_REFLECT_FIELD String address;
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
     };
 
     /// One step of the install plan: the tooltip names its licence and where it goes
@@ -90,22 +85,18 @@ namespace BECore {
         /// What the busy action does ("Installing the generator...")
         BE_REFLECT_FIELD String doing;
         BE_REFLECT_FIELD String current;
-        BE_REFLECT_FIELD bool hasCurrent = false;
         BE_REFLECT_FIELD bool hasProgress = false;
         BE_REFLECT_FIELD float progress = 0.0f;
         BE_REFLECT_FIELD String progressText;
         BE_REFLECT_FIELD String log;
-        BE_REFLECT_FIELD bool hasLog = false;
         BE_REFLECT_FIELD bool cancelShown = false;
         BE_REFLECT_FIELD bool cancelRequested = false;
         BE_REFLECT_FIELD bool failed = false;
         BE_REFLECT_FIELD String error;
         /// What a finished start or stop said (a generator started by hand is left alone)
         BE_REFLECT_FIELD String doneLog;
-        BE_REFLECT_FIELD bool hasDoneLog = false;
         /// A setup request the session refused
         BE_REFLECT_FIELD String setupError;
-        BE_REFLECT_FIELD bool hasSetupError = false;
         /// Set up... (the generator is not installed and no plan is shown) and Start (it is installed and not running)
         BE_REFLECT_FIELD bool notInstalled = false;
         BE_REFLECT_FIELD bool notRunning = false;
@@ -167,10 +158,8 @@ namespace BECore {
         BE_REFLECT_FIELD String stateText;
         BE_REFLECT_FIELD String message;
         BE_REFLECT_FIELD PanelTextStyle messageStyle = PanelTextStyle::Success;
-        BE_REFLECT_FIELD bool hasMessage = false;
         /// The service's verdict on the saved file the form came from
         BE_REFLECT_FIELD String baseError;
-        BE_REFLECT_FIELD bool hasBaseError = false;
         /// The service has not listed presets or workflows yet
         BE_REFLECT_FIELD bool noList = false;
 
@@ -235,7 +224,6 @@ namespace BECore {
         BE_REFLECT_FIELD String imageTip;
         /// How many further pictures (`moreImages`) the reference has; no control edits them
         BE_REFLECT_FIELD String moreText;
-        BE_REFLECT_FIELD bool hasMore = false;
         /// The mode's default while the form sets none; a mode change drops the form's
         BE_REFLECT_FIELD float weight = 0.0f;
         /// The preset's provider has reference weights
@@ -296,9 +284,7 @@ namespace BECore {
         BE_REFLECT_FIELD String queuedText;
         /// Of a run on "My GPU machine": what holds it up or what the server says of it, else what to know of how it ended
         BE_REFLECT_FIELD String noteText;
-        BE_REFLECT_FIELD bool hasNote = false;
         BE_REFLECT_FIELD String requestError;
-        BE_REFLECT_FIELD bool hasRequestError = false;
         BE_REFLECT_FIELD ArtGenRunState state = ArtGenRunState::Idle;
         /// The run is the last job of a set: its variants are judged on the Set tab
         BE_REFLECT_FIELD bool isSetJob = false;
@@ -315,11 +301,9 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasImages = false;
         /// What the service reported of a paid run's money: the most it may cost, why an extra file was left out, what it cost
         BE_REFLECT_FIELD String estimateText;
-        BE_REFLECT_FIELD bool hasEstimate = false;
         BE_REFLECT_FIELD String budgetText;
         BE_REFLECT_FIELD bool hasBudgetNote = false;
         BE_REFLECT_FIELD String spentText;
-        BE_REFLECT_FIELD bool hasSpent = false;
     };
 
     /// What the next Generate may cost, shown for a paid preset (Provider/CLAUDE.md, "Price")
@@ -330,7 +314,6 @@ namespace BECore {
         BE_REFLECT_FIELD String text;
         /// What was spent today and the limits, or why that cannot be told
         BE_REFLECT_FIELD String spend;
-        BE_REFLECT_FIELD bool hasSpend = false;
         BE_REFLECT_FIELD bool spendUnknown = false;
         /// Why the files asked do not fit what is left; Generate stays on, since the service is what refuses
         BE_REFLECT_FIELD String overText;
@@ -346,7 +329,6 @@ namespace BECore {
         /// The drawn box and the written size, or why Accept would refuse the picture
         BE_REFLECT_FIELD String summary;
         BE_REFLECT_FIELD PanelTextStyle summaryStyle = PanelTextStyle::Disabled;
-        BE_REFLECT_FIELD bool hasSummary = false;
         /// The sprite (or, for a sound, the clip) name. It follows the subject of the run until the person types one of their own
         BE_REFLECT_FIELD String sprite;
         BE_REFLECT_FIELD bool spriteValid = false;
@@ -358,7 +340,6 @@ namespace BECore {
         BE_REFLECT_FIELD String useOnSelectedTip;
         BE_REFLECT_FIELD String message;
         BE_REFLECT_FIELD PanelTextStyle messageStyle = PanelTextStyle::Success;
-        BE_REFLECT_FIELD bool hasMessage = false;
         /// An image Accept succeeded and the preset makes images: Use as reference and Use as shape take the sprite
         BE_REFLECT_FIELD bool hasAccepted = false;
         /// What Accept of an image writes, with the path the acceptor builds
@@ -398,9 +379,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool previewPlaying = false;
         /// The processed preview's length, rate and channels
         BE_REFLECT_FIELD String previewText;
-        BE_REFLECT_FIELD bool hasPreview = false;
         BE_REFLECT_FIELD String previewError;
-        BE_REFLECT_FIELD bool hasPreviewError = false;
         /// Accept writes over a clip path of the game instead of `assets/artgen/<name>.wav`
         BE_REFLECT_FIELD bool replaceClip = false;
         BE_REFLECT_FIELD String clipPath = "assets/sounds/";

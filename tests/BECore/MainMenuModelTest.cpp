@@ -93,7 +93,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Save(kAlpha));
         _model->Update();
         EXPECT_TRUE(View().hasStore);
-        EXPECT_TRUE(View().hasLayouts);
+        EXPECT_FALSE(View().layouts.empty());
         ASSERT_EQ(View().layouts.size(), 2u);
         EXPECT_EQ(View().layouts[0], kAlpha) << "the names are sorted";
 
@@ -165,10 +165,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(_host->layouts->Exists(kBeta));
         ASSERT_EQ(View().layouts.size(), 1u);
         EXPECT_EQ(View().layouts[0], kBeta);
-        EXPECT_TRUE(View().hasLayouts);
+        EXPECT_FALSE(View().layouts.empty());
 
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsDelete, kBeta));
-        EXPECT_FALSE(View().hasLayouts);
+        EXPECT_TRUE(View().layouts.empty());
     }
 
     TEST_F(MainMenuModelTest, LoadHandsTheNameToTheHost) {
@@ -200,7 +200,7 @@ namespace BECore::Tests {
         _model->Update();
 
         EXPECT_FALSE(View().hasStore);
-        EXPECT_FALSE(View().hasLayouts);
+        EXPECT_TRUE(View().layouts.empty());
         EXPECT_TRUE(View().layouts.empty());
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsMenuOpened));
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsLoad, kAlpha));

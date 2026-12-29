@@ -54,7 +54,4 @@ namespace BECore {
      */
     void FormatHardware(const HardwareReadings& readings, HardwareText& out);
 
-    /// "GPU 64°C 87% 9.1/12 GB": the label and the segments joined by single spaces, for tests and logs; empty when not visible
-    void FormatHardwareLine(const HardwareText& text, Span<char> buffer);
-
 }  // namespace BECore

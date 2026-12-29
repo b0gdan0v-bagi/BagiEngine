@@ -192,11 +192,6 @@ namespace BECore {
         const String& node = _watch.GetNode();
         const String& asset = _watch.GetAsset();
 
-        _view.hasAbout = !node.empty() || !asset.empty();
-        // The box is disabled while nothing is known to match, so a tick left from before must not hide every row
-        if (!_view.hasAbout) {
-            _view.aboutHere = false;
-        }
         _view.aboutText.clear();
         if (!node.empty()) {
             _view.aboutText = Format("{}{}", kNodePrefix, node);
@@ -204,6 +199,10 @@ namespace BECore {
         if (!asset.empty()) {
             _view.aboutText += _view.aboutText.empty() ? "" : ", ";
             _view.aboutText += Format("{}{}", kAssetPrefix, asset);
+        }
+        // The box is disabled while nothing is known to match, so a tick left from before must not hide every row
+        if (_view.aboutText.empty()) {
+            _view.aboutHere = false;
         }
 
         TodoEntryQuery query;
@@ -223,9 +222,8 @@ namespace BECore {
         for (size_t i = 0; i < _shown.size(); ++i) {
             WriteRow(_view.rows[i], entries[_shown[i]], _selectedId);
         }
-        _view.hasRows = !_shown.empty();
         _view.countText = Format("{} of {}", _shown.size(), entries.size());
-        if (_view.hasRows) {
+        if (!_view.rows.empty()) {
             _view.emptyText.clear();
         } else if (!entries.empty()) {
             _view.emptyText = "No entry matches the filters";
@@ -269,7 +267,6 @@ namespace BECore {
             // Only a list the store has just given says an entry is gone
             if (!_selectedId.empty() && session.GetState() == TodoState::Ready) {
                 _view.goneText = Format("{} is no longer in the list", _selectedId);
-                _view.hasGone = true;
                 _selectedId.clear();
             }
             _view.hasCard = false;
@@ -284,8 +281,6 @@ namespace BECore {
             _view.hasContext = false;
             _view.blockedBy.clear();
             _view.blocks.clear();
-            _view.hasBlockedBy = false;
-            _view.hasBlocks = false;
             return;
         }
         _view.hasCard = true;
@@ -300,8 +295,6 @@ namespace BECore {
         _view.hasContext = !entry->context.empty();
         WriteLinks(_view.blockedBy, entry->blockedBy, session.GetEntries());
         WriteLinks(_view.blocks, entry->blocks, session.GetEntries());
-        _view.hasBlockedBy = !_view.blockedBy.empty();
-        _view.hasBlocks = !_view.blocks.empty();
     }
 
     void TodoEntriesModel::RebuildHistory() {
@@ -325,11 +318,10 @@ namespace BECore {
                 _view.history[i].text = event.text;
             }
         } else if (mine && session.GetEventsState() == TodoEventsState::Failed) {
-            _view.historyText = Format("The history is not available: {}", OneLineTodoText(session.GetEventsText(), kMaxTodoRefusalBytes));
+            _view.historyText = Format("The history is not available: {}", Utf8::OneLineText(session.GetEventsText(), kMaxTodoRefusalBytes));
         } else if (!_selectedId.empty() && session.GetState() != TodoState::NoSignIn) {
             _view.historyText = String(kLoadingHistory);
         }
-        _view.hasHistoryText = !_view.historyText.empty();
     }
 
     // A failed read of the same version is not asked again (no loop of requests against a store that says no); the person's click or a new
@@ -373,7 +365,6 @@ namespace BECore {
         _selectedId = String(id);
         _historyWanted = true;
         _view.goneText.clear();
-        _view.hasGone = false;
         _dirty = true;
     }
 
@@ -419,7 +410,6 @@ namespace BECore {
         } else {
             OpenDashboard();
         }
-        _view.hasNotice = !_view.notice.empty();
         return true;
     }
 

@@ -3,6 +3,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Utils/Sha256.h>
@@ -444,7 +445,7 @@ namespace BECore {
     Optional<Path> FindExportWebPlayer(const Path& package) {
         const Path player = package / kPlayerFolder;
         const Path page = player / kPageFolder;
-        if (!IsFileAt(page / kPageManifest) || !IsFileAt(page / kIndexPage) || !IsFileAt(player / kPlayerConfig)) {
+        if (!IsRegularFile((page / kPageManifest).View()) || !IsRegularFile((page / kIndexPage).View()) || !IsRegularFile((player / kPlayerConfig).View())) {
             return {};
         }
         return player;
@@ -485,7 +486,7 @@ namespace BECore {
             return std::unexpected(String("the player page has streamed files of its own, and the project's cannot be published beside them"));
         }
         const Path config = plan.project.folder / kProjectConfig;
-        if (IsFileAt(config)) {
+        if (IsRegularFile(config.View())) {
             auto rewritten = RewritePlayConfig(config, *player / kPlayerConfig);
             if (!rewritten) {
                 return std::unexpected(rewritten.error());

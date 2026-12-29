@@ -26,10 +26,10 @@
       </elements>
     </element>
     <element type="PanelSlot" id="tokens" name="themeTokens" visible="themes.loaded"/>
-    <element type="PanelSeparator" id="pairsLine" visible="themes.loaded and themes.hasPairs"/>
-    <element type="PanelText" id="pairsTitle" text="Contrast of the pairs this file declares" visible="themes.loaded and themes.hasPairs"/>
+    <element type="PanelSeparator" id="pairsLine" visible="themes.loaded and themes.pairs"/>
+    <element type="PanelText" id="pairsTitle" text="Contrast of the pairs this file declares" visible="themes.loaded and themes.pairs"/>
     <element type="PanelText" id="failing" text="Some pairs miss their minimum" style="Warning" visible="themes.loaded and themes.failingCount &gt; 0"/>
-    <element type="PanelTable" id="pairs" source="themes.pairs" borders="true" scrollRows="6" visible="themes.loaded and themes.hasPairs">
+    <element type="PanelTable" id="pairs" source="themes.pairs" borders="true" scrollRows="6" visible="themes.loaded and themes.pairs">
       <columns>
         <item type="Text" id="text" title="Text" field="text"/>
         <item type="Text" id="on" title="On" field="on"/>
@@ -38,6 +38,6 @@
         <item type="Text" id="result" title="Result" field="result"/>
       </columns>
     </element>
-    <element type="PanelText" id="noPairs" text="This file declares no contrast pairs: add &lt;contrast text=&quot;text&quot; on=&quot;plate&quot;/&gt; rows to the theme file" wrap="true" style="Disabled" visible="themes.loaded and !themes.hasPairs"/>
+    <element type="PanelText" id="noPairs" text="This file declares no contrast pairs: add &lt;contrast text=&quot;text&quot; on=&quot;plate&quot;/&gt; rows to the theme file" wrap="true" style="Disabled" visible="themes.loaded and !themes.pairs"/>
   </elements>
 </PanelAsset>

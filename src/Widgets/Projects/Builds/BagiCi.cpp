@@ -51,17 +51,6 @@ namespace BECore {
             }
         }
 
-        /// A line of @p text for the person: one line, cut at a character
-        String ShownLine(StringView text) {
-            String line(Utf8::CutToBytes(text, kMaxLineBytes));
-            for (char& symbol : line) {
-                if (static_cast<uint8_t>(symbol) < 0x20 || symbol == '\x7F') {
-                    symbol = ' ';
-                }
-            }
-            return line;
-        }
-
         bool ReadText(JsonView object, StringView key, String& text) {
             const Optional<String> read = GetParamString(object, key);
             if (!read) {
@@ -104,7 +93,7 @@ namespace BECore {
         /// The `error` of @p object for the person
         String ReportedReason(JsonView object) {
             const Optional<String> error = GetParamString(object, "error");
-            return error && !error->empty() ? ShownLine(*error) : String(kNoReason);
+            return error && !error->empty() ? Utf8::OneLineText(*error, kMaxLineBytes) : String(kNoReason);
         }
 
         /// The root of the report of @p answer, which says with `ok` how it went
@@ -174,12 +163,7 @@ namespace BECore {
 
     String BuildBagiCiNote(StringView text, Optional<int64_t> from) {
         const String suffix = from ? Format(" (from #{})", *from) : String();
-        String note(text);
-        for (char& symbol : note) {
-            if (static_cast<uint8_t>(symbol) < 0x20 || symbol == '\x7F') {
-                symbol = ' ';
-            }
-        }
+        String note = Utf8::OneLineText(text);
         size_t end = 0;
         for (size_t count = suffix.size(); end < note.size() && count < kMaxNoteCodePoints; ++count) {
             Utf8::DecodeNext(note, end);
@@ -293,7 +277,7 @@ namespace BECore {
     String LastBagiCiLine(StringView text) {
         String last;
         ForEachLineBackwards(text, [&last](StringView line) {
-            last = ShownLine(line);
+            last = Utf8::OneLineText(line, kMaxLineBytes);
             return false;
         });
         return last;

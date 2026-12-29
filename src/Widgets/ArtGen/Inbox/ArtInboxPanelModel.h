@@ -62,9 +62,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool haveNode = false;
         BE_REFLECT_FIELD bool canAccept = false;
         BE_REFLECT_FIELD String madeFor;
-        BE_REFLECT_FIELD bool hasMadeFor = false;
         BE_REFLECT_FIELD String message;
-        BE_REFLECT_FIELD bool hasMessage = false;
         BE_REFLECT_FIELD bool failed = false;
     };
 
@@ -73,9 +71,6 @@ namespace BECore {
         BE_CLASS(ArtInboxPanelView)
 
         BE_REFLECT_FIELD bool empty = true;
-        BE_REFLECT_FIELD bool hasOrders = false;
-        BE_REFLECT_FIELD bool hasRemote = false;
-        BE_REFLECT_FIELD bool hasNotice = false;
         BE_REFLECT_FIELD String notice;
         BE_REFLECT_FIELD String countText;
         BE_REFLECT_FIELD Vector<ArtInboxOrderView> orders;

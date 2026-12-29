@@ -55,13 +55,11 @@ namespace BECore {
         BE_REFLECT_FIELD bool dirty = false;
         /// Why the last save wrote nothing
         BE_REFLECT_FIELD String saveError;
-        BE_REFLECT_FIELD bool hasSaveError = false;
         /// The last save was refused because the file changed on disk: Reload and Save over are offered
         BE_REFLECT_FIELD bool changedOnDisk = false;
         /// The answer to the last drop of a generated variant on the list
         BE_REFLECT_FIELD String dropMessage;
         BE_REFLECT_FIELD bool dropFailed = false;
-        BE_REFLECT_FIELD bool hasDropMessage = false;
         /// The "Add sprite" dialog of a variant dropped on the free area of the list: open until Accept or Cancel
         BE_REFLECT_FIELD bool dropOpen = false;
         /// The name of the new sprite, checked live by the plan of the drop

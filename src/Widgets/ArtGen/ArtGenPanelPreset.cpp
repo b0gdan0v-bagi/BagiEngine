@@ -3,6 +3,7 @@
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/Icons/IconsLucide.h>
+#include <Widgets/PanelAssets/ViewField.h>
 
 namespace BECore {
 
@@ -17,14 +18,6 @@ namespace BECore {
         constexpr StringView kModeNotTaken = "The preset's provider has no such mode";
         constexpr StringView kNoSize = "(the provider's own)";
         constexpr StringView kComfyTitle = "ComfyUI";
-
-        bool AssignIfChanged(StringView text, String& out) {
-            if (text == StringView(out)) {
-                return false;
-            }
-            out.assign(text.data(), text.size());
-            return true;
-        }
 
         int32_t IndexOfMaxSize(int32_t maxSize) {
             const auto& options = ArtGenImageSettings::kMaxSizeOptions;
@@ -187,9 +180,9 @@ namespace BECore {
             view.index = _shownIndex;
         }
         bool touched = Utf8::CopyToBuffer(_form.name, StringView(view.name));
-        touched = AssignIfChanged(StringView(view.title), _form.title) || touched;
-        touched = AssignIfChanged(StringView(view.prompt), _form.prompt) || touched;
-        touched = AssignIfChanged(StringView(view.negative), _form.negative) || touched;
+        touched = SetIfChanged(_form.title, StringView(view.title)) || touched;
+        touched = SetIfChanged(_form.prompt, StringView(view.prompt)) || touched;
+        touched = SetIfChanged(_form.negative, StringView(view.negative)) || touched;
         if (view.providerIndex != _shownProviderIndex && view.providerIndex >= 0 && static_cast<size_t>(view.providerIndex) < view.providers.size()) {
             if (touched) {
                 _form.Touch();
@@ -306,11 +299,9 @@ namespace BECore {
         view.engineStarter = !empty && !dirty && StringView(_form.GetBaseSource()) == kEngineSource;
         view.stateText = String(_form.HasBase() ? kUnsavedChanges : kNotSavedYet);
         view.message = _formMessage;
-        view.hasMessage = !_formMessage.empty();
         view.messageStyle = _formMessageIsError ? PanelTextStyle::Error : PanelTextStyle::Success;
         const ArtGenPreset* base = session.FindPreset(StringView(_form.GetBaseName()));
-        view.hasBaseError = base != nullptr && !base->error.empty() && !dirty;
-        view.baseError = view.hasBaseError ? base->error : String();
+        view.baseError = base != nullptr && !dirty ? base->error : String();
         view.noList = status.presets.empty() && status.workflows.empty();
 
         view.name = _form.name;
@@ -479,7 +470,6 @@ namespace BECore {
             view.imageTip = String(ArtGenReferenceFileName(StringView(own->image)));
             view.moreText = own->moreImages.empty() ? String() : Format("And {} more picture(s) of the style", own->moreImages.size());
         }
-        view.hasMore = !view.moreText.empty();
         _shownRefModeIndex = view.modeIndex;
         _shownRefWeight = view.weight;
     }

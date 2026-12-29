@@ -7,12 +7,12 @@
     <element type="PanelRow" id="toolbar">
       <elements>
         <element type="PanelButton" id="refresh" icon="refresh-cw" text="Refresh" command="artInbox.refresh" tooltip="Read artgen/out again and ask My GPU machine for its orders"/>
-        <element type="PanelText" id="count" bind="inbox.countText" style="Disabled" visible="inbox.hasOrders"/>
+        <element type="PanelText" id="count" bind="inbox.countText" style="Disabled" visible="inbox.orders"/>
       </elements>
     </element>
-    <element type="PanelText" id="notice" icon="circle-alert" bind="inbox.notice" style="Warning" wrap="true" visible="inbox.hasNotice"/>
+    <element type="PanelText" id="notice" icon="circle-alert" bind="inbox.notice" style="Warning" wrap="true" visible="inbox.notice"/>
     <element type="PanelEmptyState" id="nothing" icon="inbox" text="No art has arrived yet. What Generate makes, the orders done on My GPU machine and the archive of a CI run unzipped under artgen/out/ show here" visible="inbox.empty"/>
-    <element type="PanelTable" id="orders" source="inbox.orders" scrollRows="8" visible="inbox.hasOrders">
+    <element type="PanelTable" id="orders" source="inbox.orders" scrollRows="8" visible="inbox.orders">
       <columns>
         <item type="Text" id="newMark" field="newMark"/>
         <item type="Selectable" id="subject" title="Subject" field="subject" selectedField="selected" command="artInbox.select" argument="id"/>
@@ -23,8 +23,8 @@
         <item type="Text" id="madeFor" title="Project" field="madeFor"/>
       </columns>
     </element>
-    <element type="PanelSeparator" id="remoteLine" title="Waiting on My GPU machine" visible="inbox.hasRemote"/>
-    <element type="PanelTable" id="remote" source="inbox.remote" scrollRows="4" visible="inbox.hasRemote">
+    <element type="PanelSeparator" id="remoteLine" title="Waiting on My GPU machine" visible="inbox.remote"/>
+    <element type="PanelTable" id="remote" source="inbox.remote" scrollRows="4" visible="inbox.remote">
       <columns>
         <item type="Button" id="get" icon="download" tooltip="Get files: take this order's files into the project" command="artInbox.get" argument="id" enableField="canGet"/>
         <item type="Text" id="id" title="Order" field="id"/>
@@ -55,11 +55,11 @@
     <element type="PanelRow" id="acceptRow" visible="inbox.picked.has">
       <elements>
         <element type="PanelButton" id="accept" icon="check-check" text="Accept" command="artInbox.accept" enableWhen="inbox.picked.canAccept" tooltip="Write the picked variant into the project"/>
-        <element type="PanelText" id="acceptMadeFor" bind="inbox.picked.madeFor" style="Warning" visible="inbox.picked.hasMadeFor"/>
+        <element type="PanelText" id="acceptMadeFor" bind="inbox.picked.madeFor" style="Warning" visible="inbox.picked.madeFor"/>
       </elements>
     </element>
-    <element type="PanelText" id="saved" bind="inbox.picked.message" style="Success" wrap="true" visible="inbox.picked.hasMessage and !inbox.picked.failed"/>
-    <element type="PanelText" id="failed" bind="inbox.picked.message" style="Error" wrap="true" visible="inbox.picked.hasMessage and inbox.picked.failed"/>
+    <element type="PanelText" id="saved" bind="inbox.picked.message" style="Success" wrap="true" visible="inbox.picked.message and !inbox.picked.failed"/>
+    <element type="PanelText" id="failed" bind="inbox.picked.message" style="Error" wrap="true" visible="inbox.picked.message and inbox.picked.failed"/>
     <element type="PanelSlot" id="variants" name="artInboxVariants" visible="inbox.picked.has"/>
   </elements>
 </PanelAsset>

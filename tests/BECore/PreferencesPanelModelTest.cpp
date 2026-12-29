@@ -145,7 +145,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Command(EditorCommandIds::kPreferencesCommit.View()));
 
         EXPECT_EQ(StoredPreferences(_directory).fontScale, kNewFontScale);
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
     }
 
     TEST_F(PreferencesPanelModelTest, ACommitInTheFrameOfTheLastChangeSavesThatChange) {
@@ -254,14 +254,14 @@ namespace BECore::Tests {
         _model->Update();
         Command(EditorCommandIds::kPreferencesCommit.View());
 
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_FALSE(View().error.empty());
         EXPECT_EQ(View().message, Format("Not saved: {}", View().error));
         EXPECT_EQ(_host->settings->GetPreferences().fontScale, kNewFontScale);
 
         RemoveDirectory(_directory / "preferences.json");
         Command(EditorCommandIds::kPreferencesCommit.View());
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
         EXPECT_TRUE(View().message.empty());
     }
 
@@ -354,7 +354,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Hotkeys().GetChord(EditorCommandIds::kSceneSave), kCtrlK);
         EXPECT_EQ(StoredChord(_directory, EditorCommandIds::kSceneSave), kCtrlK);
         EXPECT_FALSE(View().rebindOpen);
-        EXPECT_FALSE(View().hasHotkeysMessage);
+        EXPECT_TRUE(View().hotkeysMessage.empty());
         EXPECT_EQ(FindRow(View(), "scene.save")->chordText, "Ctrl+K");
         EXPECT_TRUE(FindRow(View(), "scene.save")->canReset);
     }
@@ -395,7 +395,7 @@ namespace BECore::Tests {
 
         Press(kBareK);
         EXPECT_TRUE(View().rebindOpen);
-        EXPECT_TRUE(View().hasRefusal);
+        EXPECT_FALSE(View().refusal.empty());
         EXPECT_EQ(View().refusal, "Use Ctrl or Alt with a key, or an F key");
 
         Press(kCtrlZ);
@@ -404,7 +404,7 @@ namespace BECore::Tests {
 
         Press(kCtrlK);
         EXPECT_FALSE(View().rebindOpen);
-        EXPECT_FALSE(View().hasRefusal);
+        EXPECT_TRUE(View().refusal.empty());
     }
 
     TEST_F(PreferencesPanelModelTest, EscapeAndTheCancelCommandCloseTheDialogWithoutAChange) {
@@ -450,7 +450,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Command(EditorCommandIds::kPreferencesReset.View(), "scene.save"));
 
-        EXPECT_TRUE(View().hasHotkeysMessage);
+        EXPECT_FALSE(View().hotkeysMessage.empty());
         EXPECT_EQ(View().hotkeysMessage, "The default shortcut is used by Save Texture");
         EXPECT_FALSE(Hotkeys().GetChord(EditorCommandIds::kSceneSave).has_value());
         EXPECT_FALSE(PathExists(_directory / "hotkeys.json"));
@@ -487,7 +487,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Hotkeys().GetChord(EditorCommandIds::kSceneSave), kCtrlK);
         EXPECT_EQ(StoredChord(_directory, EditorCommandIds::kSceneSave), kCtrlK);
         EXPECT_FALSE(View().rebindOpen);
-        EXPECT_FALSE(View().hasHotkeysMessage);
+        EXPECT_TRUE(View().hotkeysMessage.empty());
         EXPECT_EQ(FindRow(View(), "scene.save")->chordText, "Ctrl+K");
     }
 
@@ -529,7 +529,7 @@ namespace BECore::Tests {
 
         Command(EditorCommandIds::kPreferencesClear.View(), "scene.save");
 
-        EXPECT_TRUE(View().hasHotkeysMessage);
+        EXPECT_FALSE(View().hotkeysMessage.empty());
         EXPECT_EQ(View().hotkeysMessage.substr(0, 11), "Not saved: ");
     }
 
@@ -540,9 +540,9 @@ namespace BECore::Tests {
 
         MakeDirectory(_directory / "hotkeys.json");
         Command(EditorCommandIds::kPreferencesClear.View(), "scene.save");
-        ASSERT_TRUE(View().hasHotkeysMessage);
+        ASSERT_FALSE(View().hotkeysMessage.empty());
         _model->OnOpenChanged(true);
-        EXPECT_FALSE(View().hasHotkeysMessage);
+        EXPECT_TRUE(View().hotkeysMessage.empty());
     }
 
     TEST_F(PreferencesPanelModelTest, HotkeyCommandsWithNoHostAreTakenAndDoNothing) {

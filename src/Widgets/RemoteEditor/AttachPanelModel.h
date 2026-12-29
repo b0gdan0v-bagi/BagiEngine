@@ -25,7 +25,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool troubled = false;
         /// Why the last Attach did not start; empty when it did
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
         /// The editor has a session (`RemoteSessionWidget`)
         BE_REFLECT_FIELD bool canAttach = false;
         /// The editor is attached, connecting or retrying

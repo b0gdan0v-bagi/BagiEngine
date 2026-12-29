@@ -3,7 +3,9 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
+#include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
+#include <algorithm>
 #include <chrono>
 #include <gtest/gtest.h>
 
@@ -151,5 +153,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(found->empty());
         EXPECT_FALSE(FindShaderTool("bagi-no-such-tool-0xC0FFEE").has_value());
     }
+
+#if defined(SDL_PLATFORM_WINDOWS)
+    TEST(ToolProcessTest, ABatchFileIsRefusedInEverySpelling) {
+        TestTempFolder folder("ToolProcessTest");
+        String batch = folder.Write("x.cmd", "@exit 0\r\n");
+        std::replace(batch.begin(), batch.end(), '/', '\\');
+
+        for (const StringView tail : {"", ".", " "}) {
+            const String program = Format("{}{}", batch, tail);
+            const auto result = RunCommand({program});
+            EXPECT_FALSE(result.has_value()) << program.c_str();
+            if (!result.has_value()) {
+                EXPECT_NE(result.error().find("a batch file needs a shell"), String::npos) << result.error().c_str();
+            }
+        }
+    }
+#endif
 
 }  // namespace BECore::Tests

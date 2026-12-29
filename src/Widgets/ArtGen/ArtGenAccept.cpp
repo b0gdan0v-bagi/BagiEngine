@@ -16,9 +16,9 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenAcceptFrame.h>
 #include <Widgets/ArtGen/ArtGenAtlasAccept.h>
-#include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
@@ -140,7 +140,7 @@ namespace BECore {
                 return false;
             }
             JsonTape tape;
-            if (!tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
+            if (!tape.Parse(Utf8::WithoutByteOrderMark(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
                 return false;
             }
             const JsonView root(tape, 0);
@@ -227,7 +227,7 @@ namespace BECore {
             return std::unexpected(Format("cannot read '{}': {}", file.View(), text.error()));
         }
         JsonTape tape;
-        if (!tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
+        if (!tape.Parse(Utf8::WithoutByteOrderMark(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
             return std::unexpected(Format("'{}' is not a JSON object", file.View()));
         }
         record.Assign(JsonView(tape, 0), {});
@@ -909,7 +909,7 @@ namespace BECore {
             return std::unexpected(Format("cannot read '{}': {}", file.View(), text.error()));
         }
         JsonTape tape;
-        if (!tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
+        if (!tape.Parse(Utf8::WithoutByteOrderMark(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
             return std::unexpected(Format("'{}' is not a JSON object", file.View()));
         }
         JsonMemberMap record;

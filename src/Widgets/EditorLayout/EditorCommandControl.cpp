@@ -9,7 +9,6 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneControlGroup.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
@@ -83,8 +82,7 @@ namespace BECore {
             if (row == nullptr || row->sceneGroup == SceneGroupRule::Nothing) {
                 return std::nullopt;
             }
-            SceneManager* const scenes = CoreManager::FindSceneManager();
-            return RefuseInOpenGroup(CoreManager::GetSceneEditHistory(), scenes != nullptr ? scenes->GetActiveScene() : nullptr, call, row->sceneGroup);
+            return RefuseInOpenGroup(CoreManager::GetSceneEditHistory(), CoreManager::FindActiveScene(), call, row->sceneGroup);
         }
 
         /// The panels that own the row as a button: the first open one, else the first of all

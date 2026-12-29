@@ -4,7 +4,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Terrain/HeightField.h>
 #include <BECore/Terrain/TerrainComponent.h>
@@ -38,8 +37,7 @@ namespace BECore {
     }
 
     void HeightMapModel::ReadTileFromScene() {
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        const Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        const Scene* const scene = CoreManager::FindActiveScene();
         if (const SceneSpatialSystem* const system = scene != nullptr ? scene->FindSystem<SceneSpatialSystem>() : nullptr) {
             for (const TerrainComponent* const tile : system->GetTerrains()) {
                 if (tile->_heightMap == _path) {

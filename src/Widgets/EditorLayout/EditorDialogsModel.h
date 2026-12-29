@@ -22,10 +22,8 @@ namespace BECore {
         BE_REFLECT_FIELD String layoutName;
         /// Why the name cannot be used, or that it replaces a layout; empty when neither
         BE_REFLECT_FIELD String warning;
-        BE_REFLECT_FIELD bool hasWarning = false;
         /// The sentence of the last save that failed
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
         /// The name is a valid layout name
         BE_REFLECT_FIELD bool canSave = false;
         /// A layout of this name is in the store: the button says Overwrite

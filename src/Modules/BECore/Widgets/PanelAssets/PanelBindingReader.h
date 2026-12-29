@@ -43,8 +43,16 @@ namespace BECore {
      */
     class PanelBindingReader {
     public:
-        /// The condition of a binding: the value of a bool field, inverted for `!source.path`
+        /// The value of a bool field, inverted for `!source.path`
         [[nodiscard]] PanelReadStatus ReadBool(const PanelDataSources& sources, const PanelBinding& binding, bool& out);
+
+        /**
+         * @brief What a plain condition term reads: a bool field, or whether a text or a list field holds anything; inverted for `!source.path`
+         *
+         * A number and an enum are `WrongType`, and so is a text or a list that is not held by value. A `hasX` that the object has no field of
+         * stands for `x`, else `xText`, when that is a text or a list, with one warning: a copy of a panel asset may still bind a flag name.
+         */
+        [[nodiscard]] PanelReadStatus ReadTruth(const PanelDataSources& sources, const PanelBinding& binding, bool& out);
 
         /// Any number field (an integer or a float); a bool, an enum and a text are `WrongType`. @p isInteger, when given, tells an integer field from a float one
         [[nodiscard]] PanelReadStatus ReadNumber(const PanelDataSources& sources, const PanelBinding& binding, double& out, bool* isInteger = nullptr);
@@ -82,9 +90,19 @@ namespace BECore {
     private:
         friend class PanelBindingWriter;
 
+        /// The field a plain term reads for a `hasX` that names none
+        struct FlagAlias {
+            /// The path to bind instead, relative to the source
+            String name;
+            CompiledPath path;
+            bool warned = false;
+        };
+
         struct Compiled {
             bool valid = false;
             CompiledPath path;
+            /// Only for a path that did not compile
+            UniquePtr<FlagAlias> alias;
         };
 
         /// A value found: the object it was read from, its compiled path and, for a path held by value, where it is
@@ -106,13 +124,18 @@ namespace BECore {
             bool writable = false;
         };
 
-        const Compiled* Compile(const TypeInfo& type, StringView path);
+        Compiled* Compile(const TypeInfo& type, StringView path);
+        static UniquePtr<FlagAlias> FindFlagAlias(const TypeInfo& type, StringView path);
+        static Located At(TypedRef object, const CompiledPath& path);
+        Located LocateAlias(const PanelDataSources& sources, const PanelBinding& binding);
         Located Locate(TypedRef object, StringView path);
         Located LocateBinding(const PanelDataSources& sources, const PanelBinding& binding);
         PanelReadStatus FindList(const PanelDataSources& sources, const PanelBinding& list, ListView& out);
         Located LocateCell(const PanelDataSources& sources, const PanelBinding& list, size_t row, StringView relativePath, PanelReadStatus& status);
 
+        static PanelReadStatus AsList(const Located& at, ListView& out);
         static PanelReadStatus AsBool(const Located& at, bool& out);
+        static PanelReadStatus AsTruth(const Located& at, bool& out);
         static PanelReadStatus AsNumber(const Located& at, double& out, bool* isInteger = nullptr);
         static PanelReadStatus AsText(const Located& at, String& scratch, StringView& out);
         static PanelReadStatus AsEnumIndex(const Located& at, size_t& out);
