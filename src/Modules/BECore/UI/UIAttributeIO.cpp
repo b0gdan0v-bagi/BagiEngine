@@ -74,13 +74,21 @@ namespace BECore::UIAttr {
         return true;
     }
 
+    namespace {
+
+        void WriteFraction2(ISerializer& s, StringView key, const Vec2& value) {
+            WriteText(s, key, UIText::FormatFraction2(value));
+        }
+
+    }  // namespace
+
     void WriteVec2Fraction(ISerializer& s, StringView key, const Vec2& value) {
-        WriteText(s, key, UIText::FormatFraction2(value));
+        WriteFraction2(s, key, value);
     }
 
     void WriteOptionalVec2Fraction(ISerializer& s, StringView key, const Optional<Vec2>& value) {
         if (value) {
-            WriteVec2Fraction(s, key, *value);
+            WriteFraction2(s, key, *value);
         }
     }
 

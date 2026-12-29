@@ -12,8 +12,8 @@
 namespace BECore {
 
     /**
-     * Thread-safe FIFO of jobs with a blocking Pop. After Stop(), Pop still hands out what is queued and returns
-     * false only when the queue is empty.
+     * Thread-safe queue of jobs, one per worker of a ThreadPool: TryPop takes the oldest job, TrySteal the newest, and neither
+     * waits (the idle wait is the pool's).
      */
     class TaskQueue {
     public:
@@ -29,17 +29,26 @@ namespace BECore {
         TaskQueue& operator=(TaskQueue&&) = delete;
 
         void Push(TaskFunc task) {
+            bool popWaits = false;
             {
                 LockGuard lock(_mutex);
                 _tasks.PushBack(std::move(task));
+                popWaits = _waiters > 0;
             }
-            _condition.notify_one();
+            if (popWaits) {
+                _condition.notify_one();
+            }
         }
 
-        /** Blocks until a job is queued or the queue is stopped; false when stopped and empty. */
-        bool Pop(TaskFunc& task) {
+        /**
+         * Blocks until a job is queued or the queue is stopped. After Stop() it still hands out what is queued and returns false
+         * only when the queue is empty.
+         */
+        [[deprecated("use TryPop")]] bool Pop(TaskFunc& task) {
             UniqueLock lock(_mutex);
+            ++_waiters;
             _condition.wait(lock, [this] { return !_tasks.Empty() || _stopped.load(std::memory_order_acquire); });
+            --_waiters;
 
             if (_stopped.load(std::memory_order_acquire) && _tasks.Empty()) {
                 return false;
@@ -69,7 +78,7 @@ namespace BECore {
             return true;
         }
 
-        void Stop() {
+        [[deprecated("unused by the engine, removed in the next major release")]] void Stop() {
             {
                 // The flag is part of the predicate of Pop's wait: it changes under the mutex, otherwise a
                 // worker between the predicate check and the block misses the wakeup and sleeps forever.
@@ -79,7 +88,7 @@ namespace BECore {
             _condition.notify_all();
         }
 
-        [[nodiscard]] bool IsStopped() const {
+        [[deprecated("unused by the engine, removed in the next major release")]] [[nodiscard]] bool IsStopped() const {
             return _stopped.load(std::memory_order_acquire);
         }
 
@@ -102,6 +111,7 @@ namespace BECore {
         Detail::MoveRing<TaskFunc> _tasks;
         mutable Mutex _mutex{BE_LOCK_SITE("Task queue")};
         ConditionVariable _condition;
+        size_t _waiters = 0;  // threads inside Pop, under _mutex
         std::atomic<bool> _stopped{false};
     };
 

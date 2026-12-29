@@ -2,7 +2,7 @@
 
 ## Overview
 
-SDL3: window, input events and the SDL renderer backend. `Vulkan` is the alternative backend; both implement `BECore/Renderer` (`.claude/rules/rendering-module.md`). `IMainWindow`, `MainWindowManager` and `MainWindowAccessor` live in `BECore/MainWindow/`, not here.
+SDL3: window, input events and the SDL renderer backend. `Vulkan` is the alternative backend; both implement `BECore/Renderer` (`.claude/rules/rendering-module.md`). `IMainWindow` and `MainWindowManager` live in `BECore/MainWindow/`, not here.
 
 The web (Emscripten) has no Vulkan: its window config and renderer come from the content overlay `web/config/` ("Web build").
 

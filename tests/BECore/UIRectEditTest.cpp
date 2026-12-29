@@ -65,6 +65,13 @@ namespace BECore::Tests {
             return rects;
         }
 
+        Vector<PoolString> RegionChoicesOf(const UIRegionSet& regions, PoolString current) {
+            const ScratchScope scratch;
+            ArenaVector<PoolString> names{ArenaAllocator(scratch.GetArena())};
+            UIRectEdit::RegionChoices(regions, current, names);
+            return Vector<PoolString>(names.begin(), names.end());
+        }
+
     }  // namespace
 
     // ---- the inverse -----------------------------------------------------------------------------------------------------
@@ -296,17 +303,17 @@ namespace BECore::Tests {
         regions.Set("table"_intern, {0.0f, 0.0f, 10.0f, 10.0f});
         regions.Set("table.plate.1"_intern, {1.0f, 1.0f, 2.0f, 2.0f});
 
-        const Vector<PoolString> published = UIRectEdit::RegionChoices(regions, "table.plate.1"_intern);
+        const Vector<PoolString> published = RegionChoicesOf(regions, "table.plate.1"_intern);
         ASSERT_EQ(published.size(), 2u);
         EXPECT_EQ(published[0], "table"_intern);
         EXPECT_EQ(published[1], "table.plate.1"_intern);
 
-        const Vector<PoolString> withMissing = UIRectEdit::RegionChoices(regions, "gone"_intern);
+        const Vector<PoolString> withMissing = RegionChoicesOf(regions, "gone"_intern);
         ASSERT_EQ(withMissing.size(), 3u);
         EXPECT_EQ(withMissing[2], "gone"_intern);
 
-        EXPECT_EQ(UIRectEdit::RegionChoices(regions, {}).size(), 2u);
-        EXPECT_TRUE(UIRectEdit::RegionChoices({}, {}).empty());
+        EXPECT_EQ(RegionChoicesOf(regions, {}).size(), 2u);
+        EXPECT_TRUE(RegionChoicesOf({}, {}).empty());
 
         const ScratchScope scratch;
         ArenaVector<PoolString> onArena{ArenaAllocator(scratch.GetArena())};
@@ -314,6 +321,11 @@ namespace BECore::Tests {
         UIRectEdit::RegionChoices(regions, "gone"_intern, onArena);
         ASSERT_EQ(onArena.size(), withMissing.size());
         EXPECT_TRUE(eastl::equal(onArena.begin(), onArena.end(), withMissing.begin()));
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+        EXPECT_EQ(UIRectEdit::RegionChoices(regions, "gone"_intern), withMissing);
+#pragma GCC diagnostic pop
     }
 
 }  // namespace BECore::Tests

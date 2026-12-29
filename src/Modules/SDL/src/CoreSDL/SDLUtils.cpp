@@ -74,15 +74,6 @@ namespace BECore {
         return result;
     }
 
-    Vector<String> SDLUtils::GetWindowFlagNames() {
-        Vector<String> names;
-        names.reserve(kFlagTable.size());
-        for (const FlagEntry& entry : kFlagTable) {
-            names.emplace_back(entry.name.data(), entry.name.size());
-        }
-        return names;
-    }
-
     SDL_WindowFlags SDLUtils::ApplyStartOptions(SDL_WindowFlags flags, const WindowStartOptions& options) {
         if (options.backend == RenderBackendChoice::SdlGpu) {
             flags &= ~SDL_WINDOW_VULKAN;

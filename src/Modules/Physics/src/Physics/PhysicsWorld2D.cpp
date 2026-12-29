@@ -39,7 +39,8 @@ namespace BECore {
     void PhysicsWorld2D::OnOriginShift(const OriginShift& /*shift*/) {
         // A 3D scene has this system too, with no world in it
         if (IsBuilt()) {
-            LOG_ERROR("A 2D physics world does not follow an origin shift: its bodies pull their nodes back to where they were");
+            LOG_ERROR("A 2D physics world does not follow an origin shift transparently: at the next step the bodies of moved nodes are teleported with them and wake; "
+                      "nothing pulls a node back, and a node laid out on the screen keeps its place");
         }
     }
 

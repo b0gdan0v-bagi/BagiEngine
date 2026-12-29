@@ -97,7 +97,7 @@ namespace BECore {
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> result;
     };
 
-    /// The members the `list_types` row and the `schema` entry of a type share; `parent` is absent for a type with none
+    /// The members a described type and the `schema` entry of a type share; `parent` is absent for a type with none
     struct TypeSchemaHead {
         BE_CLASS(TypeSchemaHead)
 
@@ -109,8 +109,8 @@ namespace BECore {
         BE_REFLECT_FIELD TextView purpose;
     };
 
-    /// A row of `list_types`: `fields` and `methods` are the numbers of the type's own
-    struct TypeSchemaListed : TypeSchemaHead {
+    /// A row of `MakeListTypesAnswer`: `fields` and `methods` are the numbers of the type's own
+    struct [[deprecated("use TypeSchemaRow")]] TypeSchemaListed : TypeSchemaHead {
         BE_CLASS(TypeSchemaListed)
 
         BE_REFLECT_FIELD uint64_t fields = 0;
@@ -142,8 +142,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<TextView> payload;
     };
 
-    /// `describe_type`: the entry plus the chain's event members and fields, the bases (nearest first) and the direct derived types
-    struct TypeSchemaDescribed : TypeSchemaEntry {
+    /// The full description of `DescribeTypeSchema`: the entry plus the chain's event members and fields, the bases (nearest first) and the direct derived types
+    struct [[deprecated("use TypeSchemaBrief")]] TypeSchemaDescribed : TypeSchemaEntry {
         BE_CLASS(TypeSchemaDescribed)
 
         BE_REFLECT_FIELD ArenaVector<TypeSchemaObjectEvent> allEvents;
@@ -247,8 +247,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<ArenaVector<TypeSchemaMethod>> methods;
     };
 
-    /// `list_types`
-    struct ListTypesAnswer {
+    /// The answer of `MakeListTypesAnswer`
+    struct [[deprecated("use ListTypesRowsAnswer")]] ListTypesAnswer {
         BE_CLASS(ListTypesAnswer)
 
         BE_REFLECT_FIELD ArenaVector<TypeSchemaListed> types;

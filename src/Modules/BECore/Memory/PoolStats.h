@@ -29,9 +29,10 @@ namespace BECore {
      * @brief The handle of one block pool's counters in the static registry (Memory/CLAUDE.md, "The registry").
      *
      * The same table scheme as ArenaStatsSlot: a `constinit` table, claim and release without a lock or an allocation, readers copy numbers and never hold a
-     * pointer to a pool. The difference is the writer: a pool claimed as single-thread has one writer and its counters are a relaxed load and store; a
-     * concurrent pool is written from many threads and its counters are a relaxed `fetch_add`. A default-constructed handle is "none": every call is a
-     * no-op, which is also what a pool gets when the table is full.
+     * pointer to a pool. The difference is the writer: a pool claimed as single-thread has one writer and its counters are a relaxed load and store. A
+     * concurrent pool has many: a ConcurrentBlockPool publishes its totals with SetCounts and counts its pages with a relaxed `fetch_add`. OnAllocate and
+     * OnFree of a concurrent slot use `fetch_add` too, for a pool that counts block by block (no engine pool does). A default-constructed handle is "none":
+     * every call is a no-op, which is also what a pool gets when the table is full.
      */
     class PoolStatsSlot : public StatsSlotHandle<PoolStatsSlot> {
     public:

@@ -38,7 +38,9 @@ namespace BECore::Tests {
         /// Whether the schema of the type @p base lists @p derived under `derived`
         bool ListsDerived(StringView base, StringView derived) {
             const TypeRegistry& registry = TypeRegistry::GetInstance();
-            const JsonDoc described(WrittenText(DescribeTypeSchema(Require(registry, base), registry)));
+            DescribeTypeSections sections;
+            sections.derived = true;
+            const JsonDoc described(WrittenText(DescribeTypeBrief(Require(registry, base), registry, sections)));
             for (const JsonView name : MemberOf(described.Root(), "derived").Items()) {
                 if (name.TextEquals(derived)) {
                     return true;
@@ -98,8 +100,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(ListsDerived("SeatedAction", "AnswerAction"));
         EXPECT_TRUE(ListsDerived("SeatedOutcome", "AnswerOutcome"));
 
-        const JsonDoc view(WrittenText(DescribeTypeSchema(Require(registry, "AnswerView"), registry)));
-        const JsonView fields = MemberOf(view.Root(), "fields");
+        const JsonDoc view(WrittenText(DescribeTypeBrief(Require(registry, "AnswerView"), registry, {})));
+        const JsonView fields = MemberOf(view.Root(), "allFields");
         ASSERT_TRUE(fields.IsArray());
         ASSERT_EQ(fields.Size(), 3U);
         EXPECT_EQ(StringOf(ItemAt(fields, 0), "name"), String("name"));
@@ -113,8 +115,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(ListsDerived("SeatedOutcome", "DemoSeatOutcome"));
         EXPECT_TRUE(ListsDerived("DemoSeatView", "LeakyDemoSeatView"));
 
-        const JsonDoc view(WrittenText(DescribeTypeSchema(Require(registry, "DemoSeatView"), registry)));
-        const JsonView fields = MemberOf(view.Root(), "fields");
+        const JsonDoc view(WrittenText(DescribeTypeBrief(Require(registry, "DemoSeatView"), registry, {})));
+        const JsonView fields = MemberOf(view.Root(), "allFields");
         ASSERT_TRUE(fields.IsArray());
         Vector<String> names;
         for (const JsonView field : fields.Items()) {

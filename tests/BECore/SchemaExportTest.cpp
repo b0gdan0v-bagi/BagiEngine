@@ -22,6 +22,9 @@
 #include <Generated/SchemaExportTest.gen.hpp>
 #include <gtest/gtest.h>
 
+// The byte, reference, order and size cases pin the deprecated builders until they are removed
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+
 namespace BECore::SchemaTestData {
 
     bool SchemaMethods::Initialize(IDeserializer& /*deserializer*/) {
@@ -157,6 +160,13 @@ namespace BECore::Tests {
 
         JsonView TypeOfField(JsonView entry, StringView field) {
             return MemberOf(FieldNamed(entry, field), "type");
+        }
+
+        /// TypeOfField() over the `allFields` of a `describe_type` answer
+        JsonView TypeOfChainField(JsonView described, StringView field) {
+            const JsonView found = EntryNamed(MemberOf(described, "allFields"), field);
+            EXPECT_TRUE(found.IsValid()) << String(field).c_str();
+            return MemberOf(found, "type");
         }
 
         void ExpectEmptyArray(JsonView array) {
@@ -301,16 +311,16 @@ namespace BECore::Tests {
         Add<SchemaPayloadFields>(local);
         const TypeInfo& info = Require(local.Find("SchemaPayloadFields"));
 
-        const JsonDoc described = DocOf(DescribeTypeSchema(info, local));
-        const JsonView body = TypeOfField(described, "body");
+        const JsonDoc described = DocOf(DescribeTypeBrief(info, local, {}));
+        const JsonView body = TypeOfChainField(described, "body");
         EXPECT_EQ(KindOf(body), "any");
         EXPECT_EQ(String(body.Raw()), R"({"kind":"any"})");
 
-        const JsonView maybeBody = TypeOfField(described, "maybeBody");
+        const JsonView maybeBody = TypeOfChainField(described, "maybeBody");
         EXPECT_EQ(KindOf(maybeBody), "optional");
         EXPECT_EQ(KindOf(Member(maybeBody, "element")), "any");
 
-        EXPECT_EQ(KindOf(TypeOfField(described, "position")), "opaque") << "another opaque type is still told as such";
+        EXPECT_EQ(KindOf(TypeOfChainField(described, "position")), "opaque") << "another opaque type is still told as such";
 
         ControlRoots roots;
         const JsonDoc schema = DocOf(MakeSchemaAnswer(local, roots));
@@ -561,7 +571,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(SchemaExportTest, DescribeTypeAddsTheChainsAndTheOwnersOfFields) {
-        const JsonDoc described = DocOf(DescribeTypeSchema(Info("SchemaDisc"), registry));
+        DescribeTypeSections derived;
+        derived.derived = true;
+        const JsonDoc described = DocOf(DescribeTypeBrief(Info("SchemaDisc"), registry, derived));
         EXPECT_EQ(StringOf(described, "name"), "SchemaDisc");
 
         const JsonView bases = Member(described, "bases");
@@ -579,7 +591,7 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(ItemAt(allFields, 1), "name"), "filled");
         EXPECT_EQ(StringOf(ItemAt(allFields, 1), "owner"), "SchemaDisc");
 
-        const JsonDoc shape = DocOf(DescribeTypeSchema(Info("SchemaShape"), registry));
+        const JsonDoc shape = DocOf(DescribeTypeBrief(Info("SchemaShape"), registry, derived));
         const JsonView direct = Member(shape, "derived");
         ASSERT_TRUE(direct.IsArray());
         ASSERT_EQ(direct.Size(), 2U) << "the direct children only, by name";
@@ -588,27 +600,30 @@ namespace BECore::Tests {
     }
 
     TEST_F(SchemaExportTest, ListTypesFiltersByBaseAndByCreatable) {
-        EXPECT_EQ(NamesOf(DocOf(MakeListTypesAnswer(registry, {}))).size(), registry.All().size());
+        const size_t every = registry.All().size();
+        EXPECT_EQ(NamesOf(DocOf(MakeListTypesRows(registry, {}, "", every, {}))).size(), every);
 
         ListTypesFilter below;
         below.base = &Info("SchemaShape");
-        const Vector<String> all = NamesOf(DocOf(MakeListTypesAnswer(registry, below)));
+        const Vector<String> all = NamesOf(DocOf(MakeListTypesRows(registry, below, "", every, {})));
         ASSERT_EQ(all.size(), 3U);
         EXPECT_EQ(all[0], "SchemaCircle");
         EXPECT_EQ(all[1], "SchemaDisc");
         EXPECT_EQ(all[2], "SchemaSquare");
 
         below.recursive = false;
-        EXPECT_EQ(NamesOf(DocOf(MakeListTypesAnswer(registry, below))).size(), 2U);
+        EXPECT_EQ(NamesOf(DocOf(MakeListTypesRows(registry, below, "", every, {}))).size(), 2U);
 
         ListTypesFilter creatable;
         creatable.creatableOnly = true;
-        const Vector<String> made = NamesOf(DocOf(MakeListTypesAnswer(registry, creatable)));
+        const Vector<String> made = NamesOf(DocOf(MakeListTypesRows(registry, creatable, "", every, {})));
         ASSERT_EQ(made.size(), 3U) << "only the types of a factory, and not the abstract base";
         EXPECT_EQ(made[0], "SchemaCircle");
         EXPECT_EQ(made[2], "SchemaSquare");
 
-        const JsonDoc listed = DocOf(MakeListTypesAnswer(registry, below));
+        ListTypesColumns columns;
+        columns.parent = columns.icon = columns.fields = columns.methods = true;
+        const JsonDoc listed = DocOf(MakeListTypesRows(registry, below, "", every, columns));
         const JsonView circle = EntryNamed(Member(listed, "types"), "SchemaCircle");
         ASSERT_TRUE(circle.IsValid());
         EXPECT_EQ(IntOf(circle, "fields"), 1);
@@ -931,7 +946,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(SchemaExportTest, DescribeTypeListsTheEventMembersOfTheChainWithWhatAClientMayDo) {
-        const JsonDoc gadget = DocOf(DescribeTypeSchema(Info("SchemaGadget"), registry));
+        DescribeTypeSections events;
+        events.allEvents = true;
+        const JsonDoc gadget = DocOf(DescribeTypeBrief(Info("SchemaGadget"), registry, events));
         const JsonView own = Member(gadget, "allEvents");
         ASSERT_TRUE(own.IsArray());
         ASSERT_EQ(own.Size(), 2U);
@@ -944,7 +961,7 @@ namespace BECore::Tests {
         EXPECT_EQ(BoolOf(ItemAt(own, 1), "emit"), false) << "the payload did not opt in";
 
         // The parent's members first; the child's `opened` hides the parent's and is listed once
-        const JsonDoc gizmo = DocOf(DescribeTypeSchema(Info("SchemaGizmo"), registry));
+        const JsonDoc gizmo = DocOf(DescribeTypeBrief(Info("SchemaGizmo"), registry, events));
         const JsonView chain = Member(gizmo, "allEvents");
         ASSERT_EQ(chain.Size(), 4U);
         const char* const names[] = {"closed", "tagged", "opened", "data"};
@@ -960,7 +977,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(SchemaExportTest, ATypeWithNoEventMemberWritesAnEmptyList) {
-        ExpectEmptyArray(Member(DocOf(DescribeTypeSchema(Info("SchemaLeaf"), registry)), "allEvents"));
+        DescribeTypeSections events;
+        events.allEvents = true;
+        ExpectEmptyArray(Member(DocOf(DescribeTypeBrief(Info("SchemaLeaf"), registry, events)), "allEvents"));
         EXPECT_FALSE(HasKeyNamed(MemberOf(schema, "types"), "allEvents")) << "`schema` entries do not list them";
     }
 
@@ -978,7 +997,9 @@ namespace BECore::Tests {
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         const TypeInfo* const gadget = registry.Find("SchemaGadget");
         ASSERT_NE(gadget, nullptr);
-        const JsonDoc described = DocOf(DescribeTypeSchema(*gadget, registry));
+        DescribeTypeSections sections;
+        sections.allEvents = true;
+        const JsonDoc described = DocOf(DescribeTypeBrief(*gadget, registry, sections));
         const JsonView events = Member(described, "allEvents");
         ASSERT_EQ(events.Size(), 2U);
         EXPECT_EQ(BoolOf(ItemAt(events, 0), "emit"), true);
