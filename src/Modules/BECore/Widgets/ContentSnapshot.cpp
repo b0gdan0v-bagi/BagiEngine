@@ -134,18 +134,19 @@ namespace BECore {
         if (!element.IsObject()) {
             return RefuseInvalidParams("'value' is an object when 'type' is given");
         }
-        String quoted;
-        JsonWriter quotedWriter(quoted);
-        quotedWriter.Value(type);
         if (const Optional<JsonView> own = element.Find("type")) {
-            if (own->Raw() != StringView(quoted)) {
-                return RefuseInvalidParams(Format("'type' is '{}' and the 'type' of 'value' names another class", type));
+            String text;
+            // By the decoded text: a JSON escape spells the same class
+            if (!own->ReadText(text) || StringView(text) != type) {
+                const StringView said = own->IsString() ? StringView(text) : own->Raw();
+                return RefuseInvalidParams(Format("'type' is '{}' and 'value.type' is '{}': give one, or the same", ShownClientText(type), ShownClientText(said)));
             }
             return String(element.Raw());
         }
         const StringView raw = element.Raw();
         String made("{\"type\":");
-        made += quoted;
+        JsonWriter quotedWriter(made);
+        quotedWriter.Value(type);
         made += element.Size() == 0 ? "" : ",";
         made.append(raw.data() + 1, raw.size() - 1);
         return made;

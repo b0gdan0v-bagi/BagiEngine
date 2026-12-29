@@ -33,7 +33,7 @@ namespace BECore {
     /**
      * @brief The JSON object @p element with @p type as its `type`; @p element as it is when @p type is empty
      *
-     * `invalid_params` for an @p element that is no object, and for one whose own `type` names another class.
+     * `invalid_params` for an @p element that is no object, and for one whose own `type` is no string that decodes to @p type.
      */
     [[nodiscard]] std::expected<String, ControlError> ElementOfType(JsonView element, StringView type);
 

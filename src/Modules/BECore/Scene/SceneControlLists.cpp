@@ -6,8 +6,6 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonTape.h>
-#include <BECore/Control/JsonViewOps.h>
-#include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneSnapshot.h>
@@ -19,6 +17,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIComponent.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/Widgets/ContentSnapshot.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SceneControlLists.gen.hpp>
 
@@ -110,22 +109,6 @@ namespace BECore {
             return std::unexpected(std::move(refusal));
         }
 
-        /// @p value, an element entry without `type`, with @p type as that member
-        String WithType(JsonView value, StringView type) {
-            String text;
-            JsonWriter writer(text);
-            writer.BeginObject();
-            writer.Member(kTypeKey, type);
-            for (const JsonMember& member : value.Members()) {
-                String key;
-                member.key.ReadText(key);
-                writer.Key(key);
-                WriteJson(writer, member.value);
-            }
-            writer.EndObject();
-            return text;
-        }
-
         /// The element `value` holds, into an element or component list of a canvas, checked as a new one of `scene_put` is
         std::expected<ListEditResult, ControlError> InsertValue(ListsSource& source, const ComponentTarget& target, StringView path, Optional<size_t> at, StringView type, JsonView value) {
             if (!value.IsObject()) {
@@ -141,29 +124,21 @@ namespace BECore {
             }
             const bool isPart = parsed->segments.back().text == "components";
 
-            String className(type.data(), type.size());
-            const Optional<JsonView> named = value.Find(kTypeKey);
-            if (named) {
-                String text;
-                if (named->ReadText(text)) {
-                    if (!type.empty() && StringView(text) != type) {
-                        return std::unexpected(
-                            MakeControlError(ControlErrors::kInvalidParams, Format("'type' is '{}' and 'value.type' is '{}': give one, or the same", ShownClientText(type), ShownClientText(text))));
-                    }
-                    className = std::move(text);
-                }
-            } else if (type.empty()) {
+            if (type.empty() && !value.Find(kTypeKey)) {
                 return std::unexpected(MakePropertyControlError({PropertyErrorCode::type_mismatch, MissingTypeMessage(path, isPart)}));
             }
-            String completed;
+            const std::expected<String, ControlError> typed = ElementOfType(value, type);
+            if (!typed) {
+                return std::unexpected(typed.error());
+            }
             JsonTape tape;
-            JsonView entry = value;
-            if (!named) {
-                completed = WithType(value, type);
-                if (!tape.Parse(completed).has_value()) {
-                    return std::unexpected(MakeControlError(ControlErrors::kInternalError, "'value' cannot be read back"));
-                }
-                entry = JsonView(tape, 0);
+            if (!tape.Parse(*typed).has_value()) {
+                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "'value' cannot be read back"));
+            }
+            const JsonView entry(tape, 0);
+            String className;
+            if (const Optional<JsonView> named = entry.Find(kTypeKey)) {
+                named->ReadText(className);
             }
 
             const bool authoring = source.authoring && source.authoring();
