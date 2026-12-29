@@ -26,7 +26,8 @@
 
 namespace BECore::Tests {
 
-    inline constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+    // Internal linkage: another harness has this name with another size, and as one inline variable the linker would keep either
+    constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
     inline constexpr float kFrameSeconds = 1.0f / 60.0f;
     inline constexpr const char* kViewport = "Viewport";
     inline constexpr int kMaxDrainFrames = 30;
