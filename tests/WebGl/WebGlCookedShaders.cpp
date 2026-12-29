@@ -1,9 +1,10 @@
 #include <Common/Gpu2DMaterialCases.h>
 #include <Common/GpuCases/GpuTestBackend.h>
 #include <Common/GpuMaterialCases.h>
+#include <Common/GpuSingleDraw.h>
 #include <WebGl/WebGlTestSupport.h>
 
-// The page has no shader tool, so the shaders of the material cases are given to the library as a cook would give them
+// The page has no shader tool, so the shaders of the material cases and of GpuSingleDraw.h are given to the library as a cook would give them
 
 namespace BECore::Tests::GpuBackend {
 
@@ -175,6 +176,296 @@ void main()
 }
 )glsl";
 
+        // The GLSL ES form of `GpuSingleDraw::kSource`: `slangc` with BAGI_UNIFORM_DRAW, then `spirv-cross` with the flags of a cook
+        constexpr StringView kSingleLitVertex = R"glsl(#version 300 es
+
+struct FrameConstants_std140
+{
+    mat4 viewProjection;
+    vec4 lightDirection;
+    vec4 lightColor;
+    vec4 ambientColor;
+};
+
+layout(std140) uniform DrawConstants_std140
+{
+    layout(row_major) mat4 model;
+    vec4 tint;
+} draw;
+
+layout(std140) uniform FrameBlock_std140
+{
+    layout(row_major) FrameConstants_std140 lit;
+} frame;
+
+layout(location = 0) in vec3 input_position;
+layout(location = 1) in vec3 input_normal;
+layout(location = 2) in vec2 input_uv;
+out vec3 bagiVarying0;
+out vec2 bagiVarying1;
+
+highp mat4 spvWorkaroundRowMajor(highp mat4 wrap) { return wrap; }
+mediump mat4 spvWorkaroundRowMajorMP(mediump mat4 wrap) { return wrap; }
+
+void main()
+{
+    gl_Position = (vec4(input_position, 1.0) * spvWorkaroundRowMajor(draw.model)) * spvWorkaroundRowMajor(frame.lit.viewProjection);
+    bagiVarying0 = (vec4(input_normal, 0.0) * spvWorkaroundRowMajor(draw.model)).xyz;
+    bagiVarying1 = input_uv;
+    gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;
+    gl_Position.y = -gl_Position.y;
+}
+)glsl";
+
+        constexpr StringView kSingleLitFragment = R"glsl(#version 300 es
+precision mediump float;
+precision highp int;
+
+struct FrameConstants_std140
+{
+    highp mat4 viewProjection;
+    highp vec4 lightDirection;
+    highp vec4 lightColor;
+    highp vec4 ambientColor;
+};
+
+layout(std140) uniform DrawConstants_std140
+{
+    layout(row_major) highp mat4 model;
+    highp vec4 tint;
+} draw;
+
+layout(std140) uniform FrameBlock_std140
+{
+    layout(row_major) FrameConstants_std140 lit;
+} frame;
+
+uniform highp sampler2D baseColor;
+
+in highp vec2 bagiVarying1;
+in highp vec3 bagiVarying0;
+layout(location = 0) out highp vec4 entryPointParam_fsMain;
+
+void main()
+{
+    highp vec4 _sampled = texture(baseColor, bagiVarying1);
+    entryPointParam_fsMain = vec4(min((_sampled.xyz * draw.tint.xyz) * (frame.lit.ambientColor.xyz + (frame.lit.lightColor.xyz * max(0.0, dot(bagiVarying0 / vec3(sqrt(max(dot(bagiVarying0, bagiVarying0), 9.9999999600419720025001879548654e-13))), frame.lit.lightDirection.xyz)))), vec3(64000.0)), _sampled.w * draw.tint.w);
+}
+)glsl";
+
+        // The GLSL ES form of `GpuSingleDraw::kSource` with SHADOWED: `slangc` with BAGI_UNIFORM_DRAW, then `spirv-cross` with the flags of a cook
+        constexpr StringView kSingleShadowedLitVertex = R"glsl(#version 300 es
+
+struct FrameConstants_std140
+{
+    mat4 viewProjection;
+    vec4 lightDirection;
+    vec4 lightColor;
+    vec4 ambientColor;
+};
+
+layout(std140) uniform DrawConstants_std140
+{
+    layout(row_major) mat4 model;
+    vec4 tint;
+} draw;
+
+layout(std140) uniform FrameBlock_std140
+{
+    layout(row_major) FrameConstants_std140 lit;
+    layout(row_major) mat4 lightViewProjection;
+    vec4 shadowParams;
+} frame;
+
+layout(location = 0) in vec3 input_position;
+layout(location = 1) in vec3 input_normal;
+layout(location = 2) in vec2 input_uv;
+out vec3 bagiVarying0;
+out vec2 bagiVarying1;
+out vec4 bagiVarying2;
+
+highp mat4 spvWorkaroundRowMajor(highp mat4 wrap) { return wrap; }
+mediump mat4 spvWorkaroundRowMajorMP(mediump mat4 wrap) { return wrap; }
+
+void main()
+{
+    vec4 _28 = vec4(input_position, 1.0) * spvWorkaroundRowMajor(draw.model);
+    gl_Position = _28 * spvWorkaroundRowMajor(frame.lit.viewProjection);
+    bagiVarying0 = (vec4(input_normal, 0.0) * spvWorkaroundRowMajor(draw.model)).xyz;
+    bagiVarying1 = input_uv;
+    bagiVarying2 = _28 * spvWorkaroundRowMajor(frame.lightViewProjection);
+    gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;
+    gl_Position.y = -gl_Position.y;
+}
+)glsl";
+
+        constexpr StringView kSingleShadowedLitFragment = R"glsl(#version 300 es
+precision mediump float;
+precision highp int;
+
+struct FrameConstants_std140
+{
+    highp mat4 viewProjection;
+    highp vec4 lightDirection;
+    highp vec4 lightColor;
+    highp vec4 ambientColor;
+};
+
+layout(std140) uniform DrawConstants_std140
+{
+    layout(row_major) highp mat4 model;
+    highp vec4 tint;
+} draw;
+
+layout(std140) uniform FrameBlock_std140
+{
+    layout(row_major) FrameConstants_std140 lit;
+    layout(row_major) highp mat4 lightViewProjection;
+    highp vec4 shadowParams;
+} frame;
+
+uniform highp sampler2D baseColor;
+uniform highp sampler2D shadowMap;
+
+in highp vec2 bagiVarying1;
+in highp vec3 bagiVarying0;
+in highp vec4 bagiVarying2;
+layout(location = 0) out highp vec4 entryPointParam_fsMain;
+
+void main()
+{
+    highp vec4 _sampled = texture(baseColor, bagiVarying1);
+    highp vec3 _322 = bagiVarying0 / vec3(sqrt(max(dot(bagiVarying0, bagiVarying0), 9.9999999600419720025001879548654e-13)));
+    highp float _58 = max(0.0, dot(_322, frame.lit.lightDirection.xyz));
+    highp vec3 _330 = bagiVarying2.xyz / vec3(bagiVarying2.w);
+    highp vec2 _368 = vec2(0.5 + (_330.x * 0.5), 0.5 - (_330.y * 0.5));
+    bool _323;
+    if (all(greaterThanEqual(_368, vec2(0.0))))
+    {
+        _323 = all(lessThanEqual(_368, vec2(1.0)));
+    }
+    else
+    {
+        _323 = false;
+    }
+    if (_323)
+    {
+        _323 = _330.z <= 1.0;
+    }
+    else
+    {
+        _323 = false;
+    }
+    highp float _324;
+    if (_323)
+    {
+        highp vec2 _352 = vec2(frame.shadowParams.x);
+        highp float _379 = _330.z - (frame.shadowParams.y * clamp(sqrt(max(0.0, 1.0 - (_58 * _58))) / max(_58, 9.9999997473787516355514526367188e-05), 1.0, 4.0));
+        highp vec2 _388 = (_368 / _352) - vec2(0.5);
+        highp vec2 _389 = floor(_388);
+        highp vec2 _390 = _388 - _389;
+        int _380 = -1;
+        highp float _381 = 0.0;
+        highp float _383;
+        highp float _448;
+        highp float _461;
+        for (;;)
+        {
+            if (!(_380 <= 2))
+            {
+                break;
+            }
+            highp float _399 = _390.y;
+            if (_380 == (-1))
+            {
+                _448 = 1.0 - _399;
+            }
+            else
+            {
+                if (_380 == 2)
+                {
+                    _448 = _399;
+                }
+                else
+                {
+                    _448 = 1.0;
+                }
+            }
+            int _382 = -1;
+            for (;;)
+            {
+                if (!(_382 <= 2))
+                {
+                    break;
+                }
+                if (_379 <= textureLod(shadowMap, ((_389 + vec2(float(_382), float(_380))) + vec2(0.5)) * _352, 0.0).x)
+                {
+                    highp float _426 = _390.x;
+                    if (_382 == (-1))
+                    {
+                        _461 = 1.0 - _426;
+                    }
+                    else
+                    {
+                        if (_382 == 2)
+                        {
+                            _461 = _426;
+                        }
+                        else
+                        {
+                            _461 = 1.0;
+                        }
+                    }
+                    _383 = _448 * _461;
+                }
+                else
+                {
+                    _383 = 0.0;
+                }
+                _382++;
+                _381 += _383;
+                continue;
+            }
+            _380++;
+            continue;
+        }
+        _324 = _381 * 0.111111111938953399658203125;
+    }
+    else
+    {
+        _324 = 1.0;
+    }
+    entryPointParam_fsMain = vec4(min((_sampled.xyz * draw.tint.xyz) * (frame.lit.ambientColor.xyz + ((frame.lit.lightColor.xyz * max(0.0, dot(_322, frame.lit.lightDirection.xyz))) * _324)), vec3(64000.0)), _sampled.w * draw.tint.w);
+}
+)glsl";
+
+        // The GLSL ES form of `GpuSingleDraw::kSource` with DEPTH_ONLY: `slangc` with BAGI_UNIFORM_DRAW, then `spirv-cross` with the flags of a cook
+        constexpr StringView kSingleShadowDepthVertex = R"glsl(#version 300 es
+
+layout(std140) uniform DrawConstants_std140
+{
+    layout(row_major) mat4 model;
+    vec4 tint;
+} draw;
+
+layout(std140) uniform ShadowPassConstants_std140
+{
+    layout(row_major) mat4 lightViewProjection;
+} frame;
+
+layout(location = 0) in vec3 input_position;
+
+highp mat4 spvWorkaroundRowMajor(highp mat4 wrap) { return wrap; }
+mediump mat4 spvWorkaroundRowMajorMP(mediump mat4 wrap) { return wrap; }
+
+void main()
+{
+    gl_Position = (vec4(input_position, 1.0) * spvWorkaroundRowMajor(draw.model)) * spvWorkaroundRowMajor(frame.lightViewProjection);
+    gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;
+    gl_Position.y = -gl_Position.y;
+}
+)glsl";
+
         Vector<uint8_t> BytesOfText(StringView text) {
             return {text.begin(), text.end()};
         }
@@ -209,6 +500,46 @@ void main()
             return shader;
         }
 
+        CompiledShader MakeSingleLit() {
+            CompiledShader shader;
+            shader.name = String(GpuSingleDraw::Shaders().lit.ToStringView());
+            shader.reflection.frameConstantsSize = sizeof(FrameConstants);
+            shader.reflection.drawConstantsSize = sizeof(GpuSingleDraw::SingleDrawConstants);
+            shader.reflection.vertexLocations = {0, 1, 2};
+            shader.reflection.textureSlots = 1;
+            shader.reflection.textureNames = {"baseColor"};
+            shader.reflection.parameters = {{.name = "tint", .offset = offsetof(GpuSingleDraw::SingleDrawConstants, tint), .components = 4}};
+            shader.blobs.Set(ShaderForm::GlslEs, ShaderStage::Vertex, BytesOfText(kSingleLitVertex));
+            shader.blobs.Set(ShaderForm::GlslEs, ShaderStage::Fragment, BytesOfText(kSingleLitFragment));
+            return shader;
+        }
+
+        CompiledShader MakeSingleShadowedLit() {
+            CompiledShader shader;
+            shader.name = String(GpuSingleDraw::Shaders().shadowedLit.ToStringView());
+            shader.reflection.frameConstantsSize = sizeof(ShadowedFrameConstants);
+            shader.reflection.drawConstantsSize = sizeof(GpuSingleDraw::SingleDrawConstants);
+            shader.reflection.vertexLocations = {0, 1, 2};
+            shader.reflection.textureSlots = 2;
+            shader.reflection.textureNames = {"baseColor", "shadowMap"};
+            shader.reflection.parameters = {{.name = "tint", .offset = offsetof(GpuSingleDraw::SingleDrawConstants, tint), .components = 4}};
+            shader.blobs.Set(ShaderForm::GlslEs, ShaderStage::Vertex, BytesOfText(kSingleShadowedLitVertex));
+            shader.blobs.Set(ShaderForm::GlslEs, ShaderStage::Fragment, BytesOfText(kSingleShadowedLitFragment));
+            return shader;
+        }
+
+        CompiledShader MakeSingleShadowDepth() {
+            CompiledShader shader;
+            shader.name = String(GpuSingleDraw::Shaders().shadowDepth.ToStringView());
+            shader.reflection.frameConstantsSize = sizeof(ShadowPassConstants);
+            shader.reflection.drawConstantsSize = sizeof(GpuSingleDraw::SingleDrawConstants);
+            shader.reflection.vertexLocations = {0};
+            shader.reflection.fragmentStage = false;
+            shader.reflection.parameters = {{.name = "tint", .offset = offsetof(GpuSingleDraw::SingleDrawConstants, tint), .components = 4}};
+            shader.blobs.Set(ShaderForm::GlslEs, ShaderStage::Vertex, BytesOfText(kSingleShadowDepthVertex));
+            return shader;
+        }
+
     }  // namespace
 
     Optional<CompiledShader> CookedShader(StringView name) {
@@ -217,6 +548,15 @@ void main()
         }
         if (name == Gpu2DMaterial::kShader) {
             return MakeGameSprite();
+        }
+        if (name == GpuSingleDraw::Shaders().lit.ToStringView()) {
+            return MakeSingleLit();
+        }
+        if (name == GpuSingleDraw::Shaders().shadowedLit.ToStringView()) {
+            return MakeSingleShadowedLit();
+        }
+        if (name == GpuSingleDraw::Shaders().shadowDepth.ToStringView()) {
+            return MakeSingleShadowDepth();
         }
         return {};
     }

@@ -1,5 +1,6 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Vertex3D.h>
+#include <Common/GpuSingleDraw.h>
 #include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
@@ -59,7 +60,7 @@ namespace BECore::Tests {
             OneOfEach made;
             made.buffer = MakeBuffer(resources, BufferUsage::Vertex, sizeof(Vertex3D), {});
             made.depth = resources.CreateDepthTexture(kDepthWidth, kDepthHeight);
-            if (std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = resources.CreatePipeline(Renderer3D::MakeLitPipelineDesc())) {
+            if (std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = resources.CreatePipeline(GpuSingleDraw::MakeSingleLitPipelineDesc())) {
                 made.pipeline = std::move(*pipeline);
             }
             EXPECT_TRUE(made.buffer && made.depth && made.pipeline);
@@ -97,7 +98,7 @@ namespace BECore::Tests {
 
     TEST(VulkanGpuResourceTest, TheShadowedLitPipelineReadsTwoTextureSlots) {
         ForEachGpuResources([](VulkanGpuResources& resources) {
-            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(Renderer3D::MakeShadowedLitPipelineDesc());
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(GpuSingleDraw::MakeSingleShadowedLitPipelineDesc());
             ASSERT_TRUE(made.has_value()) << made.error().c_str();
             EXPECT_EQ(static_cast<const VulkanGpuPipeline&>(**made).GetTextureSlotCount(), 2u);
         });
@@ -105,13 +106,13 @@ namespace BECore::Tests {
 
     TEST(VulkanGpuResourceTest, ADepthOnlyPipelineTakesAShaderWithOrWithoutAFragmentStage) {
         ForEachGpuResources([](VulkanGpuResources& resources) {
-            ExpectDepthOnlyPipeline(resources, Renderer3D::MakeShadowDepthPipelineDesc());
-            PipelineDesc untested = Renderer3D::MakeShadowDepthPipelineDesc();
+            ExpectDepthOnlyPipeline(resources, GpuSingleDraw::MakeSingleShadowDepthPipelineDesc());
+            PipelineDesc untested = GpuSingleDraw::MakeSingleShadowDepthPipelineDesc();
             untested.depthTest = false;
             untested.cullMode = CullMode::None;
             ExpectDepthOnlyPipeline(resources, untested);
 
-            PipelineDesc withColor = Renderer3D::MakeShadowDepthPipelineDesc();
+            PipelineDesc withColor = GpuSingleDraw::MakeSingleShadowDepthPipelineDesc();
             withColor.colorAttachment = true;
             ExpectRefusal(resources, withColor, "no fragment stage");
 
@@ -248,7 +249,7 @@ namespace BECore::Tests {
             EXPECT_EQ(made.depth->GetWidth(), kDepthWidth);
             EXPECT_FALSE(MakeBuffer(resources, BufferUsage::Vertex, sizeof(Vertex3D), {}));
             EXPECT_FALSE(resources.CreateDepthTexture(kDepthWidth, kDepthHeight));
-            EXPECT_FALSE(resources.CreatePipeline(Renderer3D::MakeLitPipelineDesc()).has_value());
+            EXPECT_FALSE(resources.CreatePipeline(GpuSingleDraw::MakeSingleLitPipelineDesc()).has_value());
 
             backend->Destroy();
             made = {};

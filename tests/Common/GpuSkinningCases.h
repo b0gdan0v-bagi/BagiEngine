@@ -5,6 +5,7 @@
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/ModelPose.h>
 #include <BECore/Model/ModelRenderData.h>
+#include <Common/GpuSingleDraw.h>
 #include <Common/GpuSurfaceCases.h>
 #include <Common/TestFiles.h>
 #include <cstdlib>
@@ -182,7 +183,7 @@ namespace BECore::Tests::GpuPass {
         quad.Add({0.0f, 0.0f}, {0.1f, 0.1f}, {0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f});
         const IntrusivePtr<Mesh> still = Mesh::Create(*painter.device, QuadData(-0.1f, -0.1f, 0.1f, 0.1f, 0.0f));
         // A pipeline with a Draw block, which Metal numbers where it numbers the storage block of a skinned one
-        std::expected<IntrusivePtr<IGpuPipeline>, String> single = painter.device->CreatePipeline(Renderer3D::MakeLitPipelineDesc());
+        std::expected<IntrusivePtr<IGpuPipeline>, String> single = painter.device->CreatePipeline(GpuSingleDraw::MakeSingleLitPipelineDesc());
         ASSERT_TRUE(single.has_value()) << single.error().c_str();
         const auto at = [](float x, float y) { return Mat4::Translation(Vec3{x, y, 0.5f}); };
         // More Frame blocks than the Vulkan backend keeps in one buffer
@@ -215,7 +216,7 @@ namespace BECore::Tests::GpuPass {
             plain.Draw(*still, InstanceData{.model = at(-0.5f, -0.5f)}, *plain.white, *plain.white);
             painter.device->SetPipeline(**single);
             painter.device->SetConstants(ConstantsSlot::Frame, BytesOf(SkinningPainter::LightFacing(front)));
-            const DrawConstants draw{at(0.0f, 0.5f), Vec4{1.0f, 1.0f, 1.0f, 1.0f}};
+            const GpuSingleDraw::SingleDrawConstants draw{at(0.0f, 0.5f), Vec4{1.0f, 1.0f, 1.0f, 1.0f}};
             painter.device->SetConstants(ConstantsSlot::Draw, BytesOf(draw));
             painter.device->SetVertexBuffer(still->GetVertexBuffer());
             painter.device->SetIndexBuffer(still->GetIndexBuffer(), Mesh::GetIndexType());

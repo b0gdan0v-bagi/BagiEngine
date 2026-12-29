@@ -1,5 +1,5 @@
 // The depth-only shader of a shadow map: the vertex stage alone, the rasterizer writes the depth; the `.shader` files name the variants by
-// their defines. With INSTANCED the model comes per instance, from InstanceData, and there is no Draw block. With SKINNED besides the vertices
+// their defines. Every variant is compiled with INSTANCED: the model comes per instance, from InstanceData. With SKINNED besides the vertices
 // are SkinnedVertex3D and follow the joint matrices of a storage buffer, so a pose casts its own shadow. With CUTOUT besides INSTANCED a
 // fragment stage drops the pixels the alpha test of the lit surface drops, so a cutout casts the shadow of what is seen of it. With WIND
 // besides INSTANCED the wind bends the casters that carry a bend, as it bends them in the lit pass. With FADE besides CUTOUT, INSTANCED and
@@ -14,7 +14,7 @@
 #include "LodFade.slangh"
 #endif
 
-// ShadowPassConstants (with WIND ShadowPassWindConstants) and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
+// ShadowPassConstants (with WIND ShadowPassWindConstants) of Renderer3DConstants.h, field by field: the bytes arrive as they are
 struct ShadowPassConstants {
     float4x4 lightViewProjection;
 #ifdef WIND
@@ -23,17 +23,7 @@ struct ShadowPassConstants {
 #endif
 };
 
-#ifndef INSTANCED
-struct DrawConstants {
-    float4x4 model;
-    float4 tint;  // not read here: the block is the one of the lit pipeline
-};
-#endif
-
 BAGI_FRAME_BLOCK ConstantBuffer<ShadowPassConstants> frame;
-#ifndef INSTANCED
-BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
-#endif
 #ifdef FADE
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> lodFade;
 #endif
@@ -103,8 +93,6 @@ float4 vsMain(VertexInput input) : SV_Position {
         world.xz += WindOffset(frame.wind, frame.windPhase, input.lights, input.pbr.w, world.y);
     }
 #endif
-#else
-    const float4 world = mul(draw.model, float4(position, 1.0));
 #endif
 #ifdef CUTOUT
     VertexOutput output;

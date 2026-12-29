@@ -19,7 +19,7 @@
 
 namespace BECore {
 
-    /// ConstantsSlot::Frame of the single-draw lit pipeline (a caller's own draw; Lambert alone) and the head of the Frame block of every lit pipeline.
+    /// The head of the Frame block of every lit pipeline: the camera and the flat light.
     /// The bytes go to the device as they are; the Slang shader declares the same fields in the same order.
     struct FrameConstants {
         Mat4 viewProjection;  ///< projection * view of the camera
@@ -28,13 +28,7 @@ namespace BECore {
         Vec4 ambientColor;    ///< linear rgb times the intensity; w = 1
     };
 
-    /// ConstantsSlot::Draw of the single-draw pipelines: what one instance owns. For a caller's own draw; Renderer3D::Render() never fills it
-    struct DrawConstants {
-        Mat4 model;  ///< model to world
-        Vec4 tint;   ///< linear rgb and the alpha as 0 to 1
-    };
-
-    /// ConstantsSlot::Frame of the depth-only pipeline that draws a shadow map; its Draw block is DrawConstants, of which the shader reads the model
+    /// ConstantsSlot::Frame of the depth-only pipeline that draws a shadow map
     struct ShadowPassConstants {
         Mat4 lightViewProjection;  ///< projection * view of the light
     };
@@ -47,7 +41,7 @@ namespace BECore {
         Vec4 windPhase;            ///< WindConstants::windPhase
     };
 
-    /// ConstantsSlot::Frame of the shadowed lit pipeline (the shader `Lit3DShadowed`); its Draw block is DrawConstants
+    /// The head of the Frame block of the shadowed lit pipelines: what the shadow map is read by
     struct ShadowedFrameConstants {
         FrameConstants lit;
         Mat4 lightViewProjection;  ///< the one the shadow map was drawn with; with cascades ShadowCascades::base
@@ -279,7 +273,7 @@ namespace BECore {
     static_assert(std::is_standard_layout_v<FxaaConstants> && std::is_trivially_copyable_v<FxaaConstants> && std::is_standard_layout_v<GradeConstants> && std::is_trivially_copyable_v<GradeConstants>,
                   "the bytes are copied to the device");
 
-    /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
+    /// One element of the instance buffer of the instanced pipelines: the instance's place and tint, the part of the texture the
     /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced` and their fade
     /// forms) read besides; the others leave `params` y and z alone (but for `ShadowDepth3DCutoutInstanced` and `ShadowDepth3DFadeInstanced`,
     /// which cut by z). Its x is read by the skinned shaders (`Lit3DSkinned`, `Lit3DSkinnedShadowed`, their fade forms and
@@ -584,10 +578,10 @@ namespace BECore {
     static_assert(sizeof(ShadowPassConstants) % kConstantsAlignment == 0 && sizeof(ShadowedFrameConstants) % kConstantsAlignment == 0, "a constant block is a multiple of kConstantsAlignment");
     static_assert(sizeof(ShadowPassConstants) <= kMaxFrameConstantsBytes && sizeof(ShadowedFrameConstants) <= kMaxFrameConstantsBytes, "a Frame block fits its slot");
     static_assert(std::is_trivially_copyable_v<ShadowPassConstants> && std::is_trivially_copyable_v<ShadowedFrameConstants>, "the bytes are copied to the device");
-    static_assert(sizeof(FrameConstants) == 112 && sizeof(DrawConstants) == 80, "the layout of the lit shader's constants");
-    static_assert(sizeof(FrameConstants) % kConstantsAlignment == 0 && sizeof(DrawConstants) % kConstantsAlignment == 0, "a constant block is a multiple of kConstantsAlignment");
-    static_assert(sizeof(FrameConstants) <= kMaxFrameConstantsBytes && sizeof(DrawConstants) <= kMaxDrawConstantsBytes, "a constant block fits its slot");
-    static_assert(std::is_trivially_copyable_v<FrameConstants> && std::is_trivially_copyable_v<DrawConstants>, "the bytes are copied to the device");
+    static_assert(sizeof(FrameConstants) == 112, "the layout of the lit shader's constants");
+    static_assert(sizeof(FrameConstants) % kConstantsAlignment == 0, "a constant block is a multiple of kConstantsAlignment");
+    static_assert(sizeof(FrameConstants) <= kMaxFrameConstantsBytes, "a constant block fits its slot");
+    static_assert(std::is_trivially_copyable_v<FrameConstants>, "the bytes are copied to the device");
 
     namespace Details {
         constexpr float kSrgbLinearCutoff = 0.04045f;
@@ -632,9 +626,8 @@ namespace BECore {
         return {SrgbToLinear(color.r), SrgbToLinear(color.g), SrgbToLinear(color.b), static_cast<float>(color.a) / Details::kByteMax};
     }
 
-    /// The share of a directional light a surface gets: `max(0, dot(normal, toLight))`, both unit and in the same space. The lit Slang shader
-    /// must compute the same.
-    /// Reference of the shader for the tests, the engine does not call it
+    /// The share of a directional light a surface gets: `max(0, dot(normal, toLight))`, both unit and in the same space.
+    /// Reference of the shaders for the tests, the engine does not call it
     [[nodiscard]] constexpr float LambertTerm(const Vec3& normal, const Vec3& toLight) {
         return std::max(0.0f, Dot(normal, toLight));
     }
