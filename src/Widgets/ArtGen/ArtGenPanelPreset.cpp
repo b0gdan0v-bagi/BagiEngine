@@ -299,11 +299,9 @@ namespace BECore {
         view.engineStarter = !empty && !dirty && StringView(_form.GetBaseSource()) == kEngineSource;
         view.stateText = String(_form.HasBase() ? kUnsavedChanges : kNotSavedYet);
         view.message = _formMessage;
-        view.hasMessage = !_formMessage.empty();
         view.messageStyle = _formMessageIsError ? PanelTextStyle::Error : PanelTextStyle::Success;
         const ArtGenPreset* base = session.FindPreset(StringView(_form.GetBaseName()));
-        view.hasBaseError = base != nullptr && !base->error.empty() && !dirty;
-        view.baseError = view.hasBaseError ? base->error : String();
+        view.baseError = base != nullptr && !dirty ? base->error : String();
         view.noList = status.presets.empty() && status.workflows.empty();
 
         view.name = _form.name;
@@ -472,7 +470,6 @@ namespace BECore {
             view.imageTip = String(ArtGenReferenceFileName(StringView(own->image)));
             view.moreText = own->moreImages.empty() ? String() : Format("And {} more picture(s) of the style", own->moreImages.size());
         }
-        view.hasMore = !view.moreText.empty();
         _shownRefModeIndex = view.modeIndex;
         _shownRefWeight = view.weight;
     }

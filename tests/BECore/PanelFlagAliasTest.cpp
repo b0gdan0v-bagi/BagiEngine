@@ -8,6 +8,9 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Generated/PanelFlagAliasProbe.gen.hpp>
+#include <Widgets/ArtGen/ArtGenPanelViews.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxPanelModel.h>
+#include <Widgets/ArtGen/Sources/ArtSourcesPanelModel.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -81,6 +84,33 @@ namespace BECore::Tests {
         ExpectAlias("hasError", &FlagAliasProbe::error);
         ExpectAlias("hasOwner", &FlagAliasProbe::owner);
         ExpectAlias("hasRows", &FlagAliasProbe::rows);
+        ExpectAlias("hasBridgeError", &ArtGenServiceView::bridgeError);
+        ExpectAlias("hasReason", &ArtGenServiceView::reason);
+        ExpectAlias("hasNote", &ArtGenGpuView::note);
+        ExpectAlias("hasNotice", &ArtGenGpuView::notice);
+        ExpectAlias("hasError", &ArtGenGpuView::error);
+        ExpectAlias("hasCurrent", &ArtGenSetupView::current);
+        ExpectAlias("hasLog", &ArtGenSetupView::log);
+        ExpectAlias("hasDoneLog", &ArtGenSetupView::doneLog);
+        ExpectAlias("hasSetupError", &ArtGenSetupView::setupError);
+        ExpectAlias("hasMessage", &ArtGenPresetView::message);
+        ExpectAlias("hasBaseError", &ArtGenPresetView::baseError);
+        ExpectAlias("hasMore", &ArtGenPresetRefView::moreText);
+        ExpectAlias("hasNote", &ArtGenRunView::noteText);
+        ExpectAlias("hasRequestError", &ArtGenRunView::requestError);
+        ExpectAlias("hasEstimate", &ArtGenRunView::estimateText);
+        ExpectAlias("hasSpent", &ArtGenRunView::spentText);
+        ExpectAlias("hasSpend", &ArtGenPriceView::spend);
+        ExpectAlias("hasSummary", &ArtGenAcceptView::summary);
+        ExpectAlias("hasMessage", &ArtGenAcceptView::message);
+        ExpectAlias("hasPreview", &ArtGenSoundAcceptView::previewText);
+        ExpectAlias("hasPreviewError", &ArtGenSoundAcceptView::previewError);
+        ExpectAlias("hasOrders", &ArtInboxPanelView::orders);
+        ExpectAlias("hasRemote", &ArtInboxPanelView::remote);
+        ExpectAlias("hasNotice", &ArtInboxPanelView::notice);
+        ExpectAlias("hasMadeFor", &ArtInboxPickedView::madeFor);
+        ExpectAlias("hasMessage", &ArtInboxPickedView::message);
+        ExpectAlias("hasWarning", &ArtSourcesPanelView::warning);
     }
 
     TEST_F(PanelFlagAliasTest, AFieldOfTheFlagsOwnNameWinsOverTheAlias) {

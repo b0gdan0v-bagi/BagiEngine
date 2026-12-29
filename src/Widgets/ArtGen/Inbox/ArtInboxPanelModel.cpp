@@ -178,7 +178,6 @@ namespace BECore {
                 row.madeFor = Format("made for {}", order.madeFor);
             }
         }
-        _view.hasOrders = !_view.orders.empty();
         _view.countText = Format("{} orders", _view.orders.size());
 
         _view.remote.clear();
@@ -194,13 +193,11 @@ namespace BECore {
                 row.state = order.IsTaken() ? "on the way" : "not taken";
             }
         }
-        _view.hasRemote = !_view.remote.empty();
-        _view.empty = !_view.hasOrders && !_view.hasRemote;
+        _view.empty = _view.orders.empty() && _view.remote.empty();
         _view.notice = inbox.GetNotice();
         if (_view.notice.empty() && server != nullptr) {
             _view.notice = server->GetNotice();
         }
-        _view.hasNotice = !_view.notice.empty();
         RefreshPicked();
     }
 
@@ -222,7 +219,6 @@ namespace BECore {
             view.title.clear();
             view.details.clear();
             view.madeFor.clear();
-            view.hasMadeFor = false;
             StopSound();
             DropTiles();
             return;
@@ -231,7 +227,6 @@ namespace BECore {
         view.title = order->subject.empty() ? order->folder : order->subject;
         view.details = Format("{}, preset {}, {}", order->sourceTitle, order->preset, MinuteOfTimestamp(StringView(order->date)));
         view.madeFor = order->madeFor.empty() ? String() : Format("made for {}", order->madeFor);
-        view.hasMadeFor = !view.madeFor.empty();
         const auto chosenTiles = std::count_if(_tiles.begin(), _tiles.end(), [](const ArtInboxTile& tile) { return tile.chosen; });
         for (const ArtInboxTile& tile : _tiles) {
             if (tile.seed == _seed) {
@@ -366,7 +361,6 @@ namespace BECore {
 
     void ArtInboxPanelModel::SetMessage(String message, bool failed) {
         _view.picked.message = std::move(message);
-        _view.picked.hasMessage = !_view.picked.message.empty();
         _view.picked.failed = failed;
     }
 

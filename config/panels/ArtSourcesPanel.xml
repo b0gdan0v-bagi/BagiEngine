@@ -15,6 +15,6 @@
         <item type="Button" id="use" field="useText" command="artSources.use" argument="id" enableField="canUse" tooltip="Make it the default for runs that name no place"/>
       </columns>
     </element>
-    <element type="PanelText" id="warning" icon="circle-alert" bind="sources.warning" style="Warning" wrap="true" visible="sources.hasWarning"/>
+    <element type="PanelText" id="warning" icon="circle-alert" bind="sources.warning" style="Warning" wrap="true" visible="sources.warning"/>
   </elements>
 </PanelAsset>
