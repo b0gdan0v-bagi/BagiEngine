@@ -339,6 +339,9 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(LoadK("\"a\\nb\\tc\\u0001\"", value, errors));
         EXPECT_EQ(errors, "k: wants an integer; got the string 'a?b?c?'\n");
+
+        // What the other readers quote: a C1 control is two bytes of UTF-8 and one mark
+        EXPECT_EQ(IDeserializer::QuotableValue("a\xC2\x85z"), "a?z");
     }
 
     TEST(JsonDeserializerTest, NullWhereAValueIsExpectedIsRefused) {
