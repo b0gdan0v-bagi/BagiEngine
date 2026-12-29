@@ -5,7 +5,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
-#include <Widgets/ArtGen/Gpu/ArtGenSessionGpu.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuRun.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 #include <chrono>
 #include <random>
