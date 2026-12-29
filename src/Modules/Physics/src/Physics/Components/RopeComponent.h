@@ -119,7 +119,7 @@ namespace BECore {
         BE_CPP_ONLY("engine: the rope step reads the joints") [[nodiscard]] const Vector<PoolString>& GetJoints() const {
             return _joints;
         }
-        BE_CPP_ONLY("tools and tests: code that sets the joints of a rope") void SetJoints(const Vector<PoolString>& joints);
+        BE_CPP_ONLY("a script writes the field joints") void SetJoints(const Vector<PoolString>& joints);
 
         /// The places of the particles from the start to the end, in scene units; empty while there is no rope. Valid until the next step
         BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const Vec3> GetParticles() const;

@@ -1,5 +1,6 @@
 #include <BECore/Particles/ParticleSimulation.h>
 #include <Common/AllocCheck.h>
+#include <Common/ParticleGeometry.h>
 #include <Common/Printers.h>
 #include <cstring>
 #include <gtest/gtest.h>
@@ -78,7 +79,7 @@ namespace BECore::Tests {
 
         Vector<Billboard> Build(const ParticleSimulation& sim, const ParticleEffect& effect) {
             Vector<Billboard> billboards;
-            sim.BuildBillboards(effect, Rect{}, Vec2{}, billboards);
+            BuildAllBillboards(sim, effect, Rect{}, Vec2{}, billboards);
             return billboards;
         }
 
@@ -260,7 +261,7 @@ namespace BECore::Tests {
         sim.Update(effect, Mat4{}, 2.0f);
 
         Vector<Billboard> billboards;
-        ASSERT_EQ(sim.BuildBillboards(effect, Rect{16.0f, 32.0f, 32.0f, 32.0f}, Vec2{64.0f, 64.0f}, billboards), 1u);
+        ASSERT_EQ(BuildAllBillboards(sim, effect, Rect{16.0f, 32.0f, 32.0f, 32.0f}, Vec2{64.0f, 64.0f}, billboards), 1u);
         EXPECT_FLOAT_EQ(billboards[0].size.x, 4.0f);
         EXPECT_FLOAT_EQ(billboards[0].size.y, 4.0f);
         EXPECT_FLOAT_EQ(billboards[0].rotation, 45.0f);
@@ -322,7 +323,7 @@ namespace BECore::Tests {
             for (int i = 0; i < 64; ++i) {
                 sim.Update(effect, TurnedEmitter(), kStep);
                 sim.Burst(effect, TurnedEmitter(), 2);
-                sim.BuildBillboards(effect, Rect{}, Vec2{}, billboards);
+                BuildAllBillboards(sim, effect, Rect{}, Vec2{}, billboards);
             }
         });
     }
