@@ -417,6 +417,32 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().recording);
     }
 
+    TEST_F(ProfilerPanelAssetTest, WriteStaysAfterStop) {
+        // The whole label: "Write selected frame" is another button
+        const auto hasWrite = [this] {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && item.label == "Write") {
+                    return true;
+                }
+            }
+            return false;
+        };
+        ChromeTraceBackend recorder;
+        _model->SetTraceRecorder(&recorder);
+        const ProfilerStateGuard guard;
+        ShowZoneSections();
+        ASSERT_NO_FATAL_FAILURE(Click("Chrome trace"));
+        EXPECT_FALSE(hasWrite());
+
+        EXPECT_TRUE(_model->RunCommand("profiler.trace", "record"));
+        EXPECT_TRUE(_model->RunCommand("profiler.trace", "stop"));
+        Settle();
+
+        EXPECT_FALSE(View().recording);
+        EXPECT_TRUE(hasWrite());
+        _model->SetTraceRecorder(nullptr);
+    }
+
     TEST_F(ProfilerPanelAssetTest, StopShowsOnlyForARecordingThePanelCanEnd) {
         const ProfilerStateGuard guard;
         ShowZoneSections();

@@ -506,6 +506,28 @@ namespace BECore::Tests {
         EXPECT_NE(View().traceMessage.find("buffer is full"), String::npos) << View().traceMessage.c_str();
     }
 
+    TEST_F(ProfilerPanelModelTest, AStoppedRecordingCanStillBeWrittenUntilTheNextRecord) {
+        const TestTempFolder folder("profiler_panel_stopped");
+        _recorder = MakeUnique<ChromeTraceBackend>();
+        _model->SetTraceRecorder(_recorder.get());
+        const ProfilerStateGuard guard;
+        View().tracePath = folder.PathOf("stopped.json");
+
+        Run(EditorCommandIds::kProfilerTrace, "record");
+        _recorder->FrameMark();
+        Run(EditorCommandIds::kProfilerTrace, "stop");
+        ASSERT_FALSE(View().recording);
+        EXPECT_TRUE(View().hasRecording);
+        EXPECT_NE(View().traceMessage.find("Write"), String::npos) << View().traceMessage.c_str();
+
+        Run(EditorCommandIds::kProfilerTrace, "write");
+        EXPECT_EQ(View().traceMessage, Format("Written {}", View().tracePath));
+        EXPECT_TRUE(PathExists(View().tracePath));
+
+        Run(EditorCommandIds::kProfilerTrace, "record");
+        EXPECT_TRUE(View().traceMessage.empty()) << View().traceMessage.c_str();
+    }
+
     TEST_F(ProfilerPanelModelTest, ClearingTheSpikesGoesBackToTheLiveRingWhenOneWasOpen) {
         AddFrame(kSteadyFrameTicks);
         AddFrame(kSpikeFrameTicks);

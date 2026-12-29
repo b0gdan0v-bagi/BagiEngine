@@ -80,7 +80,7 @@ def object_name(path):
     """The object a variant belongs to: the `name` of its provenance, else its stem without a trailing `_<seed>`."""
     path = Path(path)
     try:
-        provenance = json.loads(path.with_name(path.stem + artgen_service.PROVENANCE_SUFFIX).read_text(encoding="utf-8"))
+        provenance = json.loads(artgen_service.record_beside(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         provenance = None
     name = provenance.get("name") if isinstance(provenance, dict) else None

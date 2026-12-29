@@ -1,3 +1,4 @@
+#include <BECore/File/File.h>
 #include <BECore/Renderer/ITexture.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
@@ -31,17 +32,37 @@ namespace BECore {
             return Format("'{}' is not a sprite name: 1 to {} of A-Z a-z 0-9 _ -", name, kMaxSpriteNameLength);
         }
 
-        /// @p base when the library has no sprite of that name in any case, else `base_2`, `base_3`, ... through `MakeUniqueName`, with the base cut first
-        /// so the suffix does not make a valid name too long (the cut may itself be free: then it is the result). Only a taken name reaches
-        /// `MakeUniqueName`, which interns its candidates
-        String FreeNameIn(const TextureLibrary& library, StringView base) {
+        /// Whether a new sprite named @p name would replace something: a sprite of the library, a picture a sprite draws, or a file of @p pictureFolder
+        bool IsNameTaken(const TextureLibrary& library, StringView name, const Path& pictureFolder) {
             // Find, not Intern: a name typed live in a popup must not fill the pool with every half-typed text
-            const Optional<PoolString> taken = PoolString::Find(base);
-            if ((!taken || library.GetSprite(*taken) == nullptr) && library.FindOtherCase(base) == nullptr) {
+            const Optional<PoolString> id = PoolString::Find(name);
+            if ((id && library.GetSprite(*id) != nullptr) || library.FindOtherCase(name) != nullptr) {
+                return true;
+            }
+            const String picture = ArtGenGameFile(name, kKindImage);
+            const Vector<SpriteEntry>& all = library.GetAll();
+            if (std::any_of(all.begin(), all.end(), [&picture](const SpriteEntry& entry) { return SpriteDrawsFile(entry, StringView(picture)); })) {
+                return true;
+            }
+            if (pictureFolder.Empty()) {
+                return false;
+            }
+            const Path file = pictureFolder / PathFilename(StringView(picture));
+            return GetFileInfo(file).has_value() || FindFileOfOtherCase(file).has_value();
+        }
+
+        /// @p base when it takes nothing, else `base_2`, `base_3`, ..., with the base cut first so the suffix does not make a valid name too long
+        /// (the cut may itself be free: then it is the result)
+        String FreeNameIn(const TextureLibrary& library, StringView base, const Path& pictureFolder) {
+            if (!IsNameTaken(library, base, pictureFolder)) {
                 return String(base);
             }
             const StringView cut = base.substr(0, std::min(base.size(), kMaxSpriteNameLength - kSuffixRoom));
-            return String(library.MakeUniqueName(cut).ToStringView());
+            String name(cut);
+            for (uint32_t suffix = 2; IsNameTaken(library, StringView(name), pictureFolder); ++suffix) {
+                name = Format("{}_{}", cut, suffix);
+            }
+            return name;
         }
 
     }  // namespace
@@ -84,7 +105,7 @@ namespace BECore {
         ImGui::EndDragDropSource();
     }
 
-    ArtGenDropPlan PlanArtGenDrop(const ArtGenDragPayload& payload, StringView targetSprite, const TextureLibrary& library) {
+    ArtGenDropPlan PlanArtGenDrop(const ArtGenDragPayload& payload, StringView targetSprite, const TextureLibrary& library, const Path& pictureFolder) {
         if (payload.kind == ArtGenDragKind::Audio) {
             return Refuse(String(kArtGenSoundIsNotASprite));
         }
@@ -102,7 +123,7 @@ namespace BECore {
             return Refuse(InvalidNameReason(suggested));
         }
         plan.mode = ArtGenDropMode::New;
-        plan.sprite = FreeNameIn(library, suggested);
+        plan.sprite = FreeNameIn(library, suggested, pictureFolder);
         return plan;
     }
 

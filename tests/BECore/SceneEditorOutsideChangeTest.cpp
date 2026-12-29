@@ -2,28 +2,21 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
-#include <BECore/Config/ContentVersion.h>
 #include <BECore/Edit/PlaySession.h>
-#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/SceneEditorFileHarness.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ErrorToastRecorder.h>
 #include <Common/Printers.h>
-#include <Common/Require.h>
-#include <Common/SceneTestSupport.h>
-#include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/WarningToastRecorder.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/SceneEditor/SceneEditorWidget.h>
-#include <imgui.h>
 
 namespace BECore::Tests {
 
@@ -32,42 +25,6 @@ namespace BECore::Tests {
         constexpr StringView kConflictText = "<<<<<<< ours\n<SceneManager/>\n=======\n<SceneManager/>\n>>>>>>> theirs\n";
         constexpr StringView kOutsideNode = R"(<node name="Outside"/>)";
         constexpr StringView kElsewhereNode = R"(<node name="Elsewhere"/>)";
-
-        String TwoSceneText(StringView main, StringView other) {
-            return Format(R"(<SceneManager contentVersion="{}">
-  <scenes>
-    <scene type="Scene" name="Main">
-      <nodes>
-        <node name="Box"/>{}
-      </nodes>
-    </scene>
-    <scene type="Scene" name="Other">
-      <nodes>
-        <node name="Side"/>{}
-      </nodes>
-    </scene>
-  </scenes>
-</SceneManager>
-)",
-                          kContentVersion, main, other);
-        }
-
-        /// The Warning toasts
-        class WarningToastRecorder : public SubscriptionHolder {
-        public:
-            WarningToastRecorder() {
-                Subscribe<EditorToastEvent, &WarningToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> warnings;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                if (event.level == ToastLevel::Warning) {
-                    warnings.push_back(event.text);
-                }
-            }
-        };
 
         /// The toasts that are no errors
         class InfoToastRecorder : public SubscriptionHolder {
@@ -88,37 +45,22 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The widget with its window closed over two scenes of a SceneConfig in a temporary folder; no watcher runs, so a change is read by a ReloadConfig alone
-    class SceneEditorOutsideChange : public ::testing::Test {
+    /// The harness with a SceneConfig in a temporary folder
+    class SceneEditorOutsideChange : public ::testing::Test, protected SceneEditorFileHarness {
     protected:
+        using SceneEditorFileHarness::Run;  // not the one of testing::Test
+
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            CoreManager::GetSceneEditHistory().Clear();
             WriteOutside({}, {});
-            _config = MakeUnique<ScopedShippedConfig>(Path(_temp.PathOf("config")));
-            _scenes = LoadSceneManagerFromConfig();
-            _scenes->Initialize();
-            EngineEnvironment::UseSceneManager(_scenes);
-            CoreManager::GetPlaySession().BeginEditing();
-            ImGui::CreateContext();
-            _editor = New<SceneEditorWidget>();
-            _editor->SetOpen(false);
-            XmlDeserializer widgetConfig;
-            ASSERT_TRUE(_editor->Initialize(widgetConfig));
-            _editor->Update();
+            Start(Path(_temp.PathOf("config")));
         }
 
         void TearDown() override {
-            _editor.Reset();
-            ImGui::DestroyContext();
-            CoreManager::GetPlaySession().Reset();
-            EngineEnvironment::UseSceneManager({});
-            _scenes.Reset();
-            _config.reset();
-            CoreManager::GetSceneEditHistory().Clear();
+            Stop();
         }
 
         String File() const {
@@ -135,33 +77,11 @@ namespace BECore::Tests {
             _editor->Update();
         }
 
-        void Run(PoolString command) const {
-            EditorCommandEvent::Emit(command);
-            _editor->Update();
-        }
-
-        Scene& GetScene(PoolString name) const {
-            return Require(_scenes->GetSceneByName(name));
-        }
-
-        bool Has(PoolString scene, const char* node) const {
-            return FindNodeBelow(GetScene(scene).GetRootNode(), node) != nullptr;
-        }
-
-        /// An unsaved edit of the active scene
-        void AddMine() const {
-            GetScene("Main"_intern).CreateNode("Mine"_intern)->SetGenerated(false);
-            CoreManager::GetSceneEditHistory().MarkChangedOutside();
-        }
-
         bool FileHas(StringView text) const {
             return ReadFile(File()).find(String(text).c_str()) != String::npos;
         }
 
         TestTempFolder _temp{"scene_editor_outside"};
-        UniquePtr<ScopedShippedConfig> _config;
-        IntrusivePtr<SceneManager> _scenes;
-        IntrusivePtr<SceneEditorWidget> _editor;
     };
 
     TEST_F(SceneEditorOutsideChange, ASaveThatLeavesAnAuthoredNodeOutSaysHowMany) {

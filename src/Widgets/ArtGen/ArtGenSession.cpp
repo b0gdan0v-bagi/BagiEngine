@@ -22,6 +22,7 @@
 #include <Widgets/ArtGen/Inbox/ArtInboxControl.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <chrono>
 #include <cmath>
 
@@ -429,9 +430,10 @@ namespace BECore {
             _gpu->client.Cancel();
             SyncGpuRun();
             AskGpuFrame();
-        } else if (_run.state == ArtGenRunState::Queued) {
-            // The service never saw it: nothing to stop there
+        } else if (_run.state == ArtGenRunState::Queued || (_run.state == ArtGenRunState::Running && !IsServiceConnected())) {
+            // Nobody to stop it through: the service never saw it, or is silent and its late reports are stale
             _run.state = ArtGenRunState::Cancelled;
+            _run.step = 0;
             ++_version;
             EndSetJob("cancelled");
             PumpSets();
@@ -498,6 +500,51 @@ namespace BECore {
         return nullptr;
     }
 
+    Path ArtGenSession::PresetFile(StringView name) const {
+        return _appRoot.empty() ? Path() : Path(StringView(_appRoot)) / "artgen" / "presets" / Format("{}.json", name);
+    }
+
+    Optional<String> ArtGenSession::FindAppPresetOfOtherCase(StringView name) const {
+        if (HasAppPreset(name)) {
+            return {};
+        }
+        for (const ArtGenPreset& preset : _status.presets) {
+            if (StringView(preset.source) == "app" && AsciiText::EqualsIgnoreCase(StringView(preset.name), name)) {
+                return preset.name;
+            }
+        }
+        if (!_appRoot.empty()) {
+            if (const Optional<String> file = FindFileOfOtherCase(PresetFile(name))) {
+                return String(PathStem(StringView(*file)));
+            }
+        }
+        return {};
+    }
+
+    bool ArtGenSession::HasAppPreset(StringView name) const {
+        const ArtGenPreset* listed = FindPreset(name);
+        if (listed != nullptr && StringView(listed->source) == "app") {
+            return true;
+        }
+        if (_appRoot.empty()) {
+            return false;
+        }
+        const Path file = PresetFile(name);
+        return IsRegularFile(file.View()) && !FindFileOfOtherCase(file);
+    }
+
+    bool ArtGenSession::IsPresetNameTaken(StringView name) const {
+        const auto named = [name](const ArtGenPreset& preset) { return AsciiText::EqualsIgnoreCase(StringView(preset.name), name); };
+        if (std::any_of(_status.presets.begin(), _status.presets.end(), named)) {
+            return true;
+        }
+        if (_appRoot.empty()) {
+            return false;
+        }
+        const Path file = PresetFile(name);
+        return IsRegularFile(file.View()) || FindFileOfOtherCase(file).has_value();
+    }
+
     std::expected<String, String> ArtGenSession::SavePreset(StringView name, StringView presetText) {
         if (!IsValidSpriteName(name)) {
             return std::unexpected(String("a preset name is 1 to 64 of A-Z a-z 0-9 _ -"));
@@ -513,11 +560,23 @@ namespace BECore {
         if (_appRoot.empty()) {
             return std::unexpected(String("no app root to save into"));
         }
-        const Path folder = Path(StringView(_appRoot)) / "artgen" / "presets";
+        if (const Optional<String> other = FindAppPresetOfOtherCase(name)) {
+            return std::unexpected(OtherCaseError(name, *other));
+        }
+        if (const Optional<JsonView> member = FindParam(preset, "reference")) {
+            // The shape check above has refused one that does not read
+            if (const auto reference = ReadArtGenReference(*member)) {
+                if (const Optional<StringView> outside = ArtGenReferenceOutside(StringView(_appRoot), *reference)) {
+                    return std::unexpected(Format(
+                        "the preset's reference picture '{}' is not inside the app, so a run would refuse it: copy it into the app and pick it there, or remove the preset's reference", *outside));
+                }
+            }
+        }
+        const Path path = PresetFile(name);
+        const Path folder = path.Parent();
         if (auto made = CreateDirectories(folder); !made) {
             return std::unexpected(Format("cannot make {}: {}", folder.View(), made.error()));
         }
-        const Path path = folder / Format("{}.json", name);
         if (auto written = WriteFileAtomically(path, FormatArtGenPresetFile(preset)); !written) {
             return std::unexpected(written.error());
         }
@@ -561,9 +620,10 @@ namespace BECore {
     }
 
     void ArtGenSession::CancelSetup() {
-        if (_setup.state == ArtGenSetupState::Queued) {
+        if (_setup.state == ArtGenSetupState::Queued || (_setup.state == ArtGenSetupState::Running && !IsServiceConnected())) {
             _setup.state = ArtGenSetupState::Failed;
             _setup.error = ArtGenControl::kSetupCancelledText;
+            _setup.current.clear();
             ++_version;
         } else if (_setup.state == ArtGenSetupState::Running && !_setup.cancelRequested) {
             _setup.cancelRequested = true;
@@ -643,6 +703,34 @@ namespace BECore {
         return saved != nullptr ? saved->provider : String(kArtGenDefaultProvider);
     }
 
+    void ArtGenSession::EndLostActions(StringView instance, Optional<int64_t> heldRun, Optional<int64_t> heldSetup) {
+        // Lost: its holder polls without it, or another service polls and the holder has been silent too long (two live ones end nothing)
+        const auto isLost = [this, instance](ArtGenHolder& holder, uint32_t id, Optional<int64_t> held) {
+            if (instance.empty() || holder.instance.empty()) {
+                return false;
+            }
+            if (instance != StringView(holder.instance)) {
+                return _lastPollSeconds - holder.seenSeconds > kServiceTimeoutSeconds;
+            }
+            holder.seenSeconds = _lastPollSeconds;
+            return !held || *held != static_cast<int64_t>(id);
+        };
+        // Nothing is sent again: a paid call may have been made
+        if (_run.state == ArtGenRunState::Running && _run.target == ArtGenTarget::Service && isLost(_run.holder, _run.id, heldRun)) {
+            _run.state = ArtGenRunState::Failed;
+            _run.error = ArtGenControl::kRunLostText;
+            _run.step = 0;
+            ++_version;
+            EndSetJob({});
+        }
+        if (_setup.state == ArtGenSetupState::Running && isLost(_setup.holder, _setup.id, heldSetup)) {
+            _setup.state = ArtGenSetupState::Failed;
+            _setup.error = ArtGenControl::kSetupLostText;
+            _setup.current.clear();
+            ++_version;
+        }
+    }
+
     // By hand (ArtGenSession.h, `HandlePoll`): `request.preset` is a name or the text of an inline draft in the middle of the reply
     std::expected<String, ControlError> ArtGenSession::HandlePoll(JsonView params) {
         if (!params.IsObject()) {
@@ -672,8 +760,8 @@ namespace BECore {
         const bool shutdown = std::exchange(_stopService, false);
         bool sendRequest = false;
         bool sendSetup = false;
-        Optional<uint32_t> cancel;
-        Optional<uint32_t> setupCancel;
+        Optional<int64_t> cancel;
+        Optional<int64_t> setupCancel;
         if (shutdown) {
             // The service exits on this answer and reports nothing more: what it was doing ends here, and it is gone at once
             if (_run.state == ArtGenRunState::Running && _run.target == ArtGenTarget::Service) {
@@ -689,21 +777,36 @@ namespace BECore {
             _lastPollSeconds = -1.0;
             ++_version;
         } else {
+            const String instance = StringOr(params, "instance");
+            const Optional<int64_t> heldRun = GetParamInt(params, "run");
+            const Optional<int64_t> heldSetup = GetParamInt(params, "setup");
+            EndLostActions(instance, heldRun, heldSetup);
             PumpSets();
+            // A service that still holds an action drops a new one, which would then run for ever
+            const bool free = !heldRun && !heldSetup;
             const bool ours = _run.target == ArtGenTarget::Service;
-            if (ours && _run.state == ArtGenRunState::Queued) {
+            if (ours && _run.state == ArtGenRunState::Queued && free) {
                 sendRequest = true;
                 _run.state = ArtGenRunState::Running;
+                _run.holder = ArtGenHolder{instance, _lastPollSeconds};
                 ++_version;
             } else if (ours && _run.state == ArtGenRunState::Running && _run.cancelRequested) {
                 cancel = _run.id;
             }
-            if (_setup.state == ArtGenSetupState::Queued) {
+            if (_setup.state == ArtGenSetupState::Queued && free) {
                 sendSetup = true;
                 _setup.state = ArtGenSetupState::Running;
+                _setup.holder = ArtGenHolder{instance, _lastPollSeconds};
                 ++_version;
             } else if (_setup.state == ArtGenSetupState::Running && _setup.cancelRequested) {
                 setupCancel = _setup.id;
+            }
+            // What the editor no longer runs is stopped there too
+            if (heldRun && !(ours && _run.state == ArtGenRunState::Running && *heldRun == static_cast<int64_t>(_run.id))) {
+                cancel = heldRun;
+            }
+            if (heldSetup && !(_setup.state == ArtGenSetupState::Running && *heldSetup == static_cast<int64_t>(_setup.id))) {
+                setupCancel = heldSetup;
             }
         }
 
@@ -875,6 +978,22 @@ namespace BECore {
         return reply;
     }
 
+    bool ArtGenSession::AddRunVariant(ArtGenVariant variant) {
+        const auto same = std::find_if(_run.variants.begin(), _run.variants.end(), [&](const ArtGenVariant& known) { return known.seed == variant.seed; });
+        if (same != _run.variants.end()) {
+            if (same - _run.variants.begin() >= _run.keptVariants) {
+                return false;
+            }
+            _run.variants.erase(same);
+            --_run.keptVariants;
+        }
+        variant.revision = _nextRevision++;
+        _run.variants.push_back(std::move(variant));
+        _run.image = static_cast<int32_t>(_run.variants.size()) - _run.keptVariants;
+        RecordSetImage(_run.variants.back());
+        return true;
+    }
+
     std::expected<ArtGenStaleAnswer, ControlError> ArtGenSession::HandleImage(JsonView params) {
         ArtGenRun* run = RunOf(params);
         ArtGenStaleAnswer reply;
@@ -891,10 +1010,8 @@ namespace BECore {
             return std::unexpected(InvalidParams("'path' (string) and 'seed' (integer) are required"));
         }
         variant.seed = *seed;
-        run->variants.push_back(std::move(variant));
-        run->image = static_cast<int32_t>(run->variants.size());
+        AddRunVariant(std::move(variant));
         run->step = 0;
-        RecordSetImage(run->variants.back());
         ++_version;
         return reply;
     }

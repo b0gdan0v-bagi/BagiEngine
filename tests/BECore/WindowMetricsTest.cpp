@@ -4,6 +4,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Require.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLUtils.h>
@@ -251,6 +252,7 @@ namespace BECore::Tests {
     TEST_F(SDLWindowMetricsTest, AConfigWithoutAWindowElementFailsInitializeAndSaysSo) {
         window->Destroy();
         const TestTempFolder folder("WindowMetrics");
+        const ScopedContentMount mount(folder.Root());
         const String path = folder.Write("SDLWindowConfig.xml", "<root />");
         LogRecorder log;
 

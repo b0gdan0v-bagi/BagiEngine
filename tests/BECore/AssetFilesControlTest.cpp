@@ -650,6 +650,25 @@ namespace BECore::Tests {
         EXPECT_TRUE(_service.FileTouches().At(1).pastUndo);
     }
 
+    TEST_F(AssetFilesControlTest, MadeLevelsOfDetailAreRecordedAsAWriteOfTheirClient) {
+        MakeDirectory(_dir / "game" / "assets/models");
+        WriteFile(_dir / "game" / "assets/models/tree.glb", GridModelBytes());
+        const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("agent");
+        const auto post = [&](StringView params) {
+            _service.Post(MakeRequestText(1, "model_make_lods", params), [](const String&) {}, client);
+            _service.Drain();
+        };
+
+        post(R"({"path":"assets/models/none.glb"})");
+        EXPECT_EQ(_service.FileTouches().Size(), 0u);
+
+        post(R"({"path":"assets/models/tree.glb"})");
+        ASSERT_EQ(_service.FileTouches().Size(), 1u);
+        EXPECT_EQ(_service.FileTouches().At(0).path, "assets/models/tree.glb");
+        EXPECT_EQ(_service.FileTouches().At(0).client.Get(), client.Get());
+        EXPECT_TRUE(_service.FileTouches().At(0).pastUndo);
+    }
+
     TEST_F(AssetFilesControlTest, AnImportAsksTheBrowserToListAgainWhereNoWatchReportsIt) {
         RescanRecorder recorder;
         ASSERT_FALSE(_widget->GetHost().IsWatching());

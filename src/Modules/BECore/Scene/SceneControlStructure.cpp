@@ -4,8 +4,11 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneControlPutPlan.h>
@@ -93,6 +96,10 @@ namespace BECore {
             if (!x || !y || !z || CheckParamNames(*given, name, {kAxes.data(), kAxes.size()})) {
                 return RefuseInvalidParams(Format("'{}' has to be an object {{x, y, z?}} of numbers", name));
             }
+            constexpr double kLimit = std::numeric_limits<float>::max();
+            if (std::abs(*x) > kLimit || std::abs(*y) > kLimit || std::abs(*z) > kLimit) {
+                return RefuseInvalidParams(Format("'{}' is out of the range of a position", name));
+            }
             return Optional<Vec3>{Vec3{static_cast<float>(*x), static_cast<float>(*y), static_cast<float>(*z)}};
         }
 
@@ -140,6 +147,16 @@ namespace BECore {
                 layout.rowStep = **rowStep;
             }
             return layout;
+        }
+
+        /// Whether every copy of a node at @p origin gets a finite position: a save cannot give back any other
+        [[nodiscard]] bool PlacesAreFinite(const CopyLayout& layout, const Vec3& origin) {
+            for (size_t i = 1; i <= layout.count; ++i) {
+                if (!(origin + layout.OffsetOf(i)).IsFinite()) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// The levels of the subtree of @p node: 1 for a leaf
@@ -321,8 +338,14 @@ namespace BECore {
                 call.Fail(fits.error());
                 return;
             }
+            const auto nodeFiles = [](StringView path, pugi::xml_document& out, String& error) { return CoreManager::GetNodeFileImages().MakeLoader()(path, out, error); };
+            const std::expected<bool, String> moved = MoveNodeKeepingReferences(source.history, **scene, *named->node, parent->node, *index, nodeFiles);
+            if (!moved) {
+                call.Fail(ControlErrors::kInvalidParams, moved.error());
+                return;
+            }
             // False here means the node is at that place already
-            if (source.history.MoveNode(**scene, *named->node, parent->node, *index)) {
+            if (*moved) {
                 SceneEvents::SceneStructureEditedEvent::Emit(*scene);
             }
             ReportAndReply(call, service, *named->node);
@@ -441,6 +464,10 @@ namespace BECore {
             }
             if (layout->step && !named->node->GetComponent<TransformComponent>()) {
                 call.Fail(ControlErrors::kInvalidParams, "'step' moves a TransformComponent, which the node does not have");
+                return;
+            }
+            if (layout->step && !PlacesAreFinite(*layout, named->node->GetComponent<TransformComponent>()->GetPosition())) {
+                call.Fail(ControlErrors::kInvalidParams, "'count', 'step' and 'rowStep' put a copy out of the range of a position");
                 return;
             }
             Optional<PoolString> pooled;

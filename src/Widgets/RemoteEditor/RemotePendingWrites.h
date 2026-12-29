@@ -98,6 +98,14 @@ namespace BECore {
         /// Forgets every write and the refusal
         void Clear();
 
+        /// `Clear` for a new connection, which keeps in mind that edits never sent went with it
+        void DropForNewConnection();
+
+        /// A new connection dropped edits that were never sent, a held text included, and no edit was made since
+        [[nodiscard]] bool HasDroppedUnsent() const {
+            return _droppedUnsent;
+        }
+
         [[nodiscard]] const Vector<RemoteWrite>& GetWrites() const {
             return _writes;
         }
@@ -113,6 +121,7 @@ namespace BECore {
         Vector<RemoteWrite> _writes;
         Optional<RemoteRefusal> _refusal;
         uint64_t _lastId = 0;
+        bool _droppedUnsent = false;
     };
 
 }  // namespace BECore

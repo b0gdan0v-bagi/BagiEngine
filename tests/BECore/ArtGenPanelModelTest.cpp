@@ -4,12 +4,15 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/EvictProbe.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -96,6 +99,7 @@ namespace BECore::Tests {
         /// What the fake acceptor was called with (a function pointer cannot capture, so the test reads it here)
         struct AcceptCall {
             int64_t seed = -1;
+            String path;
             String sprite;
             ArtGenImageSettings settings;
             int calls = 0;
@@ -104,6 +108,7 @@ namespace BECore::Tests {
 
         std::expected<ArtGenAcceptAnswer, ControlError> FakeAcceptor(const ArtGenVariant& variant, StringView sprite, const ArtGenImagePlan& plan, SceneNode* /*node*/) {
             gAccepted.seed = variant.seed;
+            gAccepted.path = variant.path;
             gAccepted.sprite = String(sprite);
             gAccepted.settings = plan.settings;
             ++gAccepted.calls;
@@ -117,6 +122,7 @@ namespace BECore::Tests {
         /// What the fake sound acceptor was called with
         struct SoundAcceptCall {
             int64_t seed = -1;
+            String path;
             ArtGenSoundTarget target;
             ArtGenSoundSettings settings;
             int calls = 0;
@@ -125,6 +131,7 @@ namespace BECore::Tests {
 
         std::expected<ArtGenAcceptAnswer, ControlError> FakeSoundAcceptor(const ArtGenVariant& variant, const ArtGenSoundTarget& target, const ArtGenSoundSettings& settings, SceneNode* /*node*/) {
             gSoundAccepted.seed = variant.seed;
+            gSoundAccepted.path = variant.path;
             gSoundAccepted.target = target;
             gSoundAccepted.settings = settings;
             ++gSoundAccepted.calls;
@@ -137,6 +144,7 @@ namespace BECore::Tests {
         /// What the fake model acceptor was called with
         struct ModelAcceptCall {
             int64_t seed = -1;
+            String path;
             String name;
             int calls = 0;
         };
@@ -144,6 +152,7 @@ namespace BECore::Tests {
 
         std::expected<ArtGenAcceptAnswer, ControlError> FakeModelAcceptor(const ArtGenVariant& variant, StringView name, SceneNode* /*node*/) {
             gModelAccepted.seed = variant.seed;
+            gModelAccepted.path = variant.path;
             gModelAccepted.name = String(name);
             ++gModelAccepted.calls;
             ArtGenAcceptAnswer reply;
@@ -174,18 +183,22 @@ namespace BECore::Tests {
 
             /// A `kSide` square PNG at @p name, opaque or with nothing drawn; its real path
             String SavePng(StringView name, bool drawn) const {
+                return SavePngAt(_root / name, drawn);
+            }
+
+            /// SavePng() at a path of the caller's
+            static String SavePngAt(const Path& file, bool drawn) {
                 RgbaImage image = MakeSolid(kSide, kSide, kHigh, kLow, kLow);
                 if (!drawn) {
                     std::fill(image.pixels.begin(), image.pixels.end(), uint8_t{0});
                 }
-                const Path file = _root / name;
                 EXPECT_TRUE(SaveRgbaPng(file, image).has_value());
                 return String(file.View());
             }
 
             /// A short mono tone as a WAV at @p name; its real path
-            String SaveSound(StringView name) const {
-                Vector<float> samples(kSoundFrames, kSoundLevel);
+            String SaveSound(StringView name, size_t frames = kSoundFrames) const {
+                Vector<float> samples(frames, kSoundLevel);
                 for (size_t i = 1; i < samples.size(); i += 2) {
                     samples[i] = -kSoundLevel;
                 }
@@ -205,6 +218,25 @@ namespace BECore::Tests {
             Path _root;
         };
 
+        /// A folder as the app's `assets` layer, where an accept would write; the layers before come back with the object
+        class AppAssets {
+        public:
+            explicit AppAssets(const Path& folder) : _layers(CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets)) {
+                EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, folder));
+            }
+            ~AppAssets() {
+                CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+                for (const Path& layer : _layers) {
+                    EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, layer));
+                }
+            }
+            AppAssets(const AppAssets&) = delete;
+            AppAssets& operator=(const AppAssets&) = delete;
+
+        private:
+            Vector<Path> _layers;
+        };
+
         /// A game folder mounted under a virtual path, so the resource manager loads the sound variants from it as the editor does from the service's
         /// folder
         class SoundFolder {
@@ -220,8 +252,8 @@ namespace BECore::Tests {
             SoundFolder& operator=(const SoundFolder&) = delete;
 
             /// A tone at @p name; its virtual path
-            String Save(StringView name) const {
-                _game.SaveSound(name);
+            String Save(StringView name, size_t frames = kSoundFrames) const {
+                _game.SaveSound(name, frames);
                 return Format("{}/{}", kMount.ToStringView(), name);
             }
 
@@ -352,6 +384,14 @@ namespace BECore::Tests {
             for (size_t i = 0; i < files.size(); ++i) {
                 Call("artgen_image", Report(id, Format(R"("kind":"audio","path":"{}","seed":{})", files[i], i + 1)));
             }
+            Call("artgen_done", Report(id, R"("status":"ok")"));
+        }
+
+        /// A run of @p preset to its end with one variant of @p seed at @p file; @p keep: beside the variants of the run before
+        void RunOne(StringView subject, StringView file, int64_t seed, bool keep, StringView kind = "image", StringView preset = "wood", StringView poll = kCatalogPoll) {
+            const uint32_t id = Require(session.Request(preset, subject, 1, Optional<int64_t>(seed), keep));
+            Call("artgen_poll", poll);
+            Call("artgen_image", Report(id, Format(R"("kind":"{}","path":"{}","seed":{})", kind, file, seed)));
             Call("artgen_done", Report(id, R"("status":"ok")"));
         }
 
@@ -663,6 +703,83 @@ namespace BECore::Tests {
         RemoveDirectory(root);
     }
 
+    TEST_F(ArtGenPanelModelTest, ALongPromptIsNeitherCutNorSentAsADraft) {
+        // Past what a panel input holds, two bytes a letter
+        String prompt = "{subject} ";
+        for (int letter = 0; letter < 1500; ++letter) {
+            prompt += "\xD0\xB6";
+        }
+        const String poll = Format(R"({{"generator":"fake","presets":[{{"name":"long","preset":{{"preset":1,"prompt":"{}","workflow":"sdxl_basic"}},"source":"app","title":"long"}}],"state":"ready",)"
+                                   R"("workflows":[{{"inputs":{{}},"name":"sdxl_basic","source":"engine"}}]}})",
+                                   prompt);
+        Call("artgen_poll", StringView(poll));
+        EXPECT_EQ(Preset().prompt, prompt);
+        EXPECT_FALSE(Preset().dirty);
+        const JsonDoc written{StringView(model.GetForm().ToJsonText())};
+        EXPECT_EQ(StringOf(written.Root(), "prompt"), prompt);
+
+        model.GetMutableView().run.subject = "queen";
+        model.Update();
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        const ControlReply reply = Call("artgen_poll", StringView(poll));
+        const JsonView request = Require(reply.Result().Find("request"));
+        EXPECT_EQ(StringOf(request, "preset"), "long") << "the saved preset goes by name";
+    }
+
+    TEST_F(ArtGenPanelModelTest, NewAndDuplicateTakeANameNoPresetHas) {
+        const Path root = TestTempDirectory("ArtGenPanelModelTest");
+        MakeEmptyDirectory(root);
+        session.SetAppRoot(root.View());
+        Catalog();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        EXPECT_EQ(Preset().name, "new_preset");
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        EXPECT_EQ(Preset().name, "new_preset_2");
+
+        // A file the list does not have yet, in other letters
+        WriteFile(root / "artgen" / "presets" / "Wood_Copy.json", "{}");
+        Edit().index = 0;
+        Preset();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kDuplicate);
+        EXPECT_EQ(Preset().name, "wood_copy_2");
+
+        Edit().name = String(ArtGenPresetForm::kNameSize - 1, 'n');
+        Preset();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kDuplicate);
+        EXPECT_EQ(Preset().name, String(ArtGenPresetForm::kNameSize - 6, 'n') + "_copy");
+        RemoveDirectory(root);
+    }
+
+    TEST_F(ArtGenPanelModelTest, SaveOverAnotherPresetWritesOnlyTheSecondTime) {
+        const Path root = TestTempDirectory("ArtGenPanelModelTest");
+        MakeEmptyDirectory(root);
+        session.SetAppRoot(root.View());
+        Catalog();
+        const Path wood = root / "artgen" / "presets" / "wood.json";
+        MakeDirectory(wood.Parent());
+        WriteFile(wood, "old");
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        Preset();
+        Edit().name = "wood";
+        Preset();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        EXPECT_EQ(ReadFile(wood), "old");
+        EXPECT_EQ(Preset().messageStyle, PanelTextStyle::Error);
+        EXPECT_NE(Preset().message.find("already exists"), String::npos);
+
+        // An edit between the two clicks asks again
+        Edit().prompt = "burnt {subject}";
+        Preset();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        EXPECT_EQ(ReadFile(wood), "old");
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        EXPECT_NE(ReadFile(wood).find("burnt"), String::npos) << ReadFile(wood).c_str();
+        EXPECT_TRUE(Preset().savedHere);
+        RemoveDirectory(root);
+    }
+
     TEST_F(ArtGenPanelModelTest, TheWorkflowListLeavesTheReferenceVariantOutAndAPickSetsIt) {
         Catalog();
         ASSERT_EQ(Preset().workflows.size(), 2u);
@@ -745,6 +862,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(PresetRef().canRemove);
     }
 
+    TEST_F(ArtGenPanelModelTest, ASaveOfAPresetThatTookAPictureFromOutsideTheAppNamesItAndWritesNothing) {
+        Catalog();
+        const TestTempFolder other{"artgen_panel_other"};
+        const String outside = String((other.Root() / "a.png").View());
+        session.SetReferenceSlot(ArtGenReference{String("init"), outside});
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
+        ASSERT_TRUE(PresetRef().has);
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSaveAs);
+        model.GetMutableView().preset.saveAsName = "outside";
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSaveAs);
+        EXPECT_EQ(Preset().messageStyle, PanelTextStyle::Error);
+        EXPECT_NE(Preset().message.find(outside), String::npos) << Preset().message.c_str();
+        EXPECT_FALSE(IsRegularFile((appRoot.Root() / "artgen" / "presets" / "outside.json").View()));
+    }
+
     TEST_F(ArtGenPanelModelTest, TheFurtherPicturesOfAReferenceAreCountedAndAnotherModeDropsThem) {
         Catalog();
         ArtGenReference style = ArtGenReferenceOfSprite("knight", kArtGenReferenceStyleMode);
@@ -806,7 +939,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(Preset().sizeOverridden);
         EXPECT_TRUE(Preset().dirty);
         EXPECT_TRUE(model.GetForm().GetWorkflow().empty());
-        EXPECT_EQ(model.GetForm().negative[0], '\0');
+        EXPECT_TRUE(model.GetForm().negative.empty());
         EXPECT_TRUE(model.GetForm().GetParams().empty()) << "the provider has no input 'steps'";
 
         Edit().sizeIndex = 1;
@@ -1176,6 +1309,75 @@ namespace BECore::Tests {
         EXPECT_EQ(RunView().seed, 2);
     }
 
+    TEST_F(ArtGenPanelModelTest, TheNameFollowsTheSubjectUntilAPersonTypesOne) {
+        const TempGame game;
+        Catalog();
+        RunOne("White Knight", game.SavePng("a.png", true), 1, false);
+        Pick(1);
+        EXPECT_EQ(Accept().sprite, "white_knight");
+
+        RunOne("Black Rook", game.SavePng("b.png", true), 2, false);
+        EXPECT_EQ(Accept().sprite, "black_rook") << "another run";
+        Pick(2);
+        EXPECT_EQ(Accept().sprite, "black_rook");
+
+        model.GetMutableView().accept.sprite = "castle";
+        RunOne("Pawn", game.SavePng("c.png", true), 3, false);
+        Pick(3);
+        EXPECT_EQ(Accept().sprite, "castle") << "a typed name stays";
+
+        model.GetMutableView().accept.sprite.clear();
+        RunOne("Bishop", game.SavePng("d.png", true), 4, false);
+        EXPECT_EQ(Accept().sprite, "bishop") << "a cleared field is the panel's again";
+    }
+
+    TEST_F(ArtGenPanelModelTest, ANameTheAppHoldsForTheKindOfThePickSaysWhatAcceptReplaces) {
+        const TempGame game;
+        const TestTempFolder assets("artgen_panel_assets");
+        MakeDirectory(assets.Root() / "artgen");
+        for (const char* file : {"artgen/hero.png", "artgen/crate.glb", "artgen/gong.wav"}) {
+            WriteFile(assets.Root() / file, "x");
+        }
+        const AppAssets mounted(assets.Root());
+        TextureLibrary& library = CoreManager::GetTextureLibrary();
+        SpriteEntry entry;
+        entry.name = "artgen_notice_sprite"_intern;
+        library.AddOrUpdate(entry);
+
+        const auto notice = [this](StringView name) {
+            model.GetMutableView().accept.sprite = String(name);
+            const ArtGenAcceptView& view = Accept();
+            EXPECT_EQ(view.replaces, !view.replacesText.empty());
+            return view.replacesText;
+        };
+        Catalog();
+        RunOne("Knight", game.SavePng("a.png", true), 1, false);
+        Pick(1);
+        EXPECT_FALSE(Accept().replaces) << "a free name";
+        EXPECT_EQ(notice("hero"), "Accept replaces assets/artgen/hero.png");
+        EXPECT_EQ(notice("artgen_notice_sprite"), "Accept replaces the sprite 'artgen_notice_sprite'");
+        EXPECT_EQ(notice("crate"), "") << "a model of the name is no picture";
+        SpriteEntry sharer;
+        sharer.name = "artgen_notice_sharer"_intern;
+        sharer.texturePath = "assets/artgen/hero.png"_intern;
+        library.AddOrUpdate(sharer);
+        EXPECT_NE(notice("hero").find("'artgen_notice_sharer' draws"), String::npos) << "an accept that would be refused says why";
+        library.Remove(sharer.name);
+        library.Remove(entry.name);
+        EXPECT_EQ(notice("artgen_notice_sprite"), "");
+
+        RunOne("Box", game.SavePng("box.glb", true), 2, false, "model");
+        Pick(2);
+        EXPECT_EQ(notice("crate"), "Accept replaces assets/artgen/crate.glb");
+        EXPECT_EQ(notice("hero"), "");
+
+        const SoundFolder sounds;
+        RunOne("Bell", sounds.Save("bell.wav"), 3, false, "audio");
+        Pick(3);
+        EXPECT_EQ(notice("gong"), "Accept replaces assets/artgen/gong.wav");
+        EXPECT_EQ(notice("crate"), "");
+    }
+
     TEST_F(ArtGenPanelModelTest, AcceptWritesTheMessageAndTheSpriteBecomesAReference) {
         const TempGame game;
         session.SetAcceptor(&FakeAcceptor);
@@ -1317,6 +1519,158 @@ namespace BECore::Tests {
         EXPECT_EQ(sound.message, kArtGenSoundIsNotASprite);
     }
 
+    TEST_F(ArtGenPanelModelTest, ANewImageOfAKeptSeedIsTheOneThatIsAcceptedDroppedAndUsedAsReference) {
+        session.SetAcceptor(&FakeAcceptor);
+        gAccepted = AcceptCall{};
+        Catalog();
+        const String first = TempGame::SavePngAt(appRoot.Root() / "first.png", false);
+        const String second = TempGame::SavePngAt(appRoot.Root() / "second.png", true);
+        RunOne("White Knight", first, 5, false);
+        RunOne("Black Knight", second, 5, true);
+
+        Pick(5);
+        EXPECT_EQ(Accept().summary.find(Format("drawn {} x {}", TempGame::kSide, TempGame::kSide)), 0u) << Accept().summary.c_str();
+
+        Run(EditorCommandIds::kArtGenAccept, ArtGenPanelArgs::kImage);
+        EXPECT_EQ(gAccepted.path, second);
+
+        gAccepted = AcceptCall{};
+        ArtGenDropResult result;
+        ArtGenVariantDropEvent::Emit(MakeArtGenDragPayload(ArtGenDragKind::Image, 5, {}, {}, "knight"), StringView("knight"), &result);
+        EXPECT_TRUE(result.ok);
+        EXPECT_EQ(gAccepted.path, second);
+
+        model.NoteUseAsReference(5);
+        model.EndUpdate();
+        EXPECT_NE(Require(session.GetReferenceSlot()).image.find("second.png"), String::npos) << Require(session.GetReferenceSlot()).image.c_str();
+    }
+
+    TEST_F(ArtGenPanelModelTest, ANewSoundOfAKeptSeedIsTheOneThatIsHeardAndAccepted) {
+        const SoundFolder sounds;
+        session.SetSoundAcceptor(&FakeSoundAcceptor);
+        gSoundAccepted = SoundAcceptCall{};
+        Catalog();
+        const String first = sounds.Save("first.wav");
+        const String second = sounds.Save("second.wav", kSoundFrames * 2);
+        RunOne("White Knight", first, 5, false, "audio");
+        RunOne("Black Knight", second, 5, true, "audio");
+
+        Pick(5);
+        ASSERT_TRUE(SoundAccept().canListen);
+        Run(EditorCommandIds::kArtGenListen, "");
+        EXPECT_EQ(SoundAccept().previewText.find(Format("{:.2f} s", 2.0 * kSoundFrames / kSoundRate)), 0u) << SoundAccept().previewText.c_str();
+
+        Run(EditorCommandIds::kArtGenAccept, ArtGenPanelArgs::kSound);
+        EXPECT_EQ(gSoundAccepted.path, second);
+    }
+
+    TEST_F(ArtGenPanelModelTest, ANewModelOfAKeptSeedIsTheOneThatIsPreviewedAndAccepted) {
+        const TempGame game;
+        session.SetModelAcceptor(&FakeModelAcceptor);
+        gModelAccepted = ModelAcceptCall{};
+        Call("artgen_poll", kModelPoll);
+        const Path first = game.Root() / "first.glb";
+        const Path second = game.Root() / "second.glb";
+        WriteFile(first, MakeTriangleModelBytes(2));
+        WriteFile(second, MakeTriangleModelBytes(3));
+        RunOne("Old Crate", first.View(), 5, false, "model", "crate", kModelPoll);
+        RunOne("New Crate", second.View(), 5, true, "model", "crate", kModelPoll);
+
+        Pick(5);
+        model.Update();
+        ModelPreview* const preview = model.GetModelSlot().GetPreview();
+        ASSERT_NE(preview, nullptr);
+        EXPECT_EQ(CountModel(Require(preview->GetData())).triangles, 3u);
+
+        model.GetMutableView().accept.sprite = "crate";
+        Run(EditorCommandIds::kArtGenAccept, ArtGenPanelArgs::kModel);
+        EXPECT_EQ(gModelAccepted.path, second.View());
+    }
+
+    TEST_F(ArtGenPanelModelTest, AThumbnailWrittenAgainUnderItsPathIsLoadedAgain) {
+        RegisterEvictProbeLoader();
+        Catalog();
+        const PoolString path = "artgen_panel/written_again.evictprobe"_intern;
+        auto& cache = CoreManager::GetResourceManager().GetCache();
+        RunOne("White Knight", path.ToStringView(), 5, false);
+        model.Update();
+        // Held, so the next load cannot reuse its address
+        IntrusivePtr<IResource> shown = cache.Get(path);
+        ASSERT_TRUE(shown);
+
+        // In a run that keeps the variants, then in one made while the panel did not update
+        for (const bool keep : {true, false}) {
+            RunOne("Black Knight", path.ToStringView(), 5, keep);
+            model.Update();
+            const IntrusivePtr<IResource> loaded = cache.Get(path);
+            ASSERT_TRUE(loaded);
+            EXPECT_NE(loaded.Get(), shown.Get()) << "keep=" << keep;
+            shown = loaded;
+        }
+    }
+
+    TEST_F(ArtGenPanelModelTest, ASoundWrittenAgainUnderItsPathIsHeardFromTheNewFile) {
+        const SoundFolder sounds;
+        Catalog();
+        const String path = sounds.Save("move.wav");
+        RunOne("White Knight", path, 5, false, "audio");
+        Pick(5);
+        ASSERT_TRUE(SoundAccept().canListen);
+        Run(EditorCommandIds::kArtGenListen, "");
+        ASSERT_TRUE(SoundAccept().hasPreview);
+
+        size_t frames = kSoundFrames;
+        for (const bool keep : {true, false}) {
+            frames += kSoundFrames;
+            sounds.Save("move.wav", frames);
+            RunOne("Black Knight", path, 5, keep, "audio");
+            model.Update();
+            Run(EditorCommandIds::kArtGenListen, "");
+            EXPECT_EQ(SoundAccept().previewText.find(Format("{:.2f} s", static_cast<double>(frames) / kSoundRate)), 0u) << "keep=" << keep << ": " << SoundAccept().previewText.c_str();
+        }
+    }
+
+    TEST_F(ArtGenPanelModelTest, AModelWrittenAgainUnderItsPathIsReadAgain) {
+        const TempGame game;
+        Call("artgen_poll", kModelPoll);
+        const Path crate = game.Root() / "crate.glb";
+        size_t triangles = 2;
+        WriteFile(crate, MakeTriangleModelBytes(triangles));
+        RunOne("Old Crate", crate.View(), 5, false, "model", "crate", kModelPoll);
+        Pick(5);
+        model.Update();
+        ASSERT_NE(model.GetModelSlot().GetPreview(), nullptr);
+
+        for (const bool keep : {true, false}) {
+            WriteFile(crate, MakeTriangleModelBytes(++triangles));
+            RunOne("New Crate", crate.View(), 5, keep, "model", "crate", kModelPoll);
+            model.Update();
+            const auto& rows = model.GetModelSlot().GetRows();
+            ASSERT_EQ(rows.size(), 1u);
+            EXPECT_EQ(rows[0].counts.triangles, triangles) << "keep=" << keep;
+            ModelPreview* const preview = model.GetModelSlot().GetPreview();
+            ASSERT_NE(preview, nullptr);
+            EXPECT_EQ(CountModel(Require(preview->GetData())).triangles, triangles) << "keep=" << keep;
+        }
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheSummaryIsReadAgainFromAPictureWrittenUnderTheSamePath) {
+        Catalog();
+        const String path = TempGame::SavePngAt(appRoot.Root() / "knight.png", true);
+        RunOne("White Knight", path, 5, false);
+        Pick(5);
+        ASSERT_EQ(Accept().summaryStyle, PanelTextStyle::Disabled);
+
+        const uint32_t id = Require(session.Request("wood", "Black Knight", 1, Optional<int64_t>(5), true));
+        Call("artgen_poll", kCatalogPoll);
+        // The panel reads the kept picture while the new one is still being made
+        model.Update();
+        TempGame::SavePngAt(appRoot.Root() / "knight.png", false);
+        Call("artgen_image", Report(id, Format(R"("path":"{}","seed":5)", path)));
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+        EXPECT_EQ(Accept().summary, "Nothing is drawn: Accept would refuse this picture");
+    }
+
     TEST_F(ArtGenPanelModelTest, ASteadyUpdateWithARunAndAPickAllocatesNothing) {
         const TempGame game;
         Catalog();
@@ -1446,6 +1800,33 @@ namespace BECore::Tests {
         EXPECT_TRUE(progress.Collect().first);
         Call("artgen_done", Report(id, R"("status":"ok")"));
         EXPECT_FALSE(progress.Collect().first);
+    }
+
+    TEST_F(ArtGenPanelModelTest, CancelIsBackWhenTheServiceFallsSilent) {
+        Catalog();
+        Require(session.Request("wood", "queen", 1, Optional<int64_t>(1)));
+        Call("artgen_poll", kCatalogPoll);
+        session.Cancel();
+        EXPECT_TRUE(RunView().cancelRequested);
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_FALSE(RunView().cancelRequested);
+        EXPECT_TRUE(RunView().singleRunInWork);
+        session.Cancel();
+        EXPECT_EQ(RunView().state, ArtGenRunState::Cancelled);
+
+        // A setup action keeps a Cancel with no service, whatever it does
+        Call("artgen_poll", kCatalogPoll);
+        Require(session.RequestSetup(ArtGenSetupAction::Start));
+        Call("artgen_poll", kCatalogPoll);
+        session.CancelSetup();
+        EXPECT_TRUE(SetupView().cancelRequested);
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_TRUE(SetupView().busy);
+        EXPECT_TRUE(SetupView().cancelShown);
+        EXPECT_FALSE(SetupView().cancelRequested);
+        Run(EditorCommandIds::kArtGenSetup, ArtGenPanelArgs::kCancel);
+        EXPECT_FALSE(SetupView().busy);
+        EXPECT_EQ(session.GetSetup().state, ArtGenSetupState::Failed);
     }
 
     TEST_F(ArtGenPanelModelTest, TheProgressSourceFollowsASetupAction) {

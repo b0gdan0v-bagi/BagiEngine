@@ -1,12 +1,12 @@
 // The lit shader of Renderer3D, one source for every variant and every GPU backend; the `.shader` files name the variants by their defines.
-// SHADOWED reads a shadow map. With INSTANCED what the Draw block holds comes per instance, as InstanceData, and there is no Draw block. With
-// SURFACE besides INSTANCED the surface has a normal map and the maps of the metallic-roughness model (metallic-roughness, occlusion, emissive),
+// Every variant is compiled with INSTANCED: what one instance owns comes as InstanceData, and there is no Draw block of its own. SHADOWED reads
+// a shadow map. With SURFACE besides INSTANCED the surface has a normal map and the maps of the metallic-roughness model (metallic-roughness, occlusion, emissive),
 // may be cut out by its alpha, has two sides and may let the sun through: params and emissive of InstanceData say how. With SKINNED besides both
 // the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
 // metallic-roughness model of Pbr.slangh, whose factors come per instance, and the ambient is the environment of Environment.slangh when the
 // frame has one (else the flat ambient colour), both dimmed by the frame's ambient occlusion where it has one, and the fog of the frame is
-// applied last; without INSTANCED the light is Lambert's alone.
+// applied last.
 // With INSTANCED and without SKINNED the wind of the frame bends the instances that carry a bend (Wind.slangh). With FADE besides SURFACE and
 // INSTANCED each copy of a fading instance set keeps a share of its pixels by its distance from the camera (LodFade.slangh), which the Draw
 // block says; an instance with a fade of its own (a negative pbr.w) keeps the share that says. With SKINNED too only the latter are drawn and
@@ -33,15 +33,6 @@
 #include "LodFade.slangh"
 #endif
 
-#ifndef INSTANCED
-// DrawConstants of Renderer3DConstants.h, field by field
-struct DrawConstants {
-    float4x4 model;
-    float4 tint;  // linear rgb and alpha
-};
-
-BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
-#endif
 #if defined(FADE) && !defined(SKINNED)
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> lodFade;
 #endif
@@ -210,8 +201,6 @@ VertexOutput vsMain(VertexInput input) {
         world.xz += WindOffset(frame.wind, frame.windPhase, input.lights, input.pbr.w, world.y);
     }
 #endif
-#else
-    const float4 world = mul(draw.model, float4(position, 1.0));
 #endif
     output.position = mul(frame.lit.viewProjection, world);
 #ifdef SHADOWED
@@ -250,9 +239,6 @@ VertexOutput vsMain(VertexInput input) {
         output.position = float4(0.0, 0.0, 0.0, 0.0);
     }
 #endif
-#else
-    output.normal = mul(draw.model, float4(normal, 0.0)).xyz;
-    output.uv = input.uv;
 #endif
     return output;
 }
@@ -365,8 +351,6 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #endif
 #ifdef INSTANCED
     const float4 tint = input.tint;
-#else
-    const float4 tint = draw.tint;
 #endif
     float3 surface = SafeNormalize(input.normal);
     float alpha = texel.a * tint.a;
@@ -403,8 +387,6 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float surfaceLambert = max(0.0, dot(surface, frame.lit.lightDirection.xyz));
 #ifdef INSTANCED
     const float shadow = ShadowShare(shadowMap, input.lightPosition, surfaceLambert, frame.shadowParams, frame.cascades);
-#else
-    const float shadow = ShadowShare(shadowMap, input.lightPosition, surfaceLambert, frame.shadowParams);
 #endif
 #else
     const float shadow = 1.0;
@@ -440,11 +422,6 @@ float4 fsMain(VertexOutput input) : SV_Target {
     shaded.lightCount = input.params.w;
     const float3 color = ApplyFrameFog(LitColor(environmentMap, shaded), input.world);
     return float4(HoldHdr(color), alpha);
-#else
-    // LambertTerm() of Renderer3DConstants.h
-    const float lambert = max(0.0, dot(normal, frame.lit.lightDirection.xyz));
-    const float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
-    return float4(HoldHdr(texel.rgb * tint.rgb * light), alpha);
 #endif
 }
 #endif

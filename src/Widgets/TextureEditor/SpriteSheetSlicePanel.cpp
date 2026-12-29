@@ -152,7 +152,7 @@ namespace BECore {
         _islandError.clear();
         _inputsChanged = true;
 
-        const Path file = CoreManager::GetFileSystem().ResolvePath(texturePath.ToStringView());
+        const Path file = CoreManager::GetFileSystem().ResolveContentPath(texturePath.ToStringView());
         // The pixels live only in this call: the panel keeps the rects, never the image
         auto image = LoadRgbaImage(file);
         if (!image) {

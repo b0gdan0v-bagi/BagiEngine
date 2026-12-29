@@ -17,7 +17,7 @@ The start turns the `IRenderer` batcher on. `SubmitBatch()` is the only 2D draw:
 
 ## Resources
 
-- **Release:** SDL defers every `SDL_ReleaseGPU*` until the GPU is done with the object, so there is no retire queue, and nothing is cycled. A resource (textures included) keeps its SDL handle in a `SdlGpuOwnedHandles` member; the `SdlGpuObjects` of the backend releases those of the live resources at `Destroy()`, from then on they read null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused before SDL sees it.
+- **Release:** SDL defers every `SDL_ReleaseGPU*` until the GPU is done with the object, so there is no retire queue, and nothing is cycled. The rules of ownership are `GpuOwned.h`'s (`BECore/Renderer/Gpu/`), the module gives the release. A resource (textures included) keeps its SDL handle in a `SdlGpuOwnedHandles` member; the `SdlGpuObjects` of the backend releases those of the live resources at `Destroy()`, from then on they read null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused before SDL sees it.
 - **Uploads** go through a command buffer of their own, submitted at once (`UploadToSdlGpu()`), so what is made in the middle of a frame, or of a pass, is filled before the frame's buffer runs.
 - **Textures** are `R8G8B8A8_UNORM_SRGB` (`R8G8B8A8_UNORM` for a data texture) with the levels of `MipChain`, sampled trilinear, as on Vulkan, and as the binding's sampling says. With SDL's Vulkan driver an uncompressed one is a colour target too, against wrong mip levels on Intel (`SampledTextureUsage()`).
 - **Half-float textures:** `CreateHdrTexture()` makes an `R16G16B16A16_FLOAT` texture of the levels as given (`SdlGpuTexture`, the same sampler), refusing, logged, where `SDL_GPUTextureSupportsFormat()` says no, since SDL asserts.
@@ -48,7 +48,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - `SetRenderTarget()` clears the target at once, in a pass of its own, with the colour of the last `Clear()`, else opaque black; `Clear()` never fills the back buffer, as on Vulkan. Between frames and inside a pass of the device it binds nothing, since SDL opens no pass inside a pass. The rules of the target, clear and capture calls are `GpuOutputState`'s (`BECore/Renderer/Gpu/`), as on Vulkan.
 - A `Load` of a target nothing has written clears it to `PassDesc::clearColor`: it has no frame colour.
 - **Colour formats:** `ColorFormat::Rgba16Float` is `kSdlGpuFloatColorFormat` (`ToSdlGpuColorFormat()`); `SupportsColorFormat()` asks `SDL_GPUTextureSupportsFormat()` for colour target and sampler, and `CreatePipeline()` and `CreateColorTarget()` refuse a format it denies, since SDL asserts. A pipeline's colour format comes from its `PipelineDesc`, and `SetPipeline()` refuses one that is not the open pass's target's. `SetTargetTexture()` samples a written target of another pass with the texture sampler (one level, so linear and clamped). A float target is no `SetRenderTarget()` target (the 2D pipelines are the back buffer's format), has no capture (the read-back is four bytes a pixel) and no ImGui id.
-- A target still bound at `Present()` is unbound and said so. One may be released at any time, and held past `Destroy()`, unlike a Vulkan target.
+- A target still bound at `Present()` is unbound and said so. One may be released at any time, and held past `Destroy()`.
 
 ## Shaders
 

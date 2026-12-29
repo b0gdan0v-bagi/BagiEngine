@@ -18,7 +18,8 @@ A run of `model` variants (`.glb`, `tools/artgen/model3d/CLAUDE.md`) goes throug
 `ArtGenSession::AcceptModel(seed, name, useOnSelected)` calls the installed `ModelAcceptor`.
 
 - **The engine judges the bytes.** `ImportGlb` reads them first; a refusal carries its sentence and nothing is written, whatever the run's `checks` said (a variant may have none).
-- **Files.** The bytes as they are into `<app assets>/artgen/<name>.glb`, written atomically, and beside them `<name>.artgen.json`: the generation's record plus `accepted` (source, model path, counts). An earlier accept of the name is replaced; Keep adds `kept`.
+- **The record must read.** A missing, unreadable or broken provenance refuses the accept with nothing written and the notices untouched: the file's attribution is in it alone, so "cannot read" must not pass as "needs no row".
+- **Files.** The bytes as they are into `<app assets>/artgen/<name>.glb`, written atomically, and beside them `<name>.glb.artgen.json` (`../CLAUDE.md`, "Accept", "Record names"): the generation's record plus `accepted` (source, model path, counts). An earlier accept of the name is replaced; Keep adds `kept`. A name whose file the folder holds in other letters is refused before anything is written, the notices file included.
 - **Reload.** The path is evicted from the resource cache and every `ModelRendererComponent` of the active scene that names it takes the new file. Use on selected sets the node's `model` as one step of the scene edit history; an undo takes back the node's model and none of the files.
 
 ## Attribution

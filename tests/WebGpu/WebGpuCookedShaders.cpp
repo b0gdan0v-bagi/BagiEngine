@@ -1,9 +1,10 @@
 #include <Common/Gpu2DMaterialCases.h>
 #include <Common/GpuCases/GpuTestBackend.h>
 #include <Common/GpuMaterialCases.h>
+#include <Common/GpuSingleDraw.h>
 #include <WebGpu/WebGpuTestSupport.h>
 
-// The page has no shader tool, so the shaders of the material cases are given to the library as a cook would give them
+// The page has no shader tool, so the shaders of the material cases and of GpuSingleDraw.h are given to the library as a cook would give them
 
 namespace BECore::Tests::GpuBackend {
 
@@ -224,6 +225,393 @@ fn fsMain( _S1 : pixelInput_0, @builtin(position) position_0 : vec4<f32>) -> pix
 }
 )wgsl";
 
+        // The Wgsl form of `GpuSingleDraw::kSource`: `slangc` with BAGI_WGSL, rewritten as a cook does (WgslRewrite.h)
+        constexpr StringView kSingleLitVertex = R"wgsl(struct _MatrixStorage_float4x4_ColMajorstd140_0
+{
+    @align(16) data_0 : array<vec4<f32>, i32(4)>,
+};
+
+struct DrawConstants_std140_0
+{
+    @align(16) model_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) tint_0 : vec4<f32>,
+};
+
+@binding(2) @group(0) var<uniform> draw_0 : DrawConstants_std140_0;
+struct FrameConstants_std140_0
+{
+    @align(16) viewProjection_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) lightDirection_0 : vec4<f32>,
+    @align(16) lightColor_0 : vec4<f32>,
+    @align(16) ambientColor_0 : vec4<f32>,
+};
+
+struct FrameBlock_std140_0
+{
+    @align(16) lit_0 : FrameConstants_std140_0,
+};
+
+@binding(0) @group(0) var<uniform> frame_0 : FrameBlock_std140_0;
+struct VertexOutput_0
+{
+    @builtin(position) position_0 : vec4<f32>,
+    @location(0) normal_0 : vec3<f32>,
+    @location(1) uv_0 : vec2<f32>,
+};
+
+struct vertexInput_0
+{
+    @location(0) position_1 : vec3<f32>,
+    @location(1) normal_1 : vec3<f32>,
+    @location(2) uv_1 : vec2<f32>,
+};
+
+@vertex
+fn vsMain( _S1 : vertexInput_0) -> VertexOutput_0
+{
+    var output_0 : VertexOutput_0;
+    output_0.position_0 = ((((((vec4<f32>(_S1.position_1, 1.0f)) * (mat4x4<f32>(draw_0.model_0.data_0[i32(0)][i32(0)], draw_0.model_0.data_0[i32(1)][i32(0)], draw_0.model_0.data_0[i32(2)][i32(0)], draw_0.model_0.data_0[i32(3)][i32(0)], draw_0.model_0.data_0[i32(0)][i32(1)], draw_0.model_0.data_0[i32(1)][i32(1)], draw_0.model_0.data_0[i32(2)][i32(1)], draw_0.model_0.data_0[i32(3)][i32(1)], draw_0.model_0.data_0[i32(0)][i32(2)], draw_0.model_0.data_0[i32(1)][i32(2)], draw_0.model_0.data_0[i32(2)][i32(2)], draw_0.model_0.data_0[i32(3)][i32(2)], draw_0.model_0.data_0[i32(0)][i32(3)], draw_0.model_0.data_0[i32(1)][i32(3)], draw_0.model_0.data_0[i32(2)][i32(3)], draw_0.model_0.data_0[i32(3)][i32(3)]))))) * (mat4x4<f32>(frame_0.lit_0.viewProjection_0.data_0[i32(0)][i32(0)], frame_0.lit_0.viewProjection_0.data_0[i32(1)][i32(0)], frame_0.lit_0.viewProjection_0.data_0[i32(2)][i32(0)], frame_0.lit_0.viewProjection_0.data_0[i32(3)][i32(0)], frame_0.lit_0.viewProjection_0.data_0[i32(0)][i32(1)], frame_0.lit_0.viewProjection_0.data_0[i32(1)][i32(1)], frame_0.lit_0.viewProjection_0.data_0[i32(2)][i32(1)], frame_0.lit_0.viewProjection_0.data_0[i32(3)][i32(1)], frame_0.lit_0.viewProjection_0.data_0[i32(0)][i32(2)], frame_0.lit_0.viewProjection_0.data_0[i32(1)][i32(2)], frame_0.lit_0.viewProjection_0.data_0[i32(2)][i32(2)], frame_0.lit_0.viewProjection_0.data_0[i32(3)][i32(2)], frame_0.lit_0.viewProjection_0.data_0[i32(0)][i32(3)], frame_0.lit_0.viewProjection_0.data_0[i32(1)][i32(3)], frame_0.lit_0.viewProjection_0.data_0[i32(2)][i32(3)], frame_0.lit_0.viewProjection_0.data_0[i32(3)][i32(3)]))));
+    output_0.normal_0 = (((vec4<f32>(_S1.normal_1, 0.0f)) * (mat4x4<f32>(draw_0.model_0.data_0[i32(0)][i32(0)], draw_0.model_0.data_0[i32(1)][i32(0)], draw_0.model_0.data_0[i32(2)][i32(0)], draw_0.model_0.data_0[i32(3)][i32(0)], draw_0.model_0.data_0[i32(0)][i32(1)], draw_0.model_0.data_0[i32(1)][i32(1)], draw_0.model_0.data_0[i32(2)][i32(1)], draw_0.model_0.data_0[i32(3)][i32(1)], draw_0.model_0.data_0[i32(0)][i32(2)], draw_0.model_0.data_0[i32(1)][i32(2)], draw_0.model_0.data_0[i32(2)][i32(2)], draw_0.model_0.data_0[i32(3)][i32(2)], draw_0.model_0.data_0[i32(0)][i32(3)], draw_0.model_0.data_0[i32(1)][i32(3)], draw_0.model_0.data_0[i32(2)][i32(3)], draw_0.model_0.data_0[i32(3)][i32(3)])))).xyz;
+    output_0.uv_0 = _S1.uv_1;
+    return output_0;
+}
+)wgsl";
+
+        constexpr StringView kSingleLitFragment = R"wgsl(@binding(0) @group(1) var baseColor_texture_0 : texture_2d<f32>;
+
+@binding(1) @group(1) var baseColor_sampler_0 : sampler;
+
+struct _MatrixStorage_float4x4_ColMajorstd140_0
+{
+    @align(16) data_0 : array<vec4<f32>, i32(4)>,
+};
+
+struct DrawConstants_std140_0
+{
+    @align(16) model_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) tint_0 : vec4<f32>,
+};
+
+@binding(2) @group(0) var<uniform> draw_0 : DrawConstants_std140_0;
+struct FrameConstants_std140_0
+{
+    @align(16) viewProjection_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) lightDirection_0 : vec4<f32>,
+    @align(16) lightColor_0 : vec4<f32>,
+    @align(16) ambientColor_0 : vec4<f32>,
+};
+
+struct FrameBlock_std140_0
+{
+    @align(16) lit_0 : FrameConstants_std140_0,
+};
+
+@binding(0) @group(0) var<uniform> frame_0 : FrameBlock_std140_0;
+fn SafeNormalize_0( v_0 : vec3<f32>) -> vec3<f32>
+{
+    return v_0 / vec3<f32>(sqrt(max(dot(v_0, v_0), 9.999999960041972e-13f)));
+}
+
+fn HoldHdr_0( color_0 : vec3<f32>) -> vec3<f32>
+{
+    return min(color_0, vec3<f32>(64000.0f, 64000.0f, 64000.0f));
+}
+
+struct pixelOutput_0
+{
+    @location(0) output_0 : vec4<f32>,
+};
+
+struct pixelInput_0
+{
+    @location(0) normal_0 : vec3<f32>,
+    @location(1) uv_0 : vec2<f32>,
+};
+
+@fragment
+fn fsMain( _S1 : pixelInput_0, @builtin(position) position_0 : vec4<f32>) -> pixelOutput_0
+{
+    ;
+    var _S2 : vec4<f32> = (textureSample((baseColor_texture_0), (baseColor_sampler_0), (_S1.uv_0)));
+    var _S3 : pixelOutput_0 = pixelOutput_0( vec4<f32>(HoldHdr_0(_S2.xyz * draw_0.tint_0.xyz * (frame_0.lit_0.ambientColor_0.xyz + frame_0.lit_0.lightColor_0.xyz * vec3<f32>(max(0.0f, dot(SafeNormalize_0(_S1.normal_0), frame_0.lit_0.lightDirection_0.xyz))))), _S2.w * draw_0.tint_0.w) );
+    return _S3;
+}
+)wgsl";
+
+        // The Wgsl form of `GpuSingleDraw::kSource` with SHADOWED: `slangc` with BAGI_WGSL, rewritten as a cook does (WgslRewrite.h)
+        constexpr StringView kSingleShadowedLitVertex = R"wgsl(struct _MatrixStorage_float4x4_ColMajorstd140_0
+{
+    @align(16) data_0 : array<vec4<f32>, i32(4)>,
+};
+
+struct DrawConstants_std140_0
+{
+    @align(16) model_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) tint_0 : vec4<f32>,
+};
+
+@binding(2) @group(0) var<uniform> draw_0 : DrawConstants_std140_0;
+struct FrameConstants_std140_0
+{
+    @align(16) viewProjection_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) lightDirection_0 : vec4<f32>,
+    @align(16) lightColor_0 : vec4<f32>,
+    @align(16) ambientColor_0 : vec4<f32>,
+};
+
+struct FrameBlock_std140_0
+{
+    @align(16) lit_0 : FrameConstants_std140_0,
+    @align(16) lightViewProjection_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) shadowParams_0 : vec4<f32>,
+};
+
+@binding(0) @group(0) var<uniform> frame_0 : FrameBlock_std140_0;
+struct VertexOutput_0
+{
+    @builtin(position) position_0 : vec4<f32>,
+    @location(0) normal_0 : vec3<f32>,
+    @location(2) uv_0 : vec2<f32>,
+    @location(1) lightPosition_0 : vec4<f32>,
+};
+
+struct vertexInput_0
+{
+    @location(0) position_1 : vec3<f32>,
+    @location(1) normal_1 : vec3<f32>,
+    @location(2) uv_1 : vec2<f32>,
+};
+
+@vertex
+fn vsMain( _S1 : vertexInput_0) -> VertexOutput_0
+{
+    var world_0 : vec4<f32> = (((vec4<f32>(_S1.position_1, 1.0f)) * (mat4x4<f32>(draw_0.model_0.data_0[i32(0)][i32(0)], draw_0.model_0.data_0[i32(1)][i32(0)], draw_0.model_0.data_0[i32(2)][i32(0)], draw_0.model_0.data_0[i32(3)][i32(0)], draw_0.model_0.data_0[i32(0)][i32(1)], draw_0.model_0.data_0[i32(1)][i32(1)], draw_0.model_0.data_0[i32(2)][i32(1)], draw_0.model_0.data_0[i32(3)][i32(1)], draw_0.model_0.data_0[i32(0)][i32(2)], draw_0.model_0.data_0[i32(1)][i32(2)], draw_0.model_0.data_0[i32(2)][i32(2)], draw_0.model_0.data_0[i32(3)][i32(2)], draw_0.model_0.data_0[i32(0)][i32(3)], draw_0.model_0.data_0[i32(1)][i32(3)], draw_0.model_0.data_0[i32(2)][i32(3)], draw_0.model_0.data_0[i32(3)][i32(3)]))));
+    var output_0 : VertexOutput_0;
+    output_0.position_0 = (((world_0) * (mat4x4<f32>(frame_0.lit_0.viewProjection_0.data_0[i32(0)][i32(0)], frame_0.lit_0.viewProjection_0.data_0[i32(1)][i32(0)], frame_0.lit_0.viewProjection_0.data_0[i32(2)][i32(0)], frame_0.lit_0.viewProjection_0.data_0[i32(3)][i32(0)], frame_0.lit_0.viewProjection_0.data_0[i32(0)][i32(1)], frame_0.lit_0.viewProjection_0.data_0[i32(1)][i32(1)], frame_0.lit_0.viewProjection_0.data_0[i32(2)][i32(1)], frame_0.lit_0.viewProjection_0.data_0[i32(3)][i32(1)], frame_0.lit_0.viewProjection_0.data_0[i32(0)][i32(2)], frame_0.lit_0.viewProjection_0.data_0[i32(1)][i32(2)], frame_0.lit_0.viewProjection_0.data_0[i32(2)][i32(2)], frame_0.lit_0.viewProjection_0.data_0[i32(3)][i32(2)], frame_0.lit_0.viewProjection_0.data_0[i32(0)][i32(3)], frame_0.lit_0.viewProjection_0.data_0[i32(1)][i32(3)], frame_0.lit_0.viewProjection_0.data_0[i32(2)][i32(3)], frame_0.lit_0.viewProjection_0.data_0[i32(3)][i32(3)]))));
+    output_0.lightPosition_0 = (((world_0) * (mat4x4<f32>(frame_0.lightViewProjection_0.data_0[i32(0)][i32(0)], frame_0.lightViewProjection_0.data_0[i32(1)][i32(0)], frame_0.lightViewProjection_0.data_0[i32(2)][i32(0)], frame_0.lightViewProjection_0.data_0[i32(3)][i32(0)], frame_0.lightViewProjection_0.data_0[i32(0)][i32(1)], frame_0.lightViewProjection_0.data_0[i32(1)][i32(1)], frame_0.lightViewProjection_0.data_0[i32(2)][i32(1)], frame_0.lightViewProjection_0.data_0[i32(3)][i32(1)], frame_0.lightViewProjection_0.data_0[i32(0)][i32(2)], frame_0.lightViewProjection_0.data_0[i32(1)][i32(2)], frame_0.lightViewProjection_0.data_0[i32(2)][i32(2)], frame_0.lightViewProjection_0.data_0[i32(3)][i32(2)], frame_0.lightViewProjection_0.data_0[i32(0)][i32(3)], frame_0.lightViewProjection_0.data_0[i32(1)][i32(3)], frame_0.lightViewProjection_0.data_0[i32(2)][i32(3)], frame_0.lightViewProjection_0.data_0[i32(3)][i32(3)]))));
+    output_0.normal_0 = (((vec4<f32>(_S1.normal_1, 0.0f)) * (mat4x4<f32>(draw_0.model_0.data_0[i32(0)][i32(0)], draw_0.model_0.data_0[i32(1)][i32(0)], draw_0.model_0.data_0[i32(2)][i32(0)], draw_0.model_0.data_0[i32(3)][i32(0)], draw_0.model_0.data_0[i32(0)][i32(1)], draw_0.model_0.data_0[i32(1)][i32(1)], draw_0.model_0.data_0[i32(2)][i32(1)], draw_0.model_0.data_0[i32(3)][i32(1)], draw_0.model_0.data_0[i32(0)][i32(2)], draw_0.model_0.data_0[i32(1)][i32(2)], draw_0.model_0.data_0[i32(2)][i32(2)], draw_0.model_0.data_0[i32(3)][i32(2)], draw_0.model_0.data_0[i32(0)][i32(3)], draw_0.model_0.data_0[i32(1)][i32(3)], draw_0.model_0.data_0[i32(2)][i32(3)], draw_0.model_0.data_0[i32(3)][i32(3)])))).xyz;
+    output_0.uv_0 = _S1.uv_1;
+    return output_0;
+}
+)wgsl";
+
+        constexpr StringView kSingleShadowedLitFragment = R"wgsl(@binding(0) @group(1) var baseColor_texture_0 : texture_2d<f32>;
+
+@binding(1) @group(1) var baseColor_sampler_0 : sampler;
+
+struct _MatrixStorage_float4x4_ColMajorstd140_0
+{
+    @align(16) data_0 : array<vec4<f32>, i32(4)>,
+};
+
+struct DrawConstants_std140_0
+{
+    @align(16) model_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) tint_0 : vec4<f32>,
+};
+
+@binding(2) @group(0) var<uniform> draw_0 : DrawConstants_std140_0;
+struct FrameConstants_std140_0
+{
+    @align(16) viewProjection_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) lightDirection_0 : vec4<f32>,
+    @align(16) lightColor_0 : vec4<f32>,
+    @align(16) ambientColor_0 : vec4<f32>,
+};
+
+struct FrameBlock_std140_0
+{
+    @align(16) lit_0 : FrameConstants_std140_0,
+    @align(16) lightViewProjection_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) shadowParams_0 : vec4<f32>,
+};
+
+@binding(0) @group(0) var<uniform> frame_0 : FrameBlock_std140_0;
+@binding(2) @group(1) var shadowMap_texture_0 : texture_2d<f32>;
+
+@binding(3) @group(1) var shadowMap_sampler_0 : sampler;
+
+fn SafeNormalize_0( v_0 : vec3<f32>) -> vec3<f32>
+{
+    return v_0 / vec3<f32>(sqrt(max(dot(v_0, v_0), 9.999999960041972e-13f)));
+}
+
+fn ShadowUv_0( ndc_0 : vec2<f32>) -> vec2<f32>
+{
+    return vec2<f32>(0.5f + ndc_0.x * 0.5f, 0.5f - ndc_0.y * 0.5f);
+}
+
+fn ShadowReference_0( depth_0 : f32,  bias_0 : f32,  lambert_0 : f32) -> f32
+{
+    return depth_0 - bias_0 * clamp(sqrt(max(0.0f, 1.0f - lambert_0 * lambert_0)) / max(lambert_0, 0.00009999999747379f), 1.0f, 4.0f);
+}
+
+fn ShadowFilterWeight_0( offset_0 : i32,  fraction_0 : f32) -> f32
+{
+    var _S1 : f32;
+    if(offset_0 == i32(-1))
+    {
+        _S1 = 1.0f - fraction_0;
+    }
+    else
+    {
+        if(offset_0 == i32(2))
+        {
+            _S1 = fraction_0;
+        }
+        else
+        {
+            _S1 = 1.0f;
+        }
+    }
+    return _S1;
+}
+
+fn ShadowFilter_0( map_texture_0 : texture_2d<f32>,  map_sampler_0 : sampler,  uv_0 : vec2<f32>,  texel_0 : vec2<f32>,  reference_0 : f32) -> f32
+{
+    var _S2 : vec2<f32> = vec2<f32>(0.5f);
+    var grid_0 : vec2<f32> = uv_0 / texel_0 - _S2;
+    var corner_0 : vec2<f32> = floor(grid_0);
+    var _S3 : vec2<f32> = grid_0 - corner_0;
+    var y_0 : i32 = i32(-1);
+    var lit_1 : f32 = 0.0f;
+    for(;;)
+    {
+        if(y_0 <= i32(2))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var _S4 : f32 = ShadowFilterWeight_0(y_0, _S3.y);
+        var x_0 : i32 = i32(-1);
+        for(;;)
+        {
+            if(x_0 <= i32(2))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var _S5 : f32;
+            if(reference_0 <= ((textureSampleLevel((map_texture_0), (map_sampler_0), ((corner_0 + vec2<f32>(f32(x_0), f32(y_0)) + _S2) * texel_0), (0.0f))).x))
+            {
+                _S5 = _S4 * ShadowFilterWeight_0(x_0, _S3.x);
+            }
+            else
+            {
+                _S5 = 0.0f;
+            }
+            var lit_2 : f32 = lit_1 + _S5;
+            x_0 = x_0 + i32(1);
+            lit_1 = lit_2;
+        }
+        y_0 = y_0 + i32(1);
+    }
+    return lit_1 / 9.0f;
+}
+
+fn ShadowShare_0( map_texture_1 : texture_2d<f32>,  map_sampler_1 : sampler,  lightPosition_0 : vec4<f32>,  lambert_1 : f32,  shadowParams_1 : vec4<f32>) -> f32
+{
+    var ndc_1 : vec3<f32> = lightPosition_0.xyz / vec3<f32>(lightPosition_0.w);
+    var uv_1 : vec2<f32> = ShadowUv_0(ndc_1.xy);
+    var _S6 : bool;
+    if((all((uv_1 >= vec2<f32>(0.0f)))))
+    {
+        _S6 = (all((uv_1 <= vec2<f32>(1.0f))));
+    }
+    else
+    {
+        _S6 = false;
+    }
+    if(_S6)
+    {
+        _S6 = (ndc_1.z) <= 1.0f;
+    }
+    else
+    {
+        _S6 = false;
+    }
+    var share_0 : f32;
+    if(_S6)
+    {
+        var _S7 : f32 = shadowParams_1.x;
+        share_0 = ShadowFilter_0(map_texture_1, map_sampler_1, uv_1, vec2<f32>(_S7, _S7), ShadowReference_0(ndc_1.z, shadowParams_1.y, lambert_1));
+    }
+    else
+    {
+        share_0 = 1.0f;
+    }
+    return share_0;
+}
+
+fn HoldHdr_0( color_0 : vec3<f32>) -> vec3<f32>
+{
+    return min(color_0, vec3<f32>(64000.0f, 64000.0f, 64000.0f));
+}
+
+struct pixelOutput_0
+{
+    @location(0) output_0 : vec4<f32>,
+};
+
+struct pixelInput_0
+{
+    @location(0) normal_0 : vec3<f32>,
+    @location(2) uv_2 : vec2<f32>,
+    @location(1) lightPosition_1 : vec4<f32>,
+};
+
+@fragment
+fn fsMain( _S8 : pixelInput_0, @builtin(position) position_0 : vec4<f32>) -> pixelOutput_0
+{
+    ;
+    var _S9 : vec4<f32> = (textureSample((baseColor_texture_0), (baseColor_sampler_0), (_S8.uv_2)));
+    var surface_0 : vec3<f32> = SafeNormalize_0(_S8.normal_0);
+    var _S10 : pixelOutput_0 = pixelOutput_0( vec4<f32>(HoldHdr_0(_S9.xyz * draw_0.tint_0.xyz * (frame_0.lit_0.ambientColor_0.xyz + frame_0.lit_0.lightColor_0.xyz * vec3<f32>(max(0.0f, dot(surface_0, frame_0.lit_0.lightDirection_0.xyz))) * vec3<f32>(ShadowShare_0(shadowMap_texture_0, shadowMap_sampler_0, _S8.lightPosition_1, max(0.0f, dot(surface_0, frame_0.lit_0.lightDirection_0.xyz)), frame_0.shadowParams_0)))), _S9.w * draw_0.tint_0.w) );
+    return _S10;
+}
+)wgsl";
+
+        // The Wgsl form of `GpuSingleDraw::kSource` with DEPTH_ONLY: `slangc` with BAGI_WGSL, rewritten as a cook does (WgslRewrite.h)
+        constexpr StringView kSingleShadowDepthVertex = R"wgsl(struct _MatrixStorage_float4x4_ColMajorstd140_0
+{
+    @align(16) data_0 : array<vec4<f32>, i32(4)>,
+};
+
+struct DrawConstants_std140_0
+{
+    @align(16) model_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) tint_0 : vec4<f32>,
+};
+
+@binding(2) @group(0) var<uniform> draw_0 : DrawConstants_std140_0;
+struct ShadowPassConstants_std140_0
+{
+    @align(16) lightViewProjection_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+};
+
+@binding(0) @group(0) var<uniform> frame_0 : ShadowPassConstants_std140_0;
+struct vertexOutput_0
+{
+    @builtin(position) output_0 : vec4<f32>,
+};
+
+struct vertexInput_0
+{
+    @location(0) position_0 : vec3<f32>,
+};
+
+@vertex
+fn vsMain( _S1 : vertexInput_0) -> vertexOutput_0
+{
+    var _S2 : vertexOutput_0 = vertexOutput_0( ((((((vec4<f32>(_S1.position_0, 1.0f)) * (mat4x4<f32>(draw_0.model_0.data_0[i32(0)][i32(0)], draw_0.model_0.data_0[i32(1)][i32(0)], draw_0.model_0.data_0[i32(2)][i32(0)], draw_0.model_0.data_0[i32(3)][i32(0)], draw_0.model_0.data_0[i32(0)][i32(1)], draw_0.model_0.data_0[i32(1)][i32(1)], draw_0.model_0.data_0[i32(2)][i32(1)], draw_0.model_0.data_0[i32(3)][i32(1)], draw_0.model_0.data_0[i32(0)][i32(2)], draw_0.model_0.data_0[i32(1)][i32(2)], draw_0.model_0.data_0[i32(2)][i32(2)], draw_0.model_0.data_0[i32(3)][i32(2)], draw_0.model_0.data_0[i32(0)][i32(3)], draw_0.model_0.data_0[i32(1)][i32(3)], draw_0.model_0.data_0[i32(2)][i32(3)], draw_0.model_0.data_0[i32(3)][i32(3)]))))) * (mat4x4<f32>(frame_0.lightViewProjection_0.data_0[i32(0)][i32(0)], frame_0.lightViewProjection_0.data_0[i32(1)][i32(0)], frame_0.lightViewProjection_0.data_0[i32(2)][i32(0)], frame_0.lightViewProjection_0.data_0[i32(3)][i32(0)], frame_0.lightViewProjection_0.data_0[i32(0)][i32(1)], frame_0.lightViewProjection_0.data_0[i32(1)][i32(1)], frame_0.lightViewProjection_0.data_0[i32(2)][i32(1)], frame_0.lightViewProjection_0.data_0[i32(3)][i32(1)], frame_0.lightViewProjection_0.data_0[i32(0)][i32(2)], frame_0.lightViewProjection_0.data_0[i32(1)][i32(2)], frame_0.lightViewProjection_0.data_0[i32(2)][i32(2)], frame_0.lightViewProjection_0.data_0[i32(3)][i32(2)], frame_0.lightViewProjection_0.data_0[i32(0)][i32(3)], frame_0.lightViewProjection_0.data_0[i32(1)][i32(3)], frame_0.lightViewProjection_0.data_0[i32(2)][i32(3)], frame_0.lightViewProjection_0.data_0[i32(3)][i32(3)])))) );
+    return _S2;
+}
+)wgsl";
+
         Vector<uint8_t> BytesOfText(StringView text) {
             return {text.begin(), text.end()};
         }
@@ -258,6 +646,46 @@ fn fsMain( _S1 : pixelInput_0, @builtin(position) position_0 : vec4<f32>) -> pix
             return shader;
         }
 
+        CompiledShader MakeSingleLit() {
+            CompiledShader shader;
+            shader.name = String(GpuSingleDraw::Shaders().lit.ToStringView());
+            shader.reflection.frameConstantsSize = sizeof(FrameConstants);
+            shader.reflection.drawConstantsSize = sizeof(GpuSingleDraw::SingleDrawConstants);
+            shader.reflection.vertexLocations = {0, 1, 2};
+            shader.reflection.textureSlots = 1;
+            shader.reflection.textureNames = {"baseColor"};
+            shader.reflection.parameters = {{.name = "tint", .offset = offsetof(GpuSingleDraw::SingleDrawConstants, tint), .components = 4}};
+            shader.blobs.Set(ShaderForm::Wgsl, ShaderStage::Vertex, BytesOfText(kSingleLitVertex));
+            shader.blobs.Set(ShaderForm::Wgsl, ShaderStage::Fragment, BytesOfText(kSingleLitFragment));
+            return shader;
+        }
+
+        CompiledShader MakeSingleShadowedLit() {
+            CompiledShader shader;
+            shader.name = String(GpuSingleDraw::Shaders().shadowedLit.ToStringView());
+            shader.reflection.frameConstantsSize = sizeof(ShadowedFrameConstants);
+            shader.reflection.drawConstantsSize = sizeof(GpuSingleDraw::SingleDrawConstants);
+            shader.reflection.vertexLocations = {0, 1, 2};
+            shader.reflection.textureSlots = 2;
+            shader.reflection.textureNames = {"baseColor", "shadowMap"};
+            shader.reflection.parameters = {{.name = "tint", .offset = offsetof(GpuSingleDraw::SingleDrawConstants, tint), .components = 4}};
+            shader.blobs.Set(ShaderForm::Wgsl, ShaderStage::Vertex, BytesOfText(kSingleShadowedLitVertex));
+            shader.blobs.Set(ShaderForm::Wgsl, ShaderStage::Fragment, BytesOfText(kSingleShadowedLitFragment));
+            return shader;
+        }
+
+        CompiledShader MakeSingleShadowDepth() {
+            CompiledShader shader;
+            shader.name = String(GpuSingleDraw::Shaders().shadowDepth.ToStringView());
+            shader.reflection.frameConstantsSize = sizeof(ShadowPassConstants);
+            shader.reflection.drawConstantsSize = sizeof(GpuSingleDraw::SingleDrawConstants);
+            shader.reflection.vertexLocations = {0};
+            shader.reflection.fragmentStage = false;
+            shader.reflection.parameters = {{.name = "tint", .offset = offsetof(GpuSingleDraw::SingleDrawConstants, tint), .components = 4}};
+            shader.blobs.Set(ShaderForm::Wgsl, ShaderStage::Vertex, BytesOfText(kSingleShadowDepthVertex));
+            return shader;
+        }
+
     }  // namespace
 
     Optional<CompiledShader> CookedShader(StringView name) {
@@ -266,6 +694,15 @@ fn fsMain( _S1 : pixelInput_0, @builtin(position) position_0 : vec4<f32>) -> pix
         }
         if (name == Gpu2DMaterial::kShader) {
             return MakeGameSprite();
+        }
+        if (name == GpuSingleDraw::Shaders().lit.ToStringView()) {
+            return MakeSingleLit();
+        }
+        if (name == GpuSingleDraw::Shaders().shadowedLit.ToStringView()) {
+            return MakeSingleShadowedLit();
+        }
+        if (name == GpuSingleDraw::Shaders().shadowDepth.ToStringView()) {
+            return MakeSingleShadowDepth();
         }
         return {};
     }

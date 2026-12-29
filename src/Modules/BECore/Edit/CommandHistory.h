@@ -133,8 +133,13 @@ namespace BECore {
         /// Brings what a command names to one side; false when it cannot. It must not call the history that runs it
         using ApplyCommand = FunctionRef<bool(IEditCommand&, EditSide)>;
 
-        /// Records a step that is already applied: the history only keeps it
-        void Push(EditStep step);
+        /**
+         * @brief Records a step that is already applied: the history only keeps it
+         *
+         * Answers the step it did not keep, for an owner to take back what it noted with it, since no undo of it can come: @p step when that changes nothing,
+         * the open top step when @p step joined it and brought it back to where it began. Empty otherwise.
+         */
+        Optional<EditStep> Push(EditStep step);
 
         /// The open top step takes nothing more: call it where a gesture ends
         void Seal() {
@@ -213,7 +218,8 @@ namespace BECore {
         }
 
     private:
-        void Merge(EditStep newer);
+        /// Answers the top step when @p newer brought it back to where it began, which removes it
+        Optional<EditStep> Merge(EditStep newer);
         void Append(EditStep step);
         /// Applies every command of the step, the last one first for `Before`; false when any failed
         [[nodiscard]] bool ApplyStep(size_t index, EditSide side, ApplyCommand apply);

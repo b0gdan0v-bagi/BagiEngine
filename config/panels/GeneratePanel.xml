@@ -40,7 +40,7 @@
     <element type="PanelText" id="setupCurrent" bind="art.setup.current" wrap="true" visible="art.setup.busy and art.setup.hasCurrent"/>
     <element type="PanelProgress" id="setupProgress" bind="art.setup.progress" textBind="art.setup.progressText" visible="art.setup.busy and art.setup.hasProgress"/>
     <element type="PanelText" id="setupLog" bind="art.setup.log" style="Disabled" visible="art.setup.busy and art.setup.hasLog"/>
-    <element type="PanelButton" id="setupCancel" icon="x" text="Cancel" command="artgen.setup" argument="cancel" enableWhen="!art.setup.cancelRequested" visible="art.setup.busy and art.setup.cancelShown" tooltip="Stop the install; what is downloaded stays and the next install resumes"/>
+    <element type="PanelButton" id="setupCancel" icon="x" text="Cancel" command="artgen.setup" argument="cancel" enableWhen="!art.setup.cancelRequested" visible="art.setup.busy and art.setup.cancelShown" tooltip="Stop the action; what an install has downloaded stays and the next install resumes"/>
     <element type="PanelText" id="setupFailed" icon="circle-alert" bind="art.setup.error" style="Error" visible="art.setup.failed"/>
     <element type="PanelText" id="setupDone" bind="art.setup.doneLog" style="Disabled" visible="art.setup.hasDoneLog"/>
     <element type="PanelText" id="setupError" bind="art.setup.setupError" style="Error" visible="art.setup.hasSetupError"/>
@@ -180,7 +180,7 @@
                 <element type="PanelNumber" id="seed" bind="art.run.seed" input="true" visible="!art.run.randomSeed"/>
               </elements>
             </element>
-            <element type="PanelCheckbox" id="keepVariants" bind="art.run.keepVariants" text="Keep the variants on screen" tooltip="The new images are added to the ones shown instead of replacing them"/>
+            <element type="PanelCheckbox" id="keepVariants" bind="art.run.keepVariants" text="Keep the variants on screen" tooltip="The new images are added to the ones shown instead of replacing them; one with the seed of a shown image replaces that image"/>
             <element type="PanelText" id="price" bind="art.price.text" wrap="true" visible="art.price.shown"/>
             <element type="PanelText" id="priceSpend" bind="art.price.spend" style="Disabled" wrap="true" visible="art.price.hasSpend and !art.price.spendUnknown"/>
             <element type="PanelText" id="priceSpendUnknown" bind="art.price.spend" style="Warning" wrap="true" visible="art.price.spendUnknown"/>
@@ -232,6 +232,7 @@
               </elements>
             </element>
             <element type="PanelText" id="acceptNote" bind="art.accept.note" style="Disabled" wrap="true" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick"/>
+            <element type="PanelText" id="imageReplaces" bind="art.accept.replacesText" style="Warning" wrap="true" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick and art.accept.replaces"/>
             <element type="PanelText" id="imageAccepted" bind="art.accept.message" style="Success" wrap="true" visible="!art.run.isSetJob and art.run.hasImages and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle != Error"/>
             <element type="PanelText" id="imageAcceptFailed" bind="art.accept.message" style="Error" wrap="true" visible="!art.run.isSetJob and art.run.hasImages and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle == Error"/>
             <element type="PanelRow" id="acceptedRow" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick and art.accept.hasAccepted">
@@ -249,6 +250,7 @@
             <element type="PanelText" id="modelNameInvalid" text="1 to 64 of A-Z a-z 0-9 _ -" style="Warning" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.nameWarning"/>
             <element type="PanelCheckbox" id="modelUseOnSelected" bind="art.accept.useOnSelected" text="Use on the selected node" enableWhen="art.accept.haveNode" tooltipBind="art.accept.useOnSelectedTip" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
             <element type="PanelButton" id="acceptModel" icon="check" text="Accept" command="artgen.accept" argument="model" enableWhen="art.accept.spriteValid" tooltip="Write the file into the app and reload what shows it. The engine reads it first and refuses one it cannot load. Both files are in git." visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
+            <element type="PanelText" id="modelReplaces" bind="art.accept.replacesText" style="Warning" wrap="true" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.replaces"/>
             <element type="PanelText" id="modelAccepted" bind="art.accept.message" style="Success" wrap="true" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle != Error"/>
             <element type="PanelText" id="modelAcceptFailed" bind="art.accept.message" style="Error" wrap="true" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.hasMessage and art.accept.messageStyle == Error"/>
             <element type="PanelSlot" id="models" name="artgenModels" visible="!art.run.isSetJob and art.run.hasModels"/>
@@ -288,6 +290,7 @@
             <element type="PanelText" id="soundNameInvalid" text="1 to 64 of A-Z a-z 0-9 _ -" style="Warning" visible="!art.run.isSetJob and art.run.hasSounds and art.soundAccept.hasPick and !art.soundAccept.replaceClip and art.accept.nameWarning"/>
             <element type="PanelCheckbox" id="soundUseOnSelected" bind="art.accept.useOnSelected" text="Use on the selected node" enableWhen="art.accept.haveNode" tooltipBind="art.soundAccept.useOnSelectedTip" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick"/>
             <element type="PanelButton" id="acceptSound" icon="check" text="Accept" command="artgen.accept" argument="sound" enableWhen="art.soundAccept.canAccept" tooltipBind="art.soundAccept.acceptTip" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick"/>
+            <element type="PanelText" id="soundReplaces" bind="art.accept.replacesText" style="Warning" wrap="true" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick and !art.soundAccept.replaceClip and art.accept.replaces"/>
             <element type="PanelText" id="soundAccepted" bind="art.accept.message" style="Success" wrap="true" visible="!art.run.isSetJob and art.run.hasSounds and art.soundAccept.hasPick and art.accept.hasMessage and art.accept.messageStyle != Error"/>
             <element type="PanelText" id="soundAcceptFailed" bind="art.accept.message" style="Error" wrap="true" visible="!art.run.isSetJob and art.run.hasSounds and art.soundAccept.hasPick and art.accept.hasMessage and art.accept.messageStyle == Error"/>
             <element type="PanelSlot" id="sounds" name="artgenSounds" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds"/>

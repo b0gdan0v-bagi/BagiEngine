@@ -27,6 +27,7 @@
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PhoneLayoutModel.h>
+#include <Widgets/Feedback/ProjectHistorySession.h>
 #include <Widgets/TextureEditor/SpriteDetail.h>
 
 namespace BECore {
@@ -165,6 +166,10 @@ namespace BECore {
 
     void AssetBrowserPanelModel::SetEviction(Eviction eviction) {
         _eviction = std::move(eviction);
+    }
+
+    void AssetBrowserPanelModel::SetKeepPoint(KeepPoint keepPoint) {
+        _keepPoint = std::move(keepPoint);
     }
 
     void AssetBrowserPanelModel::SetDocuments(const EditorDocuments& documents) {
@@ -702,12 +707,21 @@ namespace BECore {
         ShowOldPath(*target);
         if (!info || !IsSameState(*info, _changeStamp) || !ShowSameLines(users, change.users) || change.cookedFormStays != shownCooked || change.lowerLayerShows != shownLower) {
             _changeStamp = info.value_or(FileInfo{});
+            // The yes to go on without a point was for what the dialog showed then
+            change.withoutPoint = false;
             ShowUsers(std::move(users));
             ShowProblem(String(kChangedMeanwhile));
             return;
         }
 
         const String oldPath = change.path;
+        const String label = "Before {} {}"_format(rename ? "renaming" : "deleting", oldPath);
+        const auto kept = _keepPoint ? _keepPoint(label, target->file) : ProjectHistorySession::GetInstance().KeepFile(label, target->file);
+        if (!kept && !change.withoutPoint) {
+            change.withoutPoint = true;
+            ShowProblem("No restore point holds this file: {}. Confirm again to {} it without one"_format(kept.error(), rename ? "rename" : "delete"));
+            return;
+        }
         const auto done = rename ? RenameAsset(Files(), oldPath, change.newName) : DeleteAsset(Files(), oldPath);
         _view.change = AssetChangeView{};
         if (!done) {

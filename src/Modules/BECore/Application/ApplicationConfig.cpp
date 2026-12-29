@@ -85,7 +85,7 @@ namespace BECore {
             if (!file) {
                 continue;
             }
-            auto opened = OpenDeserializer(file->View(), ConfigManager::IsStrictLayout());
+            auto opened = OpenDeserializerOfFile(*file, ConfigManager::IsStrictLayout());
             if (!opened) {
                 LOG_WARNING("Config '{}': {}", name.ToStringView(), opened.error());
                 return nullptr;

@@ -1,5 +1,7 @@
 #include "WindowsProcessText.h"
 
+#include <BECore/File/Path.h>
+#include <BECore/Utils/AsciiText.h>
 #include <SDL3/SDL_platform_defines.h>
 
 #if defined(SDL_PLATFORM_WINDOWS)
@@ -43,6 +45,14 @@ namespace BECore::WindowsProcessText {
         }
         line.append(backslashes * 2, '\\');
         line.push_back('"');
+    }
+
+    bool IsBatchFile(StringView program) {
+        while (!program.empty() && (program.back() == '.' || program.back() == ' ')) {
+            program.remove_suffix(1);
+        }
+        const StringView extension = PathExtension(program);
+        return AsciiText::EqualsIgnoreCase(extension, ".bat") || AsciiText::EqualsIgnoreCase(extension, ".cmd");
     }
 
 #if defined(SDL_PLATFORM_WINDOWS)

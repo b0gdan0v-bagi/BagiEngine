@@ -114,13 +114,14 @@ namespace BECore {
         BE_FUNCTION virtual bool Initialize(IMainWindow& window) = 0;
         BE_FUNCTION virtual void Destroy() = 0;
         // Starts the frame and names the colour the back buffer starts it with. The application calls it once per frame, before anything
-        // draws into the back buffer; an offscreen target may be drawn first. SDL fills the back buffer at once, Vulkan keeps the colour for the
-        // swapchain pass that opens at the first draw into the back buffer.
+        // draws into the back buffer; an offscreen target may be drawn first. The SDL renderer fills the back buffer at once, a GPU backend keeps
+        // the colour for the pass of the back buffer that opens later.
         BE_FUNCTION virtual void BeginFrame(const Color& clearColor) = 0;
         BE_FUNCTION virtual void EndFrame() = 0;
-        // Names the colour the next offscreen pass starts with, so call it before SetRenderTarget(). Vulkan takes it for that pass and then goes
-        // back to opaque black, so a clear made for an offscreen target does not tint the back buffer. SDL also fills the back buffer at once,
-        // but only outside a frame (before BeginFrame() or after Present()): inside a frame the back buffer keeps the colour of BeginFrame().
+        // Names the colour the next offscreen pass starts with, so call it before SetRenderTarget(). The next SetRenderTarget() uses the colour up
+        // and the one after starts opaque black, so a clear made for an offscreen target does not tint the back buffer. The SDL renderer also
+        // fills the back buffer at once, but only outside a frame (before BeginFrame() or after Present()): inside a frame the back buffer keeps
+        // the colour of BeginFrame(). A GPU backend never fills it here.
         BE_FUNCTION virtual void Clear(const Color& color) = 0;
         BE_FUNCTION virtual void Present() = 0;
         // The draws are written once, here, for every backend: they check, apply the view transform and the opacity, and gather or hand over the
@@ -206,7 +207,7 @@ namespace BECore {
         }
 
         // Size in pixels of the target being drawn into: the offscreen target between SetRenderTarget() and
-        // UnsetRenderTarget(), else the back buffer while its pass is open. 0 before the first pass.
+        // UnsetRenderTarget(), else the back buffer once the renderer has started, also between frames. 0 before the start and after Destroy().
         virtual float GetOutputWidth() const = 0;
         virtual float GetOutputHeight() const = 0;
 
@@ -214,9 +215,8 @@ namespace BECore {
         // on the calling thread, from Present() or the RenderPresentEvent, not from here. A backend that reads its output back asynchronously
         // calls it frames later (GetMaxCaptureDelayFrames()). A new request replaces one not yet taken, whose callback gets an error; an empty
         // @p callback is never called and only drops the pending request. Once a lost device leaves a GPU backend drawing nothing, the pending
-        // request is answered with an error and a new one at once (not yet the WebGL one, which can hold a request until its context is back or
-        // Destroy()). The default, for a backend that cannot read its output back, calls @p callback at once with an error. In a skipped frame:
-        // SetPictureSkipped().
+        // request is answered with an error and a new one at once. The default, for a backend that cannot read its output back, calls @p callback
+        // at once with an error. In a skipped frame: SetPictureSkipped().
         virtual void RequestCapture(CaptureCallback callback);
 
         // RequestCapture() for @p target instead of the back buffer: @p callback gets the target as the frame being drawn leaves it, once, on the

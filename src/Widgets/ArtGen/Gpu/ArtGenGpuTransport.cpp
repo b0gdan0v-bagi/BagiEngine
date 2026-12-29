@@ -3,7 +3,7 @@
 #include <BECore/Time/FrameWake.h>
 
 #if BE_WITH_REMOTE_CONTROL
-#include <BECore/Threading/Mutex.h>
+#include <BECore/Utils/RequestWorker.h>
 #include <RemoteControl/HttpClient.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #endif
@@ -75,90 +75,26 @@ namespace BECore {
             return reply;
         }
 
-        /// HttpClient::Send() on a thread that starts with the first request. A Start() while a request runs waits for it, a second one
-        /// replaces the one waiting. The request, and with it the token, is gone from here once its answer is made
+        /// HttpClient::Send() on a RequestWorker, whose rules of a second Start() and of the reply apply. The destructor returns within
+        /// Socket::kWakeInterval of a request in flight; a name lookup and a blocked write are the waits it cannot end
         class HttpArtGenGpuTransport final : public IArtGenGpuTransport {
         public:
-            HttpArtGenGpuTransport() = default;
-
-            HttpArtGenGpuTransport(const HttpArtGenGpuTransport&) = delete;
-            HttpArtGenGpuTransport& operator=(const HttpArtGenGpuTransport&) = delete;
-
-            /// Returns within Socket::kWakeInterval of a request in flight; a name lookup and a blocked write are the waits it cannot end
-            ~HttpArtGenGpuTransport() override {
-                {
-                    LockGuard lock(_mutex);
-                    _stop = true;
-                    _pending.reset();
-                    _cancel.store(true);
-                }
-                _wake.notify_all();
-                if (_worker.joinable()) {
-                    _worker.join();
-                }
-            }
+            HttpArtGenGpuTransport() : _worker(BE_LOCK_SITE("ArtGen GPU transport"), kThreadName, kThreadOrder, &Ask, &WakeMainLoop) {}
 
             void Start(ArtGenGpuRequest request) override {
-                if (!_worker.joinable()) {
-                    _worker = Thread(kThreadName, kThreadOrder, [this] { WorkerMain(); });
-                }
-                {
-                    LockGuard lock(_mutex);
-                    _pending = std::move(request);
-                }
-                _wake.notify_one();
+                _worker.Start(std::move(request));
             }
 
             Optional<ArtGenGpuReply> TakeReply() override {
-                LockGuard lock(_mutex);
-                Optional<ArtGenGpuReply> reply = std::move(_reply);
-                _reply.reset();
-                return reply;
+                return _worker.TakeReply();
             }
 
             void Cancel() override {
-                LockGuard lock(_mutex);
-                _pending.reset();
-                if (_busy) {
-                    _cancel.store(true);
-                }
+                _worker.Cancel();
             }
 
         private:
-            void WorkerMain() {
-                UniqueLock lock(_mutex);
-                while (true) {
-                    _wake.wait(lock, [this] { return _stop || _pending.has_value(); });
-                    if (_stop) {
-                        return;
-                    }
-                    // The request lives in this scope only: its token is gone with it
-                    {
-                        ArtGenGpuRequest request = std::move(*_pending);
-                        _pending.reset();
-                        _busy = true;
-                        _cancel.store(false);
-                        lock.unlock();
-                        ArtGenGpuReply reply = Ask(request, _cancel);
-                        lock.lock();
-                        _busy = false;
-                        _reply = std::move(reply);
-                    }
-                    lock.unlock();
-                    WakeMainLoop();
-                    lock.lock();
-                }
-            }
-
-            Mutex _mutex{BE_LOCK_SITE("ArtGen GPU transport")};
-            ConditionVariable _wake;
-            Thread _worker;
-            Optional<ArtGenGpuRequest> _pending;
-            Optional<ArtGenGpuReply> _reply;
-            bool _busy = false;
-            bool _stop = false;
-            /// Read by HttpClient::Send() on the worker; set under the mutex
-            std::atomic<bool> _cancel{false};
+            RequestWorker<ArtGenGpuRequest, ArtGenGpuReply> _worker;
         };
 
     }  // namespace

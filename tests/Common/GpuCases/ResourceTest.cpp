@@ -2,6 +2,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Vertex3D.h>
 #include <Common/GpuCases/GpuTestBackend.h>
+#include <Common/GpuSingleDraw.h>
 #include <CoreSDL/SDLScreenshot.h>
 
 // The buffers, textures, targets and pipelines every GPU backend must make or refuse alike
@@ -105,27 +106,27 @@ namespace BECore::Tests {
     TEST(BE_GPU_SUITE(ResourceTest), PipelinesOfEveryBlendCullAndDepthStateAreMade) {
         ForEachDevice([](IGpuDevice& device) {
             for (const BlendMode blend : {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply}) {
-                PipelineDesc desc = Renderer3D::MakeLitPipelineDesc();
+                PipelineDesc desc = GpuSingleDraw::MakeSingleLitPipelineDesc();
                 desc.blend = blend;
                 ExpectPipeline(device, desc);
             }
 
-            PipelineDesc flat = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc flat = GpuSingleDraw::MakeSingleLitPipelineDesc();
             flat.depthTest = false;
             flat.depthWrite = false;
             flat.depthFormat = DepthFormat::None;
             flat.cullMode = CullMode::None;
             ExpectPipeline(device, flat);
 
-            PipelineDesc writeOnly = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc writeOnly = GpuSingleDraw::MakeSingleLitPipelineDesc();
             writeOnly.depthTest = false;
             writeOnly.cullMode = CullMode::Front;
             ExpectPipeline(device, writeOnly);
 
-            ExpectPipeline(device, Renderer3D::MakeShadowedLitPipelineDesc());
+            ExpectPipeline(device, GpuSingleDraw::MakeSingleShadowedLitPipelineDesc());
 
-            ExpectPipeline(device, Renderer3D::MakeShadowDepthPipelineDesc());
-            PipelineDesc untested = Renderer3D::MakeShadowDepthPipelineDesc();
+            ExpectPipeline(device, GpuSingleDraw::MakeSingleShadowDepthPipelineDesc());
+            PipelineDesc untested = GpuSingleDraw::MakeSingleShadowDepthPipelineDesc();
             untested.depthTest = false;
             untested.cullMode = CullMode::None;
             ExpectPipeline(device, untested);
@@ -135,14 +136,14 @@ namespace BECore::Tests {
     TEST(BE_GPU_SUITE(ResourceTest), PipelinesWithAnInstanceLayoutAreMade) {
         ForEachDevice([](IGpuDevice& device) {
             // Attributes the shader does not read
-            PipelineDesc unread = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc unread = GpuSingleDraw::MakeSingleLitPipelineDesc();
             unread.instanceLayout.stride = 2 * VertexFormatSize(VertexFormat::Float4);
             unread.instanceLayout.AddAttribute(kVertex3DUvLocation + 1, VertexFormat::Float4, 0);
             unread.instanceLayout.AddAttribute(kVertex3DUvLocation + 2, VertexFormat::Float4, VertexFormatSize(VertexFormat::Float4));
             ExpectPipeline(device, unread);
 
             // An input the shader reads, taken once per instance
-            PipelineDesc read = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc read = GpuSingleDraw::MakeSingleLitPipelineDesc();
             read.vertexLayout = {};
             read.vertexLayout.stride = sizeof(Vertex3D);
             read.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
@@ -160,27 +161,27 @@ namespace BECore::Tests {
 
     TEST(BE_GPU_SUITE(ResourceTest), ARefusedPipelineSaysWhy) {
         ForEachDevice([](IGpuDevice& device) {
-            PipelineDesc frame = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc frame = GpuSingleDraw::MakeSingleLitPipelineDesc();
             frame.frameConstantsSize -= kConstantsAlignment;
             ExpectRefusal(device, frame, "the shader declares");
 
-            PipelineDesc draw = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc draw = GpuSingleDraw::MakeSingleLitPipelineDesc();
             draw.drawConstantsSize = 0;
             ExpectRefusal(device, draw, "the shader declares");
 
-            PipelineDesc noNormal = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc noNormal = GpuSingleDraw::MakeSingleLitPipelineDesc();
             noNormal.vertexLayout = {};
             noNormal.vertexLayout.stride = sizeof(Vertex3D);
             noNormal.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
             noNormal.vertexLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, offsetof(Vertex3D, uv));
             ExpectRefusal(device, noNormal, "reads location 1");
 
-            PipelineDesc withColor = Renderer3D::MakeShadowDepthPipelineDesc();
+            PipelineDesc withColor = GpuSingleDraw::MakeSingleShadowDepthPipelineDesc();
             withColor.colorAttachment = true;
             ExpectRefusal(device, withColor, "no fragment stage");
 
             // A rule every backend applies (ValidatePipelineDesc)
-            PipelineDesc noDepthFormat = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc noDepthFormat = GpuSingleDraw::MakeSingleLitPipelineDesc();
             noDepthFormat.depthFormat = DepthFormat::None;
             ExpectRefusal(device, noDepthFormat, "no depth format");
         });
@@ -207,10 +208,6 @@ namespace BECore::Tests {
 
             EXPECT_FALSE(renderer.CreateTexture(pixels.data(), 0, kHeight));
             EXPECT_FALSE(renderer.CreateTexture(nullptr, kWidth, kHeight));
-            // Last, so that a backend that cannot take it has had every other expectation
-            if (!GpuBackend::RefusesImpossibleSizes()) {
-                GTEST_SKIP() << "The backend does not refuse a texture over the device's limit: it reads past the pixels";
-            }
             EXPECT_FALSE(renderer.CreateTexture(pixels.data(), kBeyondAnyDevice, 1));
             EXPECT_EQ(renderer.TakeRenderCounters().textureUploadBytes, 0u);
         });
@@ -239,7 +236,6 @@ namespace BECore::Tests {
                 EXPECT_NE(target->GetImGuiTextureId(), nullptr);
             }
 
-            // The output has no size before the first pass (IRenderer::GetOutputWidth())
             CaptureFrame(renderer, kBackground, [] {});
             // Between frames nothing is bound
             renderer.SetRenderTarget(target.Get());
@@ -261,9 +257,6 @@ namespace BECore::Tests {
             EXPECT_EQ(renderer.GetOutputWidth(), static_cast<float>(kSide));
             ExpectPixel(GpuBackend::ReadTarget(renderer, *target), 0, 0, kBlack);
 
-            if (!GpuBackend::RefusesImpossibleSizes()) {
-                GTEST_SKIP() << "The backend does not refuse a render target of a size the device cannot make";
-            }
             EXPECT_FALSE(renderer.CreateRenderTarget(0, kTextureHeight));
             EXPECT_FALSE(renderer.CreateRenderTarget(kTextureWidth, kBeyondAnyDevice));
         });
@@ -271,9 +264,6 @@ namespace BECore::Tests {
 
     // What the backend of the first start made is neither drawn nor drawn into by the second
     TEST(BE_GPU_SUITE(ResourceTest), WhatOutlivesDestroyIsHarmless) {
-        if (!GpuBackend::SurvivesWhatOutlivesDestroy()) {
-            GTEST_SKIP() << "The backend asks its destroyed device for a texture and does not refuse the capture of a target of an earlier start";
-        }
         GpuBackend::ForEachRestartable(kSide, kSide, [](IRenderer& renderer, FunctionRef<bool()> start) {
             const PixelBuffer pixels = SolidImage(kTextureWidth, kTextureHeight, kRed);
             const IntrusivePtr<ITexture> texture = renderer.CreateTexture(pixels.rgba.data(), kTextureWidth, kTextureHeight);

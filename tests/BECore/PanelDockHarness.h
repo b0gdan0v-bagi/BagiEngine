@@ -22,7 +22,8 @@ namespace BECore::Tests {
     inline constexpr auto kHistory = "History"_intern;
     inline constexpr auto kPreferences = "Preferences"_intern;
 
-    inline constexpr ImVec2 kDisplaySize{1600.0f, 900.0f};
+    // Internal linkage: another harness has this name with another size, and as one inline variable the linker would keep either
+    constexpr ImVec2 kDisplaySize{1600.0f, 900.0f};
     inline constexpr ImVec2 kFloatingSize{480.0f, 360.0f};
     inline constexpr float kFrameSeconds = 1.0f / 60.0f;
     inline constexpr int kSettleFrames = 4;

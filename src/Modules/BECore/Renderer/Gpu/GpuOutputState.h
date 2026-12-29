@@ -19,6 +19,8 @@ namespace BECore {
     public:
         /// Why a frame cannot answer the capture of a target
         static constexpr StringView kUnwrittenTarget = "nothing has drawn into the render target";
+        /// What a capture still pending at Reset() is answered with, for a backend that holds captures of its own too
+        static constexpr StringView kDestroyed = "the renderer was destroyed before the capture was taken";
 
         /// @p backend starts each line of the log, a literal
         explicit GpuOutputState(StringView backend) : _backend(backend) {}
@@ -62,6 +64,10 @@ namespace BECore {
         /// Nothing is drawn any more: answers the pending request with @p reason, a literal, and refuses later ones with it. The callback may
         /// call the renderer, so call this where that is safe
         void LoseDevice(StringView reason);
+        /// The device is there again after LoseDevice(), as a GL context that a later reset has set up: requests are taken again
+        void RestoreDevice() {
+            _lostReason = {};
+        }
         /// The UI that showed a target is shut down, so nobody waits for its picture. True when a capture of a target was pending
         bool EndTargetCapture();
         /// The request a frame has to answer; new ones come in through the methods above

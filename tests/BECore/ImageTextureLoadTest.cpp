@@ -7,6 +7,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
@@ -139,6 +140,7 @@ namespace BECore::Tests {
 
     TEST_F(ImageTextureLoadTest, TheFileIsReadOnThePoolAndUpdateOnlyUploads) {
         const TestTempFolder folder("image_texture_load");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePng(folder, "picture.png");
         _renderer->TakeRenderCounters();
 
@@ -162,6 +164,7 @@ namespace BECore::Tests {
 
     TEST_F(ImageTextureLoadTest, ACookedFileOfThePictureIsReadInItsPlace) {
         const TestTempFolder folder("image_texture_cooked");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePng(folder, "picture.png");
         ASSERT_NO_FATAL_FAILURE(WriteCooked(path));
         _renderer->TakeRenderCounters();
@@ -179,6 +182,7 @@ namespace BECore::Tests {
 
     TEST_F(ImageTextureLoadTest, ABlockingLoadReadsTheCookedFileWithTheLevelsOfItsSprites) {
         const TestTempFolder folder("image_texture_cooked_sync");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePng(folder, "flat.png");
         SpriteEntry optOut;
         optOut.name = "ImageTextureLoadCookedOneLevel"_intern;
@@ -197,6 +201,7 @@ namespace BECore::Tests {
 
     TEST_F(ImageTextureLoadTest, AStaleABrokenAndARefusedCookedFileLeaveThePicture) {
         const TestTempFolder folder("image_texture_not_cooked");
+        const ScopedContentMount mount(folder.Root());
         // Cooked with other mips than the load asks for, as after a change of the sprites of the picture
         const String stale = WritePng(folder, "stale.png");
         ASSERT_NO_FATAL_FAILURE(WriteCooked(stale, TextureMips::None()));
@@ -222,6 +227,7 @@ namespace BECore::Tests {
 
     TEST_F(ImageTextureLoadTest, ACookedFileWithoutItsPictureLoadsNothing) {
         const TestTempFolder folder("image_texture_orphan");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePng(folder, "gone.png");
         ASSERT_NO_FATAL_FAILURE(WriteCooked(path));
         RemoveFileIfPresent(path);
@@ -234,6 +240,7 @@ namespace BECore::Tests {
 
     TEST_F(ImageTextureLoadTest, ABackgroundLoadHasTheLevelsItsSpritesAskFor) {
         const TestTempFolder folder("image_texture_mips");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePng(folder, "flat.png");
         SpriteEntry optOut;
         optOut.name = "ImageTextureLoadOptOut"_intern;
@@ -251,6 +258,7 @@ namespace BECore::Tests {
 
     TEST_F(ImageTextureLoadTest, AMissingAndABrokenFileAreFailed) {
         const TestTempFolder folder("image_texture_broken");
+        const ScopedContentMount mount(folder.Root());
         const String broken = folder.Write("broken.png", "not a picture");
         const String missing = folder.PathOf("missing.png");
 

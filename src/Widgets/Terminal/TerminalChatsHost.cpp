@@ -11,22 +11,18 @@ namespace BECore {
             return;
         }
         _opened = true;
-        _settingsFile = std::move(settingsFile);
-        _settings = LoadTerminalSettings(_settingsFile);
-        _chats.Restore(_settings.chats, _settings.nextChatId);
+        const TerminalSettings settings = _store.Open(std::move(settingsFile));
+        _launcher = settings.launcher;
+        _chats.Restore(settings.chats, settings.nextChatId);
         // What was just read is what the file holds
         _savedVersion = _chats.GetVersion();
     }
 
     void TerminalChatsHost::Persist() {
         _savedVersion = _chats.GetVersion();
-        if (_settingsFile.Empty()) {
-            return;
-        }
-        const TerminalChatsSnapshot snapshot = _chats.Snapshot();
-        _settings.chats = snapshot.chats;
-        _settings.nextChatId = snapshot.nextChatId;
-        if (const auto written = WriteTerminalSettings(_settingsFile, _settings); !written) {
+        if (const auto written = _store.Write(_chats.Snapshot(), _pickedLauncher); written) {
+            _pickedLauncher.reset();
+        } else {
             LOG_WARNING("Terminal: the chats were not remembered: {}", written.error());
         }
     }

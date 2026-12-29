@@ -23,6 +23,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <cmath>
@@ -511,6 +512,7 @@ namespace BECore::Tests {
         }
 
         TestTempFolder _folder{"render_quality"};
+        ScopedContentMount _content{_folder.Root()};
         IntrusivePtr<RecordingRenderer> _renderer;
         IntrusivePtr<SceneManager> _manager;
         QualityLevel _levelBefore = QualityLevel::High;

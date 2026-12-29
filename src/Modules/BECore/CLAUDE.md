@@ -2,14 +2,14 @@
 
 ## CoreManager
 
-Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A new global service goes here, not into another `Singleton`. Services are only forward-declared: a file that uses what a getter returns includes that service's header itself (`Time/Time.h` for `GetTime()`). Member order is construction order. An app reads its command line flags from `GetCommandLine()`, never from `Application`, so a test can set them.
+Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A new global service goes here, not into another `Singleton`. Services are only forward-declared: a file that uses what a getter returns includes that service's header itself (`Time/Time.h` for `GetTime()`). Member order is construction order. An app reads its command line flags from `GetCommandLine()`, never from `Application`, so a test can set them. The arguments and the program path there are UTF-8; on Windows `src/main.cpp` makes them so from the wide command line.
 
 **Lifecycle** (called from `Application`, each takes `PassKey<Application>`):
 
 - `OnApplicationPreInit` runs `InitializeCoreServices()`, then the enabled runtime `ITest`s.
 - `StartFileWatching` comes between the two inits and starts the `FileWatcher` backend when `Application` asks for it (`fileWatch`, see "Run mode").
 - `OnApplicationInit(requested)` creates the widgets of the run mode, then `SceneManager` from `SceneConfig`.
-- `OnGameCycle` is one frame ("Frame order and time"). `OnIdleCycle` replaces it on the manual clock between steps: control requests are served and no frame runs.
+- `OnGameCycle` is one frame ("Frame order and time"). `RunIdleCycle` replaces it on the manual clock between steps and in the background: control requests are served, no frame runs, and the wait is no part of the next frame's time.
 - `PlanFrame`, `RunSleepCycle`: only with frames on demand (`Time/CLAUDE.md`, "The loop").
 - `OnApplicationDeinit`: tweens are cleared without callbacks, the control service shuts down, the shader reloader (it waits for a running compile) and the file watcher stop before the task system goes.
 

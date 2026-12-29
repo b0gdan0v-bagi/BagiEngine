@@ -127,6 +127,14 @@ def count_passing(results):
     return sum(1 for result in results if not is_failing(result))
 
 
+def record_beside(file):
+    """The provenance record to read beside the content file `file`: `<file name>.artgen.json`, which an accept of the editor
+    writes into an app, else `<stem>.artgen.json`, which the art pipeline writes and an older editor wrote."""
+    file = Path(file)
+    named = file.with_name(file.name + PROVENANCE_SUFFIX)
+    return named if named.is_file() else file.with_name(file.stem + PROVENANCE_SUFFIX)
+
+
 def free_seed(out_dir, stem, start):
     """The first seed from `start` up whose file `<stem>_<seed>` (picture, sound or provenance) is not in `out_dir`, or None when
     none is free in MAX_SEED_PROBES seeds or before SEED_LIMIT. A file already there is never written over: an earlier run's
@@ -145,8 +153,10 @@ def prepare_reference(request):
     reference = artgen_reference.reference_of(request.preset, request.reference)
     if reference is None:
         return None, ()
+    # Who named the pictures decides where they may be read from: the request's is an act of its sender, the preset's is content
+    preset = request.preset if request.reference is None else None
     try:
-        resolved = [artgen_reference.resolve_image(request.app_root, image) for image in artgen_reference.images_of(reference)]
+        resolved = [artgen_reference.resolve_image(request.app_root, image, preset) for image in artgen_reference.images_of(reference)]
     except artgen_reference.ReferenceImageError as error:
         raise RequestError(str(error)) from error
     mode, weight = reference["mode"], reference["weight"]

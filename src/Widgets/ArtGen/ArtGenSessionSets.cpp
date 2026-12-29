@@ -187,6 +187,13 @@ namespace BECore {
         if (_run.target == ArtGenTarget::Gpu && IsRunInWork()) {
             _run = ArtGenRun{};
         }
+        // The last chance of a set whose manifest is behind: the sets of this root are dropped below
+        for (ArtGenSet& set : _sets) {
+            if (!set.unsaved.empty()) {
+                SaveSet(set);
+            }
+        }
+        _manifestRetry.reset();
         _appRoot = String(root);
         _inbox.SetRoot(StringView(_appRoot));
         _sets.clear();
@@ -279,7 +286,7 @@ namespace BECore {
                 continue;
             }
             for (const ArtGenSetJob& row : other.jobs) {
-                if (!row.accepted || row.accepted->as != job.accepted->as) {
+                if (!row.accepted || !IsSameArtGenName(row.accepted->as, job.accepted->as)) {
                     continue;
                 }
                 // Equal dates are the legacy case: an accept now takes a date strictly after the others' (NewAcceptDate), but a manifest written
@@ -292,6 +299,19 @@ namespace BECore {
         return nullptr;
     }
 
+    bool ArtGenSession::IsAnotherFileInApp(const ArtGenSet& set, const ArtGenSetJob& job) const {
+        if (_installedCheck == nullptr || !job.accepted || !job.pick) {
+            return false;
+        }
+        const ArtGenSetVariant* picked = BECore::FindVariant(job, *job.pick);
+        if (picked == nullptr || picked->provenance.empty()) {
+            return false;
+        }
+        const Path record = AbsoluteInSet(RootPath(_appRoot), set.name, picked->provenance);
+        const Optional<bool> installed = _installedCheck(StringView(set.kind), StringView(job.accepted->as), record.View());
+        return installed && !*installed;
+    }
+
     String ArtGenSession::NewAcceptDate(const ArtGenSet& set, StringView name) const {
         // The dates are one format, so the text compares as the time does; a date of a hand-edited manifest that is not that format is not one
         StringView latest;
@@ -300,7 +320,7 @@ namespace BECore {
                 continue;
             }
             for (const ArtGenSetJob& row : other.jobs) {
-                if (row.accepted && StringView(row.accepted->as) == name && StringView(row.accepted->date) > latest && ParseArtGenTimestamp(row.accepted->date)) {
+                if (row.accepted && IsSameArtGenName(row.accepted->as, name) && StringView(row.accepted->date) > latest && ParseArtGenTimestamp(row.accepted->date)) {
                     latest = row.accepted->date;
                 }
             }
@@ -318,9 +338,57 @@ namespace BECore {
         return job != nullptr && job->state == ArtGenSetJobState::Running ? job : nullptr;
     }
 
-    void ArtGenSession::SaveSet(const ArtGenSet& set) {
-        if (auto written = WriteManifest(RootPath(_appRoot), set); !written) {
+    void ArtGenSession::SaveSet(ArtGenSet& set) {
+        const auto written = WriteManifest(RootPath(_appRoot), set);
+        if (written) {
+            if (!set.unsaved.empty()) {
+                LOG_INFO("Art generation: the manifest of the set '{}' is written now", set.name);
+                set.unsaved.clear();
+                ++_version;
+            }
+            return;
+        }
+        if (set.unsaved != written.error()) {
             LOG_WARNING("Art generation: the manifest of the set '{}' was not written: {}", set.name, written.error());
+            set.unsaved = written.error();
+            ++_version;
+            AskGpuFrame();  // the next frame starts the wait for another try
+        }
+    }
+
+    void ArtGenSession::RetryUnsavedSets(std::chrono::steady_clock::time_point now) {
+        const auto unsaved = [](const ArtGenSet& set) { return !set.unsaved.empty(); };
+        if (std::none_of(_sets.begin(), _sets.end(), unsaved)) {
+            _manifestRetry.reset();
+            return;
+        }
+        if (_manifestRetry && now >= *_manifestRetry) {
+            for (ArtGenSet& set : _sets) {
+                if (unsaved(set)) {
+                    SaveSet(set);
+                }
+            }
+            _manifestRetry.reset();
+            if (std::none_of(_sets.begin(), _sets.end(), unsaved)) {
+                return;
+            }
+        }
+        if (!_manifestRetry) {
+            _manifestRetry = now + kArtGenManifestRetry;
+        }
+    }
+
+    Optional<String> ArtGenSession::UnsavedOf(StringView name) const {
+        const ArtGenSet* set = FindSet(name);
+        if (set == nullptr || set->unsaved.empty()) {
+            return {};
+        }
+        return set->unsaved;
+    }
+
+    void ArtGenSession::AppendUnsaved(ControlError& error, StringView name) const {
+        if (const Optional<String> unsaved = UnsavedOf(name)) {
+            error.message = Format("{}; manifest.json is not written: {}", error.message, *unsaved);
         }
     }
 
@@ -413,6 +481,7 @@ namespace BECore {
         set.count = request.count;
         set.seed = request.seed ? *request.seed : DrawSeed();
         set.reference = std::move(request.reference);
+        set.referenceNamedHere = true;
         // The catalog is empty until the service has polled, so this is a guess; StartJob and the first reported variant settle it
         set.kind = String(kKindImage);
         set.kind = KindOfSet(set);
@@ -523,6 +592,16 @@ namespace BECore {
 
     bool ArtGenSession::StartJob(ArtGenSet& set, ArtGenSetJob& job) {
         set.kind = KindOfSet(set);
+        // A manifest travels with a copied project, and the service trusts the picture of a request: one read from disk stays in the app
+        if (set.reference && !set.referenceNamedHere) {
+            if (const Optional<StringView> outside = ArtGenReferenceOutside(StringView(_appRoot), *set.reference)) {
+                const String reason = Format("the reference picture '{}' of artgen/out/{}/manifest.json is not inside the app: queue a new set with the picture", *outside, set.name);
+                EndArtGenJob(job, ArtGenSetJobState::Failed, StringView(reason));
+                SaveSet(set);
+                ++_version;
+                return false;
+            }
+        }
         ArtGenRun next;
         next.id = _nextId++;
         next.state = ArtGenRunState::Queued;
@@ -754,6 +833,7 @@ namespace BECore {
         reply.seed = first;
         reply.count = count;
         reply.skipped = std::move(skipped);
+        reply.unsaved = UnsavedOf(StringView(set->name));
         return reply;
     }
 
@@ -789,7 +869,8 @@ namespace BECore {
             NoteInboxPick(setName, jobName, seed);
             return ArtGenSetEdit::Ok;
         }
-        if (job->pick == seed) {
+        // The row's own pick again writes only to bring it back after another accept of the name; a newer set's file is left alone
+        if (job->pick == seed && (FindNewerOwner(*set, *job) != nullptr || !IsAnotherFileInApp(*set, *job))) {
             NoteInboxPick(setName, jobName, seed);
             return ArtGenSetEdit::Ok;
         }
@@ -1017,7 +1098,7 @@ namespace BECore {
         }
         String reply;
         JsonWriter writer(reply);
-        WriteArtGenSet(writer, *set, StateNameOf(*set));
+        WriteArtGenSet(writer, *set, StateNameOf(*set), set->unsaved.empty() ? Optional<StringView>{} : Optional<StringView>(StringView(set->unsaved)));
         return reply;
     }
 
@@ -1050,6 +1131,7 @@ namespace BECore {
         reply.job = *job;
         reply.pick = *seed;
         reply.switched = std::move(write.answer);
+        reply.unsaved = UnsavedOf(*set);
         return reply;
     }
 
@@ -1070,6 +1152,7 @@ namespace BECore {
         ArtGenRetryAnswer reply;
         reply.set = *set;
         reply.retried = CountJobs(*known, ArtGenSetJobState::Pending) - pendingBefore;
+        reply.unsaved = UnsavedOf(*set);
         return reply;
     }
 
@@ -1116,6 +1199,7 @@ namespace BECore {
             reply.job = *job;
             reply.set = *setName;
             reply.state = String(EnumUtils<ArtGenSetJobState>::ToString(FindJob(*MutableSet(*setName), *job)->state));
+            reply.unsaved = UnsavedOf(*setName);
             return reply;
         }
         if (setName && all) {
@@ -1125,6 +1209,7 @@ namespace BECore {
             ArtGenCancelAnswer reply;
             reply.set = *setName;
             reply.state = String(StateNameOf(*FindSet(*setName)));
+            reply.unsaved = UnsavedOf(*setName);
             return reply;
         }
         return std::unexpected(InvalidParams("cancel a job with 'job' (and 'set' when two sets have it), or a whole set with 'set' and 'all': true"));
@@ -1322,6 +1407,7 @@ namespace BECore {
         reply.set = set->name;
         reply.accepted = std::move(accepted);
         reply.atlas = std::move(atlasReply);
+        reply.unsaved = UnsavedOf(StringView(set->name));
         return reply;
     }
 
@@ -1374,12 +1460,19 @@ namespace BECore {
 
         // The rows kept stay kept when a later one fails: the call can be made again for the rest
         Vector<String> kept;
+        const auto failRow = [&kept](const ArtGenSetJob& job, const String& reason) {
+            String doneNames;
+            AppendNames(doneNames, "kept before it", kept);
+            return std::unexpected(MakeError(kAcceptFailedCode, Format("the job '{}': {}; {}", job.name, reason, kept.empty() ? String("kept before it: none") : doneNames)));
+        };
         for (ArtGenSetJob* job : rows) {
+            // A single accept or a drop writes the app's file and no manifest, so the row's pick may not be what the app holds
+            if (IsAnotherFileInApp(*set, *job)) {
+                return failRow(*job, Format("the app's '{}' is another file now; pick a variant of the row again", job->accepted->as));
+            }
             const String date = ArtGenTimestamp(std::chrono::system_clock::now());
             if (auto written = _keeper(StringView(set->kind), StringView(job->accepted->as), *job->pick, StringView(date)); !written) {
-                String doneNames;
-                AppendNames(doneNames, "kept before it", kept);
-                return std::unexpected(MakeError(kAcceptFailedCode, Format("the job '{}': {}; {}", job->name, written.error().message, kept.empty() ? String("kept before it: none") : doneNames)));
+                return failRow(*job, written.error().message);
             }
             BECore::KeepJob(*job, StringView(date));
             kept.push_back(job->name);
@@ -1392,6 +1485,7 @@ namespace BECore {
         if (!replaced.empty()) {
             reply.replaced = std::move(replaced);
         }
+        reply.unsaved = UnsavedOf(StringView(set->name));
         return reply;
     }
 
@@ -1404,7 +1498,11 @@ namespace BECore {
             return std::unexpected(InvalidParams("'job' must be a string"));
         }
         const String job = IsGiven(params, "job") ? *GetParamString(params, "job") : String();
-        return KeepSet(*set, StringView(job));
+        auto answer = KeepSet(*set, StringView(job));
+        if (!answer) {
+            AppendUnsaved(answer.error(), *set);
+        }
+        return answer;
     }
 
     std::expected<ArtGenMoreAnswer, ControlError> ArtGenSession::HandleMore(JsonView params) {
@@ -1453,7 +1551,11 @@ namespace BECore {
         if (!set) {
             return std::unexpected(InvalidParams("'set' (string) is required"));
         }
-        return AcceptSet(*set);
+        auto answer = AcceptSet(*set);
+        if (!answer) {
+            AppendUnsaved(answer.error(), *set);
+        }
+        return answer;
     }
 
     Vector<ArtGenSetSummaryAnswer> ArtGenSession::BuildSetSummaries() const {
@@ -1483,6 +1585,9 @@ namespace BECore {
             }
             if (set.target == ArtGenTarget::Gpu) {
                 item.target = String(kArtGenGpuProvider);
+            }
+            if (!set.unsaved.empty()) {
+                item.unsaved = set.unsaved;
             }
             sets.push_back(std::move(item));
         }

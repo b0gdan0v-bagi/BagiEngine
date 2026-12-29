@@ -171,7 +171,7 @@ namespace BECore {
         bool CreateFrameResources(uint32_t width, uint32_t height);
         // Takes the swapchain of @p window and sets its colour space and present mode
         bool ClaimWindow(SDL_Window& window);
-        // Replaces the back buffer and its read-back buffer; a failure keeps the old ones
+        // Replaces the back buffer; a failure keeps the old one
         bool CreateBackBuffer(uint32_t width, uint32_t height);
         void ReleaseBackBuffer();
         // Gives the back buffer the window's size. False, after a sleep so that the loop does not spin, for a frame that records nothing

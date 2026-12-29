@@ -54,57 +54,21 @@ namespace BECore {
         return Format("{}/{}/{}", url, piece.stream, piece.index);
     }
 
-    ThreadedTelemetryTransport::ThreadedTelemetryTransport(PostFunction post) : _post(std::move(post)) {}
+    ThreadedTelemetryTransport::ThreadedTelemetryTransport(PostFunction post, AbortFunction abort)
+        : _worker(BE_LOCK_SITE("Telemetry transport"), kThreadName, kThreadOrder, std::move(post), {}, std::move(abort)) {}
 
-    ThreadedTelemetryTransport::~ThreadedTelemetryTransport() {
-        {
-            LockGuard lock(_mutex);
-            _stop = true;
-            _pending.reset();
-            _cancel.store(true);
-        }
-        _wake.notify_all();
-        if (_worker.joinable()) {
-            _worker.join();
-        }
-    }
+    ThreadedTelemetryTransport::~ThreadedTelemetryTransport() = default;
 
     void ThreadedTelemetryTransport::Start(const TelemetryPiece& piece) {
-        if (!_worker.joinable()) {
-            _worker = Thread(kThreadName, kThreadOrder, [this] { WorkerMain(); });
-        }
-        {
-            LockGuard lock(_mutex);
-            _pending = piece;
-            _result = TelemetryPostResult::Pending;
-            _cancel.store(true);  // the post before this one is given up
-        }
-        _wake.notify_one();
+        _result = TelemetryPostResult::Pending;
+        _worker.Replace(piece);
     }
 
     TelemetryPostResult ThreadedTelemetryTransport::Poll() {
-        LockGuard lock(_mutex);
-        return _result;
-    }
-
-    void ThreadedTelemetryTransport::WorkerMain() {
-        UniqueLock lock(_mutex);
-        while (true) {
-            _wake.wait(lock, [this] { return _stop || _pending.has_value(); });
-            if (_stop) {
-                return;
-            }
-            const TelemetryPiece piece = std::move(*_pending);
-            _pending.reset();
-            _cancel.store(false);
-            lock.unlock();
-            const TelemetryPostResult result = _post(piece, _cancel);
-            lock.lock();
-            // With another piece waiting, this answer is of a post that was given up
-            if (!_pending) {
-                _result = result;
-            }
+        if (const Optional<TelemetryPostResult> reply = _worker.TakeReply()) {
+            _result = *reply;
         }
+        return _result;
     }
 
     void PageTelemetryTransport::Start(const TelemetryPiece& piece) {
@@ -143,7 +107,8 @@ namespace BECore {
             return nullptr;
         }
         return MakeUnique<ThreadedTelemetryTransport>(
-            [url = String(url), key = String(key)](const TelemetryPiece& piece, const std::atomic<bool>& cancel) { return PostTelemetryThroughActivity(url, key, piece, cancel); });
+            [url = String(url), key = String(key)](const TelemetryPiece& piece, const std::atomic<bool>& cancel) { return PostTelemetryThroughActivity(url, key, piece, cancel); },
+            &CancelTelemetryThroughActivity);
 #elif BE_WITH_REMOTE_CONTROL
         if (key.empty()) {
             LOG_WARNING("[Telemetry] the build names a receiver but no key: nothing is sent");

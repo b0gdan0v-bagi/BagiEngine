@@ -118,6 +118,23 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(view.tooltip, "config/SceneConfig.xml") && Contains(view.tooltip, "assets/Lost.xml")) << view.tooltip.c_str();
     }
 
+    TEST_F(SaveAllModelTest, ALeftSceneIsNamedAndToBeOpenedNotStopped) {
+        EditorDocumentState scene = MakeDocumentRow(EditorDocumentKind::Scene, "Main", true);
+        scene.path = String{"config/SceneConfig.xml"};
+        scene.blocked = true;
+        _rows.push_back(scene);
+        const SaveToasts toasts;
+
+        const SaveAllView& view = AfterACommand();
+        SaveAllDocuments(CoreManager::GetEditorDocuments());
+
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        for (const String* text : {&view.tooltip, &toasts.texts.front()}) {
+            EXPECT_TRUE(Contains(*text, "Main") && Contains(*text, "Open the scene to save it")) << text->c_str();
+            EXPECT_FALSE(Contains(*text, "Stop the app first")) << text->c_str();
+        }
+    }
+
     TEST_F(SaveAllModelTest, TheDocumentsAreReadOnlyAfterACause) {
         const int readsBefore = _reads;
         Settle();

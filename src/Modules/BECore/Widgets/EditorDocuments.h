@@ -35,10 +35,10 @@ namespace BECore {
         bool dirty = false;
         String path;           ///< The virtual path a save names
         String file;           ///< The real file a save writes (the overlay's with `--content-overlay`)
-        bool blocked = false;  ///< Its source would refuse to save it for now (a play session, an attached program), so SaveAll() leaves it
+        bool blocked = false;  ///< Its source would refuse to save it for now (a play session, an attached program, a scene that is not open), so SaveAll() leaves it
     };
 
-    /// The unsaved documents by what EditorDocuments::SaveAll() would do with each, every list sorted by `id` with one row a file
+    /// The unsaved documents by what EditorDocuments::SaveAll() would do with each, every list sorted by `id` with one row a file (a row a scene, though scenes share one)
     struct EditorUnsavedDocuments {
         Vector<EditorDocumentState> saveable;  ///< what it writes
         Vector<EditorDocumentState> blocked;   ///< what its source refuses for now

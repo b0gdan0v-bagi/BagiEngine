@@ -20,6 +20,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Events/RenderEvents.h>
 #include <gtest/gtest.h>
@@ -115,6 +116,7 @@ namespace BECore::Tests {
             PoolString _skyB;
             PoolString _skyMissing;
             TestTempFolder _folder{"SceneSpatialEnvironment"};
+            ScopedContentMount _content{_folder.Root()};
         };
 
     }  // namespace

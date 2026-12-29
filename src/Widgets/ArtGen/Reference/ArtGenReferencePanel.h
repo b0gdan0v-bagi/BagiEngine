@@ -16,7 +16,8 @@ namespace BECore {
      * weight and Clear are the asset's (`GeneratePanel.xml`) over `ArtGenPanelModel`.
      *
      * ImGui only; the slot is the session's (`GetReferenceSlot`, `Reference/CLAUDE.md`), so a switch of the run mode that re-creates the
-     * panel loses nothing. The thumbnail is loaded by path and evicted when the slot changes or the panel dies, like the variants'.
+     * panel loses nothing. The thumbnail is loaded by path, loaded again when the file was written again, and evicted when the slot changes or the
+     * panel dies, like the variants'.
      */
     class ArtGenReferencePanel {
     public:
@@ -33,7 +34,8 @@ namespace BECore {
         void DropThumbnail();
 
     private:
-        /// Loads the picture of the slot when it is not the loaded one; the strings are compared, nothing is made in a steady frame
+        /// Loads the picture of the slot when it is not the loaded one or its file changed (looked at every now and then, not each frame);
+        /// nothing is made in a steady frame
         void SyncThumbnail(const String& appRoot, const String& image);
         /// The loaded picture on its checkerboard, or an empty frame while it loads
         void DrawLoadedPicture();
@@ -42,6 +44,9 @@ namespace BECore {
         String _image;
         String _path;  // the real path that was loaded; empty when nothing is
         ResourceHandle<ITexture> _texture;
+        uint64_t _fileSize = 0;  // of the file when it was loaded; zeros while there is none
+        int64_t _fileTimeNs = 0;
+        double _checkedAt = 0.0;  // `ImGui::GetTime()` of the last look at the file
     };
 
 }  // namespace BECore

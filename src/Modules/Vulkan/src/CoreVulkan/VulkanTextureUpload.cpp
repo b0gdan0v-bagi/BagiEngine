@@ -179,62 +179,20 @@ namespace BECore {
         // What is made of the image goes on every way out but the last, where the texture takes it over
         bool taken = false;
 
-        VkImageCreateInfo imageInfo{};
-        imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        imageInfo.imageType = VK_IMAGE_TYPE_2D;
-        imageInfo.format = format;
-        imageInfo.extent = {texWidth, texHeight, 1};
-        imageInfo.mipLevels = levels;
-        imageInfo.arrayLayers = 1;
-        imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-        imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-        imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | deviceObj.GetSampledImageExtraUsage(format);
-        imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-        VkImage image = VK_NULL_HANDLE;
-        if (vkCreateImage(vkDevice, &imageInfo, nullptr, &image) != VK_SUCCESS) {
-            LOG_ERROR("VulkanTextureUpload: failed to create VkImage for '{}'", path.ToStringView());
+        const VulkanImageMemory made =
+            CreateImageWithMemory(deviceObj, format, {texWidth, texHeight}, levels, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | deviceObj.GetSampledImageExtraUsage(format));
+        const VkImage image = made.image;
+        if (image == VK_NULL_HANDLE) {
+            LOG_ERROR("VulkanTextureUpload: failed to create the image of '{}'", path.ToStringView());
             texture->SetFailed(path);
             return texture;
         }
         const ScopeGuard imageGuard([&] {
             if (!taken) {
                 vkDestroyImage(vkDevice, image, nullptr);
+                vkFreeMemory(vkDevice, made.memory, nullptr);
             }
         });
-
-        VkMemoryRequirements memReqs{};
-        vkGetImageMemoryRequirements(vkDevice, image, &memReqs);
-
-        const uint32_t memType = deviceObj.FindMemoryType(memReqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        if (memType == UINT32_MAX) {
-            LOG_ERROR("VulkanTextureUpload: no suitable memory type for '{}'", path.ToStringView());
-            texture->SetFailed(path);
-            return texture;
-        }
-
-        VkMemoryAllocateInfo allocInfo{};
-        allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        allocInfo.allocationSize = memReqs.size;
-        allocInfo.memoryTypeIndex = memType;
-
-        VkDeviceMemory imageMemory = VK_NULL_HANDLE;
-        if (vkAllocateMemory(vkDevice, &allocInfo, nullptr, &imageMemory) != VK_SUCCESS) {
-            LOG_ERROR("VulkanTextureUpload: failed to allocate image memory for '{}'", path.ToStringView());
-            texture->SetFailed(path);
-            return texture;
-        }
-        const ScopeGuard memoryGuard([&] {
-            if (!taken) {
-                vkFreeMemory(vkDevice, imageMemory, nullptr);
-            }
-        });
-        if (!VulkanSucceeded(vkBindImageMemory(vkDevice, image, imageMemory, 0), "vkBindImageMemory")) {
-            LOG_ERROR("VulkanTextureUpload: failed to bind image memory for '{}'", path.ToStringView());
-            texture->SetFailed(path);
-            return texture;
-        }
 
         bool copied = false;
         {
@@ -270,19 +228,8 @@ namespace BECore {
             return texture;
         }
 
-        VkImageViewCreateInfo viewInfo{};
-        viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        viewInfo.image = image;
-        viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        viewInfo.format = format;
-        viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        viewInfo.subresourceRange.baseMipLevel = 0;
-        viewInfo.subresourceRange.levelCount = levels;
-        viewInfo.subresourceRange.baseArrayLayer = 0;
-        viewInfo.subresourceRange.layerCount = 1;
-
-        VkImageView imageView = VK_NULL_HANDLE;
-        if (vkCreateImageView(vkDevice, &viewInfo, nullptr, &imageView) != VK_SUCCESS) {
+        const VkImageView imageView = CreateImageView2D(vkDevice, image, format, VK_IMAGE_ASPECT_COLOR_BIT, levels);
+        if (imageView == VK_NULL_HANDLE) {
             LOG_ERROR("VulkanTextureUpload: failed to create image view for '{}'", path.ToStringView());
             texture->SetFailed(path);
             return texture;
@@ -300,7 +247,7 @@ namespace BECore {
             return texture;
         }
 
-        const VulkanGpuHandles handles{.descriptorSet = allocation.set, .descriptorPool = allocation.pool, .imageView = imageView, .image = image, .memory = imageMemory};
+        const VulkanGpuHandles handles{.descriptorSet = allocation.set, .descriptorPool = allocation.pool, .imageView = imageView, .image = image, .memory = made.memory};
         texture->SetLoaded(path, pipeline, backend.GetRetireQueue(), vkDevice, handles, texWidth, texHeight, levels, data.bytes);
         taken = true;
 

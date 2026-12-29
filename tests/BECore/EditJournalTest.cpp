@@ -246,6 +246,30 @@ namespace BECore::Tests {
         EXPECT_TRUE(Has(layer));
     }
 
+    TEST_F(EditJournalTest, AGestureThatEndsWhereItBeganLeavesNoStepAndNoKey) {
+        ASSERT_TRUE(EditWidth(30.0f, "drag"));
+        ASSERT_TRUE(EditWidth(3.0f, "drag"));
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_EQ(_history.GetJournal().Count(), 0u) << "no step is left whose undo would take the key out";
+
+        const int32_t layer = Node("A").GetLayer();
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("A"), layer + 4, "drag"));
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("A"), layer, "drag"));
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_EQ(_history.GetJournal().Count(), 0u);
+    }
+
+    TEST_F(EditJournalTest, AKeyAnEarlierStepAddedStaysWhenALaterGestureEndsWhereItBegan) {
+        ASSERT_TRUE(EditWidth(30.0f));
+        ASSERT_TRUE(EditWidth(40.0f, "drag"));
+        ASSERT_TRUE(EditWidth(30.0f, "drag"));
+
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_TRUE(Has(KeyOf("A", "RectComponent", "width")));
+    }
+
     TEST_F(EditJournalTest, AGroupUndoesAsOneAndTheJournalCommandsAreNoEditsOfIt) {
         _history.BeginGroup(*_scene, "Several");
         ASSERT_TRUE(EditWidth(30.0f));

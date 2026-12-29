@@ -62,25 +62,37 @@ namespace BECore {
             return client->GetAuthorName();
         }
 
-        String OwnerOf(const GroupSource& source, const SceneEditHistory::OpenGroup& group) {
-            if (group.owner == source.ownerId && !source.ownerName.empty()) {
-                return source.ownerName;
+        /// @p knownName is that of the group's owner, when the asker kept it; empty falls back to the author the history recorded
+        String OwnerOf(const SceneEditHistory::OpenGroup& group, const String& knownName) {
+            if (!knownName.empty()) {
+                return knownName;
             }
-            return group.owner == 0 ? String("the editor") : Format("client {}", group.owner);
+            if (group.owner == 0) {
+                return String("the editor");
+            }
+            return group.author.empty() ? Format("client {}", group.owner) : group.author;
+        }
+
+        String OwnerNameOf(const GroupSource& source, const SceneEditHistory::OpenGroup& group) {
+            return group.owner == source.ownerId ? source.ownerName : String();
         }
 
         /// The open group when it is the active scene's: a group of another scene is stale, and the next write of the history drops it
-        const SceneEditHistory::OpenGroup* FindLiveGroup(GroupSource& source, Scene* scene) {
-            const SceneEditHistory::OpenGroup* const group = source.history.GetOpenGroup();
-            if (group == nullptr || scene == nullptr || !source.history.IsBoundTo(*scene)) {
+        const SceneEditHistory::OpenGroup* FindLiveGroup(const SceneEditHistory& history, Scene* scene) {
+            const SceneEditHistory::OpenGroup* const group = history.GetOpenGroup();
+            if (group == nullptr || scene == nullptr || !history.IsBoundTo(*scene)) {
                 return nullptr;
             }
             return group;
         }
 
-        ControlError EditOpen(const GroupSource& source, const SceneEditHistory::OpenGroup& group, StringView why) {
+        ControlError EditOpen(const SceneEditHistory::OpenGroup& group, const String& ownerName, StringView why) {
             // The label and the name are client text: arguments, never the format
-            return MakeControlError(SceneControlErrors::kEditOpen, Format("the edit group '{}' of {} is open: {}", group.label, OwnerOf(source, group), why));
+            return MakeControlError(SceneControlErrors::kEditOpen, Format("the edit group '{}' of {} is open: {}", group.label, OwnerOf(group, ownerName), why));
+        }
+
+        ControlError EditOpen(const GroupSource& source, const SceneEditHistory::OpenGroup& group, StringView why) {
+            return EditOpen(group, OwnerNameOf(source, group), why);
         }
 
         /// Whether the `document` param of @p call names a document of @p kind; a missing or mistyped param names none (the handler says `invalid_params`)
@@ -89,61 +101,63 @@ namespace BECore {
             return id && DocumentIdName(kind, *id);
         }
 
-        /// What an open group refuses of @p method: nobody's call (`Never`), a call of anyone but the owner (`Others`), or nothing (`Nothing`)
-        enum class GateRule { Nothing, Others, Never };
-
-        GateRule RuleOf(const ControlCall& call) {
+        SceneGroupRule RuleOf(const ControlCall& call) {
             const StringView method = call.GetMethod();
             if (Contains(kWriteMethods, method)) {
-                return GateRule::Others;
+                return SceneGroupRule::Others;
             }
             if (Contains(kNeverInGroup, method)) {
-                return GateRule::Never;
+                return SceneGroupRule::Never;
             }
             if (method == "doc_set" || method == "doc_put" || method == "doc_list_insert" || method == "doc_list_remove") {
-                return NamesDocumentOf(call, EditorDocumentKind::Scene) ? GateRule::Others : GateRule::Nothing;
+                return NamesDocumentOf(call, EditorDocumentKind::Scene) ? SceneGroupRule::Others : SceneGroupRule::Nothing;
             }
             if (method == "doc_save") {
-                return NamesDocumentOf(call, EditorDocumentKind::Scene) || NamesDocumentOf(call, EditorDocumentKind::NodeFile) ? GateRule::Never : GateRule::Nothing;
+                return NamesDocumentOf(call, EditorDocumentKind::Scene) || NamesDocumentOf(call, EditorDocumentKind::NodeFile) ? SceneGroupRule::Never : SceneGroupRule::Nothing;
             }
             if (method == "undo" || method == "redo") {
                 // A `document` that is no string reads as none: the handler would answer invalid_params, but the gate cannot tell which history was
                 // meant and holds the call back with the scene's
                 const Optional<String> id = GetParamString(call.Params(), "document");
-                return !id || DocumentIdName(EditorDocumentKind::Scene, *id) ? GateRule::Never : GateRule::Nothing;
+                return !id || DocumentIdName(EditorDocumentKind::Scene, *id) ? SceneGroupRule::Never : SceneGroupRule::Nothing;
             }
-            return GateRule::Nothing;
+            return SceneGroupRule::Nothing;
+        }
+
+        /// The refusal of @p rule for a call of @p client, @p group being open and live
+        Optional<ControlError> Refuse(const SceneEditHistory::OpenGroup& group, const ControlClient* client, SceneGroupRule rule, const String& ownerName) {
+            if (rule == SceneGroupRule::Never) {
+                return EditOpen(group, ownerName, "commit or roll it back first");
+            }
+            if (rule == SceneGroupRule::Nothing || group.owner == IdOf(client)) {
+                return std::nullopt;
+            }
+            return EditOpen(group, ownerName, "wait until it ends");
         }
 
         Optional<ControlError> AskGate(GroupSource& source, const ControlCall& call) {
             if (source.history.GetOpenGroup() == nullptr) {
                 return std::nullopt;
             }
-            const GateRule rule = RuleOf(call);
-            if (rule == GateRule::Nothing) {
+            const SceneGroupRule rule = RuleOf(call);
+            if (rule == SceneGroupRule::Nothing) {
                 return std::nullopt;
             }
-            const SceneEditHistory::OpenGroup* const group = FindLiveGroup(source, source.find());
+            const SceneEditHistory::OpenGroup* const group = FindLiveGroup(source.history, source.find());
             if (group == nullptr) {
                 return std::nullopt;
             }
-            if (rule == GateRule::Never) {
-                return EditOpen(source, *group, "commit or roll it back first");
-            }
-            if (group->owner == IdOf(call.GetClient())) {
-                return std::nullopt;
-            }
-            return EditOpen(source, *group, "wait until it ends");
+            return Refuse(*group, call.GetClient(), rule, OwnerNameOf(source, *group));
         }
 
         /// The state of the history after the call
         template <typename Answer>
-        void FillState(Answer& answer, const SceneEditHistory& history) {
+        void FillState(Answer& answer, const SceneEditHistory& history, Scene& scene) {
             const CommandHistory& steps = history.GetSteps();
             answer.canRedo = steps.CanRedo();
             answer.canUndo = steps.CanUndo();
             answer.count = steps.GetStepCount();
-            answer.dirty = history.IsDirty();
+            answer.dirty = history.IsDirty(scene);
             answer.position = steps.GetPosition();
         }
 
@@ -180,7 +194,7 @@ namespace BECore {
                 call.Fail(scene.error());
                 return;
             }
-            if (const SceneEditHistory::OpenGroup* const open = FindLiveGroup(source, *scene)) {
+            if (const SceneEditHistory::OpenGroup* const open = FindLiveGroup(source.history, *scene)) {
                 call.Fail(EditOpen(source, *open, open->owner == IdOf(call.GetClient()) ? "this client opened it already" : "wait until it ends"));
                 return;
             }
@@ -216,7 +230,7 @@ namespace BECore {
             answer.recorded = source.history.EndGroup();
             answer.label = TextView(StringView(label));
             answer.scene = TextView((*scene)->GetName().ToStringView());
-            FillState(answer, source.history);
+            FillState(answer, source.history, **scene);
             call.ReplyObject(answer);
         }
 
@@ -251,7 +265,7 @@ namespace BECore {
             answer.label = TextView(StringView(label));
             answer.restored = result != EditResult::NothingToDo;
             answer.scene = TextView((*scene)->GetName().ToStringView());
-            FillState(answer, source.history);
+            FillState(answer, source.history, **scene);
             call.ReplyObject(answer);
         }
 
@@ -276,6 +290,14 @@ namespace BECore {
         }
 
     }  // namespace
+
+    Optional<ControlError> RefuseInOpenGroup(const SceneEditHistory& history, Scene* activeScene, const ControlCall& call, SceneGroupRule rule) {
+        const SceneEditHistory::OpenGroup* const group = FindLiveGroup(history, activeScene);
+        if (group == nullptr) {
+            return std::nullopt;
+        }
+        return Refuse(*group, call.GetClient(), rule, String());
+    }
 
     void RegisterSceneGroupControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history) {
         const IntrusivePtr<GroupSource> source = New<GroupSource>(std::move(activeScene), history);

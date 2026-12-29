@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIPreview.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -46,6 +47,10 @@ namespace BECore {
         bool inMenu = false;
         /// A second, fixed chord of the row: DispatchEditorHotkeys runs it while the hotkey map gives that chord to no command
         Optional<KeyChord> extraChord = std::nullopt;
+        /// What an open edit group of the scene refuses of `editor_command` for this row. A row that saves, takes back, writes the scene, changes which
+        /// scene is open, or takes in or removes a content file the scene reads sets it, or a client could do so under another's group; a person's button,
+        /// menu and hotkey are no control call
+        SceneGroupRule sceneGroup = SceneGroupRule::Nothing;
     };
 
     /// The display name of @p category (the palette's tag and the menu's title), a static text

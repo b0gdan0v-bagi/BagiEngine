@@ -17,9 +17,9 @@ The rest of the Scene Editor (selection, hierarchy, dialogs, Save, the viewport)
 What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src/Modules/BECore/Edit/CLAUDE.md`), recorded through `SceneEditorEdits`.
 
 - **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, and while the scenes are edited no component, as no file holds them (`HierarchyModel::ComponentRefusal` says why, and every door that adds a component asks it).
-- **A gesture is one step.** Changes with one merge target join the open step until the widget's `Update` finds the gesture over (`Edit/CLAUDE.md`, "Gestures").
+- **A gesture is one step.** Changes with one merge target join the open step until the widget's `Update` finds the gesture over (`Edit/CLAUDE.md`, "Gestures"). A gesture of the inspector that still goes on when the active scene switches (a drag, a typed value) is undone in the scene left, unless a save already holds it; the steps of that scene are then dropped (`SceneEditorEdits::TakeBackGestureOfAnotherScene`).
 - **A custom inspector gets undo for free** for what it writes into reflected fields, the "UI elements" rect included. Other state is neither a step nor a mark of an unsaved scene; an element a card adds or removes only marks the scene unsaved.
-- **A drag in the viewport** is one step too: the widget captures ahead of the first write (`Widgets/Viewport/ViewportEvents.h`).
+- **A drag in the viewport** is one step too: the widget captures ahead of the first write (`Widgets/Viewport/ViewportEvents.h`). An undo that comes under the drag (a client's) leaves it going, with what it shows: its step starts from what the undo left, an aborted drag leaves that too, also in a scene left by a switch, and what a client wrote into a captured component stays (`Edit/CLAUDE.md`, "The scene history").
 - A capture holds its component and the elements of a canvas, so the widget releases them with the selection, the scene and the drawn panel.
 - **A control client's structural edit** (`.claude/rules/control-scene-api.md`) is a step too, followed by `SceneEvents::SceneStructureEditedEvent`: **whoever keeps a pointer into the tree checks or drops it in that handler**, not at its next frame, where a node made meanwhile may have the dead one's address. The widget also announces the selection and the UI element from the handler (with its window closed too), and ends a gizmo drag or dialog that lost its node.
 - **A control client's `doc_set`** of the scene is a step with no event: the cards read the live values.
@@ -32,7 +32,7 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 A save is refused over somebody else's change (`src/Modules/BECore/Scene/CLAUDE.md`, "Saving"), so the widget keeps the live scenes up with the file.
 
 - **The event is only noted.** `ConfigChangedEvent` may come from inside a save or a panel that holds the scene, and a reload makes its nodes anew: the next `Update` does it, with the window closed too, and waits for a Stop and for the end of a drag or an edit group.
-- **A scene with no unsaved edit is loaded again**, with a toast. The active one with edits (a pending rect of a node file counts) keeps them; a scene whose element is gone stays.
+- **A scene with no unsaved edit is loaded again**, with a toast. One with unsaved edits (for the active one a pending rect of a node file counts) keeps them; a scene whose element is gone stays.
 - **`scene.changedOnDisk`** shows Reload (`sceneEditor.reloadFromDisk`, drops the edits) and Save over (`sceneEditor.saveOverDisk`). Without the file watch a refused save is what turns it on.
 - A save of another writer (`Saved` cause, such as the delete of a scene) marks the scene but reloads nothing.
 
@@ -45,11 +45,11 @@ The card of a `WorldStreamingComponent` has the section "Pieces in the scene" (`
 `ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) names the open scene and lists, makes, opens and deletes scenes; its commands, questions and guards are in its header.
 
 - **It is a `Bar`, not a panel.** Both top bars draw it through the slot `sceneSwitcher`, so its models run and its questions stand with the list closed. The two modals are beside the dropdown in the asset: one inside it would not be reached while the list is closed. The phone's bar has no room for a name, so in a paged layout the model gives an empty label and the button is its icon.
-- **A switch is `SceneManager::SetActiveScene` and nothing more**; the widget follows in its next `Update`, also with its window closed. The unsaved mark would follow to the new scene (`SceneEditHistory::Bind`), so the model never switches an unsaved scene: it asks, and the answer saves or reloads.
+- **A switch is `SceneManager::SetActiveScene` and nothing more**; the widget follows in its next `Update`, also with its window closed. Only the shown scene is saved, so the model never leaves an unsaved one by itself: it asks, and the answer saves or reloads. A switch by other code leaves the mark with its scene, whose row in `editor_state` is then blocked.
 - **Discard is a real discard** (`ReloadSceneFromConfig`); when the file cannot give the scene back nothing changes.
 - **New saves at once** (`ISceneEditorHost::SaveActiveScene()`); a failed save or template placement takes the scene out again. The scene to switch to is kept by name, never by pointer.
 - **The template** (`templateRef`, a node file ref) is checked before the question and again after its answer, then instanced before the first save, so the file has the `<node ref>`; no history step.
-- **Delete writes the file first** (`RemoveSceneFromConfig` cuts one `<scene>`; unlike a save it writes nothing of the loaded scenes) and has no undo: the edit history holds one scene and could not bring one back. For the open scene the history is cleared before the switch, or `Bind` would carry the unsaved mark over.
+- **Delete writes the file first** (`RemoveSceneFromConfig` cuts one `<scene>`; unlike a save it writes nothing of the loaded scenes) and has no undo: the edit history holds one scene and could not bring one back. The history forgets the scene (`SceneEditHistory::Forget`), as no save could clear its mark.
 - **A deleted scene is held for a frame**: the Scene Editor keeps raw pointers into the open scene until its next `Update`.
 
 ## New Node File

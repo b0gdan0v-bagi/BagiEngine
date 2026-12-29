@@ -74,6 +74,15 @@ namespace BECore {
         _scrollOffset = _view.GetScrollOffset();
     }
 
+    UniquePtr<PtyProcess> TerminalSession::HangUp() {
+        if (_pty == nullptr) {
+            return {};
+        }
+        _pty->Terminate();
+        _state = {};
+        return std::move(_pty);
+    }
+
     void TerminalSession::Resize(uint16_t rows, uint16_t cols) {
         if (_screen == nullptr || rows == 0 || cols == 0 || (rows == _screen->GetRows() && cols == _screen->GetCols())) {
             return;

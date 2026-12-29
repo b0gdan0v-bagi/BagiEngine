@@ -5,6 +5,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Terrain/HeightField.h>
 #include <BECore/Terrain/TerrainShaping.h>
@@ -212,7 +213,7 @@ namespace BECore {
             Vector<PoolString> atlases;
             if (plan.kind == AssetKind::Texture && services.library != nullptr) {
                 const FileSystem& files = *plan.replaced->fileSystem;
-                const auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
+                const auto resolve = [&files](StringView path) { return files.ResolveContentPath(path); };
                 const AtlasIo io{files.GetMountedPath(MountPoints::assets), resolve};
                 ReplacedPicture picture{PoolString::Intern(plan.path), std::nullopt, {*plan.width, *plan.height}};
                 if (plan.replaced->oldWidth && plan.replaced->oldHeight) {
@@ -398,6 +399,7 @@ namespace BECore {
         }
 
         AssetImportPlan plan;
+        plan.fileSystem = &fileSystem;
         if (listed) {
             auto change = CheckAssetChange(fileSystem, path);
             if (!change) {
@@ -518,6 +520,7 @@ namespace BECore {
         if (auto written = WriteFileAtomically(plan.target.View(), Span<const uint8_t>(plan.bytes.data(), plan.bytes.size())); !written) {
             return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be written: {}", ShownClientText(plan.path), written.error()));
         }
+        NoteProjectFileWritten(*plan.fileSystem, plan.target);
         if (!plan.replaced) {
             services.evict(plan.path);
             if (plan.kind == AssetKind::HeightMap) {

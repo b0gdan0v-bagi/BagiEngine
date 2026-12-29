@@ -61,33 +61,6 @@ namespace BECore {
             return SDL_GPU_COMPAREOP_ALWAYS;
         }
 
-        // As the Vulkan backend: the alpha is the "over" operator for Alpha and stays the target's for Add and Multiply
-        SDL_GPUColorTargetBlendState MakeBlendState(BlendMode blend) {
-            SDL_GPUColorTargetBlendState state{};
-            state.enable_blend = true;
-            state.color_blend_op = SDL_GPU_BLENDOP_ADD;
-            state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
-            state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-            state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-            switch (blend) {
-                case BlendMode::Alpha:
-                    state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-                    state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-                    state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-                    state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-                    break;
-                case BlendMode::Add:
-                    state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-                    state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-                    break;
-                case BlendMode::Multiply:
-                    state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_DST_COLOR;
-                    state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-                    break;
-            }
-            return state;
-        }
-
         SDL_GPUGraphicsPipeline* CreateSdlPipeline(SDL_GPUDevice& device, const PipelineDesc& desc, const ShaderInterface& declared, SDL_GPUShader& vertex, SDL_GPUShader& fragment) {
             // Only the attributes the shader reads: a location it does not read may be beyond what the device has
             Array<SDL_GPUVertexAttribute, 2 * kMaxVertexAttributes> attributes{};
@@ -115,7 +88,7 @@ namespace BECore {
 
             SDL_GPUColorTargetDescription color{};
             color.format = ToSdlGpuColorFormat(desc.colorFormat);
-            color.blend_state = MakeBlendState(desc.blend);
+            color.blend_state = MakeSdlGpuBlendState(desc.blend);
 
             SDL_GPUGraphicsPipelineCreateInfo info{};
             info.vertex_shader = &vertex;

@@ -49,35 +49,8 @@ namespace BECore {
             return entry.substr(name.size() + 1);
         }
 
-        /// The environment of this process without the removed variables, and with @p programFolder at the end of its `PATH`
-        std::expected<Vector<String>, String> ChildEnvironment(const Vector<String>& removed, StringView programFolder) {
-            SDL_Environment* own = SDL_CreateEnvironment(true);
-            char** variables = own != nullptr ? SDL_GetEnvironmentVariables(own) : nullptr;
-            if (variables == nullptr) {
-                const String error = Format("cannot read the environment: {}", SDL_GetError());
-                SDL_DestroyEnvironment(own);
-                return std::unexpected(error);
-            }
-            Vector<String> environment;
-            bool appended = programFolder.empty();
-            for (char** entry = variables; *entry != nullptr; ++entry) {
-                const StringView text(*entry);
-                if (std::any_of(removed.begin(), removed.end(), [text](const String& name) { return VariableValue(text, name).has_value(); })) {
-                    continue;
-                }
-                environment.emplace_back(text);
-                if (!appended && VariableValue(text, kPathVariable)) {
-                    environment.back().push_back(kPathListSeparator);
-                    environment.back().append(programFolder.data(), programFolder.size());
-                    appended = true;
-                }
-            }
-            if (!appended) {
-                environment.push_back(Format("{}={}", kPathVariable, programFolder));
-            }
-            SDL_free(variables);
-            SDL_DestroyEnvironment(own);
-            return environment;
+        bool StartsWithPrefix(StringView entry, StringView prefix) {
+            return kVariableNamesIgnoreCase ? AsciiText::StartsWithIgnoreCase(entry, prefix) : entry.starts_with(prefix);
         }
 
         bool HasFolder(StringView name) {
@@ -102,6 +75,42 @@ namespace BECore {
 
     }  // namespace
 
+    std::expected<Vector<String>, String> ChildEnvironment(const ChildEnvironmentChanges& changes) {
+        SDL_Environment* own = SDL_CreateEnvironment(true);
+        char** variables = own != nullptr ? SDL_GetEnvironmentVariables(own) : nullptr;
+        if (variables == nullptr) {
+            const String error = Format("cannot read the environment: {}", SDL_GetError());
+            SDL_DestroyEnvironment(own);
+            return std::unexpected(error);
+        }
+        Vector<String> environment;
+        bool appended = changes.pathFolder.empty();
+        for (char** entry = variables; *entry != nullptr; ++entry) {
+            const StringView text(*entry);
+            const auto isNamed = [text](const String& name) { return VariableValue(text, name).has_value(); };
+            if (std::any_of(changes.removedNames.begin(), changes.removedNames.end(), isNamed) ||
+                std::any_of(changes.removedPrefixes.begin(), changes.removedPrefixes.end(), [text](const String& prefix) { return StartsWithPrefix(text, prefix); }) ||
+                std::any_of(changes.added.begin(), changes.added.end(), [&isNamed](const Pair<String, String>& variable) { return isNamed(variable.first); })) {
+                continue;
+            }
+            environment.emplace_back(text);
+            if (!appended && VariableValue(text, kPathVariable)) {
+                environment.back().push_back(kPathListSeparator);
+                environment.back().append(changes.pathFolder.data(), changes.pathFolder.size());
+                appended = true;
+            }
+        }
+        SDL_free(variables);
+        SDL_DestroyEnvironment(own);
+        if (!appended) {
+            environment.push_back(Format("{}={}", kPathVariable, changes.pathFolder));
+        }
+        for (const Pair<String, String>& variable : changes.added) {
+            environment.push_back(Format("{}={}", variable.first, variable.second));
+        }
+        return environment;
+    }
+
     std::expected<UniquePtr<ChildProcess>, String> ChildProcess::Start(ChildProcessOptions options) {
         if (options.arguments.empty() || options.arguments.front().empty()) {
             return std::unexpected(String("no program to run"));
@@ -114,7 +123,7 @@ namespace BECore {
         if (!file) {
             return std::unexpected(std::move(file.error()));
         }
-        const auto environment = ChildEnvironment(options.removedVariables, HasFolder(program) ? PathParent(program) : StringView());
+        const auto environment = ChildEnvironment({.removedNames = options.removedVariables, .pathFolder = HasFolder(program) ? PathParent(program) : StringView()});
         if (!environment) {
             return std::unexpected(environment.error());
         }
@@ -312,7 +321,7 @@ namespace BECore {
 
     Optional<String> FindProgram(StringView name) {
         // Not SDL_getenv: on Windows it answers in the ANSI code page, and a home folder may be spelled beyond it
-        const auto environment = ChildEnvironment({}, {});
+        const auto environment = ChildEnvironment();
         if (!environment) {
             return FindProgramIn(name, ProgramSearchFolders({}, {}));
         }

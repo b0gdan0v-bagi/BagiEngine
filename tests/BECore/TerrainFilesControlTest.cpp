@@ -1,6 +1,7 @@
 // `terrain_edit` and `terrain_paint` of the asset inspector widget, over a game folder of its own that the tiles of a scene read too.
 
 #include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlClient.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -164,6 +165,36 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(Ground()), Flat());
         EXPECT_NEAR(Height(), 0.0f, kTolerance);
         EXPECT_EQ(Code("terrain_edit", kUndo), "nothing_to_undo");
+    }
+
+    TEST_F(TerrainFilesControlTest, WhatAClientsCallWroteIsRecordedAsItsFileTouchAndNothingElse) {
+        const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("agent");
+        const auto post = [&](StringView method, StringView params) {
+            _service.Post(MakeRequestText(1, method, params), [](const String&) {}, client);
+            _service.Drain();
+        };
+        const ControlFileTouches& touches = _service.FileTouches();
+
+        post("terrain_edit", Edit(R"({"op":"dig"})"));
+        EXPECT_EQ(touches.Size(), 0u);
+
+        post("terrain_edit", Level(4.0f));
+        ASSERT_EQ(touches.Size(), 1u);
+        EXPECT_EQ(touches.At(0).path, kGround);
+        EXPECT_EQ(touches.At(0).client.Get(), client.Get());
+        EXPECT_TRUE(touches.At(0).pastUndo);
+
+        const uint64_t version = touches.GetVersion();
+        post("terrain_edit", Level(4.0f));
+        EXPECT_EQ(touches.GetVersion(), version) << "an edit that changes no byte wrote nothing";
+        post("terrain_edit", kUndo);
+        EXPECT_NE(touches.GetVersion(), version);
+
+        post("terrain_paint", Paint(R"({"layer":2,"where":"fill"})"));
+        ASSERT_EQ(touches.Size(), 2u);
+        EXPECT_EQ(touches.At(1).path, kWeights);
+        EXPECT_EQ(touches.At(1).client.Get(), client.Get());
+        EXPECT_TRUE(touches.At(1).pastUndo);
     }
 
     TEST_F(TerrainFilesControlTest, ATileThatNamedAHeightMapBeforeItWasMadeGetsItsGround) {

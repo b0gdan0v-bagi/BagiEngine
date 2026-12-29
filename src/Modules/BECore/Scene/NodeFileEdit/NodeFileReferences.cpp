@@ -128,27 +128,28 @@ namespace BECore {
             FixedString<kPlaceCapacity> _place;
         };
 
-        void CollectIn(SceneNode& at, const SceneNode& replaced, Vector<FollowedReference>& found) {
-            // What is inside stays as written: the instance holds the same ids in a scope of its own
-            if (&at == &replaced) {
+        /// Appends the references held in @p at and below it, @p skipped with its subtree left out, that name a node @p keeps takes
+        void CollectIn(SceneNode& at, const SceneNode* skipped, FunctionRef<bool(const SceneNode&)> keeps, Vector<FollowedReference>& found) {
+            if (&at == skipped) {
                 return;
             }
             const auto note = [&](IComponent* component, StringView field, PoolString& text) {
                 SceneNode* const target = FindReferencedNode(at, text.ToStringView());
-                if (target != nullptr && (target == &replaced || target->IsDescendantOf(replaced))) {
+                if (target != nullptr && keeps(*target)) {
                     found.push_back({&at, IntrusivePtr<IComponent>(component), String(field.data(), field.size()), text, target});
                 }
                 return false;
             };
             ReferenceVisitor(note).VisitNode(at);
             for (const auto& child : at.GetChildren()) {
-                CollectIn(*child, replaced, found);
+                CollectIn(*child, skipped, keeps, found);
             }
         }
 
-        SceneNode* OutermostInstance(SceneNode& node) {
+        /// The outermost instance at or above @p node, looking no higher than @p top
+        SceneNode* OutermostInstance(SceneNode& node, const SceneNode* top) {
             SceneNode* instance = nullptr;
-            for (SceneNode* at = &node; at != nullptr; at = at->GetParent()) {
+            for (SceneNode* at = &node; at != nullptr; at = at == top ? nullptr : at->GetParent()) {
                 if (!at->GetSourceRef().Empty()) {
                     instance = at;
                 }
@@ -215,8 +216,12 @@ namespace BECore {
             return texts;
         }
 
-        /// Why @p reference cannot be written anew, if it cannot; @p files keeps what was read
-        std::expected<void, String> CheckWritable(const FollowedReference& reference, NodeFileLoaderRef loader, Vector<FileTexts>& files) {
+        /**
+         * @brief Why @p reference cannot be written anew, if it cannot; @p files keeps what was read
+         *
+         * @param top The highest node whose node file may hold the text, null for any: what a moved node takes along is a file's only by the files within it
+         */
+        std::expected<void, String> CheckWritable(const FollowedReference& reference, NodeFileLoaderRef loader, Vector<FileTexts>& files, const SceneNode* top) {
             SceneNode& holder = *reference.holder;
             if (holder.IsGeneratedInTree()) {
                 return std::unexpected(String("its holder is generated at run time"));
@@ -230,10 +235,10 @@ namespace BECore {
                 return std::unexpected(String("it is a field of the node itself, which no step of the history writes"));
             }
             if (reference.target->IsGeneratedInTree()) {
-                return std::unexpected(Format("it names a node of '{}', generated at run time, which the file does not hold", reference.target->GetName().ToStringView()));
+                return std::unexpected(Format("it names a node of '{}', generated at run time, which no file holds", reference.target->GetName().ToStringView()));
             }
 
-            const SceneNode* const instance = OutermostInstance(holder);
+            const SceneNode* const instance = OutermostInstance(holder, top);
             if (instance == nullptr) {
                 return {};
             }
@@ -254,6 +259,48 @@ namespace BECore {
                 return std::unexpected(Format("it is written in the node file '{}', not in the scene: edit that file", instance->GetSourceRef().ToStringView()));
             }
             return {};
+        }
+
+        String DescribeStuckReference(const FollowedReference& reference, StringView why) {
+            String holder;
+            AppendSceneNodePath(holder, *reference.holder);
+            if (holder.empty()) {
+                holder = reference.holder->GetName().CStr();
+            }
+            const StringView component = reference.component ? reference.component->GetTypeMeta().typeName : StringView("the node");
+            return Format("the reference '{}' of the node '{}' ({}, field {}) cannot follow it: {}", reference.text.ToStringView(), holder, component, reference.field, why);
+        }
+
+        /// The first of @p references that no text would name its target from where the two stand now, or that names a locked node, and why. Changes nothing
+        std::expected<void, String> CheckNameable(const Vector<FollowedReference>& references) {
+            Vector<GivenNodeId> given;  // kept to the end, so that a later text is made with the ids of the earlier ones
+            std::expected<void, String> result;
+            for (const FollowedReference& reference : references) {
+                const SceneNode& target = *reference.target;
+                const size_t before = given.size();
+                StringView why;
+                if (target.HasEditorFlag(EditorFlags::Locked)) {
+                    why = "it names a locked node";
+                } else if (target.IsGeneratedInTree()) {
+                    why = "it names a node generated at run time";
+                } else if (!MakeReferenceText(*reference.holder, *reference.target, &given)) {
+                    why = "no text names its node from there";
+                } else if (eastl::any_of(given.begin() + before, given.end(), [](const GivenNodeId& id) { return id.node->HasEditorFlag(EditorFlags::Locked); })) {
+                    why = "a locked node would have to be given an id";
+                }
+                if (!why.empty()) {
+                    result = std::unexpected(DescribeStuckReference(reference, why));
+                    break;
+                }
+            }
+            for (const GivenNodeId& id : given) {
+                if (id.isInstanceId) {
+                    id.node->SetInstanceId({});
+                } else {
+                    id.node->SetRefId({});
+                }
+            }
+            return result;
         }
 
         /// The node of @p instance at the place @p target has below @p replaced
@@ -290,21 +337,54 @@ namespace BECore {
 
     std::expected<Vector<FollowedReference>, String> CollectFollowedReferences(Scene& scene, const SceneNode& node, NodeFileLoaderRef loader) {
         Vector<FollowedReference> references;
-        CollectIn(scene.GetRootNode(), node, references);
+        // What is inside stays as written: the instance holds the same ids in a scope of its own
+        const auto isReplaced = [&node](const SceneNode& target) { return &target == &node || target.IsDescendantOf(node); };
+        CollectIn(scene.GetRootNode(), &node, isReplaced, references);
         Vector<FileTexts> files;
         for (const FollowedReference& reference : references) {
-            if (const auto writable = CheckWritable(reference, loader, files); !writable) {
-                String holder;
-                AppendSceneNodePath(holder, *reference.holder);
-                if (holder.empty()) {
-                    holder = reference.holder->GetName().CStr();
-                }
-                const StringView component = reference.component ? reference.component->GetTypeMeta().typeName : StringView("the node");
-                return std::unexpected(Format("'{}' cannot become a node file: the reference '{}' of the node '{}' ({}, field {}) cannot follow it: {}", node.GetName().ToStringView(),
-                                              reference.text.ToStringView(), holder, component, reference.field, writable.error()));
+            if (const auto writable = CheckWritable(reference, loader, files, nullptr); !writable) {
+                return std::unexpected(Format("'{}' cannot become a node file: {}", node.GetName().ToStringView(), DescribeStuckReference(reference, writable.error())));
             }
         }
         return references;
+    }
+
+    std::expected<bool, String> MoveNodeKeepingReferences(SceneEditHistory& history, Scene& scene, SceneNode& node, SceneNode* newParent, size_t index, NodeFileLoaderRef loader) {
+        Vector<FollowedReference> references;
+        CollectIn(scene.GetRootNode(), nullptr, [](const SceneNode&) { return true; }, references);
+
+        // Only the moved tree says what a text names there: the node is moved to be asked, and put back before anything is recorded
+        const NodePlace before = PlaceOf(node);
+        SceneNode* const oldParent = node.GetParent();
+        if (!scene.MoveNode(node, newParent, index)) {
+            return false;
+        }
+        references.erase(eastl::remove_if(references.begin(), references.end(),
+                                          [](const FollowedReference& reference) { return FindReferencedNode(*reference.holder, reference.text.ToStringView()) == reference.target; }),
+                         references.end());
+        const std::expected<void, String> nameable = CheckNameable(references);
+        scene.MoveNode(node, oldParent, before.index);
+
+        Vector<FileTexts> files;
+        for (const FollowedReference& reference : references) {
+            const bool isMoved = reference.holder == &node || reference.holder->IsDescendantOf(node);
+            if (const auto writable = CheckWritable(reference, loader, files, isMoved ? &node : nullptr); !writable) {
+                return std::unexpected(Format("'{}' cannot move: {}", node.GetName().ToStringView(), DescribeStuckReference(reference, writable.error())));
+            }
+        }
+        if (!nameable) {
+            return std::unexpected(Format("'{}' cannot move: {}", node.GetName().ToStringView(), nameable.error()));
+        }
+
+        if (references.empty()) {
+            return history.MoveNode(scene, node, newParent, index);
+        }
+        history.BeginGroup(scene, Format("Move {}", node.GetName().ToStringView()));
+        const bool isMoved = history.MoveNode(scene, node, newParent, index);
+        [[maybe_unused]] const bool isRewritten = isMoved && RewriteReferences(history, scene, references);
+        history.EndGroup();
+        EXPECT(isRewritten, "CheckNameable() answered for every reference");
+        return isMoved;
     }
 
     bool MapToInstance(Vector<FollowedReference>& references, const SceneNode& node, SceneNode& instance) {
@@ -362,7 +442,7 @@ namespace BECore {
                 holder->OnPropertyWritten(StringView(field.data(), field.size()));
             }
         }
-        history.CommitEdit(scene, capture, "References to the new node file");
+        history.CommitEdit(scene, capture, "Rewrite references");
         return true;
     }
 

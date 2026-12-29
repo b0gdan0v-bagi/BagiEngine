@@ -1,5 +1,6 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/File/File.h>
+#include <BECore/Utils/Environment.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <Common/JsonDoc.h>
 #include <Common/LogRecorder.h>
@@ -8,6 +9,18 @@
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/Viewport/ViewportCapture.h>
+#ifdef _WIN32
+#include <BECore/Utils/WideText.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#undef RemoveDirectory  // the macro takes the name of the test helper
+#endif
 
 namespace BECore::Tests {
 
@@ -1019,6 +1032,26 @@ namespace BECore::Tests {
 #endif
         EXPECT_EQ(EditorUserDirectory(), Path(_directory));
     }
+
+#if defined(_WIN32)
+    TEST_F(EditorSettingsTest, TheEnvironmentVariableNamesAFolderOfAnyLetters) {
+        const Optional<String> previous = ReadEnvironmentVariable(kEditorDirectoryEnvironmentVariable);
+        const WideText name(kEditorDirectoryEnvironmentVariable);
+        const ScopeGuard restore([&previous, &name] {
+            const WideText value(previous ? StringView(previous->c_str()) : StringView());
+            SetEnvironmentVariableW(name.Get(), previous ? value.Get() : nullptr);
+        });
+        // Two alphabets, so that no single ANSI code page holds them all
+        const Path folder = _directory / "проект-ü";
+
+        // The wide call, as the system hands a variable over: the C runtime's narrow copy would be in the ANSI code page
+        const WideText value(folder.View());
+        ASSERT_NE(SetEnvironmentVariableW(name.Get(), value.Get()), 0);
+
+        EXPECT_EQ(EditorUserDirectory(), folder);
+        EXPECT_EQ(ViewportCaptureDirectory().Parent(), folder);
+    }
+#endif
 
     // ---- Two editors that run at once over one folder
 

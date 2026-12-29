@@ -47,6 +47,7 @@ namespace BECore {
     class UICanvasComponent;
     struct FieldHelpSavedEvent;
     struct SceneEditAppliedEvent;
+    struct SceneEditApplyingEvent;
 
     namespace ConfigEvents {
         struct ConfigChangedEvent;
@@ -164,6 +165,9 @@ namespace BECore {
         /// target (EditorUndoRegistry)
         void StepEditHistory(bool redo);
 
+        /// Takes back what an open drag of the viewport has written, so that the steps meet what they were recorded over
+        void OnSceneEditApplying(const SceneEditApplyingEvent& event);
+
         /**
          * @brief Answers an undo or a redo: the canvas rects that now differ from the saved scene wait for the node files again, and the node the step was on is selected and revealed
          *
@@ -199,7 +203,8 @@ namespace BECore {
         /// Selects and reveals what is left of the noted selection (a node the game made is gone after a Stop) and notes the unsaved canvas rects again
         void OnScenesRestored();
 
-        /// Drops what was kept of another scene, once per replaced scene
+        /// Drops what was kept of another scene, once per replaced scene. Whatever selects from outside the draw calls it first: a window never drawn has adopted no
+        /// scene, and its first draw would drop the selection
         void AdoptScene(Scene* scene);
 
         /// Selects and reveals the node of the previous, or with @p forward the next, entry of `_selectionHistory`; nothing without such a live node

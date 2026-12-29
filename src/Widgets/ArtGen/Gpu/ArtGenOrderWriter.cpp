@@ -20,9 +20,8 @@ namespace BECore {
     namespace {
 
         constexpr size_t kMaxJsonFileBytes = 1024 * 1024;
-        // MAX_REFERENCE_BYTES and MAX_SIDE of the Python reader
+        // MAX_REFERENCE_BYTES of the Python reader
         constexpr size_t kMaxPictureFileBytes = 16 * 1024 * 1024;
-        constexpr uint32_t kMaxPictureSide = 4096;
         constexpr size_t kMaxSubjectCharacters = 500;
         constexpr size_t kMaxObjectNameBytes = 48;
         constexpr size_t kMaxAppNameBytes = 40;
@@ -396,7 +395,12 @@ namespace BECore {
             return !AsciiText::StartsWithIgnoreCase(path, "artgen/presets/") && !AsciiText::StartsWithIgnoreCase(path, "artgen/workflows/");
         }
 
-        std::expected<void, String> AddPicture(const Folders& folders, Vector<ArtGenOrderPicture>& pictures, StringView path) {
+        /// The most bytes a picture can have in an order of @p limit: more, and its base64 alone is over it
+        size_t PictureBudget(size_t limit) {
+            return limit / 4 * 3;
+        }
+
+        std::expected<void, String> AddPicture(const Folders& folders, Vector<ArtGenOrderPicture>& pictures, StringView path, size_t budget, ArtGenOrderPictureCache* cache) {
             for (const ArtGenOrderPicture& picture : pictures) {
                 if (picture.path == path) {
                     return {};
@@ -415,15 +419,38 @@ namespace BECore {
             if (!real) {
                 return std::unexpected(real.error());
             }
+            // Asked before the bytes are read, so that a file written in between is not remembered as what was read
+            const Optional<FileInfo> info = GetFileInfo(*real);
             auto bytes = ReadFileBytes(*real, kMaxPictureFileBytes);
             if (!bytes) {
                 return std::unexpected(Format("the picture '{}' cannot be read: {}", path, bytes.error()));
             }
-            const auto decoded = DecodePngOrJpegImage(*bytes, kMaxPictureSide);
-            if (!decoded) {
-                return std::unexpected(Format("the picture '{}' is no PNG or JPEG an order takes: {}", path, decoded.error()));
+            ArtGenOrderPicture picture{String(path), std::move(*bytes)};
+            if (info) {
+                picture.file = {*real, info->modifyTimeNs, info->size};
             }
-            pictures.push_back({String(path), std::move(*bytes), decoded->width, decoded->height});
+            if (const ArtGenOrderCachedPicture* known = cache != nullptr && info ? cache->Find(picture.file) : nullptr) {
+                picture.width = known->width;
+                picture.height = known->height;
+            } else {
+                auto decoded = DecodePngOrJpegImage(picture.bytes, kMaxArtGenOrderPictureSide);
+                if (!decoded) {
+                    return std::unexpected(Format("the picture '{}' is no PNG or JPEG an order takes: {}", path, decoded.error()));
+                }
+                picture.width = decoded->width;
+                picture.height = decoded->height;
+                if (cache != nullptr) {
+                    cache->CountDecode();
+                    if (info) {
+                        cache->Add(picture.file, picture.width, picture.height);
+                    }
+                }
+                // Such a picture is halved for certain; another's pixels are not held, an order may name many
+                if (picture.bytes.size() > budget) {
+                    picture.decoded = std::move(*decoded);
+                }
+            }
+            pictures.push_back(std::move(picture));
             return {};
         }
 
@@ -479,18 +506,25 @@ namespace BECore {
             return std::unexpected(Format("the preset '{}' makes no picture, so it takes no reference", preset.name));
         }
 
+        /// The most bytes the text of @p order may have
+        size_t TextLimit(const Order& order) {
+            const bool fromPicture = std::any_of(order.presets.begin(), order.presets.end(), [&order](const Preset& preset) { return IsSource(ReferenceOf(order, preset)); });
+            return fromPicture ? kMaxArtGenSourceOrderBytes : kMaxArtGenOrderBytes;
+        }
+
         /// The reference pictures of the presets, then the sketches of the objects
-        std::expected<void, String> TakePictures(const Folders& folders, Order& order) {
+        std::expected<void, String> TakePictures(const Folders& folders, Order& order, ArtGenOrderPictureCache* cache) {
+            const size_t budget = PictureBudget(TextLimit(order));
             for (const Preset& preset : order.presets) {
                 const Optional<ArtGenReference>& reference = ReferenceOf(order, preset);
                 if (!reference) {
                     continue;
                 }
-                if (const auto added = AddPicture(folders, order.pictures, reference->image); !added) {
+                if (const auto added = AddPicture(folders, order.pictures, reference->image, budget, cache); !added) {
                     return added;
                 }
                 for (const String& image : reference->moreImages) {
-                    if (const auto added = AddPicture(folders, order.pictures, image); !added) {
+                    if (const auto added = AddPicture(folders, order.pictures, image, budget, cache); !added) {
                         return added;
                     }
                 }
@@ -505,7 +539,7 @@ namespace BECore {
                 if (!IsFile((folders.app / sketch).View())) {
                     continue;
                 }
-                if (const auto added = AddPicture(folders, order.pictures, sketch); !added) {
+                if (const auto added = AddPicture(folders, order.pictures, sketch, budget, cache); !added) {
                     return added;
                 }
             }
@@ -700,7 +734,7 @@ namespace BECore {
             if (const auto taken = TakeWorkflows(folders, order); !taken) {
                 return std::unexpected(taken.error());
             }
-            if (const auto taken = TakePictures(folders, order); !taken) {
+            if (const auto taken = TakePictures(folders, order, request.pictureCache); !taken) {
                 return std::unexpected(taken.error());
             }
             return order;
@@ -726,11 +760,17 @@ namespace BECore {
         if (!order) {
             return std::unexpected(order.error());
         }
-        const bool fromPicture = std::any_of(order->presets.begin(), order->presets.end(), [&](const Preset& preset) { return IsSource(ReferenceOf(*order, preset)); });
-        const size_t limit = fromPicture ? kMaxArtGenSourceOrderBytes : kMaxArtGenOrderBytes;
-        String text = OrderText(*order);
-        while (text.size() > limit) {
-            const auto halved = HalveLargestArtGenOrderPicture(order->pictures);
+        const size_t limit = TextLimit(*order);
+        while (true) {
+            // A picture that was given up has no bytes: there is no text of the order until it is halved on
+            String text;
+            if (std::none_of(order->pictures.begin(), order->pictures.end(), [](const ArtGenOrderPicture& picture) { return picture.givenUp; })) {
+                text = OrderText(*order);
+                if (text.size() <= limit) {
+                    return text;
+                }
+            }
+            const auto halved = HalveLargestArtGenOrderPicture(order->pictures, PictureBudget(limit), request.pictureCache);
             if (!halved) {
                 return std::unexpected(halved.error());
             }
@@ -738,9 +778,7 @@ namespace BECore {
                 return std::unexpected(Format("the order is {} bytes, at most {}, and no picture above {} px is left to make smaller (pictures: {}): order fewer objects or shorten the texts",
                                               text.size(), limit, kMinArtGenOrderShrunkSide, DescribeArtGenOrderPictures(order->pictures)));
             }
-            text = OrderText(*order);
         }
-        return text;
     }
 
 }  // namespace BECore

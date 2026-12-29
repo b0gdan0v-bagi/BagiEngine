@@ -33,12 +33,16 @@ namespace BECore {
     class ArtInboxServer;
     class TodoSecret;
     struct ArtGenSessionGpu;
+    class ArtGenOrderPictureCache;
     struct ArtGenSoundTarget;
 
     CORE_ENUM(ArtGenRunState, uint8_t, Idle, Queued, Running, Done, Failed, Cancelled)
     /// What the service is asked to do to the generator itself (tools/artgen/artgen_setup.py)
     CORE_ENUM(ArtGenSetupAction, uint8_t, None, Plan, Install, Start, Stop)
     CORE_ENUM(ArtGenSetupState, uint8_t, Idle, Queued, Running, Done, Failed)
+
+    /// How long after a failed write of a set's manifest it is written again
+    inline constexpr std::chrono::seconds kArtGenManifestRetry{2};
 
     /// The `state` of a poll that says the generator can make images (the others: `not_running`, `not_installed`)
     inline constexpr StringView kGeneratorReady = "ready";
@@ -59,6 +63,8 @@ namespace BECore {
         String path;  // real path of the file the service wrote: a PNG, a FLAC for a sound or a .glb for a model
         String provenancePath;
         String kind = "image";  // "image", "audio" or "model"
+        /// A file written again under the same path has another one, so a cache of a path compares both; it is not a way to name a variant
+        uint64_t revision = 0;
 
         [[nodiscard]] bool IsAudio() const {
             return kind == kKindAudio;
@@ -77,6 +83,13 @@ namespace BECore {
         int64_t size = 0;  // bytes to download
     };
 
+    /// The service that was handed a Running action, as its `artgen_poll` names itself (`instance`). One that names none is never taken to have
+    /// lost the action
+    struct ArtGenHolder {
+        String instance;
+        double seenSeconds = 0.0;  // the session's clock at its last poll
+    };
+
     /// One setup action (plan, install, start, stop of the generator) and what the service reported for it
     struct ArtGenSetup {
         uint32_t id = 0;
@@ -93,6 +106,7 @@ namespace BECore {
         String log;  // the last line the service said
         String error;
         bool cancelRequested = false;
+        ArtGenHolder holder;
 
         /// How far the step in work is, 0 to 1; none while the service reported no total
         [[nodiscard]] Optional<float> GetFraction() const {
@@ -141,6 +155,7 @@ namespace BECore {
         Optional<double> maxCost;             // USD: can only lower the service's limit of a run; a job of a set has none
         Optional<ArtGenRunCost> cost;         // none until the service reported money, so for good for a free run
         bool cancelRequested = false;
+        ArtGenHolder holder;  // of a run of the service
         ArtGenTarget target = ArtGenTarget::Service;
         Optional<int32_t> ahead;    // on the GPU machine: orders before this one in the queue
         Optional<int32_t> percent;  // on the GPU machine: how far the order is, 0 to 100
@@ -210,6 +225,9 @@ namespace BECore {
         using FrameMeasurer = std::expected<ArtGenImageFrame, String> (*)(const Vector<String>& pngFiles, const ArtGenImageSettings& settings);
         /// Writes into the game's provenance file of @p name (a sprite or a clip, by @p kind) that the choice with @p seed was kept on @p date
         using Keeper = std::expected<void, ControlError> (*)(StringView kind, StringView name, int64_t seed, StringView date);
+        /// Whether the game's file of @p name still is the variant whose record is @p variantProvenance (a real path); none when either record is
+        /// not there to read
+        using InstalledCheck = Optional<bool> (*)(StringView kind, StringView name, StringView variantProvenance);
         /// Packs the atlas group @p group once, after the rows of an Accept all that were written without packing and before the batch
         /// ends; the answer is the `atlas` of `artgen_accept_set` (`PackAtlasForControl` in the editor, a fake in the tests)
         using AtlasPacker = std::expected<ArtGenAtlasAnswer, ControlError> (*)(StringView group);
@@ -257,10 +275,15 @@ namespace BECore {
         /// Writes @p preset as `<game root>/artgen/presets/<name>.json` (an engine starter saved under its name becomes the game's own) and
         /// shows it at once; the service checks it at its next look (asked for in the next poll). The path, or why not: a bad name, a shape
         /// that is not a preset (CheckArtGenPresetShape: @p presetText is not a JSON object too), no game root, a write that failed. @p presetText
-        /// is compact text with its keys sorted, as for RequestDraft
+        /// is compact text with its keys sorted, as for RequestDraft. A name that is an app preset's in other letters is refused: on Windows and
+        /// macOS the two are one file
         std::expected<String, String> SavePreset(StringView name, StringView presetText);
         /// The workflow the service described by that name, or null
         [[nodiscard]] const ArtGenWorkflow* FindWorkflow(StringView name) const;
+        /// The app has a preset of exactly this name: a row of the list, or a file of its `artgen/presets/`
+        [[nodiscard]] bool HasAppPreset(StringView name) const;
+        /// A preset of the list, the engine's too, or a file of the app is named @p name in any letter case
+        [[nodiscard]] bool IsPresetNameTaken(StringView name) const;
         /// The preset the service reported by that name, or null
         [[nodiscard]] const ArtGenPreset* FindPreset(StringView name) const;
         /// The provider the service described by that name, or null
@@ -293,8 +316,17 @@ namespace BECore {
         [[nodiscard]] Optional<std::chrono::steady_clock::time_point> GetNextGpuRequestTime() const;
         /// For an owner that stops calling TickGpu(): the request in flight is dropped and asked again at the next tick
         void SuspendGpu();
+        /// Writes again, every kArtGenManifestRetry, the manifests that could not be written (Sets/CLAUDE.md, "The manifest"); every frame.
+        /// The first call that finds one starts the wait. Allocates nothing while every manifest is written
+        void RetryUnsavedSets(std::chrono::steady_clock::time_point now);
+        /// When RetryUnsavedSets() next writes; none while there is nothing to write
+        [[nodiscard]] Optional<std::chrono::steady_clock::time_point> GetNextManifestRetry() const {
+            return _manifestRetry;
+        }
         /// The client of "My GPU machine" (link, machine, order); null before EnableGpu()
         [[nodiscard]] const ArtGenGpuClient* GetGpuClient() const;
+        /// What the session's orders remember of their pictures; null before EnableGpu()
+        [[nodiscard]] const ArtGenOrderPictureCache* GetGpuPictureCache() const;
         /// The address signed in to; empty while signed out
         [[nodiscard]] StringView GetGpuAddress() const;
 
@@ -331,6 +363,11 @@ namespace BECore {
         /// What Keep runs for each row it keeps, before the manifest changes (ArtGenAccept.h in the editor; a fake in the tests)
         void SetKeeper(Keeper keeper) {
             _keeper = keeper;
+        }
+        /// What Keep and a pick of a live row's own seed ask before they trust the row's pick (ArtGenAccept.h in the editor; a fake in the
+        /// tests). With none installed the app is taken to hold it
+        void SetInstalledCheck(InstalledCheck check) {
+            _installedCheck = check;
         }
         /// What an Accept all of a set with an atlas group packs it with, once after the rows. With none installed each row packs through its
         /// own acceptor and the answer's `atlas` stays absent
@@ -449,7 +486,8 @@ namespace BECore {
         std::expected<ArtGenMoreAnswer, ControlError> MoreVariants(StringView set, int32_t count, Optional<int64_t> seed = {}, const Vector<String>& jobs = {});
         /// Picks the variant @p seed of a job (saved in the manifest). On a **live** row (accepted, not kept) it switches: the variant is
         /// written into the game under the name the row was accepted as, and only then are the pick and the date changed; a failed write
-        /// (also a row that another set replaced, FindNewerOwner) is `WriteFailed` and changes nothing. A kept row takes no other pick
+        /// (also a row that another set replaced, FindNewerOwner) is `WriteFailed` and changes nothing. The row's own pick is written again
+        /// only when the InstalledCheck says the game's file is another one, and never on a replaced row. A kept row takes no other pick
         /// (`NoVariant`). @p write gets what the write answered
         ArtGenSetEdit PickVariant(StringView set, StringView job, int64_t seed, ArtGenSwitch* write = nullptr);
         /// Accepts one image variant of a set row as the sprite @p sprite, through the acceptor of Accept (a drop of the variant, ArtGenDrag.h):
@@ -468,9 +506,9 @@ namespace BECore {
         /// group is not packed, and calling again finishes it
         std::expected<ArtGenAcceptSetAnswer, ControlError> AcceptSet(StringView name);
         /// Fixes the choice of every live row of a set, or of @p job only: the Keeper writes the kept seed into the game first, then the row is
-        /// kept (its other variants leave the manifest) and the manifest written. Final; nothing live to keep is `invalid_params`, and so is a named
-        /// row that another set replaced (the whole-set call skips such rows and lists them). The answer
-        /// names the rows kept; a failure halfway names the row and the rows done
+        /// kept (its other variants leave the manifest) and the manifest written. A row the InstalledCheck finds replaced in the game fails as a
+        /// failed Keeper does. Final; nothing live to keep is `invalid_params`, and so is a named row that another set replaced (the whole-set
+        /// call skips such rows and lists them). The answer names the rows kept; a failure halfway names the row and the rows done
         std::expected<ArtGenKeepAnswer, ControlError> KeepSet(StringView name, StringView job = {});
         /// The other set that accepted a row under the same name and kind of @p job later, so the game's file is its variant now (null when
         /// @p job owns it, or was never accepted). A new accept's date is strictly later than the others' (`NewAcceptDate`), so a tie
@@ -503,6 +541,10 @@ namespace BECore {
         std::expected<ArtGenStaleAnswer, ControlError> HandleSetupReport(JsonView params);
         std::expected<ArtGenSetupQueuedAnswer, ControlError> HandleSetup(JsonView params);
         std::expected<ArtGenSavedAnswer, ControlError> HandleSavePreset(JsonView params);
+        /// `<app root>/artgen/presets/<name>.json`; empty without an app root
+        [[nodiscard]] Path PresetFile(StringView name) const;
+        /// The app preset that is @p name in other letters; none when one is named exactly @p name
+        [[nodiscard]] Optional<String> FindAppPresetOfOtherCase(StringView name) const;
         std::expected<ArtGenEnqueueAnswer, ControlError> HandleEnqueue(JsonView params);
         std::expected<String, ControlError> HandleSet(JsonView params);
         std::expected<ArtGenPickAnswer, ControlError> HandlePick(JsonView params);
@@ -538,6 +580,9 @@ namespace BECore {
         [[nodiscard]] std::expected<ArtInboxFound, ControlError> FindInboxVariant(StringView order, int64_t seed);
         /// The run a report of the service is about, or null when it is about an older one (a late message after a new request)
         ArtGenRun* RunOf(JsonView params);
+        /// The only way a variant enters the run, which holds one a seed (CLAUDE.md, "The contract"): it replaces one kept from an earlier run;
+        /// false when this run already has one of the seed, and the first stands
+        bool AddRunVariant(ArtGenVariant variant);
         std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
                                               Optional<double> maxCost, Optional<ArtGenTarget> target);
         /// @p asked, else the chosen target for a comfyui preset and the service for any other; why @p asked cannot be
@@ -548,6 +593,8 @@ namespace BECore {
         void ReattachGpuOrder();
         /// Writes and submits the order of @p run; @p more marks a job's run for further variants
         std::expected<void, String> SubmitGpuRun(const ArtGenRun& run, bool more);
+        /// Fails the Running run and setup action of the service that the poll of @p instance, holding @p heldRun and @p heldSetup, shows to be lost
+        void EndLostActions(StringView instance, Optional<int64_t> heldRun, Optional<int64_t> heldSetup);
         /// Takes what moved in the order into the run, ends the run with it
         void SyncGpuRun();
         void TakeGpuVariant(const ArtGenVariant& variant);
@@ -566,7 +613,14 @@ namespace BECore {
         /// The `accepted.date` of an accept of @p name by @p set now: strictly later than the date of every row of the other sets of its kind
         /// that holds the name (live or kept), so `FindNewerOwner` never meets a tie of two accepts within one second
         [[nodiscard]] String NewAcceptDate(const ArtGenSet& set, StringView name) const;
-        void SaveSet(const ArtGenSet& set);
+        /// Whether the InstalledCheck says the game's file of the row is not its pick; a row or a variant with nothing to compare is not
+        [[nodiscard]] bool IsAnotherFileInApp(const ArtGenSet& set, const ArtGenSetJob& job) const;
+        /// Writes the manifest. A failure is kept in `set.unsaved`, which RetryUnsavedSets() works off
+        void SaveSet(ArtGenSet& set);
+        /// The `unsaved` member of an answer about the set @p name: why its manifest is not written; none when it is, or there is no such set
+        [[nodiscard]] Optional<String> UnsavedOf(StringView name) const;
+        /// An error has no `unsaved` member: a call that failed halfway says it in the message
+        void AppendUnsaved(ControlError& error, StringView name) const;
         /// The row's pick is @p seed now, so the inbox shows and sends no other
         void NoteInboxPick(StringView set, StringView job, int64_t seed);
         /// The document of a preset: a draft's @p presetData, else the text of the saved one by @p preset (empty when unknown)
@@ -608,6 +662,7 @@ namespace BECore {
         SoundAcceptor _soundAcceptor = nullptr;
         ModelAcceptor _modelAcceptor = nullptr;
         Keeper _keeper = nullptr;
+        InstalledCheck _installedCheck = nullptr;
         FrameMeasurer _frameMeasurer = nullptr;
         AtlasPacker _atlasPacker = nullptr;
         BatchBegin _batchBegin = nullptr;
@@ -626,6 +681,7 @@ namespace BECore {
         bool _inboxRunEnded = false;
         ArtGenSetup _setup;
         uint32_t _nextId = 1;
+        uint64_t _nextRevision = 1;
         bool _stopService = false;
         bool _refreshCatalog = false;  // a preset was saved: the next poll asks the service to look at the files again
         String _catalogPresets;        // the raw text of the two lists of the last poll, so an unchanged list is not read again
@@ -638,6 +694,7 @@ namespace BECore {
         UniquePtr<ArtGenSessionGpu> _gpu;         // none before EnableGpu()
         Optional<ArtGenTarget> _chosenTarget;
         bool _localService = true;
+        Optional<std::chrono::steady_clock::time_point> _manifestRetry;
     };
 
 }  // namespace BECore

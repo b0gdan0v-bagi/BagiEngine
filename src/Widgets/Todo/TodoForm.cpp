@@ -67,10 +67,10 @@ namespace BECore {
 
     }  // namespace
 
-    String MakeTodoEntryId(StringView title, FunctionRef<bool(StringView)> isTaken) {
+    String MakeTodoEntryId(StringView title, StringView fallbackSuffix, FunctionRef<bool(StringView)> isTaken) {
         String slug = Slug(title);
         if (slug.empty()) {
-            slug = String(kFallbackId);
+            slug = fallbackSuffix.empty() ? String(kFallbackId) : Format("{}{}{}", kFallbackId, kIdSeparator, fallbackSuffix);
         }
         const String base = CutSlug(slug, kMaxTodoIdBytes);
         String id = base;

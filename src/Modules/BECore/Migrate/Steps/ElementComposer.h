@@ -21,7 +21,7 @@ namespace BECore::Migrate {
     /// A component to write: its type and attributes
     using WrittenComponent = Pair<StringView, WrittenAttributes>;
 
-    /// The value of an attribute as it can be written between double quotes: as it stands in the file when it can be, else escaped
+    /// The value of an attribute as it can be written between double quotes: as it stands in the file when it can be (line breaks and tabs as the spaces they read as), else escaped
     [[nodiscard]] String AttributeValueText(const XmlTextElement& element, StringView name);
     /// Whether the element has the attribute and its value is not empty
     [[nodiscard]] bool HasValue(const XmlTextElement& element, StringView name);

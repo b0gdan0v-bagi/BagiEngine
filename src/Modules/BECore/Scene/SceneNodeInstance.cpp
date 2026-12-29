@@ -305,6 +305,12 @@ namespace BECore {
 
     }  // namespace
 
+    void LogUnknownTypes(StringView what, const IDeserializer& deserializer) {
+        for (const UnknownFactoryType& unknown : deserializer.GetUnknownTypes()) {
+            LOG_ERROR("'{}': unknown {} type '{}', a plain {} stands in; a save that writes it whole loses the type", what, unknown.baseName, unknown.typeName, unknown.baseName);
+        }
+    }
+
     IntrusivePtr<SceneNode> DeserializeNode(IDeserializer& deserializer, StringView what) {
         IntrusivePtr<SceneNode> node;
         StringView type;
@@ -321,6 +327,7 @@ namespace BECore {
         if (deserializer.HasErrors()) {
             LogDeserializeErrors(what, deserializer);
         }
+        LogUnknownTypes(what, deserializer);
         return node;
     }
 

@@ -36,6 +36,7 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 1000.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr float kTallDisplayHeight = 2000.0f;
         constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
         constexpr int kFrameGuard = 100;
@@ -179,7 +180,7 @@ namespace BECore::Tests {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
             ImGui::SetWindowPos(kWindowName, ImVec2(0.0f, 0.0f));
-            ImGui::SetWindowSize(kWindowName, kDisplaySize);
+            ImGui::SetWindowSize(kWindowName, ImGui::GetIO().DisplaySize);
             _widget->Update();
             ImGui::Render();
         }
@@ -419,6 +420,29 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("##sprite"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK " Accept"));
         EXPECT_EQ(gModelAccepts, 1);
+    }
+
+    TEST_F(ArtGenPanelAssetTest, TheNoticeOfAReplacementStandsBetweenAcceptAndTheVariants) {
+        ImGui::GetIO().DisplaySize.y = kTallDisplayHeight;  // the Accept section and the grid below it are on screen together
+        Connect();
+        const Path png = _game / "knight.png";
+        WriteFile(png, "x");
+        const uint32_t id = Require(_session.Request("wood", "knight", 1, Optional<int64_t>(7)));
+        Call("artgen_poll", kCatalogPoll);
+        Call("artgen_image", Format(R"({{"id":{},"path":"{}","seed":7}})", id, png.View()));
+        Call("artgen_done", Format(R"({{"id":{},"status":"ok"}})", id));
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("##thumb"));
+        ASSERT_FALSE(View().accept.replaces);
+        const float before = Require(Find("##thumb")).CenterY();
+
+        // Said by hand: the test has no app that could hold the name
+        ArtGenAcceptView& accept = ArtGenPanelTestModel::instance->GetMutableView().accept;
+        accept.replacesText = "Accept replaces assets/artgen/knight.png";
+        accept.replaces = true;
+        Settle();
+
+        EXPECT_GT(Require(Find("##thumb")).CenterY(), before) << "the line is above the variants";
     }
 
     TEST_F(ArtGenPanelAssetTest, ASoundPresetHasNoReferenceWhateverTheSlotHolds) {

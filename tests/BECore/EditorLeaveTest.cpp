@@ -1,6 +1,8 @@
+#include <BECore/Application/CommandLine.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
@@ -12,12 +14,14 @@
 #include <BECore/ScopedEditorVariable.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/WidgetManager.h>
+#include <Common/AppFakeUpdate.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextWindow.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Events/SubscriptionHolder.h>
@@ -25,9 +29,12 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
+#include <Widgets/EditorLayout/ReleaseCheck.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTextInput.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/Projects/ProjectOpen.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -45,10 +52,12 @@ namespace BECore::Tests {
             LeaveRecorder() {
                 Subscribe<ApplicationEvents::EndEditorRequestEvent, &LeaveRecorder::OnEndRequest>(this);
                 Subscribe<ApplicationEvents::QuitEvent, &LeaveRecorder::OnQuit>(this);
+                Subscribe<EditorToastEvent, &LeaveRecorder::OnToast>(this);
             }
 
             Vector<bool> ends;  ///< `relaunch` of each EndEditorRequestEvent
             int quits = 0;
+            Vector<String> toasts;
 
         private:
             void OnEndRequest(const ApplicationEvents::EndEditorRequestEvent& event) {
@@ -57,6 +66,10 @@ namespace BECore::Tests {
 
             void OnQuit() {
                 ++quits;
+            }
+
+            void OnToast(const EditorToastEvent& event) {
+                toasts.push_back(event.text);
             }
         };
 
@@ -98,6 +111,7 @@ namespace BECore::Tests {
                 [this](Vector<EditorDocumentState>& documents) {
                     EditorDocumentState& row = documents.emplace_back();
                     row.id = "config:Test";
+                    row.name = "Test";
                     row.kind = EditorDocumentKind::Config;
                     row.dirty = _dirty;
                 },
@@ -640,5 +654,217 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(ShouldAskBeforeLeaving());
     }
+
+    namespace {
+
+        CORE_ENUM(LeaveWay, uint8_t, FileQuit, FileRestart, QuitRequest, ModeToggle, Chord, ProjectOpen, UpdateRestart, Back)
+        /// `EditorPlay` is a Play that the editor shows, `PlayMode` the Play run mode, where no widget of the editor lives
+        CORE_ENUM(LeaveState, uint8_t, Editing, EditorPlay, PlayMode)
+        /// What is not on disk: a dirty document (in the Play run mode the scene history), or text in a field that is still typed into
+        CORE_ENUM(LeaveWork, uint8_t, Document, TypedText)
+
+        struct LeaveCell {
+            LeaveWay way;
+            LeaveState state;
+            LeaveWork work;
+        };
+
+        // Held by other cases, so not here. With a document while editing: FileQuitAsks..., FileRestartAsks..., ModeToggleAsks...,
+        // TheChordsModeSwitch... and TheCloseButtonsAndTheSystemsQuitAsks... With typed text while editing: the quit request and the chord by
+        // TextStillBeingTypedIsAskedAboutAndNotLost, the update by AppUpdaterTest.TextStillBeingTypedHoldsTheRestartAndTheBuildIsKept. A quit request in
+        // the Play run mode: AQuitInThePlayRunMode..., which also holds that the chord there only switches back and asks nothing.
+        // No editor hears the File commands, mode.toggle or the update in the Play run mode, and it has no field of the editor to type into.
+        // Back with typed text and nothing else unsaved is not here: today it emits QuitEvent and the text is lost.
+        // Back in the Play run mode is not here: today it emits QuitEvent over unsaved scene edits.
+        constexpr LeaveCell kLeaveCells[] = {
+            {LeaveWay::ProjectOpen, LeaveState::Editing, LeaveWork::Document},
+            {LeaveWay::UpdateRestart, LeaveState::Editing, LeaveWork::Document},
+            {LeaveWay::Back, LeaveState::Editing, LeaveWork::Document},
+            {LeaveWay::FileQuit, LeaveState::Editing, LeaveWork::TypedText},
+            {LeaveWay::FileRestart, LeaveState::Editing, LeaveWork::TypedText},
+            {LeaveWay::ModeToggle, LeaveState::Editing, LeaveWork::TypedText},
+            {LeaveWay::ProjectOpen, LeaveState::Editing, LeaveWork::TypedText},
+            {LeaveWay::FileQuit, LeaveState::EditorPlay, LeaveWork::Document},
+            {LeaveWay::FileRestart, LeaveState::EditorPlay, LeaveWork::Document},
+            {LeaveWay::QuitRequest, LeaveState::EditorPlay, LeaveWork::Document},
+            {LeaveWay::ModeToggle, LeaveState::EditorPlay, LeaveWork::Document},
+            {LeaveWay::Chord, LeaveState::EditorPlay, LeaveWork::Document},
+            {LeaveWay::ProjectOpen, LeaveState::EditorPlay, LeaveWork::Document},
+            {LeaveWay::UpdateRestart, LeaveState::EditorPlay, LeaveWork::Document},
+            {LeaveWay::Back, LeaveState::EditorPlay, LeaveWork::Document},
+            {LeaveWay::FileQuit, LeaveState::EditorPlay, LeaveWork::TypedText},
+            {LeaveWay::FileRestart, LeaveState::EditorPlay, LeaveWork::TypedText},
+            {LeaveWay::QuitRequest, LeaveState::EditorPlay, LeaveWork::TypedText},
+            {LeaveWay::ModeToggle, LeaveState::EditorPlay, LeaveWork::TypedText},
+            {LeaveWay::Chord, LeaveState::EditorPlay, LeaveWork::TypedText},
+            {LeaveWay::ProjectOpen, LeaveState::EditorPlay, LeaveWork::TypedText},
+            {LeaveWay::UpdateRestart, LeaveState::EditorPlay, LeaveWork::TypedText},
+            {LeaveWay::ProjectOpen, LeaveState::PlayMode, LeaveWork::Document},
+        };
+
+        /// Every way a person leaves the editor, over the widget the widget manager makes
+        class EditorLeaveWaysTest : public EditorLeaveTest, public ::testing::WithParamInterface<LeaveCell> {
+        protected:
+            void TearDown() override {
+                AppUpdater::DestroyInstance();
+                EditorLeaveTest::TearDown();
+            }
+
+            void Enter(LeaveState state) {
+                PlaySession& session = CoreManager::GetPlaySession();
+                session.BeginEditing();
+                if (state == LeaveState::EditorPlay) {
+                    session.RequestPlay();
+                    session.ApplyRequests(RunMode::Editor);
+                    ASSERT_TRUE(session.IsSaveBlocked());
+                    Settle();
+                } else if (state == LeaveState::PlayMode) {
+                    CoreManager::GetSceneEditHistory().MarkChangedOutside();
+                    WidgetManager& manager = CoreManager::GetWidgetManager();
+                    manager.RequestMode(RunMode::Play);
+                    ASSERT_NO_FATAL_FAILURE(ApplyPendingMode());
+                    session.ApplyRequests(manager.GetMode());
+                    ASSERT_FALSE(_widget);
+                }
+            }
+
+            /// The updater of a run that has signed in and waits for "Update and restart"
+            void MakeUpdateReady() {
+                _world.app = _directory / "apps" / "Editor.app";
+                WriteFile(_world.app / "build.txt", "old");
+                _world.sessionFile = _directory / "session.txt";
+                AppUpdater& updater = AppUpdater::GetInstance();
+                updater.SetServices(MakeUnique<FakeAppUpdateServices>(_world));
+                updater.Offer(kUpdateAddress, ReleaseOffer{.version = "9.0.0", .url = String(kUpdatePage.data(), kUpdatePage.size()), .build = 42});
+                ASSERT_TRUE(WaitForUpdater(AppUpdateState::NeedsSignIn));
+                updater.Advance();
+                ASSERT_TRUE(WaitForUpdater(AppUpdateState::Ready));
+            }
+
+            static bool WaitForUpdater(AppUpdateState state) {
+                return WaitUntil([state] {
+                    AppUpdater::GetInstance().Update();
+                    return AppUpdater::GetInstance().GetState() == state;
+                });
+            }
+
+            void Take(LeaveWay way) {
+                AppLifecycle& lifecycle = CoreManager::GetLifecycle();
+                switch (way) {
+                    case LeaveWay::FileQuit:
+                        EditorCommandEvent::Emit(PoolString(EditorCommandIds::kFileQuit));
+                        break;
+                    case LeaveWay::FileRestart:
+                        EditorCommandEvent::Emit(PoolString(EditorCommandIds::kFileRestart));
+                        break;
+                    case LeaveWay::QuitRequest:
+                        lifecycle.RequestQuit();
+                        break;
+                    case LeaveWay::ModeToggle:
+                        EditorCommandEvent::Emit(PoolString(EditorCommandIds::kModeToggle));
+                        break;
+                    case LeaveWay::Chord:
+                        // What Application does with Ctrl+Shift+E
+                        if (!lifecycle.OfferLeave(LeaveKind::ModeSwitch)) {
+                            CoreManager::GetWidgetManager().RequestToggle();
+                        }
+                        break;
+                    case LeaveWay::ProjectOpen:
+                        OpenAProject();
+                        break;
+                    case LeaveWay::UpdateRestart:
+                        UpdateAndRestart();
+                        break;
+                    case LeaveWay::Back:
+                        lifecycle.HandleBack();
+                        break;
+                }
+            }
+
+            /// From a program with no project, which quits once the program on the project has started
+            void OpenAProject() {
+                const Path program = _directory / "Editor";
+                WriteFile(program, "x");
+                CommandLine commandLine;
+                commandLine.SetProgramPath(String(program.View().data(), program.View().size()));
+                const FileSystem files;
+                int launches = 0;
+                ProgramLauncher launcher = [&launches](Span<const String>) -> std::expected<void, String> {
+                    ++launches;
+                    return {};
+                };
+                const auto opened = OpenInNewProgram((_directory / "project").View(), commandLine, files, launcher);
+                ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+                ASSERT_EQ(launches, 1);
+            }
+
+            /// The download ends in the restart, which asks for the unsaved documents what the desktop's services answer
+            void UpdateAndRestart() {
+                _world.unsaved = MakeDesktopAppUpdateServices()->FindUnsavedDocuments();
+                AppUpdater& updater = AppUpdater::GetInstance();
+                updater.Advance();
+                ASSERT_TRUE(WaitUntil([&updater] {
+                    updater.Update();
+                    return updater.GetState() == AppUpdateState::Ready || updater.GetState() == AppUpdateState::Restarting;
+                }));
+                ASSERT_EQ(_world.downloads.load(), 1);
+            }
+
+            [[nodiscard]] bool WasToasted(StringView part) const {
+                return eastl::any_of(_recorder.toasts.begin(), _recorder.toasts.end(), [part](const String& toast) { return StringView(toast).find(part) != StringView::npos; });
+            }
+
+            FakeUpdateWorld _world;
+        };
+
+    }  // namespace
+
+    TEST_P(EditorLeaveWaysTest, TheProgramStaysAndThePersonIsTold) {
+        const LeaveCell cell = GetParam();
+        const bool inPlayMode = cell.state == LeaveState::PlayMode;
+        const bool typed = cell.work == LeaveWork::TypedText;
+        _dirty = !typed && !inPlayMode;
+        ASSERT_NO_FATAL_FAILURE(StartWithModeSwitches());
+        if (cell.way == LeaveWay::UpdateRestart) {
+            ASSERT_NO_FATAL_FAILURE(MakeUpdateReady());
+        }
+        ASSERT_NO_FATAL_FAILURE(Enter(cell.state));
+        if (typed) {
+            ASSERT_NO_FATAL_FAILURE(TypeIntoField("new"));
+            ASSERT_EQ(_name, "old");
+        }
+        ASSERT_EQ(ShouldAskBeforeLeaving(), !typed) << "the work at stake";
+
+        ASSERT_NO_FATAL_FAILURE(Take(cell.way));
+        if (!inPlayMode) {
+            Settle();
+        }
+
+        EXPECT_TRUE(_recorder.ends.empty());
+        EXPECT_EQ(_recorder.quits, 0);
+        WidgetManager& manager = CoreManager::GetWidgetManager();
+        // In the Play run mode the editor is brought back to ask; anywhere else the editor that holds the work stays
+        ASSERT_EQ(manager.HasPendingMode(), inPlayMode);
+        if (inPlayMode) {
+            ASSERT_NO_FATAL_FAILURE(ApplyPendingMode());
+            ASSERT_EQ(manager.GetMode(), RunMode::Editor);
+            ASSERT_TRUE(_widget);
+            Settle();
+        }
+
+        if (cell.way == LeaveWay::UpdateRestart) {
+            EXPECT_TRUE(WasToasted(typed ? "finish typing" : "save first"));
+        } else {
+            EXPECT_TRUE(IsAsking());
+            if (typed) {
+                EXPECT_EQ(_name, "new");
+            }
+        }
+    }
+
+    INSTANTIATE_TEST_SUITE_P(Cells, EditorLeaveWaysTest, ::testing::ValuesIn(kLeaveCells), [](const ::testing::TestParamInfo<LeaveCell>& info) {
+        const String name = "{}In{}With{}"_format(EnumUtils<LeaveWay>::ToString(info.param.way), EnumUtils<LeaveState>::ToString(info.param.state), EnumUtils<LeaveWork>::ToString(info.param.work));
+        return std::string(name.c_str());  //-NoStd: gtest takes the name of a case as a std::string
+    });
 
 }  // namespace BECore::Tests

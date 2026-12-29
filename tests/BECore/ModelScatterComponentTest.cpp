@@ -33,6 +33,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLScreenshot.h>
@@ -236,6 +237,7 @@ namespace BECore::Tests {
         }
 
         TestTempFolder _folder{"model_scatter"};
+        ScopedContentMount _content{_folder.Root()};
         String _model;
         IntrusivePtr<RecordingRenderer> _renderer;
         IntrusivePtr<RecordingGpuDevice> _device;

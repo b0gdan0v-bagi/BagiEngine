@@ -341,7 +341,7 @@ namespace BECore {
         return Printable(line);
     }
 
-    void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal) {
+    void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal, StringView store, bool sent) {
         JsonTape contextTape;
         const bool hasContext = !entry.context.empty() && contextTape.Parse(entry.context) && JsonView(contextTape, 0).IsObject();
 
@@ -374,8 +374,14 @@ namespace BECore {
         if (!refusal.empty()) {
             writer.Member("refusal", refusal);
         }
+        if (sent) {
+            writer.Member("sent", true);
+        }
         if (!entry.status.empty()) {
             writer.Member("status", StringView(entry.status));
+        }
+        if (!store.empty()) {
+            writer.Member("store", store);
         }
         writeList("tags", entry.tags);
         writer.Member("title", StringView(entry.title));

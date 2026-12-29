@@ -1,6 +1,8 @@
 #include "WebGlImGuiRenderer.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
+#include <CoreSDL/ImGuiDrawData.h>
 #include <CoreWebGl/WebGlProgram.h>
 #include <CoreWebGl/WebGlStorage.h>
 #include <GLES3/gl3.h>
@@ -10,28 +12,17 @@ namespace BECore {
 
     namespace {
 
-        // The block of ImGui.slang
-        struct ImGuiConstants {
-            ImVec2 scale;
-            ImVec2 translation;
-        };
-
         constexpr GLuint kConstantsBinding = 0;
-        // The vertex locations of ImGui.slang
-        constexpr GLuint kPositionLocation = 0;
-        constexpr GLuint kUvLocation = 1;
-        constexpr GLuint kColorLocation = 2;
         constexpr const char* kBackendName = "imgui_impl_bagi_webgl";
-        constexpr ImGuiBackendFlags kBackendFlags = ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
         // ImGui splits a draw list before an index reaches the largest value, which WebGL 2 would take for a primitive restart
         constexpr GLenum kIndexType = sizeof(ImDrawIdx) == sizeof(uint16_t) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
 
         // The attributes of the vertices that start @p offset bytes into the bound array buffer
         void PointAttributes(size_t offset) {
             constexpr auto kStride = static_cast<GLsizei>(sizeof(ImDrawVert));
-            glVertexAttribPointer(kPositionLocation, 2, GL_FLOAT, GL_FALSE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, pos)));
-            glVertexAttribPointer(kUvLocation, 2, GL_FLOAT, GL_FALSE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, uv)));
-            glVertexAttribPointer(kColorLocation, 4, GL_UNSIGNED_BYTE, GL_TRUE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, col)));
+            glVertexAttribPointer(kImGuiPositionLocation, 2, GL_FLOAT, GL_FALSE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, pos)));
+            glVertexAttribPointer(kImGuiUvLocation, 2, GL_FLOAT, GL_FALSE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, uv)));
+            glVertexAttribPointer(kImGuiColorLocation, 4, GL_UNSIGNED_BYTE, GL_TRUE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, col)));
         }
 
         void DestroyTexture(ImTextureData& texture) {
@@ -60,17 +51,12 @@ namespace BECore {
         glGenBuffers(1, &_constants);
         glGenVertexArrays(1, &_vertexArray);
         glBindVertexArray(_vertexArray);
-        glEnableVertexAttribArray(kPositionLocation);
-        glEnableVertexAttribArray(kUvLocation);
-        glEnableVertexAttribArray(kColorLocation);
+        glEnableVertexAttribArray(kImGuiPositionLocation);
+        glEnableVertexAttribArray(kImGuiUvLocation);
+        glEnableVertexAttribArray(kImGuiColorLocation);
         glBindVertexArray(0);
 
-        ImGuiIO& io = ImGui::GetIO();
-        io.BackendRendererName = kBackendName;
-        io.BackendFlags |= kBackendFlags;
-        ImGuiPlatformIO& platformIo = ImGui::GetPlatformIO();
-        platformIo.Renderer_TextureMaxWidth = static_cast<int>(maxTextureSide);
-        platformIo.Renderer_TextureMaxHeight = static_cast<int>(maxTextureSide);
+        StartImGuiBackend(kBackendName, maxTextureSide);
         return true;
     }
 
@@ -92,10 +78,7 @@ namespace BECore {
         _constants = 0;
         _program = 0;
 
-        ImGuiIO& io = ImGui::GetIO();
-        io.BackendRendererName = nullptr;
-        io.BackendFlags &= ~kBackendFlags;
-        ImGui::GetPlatformIO().ClearRendererHandlers();
+        StopImGuiBackend();
     }
 
     void WebGlImGuiRenderer::UpdateTexture(ImTextureData& texture) {
@@ -148,9 +131,7 @@ namespace BECore {
         glEnable(GL_SCISSOR_TEST);
         glUseProgram(_program);
 
-        ImGuiConstants constants;
-        constants.scale = ImVec2(2.0f / drawData.DisplaySize.x, 2.0f / drawData.DisplaySize.y);
-        constants.translation = ImVec2(-1.0f - drawData.DisplayPos.x * constants.scale.x, -1.0f - drawData.DisplayPos.y * constants.scale.y);
+        const ImGuiConstants constants = MakeImGuiConstants(drawData);
         glBindBuffer(GL_UNIFORM_BUFFER, _constants);
         glBufferData(GL_UNIFORM_BUFFER, sizeof(constants), &constants, GL_STREAM_DRAW);
         glBindBufferBase(GL_UNIFORM_BUFFER, kConstantsBinding, _constants);
@@ -174,8 +155,8 @@ namespace BECore {
         SetUpState(drawData, framebuffer, width, height);
 
         for (const ImDrawList* list : drawData.CmdLists) {
-            const Span<const std::byte> vertexBytes(reinterpret_cast<const std::byte*>(list->VtxBuffer.Data), static_cast<size_t>(list->VtxBuffer.size_in_bytes()));
-            const Span<const std::byte> indexBytes(reinterpret_cast<const std::byte*>(list->IdxBuffer.Data), static_cast<size_t>(list->IdxBuffer.size_in_bytes()));
+            const Span<const std::byte> vertexBytes = AsByteSpan(Span<const ImDrawVert>(list->VtxBuffer.Data, static_cast<size_t>(list->VtxBuffer.Size)));
+            const Span<const std::byte> indexBytes = AsByteSpan(Span<const ImDrawIdx>(list->IdxBuffer.Data, static_cast<size_t>(list->IdxBuffer.Size)));
             if (vertexBytes.empty() || indexBytes.empty()) {
                 continue;
             }
@@ -199,17 +180,13 @@ namespace BECore {
                     }
                     continue;
                 }
-                // The clip rect in pixels of the framebuffer, whose row 0 is ImGui's top
-                const float left = std::max((command.ClipRect.x - drawData.DisplayPos.x) * drawData.FramebufferScale.x, 0.0f);
-                const float top = std::max((command.ClipRect.y - drawData.DisplayPos.y) * drawData.FramebufferScale.y, 0.0f);
-                const float right = std::min((command.ClipRect.z - drawData.DisplayPos.x) * drawData.FramebufferScale.x, static_cast<float>(width));
-                const float bottom = std::min((command.ClipRect.w - drawData.DisplayPos.y) * drawData.FramebufferScale.y, static_cast<float>(height));
+                const Optional<GpuPixelRect> scissor = ImGuiScissor(drawData, command, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
                 const auto texture = static_cast<GLuint>(command.GetTexID());
                 // The id of a render target whose backend is gone is 0
-                if (right <= left || bottom <= top || texture == 0) {
+                if (!scissor || texture == 0) {
                     continue;
                 }
-                glScissor(static_cast<GLint>(left), static_cast<GLint>(top), static_cast<GLsizei>(right - left), static_cast<GLsizei>(bottom - top));
+                glScissor(static_cast<GLint>(scissor->x), static_cast<GLint>(scissor->y), static_cast<GLsizei>(scissor->width), static_cast<GLsizei>(scissor->height));
                 glBindTexture(GL_TEXTURE_2D, texture);
                 // GL ES 3.0 adds no vertex offset at a draw: the attributes start that many vertices further instead
                 PointAttributes(range->vertexOffset + command.VtxOffset * sizeof(ImDrawVert));

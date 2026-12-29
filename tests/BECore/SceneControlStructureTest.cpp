@@ -573,4 +573,13 @@ namespace BECore::Tests {
         });
     }
 
+    TEST_F(SceneControlStructureTest, CopiesThatAFloatPositionCannotHoldAreNotMade) {
+        ExpectRefused({
+            {"scene_duplicate_node", R"({"node":"A","step":{"x":1e39,"y":0}})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","step":{"x":0,"y":0,"z":-1e39}})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","count":10,"step":{"x":1e38,"y":0}})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","count":10,"step":{"x":1,"y":0},"columns":1,"rowStep":{"x":0,"y":1e38}})", "invalid_params"},
+        });
+    }
+
 }  // namespace BECore::Tests

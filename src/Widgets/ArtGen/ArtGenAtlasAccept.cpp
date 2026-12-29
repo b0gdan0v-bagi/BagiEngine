@@ -2,6 +2,7 @@
 
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
@@ -17,6 +18,10 @@ namespace BECore {
         }
 
     }  // namespace
+
+    Path ResolveAtlasSource(StringView virtualPath) {
+        return CoreManager::GetFileSystem().ResolveContentPath(virtualPath);
+    }
 
     std::expected<SpriteEntry, String> AcceptedSpriteEntryInGroup(const TextureLibrary& library, PoolString sprite, PoolString texturePath, uint32_t width, uint32_t height, StringView group) {
         if (!IsValidSpriteName(group)) {
@@ -108,13 +113,14 @@ namespace BECore {
             return fail(String("the app has no assets folder"));
         }
         auto& library = CoreManager::GetTextureLibrary();
-        auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
+        auto resolve = [](StringView path) { return ResolveAtlasSource(path); };
         const AtlasIo io{assetsDir, resolve};
         auto packed = PackGroupAfterAccept(library, group, io, [] { return SaveGameLibraryForAccept(); }, StringView());
         if (!packed) {
             return fail(packed.error());
         }
         NoteAtlasRewrittenForAccept();
+        NoteProjectFileWritten(files, files.GetMountedPath(MountPoints::assets));
         // The old pictures of the atlas path may be cached: drop them so the reload reads the new file
         CoreManager::GetResourceManager().Evict(packed->repacked->texturePath.ToStringView());
         if (Scene* scene = CoreManager::GetSceneManager().GetActiveScene()) {

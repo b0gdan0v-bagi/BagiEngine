@@ -93,8 +93,8 @@ if(WIN32 AND BE_EDITOR_ENABLED)
     add_executable(BagiPtyProbe PtyProbe/PtyProbe.cpp)
     set_target_properties(BagiPtyProbe PROPERTIES FOLDER "Tests")
     add_dependencies(BagiEngineTests BagiPtyProbe)
-    # On the one source that starts it: a path on the whole target would keep checkouts from sharing compiled objects
-    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/BECore/TerminalPtyWindowsTest.cpp"
+    # On the sources that start it only: a path on the whole target would keep checkouts from sharing compiled objects
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/BECore/TerminalPtyWindowsTest.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/BECore/TerminalChatsEndingTest.cpp"
         PROPERTIES COMPILE_DEFINITIONS "BAGI_PTY_PROBE_PATH=\"$<TARGET_FILE:BagiPtyProbe>\"")
 endif()
 
@@ -137,6 +137,15 @@ set_tests_properties(BagiFuzzMutations PROPERTIES
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     FAIL_REGULAR_EXPRESSION "\\] 0 tests from 0 test suites ran"
     ENVIRONMENT "BAGI_FUZZ_ITERATIONS=50000"
+    LABELS extended)
+
+# SceneEditSequenceTest walks a few seeded sequences in the shards; this entry walks many more
+add_test(NAME BagiEditSequences COMMAND BagiEngineTests --gtest_filter=SceneEditSequenceTest.* --gtest_brief=1)
+set_tests_properties(BagiEditSequences PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    FAIL_REGULAR_EXPRESSION "\\] 0 tests from 0 test suites ran"
+    ENVIRONMENT "BAGI_EDIT_SEQUENCES=300"
+    TIMEOUT 1800
     LABELS extended)
 
 # The cases over the real OS watch backend wait for the platform (fseventsd drops events on a busy machine and a case sits out its wait), so the
@@ -298,6 +307,21 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/make_sample_skeleton.py --check)
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiRemovedNames BagiTextEncoding BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
+endif()
+
+# Non-ASCII paths on the command line of a real program: only Windows hands a program its arguments in another encoding. The control port's lock.
+if(WIN32 AND Python3_FOUND AND BE_EDITOR_ENABLED AND ENGINE_WITH_REMOTE_CONTROL AND EXISTS ${BAGI_ENGINE_DIR}/tools/stress/CMakeLists.txt)
+    set(NON_ASCII_MIGRATE "")
+    if(TARGET BagiMigrate)
+        set(NON_ASCII_MIGRATE --migrate $<TARGET_FILE:BagiMigrate>)
+    endif()
+    add_test(NAME BagiStressNonAsciiPathSmoke
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Smoke/non_ascii_path_smoke.py --exe $<TARGET_FILE:BagiStress> ${NON_ASCII_MIGRATE})
+    set_tests_properties(BagiStressNonAsciiPathSmoke PROPERTIES
+        SKIP_RETURN_CODE 77
+        TIMEOUT 240
+        RESOURCE_LOCK bagi_control_smoke
+        LABELS smoke)
 endif()
 
 # A real TLS handshake of the platform's backend against local servers: tls_local_check.py starts a Python `ssl` WebSocket echo server

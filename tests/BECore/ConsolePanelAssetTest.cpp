@@ -272,6 +272,38 @@ namespace BECore::Tests {
         EXPECT_EQ(CountRows(), 0U);
     }
 
+    TEST_F(ConsolePanelAssetTest, TheRowsKeepFollowingTheLogPastAMessageOfSeveralLines) {
+        const auto rowsWindow = []() -> const ImGuiWindow* {
+            for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+                if (Contains(window->Name, "##consoleRows")) {
+                    return window;
+                }
+            }
+            return nullptr;
+        };
+        const auto addLines = [this](int count) {
+            for (int i = 0; i < count; ++i) {
+                AddLine(_history, LogLevel::Info, "another line", kChessFile);
+            }
+        };
+        addLines(10);
+        Settle();
+        const ImGuiWindow* rows = rowsWindow();
+        ASSERT_NE(rows, nullptr);
+        ASSERT_GT(rows->ScrollMax.y, 0.0f);
+
+        AddLine(_history, LogLevel::Error, "script error\nstack traceback:\n\tone\n\ttwo\r\n\tthree", kChessFile);
+        addLines(1);
+        Settle();
+        EXPECT_GE(rows->Scroll.y, rows->ScrollMax.y - 1.0f);
+
+        const float before = rows->Scroll.y;
+        addLines(3);
+        Settle();
+        EXPECT_GE(rows->Scroll.y, rows->ScrollMax.y - 1.0f);
+        EXPECT_GE(rows->Scroll.y, before);
+    }
+
     TEST_F(ConsolePanelAssetTest, TheLostCounterIsOnTheToolbarOnlyAboveZero) {
         const ImGuiItemRecord* clear = Find("Clear");
         ASSERT_NE(clear, nullptr);

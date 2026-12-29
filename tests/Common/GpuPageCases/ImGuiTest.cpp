@@ -71,6 +71,43 @@ namespace BECore::Tests {
         });
     }
 
+    // A display of half the window's size at a framebuffer scale of 2, so that a clip can end between two pixels
+    TEST(BE_GPU_SUITE(ImGuiTest), AClipBetweenPixelsOrPartlyOutsideTheTargetKeepsEveryPixelItTouches) {
+        GpuBackend::WithWindowBackend(kWindowWidth, kWindowHeight, [](IRenderer& renderer) {
+            const ScopedImGui imgui;
+            const ImVec2 display(kWindowWidth / 2.0f, kWindowHeight / 2.0f);
+            const auto fill = [&](ImDrawList& list, ImVec2 clipMin, ImVec2 clipMax) {
+                list.PushClipRect(clipMin, clipMax);
+                list.AddRectFilled(ImVec2(-8.0f, -8.0f), ImVec2(display.x + 8.0f, display.y + 8.0f), ToImColor(kRect));
+                list.PopClipRect();
+            };
+            const PixelBuffer image = CaptureImGuiFrame(
+                renderer,
+                [&](ImDrawList& list) {
+                    // Pixels 1.5 to 4.5 in both axes
+                    fill(list, ImVec2(0.75f, 0.75f), ImVec2(2.25f, 2.25f));
+                    // Past the right and the bottom edge
+                    fill(list, ImVec2(display.x - 4.0f, display.y - 4.0f), ImVec2(display.x + 4.0f, display.y + 4.0f));
+                    // Past the left edge
+                    fill(list, ImVec2(-4.0f, 16.0f), ImVec2(4.0f, 24.0f));
+                },
+                [] {},
+                [&](ImDrawData& drawData) {
+                    drawData.DisplaySize = display;
+                    drawData.FramebufferScale = ImVec2(2.0f, 2.0f);
+                });
+
+            ExpectPixel(image, 1, 1, kRect);
+            ExpectPixel(image, 4, 4, kRect);
+            ExpectPixel(image, 0, 0, kBackground);
+            ExpectPixel(image, 5, 5, kBackground);
+            ExpectPixel(image, kWindowWidth - 1, kWindowHeight - 1, kRect);
+            ExpectPixel(image, kWindowWidth - 9, kWindowHeight - 9, kBackground);
+            ExpectPixel(image, 0, 40, kRect);
+            ExpectPixel(image, 9, 40, kBackground);
+        });
+    }
+
     // A rect added to the atlas after its texture was made is uploaded by itself, from rows as long as the whole atlas
     TEST(BE_GPU_SUITE(ImGuiTest), APartOfATextureUpdatedLaterShows) {
         GpuBackend::WithWindowBackend(kWindowWidth, kWindowHeight, [](IRenderer& renderer) {

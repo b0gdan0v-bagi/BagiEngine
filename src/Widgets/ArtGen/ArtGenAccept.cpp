@@ -1,12 +1,14 @@
 #include "ArtGenAccept.h"
 
 #include <BECore/Audio/AudioSourceComponent.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonMemberMap.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -24,6 +26,8 @@ namespace BECore {
 
     namespace {
 
+        // How many of the sprites that draw a file a refusal names before it counts the rest
+        constexpr size_t kNamedSharers = 3;
         constexpr Array<uint8_t, 8> kPngSignature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
         // The signature, the IHDR length and type, then width and height as big-endian 32-bit numbers
         constexpr size_t kPngHeaderBytes = 24;
@@ -42,9 +46,70 @@ namespace BECore {
             return {};
         }
 
+        /// The record of an older editor, named by the stem alone, so media files of one stem shared it
+        Path LegacyProvenanceFileOf(const Path& mediaFile) {
+            return mediaFile.ReplaceExtension(kProvenanceExtension);
+        }
+
+        /// The record an image or a sound accept merges into: a variant may have no provenance file, but one that is there has to read
+        std::expected<JsonMemberMap, String> LoadRecordIfThere(const Path& provenance) {
+            if (provenance.Empty() || !GetFileInfo(provenance)) {
+                return JsonMemberMap();
+            }
+            return LoadArtGenProvenance(provenance);
+        }
+
+        /// What the generation put into @p record, as one text
+        String GenerationText(JsonMemberMap record) {
+            record.Erase("accepted");
+            record.Erase("kept");
+            String text;
+            JsonWriter writer(text);
+            record.Write(writer);
+            return text;
+        }
+
         constexpr StringView kWavExtension = ".wav";
         constexpr StringView kAssetsPrefix = "assets/";
         constexpr int kProvenanceIndent = 2;
+
+        PoolString PackedSourceOf(const SpriteEntry& entry) {
+            return entry.atlas && entry.atlas->source ? entry.atlas->source->texturePath : PoolString{};
+        }
+
+        /// The file in the folder of accepts that the sprite @p sprite has under its name, in other letters or the same; empty when it has none
+        PoolString OwnPictureOf(const SpriteEntry& sprite, StringView named) {
+            const StringView folder = named.substr(0, named.rfind('/') + 1);
+            for (const PoolString held : {PackedSourceOf(sprite), sprite.texturePath}) {
+                const StringView path = held.ToStringView();
+                if (path.starts_with(folder) && path.ends_with(kPngExtension) && AsciiText::EqualsIgnoreCase(path, named)) {
+                    return held;
+                }
+            }
+            return PoolString{};
+        }
+
+        /// The refusal of a write over @p path naming the sprites other than @p sprite that draw it; nothing when there is none
+        std::expected<void, String> CheckOtherSprites(const TextureLibrary& library, StringView sprite, StringView path) {
+            String names;
+            size_t count = 0;
+            for (const SpriteEntry& entry : library.GetAll()) {
+                if (entry.name.ToStringView() == sprite || !SpriteDrawsFile(entry, path)) {
+                    continue;
+                }
+                if (count < kNamedSharers) {
+                    AppendFormat(names, "{}'{}'", count == 0 ? "" : ", ", entry.name.ToStringView());
+                }
+                ++count;
+            }
+            if (count == 0) {
+                return {};
+            }
+            if (count > kNamedSharers) {
+                AppendFormat(names, " and {} more", count - kNamedSharers);
+            }
+            return std::unexpected(Format("{} {} {}, which Accept would write over: accept under another name", names, count == 1 ? "draws" : "draw", path));
+        }
 
         /// The extension of the game's file of a kind of art; none for a text that is not a kind
         Optional<StringView> GameExtensionOf(StringView kind) {
@@ -58,6 +123,61 @@ namespace BECore {
                 return kArtGenModelExtension;
             }
             return std::nullopt;
+        }
+
+        /// Whether the file name of the path at `accepted.<key>` is @p name, ASCII case ignored
+        bool AcceptedNames(JsonView accepted, StringView key, StringView name) {
+            const Optional<String> path = GetParamString(accepted, key);
+            return path && AsciiText::EqualsIgnoreCase(PathFilename(StringView(*path)), name);
+        }
+
+        /// Whether the legacy record @p record is the one of @p media: what its `accepted` names, or with none its `kind`. One that is not there
+        /// or does not read is nobody's
+        bool IsLegacyRecordOf(const Path& record, const Path& media) {
+            const auto text = ReadTextFile(record);
+            if (!text) {
+                return false;
+            }
+            JsonTape tape;
+            if (!tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
+                return false;
+            }
+            const JsonView root(tape, 0);
+            const StringView extension = PathExtension(media.View());
+            if (const Optional<JsonView> accepted = FindParam(root, "accepted")) {
+                if (AsciiText::EqualsIgnoreCase(extension, kPngExtension)) {
+                    const Optional<String> sprite = GetParamString(*accepted, "sprite");
+                    return sprite && AsciiText::EqualsIgnoreCase(StringView(*sprite), PathStem(media.View()));
+                }
+                const StringView name = PathFilename(media.View());
+                if (AsciiText::EqualsIgnoreCase(extension, kWavExtension)) {
+                    return AcceptedNames(*accepted, "clip", name);
+                }
+                return AsciiText::EqualsIgnoreCase(extension, kArtGenModelExtension) && AcceptedNames(*accepted, "model", name);
+            }
+            const Optional<String> kind = GetParamString(root, "kind");
+            const Optional<StringView> ofKind = GameExtensionOf(kind ? StringView(*kind) : StringView(kKindImage));
+            return ofKind && AsciiText::EqualsIgnoreCase(*ofKind, extension);
+        }
+
+        /// Removes @p record; a file that is not there is no error
+        std::expected<void, String> RemoveRecord(const Path& record) {
+            if (!GetFileInfo(record)) {
+                return {};
+            }
+            if (const auto removed = RemoveFile(record); !removed) {
+                return std::unexpected(Format("cannot remove the old '{}': {}", record.View(), removed.error()));
+            }
+            return {};
+        }
+
+        /// The app's file of @p name under @p assetsDir, in the spelling the folder holds it: a sprite renamed in case only keeps the file it has
+        Path AppMediaFile(const Path& assetsDir, StringView name, StringView extension) {
+            Path file = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, extension);
+            if (const Optional<String> other = FindFileOfOtherCase(file)) {
+                return file.Parent() / StringView(*other);
+            }
+            return file;
         }
 
         /// The `seed` of the record when it is an integer that fits 64 bits
@@ -113,16 +233,6 @@ namespace BECore {
             return !a->source.has_value() || (a->source->texturePath == b->source->texturePath && IsSameRect(a->source->rect, b->source->rect));
         }
 
-        /// Refuses a write where the folder has @p media or its @p record in other letters: on Windows and macOS it would be that file
-        std::expected<void, String> CheckFileCase(const Path& media, const Path& record) {
-            for (const Path* const file : {&media, &record}) {
-                if (const Optional<String> other = FindFileOfOtherCase(*file)) {
-                    return std::unexpected(OtherCaseError(PathFilename(file->View()), *other));
-                }
-            }
-            return {};
-        }
-
         void ReloadUnder(SceneNode& node, PoolString sprite, PoolString texturePath, uint32_t& count) {
             if (auto renderer = node.GetComponent<SpriteRendererComponent>()) {
                 if ((!sprite.Empty() && renderer->_spriteId == sprite) || (!texturePath.Empty() && renderer->_texturePath == texturePath)) {
@@ -137,6 +247,15 @@ namespace BECore {
 
     }  // namespace
 
+    std::expected<void, String> CheckFileCase(const Path& media, const Path& record) {
+        for (const Path* const file : {&media, &record}) {
+            if (const Optional<String> other = FindFileOfOtherCase(*file)) {
+                return std::unexpected(OtherCaseError(PathFilename(file->View()), *other));
+            }
+        }
+        return {};
+    }
+
     std::expected<void, String> WriteArtGenProvenance(const Path& file, const JsonMemberMap& record) {
         String text;
         JsonWriter writer(text, kProvenanceIndent);
@@ -145,20 +264,37 @@ namespace BECore {
         return WriteFileAtomically(file, text);
     }
 
-    JsonMemberMap ReadArtGenProvenance(const Path& file) {
+    std::expected<JsonMemberMap, String> LoadArtGenProvenance(const Path& file) {
         JsonMemberMap record;
         if (file.Empty()) {
             return record;
         }
         const auto text = ReadTextFile(file);
         if (!text) {
-            return record;
+            return std::unexpected(Format("cannot read '{}': {}", file.View(), text.error()));
         }
         JsonTape tape;
-        if (tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size())))) {
-            record.Assign(JsonView(tape, 0), {});
+        if (!tape.Parse(WithoutUtf8Bom(StringView(text->data(), text->size()))) || !JsonView(tape, 0).IsObject()) {
+            return std::unexpected(Format("'{}' is not a JSON object", file.View()));
         }
+        record.Assign(JsonView(tape, 0), {});
         return record;
+    }
+
+    JsonMemberMap ReadArtGenProvenance(const Path& file) {
+        return LoadArtGenProvenance(file).value_or(JsonMemberMap());
+    }
+
+    Optional<bool> IsSameArtGenGeneration(const Path& appRecord, const Path& variantRecord) {
+        if (appRecord.Empty() || variantRecord.Empty()) {
+            return std::nullopt;
+        }
+        auto app = LoadArtGenProvenance(appRecord);
+        auto variant = LoadArtGenProvenance(variantRecord);
+        if (!app || !variant) {
+            return std::nullopt;
+        }
+        return GenerationText(std::move(*app)) == GenerationText(std::move(*variant));
     }
 
     void WriteArtGenStep(IComponent& component, StringView label, FunctionRef<void()> write) {
@@ -181,6 +317,28 @@ namespace BECore {
 
     String ArtGenGameFile(StringView name, StringView kind) {
         return Format("assets/{}/{}{}", kArtGenAssetsFolder, name, GameExtensionOf(kind).value_or(kPngExtension));
+    }
+
+    bool SpriteDrawsFile(const SpriteEntry& entry, StringView texturePath) {
+        return AsciiText::EqualsIgnoreCase(entry.texturePath.ToStringView(), texturePath) || AsciiText::EqualsIgnoreCase(PackedSourceOf(entry).ToStringView(), texturePath);
+    }
+
+    std::expected<String, String> ArtGenPictureFile(const TextureLibrary& library, StringView sprite) {
+        String path = ArtGenGameFile(sprite, kKindImage);
+        // Find, not Intern: the replace notice asks for a half-typed name
+        const Optional<PoolString> id = PoolString::Find(sprite);
+        if (const SpriteEntry* const own = id ? library.GetSprite(*id) : nullptr) {
+            if (const PoolString held = OwnPictureOf(*own, StringView(path)); !held.Empty()) {
+                path = String(held.ToStringView());
+            }
+        }
+        if (auto spelled = CheckNewSpritePicture(library, sprite, StringView(path)); !spelled) {
+            return std::unexpected(spelled.error());
+        }
+        if (auto alone = CheckOtherSprites(library, sprite, StringView(path)); !alone) {
+            return std::unexpected(alone.error());
+        }
+        return path;
     }
 
     bool IsValidSpriteName(StringView name) {
@@ -274,6 +432,10 @@ namespace BECore {
         if (auto spelled = CheckFileCase(written.wavFile, written.provenanceFile); !spelled) {
             return std::unexpected(spelled.error());
         }
+        auto record = LoadRecordIfThere(provenance);
+        if (!record) {
+            return std::unexpected(record.error());
+        }
         const Path wavFolder = written.wavFile.Parent();
         if (const auto made = CreateDirectories(wavFolder); !made) {
             return std::unexpected(Format("cannot create '{}': {}", wavFolder.View(), made.error()));
@@ -284,9 +446,8 @@ namespace BECore {
         }
 
         // The generation's record, and what Accept did to the sound, so the clip can be made again
-        JsonMemberMap record = ReadArtGenProvenance(provenance);
         // A float is written as a double: the records on disk hold its double digits, and `Value(float)` would print the shortest float form
-        record.SetWith("accepted", [&](JsonWriter& writer) {
+        record->SetWith("accepted", [&](JsonWriter& writer) {
             writer.BeginObject();
             writer.Member("channels", written.format.channels);
             writer.Member("clip", clipPath);
@@ -299,7 +460,10 @@ namespace BECore {
             writer.Member("source", sourceFile.View());
             writer.EndObject();
         });
-        if (auto result = WriteArtGenProvenance(written.provenanceFile, record); !result) {
+        if (auto result = WriteArtGenProvenance(written.provenanceFile, *record); !result) {
+            return std::unexpected(result.error());
+        }
+        if (auto result = RemoveLegacyProvenance(written.wavFile); !result) {
             return std::unexpected(result.error());
         }
         return written;
@@ -324,6 +488,7 @@ namespace BECore {
         if (!written) {
             return fail(written.error());
         }
+        NoteProjectFileWritten(CoreManager::GetFileSystem(), written->wavFile);
         // The old sound of this path may be cached: drop it, so a play by path and every source of the scene read the new file
         const PoolString clip = PoolString::Intern(written->clipPath);
         CoreManager::GetResourceManager().Evict(written->clipPath);
@@ -377,8 +542,7 @@ namespace BECore {
         }
 
         /// The generation's record, and what Accept did to the picture, so the sprite can be made again
-        std::expected<void, String> WriteImageProvenance(const Path& source, const Path& provenance, StringView sprite, const ArtGenCopied& copied) {
-            JsonMemberMap record = ReadArtGenProvenance(provenance);
+        std::expected<void, String> WriteImageProvenance(const Path& source, JsonMemberMap record, StringView sprite, const ArtGenCopied& copied) {
             const Optional<int64_t> seed = SeedOf(record);
             JsonMemberMap accepted;
             WritePlacement(accepted, copied);
@@ -417,11 +581,15 @@ namespace BECore {
         if (!IsValidSpriteName(sprite)) {
             return std::unexpected(Format("'{}' is not a sprite name (1 to {} of A-Z a-z 0-9 _ -)", sprite, kMaxSpriteNameLength));
         }
+        const StringView stem = plan.pictureStem.empty() ? sprite : StringView(plan.pictureStem);
+        if (!IsValidSpriteName(stem)) {
+            return std::unexpected(Format("'{}' is not a file name of a sprite", stem));
+        }
         const Path folder = assetsDir / kArtGenAssetsFolder;
         ArtGenCopied copied;
-        copied.pngFile = folder / Format("{}{}", sprite, kPngExtension);
+        copied.pngFile = folder / Format("{}{}", stem, kPngExtension);
         copied.provenanceFile = ProvenanceFileOf(copied.pngFile);
-        copied.texturePath = ArtGenGameFile(sprite, kKindImage);
+        copied.texturePath = ArtGenGameFile(stem, kKindImage);
         copied.settings = plan.settings;
         copied.fromSet = plan.frame.has_value();
         if (auto spelled = CheckFileCase(copied.pngFile, copied.provenanceFile); !spelled) {
@@ -429,6 +597,7 @@ namespace BECore {
         }
 
         Optional<ArtGenPixels> processed;
+        JsonMemberMap record;  // of a processed picture: what `accepted` is merged into
         if (plan.settings.IsIdentity()) {
             const auto size = ReadPngSize(png);
             if (!size) {
@@ -468,6 +637,11 @@ namespace BECore {
             copied.height = processed->height;
             copied.crop = frame.Crop();
             copied.scale = static_cast<double>(frame.outWidth) / frame.w;
+            auto loaded = LoadRecordIfThere(provenance);
+            if (!loaded) {
+                return std::unexpected(loaded.error());
+            }
+            record = std::move(*loaded);
         }
 
         if (const auto made = CreateDirectories(folder); !made) {
@@ -477,25 +651,26 @@ namespace BECore {
             if (auto result = WriteArtGenPng(copied.pngFile, *processed); !result) {
                 return std::unexpected(result.error());
             }
-            if (auto result = WriteImageProvenance(png, provenance, sprite, copied); !result) {
-                return std::unexpected(result.error());
-            }
-            return copied;
-        }
-        if (auto result = CopyOver(png, copied.pngFile); !result) {
-            return std::unexpected(result.error());
-        }
-        if (!provenance.Empty() && GetFileInfo(provenance).has_value()) {
-            if (auto result = CopyOver(provenance, copied.provenanceFile); !result) {
+            if (auto result = WriteImageProvenance(png, std::move(record), sprite, copied); !result) {
                 return std::unexpected(result.error());
             }
         } else {
-            // No record for this picture: the file an earlier accept of the name left describes another variant (its seed, its `kept`)
-            if (GetFileInfo(copied.provenanceFile).has_value()) {
-                if (const auto removed = RemoveFile(copied.provenanceFile); !removed) {
-                    return std::unexpected(Format("cannot remove the old '{}': {}", copied.provenanceFile.View(), removed.error()));
+            if (auto result = CopyOver(png, copied.pngFile); !result) {
+                return std::unexpected(result.error());
+            }
+            if (!provenance.Empty() && GetFileInfo(provenance).has_value()) {
+                if (auto result = CopyOver(provenance, copied.provenanceFile); !result) {
+                    return std::unexpected(result.error());
+                }
+            } else {
+                // No record for this picture: the file an earlier accept of the name left describes another variant (its seed, its `kept`)
+                if (auto result = RemoveRecord(copied.provenanceFile); !result) {
+                    return std::unexpected(result.error());
                 }
             }
+        }
+        if (auto result = RemoveLegacyProvenance(copied.pngFile); !result) {
+            return std::unexpected(result.error());
         }
         return copied;
     }
@@ -702,23 +877,28 @@ namespace BECore {
             return std::unexpected(String("the app has no assets folder"));
         }
         auto& library = CoreManager::GetTextureLibrary();
-        if (auto spelled = CheckNewSpritePicture(library, sprite, ArtGenGameFile(sprite, kKindImage)); !spelled) {
-            return std::unexpected(spelled.error());
+        const auto picture = ArtGenPictureFile(library, sprite);
+        if (!picture) {
+            return std::unexpected(picture.error());
         }
         if (!plan.atlas.empty()) {
             // Refuse a join the library cannot take before the PNG replaces the file of the sprite
-            const PoolString texturePath = PoolString::Intern(ArtGenGameFile(sprite, kKindImage));
+            const PoolString texturePath = PoolString::Intern(*picture);
             if (auto joined = AcceptedSpriteEntryInGroup(library, PoolString::Intern(sprite), texturePath, 0, 0, StringView(plan.atlas)); !joined) {
                 return std::unexpected(joined.error());
             }
         }
-        auto copied = CopyVariantIntoAssets(Path(variant.path), Path(variant.provenancePath), assetsDir, sprite, plan);
+        ArtGenImagePlan named = plan;
+        named.pictureStem = String(PathStem(StringView(*picture)));
+        auto copied = CopyVariantIntoAssets(Path(variant.path), Path(variant.provenancePath), assetsDir, sprite, named);
         if (!copied) {
             return std::unexpected(copied.error());
         }
 
         auto& files = CoreManager::GetFileSystem();
-        auto resolve = [&files](StringView path) { return files.ResolvePath(path); };
+        // Here, so that a refusal of the library below still leaves a point of the picture that was replaced
+        NoteProjectFileWritten(files, copied->pngFile);
+        auto resolve = [](StringView path) { return ResolveAtlasSource(path); };
         const AtlasIo io{assetsDir, resolve};
         const auto save = [] { return SaveGameLibraryForAccept(); };
         auto stored = plan.atlas.empty() ? AcceptIntoLibrary(library, *copied, sprite, io, save) : AcceptIntoGroup(library, *copied, sprite, StringView(plan.atlas), plan.deferPack, io, save);
@@ -766,7 +946,26 @@ namespace BECore {
     }
 
     Path ProvenanceFileOf(const Path& mediaFile) {
-        return mediaFile.ReplaceExtension(kProvenanceExtension);
+        return Path(Format("{}{}", mediaFile.View(), kProvenanceExtension));
+    }
+
+    Path FindProvenanceFile(const Path& mediaFile) {
+        Path record = ProvenanceFileOf(mediaFile);
+        if (!GetFileInfo(record)) {
+            Path legacy = LegacyProvenanceFileOf(mediaFile);
+            if (IsLegacyRecordOf(legacy, mediaFile)) {
+                return legacy;
+            }
+        }
+        return record;
+    }
+
+    std::expected<void, String> RemoveLegacyProvenance(const Path& mediaFile) {
+        const Path legacy = LegacyProvenanceFileOf(mediaFile);
+        if (!IsLegacyRecordOf(legacy, mediaFile)) {
+            return {};
+        }
+        return RemoveRecord(legacy);
     }
 
     std::expected<void, String> MarkProvenanceKept(const Path& file, int64_t seed, StringView date) {
@@ -817,6 +1016,16 @@ namespace BECore {
         return MakeArtGenFrame(Span<const ArtGenIntRect>(bounds.data(), bounds.size()), width, height, settings);
     }
 
+    Optional<bool> IsInstalledForControl(StringView kind, StringView name, StringView variantProvenance) {
+        const Optional<StringView> extension = GameExtensionOf(kind);
+        const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
+        if (!extension || !IsValidSpriteName(name) || assetsDir.Empty()) {
+            return std::nullopt;
+        }
+        const Path media = AppMediaFile(assetsDir, name, *extension);
+        return IsSameArtGenGeneration(FindProvenanceFile(media), Path(variantProvenance));
+    }
+
     std::expected<void, ControlError> KeepForControl(StringView kind, StringView name, int64_t seed, StringView date) {
         auto fail = [](const String& message) { return std::unexpected(ControlError{String("artgen_accept_failed"), message}); };
         const Optional<StringView> extension = GameExtensionOf(kind);
@@ -830,10 +1039,11 @@ namespace BECore {
         if (assetsDir.Empty()) {
             return fail(String("the app has no assets folder"));
         }
-        const Path media = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, *extension);
-        if (auto marked = MarkProvenanceKept(ProvenanceFileOf(media), seed, date); !marked) {
+        const Path record = FindProvenanceFile(AppMediaFile(assetsDir, name, *extension));
+        if (auto marked = MarkProvenanceKept(record, seed, date); !marked) {
             return fail(marked.error());
         }
+        NoteProjectFileWritten(CoreManager::GetFileSystem(), record);
         return {};
     }
 

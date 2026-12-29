@@ -28,9 +28,10 @@ namespace BECore {
     /**
      * @brief Writes the leaf at @p path by the rules of the panel, and answers the change: none for the value held already. A refused write changes nothing
      *
-     * Values are taken as `SetClientProperty` takes them while authoring. `name` goes through `TextureLibrary::Rename` (an empty or a taken one is
-     * `out_of_range`) and `atlas.name` through `SetSpriteAtlas` (empty ends the link; a bad name is `out_of_range`). `read_only`: the `texturePath`,
-     * `srcRect` and `atlas` of a packed sprite, which point into its atlas, and `atlas.source` and `atlas.pack` of any sprite.
+     * Values are taken as `SetClientProperty` takes them while authoring. `name` goes through `TextureLibrary::Rename` (an empty one, a taken one and another
+     * sprite's in other letters are `out_of_range`) and `atlas.name` through `SetSpriteAtlas` (empty ends the link; a bad name and another group's in
+     * other letters are `out_of_range`). `read_only`: the `texturePath`, `srcRect` and `atlas` of a packed sprite, which point into its atlas, and
+     * `atlas.source` and `atlas.pack` of any sprite.
      */
     [[nodiscard]] std::expected<Optional<SpriteChange>, ControlError> WriteSpriteValue(TextureLibrary& library, StringView path, const PropertyValue& value);
 
@@ -53,8 +54,8 @@ namespace BECore {
     /**
      * @brief Puts a new entry into the list `sprites` (@p path ends at it) at @p at, the end without it; @p value is the entry as the file holds it
      *
-     * An empty or a taken name and a position past the size are `out_of_range`; a value that does not read as an entry is `invalid_params`; `atlas.source` and
-     * `atlas.pack` are `read_only` (Pack writes them). Nothing changes on an error.
+     * An empty or a taken name, another sprite's or group's name in other letters and a position past the size are `out_of_range`; a value that does not read as an entry is `invalid_params`;
+     * `atlas.source` and `atlas.pack` are `read_only` (Pack writes them). Nothing changes on an error.
      */
     [[nodiscard]] std::expected<SpriteListEdit, ControlError> InsertSprite(TextureLibrary& library, StringView path, Optional<size_t> at, Optional<JsonView> value);
 

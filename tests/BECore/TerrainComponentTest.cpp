@@ -12,6 +12,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <cmath>
@@ -124,6 +125,7 @@ namespace BECore::Tests {
         }
 
         const TestTempFolder _folder{"terrain_component"};
+        const ScopedContentMount _content{_folder.Root()};
         String _westMap;
         String _eastMap;
         IntrusivePtr<SceneManager> _manager;

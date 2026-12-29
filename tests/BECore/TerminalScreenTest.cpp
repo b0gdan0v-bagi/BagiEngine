@@ -148,6 +148,23 @@ namespace BECore::Tests {
         EXPECT_EQ(screen.GetCursor().row, 0);
     }
 
+    TEST(TerminalScreenTest, AScreenShowsNoTextUntilACharacterIsOnItOrInTheScrollback) {
+        TerminalScreen screen(kRows, kCols, kScrollback);
+        screen.Write("\x1b]0;a title\x07\x1b[2J\x1b[H   \x1b[44m \x1b[0m");
+        screen.Resize(kRows - 1, kCols);
+        EXPECT_TRUE(screen.ShowsNoText()) << "a title, a clear, blanks and a resize are no text";
+
+        screen.Write("x");
+        EXPECT_FALSE(screen.ShowsNoText());
+
+        for (uint16_t i = 0; i < kRows; ++i) {
+            screen.Write("\r\n");
+        }
+        ASSERT_GT(screen.GetScrollbackCount(), 0u);
+        screen.Write("\x1b[2J");
+        EXPECT_FALSE(screen.ShowsNoText()) << "what scrolled off was shown";
+    }
+
     TEST(TerminalScreenTest, LinesThatScrollOffTheTopGoToTheScrollbackNewestFirst) {
         TerminalScreen screen(3, kCols, kScrollback);
         screen.Write("a\r\nb\r\nc\r\nd\r\ne");

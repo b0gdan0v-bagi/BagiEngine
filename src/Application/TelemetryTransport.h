@@ -1,11 +1,9 @@
 #pragma once
 
 #include <BECore/Telemetry/ITelemetryTransport.h>
-#include <BECore/Threading/ConditionVariable.h>
-#include <BECore/Threading/Mutex.h>
-#include <BECore/Threading/Thread.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Utils/RequestWorker.h>
 #include <atomic>
 
 namespace BECore {
@@ -29,15 +27,20 @@ namespace BECore {
     /**
      * @brief Posts each piece with a blocking call on a thread of its own, one at a time.
      *
-     * The thread starts with the first Start(). The destructor sets the cancel flag and joins, so it takes as long as the post
-     * function takes to notice it.
+     * A RequestWorker that replaces: a Start() gives the post under way up, by its cancel flag and, where the post function blocks
+     * in a call that reads no flag, by the abort function. The destructor does both and joins, so it takes as long as the post
+     * function takes to return.
      */
     class ThreadedTelemetryTransport final : public ITelemetryTransport {
     public:
         /// Posts @p piece and says what came of it; runs on the transport's thread. @p cancel is set when the answer is no longer wanted
         using PostFunction = MoveOnlyFunction<TelemetryPostResult(const TelemetryPiece& piece, const std::atomic<bool>& cancel)>;
 
-        explicit ThreadedTelemetryTransport(PostFunction post);
+        /// Makes the post under way return. Called on the thread of Start() and of the destructor, under the transport's lock, so it
+        /// must not block. It may come too early to stop anything, which is why the destructor asks again until the post has returned
+        using AbortFunction = MoveOnlyFunction<void()>;
+
+        explicit ThreadedTelemetryTransport(PostFunction post, AbortFunction abort = {});
         ~ThreadedTelemetryTransport() override;
 
         ThreadedTelemetryTransport(const ThreadedTelemetryTransport&) = delete;
@@ -47,22 +50,18 @@ namespace BECore {
         [[nodiscard]] TelemetryPostResult Poll() override;
 
     private:
-        void WorkerMain();
-
-        PostFunction _post;  // the worker's alone once it runs
-        Mutex _mutex{BE_LOCK_SITE("Telemetry transport")};
-        ConditionVariable _wake;
-        Thread _worker;
-        Optional<TelemetryPiece> _pending;
+        RequestWorker<TelemetryPiece, TelemetryPostResult> _worker;
         TelemetryPostResult _result = TelemetryPostResult::Pending;  // of the newest Start()
-        bool _stop = false;
-        std::atomic<bool> _cancel{false};  // of the post under way; set under the mutex
     };
 
 #ifdef PLATFORM_ANDROID
     /// One post through the activity's Java (BagiActivity.postTelemetry), which verifies the server over TLS. Blocks: the transport's
-    /// thread. @p cancel stops a post only before the call, which ends by its own time limits
+    /// thread. @p cancel stops a post only before the call; one under way is stopped by CancelTelemetryThroughActivity(), and the
+    /// activity gives it up itself after a total time
     [[nodiscard]] TelemetryPostResult PostTelemetryThroughActivity(StringView url, StringView key, const TelemetryPiece& piece, const std::atomic<bool>& cancel);
+
+    /// Closes the connection of the post under way (BagiActivity.cancelTelemetry), which then returns. Does not block, any thread
+    void CancelTelemetryThroughActivity();
 #endif
 
     /**

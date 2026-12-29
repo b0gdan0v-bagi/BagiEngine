@@ -162,7 +162,8 @@ namespace BECore {
         }
         _lastScreenRevision = revision;
         ++_pendingWaitFrames;
-        if ((_sawOutput && _quietFrames >= kPastePendingQuietFrames) || _pendingWaitFrames >= kPastePendingWaitFrames) {
+        const bool programWaits = _sawOutput && _quietFrames >= kPastePendingQuietFrames && !screen->ShowsNoText();
+        if (programWaits || _pendingWaitFrames >= kPastePendingWaitFrames) {
             // No Enter: the person reads what arrived in the program and submits it there
             String clean;
             CleanPastedText(clean, _pendingPaste);

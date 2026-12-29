@@ -1,4 +1,5 @@
 #include <BECore/Logger/LogEvent.h>
+#include <CoreSDL/ImGuiDrawData.h>
 #include <CoreWebGpu/WebGpuRendererBackend.h>
 #include <backends/imgui_impl_sdl3.h>
 #include <imgui.h>
@@ -28,7 +29,7 @@ namespace BECore {
     void WebGpuRendererBackend::OnImGuiRender() {
         BE_PROFILE_SCOPE("WebGpu::ImGuiRender");
         Flush();  // ImGui's draws follow what the scene drew
-        if (!_imgui.IsStarted() || _boundTarget || _gpuDevice->IsPassOpen()) {
+        if (!_imgui.IsStarted() || _output.GetTarget() || _gpuDevice->IsPassOpen()) {
             return;
         }
         ImDrawData* drawData = ImGui::GetDrawData();
@@ -44,10 +45,7 @@ namespace BECore {
     void WebGpuRendererBackend::ShutdownImGui() {
         _imgui.Stop();
         // Apart from the renderer: its start can fail after the platform backend's
-        if (_imguiPlatformStarted && ImGui::GetCurrentContext() && ImGui::GetIO().BackendPlatformUserData) {
-            ImGui_ImplSDL3_Shutdown();
-        }
-        _imguiPlatformStarted = false;
+        StopImGuiSdlPlatform(_imguiPlatformStarted);
     }
 
 }  // namespace BECore

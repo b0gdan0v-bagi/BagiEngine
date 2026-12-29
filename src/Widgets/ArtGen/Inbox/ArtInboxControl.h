@@ -78,6 +78,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<Vector<ArtInboxRowAnswer>> orders;
         BE_REFLECT_FIELD Optional<Vector<ArtInboxRemoteAnswer>> remote;
         BE_REFLECT_FIELD Optional<uint64_t> total;
+        BE_REFLECT_FIELD Optional<String> unsaved;  // a choice of a set's row whose manifest is not written
         BE_REFLECT_FIELD Optional<Vector<ArtInboxVariantAnswer>> variants;
     };
 

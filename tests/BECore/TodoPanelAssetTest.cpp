@@ -460,9 +460,8 @@ namespace BECore::Tests {
         _workersSource->available = false;
         _workers->Update();
         EXPECT_FALSE(_workers->GetView().available);
-        for (const auto& other : {_loaded.asset->elements[0]->elements[0], _loaded.asset->elements[0]->elements[1]}) {
-            EXPECT_TRUE(other->Cast<PanelTab>()->selectedBind.empty());
-        }
+        EXPECT_EQ(_loaded.asset->elements[0]->elements[0]->Cast<PanelTab>()->selectedBind, "todo.newEntryShown");
+        EXPECT_TRUE(_loaded.asset->elements[0]->elements[1]->Cast<PanelTab>()->selectedBind.empty());
     }
 
 }  // namespace BECore::Tests

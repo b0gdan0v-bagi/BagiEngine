@@ -53,6 +53,7 @@ namespace BECore::Tests {
 
         constexpr const char* kQuad = R"(<component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>)";
         constexpr const char* kRedQuad = R"(<component type="QuadRendererComponent"><color r="9" g="2" b="3" a="255"/></component>)";
+        constexpr const char* kTwoRedQuad = R"(<component type="QuadRendererComponent"><color r="200" g="2" b="3" a="255"/></component>)";
         constexpr const char* kClip = R"(<component type="ClipRectComponent"/>)";
         constexpr const char* kRect = R"(<component type="RectComponent" width="30" height="40"/>)";
         constexpr const char* kClickable = R"(<component type="ClickableComponent" actionName="badge"/>)";
@@ -414,6 +415,34 @@ namespace BECore::Tests {
             EXPECT_NE(_images.GetVersion(), version);
             EXPECT_EQ(CoreManager::GetSceneEditHistory().GetSteps().GetStepCount(), 1u);
             EXPECT_TRUE(CoreManager::GetSceneEditHistory().IsDirty());
+        }
+
+        // An override the node file caught up with follows its next change, while the scene file goes on saying it
+        TEST_F(NodeFileSyncTest, ASceneWhoseFileKeepsAnOverrideTheInstanceNoLongerHoldsCountsAsUnsaved) {
+            const SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            NoteSceneSources(*_manager, _config.GetRoot().GetPugiNode());
+
+            WriteBadge({.components = Format("{}{}{}", kRect, kTwoRedQuad, kClip)});
+            ASSERT_EQ(_sync.Apply(), kBadgeInstances - 1);  // Two says that red itself
+            EXPECT_FALSE(history.IsDirty(*_scene));
+
+            WriteBadge({.components = Format("{}{}{}", kRect, kRedQuad, kClip)});
+            ASSERT_EQ(_sync.Apply(), kBadgeInstances);
+            ASSERT_EQ(RedOf(Node("Two")), kNewRed);
+            EXPECT_TRUE(history.IsDirty(*_scene));
+        }
+
+        TEST_F(NodeFileSyncTest, AnUndoDoesNotReachASavedPointWhoseFileHasComeToMeanSomethingElse) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            NoteSceneSources(*_manager, _config.GetRoot().GetPugiNode());
+            EditX(Node("Panel"), kPersonX);
+
+            WritePanel(kPersonX);
+            ASSERT_EQ(_sync.Apply(), 0u);
+            static_cast<void>(history.Undo(*_scene));
+
+            ASSERT_NE(XOf(Node("Panel")), kPersonX);
+            EXPECT_TRUE(history.IsDirty(*_scene));
         }
 
         TEST_F(NodeFileSyncTest, AReplacementDropsTheStepsAndKeepsTheUnsavedMark) {

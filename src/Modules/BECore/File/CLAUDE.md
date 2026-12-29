@@ -32,7 +32,7 @@ The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_R
 
 ## Contracts
 
-- **A path is a UTF-8 real path taken as it is**, never a virtual one: resolve with `FileSystem::ResolvePath` first.
+- **A path is a UTF-8 real path taken as it is**, never a virtual one: resolve with `FileSystem::ResolvePath` first, a path that comes from content data with `FileSystem::ResolveContentPath`.
 - **Errors** are `std::expected<T, String>` with a sentence for the log. `Open` and the whole-file calls name the path; the calls on an open `File` name only SDL's error (the file keeps no path, that would allocate), so the caller adds the path. Read `SDL_GetError` right after the failed call: it is thread-local and the next SDL call overwrites it.
 - **Every mode is binary**: no line-end translation. `Write`, `Append` and `CreateNew` do not make the folder above.
 - **`Size()` comes from the stream**, not from the path: on Android `SDL_IOFromFile` falls back to the APK assets, which `GetFileInfo` does not know. The whole-file reads use it for that reason and take the limit check before the allocation, because the size of a file is untrusted input.

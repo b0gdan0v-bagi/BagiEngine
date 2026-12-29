@@ -2,8 +2,11 @@
 
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Utils/EngineTools.h>
@@ -21,6 +24,7 @@
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <chrono>
 
 namespace BECore {
@@ -81,6 +85,31 @@ namespace BECore {
             }
         }
 
+        /// What the line under Accept says of an accept of @p name of @p kind: why a picture would not be written, else what of the app it replaces,
+        /// else nothing
+        String ReplaceNoticeOf(StringView name, StringView kind) {
+            const TextureLibrary& library = CoreManager::GetTextureLibrary();
+            String gameFile = ArtGenGameFile(name, kind);
+            if (kind == kKindImage) {
+                auto picture = ArtGenPictureFile(library, name);
+                if (!picture) {
+                    return picture.error();
+                }
+                gameFile = std::move(*picture);
+                // Find, not Intern: a half-typed name stays out of the pool
+                if (const Optional<PoolString> id = PoolString::Find(name); id && library.GetSprite(*id) != nullptr) {
+                    return Format("Accept replaces the sprite '{}'", name);
+                }
+            }
+            const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
+            const Path file = assetsDir / kArtGenAssetsFolder / PathFilename(StringView(gameFile));
+            // A file of the name in other letters is not replaced: Accept refuses it and says so
+            if (assetsDir.Empty() || !GetFileInfo(file) || FindFileOfOtherCase(file)) {
+                return {};
+            }
+            return Format("Accept replaces {}", gameFile);
+        }
+
         void SetText(String& field, StringView value) {
             field.assign(value.data(), value.size());
         }
@@ -131,6 +160,7 @@ namespace BECore {
         session.SetSoundAcceptor(&AcceptSoundForControl);
         session.SetModelAcceptor(&AcceptModelForControl);
         session.SetKeeper(&KeepForControl);
+        session.SetInstalledCheck(&IsInstalledForControl);
         session.SetAtlasPacker(&PackAtlasForControl);
         session.SetFrameMeasurer(&MeasureFrameForControl);
         session.SetAcceptBatch(&BeginAcceptBatch, &EndAcceptBatch);
@@ -170,6 +200,26 @@ namespace BECore {
         return progress;
     }
 
+    void ArtGenPanelModel::RefreshReplaceNotice(const ArtGenVariant* variant) {
+        ArtGenAcceptView& view = _view.accept;
+        const StringView kind = variant != nullptr ? StringView(variant->kind) : StringView();
+        const uint64_t version = GetSession().Version();
+        const uint32_t revision = CoreManager::GetTextureLibrary().GetRevision();
+        if (!_noticeStale && view.sprite == _noticeName && kind == StringView(_noticeKind) && version == _noticeVersion && revision == _noticeRevision) {
+            return;
+        }
+        _noticeStale = false;
+        _noticeName = view.sprite;
+        _noticeKind = String(kind);
+        _noticeVersion = version;
+        _noticeRevision = revision;
+        view.replacesText.clear();
+        if (variant != nullptr && view.spriteValid) {
+            view.replacesText = ReplaceNoticeOf(StringView(view.sprite), kind);
+        }
+        view.replaces = !view.replacesText.empty();
+    }
+
     TypedRef ArtGenPanelModel::GetObject() {
         return TypedRef::Of(_view);
     }
@@ -181,8 +231,13 @@ namespace BECore {
 
     void ArtGenPanelModel::OnNewFrame(const RenderEvents::NewFrameEvent& /*event*/) {
         ArtGenSession& session = GetSession();
-        session.TickGpu(std::chrono::steady_clock::now());
+        const auto now = std::chrono::steady_clock::now();
+        session.TickGpu(now);
         if (const auto next = session.GetNextGpuRequestTime()) {
+            CoreManager::GetFrameDemand().WakeAt(*next);
+        }
+        session.RetryUnsavedSets(now);
+        if (const auto next = session.GetNextManifestRetry()) {
             CoreManager::GetFrameDemand().WakeAt(*next);
         }
     }
@@ -365,8 +420,8 @@ namespace BECore {
         ArtGenSetupView& view = _view.setup;
         view = ArtGenSetupView{};
         view.canAct = !session.IsBusy();
-        // On "My GPU machine" there is nothing to set up, but an install that runs keeps its progress and Cancel
-        if (!_connected || (RunsOnGpu() && !session.IsSetupBusy())) {
+        // With no service, or on "My GPU machine", there is nothing to set up, but an action in work keeps its progress and Cancel
+        if (!session.IsSetupBusy() && (!_connected || RunsOnGpu())) {
             return;
         }
         const ArtGenSetup& setup = session.GetSetup();
@@ -384,8 +439,9 @@ namespace BECore {
             }
             view.log = setup.log;
             view.hasLog = !setup.log.empty();
-            view.cancelShown = setup.action == ArtGenSetupAction::Install;
-            view.cancelRequested = setup.cancelRequested;
+            // With no service any action can be cancelled: that only ends it here
+            view.cancelShown = setup.action == ArtGenSetupAction::Install || !_connected;
+            view.cancelRequested = setup.cancelRequested && _connected;
             return;
         }
         view.failed = setup.state == ArtGenSetupState::Failed;

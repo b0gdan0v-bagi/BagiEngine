@@ -22,7 +22,7 @@ Every way a person leaves asks Save / Discard / Cancel (`EditorLeaveQuestion`) w
 - **A quit nobody can answer passes** (a window no person sees, an app in the background), so a signal still ends a headless run.
 - **In the Play run mode** no editor widget lives and the scene's unsaved edits go on, so the dying layout widget leaves a guard of `PageLeaveGuard.h` in its place. It holds a quit, brings the Editor mode back and the new widget asks, after a Stop when the scene is unsaved (no Save during a Play). A mode switch passes it, so Ctrl+Shift+E still switches.
 - **Save** is `EditorDocuments::SaveAll`, and the action runs only when nothing stayed unsaved and no write dropped edits for a changed file (a saver says so by `ReportLost`, or the loss passes unseen). A panel that holds edits reports them as a document, or they are lost with no question.
-- **Save All** (`file.saveAll`, the toolbar's Save) is the same save with no way out after it. A source marks a row `blocked` when its saver would refuse it for now (the scene while it plays or a program is attached), so the button neither counts it nor promises it.
+- **Save All** (`file.saveAll`, the toolbar's Save) is the same save with no way out after it. A source marks a row `blocked` when its saver would refuse it for now (the scene while it plays or a program is attached; a scene left unsaved, which the tooltip and the toast name and say to open), so the button neither counts it nor promises it.
 - **Over another popup** a modal is closed by its owner first (`DismissTopPopup`), so a new modal names a `closeCommand` or asks `TakeBackDismiss()`.
 
 ## The editor in a browser

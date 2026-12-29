@@ -50,6 +50,9 @@ namespace BECore {
      * No ImGui. Main thread only; the PTY's thread is inside `PtyProcess` and never touches the screen. A session is started once and
      * again with `Start` (the old program is hung up, the screen is new). After the program ends, or when it did not start, the screen
      * keeps its last picture and the typing and mouse calls do nothing.
+     *
+     * The destructor and `Start` wait for a program that still runs, up to the kill grace. A caller that must not wait takes it out with
+     * `HangUp` first.
      */
     class TerminalSession {
     public:
@@ -65,6 +68,10 @@ namespace BECore {
          * up to date. A frame calls it; before any start it does nothing.
          */
         void Update();
+
+        /// Hangs the program up and gives it away without waiting for its end: the session has none after it and its screen stays. The
+        /// caller drains it and destroys it once `GetExitCode` answers. Null when no program runs
+        [[nodiscard]] UniquePtr<PtyProcess> HangUp();
 
         /// Changes the size of the screen and of the window the program sees (SIGWINCH), only when it differs from the current one
         void Resize(uint16_t rows, uint16_t cols);

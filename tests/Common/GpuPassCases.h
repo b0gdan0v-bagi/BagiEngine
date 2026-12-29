@@ -18,6 +18,7 @@
 #include <Common/FrameCapture.h>
 #include <Common/GpuLook.h>
 #include <Common/GpuQuads.h>
+#include <Common/GpuSingleDraw.h>
 #include <Common/LogRecorder.h>
 #include <algorithm>
 #include <cmath>
@@ -49,7 +50,7 @@ namespace BECore::Tests::GpuPass {
                 ADD_FAILURE() << "the backend has no GPU device";
                 return;
             }
-            PipelineDesc desc = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc desc = GpuSingleDraw::MakeSingleLitPipelineDesc();
             desc.blend = blend;
             if (!withDepth) {
                 desc.depthTest = false;
@@ -78,7 +79,7 @@ namespace BECore::Tests::GpuPass {
         void Bind(const Color& color) const {
             device->SetPipeline(*pipeline);
             device->SetTexture(0, *white);
-            const DrawConstants draw{Mat4::Identity(), ColorToLinear(color)};
+            const GpuSingleDraw::SingleDrawConstants draw{Mat4::Identity(), ColorToLinear(color)};
             device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
             device->SetConstants(ConstantsSlot::Draw, BytesOf(draw));
         }
@@ -416,7 +417,7 @@ namespace BECore::Tests::GpuPass {
             // The four vertices of the right quad
             painter.device->DrawIndexed(kQuadIndexCount, 0, 4);
             // The second triangle alone, the upper left half of the left quad; the bound pipeline keeps the Frame block
-            const DrawConstants green{Mat4::Identity(), ColorToLinear(kGreen)};
+            const GpuSingleDraw::SingleDrawConstants green{Mat4::Identity(), ColorToLinear(kGreen)};
             painter.device->SetConstants(ConstantsSlot::Draw, BytesOf(green));
             painter.device->DrawIndexed(3, 3, 0);
             painter.device->EndPass();
@@ -500,7 +501,7 @@ namespace BECore::Tests::GpuPass {
         const IntrusivePtr<IGpuDepthTexture> wrongSize = device.CreateDepthTexture(kWidth / 2, kHeight);
         const IntrusivePtr<Mesh> left = painter.Quad(-1.0f, -1.0f, 0.0f, 1.0f);
         const IntrusivePtr<Mesh> whole = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f, 0.1f);
-        const DrawConstants draw{Mat4::Identity(), ColorToLinear(kOrange)};
+        const GpuSingleDraw::SingleDrawConstants draw{Mat4::Identity(), ColorToLinear(kOrange)};
         const auto everyCallOfAPass = [&] {
             device.BeginPass(LoadingPass(depth.Get()));
             painter.Draw(*whole, kGrey);
@@ -729,10 +730,10 @@ namespace BECore::Tests::GpuPass {
             device.BeginPass(pass);
             painter.Bind(colors[frame % 3]);
             upper.Draw(device);
-            const DrawConstants second{Mat4::Identity(), ColorToLinear(colors[(frame + 1) % 3])};
+            const GpuSingleDraw::SingleDrawConstants second{Mat4::Identity(), ColorToLinear(colors[(frame + 1) % 3])};
             device.SetConstants(ConstantsSlot::Draw, BytesOf(second));
             big.Draw(device);
-            const DrawConstants third{Mat4::Identity(), ColorToLinear(colors[(frame + 2) % 3])};
+            const GpuSingleDraw::SingleDrawConstants third{Mat4::Identity(), ColorToLinear(colors[(frame + 2) % 3])};
             device.SetConstants(ConstantsSlot::Draw, BytesOf(third));
             lower.Draw(device);
             device.EndPass();

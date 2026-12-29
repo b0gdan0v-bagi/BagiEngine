@@ -298,7 +298,7 @@ namespace BECore {
             return refused;
         }
 
-        void HandleEdit(ControlCall& call, AssetInspectorWidget& widget) {
+        void HandleEdit(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kPathKey, kTileSizeKey, kMinHeightKey, kMaxHeightKey, kOpsKey, kUndoKey};
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kEditMethod, keys)) {
                 call.Fail(*refused);
@@ -316,6 +316,7 @@ namespace BECore {
             }
 
             const FileSystem& files = widget.GetHost().Files();
+            const uint64_t writes = widget.GetTerrainEdits().GetWriteCount();
             std::expected<ShapedTerrain, TerrainFileError> done;
             if (undo) {
                 if (FindMember(call.Params(), kOpsKey)) {
@@ -340,6 +341,10 @@ namespace BECore {
                 call.Fail(ErrorCodeOf(done.error().code), done.error().message);
                 return;
             }
+            // `PastUndo`: no document's history holds the write
+            if (widget.GetTerrainEdits().GetWriteCount() != writes) {
+                service.ReportFileTouch(StringView(*path), ControlFileChange::PastUndo);
+            }
             widget.AssetFilesChanged();
 
             TerrainEditAnswer answer;
@@ -351,7 +356,7 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        void HandlePaint(ControlCall& call, AssetInspectorWidget& widget) {
+        void HandlePaint(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kPathKey, kHeightMapKey, kTileSizeKey, kMinHeightKey, kMaxHeightKey, kRulesKey, kResolutionKey, kReplaceKey};
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kPaintMethod, keys)) {
                 call.Fail(*refused);
@@ -388,6 +393,7 @@ namespace BECore {
                 call.Fail(ErrorCodeOf(shares.error().code), shares.error().message);
                 return;
             }
+            service.ReportFileTouch(StringView(request.path), ControlFileChange::PastUndo);
             widget.AssetFilesChanged();
 
             TerrainPaintAnswer answer;
@@ -400,8 +406,8 @@ namespace BECore {
     }  // namespace
 
     void RegisterTerrainFilesControl(ControlService& service, AssetInspectorWidget& widget) {
-        service.RegisterHandler(kEditMethod, [&widget](ControlCall& call) { HandleEdit(call, widget); });
-        service.RegisterHandler(kPaintMethod, [&widget](ControlCall& call) { HandlePaint(call, widget); });
+        service.RegisterHandler(kEditMethod, [&service, &widget](ControlCall& call) { HandleEdit(call, service, widget); });
+        service.RegisterHandler(kPaintMethod, [&service, &widget](ControlCall& call) { HandlePaint(call, service, widget); });
         service.DescribeMethod(kEditMethod, {"Reshapes a .r16 height map under assets/ by operations in the tile's metres, or takes the last edit back; loaded tiles follow",
                                              {{"path", "string", true, "The virtual path of a height map, as asset_list gives it"},
                                               {"tileSize", "object", false, "{x, y}: the size of the tile's TerrainComponent; required with ops"},

@@ -1,8 +1,8 @@
 #include "PtyProcess.h"
 
 #include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/PosixProcess.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 
 #if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
@@ -32,6 +32,8 @@ namespace BECore {
 
     namespace {
 
+        using PosixProcess::Descriptor;
+
         constexpr size_t kReadChunkBytes = 16 * 1024;
         /// The most one write to the master takes: each piece is copied out of the queue under the lock, so this bounds how long `Write` waits for it
         constexpr size_t kWriteChunkBytes = 16 * 1024;
@@ -46,41 +48,7 @@ namespace BECore {
         constexpr int kLostExitCode = -1;
         /// The exit code `_exit` of the child gives when the program could not be started
         constexpr int kExecFailedCode = 127;
-        /// Descriptors looked at for one the program must not inherit
-        constexpr int kScannedDescriptors = 4096;
         constexpr int kWakeByte = 1;
-
-        class Descriptor {
-        public:
-            Descriptor() = default;
-            Descriptor(const Descriptor&) = delete;
-            Descriptor& operator=(const Descriptor&) = delete;
-            ~Descriptor() {
-                Close();
-            }
-
-            void Reset(int descriptor) {
-                Close();
-                _descriptor = descriptor;
-            }
-            [[nodiscard]] int Release() {
-                const int descriptor = _descriptor;
-                _descriptor = -1;
-                return descriptor;
-            }
-            void Close() {
-                if (_descriptor >= 0) {
-                    ::close(_descriptor);
-                    _descriptor = -1;
-                }
-            }
-            [[nodiscard]] int Get() const {
-                return _descriptor;
-            }
-
-        private:
-            int _descriptor = -1;
-        };
 
         /// Close on exec, so no other program this process starts keeps the descriptor open; not blocking, so the thread is never stuck in it
         void SetCloseOnExecAndNonBlocking(int descriptor) {
@@ -93,50 +61,6 @@ namespace BECore {
             size.ws_row = rows;
             size.ws_col = cols;
             return size;
-        }
-
-        Optional<StringView> VariableValue(StringView entry, StringView name) {
-            if (entry.size() <= name.size() || entry[name.size()] != '=' || entry.substr(0, name.size()) != name) {
-                return std::nullopt;
-            }
-            return entry.substr(name.size() + 1);
-        }
-
-        /// `NAME=value` entries of this process's environment without those @p removedPrefixes start, with @p added over them
-        std::expected<Vector<String>, String> BuildEnvironment(const Vector<Pair<String, String>>& added, const Vector<String>& removedPrefixes) {
-            SDL_Environment* own = SDL_CreateEnvironment(true);
-            char** variables = own != nullptr ? SDL_GetEnvironmentVariables(own) : nullptr;
-            if (variables == nullptr) {
-                const String error = Format("cannot read the environment: {}", SDL_GetError());
-                SDL_DestroyEnvironment(own);
-                return std::unexpected(error);
-            }
-            Vector<String> environment;
-            for (char** entry = variables; *entry != nullptr; ++entry) {
-                const StringView text(*entry);
-                const bool replaced = std::any_of(added.begin(), added.end(), [text](const Pair<String, String>& variable) { return VariableValue(text, variable.first).has_value(); });
-                const bool removed = std::any_of(removedPrefixes.begin(), removedPrefixes.end(), [text](const String& prefix) { return text.starts_with(StringView(prefix)); });
-                if (!replaced && !removed) {
-                    environment.emplace_back(text);
-                }
-            }
-            SDL_free(variables);
-            SDL_DestroyEnvironment(own);
-            for (const Pair<String, String>& variable : added) {
-                environment.push_back(Format("{}={}", variable.first, variable.second));
-            }
-            return environment;
-        }
-
-        Vector<char*> Pointers(const Vector<String>& texts) {
-            Vector<char*> pointers;
-            pointers.reserve(texts.size() + 1);
-            for (const String& text : texts) {
-                // execve reads the strings and never writes them
-                pointers.push_back(const_cast<char*>(text.c_str()));
-            }
-            pointers.push_back(nullptr);
-            return pointers;
         }
 
         bool IsDirectory(const String& path) {
@@ -169,19 +93,6 @@ namespace BECore {
                 return std::unexpected(Format("cannot run {}: not a program that may be run", path));
             }
             return path;
-        }
-
-        /// Descriptors without close-on-exec, which the program would inherit. Found before the fork because the child may not do more than call
-        /// async-signal-safe functions
-        Vector<int> InheritableDescriptors() {
-            Vector<int> found;
-            const int limit = std::min<int>(::getdtablesize(), kScannedDescriptors);
-            for (int descriptor = STDERR_FILENO + 1; descriptor < limit; ++descriptor) {
-                if (const int flags = ::fcntl(descriptor, F_GETFD); flags >= 0 && (flags & FD_CLOEXEC) == 0) {
-                    found.push_back(descriptor);
-                }
-            }
-            return found;
         }
 
         void ResetSignalsInChild() {
@@ -218,15 +129,15 @@ namespace BECore {
         if (!options.workingDirectory.empty() && !IsDirectory(options.workingDirectory)) {
             return std::unexpected(Format("cannot run {}: {} is not a folder", options.arguments.front(), options.workingDirectory));
         }
-        const auto environment = BuildEnvironment(options.environment, options.removedVariablePrefixes);
+        const auto environment = ChildEnvironment({.removedPrefixes = options.removedVariablePrefixes, .added = options.environment});
         if (!environment) {
             return std::unexpected(environment.error());
         }
 
         // Everything the child needs is made before the fork: a thread of this process may hold the allocator's lock at the moment of the fork
-        const Vector<char*> argumentPointers = Pointers(options.arguments);
-        const Vector<char*> environmentPointers = Pointers(*environment);
-        const Vector<int> inherited = InheritableDescriptors();
+        const Vector<char*> argumentPointers = PosixProcess::ArgumentPointers(options.arguments);
+        const Vector<char*> environmentPointers = PosixProcess::ArgumentPointers(*environment);
+        const Vector<int> inherited = PosixProcess::InheritableDescriptors();
         const char* const programPath = program->c_str();
         const char* const folder = options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str();
         winsize size = MakeWindowSize(options.rows, options.cols);

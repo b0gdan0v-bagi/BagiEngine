@@ -19,9 +19,10 @@ namespace BECore {
     class ArtGenModelSlot {
     public:
         struct Row {
-            String path;   // the variant's file
-            String label;  // its seed and counts, or why it has none
-            String error;  // the sentence of a file the engine refuses; empty otherwise
+            String path;            // the variant's file
+            uint64_t revision = 0;  // the variant's
+            String label;           // its seed and counts, or why it has none
+            String error;           // the sentence of a file the engine refuses; empty otherwise
             ModelCounts counts;
         };
 

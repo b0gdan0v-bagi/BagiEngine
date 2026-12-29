@@ -22,6 +22,7 @@ import re
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -148,6 +149,7 @@ class Bridge:
 
     def __init__(self, client, generators, clock=time.monotonic, log=print, setup=None, ledger=None, engine_program=None, blender_program=None):
         self.client = client
+        self.instance = uuid.uuid4().hex  # of this connection's bridge: a reconnect is another, which holds none of its runs
         self.engine_program = engine_program  # judges the models of every run; never taken from a request
         self.blender_program = blender_program  # cleans them (artgen_blender.py); never taken from a request either: it is run
         self.ledger = ledger or artgen_spend.Ledger()  # of what paid providers spend
@@ -228,7 +230,13 @@ class Bridge:
         if self._status_at is None or self.clock() - self._status_at >= STATUS_REFRESH_S:
             self._refresh_status()
         self._forward_reports()
-        answer = self.client.call("artgen_poll", {**self._status, "presets": self._presets, "workflows": self._workflows})
+        # What is held, until its end was reported: the editor ends what this bridge lost and cancels what it no longer runs
+        held = {"instance": self.instance}
+        if self._run_id is not None:
+            held["run"] = self._run_id
+        if self._setup_id is not None:
+            held["setup"] = self._setup_id
+        answer = self.client.call("artgen_poll", {**self._status, "presets": self._presets, "workflows": self._workflows, **held})
         self.client.events.clear()  # pushes of the game (state_changed) are not ours
         if answer.get("shutdown"):
             self.stop()

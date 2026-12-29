@@ -403,6 +403,15 @@ namespace BECore::Tests {
         widgets.SetWidgetLoader({});
     }
 
+    TEST_F(EditorCommandControlTest, TheClientWhoseCallsTheConsoleShowsIsPassedAsTheArgument) {
+        const CommandRecorder recorder;
+
+        const ControlReply reply = Run(R"({"id":"console.showClient","argument":"terminal-1"})");
+
+        EXPECT_TRUE(reply.IsOk()) << reply.Text().data();
+        EXPECT_EQ(recorder.arguments, (Vector<String>{"terminal-1"}));
+    }
+
     TEST_F(EditorCommandControlTest, ARowThatIsNoRowIsUnknown) {
         CommandRecorder recorder;
         EXPECT_EQ(Run(R"({"id":"nothing.here"})").ErrorCode(), String(EditorCommandControlErrors::kUnknownCommand));

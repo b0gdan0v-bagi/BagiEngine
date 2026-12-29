@@ -1,4 +1,6 @@
+#include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
+#include <BECore/Logger/LogHistory.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/SceneEditorHostProbe.h>
 #include <BECore/TodoFakeTransport.h>
@@ -14,6 +16,7 @@
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Todo/TodoEntriesModel.h>
 #include <Widgets/Todo/TodoEvents.h>
+#include <Widgets/Todo/TodoPanelModel.h>
 #include <chrono>
 
 namespace BECore::Tests {
@@ -646,6 +649,69 @@ namespace BECore::Tests {
         AssetSelectedEvent::Emit(PoolString());
         Settle();
         EXPECT_EQ(_model->GetRowRebuilds(), rebuilds);
+    }
+
+    // The panel's two models together: the form's one reads the sign-in again at every opening
+    TEST_F(TodoEntriesModelTest, ClosingAndOpeningThePanelKeepsTheSelectionAndTheFilters) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ControlService control;
+        LogHistory history{8};
+        auto panel = New<TodoPanelModel>();
+        panel->SetUserDirectory(User());
+        panel->SetCliLoginPath(Path(_folder.PathOf("cli.json")));
+        panel->SetHistory(&history);
+        panel->SetControl(&control);
+        panel->Initialize();
+        _model = MakeModel();
+        const auto open = [&](bool shown) {
+            panel->OnOpenChanged(shown);
+            _model->OnOpenChanged(shown);
+            for (int i = 0; i < kSettleFrames; ++i) {
+                panel->Update();
+                _model->Update();
+            }
+        };
+        open(true);
+        View().areaFilter = "engine";
+        View().tag = "ui";
+        _model->Update();
+        Select("a-one");
+        ASSERT_TRUE(View().hasCard);
+
+        for (const bool offline : {false, true}) {
+            open(false);
+            _store->SetOffline(offline);
+            open(true);
+
+            EXPECT_EQ(View().areaFilter, "engine") << offline;
+            EXPECT_EQ(View().tag, "ui") << offline;
+            EXPECT_TRUE(View().hasCard) << offline;
+            EXPECT_EQ(View().cardId, "a-one") << offline;
+            EXPECT_FALSE(View().hasGone) << View().goneText;
+        }
+        panel.Reset();
+    }
+
+    TEST_F(TodoEntriesModelTest, AListNotReadAgainYetSaysNothingIsGoneAndDropsNoChoice) {
+        Open();
+        View().areaFilter = "engine";
+        Select("a-one");
+        // Another person's sign-in, so the rows go until the store answers
+        TodoLogin login;
+        login.url = String(kAddress);
+        login.token = TodoSecret(String(kTodoTestToken));
+        login.name = "Somebody";
+        ASSERT_TRUE(WriteTodoLogin(User(), login).has_value());
+        TodoSession::GetInstance().ReloadSignIn();
+        Settle();
+
+        EXPECT_FALSE(View().hasGone) << View().goneText;
+        EXPECT_EQ(View().areaFilter, "engine");
+
+        TodoSession::GetInstance().Refresh();
+        Settle();
+        EXPECT_EQ(View().cardId, "a-one");
+        EXPECT_EQ(View().areaFilter, "engine");
     }
 
 }  // namespace BECore::Tests

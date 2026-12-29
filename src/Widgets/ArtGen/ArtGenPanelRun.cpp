@@ -1,4 +1,5 @@
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
@@ -70,6 +71,8 @@ namespace BECore {
             const auto info = typed ? GetFileInfo(Path(file)) : Optional<FileInfo>();
             _view.ref.fileMissing = !info || info->kind != FileKind::File;
             if (!_view.ref.fileMissing) {
+                // The person's own choice, so its picture loads from outside the content too
+                CoreManager::GetFileSystem().AllowPickedFile(Path(file));
                 session.SetReferenceSlot(std::move(*typed));
             }
         } else if (argument == ArtGenPanelArgs::kClear) {
@@ -169,6 +172,9 @@ namespace BECore {
         view.setRunning = busy && !session.IsSingleRunInWork();
         view.setWaiting = view.setRunning && !session.IsRunInWork();
         view.canGenerate = !busy && !_form.IsEmpty() && HasRunInput() && !view.gated;
+        // Nor this one: a silent service answers no Cancel, so the button is back, and it ends the run itself
+        const ArtGenRun& run = session.GetRun();
+        view.cancelRequested = run.cancelRequested && (run.target == ArtGenTarget::Gpu || session.IsServiceConnected());
         if (!view.takesReference) {
             _referencePanel.DropThumbnail();
         }
@@ -178,7 +184,6 @@ namespace BECore {
             RefreshRef();
         }
         UpdatePrice();
-        const ArtGenRun& run = session.GetRun();
         if (run.setName.empty()) {
             SyncThumbnails(run);
         } else {
@@ -254,7 +259,6 @@ namespace BECore {
         const ArtGenRun& run = session.GetRun();
         ArtGenRunView& view = _view.run;
         view.singleRunInWork = session.IsSingleRunInWork();
-        view.cancelRequested = run.cancelRequested;
         RefreshRunCost();
         view.requestError = _requestError;
         view.hasRequestError = !_requestError.empty();
@@ -295,6 +299,11 @@ namespace BECore {
         const ArtGenVariant* variant = _selectedSeed ? session.FindVariant(*_selectedSeed) : nullptr;
         const bool haveNode = session.GetSelectedNodeIfAlive() != nullptr;
         view.haveNode = haveNode;
+        // A set's job run is not of this tab, so its subject names nothing here
+        if (const ArtGenRun& run = session.GetRun(); run.setName.empty() && run.id != _nameRunId) {
+            _nameRunId = run.id;
+            FollowSubject();
+        }
         const StringView nodeTip = !haveNode ? kSelectANodeTip : (variant != nullptr && variant->IsModel() ? kModelUseOnSelectedTip : kUseOnSelectedTip);
         if (StringView(view.useOnSelectedTip) != nodeTip) {
             view.useOnSelectedTip = String(nodeTip);
@@ -307,6 +316,7 @@ namespace BECore {
         view.hasPick = variant != nullptr;
         view.hasAccepted = !_acceptedSprite.empty() && _view.run.images;
         if (_acceptStale || _acceptShownSeed != _selectedSeed) {
+            _noticeStale = _noticeStale || _acceptStale;
             _acceptStale = false;
             _acceptShownSeed = _selectedSeed;
             view.seedText = _selectedSeed ? Format("seed {}", *_selectedSeed) : String();
@@ -315,16 +325,25 @@ namespace BECore {
             view.messageStyle = _acceptFailed ? PanelTextStyle::Error : PanelTextStyle::Success;
         }
         if (variant != nullptr && !variant->IsAudio() && !variant->IsModel()) {
-            RefreshAcceptSummary(session.GetRun(), *variant);
+            RefreshAcceptSummary(*variant);
         }
+        RefreshReplaceNotice(variant);
     }
 
-    void ArtGenPanelModel::RefreshAcceptSummary(const ArtGenRun& run, const ArtGenVariant& variant) {
+    void ArtGenPanelModel::FollowSubject() {
+        String& name = _view.accept.sprite;
+        if (!name.empty() && name != _autoName) {
+            return;  // typed by the person
+        }
+        // "White Knight!" -> "white_knight"
+        _autoName = ArtGenNameFromSubject(StringView(GetSession().GetRun().subject));
+        name = _autoName;
+    }
+
+    void ArtGenPanelModel::RefreshAcceptSummary(const ArtGenVariant& variant) {
         ArtGenAcceptView& view = _view.accept;
-        if (!_boundsRead || _boundsRun != run.id || _boundsPath != variant.path) {
-            _boundsRead = true;
-            _boundsRun = run.id;
-            _boundsPath = variant.path;
+        if (_boundsRevision != variant.revision) {
+            _boundsRevision = variant.revision;
             _summaryValid = false;
             _drawn.reset();
             view.summary.clear();
@@ -442,10 +461,7 @@ namespace BECore {
                 _soundAcceptStale = true;
             }
             _selectedSeed = picked;
-            if (_view.accept.sprite.empty()) {
-                // The name field filled from the subject of the run ("White Knight!" -> "white_knight"); the user edits it before Accept
-                _view.accept.sprite = ArtGenNameFromSubject(StringView(session.GetRun().subject));
-            }
+            FollowSubject();
         }
         if (const Optional<int64_t> dice = std::exchange(_diceSeed, Optional<int64_t>())) {
             _view.run.randomSeed = false;
@@ -472,10 +488,10 @@ namespace BECore {
     }
 
     void ArtGenPanelModel::SyncThumbnails(const ArtGenRun& run) {
-        // Keep the thumbnails of the paths still in the run (a run that kept the variants), drop the rest, load the new ones
+        // Keep the thumbnails of the variants still in the run (a run that kept them), drop the rest, load the new ones
         bool same = _thumbnailPaths.size() <= run.variants.size();
         for (size_t i = 0; same && i < _thumbnailPaths.size(); ++i) {
-            same = _thumbnailPaths[i] == run.variants[i].path;
+            same = _thumbnailPaths[i] == run.variants[i].path && _thumbnailRevisions[i] == run.variants[i].revision;
         }
         if (!same) {
             DropThumbnails();
@@ -486,6 +502,7 @@ namespace BECore {
             // A sound and a model have no picture, so their slot stays empty: each kind has a list of its own
             _thumbnails.push_back(variant.IsAudio() || variant.IsModel() ? ResourceHandle<ITexture>() : resources.Load<ITexture>(StringView(variant.path.data(), variant.path.size())));
             _thumbnailPaths.push_back(variant.path);
+            _thumbnailRevisions.push_back(variant.revision);
             // Read once with the thumbnail: the service's image report carries no verdict, its provenance file does
             _verdicts.push_back(variant.IsAudio() ? ArtGenVerdict() : ReadArtGenVerdict(Path(variant.provenancePath)));
         }
@@ -501,6 +518,7 @@ namespace BECore {
         }
         _thumbnails.clear();
         _thumbnailPaths.clear();
+        _thumbnailRevisions.clear();
         _verdicts.clear();
     }
 

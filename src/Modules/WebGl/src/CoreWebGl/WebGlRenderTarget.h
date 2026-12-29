@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
-#include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Gpu/GpuOwned.h>
 #include <CoreWebGl/WebGlObjects.h>
 #include <cstdint>
 
@@ -9,10 +9,10 @@ namespace BECore {
 
     /// A colour texture with a framebuffer of its own: sRGB for ColorFormat::Output, GL_RGBA16F for ColorFormat::Rgba16Float. Its content is undefined until something has written it, which
     /// IsWritten() says. It may be held past the backend, which takes its GL objects
-    class WebGlRenderTarget final : public IRenderTarget {
+    class WebGlRenderTarget final : public GpuRenderTargetBase {
     public:
         WebGlRenderTarget(uint32_t width, uint32_t height, ColorFormat format, WebGlObjects& objects, const WebGlHandles& handles)
-            : _width(width), _height(height), _colorFormat(format), _handles(objects, handles) {
+            : GpuRenderTargetBase(width, height, format), _handles(objects, handles) {
             objects.AddTarget(*this);
         }
         ~WebGlRenderTarget() override {
@@ -30,25 +30,9 @@ namespace BECore {
         /// again. False (logged) when the context makes none
         bool Remake();
 
-        [[nodiscard]] bool IsWritten() const {
-            return _written;
-        }
-        void MarkWritten() {
-            _written = true;
-        }
-
-        uint32_t GetWidth() const override {
-            return _width;
-        }
-        uint32_t GetHeight() const override {
-            return _height;
-        }
-        ColorFormat GetColorFormat() const override {
-            return _colorFormat;
-        }
         /// The GL name of the texture; null once the owner is destroyed, and for a float target, which the other backends' ImGui does not show
         void* GetImGuiTextureId() const override {
-            if (_colorFormat != ColorFormat::Output) {
+            if (GetColorFormat() != ColorFormat::Output) {
                 return nullptr;
             }
             return reinterpret_cast<void*>(static_cast<uintptr_t>(GetGlTexture()));
@@ -66,10 +50,6 @@ namespace BECore {
         }
 
     private:
-        uint32_t _width = 0;
-        uint32_t _height = 0;
-        ColorFormat _colorFormat = ColorFormat::Output;
-        bool _written = false;
         WebGlOwnedHandles _handles;
     };
 

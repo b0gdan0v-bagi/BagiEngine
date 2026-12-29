@@ -594,6 +594,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(document.IsDirty());
     }
 
+    TEST(ReflectedConfigDocumentTest, AnElementTheFileHasNoNodeOfYetChangesItsTypeAndTheChangeIsRedone) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        ASSERT_TRUE(document.InsertElement(0, 0, TypeOf("ConsoleSink")).has_value());
+
+        const auto changed = document.ChangeType(0, 0, TypeOf("FileSink"));
+        ASSERT_TRUE(changed.has_value()) << changed.error().c_str();
+        EXPECT_EQ(ElementTypes(document).front(), "FileSink");
+
+        // The redo makes the element again, without a node, before it changes its type
+        ASSERT_EQ(StepTo(history, document, 0), EditResult::Applied);
+        ASSERT_EQ(StepTo(history, document, 2), EditResult::Applied);
+        EXPECT_EQ(ElementTypes(document).front(), "FileSink");
+        EXPECT_EQ(history.GetStepCount(), 2u);
+
+        document.Apply();
+        EXPECT_EQ(SinkTypes(dom).front(), "FileSink");
+    }
+
     TEST(ReflectedConfigDocumentTest, ASaveWritesANewElementAtItsPlaceAndKeepsEveryOtherNodeAndComment) {
         ConfigDom dom(Shipped("LoggerConfig"));
         const String before = dom.Text();

@@ -51,12 +51,13 @@ def provenance_of(model):
 
 
 def copy_models(selection, folder):
-    """The models of `model_views.select_models` and their provenance into `folder`, each under its path in the selection."""
+    """The models of `model_views.select_models` and their provenance into `folder`, each under its path in the selection. A record
+    of an app's accepted model (`artgen_service.record_beside`) goes out under the name the pipeline reads."""
     for model, relative in selection:
         target = folder / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(model, target)
-        sidecar = provenance_of(model)
+        sidecar = artgen_service.record_beside(model)
         if sidecar.is_file():
             shutil.copyfile(sidecar, provenance_of(target))
 

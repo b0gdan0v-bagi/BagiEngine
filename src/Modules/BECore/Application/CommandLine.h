@@ -17,13 +17,14 @@ namespace BECore {
      * and never asks `Application`, so it can be built and tested without the runtime module. A flag the engine
      * does not know is ignored by the engine's own parsers, so a game's flags need nothing else. The engine's readers
      * (ResolveControlSettings among them) all go through this class, so a repeated flag means one thing everywhere.
+     * The caller of Set() and SetProgramPath() passes UTF-8, as the engine's paths are: on Windows `src/main.cpp` converts, a `main` of its own has to do it too.
      */
     class CommandLine {
     public:
         void Set(Span<const String> arguments);
 
-        /// The path the program was started by (`argv[0]`) as it was given, so it may be relative to the working folder or a bare name; it is not
-        /// one of GetArguments(). Empty when nobody set it
+        /// The path the program was started by (`argv[0]`); it is not one of GetArguments(). `Application` makes it absolute when the file is
+        /// there, so what stays as given is a name found on the search path (or a test's own text). Empty when nobody set it
         void SetProgramPath(StringView path) {
             _programPath.assign(path.data(), path.size());
         }

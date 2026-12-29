@@ -400,7 +400,7 @@ namespace BECore {
         BE_REFLECT_FIELD String summary;
         BE_REFLECT_FIELD PanelTextStyle summaryStyle = PanelTextStyle::Disabled;
         BE_REFLECT_FIELD bool hasSummary = false;
-        /// The sprite (or, for a sound, the clip) name; filled from the subject at the first pick
+        /// The sprite (or, for a sound, the clip) name. It follows the subject of the run until the person types one of their own
         BE_REFLECT_FIELD String sprite;
         BE_REFLECT_FIELD bool spriteValid = false;
         /// A name is typed and is not valid
@@ -416,6 +416,9 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasAccepted = false;
         /// What Accept of an image writes, with the path the acceptor builds
         BE_REFLECT_FIELD String note;
+        /// What the app holds under `sprite` for the picked variant's kind, which Accept would replace; empty and false for a free name
+        BE_REFLECT_FIELD String replacesText;
+        BE_REFLECT_FIELD bool replaces = false;
     };
 
     /// What Accept does to a sound (`ArtGenSoundSettings`): a change stops the processed preview and drops it, since it is no longer what Accept writes
@@ -655,6 +658,8 @@ namespace BECore {
         /// The Save-as dropdown opened: its name starts as the form's
         void OpenSaveAs();
         void SaveForm(StringView name);
+        /// Numbers the form's name (`_2`, `_3`, ...) until no preset has it, so that a new or copied preset is saved over none
+        void TakeFreeName();
         void SetFormMessage(String message, bool isError);
         /// The view's edits into the form, before the view is made again
         void ApplyPresetEdits();
@@ -705,7 +710,12 @@ namespace BECore {
         /// Takes the answer of an image Accept (the button's or a drop's) into the message line and the sprite Use as reference takes
         void NoteImageAccepted(StringView sprite, const std::expected<ArtGenAcceptAnswer, ControlError>& result);
         /// Reads the picked image's drawn box when the pick changes and makes the summary line again when that or a setting changed
-        void RefreshAcceptSummary(const ArtGenRun& run, const ArtGenVariant& variant);
+        void RefreshAcceptSummary(const ArtGenVariant& variant);
+        /// Fills the name field from the subject of the run while it is empty or still holds what the panel put there
+        void FollowSubject();
+        /// Makes the notice of what Accept would replace again when the name, the kind of the picked @p variant (null: none), the session, the
+        /// sprite library or an accept moved
+        void RefreshReplaceNotice(const ArtGenVariant* variant);
         void SyncThumbnails(const ArtGenRun& run);
         void DropThumbnails();
         /// The clicks the variants and sounds slots noted while they drew
@@ -743,6 +753,9 @@ namespace BECore {
         ArtGenPresetForm _form;
         String _formMessage;
         bool _formMessageIsError = false;
+        /// The app preset a Save was held back from, and the form's revision then: the same Save again replaces it
+        String _replaceName;
+        uint64_t _replaceRevision = 0;
         ArtGenPanelSlots _slots{*this};
         EditorProgressHandle _progressSource;
         ArtGenRunJobKind _runJobKind{*this};
@@ -782,6 +795,7 @@ namespace BECore {
         // One thumbnail per variant of the run, in its order; a path that leaves the run is evicted
         Vector<ResourceHandle<ITexture>> _thumbnails;
         Vector<String> _thumbnailPaths;
+        Vector<uint64_t> _thumbnailRevisions;
         Vector<ArtGenVerdict> _verdicts;
         ArtGenModelSlot _models;
         Optional<int64_t> _selectedSeed;
@@ -793,6 +807,7 @@ namespace BECore {
         /// One sound variant: its clip (loaded from the FLAC the service wrote), and once loaded its waveform and numbers
         struct SoundRow {
             String path;
+            uint64_t revision = 0;
             ResourceHandle<AudioClip> clip;
             Vector<float> waveform;
             ArtGenSoundStats stats;
@@ -817,12 +832,18 @@ namespace BECore {
         String _acceptedSprite;  // the sprite the last successful Accept wrote: Use as reference takes it
         bool _acceptStale = true;
         Optional<int64_t> _acceptShownSeed;
+        String _autoName;         // what the panel last put into the name field itself
+        uint32_t _nameRunId = 0;  // the run the field last followed
+        // What the notice of a replacement was made of: the app is looked at again only when one of them moved
+        String _noticeName;
+        String _noticeKind;
+        uint64_t _noticeVersion = 0;
+        uint32_t _noticeRevision = 0;
+        bool _noticeStale = true;
 
         // What Accept would make of the picked image. The file is decoded once per pick (a slider drag must not decode it per frame), the line is made
         // again only when the box or a setting changes
-        uint32_t _boundsRun = 0;
-        String _boundsPath;
-        bool _boundsRead = false;
+        uint64_t _boundsRevision = 0;  // of the variant that was read; 0: none yet
         Optional<ArtGenIntRect> _drawn;
         int32_t _imageWidth = 0;
         int32_t _imageHeight = 0;

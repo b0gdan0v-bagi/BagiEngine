@@ -119,6 +119,14 @@ namespace BECore::Tests {
         EXPECT_EQ(Find(R"({"component":"ClickableComponent","field":"actionName","value":true})"), Vector<String>{});
     }
 
+    TEST_F(SceneControlFindTest, AFloatFieldIsFoundByTheDecimalThatNarrowsToIt) {
+        ASSERT_TRUE(Call("scene_set", R"({"node":"Two","component":"TransformComponent","path":"x","value":0.1})").IsOk());
+
+        EXPECT_EQ(Find(R"({"component":"TransformComponent","field":"x","value":0.1})"), Vector<String>{"Two"});
+        EXPECT_EQ(Find(R"({"component":"TransformComponent","field":"x","value":0.1000001})"), Vector<String>{});
+        EXPECT_EQ(Find(R"({"component":"TransformComponent","field":"x","value":1e39})"), Vector<String>{});
+    }
+
     TEST_F(SceneControlFindTest, AnyComponentOfTheTypeMayHoldTheValueAndAPathItLacksIsNoMatch) {
         EXPECT_EQ(Find(R"({"component":"TransformComponent","field":"x","value":6})"), Vector<String>{"Two"});
         EXPECT_EQ(Find(R"({"component":"TransformComponent","field":"noSuchField","value":6})"), Vector<String>{});

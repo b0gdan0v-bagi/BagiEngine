@@ -1,7 +1,12 @@
 #include <BECore/ArtGenAnswerText.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/ScopedShippedConfig.h>
+#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenAtlasAccept.h>
 #include <gtest/gtest.h>
@@ -51,7 +56,74 @@ namespace BECore::Tests {
             ASSERT_TRUE(AcceptIntoGroup(library, game.Copied(kRookPng, MakeSolid(2, 2, kHigh, 0, 0)), "rook", "pieces", false, game.Io(), save).has_value());
         }
 
+        /// Makes @p folder the only `assets` layer of `CoreManager`'s file system, for as long as the object lives
+        class MountedAssets {
+        public:
+            explicit MountedAssets(const Path& folder) : _layers(CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets)) {
+                CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+                EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, folder));
+            }
+            ~MountedAssets() {
+                CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+                for (const Path& layer : _layers) {
+                    EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, layer));
+                }
+            }
+            MountedAssets(const MountedAssets&) = delete;
+            MountedAssets& operator=(const MountedAssets&) = delete;
+
+        private:
+            Vector<Path> _layers;
+        };
+
     }  // namespace
+
+    TEST(ArtGenAtlasAcceptTest, AGroupWithAPictureOutsideTheContentIsNotPacked) {
+        const ArtGenGameFolder game(kTempPrefix);
+        const TestTempFolder other{"artgen_atlas_outside"};
+        const Path outside = other.Root() / "far.png";
+        ASSERT_TRUE(SaveRgbaPng(outside, MakeSolid(2, 2, kHigh, 0, 0)).has_value());
+        const MountedAssets assets(game.Resolve("assets"));
+        auto resolve = [](StringView path) { return ResolveAtlasSource(path); };
+        const AtlasIo io{game.Resolve("assets"), resolve};
+        TextureLibrary library;
+        library.AddOrUpdate(EntryInGroup("far", outside.View(), Rect(0, 0, 2, 2), "pieces"));
+        CountingSave save;
+
+        const auto refused = AcceptIntoGroup(library, game.Copied(kQueenPng, MakeSolid(4, 4, 0, 0, kHigh)), "queen", "pieces", false, io, save);
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'far'"), String::npos) << refused.error().c_str();
+        EXPECT_NE(refused.error().find(String(outside.View())), String::npos) << refused.error().c_str();
+        EXPECT_FALSE(game.Exists(kPiecesAtlas));
+
+        const auto packed = AcceptIntoGroup(library, game.Copied(kRookPng, MakeSolid(2, 2, kHigh, 0, 0)), "rook", "ui", false, io, save);
+
+        ASSERT_TRUE(packed.has_value()) << packed.error().c_str();
+        EXPECT_TRUE(game.Exists(kUiAtlas));
+    }
+
+    TEST(ArtGenAtlasAcceptTest, APackForControlRefusesAMemberOutsideTheContent) {
+        const ArtGenGameFolder game(kTempPrefix);
+        const TestTempFolder other{"artgen_atlas_outside"};
+        const Path outside = other.Root() / "far.png";
+        ASSERT_TRUE(SaveRgbaPng(outside, MakeSolid(2, 2, kHigh, 0, 0)).has_value());
+        const MountedAssets assets(game.Resolve("assets"));
+        // A pack that went through would save the library: into the temporary folder, not the repository's
+        const TestTempFolder config{"artgen_atlas_config"};
+        const ScopedShippedConfig shipped(config.Root());
+        TextureLibrary& library = CoreManager::GetTextureLibrary();
+        const PoolString name = "artgen_far_member"_intern;
+        library.AddOrUpdate(EntryInGroup("artgen_far_member", outside.View(), Rect(0, 0, 2, 2), "artgen_far_group"));
+
+        const auto refused = PackAtlasForControl("artgen_far_group");
+        library.Remove(name);
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().message.find("'artgen_far_member'"), String::npos) << refused.error().message.c_str();
+        EXPECT_NE(refused.error().message.find(String(outside.View())), String::npos) << refused.error().message.c_str();
+        EXPECT_FALSE(game.Exists("assets/atlases/artgen_far_group.png"));
+    }
 
     TEST(ArtGenAtlasAcceptTest, ASpriteWithNoEntryJoinsANewGroupAndTheGroupIsPacked) {
         const ArtGenGameFolder game(kTempPrefix);

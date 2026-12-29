@@ -16,6 +16,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <CoreSDL/SDLMainWindow.h>
@@ -1673,6 +1674,8 @@ namespace BECore::Tests {
     TEST_F(SDLCaptureTest, ADeviceResetMakesTheFileTexturesAndTheTargetsAgain) {
         CoreManager::GetRendererManager().SetRenderer(renderer);
         const Path file = TestTempPath("device_reset") / "texture.png";
+        MakeDirectory(file.Parent());
+        const ScopedContentMount mount(file.Parent());
         const std::expected<PngImage, String> png = EncodePng(MakeImage(8, 8, kRed), 0);
         ASSERT_TRUE(png) << png.error().c_str();
         WriteFile(file, StringView(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
@@ -1765,6 +1768,8 @@ namespace BECore::Tests {
         /// A file texture of the resource cache, one color, whose holders keep one handle through a reset
         ResourceHandle<ITexture> LoadFileTexture(const Color& color) {
             _file = TestTempPath("device_reset_order") / "texture.png";
+            MakeDirectory(_file.Parent());
+            _mount.emplace(_file.Parent());
             const std::expected<PngImage, String> png = EncodePng(MakeImage(8, 8, color), 0);
             if (!png) {
                 ADD_FAILURE() << png.error().c_str();
@@ -1780,6 +1785,7 @@ namespace BECore::Tests {
 
     private:
         Path _file;
+        Optional<ScopedContentMount> _mount;
     };
 
     TEST_F(SDLDeviceResetOrderTest, EveryListenerDropsBeforeAnyMakes) {
@@ -2025,6 +2031,8 @@ namespace BECore::Tests {
     TEST_F(SDLCaptureTest, ADeviceResetMakesEveryLevelOfAFileTextureAgain) {
         CoreManager::GetRendererManager().SetRenderer(renderer);
         const Path file = TestTempPath("device_reset_levels") / "pattern.png";
+        MakeDirectory(file.Parent());
+        const ScopedContentMount mount(file.Parent());
         const std::expected<PngImage, String> png = EncodePng(MakeBlockPattern(), 0);
         ASSERT_TRUE(png) << png.error().c_str();
         WriteFile(file, StringView(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
@@ -2047,6 +2055,8 @@ namespace BECore::Tests {
     TEST_F(SDLCaptureTest, AFileTheTextureLibraryOptsOutIsLoadedWithoutAChain) {
         CoreManager::GetRendererManager().SetRenderer(renderer);
         const Path file = TestTempPath("mips_opt_out") / "pattern.png";
+        MakeDirectory(file.Parent());
+        const ScopedContentMount mount(file.Parent());
         const std::expected<PngImage, String> png = EncodePng(MakeBlockPattern(), 0);
         ASSERT_TRUE(png) << png.error().c_str();
         WriteFile(file, StringView(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));

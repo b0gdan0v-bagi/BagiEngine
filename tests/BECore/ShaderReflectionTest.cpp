@@ -105,7 +105,7 @@ namespace BECore::Tests {
         EngineEnvironment::EnsureCoreServices();
         const Vector<String> names = ShippedShaderNames();
         // A walk that finds only a part would pass the loop
-        EXPECT_GE(names.size(), 66u);
+        EXPECT_GE(names.size(), 63u);
         for (const String& name : names) {
             const Optional<ShaderInterface> shader = FindShaderInterface(PoolString::Intern(StringView(name)));
             ASSERT_TRUE(shader.has_value()) << name.c_str();
@@ -169,7 +169,7 @@ namespace BECore::Tests {
     TEST(ShaderReflectionTest, ADepthOnlyShaderHasNoFragmentStageAndNoTexture) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderReflectionTest");
-        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3D"), work.PathOf(".")));
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3DInstanced"), work.PathOf(".")));
         const ShaderReflection& shader = Require(reflected);
         EXPECT_FALSE(shader.fragmentStage);
         EXPECT_EQ(shader.textureSlots, 0u);
@@ -177,9 +177,9 @@ namespace BECore::Tests {
 
     TEST(ShaderReflectionTest, ATextureOnlyTheVertexStageDeclaresIsNotASlot) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
-        // Lit3D declares its base colour for both stages and reads it in the fragment stage alone: the slot count is the fragment's
+        // Draw2D declares its texture for both stages and reads it in the fragment stage alone: the slot count is the fragment's
         const TestTempFolder work("ShaderReflectionTest");
-        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Lit3D"), work.PathOf(".")));
+        const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Draw2D"), work.PathOf(".")));
         EXPECT_EQ(Require(reflected).textureSlots, 1u);
     }
 

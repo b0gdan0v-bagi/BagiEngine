@@ -223,6 +223,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(Holds(order, "\"art/big.png\":\"iVBOR"));
     }
 
+    TEST_F(ArtGenOrderWriterTest, ABigPictureIsEncodedInFullOnlyWhereItCanFitAndOnceForTheNextOrder) {
+        const String picture = Noise(600, 1);
+        Put("art/big.png", picture);
+        ArtGenOrderPictureCache cache;
+        ArtGenOrderRequest request = Request("sprite");
+        request.reference = ArtGenReference{String("init"), String("art/big.png"), std::nullopt, {}};
+        request.pictureCache = &cache;
+
+        const String order = Require(WriteArtGenOrder(request));
+        const uint32_t decodes = cache.GetDecodes();
+        const uint32_t encodes = cache.GetEncodes();
+
+        Vector<ArtGenOrderPicture> halved{{String("art/big.png"), Vector<uint8_t>(picture.begin(), picture.end()), 600, 600}};
+        uint32_t halvings = 0;
+        while (std::max(halved[0].width, halved[0].height) > kMinArtGenOrderShrunkSide) {
+            ASSERT_TRUE(Require(HalveLargestArtGenOrderPicture(halved)));
+            ++halvings;
+        }
+        const JsonDoc body{StringView(Body(order))};
+        EXPECT_EQ(Require(Require(Require(body.Root().Find("files")).Find("art/big.png")).Text()), Base64Encode(halved[0].bytes));
+        EXPECT_EQ(decodes, 1u);
+        EXPECT_LT(encodes, halvings);
+
+        EXPECT_EQ(Require(WriteArtGenOrder(request)), order);
+        EXPECT_EQ(cache.GetDecodes(), decodes);
+        EXPECT_EQ(cache.GetEncodes(), encodes);
+
+        Put("art/big.png", Noise(700, 1));
+        EXPECT_NE(Require(WriteArtGenOrder(request)), order);
+        EXPECT_GT(cache.GetDecodes(), decodes);
+    }
+
     TEST_F(ArtGenOrderWriterTest, AnOrderThatCannotBeMadeSmallEnoughIsRefused) {
         Put("art/noise.png", Noise(kMinArtGenOrderShrunkSide, 3));
         ArtGenOrderRequest request = Request("sprite");

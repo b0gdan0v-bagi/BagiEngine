@@ -13,6 +13,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LockedFile.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -214,6 +215,23 @@ namespace BECore::Tests {
             EXPECT_FALSE(View().changes.front().canRestore);
             Run(EditorCommandIds::kHistoryRestoreFile, kFirst);
             EXPECT_EQ(Read(kFirst), "return 2 -- first");
+        }
+
+        TEST_F(HistoryPanelModelFilesTest, TheTabSaysWhatTheLastPointLacks) {
+            {
+                WriteFile(_project / kAdded, "return 3");
+                const LockedFile lock(_project / kAdded);
+                if (!lock.IsLocked()) {
+                    GTEST_SKIP() << kCannotLockMessage;
+                }
+                Connect();
+                EXPECT_TRUE(View().hasCaptureProblem);
+                EXPECT_NE(StringView(View().captureProblem).find(kAdded), StringView::npos);
+            }
+            Run(EditorCommandIds::kHistoryRestore, View().points.front().point);
+
+            EXPECT_FALSE(View().hasCaptureProblem);
+            EXPECT_TRUE(View().captureProblem.empty());
         }
 
         TEST_F(HistoryPanelModelFilesTest, AnUpdateWithNothingNewAllocatesNothing) {

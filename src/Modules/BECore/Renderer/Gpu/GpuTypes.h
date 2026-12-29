@@ -20,17 +20,11 @@ namespace BECore {
 
     /// The shaders of the build
     struct ShaderIds {
-        // lit3D, shadowDepth3D and lit3DShadowed are the single-draw forms, for a caller's own draw: a Draw block (DrawConstants) in place of
-        // InstanceData, and the lit ones are Lambert alone (no environment, fog, local lights or metallic-roughness). Renderer3D::Render() draws
-        // only the instanced and skinned forms
-        static constexpr auto lit3D = "Lit3D"_intern;                  ///< config/shaders/Lit3D.slang
-        static constexpr auto shadowDepth3D = "ShadowDepth3D"_intern;  ///< config/shaders/ShadowDepth3D.slang: the vertex stage alone, for a pass without colour
-        static constexpr auto lit3DShadowed = "Lit3DShadowed"_intern;  ///< Lit3D.slang compiled with SHADOWED: the shadow map is texture slot 1
-        static constexpr auto draw2D = "Draw2D"_intern;                ///< config/shaders/Draw2D.slang: the 2D path (GpuPainter2D)
-        // The sources above compiled with INSTANCED: InstanceData per instance instead of a Draw block
+        static constexpr auto draw2D = "Draw2D"_intern;  ///< config/shaders/Draw2D.slang: the 2D path (GpuPainter2D)
+        // Lit3D.slang and ShadowDepth3D.slang compiled with INSTANCED: InstanceData per instance
         static constexpr auto lit3DInstanced = "Lit3DInstanced"_intern;
-        static constexpr auto lit3DShadowedInstanced = "Lit3DShadowedInstanced"_intern;
-        static constexpr auto shadowDepth3DInstanced = "ShadowDepth3DInstanced"_intern;
+        static constexpr auto lit3DShadowedInstanced = "Lit3DShadowedInstanced"_intern;  ///< with SHADOWED too: the shadow map is texture slot 1
+        static constexpr auto shadowDepth3DInstanced = "ShadowDepth3DInstanced"_intern;  ///< the vertex stage alone, for a pass without colour
         // ShadowDepth3D.slang compiled with CUTOUT, INSTANCED and WIND: depth-only, with a fragment stage that discards below the alpha cutoff; bends its casters too
         static constexpr auto shadowDepth3DCutoutInstanced = "ShadowDepth3DCutoutInstanced"_intern;
         // The same compiled with WIND and INSTANCED: the casters the wind bends

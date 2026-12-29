@@ -261,7 +261,8 @@ namespace BECore {
         [[nodiscard]] VulkanRenderTarget* GetBoundTarget() const {
             return static_cast<VulkanRenderTarget*>(_output.GetTarget());
         }
-        // A target of an earlier start has no image any more
+        // The device comparison refuses a target of another live backend, the null view one of an earlier start, also when the new
+        // VkDevice has the old value
         [[nodiscard]] bool IsLiveTarget(const VulkanRenderTarget* target) const {
             return target != nullptr && target->GetDevice() == _device.GetDevice() && target->GetImageView() != VK_NULL_HANDLE;
         }

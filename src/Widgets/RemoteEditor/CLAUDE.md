@@ -56,7 +56,7 @@ One unsent write per target, a newer value replacing it, and at most one in flig
 
 - **Polling.** On open `status`, `schema` and `scene_tree`; then the tree again, and the selected node's components as one `batch` of `scene_get` with `continueOnError`, each on its interval (`RemoteSessionTiming`). At most one request of each kind is unanswered. Answers are matched by id; pushes and unreadable messages are dropped. `no_scene` is an empty tree.
 - **Selection** is a node path, kept while the tree lists it. An answer about an earlier selection is dropped.
-- **Writes** go out in the order of `GetWrites()`, one unanswered per target. A new connection drops what is pending: it was edited for what answered before.
+- **Writes** go out in the order of `GetWrites()`, one unanswered per target. A new connection drops what is pending: it was edited for what answered before. Edits never sent are then said by `RemoteLinkStatus` until the next edit; one sent and not answered counts as accepted, since the program may hold it.
 - **A loss** is retried with a doubling wait, which starts over once attached. An outage is one Info line of the session's and no warning (QA reads warnings as findings); the transport adds an Info line per connection that ends. A peer that answers `unknown_method` to what the session reads with is `Lost` and not retried; to a write it is a refusal like any other.
 - **Stalled** (`IsStalled`) is not a loss: requests wait and nothing is answered, as with a hidden browser tab or another client's deferred call holding the program's queue.
 - A poll with nothing due, or with answers that repeat the last ones, allocates nothing in the session (the desktop transport allocates per message).

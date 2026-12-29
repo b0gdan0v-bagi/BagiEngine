@@ -82,6 +82,11 @@ namespace BECore {
     /// a relative one stays as typed (the service reads it under the game root). Whether the file exists is the caller's to ask
     [[nodiscard]] Optional<ArtGenReference> ArtGenReferenceOfTypedPath(StringView appRoot, StringView text, StringView mode);
 
+    /// The first picture of @p reference (`image`, then `moreImages`) that a run refuses when a preset names it, none when it takes them all:
+    /// a network or device path (refused before the disk is asked), a relative path that is not plain `/` steps down from @p appRoot, or a
+    /// file that ends up outside @p appRoot once links are followed. The view is of @p reference
+    [[nodiscard]] Optional<StringView> ArtGenReferenceOutside(StringView appRoot, const ArtGenReference& reference);
+
     /// The row of @p mode in kArtGenReferenceModes; the first row for a mode the table does not know
     [[nodiscard]] const ArtGenReferenceModeRow& ArtGenReferenceModeOf(StringView mode);
 

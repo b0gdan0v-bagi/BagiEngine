@@ -28,6 +28,13 @@ namespace BECore {
          */
         void SealFinishedGesture();
 
+        /**
+         * @brief Undoes the step of a gesture that still goes on in another scene than @p edited: a switch of scene leaves nothing of it, as of a drag in the viewport
+         *
+         * After SealFinishedGesture(), which tells whether the gesture goes on, and ahead of whatever binds the history to @p edited and drops the step
+         */
+        void TakeBackGestureOfAnotherScene(const Scene& edited);
+
         /// Ahead of the cards of a frame: @p node, with @p cards components, is the inspected one. What was held of another node is let go of
         void InspectCards(const SceneNode& node, size_t cards);
 
@@ -49,10 +56,15 @@ namespace BECore {
         void Release();
 
     private:
+        /// The step on top of the history of @p scene is of the gesture that goes on
+        void NoteStep(Scene& scene);
+
         Vector<SceneEditCapture> _cards;
         uint64_t _node = 0;  // the runtime id of the node the cards are of; 0 while they hold nothing
         EditGesture _gesture;
-        uint64_t _textCommits = 0;  // GetTextCommitCount() ahead of the draw of the card
+        Scene* _stepScene = nullptr;  // of the noted step; dereferenced only while the program still has it loaded
+        uint64_t _step = 0;           // EditStep::serial of the noted step; 0 for none
+        uint64_t _textCommits = 0;    // GetTextCommitCount() ahead of the draw of the card
     };
 
 }  // namespace BECore

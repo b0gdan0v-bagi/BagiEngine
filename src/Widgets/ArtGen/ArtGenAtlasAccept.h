@@ -22,6 +22,12 @@
 namespace BECore {
 
     /**
+     * @brief `AtlasIo::resolve` of the game's library: its texture paths are content, so an absolute one that leads out of the content is
+     * refused (`FileSystem::ResolveContentPath`, empty) and the pack fails naming the sprite and the path.
+     */
+    [[nodiscard]] Path ResolveAtlasSource(StringView virtualPath);
+
+    /**
      * @brief The entry Accept stores for @p sprite when it goes into atlas group @p group, once its picture is the whole PNG at
      * @p texturePath of @p width x @p height.
      *
@@ -31,7 +37,8 @@ namespace BECore {
      * - a packed member of another group: an error that names the sprite and both groups. A packed sprite cannot change group without an
      *   Unpack (the person's action under TextureLibrary.xml in Files), and nothing is changed.
      *
-     * A @p group that fails `IsValidSpriteName` (it is also the atlas file's name) is an error. Pure: the library is only read.
+     * A @p group that fails `IsValidSpriteName` (it is also the atlas file's name) is an error, and so is one that differs only in case from
+     * another group. Pure: the library is only read.
      */
     [[nodiscard]] std::expected<SpriteEntry, String> AcceptedSpriteEntryInGroup(const TextureLibrary& library, PoolString sprite, PoolString texturePath, uint32_t width, uint32_t height,
                                                                                 StringView group);

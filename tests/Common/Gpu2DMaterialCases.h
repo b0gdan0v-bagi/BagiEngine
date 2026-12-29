@@ -6,6 +6,7 @@
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Common/GpuGameShaderCases.h>
+#include <Common/ScopedContentMount.h>
 
 namespace BECore::Tests::Gpu2DMaterial {
 
@@ -47,6 +48,7 @@ float4 fsMain(SpriteVertexOutput input) : SV_Target {
     inline void ExpectMaterialsOfGameSpriteToDrawSprites(IRenderer& backend) {
         ASSERT_TRUE(backend.CanDrawMaterials());
         const TestTempFolder folder("GpuSpriteMaterial");
+        const ScopedContentMount mount(folder.Root());
         const String path = folder.Write("sprite.material.xml", String(kMaterial));
         ResourceManager& resources = CoreManager::GetResourceManager();
         {

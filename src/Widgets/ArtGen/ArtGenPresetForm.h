@@ -63,18 +63,18 @@ namespace BECore {
      * @brief The preset form of the Generate panel without ImGui: the fields of one preset, its params as overrides of the defaults of its
      * workflow or provider, and the file it came from, so the panel knows what is unsaved and can revert.
      *
-     * The text fields are fixed buffers the panel edits in place; after an edit the panel calls Touch(). Keys of the file the form does not
-     * show are kept and written back, so loading and saving an unchanged file changes nothing (also `accept` and `reference`, which the form
-     * edits but writes as the file had them while they are as loaded).
+     * The fields are edited in place; after an edit the panel calls Touch(). The texts but the name have no length limit, as the file has none.
+     * Keys of the file the form does not show are kept and written back, so loading and saving an unchanged file changes nothing (also `accept`
+     * and `reference`, which the form edits but writes as the file had them while they are as loaded).
      */
     class ArtGenPresetForm {
     public:
         /// The largest width or height a preset may set
         static constexpr int32_t kMaxImageSide = 8192;
         static constexpr size_t kNameSize = 65;
-        static constexpr size_t kTitleSize = 128;
-        static constexpr size_t kPromptSize = 2048;
-        static constexpr size_t kNegativeSize = 1024;
+        [[deprecated("the title is a String of any length")]] static constexpr size_t kTitleSize = 128;
+        [[deprecated("the prompt is a String of any length")]] static constexpr size_t kPromptSize = 2048;
+        [[deprecated("the negative is a String of any length")]] static constexpr size_t kNegativeSize = 1024;
         static constexpr int64_t kFormat = 1;
 
         /// One override of a workflow input
@@ -87,7 +87,7 @@ namespace BECore {
         void Load(const ArtGenPreset& preset);
         /// An empty preset of the default provider on @p workflow, not saved anywhere yet
         void New(StringView workflow);
-        /// The same content under the name `<name>_copy`, not saved anywhere yet
+        /// The same content under the name `<name>_copy` (a long name is cut so that it fits), not saved anywhere yet
         void Duplicate();
         /// Back to the content it was loaded with (nothing for a new one)
         void Revert();
@@ -177,9 +177,9 @@ namespace BECore {
         }
 
         char name[kNameSize] = {};
-        char title[kTitleSize] = {};
-        char prompt[kPromptSize] = {};
-        char negative[kNegativeSize] = {};
+        String title;
+        String prompt;
+        String negative;
         int32_t width = 0;  // 0: no size, the workflow's own
         int32_t height = 0;
 

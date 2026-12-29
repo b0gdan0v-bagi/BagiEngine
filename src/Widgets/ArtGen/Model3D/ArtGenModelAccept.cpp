@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -110,8 +111,12 @@ namespace BECore {
             return std::unexpected(Format("'{}': {}", sourceFile.View(), model.error()));
         }
 
-        JsonMemberMap record = ReadArtGenProvenance(provenance);
-        const auto attribution = AttributionOf(record);
+        // A record that does not read may be the only place the licence of the file is in, so no error here reads as "no attribution"
+        auto record = LoadArtGenProvenance(provenance);
+        if (!record) {
+            return std::unexpected(record.error());
+        }
+        const auto attribution = AttributionOf(*record);
         if (!attribution) {
             return std::unexpected(attribution.error());
         }
@@ -121,6 +126,9 @@ namespace BECore {
         written.modelFile = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, kArtGenModelExtension);
         written.provenanceFile = ProvenanceFileOf(written.modelFile);
         written.counts = CountModel(*model);
+        if (auto spelled = CheckFileCase(written.modelFile, written.provenanceFile); !spelled) {
+            return std::unexpected(spelled.error());
+        }
 
         const Path folder = written.modelFile.Parent();
         if (const auto made = CreateDirectories(folder); !made) {
@@ -144,8 +152,11 @@ namespace BECore {
             }
         }
 
-        record.SetWith("accepted", [&](JsonWriter& writer) { WriteAccepted(writer, sourceFile, written); });
-        if (auto result = WriteArtGenProvenance(written.provenanceFile, record); !result) {
+        record->SetWith("accepted", [&](JsonWriter& writer) { WriteAccepted(writer, sourceFile, written); });
+        if (auto result = WriteArtGenProvenance(written.provenanceFile, *record); !result) {
+            return std::unexpected(result.error());
+        }
+        if (auto result = RemoveLegacyProvenance(written.modelFile); !result) {
             return std::unexpected(result.error());
         }
         return written;
@@ -170,6 +181,7 @@ namespace BECore {
         if (!written) {
             return fail(written.error());
         }
+        NoteProjectFileWritten(CoreManager::GetFileSystem(), written->modelFile);
         const PoolString model = PoolString::Intern(written->modelPath);
         CoreManager::GetResourceManager().Evict(written->modelPath);
         uint32_t reloaded = 0;

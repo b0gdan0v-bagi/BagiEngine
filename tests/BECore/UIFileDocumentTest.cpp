@@ -13,6 +13,7 @@
 #include <BECore/UI/UIScreenContent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -94,9 +95,12 @@ namespace BECore::Tests {
             RemoveDirectory(_folder);
             WriteFile(File(), kScreen);
             _fileSystem.AddContentRoot(_folder / "root");
+            // The loader of a screen reads through the program's FileSystem, where this root has to be content too
+            _mount.emplace(_folder / "root");
         }
 
         void TearDown() override {
+            _mount.reset();
             RemoveDirectory(_folder);
         }
 
@@ -195,6 +199,7 @@ namespace BECore::Tests {
         Path _folder;
         FileSystem _fileSystem;
         UniquePtr<UIFileDocument> _document;
+        Optional<ScopedContentMount> _mount;
     };
 
     TEST_F(UIFileDocumentTest, TheScreenIsReadByPropertyPathAsItLoads) {

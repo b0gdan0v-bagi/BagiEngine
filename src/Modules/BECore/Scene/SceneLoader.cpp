@@ -9,6 +9,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneConfigWriter.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 
 namespace BECore {
 
@@ -61,6 +62,7 @@ namespace BECore {
             manager->Deserialize(deserializer);
             deserializer.FinishLoad();
             LogDeserializeErrors(configName, deserializer);
+            LogUnknownTypes(configName, deserializer);
             if (findings != nullptr) {
                 findings->errors = deserializer.GetErrors();
                 findings->warnings = deserializer.GetWarnings();
@@ -93,6 +95,7 @@ namespace BECore {
         manager->Deserialize(reader);
         reader.FinishLoad();
         LogDeserializeErrors(configName, reader);
+        LogUnknownTypes(configName, reader);
         if (findings != nullptr) {
             findings->errors = reader.GetErrors();
             findings->warnings = reader.GetWarnings();

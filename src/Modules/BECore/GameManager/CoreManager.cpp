@@ -441,7 +441,7 @@ namespace BECore {
             TaskManager::GetInstance().Update(PassKey<CoreManager>{});
         }
         // Values are set before the logic of the frame reads them. The frame time is clamped to Time::kMaxFrameTime, so a pause does not finish every tween at once;
-        // the manual clock gives the same ticks, and OnIdleCycle runs no frame and advances nothing
+        // the manual clock gives the same ticks, and RunIdleCycle runs no frame and advances nothing
         {
             BE_PROFILE_SCOPE("Tweens");
             _tweenManager->Advance(_time->GetDeltaTime());
@@ -454,7 +454,7 @@ namespace BECore {
         }
     }
 
-    void CoreManager::OnIdleCycle(PassKey<Application>) {
+    void CoreManager::RunIdleCycle() {
         _eventsProviderManager->ProcessEvents();  // the window keeps answering and a close still quits
         UpdateFileConsumers();                    // a native backend posts from its own thread: without a take the queue would grow while the clock stands still
         _scenarios->BeforeDrain();
@@ -469,6 +469,8 @@ namespace BECore {
             _controlService->WaitForRequests(kIdleWait);
         }
 #endif
+        _frameStats->LoopWaited();
+        BE_PROFILE_LOOP_WAITED();
     }
 
     FramePlan CoreManager::PlanFrame(std::chrono::steady_clock::time_point now) {

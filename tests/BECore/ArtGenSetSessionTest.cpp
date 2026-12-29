@@ -123,6 +123,14 @@ namespace BECore::Tests {
             return {};
         }
 
+        Optional<bool> gInstalled;  // what the fake installed check answers; none is what a row with nothing to compare gets
+        Vector<String> gInstalledAsked;
+
+        Optional<bool> FakeInstalledCheck(StringView kind, StringView name, StringView variantProvenance) {
+            gInstalledAsked.push_back(Format("{} {} {}", kind, name, variantProvenance));
+            return gInstalled;
+        }
+
         /// The plan of each call of the fake image acceptor that succeeded, in order, beside gAccepted
         Vector<ArtGenImagePlan> gPlans;
 
@@ -197,6 +205,9 @@ namespace BECore::Tests {
             session.SetSoundAcceptor(&FakeSoundAcceptor);
             session.SetModelAcceptor(&FakeModelAcceptor);
             session.SetKeeper(&FakeKeeper);
+            session.SetInstalledCheck(&FakeInstalledCheck);
+            gInstalled.reset();
+            gInstalledAsked.clear();
             session.SetFrameMeasurer(&FakeMeasurer);
             session.SetAtlasPacker(&FakePacker);
             gPacks.clear();
@@ -540,6 +551,29 @@ namespace BECore::Tests {
         EXPECT_EQ(session.CancelSet("nothing"), ArtGenSetEdit::NoSet);
     }
 
+    TEST_F(ArtGenSetSessionTest, AJobTheServiceLostFailsAndTheSetGoesOn) {
+        ASSERT_TRUE(Enqueue("lost", "a\nb").has_value());
+        const ControlReply first = Call("artgen_poll", R"({"instance":"one","state":"ready"})");
+        ASSERT_TRUE(RequestOf(first).IsValid());
+
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        const ControlReply next = Call("artgen_poll", R"({"instance":"two","state":"ready"})");
+        const ArtGenSet disk = OnDisk("lost");
+        EXPECT_EQ(StateOf(disk, 0), ArtGenSetJobState::Failed);
+        EXPECT_EQ(disk.jobs[0].error, "the service lost the run");
+        ASSERT_TRUE(RequestOf(next).IsValid());
+        EXPECT_EQ(StringOf(RequestOf(next), "name"), "b");
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetOfASilentServiceIsCancelledAtOnce) {
+        ASSERT_TRUE(Enqueue("silent", "a\nb").has_value());
+        ASSERT_TRUE(RequestOf(Poll()).IsValid());
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_EQ(session.CancelSet("silent"), ArtGenSetEdit::Ok);
+        EXPECT_EQ(StateOf(OnDisk("silent"), 0), ArtGenSetJobState::Cancelled);
+        EXPECT_FALSE(session.IsBusy());
+    }
+
     TEST_F(ArtGenSetSessionTest, CancellingARunNobodyPolledYetNeedsNoService) {
         ASSERT_TRUE(Enqueue("queued", "a\nb\nc").has_value());
         Finish(RequestOf(Poll()), "ok");
@@ -686,6 +720,43 @@ namespace BECore::Tests {
         ASSERT_EQ(session.RetryJobs("draft_set"), ArtGenSetEdit::Ok);
         EXPECT_FALSE(RequestOf(PollProviders("ready", "no_key")).IsValid());
         EXPECT_EQ(StringOf(RequestOf(PollProviders("not_running", "ready")), "outDir"), "draft_set/b");
+    }
+
+    TEST_F(ArtGenSetSessionTest, AnOutsidePictureRunsForTheSessionThatNamedItAndNotFromTheManifest) {
+        const TestTempFolder other{"artgen_set_other"};
+        const String outside = String((other.Root() / "a.png").View());
+        ArtGenSetRequest request;
+        request.preset = "wood";
+        request.subjects = Require(ParseArtGenSubjects("b"));
+        request.name = "styled";
+        request.count = 1;
+        request.reference = ArtGenReference{String("init"), outside};
+        ASSERT_TRUE(session.EnqueueSet(std::move(request)).has_value());
+
+        const ControlReply first = Poll();
+        ASSERT_TRUE(RequestOf(first).IsValid());
+        EXPECT_EQ(StringOf(MemberOf(RequestOf(first), "reference"), "image"), outside);
+        Finish(RequestOf(first), "ok");
+
+        ReloadFromDisk();
+        // More variants: the row keeps what it has and says why the run did not happen
+        ASSERT_EQ(MoreCall("styled", R"({"count":1})").ErrorCode(), "");
+        EXPECT_FALSE(RequestOf(Poll()).IsValid());
+        const ArtGenSet more = OnDisk("styled");
+        EXPECT_EQ(StateOf(more, 0), ArtGenSetJobState::Done);
+        EXPECT_NE(more.jobs[0].error.find(outside), String::npos) << more.jobs[0].error.c_str();
+        EXPECT_NE(more.jobs[0].error.find("manifest.json"), String::npos);
+
+        // Retry: a job that was never run fails with the reason
+        ArtGenSet failed = OnDisk("styled");
+        failed.jobs[0].state = ArtGenSetJobState::Failed;
+        ASSERT_TRUE(WriteManifest(_root, failed).has_value());
+        ReloadFromDisk();
+        ASSERT_EQ(session.RetryJobs("styled"), ArtGenSetEdit::Ok);
+        EXPECT_FALSE(RequestOf(Poll()).IsValid());
+        const ArtGenSet retried = OnDisk("styled");
+        EXPECT_EQ(StateOf(retried, 0), ArtGenSetJobState::Failed);
+        EXPECT_NE(retried.jobs[0].error.find(outside), String::npos) << retried.jobs[0].error.c_str();
     }
 
     TEST_F(ArtGenSetSessionTest, AServiceThatListsNoProviderGatesEverySetByItsTopLevelState) {
@@ -1778,6 +1849,59 @@ namespace BECore::Tests {
         EXPECT_EQ(CountKept(OnDisk("kfail")), 3);
     }
 
+    TEST_F(ArtGenSetSessionTest, AKeepThatFailsHalfwayTellsTheManifestThatWasNotWritten) {
+        ASSERT_TRUE(Enqueue("khalf", "a\nb").has_value());
+        RunAndPickAll("khalf");
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("khalf"));
+        ASSERT_EQ(AcceptAllCall("khalf").ErrorCode(), "");
+        const Path blocker(Format("{}{}", ManifestPath(_root, "khalf").View(), kAtomicTempSuffix));
+        MakeDirectory(blocker);
+
+        gKeepFailOn = "b";
+        const ControlReply refused = Call("artgen_keep", R"({"set":"khalf"})");
+        EXPECT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        const String message = refused.ErrorMessage();
+        EXPECT_NE(message.find("kept before it: a"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("manifest.json is not written"), String::npos) << message.c_str();
+    }
+
+    TEST_F(ArtGenSetSessionTest, ARowTheAppNoLongerHoldsIsNotKeptAndAPickOfItsOwnSeedWritesItAgain) {
+        ASSERT_TRUE(Enqueue("gone", "a").has_value());
+        RunAndPickAll("gone");
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("gone"));
+        ASSERT_EQ(AcceptAllCall("gone").ErrorCode(), "");
+        gAccepted.clear();
+
+        gInstalled = false;
+        String params = R"({"set":"gone"})";
+        const ControlReply refused = Call("artgen_keep", params);
+        ASSERT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        EXPECT_NE(refused.ErrorMessage().find("another file"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_TRUE(gKept.empty()) << "no kept seed reached the app's record";
+        EXPECT_TRUE(IsLive(OnDisk("gone").jobs[0]));
+        ASSERT_EQ(OnDisk("gone").jobs[0].variants.size(), 2u);
+        const Path record = AbsoluteInSet(_root, "gone", OnDisk("gone").jobs[0].variants[1].provenance);
+        EXPECT_EQ(Back(gInstalledAsked), Format("image a {}", record.View())) << "the record of the row's pick";
+
+        ASSERT_EQ(session.PickVariant("gone", "a", kSetSeed + 1), ArtGenSetEdit::Ok);
+        ASSERT_EQ(gAccepted.size(), 1u) << "the pick the row has already is written again";
+        EXPECT_EQ(gAccepted[0].seed, kSetSeed + 1);
+
+        gInstalled = true;
+        ASSERT_EQ(session.PickVariant("gone", "a", kSetSeed + 1), ArtGenSetEdit::Ok);
+        EXPECT_EQ(gAccepted.size(), 1u);
+        EXPECT_EQ(Call("artgen_keep", params).ErrorCode(), "");
+        EXPECT_EQ(gKept.size(), 1u);
+    }
+
+    TEST_F(ArtGenSetSessionTest, APickOfItsOwnSeedOnAReplacedRowStillWritesNothing) {
+        ASSERT_NO_FATAL_FAILURE(AcceptTwoSetsOfOneName());
+        gInstalled = false;  // the newer set's file is there
+
+        ASSERT_EQ(session.PickVariant("first", "a", kSetSeed + 1), ArtGenSetEdit::Ok);
+        EXPECT_TRUE(gAccepted.empty());
+    }
+
     TEST_F(ArtGenSetSessionTest, AKeptSoundRowAsksTheKeeperForAClip) {
         Poll();
         ArtGenSetRequest request;
@@ -1890,6 +2014,28 @@ namespace BECore::Tests {
         EXPECT_EQ(session.FindNewerOwner(second, second.jobs[0]), &first);
         EXPECT_EQ(session.FindNewerOwner(first, first.jobs[0]), nullptr);
         EXPECT_LT(first.jobs[1].accepted->date, String("2999")) << "a name no other set holds keeps the stamp of now";
+    }
+
+    TEST_F(ArtGenSetSessionTest, ARowOfANameInOtherLettersReplacesTheOlderSetsRow) {
+        ASSERT_TRUE(Enqueue("first", "king").has_value());
+        ASSERT_TRUE(Enqueue("second", "King").has_value());
+        ASSERT_NO_FATAL_FAILURE(RunAndPickAll("first"));
+        ASSERT_NO_FATAL_FAILURE(RunAndPickAll("second"));
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("first"));
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("second"));
+        ASSERT_EQ(AcceptAllCall("first").ErrorCode(), "");
+        ArtGenSet disk = OnDisk("first");
+        disk.jobs[0].accepted->date = "2999-01-01T00:00:00Z";
+        ASSERT_TRUE(WriteManifest(_root, disk).has_value());
+        ReloadFromDisk();
+
+        ASSERT_EQ(AcceptAllCall("second").ErrorCode(), "");
+
+        const ArtGenSet& first = *session.FindSet("first");
+        const ArtGenSet& second = *session.FindSet("second");
+        EXPECT_EQ(second.jobs[0].accepted->date, "2999-01-01T00:00:01Z");
+        EXPECT_EQ(session.FindNewerOwner(first, first.jobs[0]), &second);
+        EXPECT_EQ(session.PickVariant("first", "king", kSetSeed), ArtGenSetEdit::WriteFailed);
     }
 
     TEST_F(ArtGenSetSessionTest, ASwitchOfTheOwnerTakesADateAfterTheOtherSetsDateAndKeepsTheName) {
@@ -3521,6 +3667,86 @@ namespace BECore::Tests {
         EXPECT_EQ(answer.error().code, "artgen_accept_failed");
         EXPECT_NE(answer.error().message.find("not a sprite"), String::npos) << answer.error().message.c_str();
         EXPECT_TRUE(gAccepted.empty());
+    }
+
+    TEST_F(ArtGenSetSessionTest, AManifestThatWasNotWrittenIsToldAndWrittenAgain) {
+        ASSERT_TRUE(Enqueue("pieces", "a\nb").has_value());
+        ASSERT_NO_FATAL_FAILURE(RunAll());
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("pieces"));
+        // A folder where the atomic write makes its temporary file: the write fails on every system
+        const Path blocker(Format("{}{}", ManifestPath(_root, "pieces").View(), kAtomicTempSuffix));
+        MakeDirectory(blocker);
+        const auto unsaved = [](JsonView object) { return MemberOf(object, "unsaved").IsValid(); };
+        // The answer is held here: a view into a reply that is gone is no view
+        const auto summaryUnsaved = [&] {
+            const ControlReply state = Call("artgen_state");
+            return unsaved(ItemAt(MemberOf(state.Result(), "sets"), 0));
+        };
+        EXPECT_FALSE(summaryUnsaved());
+
+        const ControlReply picked = Call("artgen_pick", Format(R"({{"job":"a","seed":{},"set":"pieces"}})", kSetSeed + 1));
+        EXPECT_EQ(picked.ErrorCode(), "") << "the pick happens";
+        EXPECT_TRUE(unsaved(picked.Result()));
+        EXPECT_TRUE(summaryUnsaved());
+        const ControlReply manifest = Call("artgen_set", R"({"set":"pieces"})");
+        EXPECT_TRUE(unsaved(manifest.Result()));
+
+        gFailOn = "a";
+        const ControlReply refused = AcceptAllCall("pieces");
+        EXPECT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        EXPECT_NE(refused.ErrorMessage().find("manifest.json is not written"), String::npos) << refused.ErrorMessage().c_str();
+        gFailOn.clear();
+
+        const ControlReply accepted = AcceptAllCall("pieces");
+        EXPECT_EQ(accepted.ErrorCode(), "");
+        EXPECT_TRUE(unsaved(accepted.Result()));
+        const ControlReply switched = Call("artgen_pick", Format(R"({{"job":"a","seed":{},"set":"pieces"}})", kSetSeed));
+        EXPECT_TRUE(MemberOf(switched.Result(), "switched").IsValid());
+        EXPECT_TRUE(unsaved(switched.Result()));
+        const ControlReply kept = KeepCall("pieces", "b");
+        EXPECT_EQ(kept.ErrorCode(), "");
+        EXPECT_TRUE(unsaved(kept.Result()));
+
+        const ControlReply orders = Call("artgen_inbox");
+        String order;
+        for (const JsonView row : MemberOf(orders.Result(), "orders").Items()) {
+            if (StringOf(row, "job") == "a") {
+                order = StringOf(row, "id");
+            }
+        }
+        const ControlReply chosen = Call("artgen_inbox", Format(R"({{"choice":"chosen","order":{},"seed":{}}})", Str(order), kSetSeed + 1));
+        EXPECT_EQ(chosen.ErrorCode(), "") << chosen.ErrorMessage().c_str();
+        EXPECT_TRUE(unsaved(chosen.Result()));
+
+        const std::chrono::steady_clock::time_point start{};
+        session.RetryUnsavedSets(start);
+        ASSERT_TRUE(session.GetNextManifestRetry().has_value());
+        EXPECT_EQ(*session.GetNextManifestRetry(), start + kArtGenManifestRetry);
+        RemoveDirectory(blocker);
+        session.RetryUnsavedSets(start + kArtGenManifestRetry / 2);
+        EXPECT_TRUE(summaryUnsaved()) << "nothing is retried before the interval";
+        session.RetryUnsavedSets(start + kArtGenManifestRetry);
+        EXPECT_FALSE(summaryUnsaved());
+        EXPECT_FALSE(session.GetNextManifestRetry().has_value());
+
+        ReloadFromDisk();
+        const ArtGenSet& set = Require(session.FindSet("pieces"));
+        EXPECT_EQ(set.jobs[0].pick, kSetSeed + 1) << "the choice of the inbox";
+        EXPECT_TRUE(set.jobs[0].accepted.has_value());
+        EXPECT_TRUE(Require(set.jobs[1].accepted).kept);
+    }
+
+    TEST_F(ArtGenSetSessionTest, AnAppLeftWritesTheManifestThatWasBehind) {
+        ASSERT_TRUE(Enqueue("pieces", "a").has_value());
+        ASSERT_NO_FATAL_FAILURE(RunAll());
+        const Path blocker(Format("{}{}", ManifestPath(_root, "pieces").View(), kAtomicTempSuffix));
+        MakeDirectory(blocker);
+        ASSERT_EQ(session.PickVariant("pieces", "a", kSetSeed + 1), ArtGenSetEdit::Ok);
+        EXPECT_FALSE(OnDisk("pieces").jobs[0].pick.has_value());
+
+        RemoveDirectory(blocker);
+        session.SetAppRoot("");
+        EXPECT_EQ(OnDisk("pieces").jobs[0].pick, kSetSeed + 1);
     }
 
 }  // namespace BECore::Tests

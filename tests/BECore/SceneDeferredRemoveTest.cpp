@@ -11,6 +11,7 @@
 #include <BECore/SceneReferencesTest.h>
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -255,6 +256,160 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(stayed);
         EXPECT_FALSE(IsIn(Main().GetRootNode(), *victim));
+    }
+
+    TEST_F(SceneDeferredRemoveTest, WhileASubtreeLeavesTheSceneRefusesToInsertOrMove) {
+        enum class Leaves { Node, Subtree, Scene };
+        // The scene last: it takes the manager with it
+        for (const Leaves leaves : {Leaves::Node, Leaves::Subtree, Leaves::Scene}) {
+            SCOPED_TRACE(Format("leaves {}", static_cast<int32_t>(leaves)).c_str());
+            const IntrusivePtr<SceneNode> parent = Main().CreateNode("Parent"_intern);
+            const IntrusivePtr<SceneNode> probe = AddProbe("Probe", parent.Get());
+            Scene& scene = Main();
+            SceneNode& board = Node("Board");
+            SceneNode& source = Node("Template");
+            const IntrusivePtr<SceneNode> fresh = BECore::New<SceneNode>();
+            pugi::xml_document reference;
+            reference.append_child("node").append_attribute("ref").set_value("nodes/Any");
+            int32_t reads = 0;
+            const auto loader = [&reads](StringView, pugi::xml_document& out, String&) {
+                ++reads;
+                out.append_child("node");
+                return true;
+            };
+            int32_t told = 0;
+            ProbeOf(probe).detached = [&] {
+                ++told;
+                const size_t nodes = CountSubtreeNodes(scene.GetRootNode());
+                EXPECT_FALSE(scene.InsertNode(fresh, &board));
+                EXPECT_FALSE(scene.InstantiateNode(reference.document_element(), loader, &board));
+                EXPECT_FALSE(scene.CopyNode(source, board));
+                EXPECT_FALSE(scene.DuplicateNode(source));
+                EXPECT_FALSE(scene.MoveNode(source, &board));
+                EXPECT_EQ(CountSubtreeNodes(scene.GetRootNode()), nodes);
+                EXPECT_EQ(source.GetParent(), &scene.GetRootNode());
+            };
+            LogRecorder log;
+
+            switch (leaves) {
+                case Leaves::Node:
+                    parent->RemoveChild(probe.Get());
+                    break;
+                case Leaves::Subtree:
+                    scene.GetRootNode().RemoveChild(parent.Get());
+                    break;
+                case Leaves::Scene:
+                    _manager.Reset();
+                    break;
+            }
+
+            EXPECT_EQ(told, 1);
+            EXPECT_EQ(reads, 0);
+            LogEvent::Flush();
+            EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'Main'", "a subtree is being removed"}), 5u);
+            ProbeOf(probe).detached = {};
+            if (leaves != Leaves::Scene) {
+                EXPECT_TRUE(scene.MoveNode(source, &board));
+                EXPECT_TRUE(scene.MoveNode(source, nullptr));
+            }
+        }
+    }
+
+    TEST_F(SceneDeferredRemoveTest, ARemovalTakesOutTheAskedNodeWhateverItsHookDoesToTheList) {
+        const IntrusivePtr<SceneNode> parent = Main().CreateNode("Parent"_intern);
+        const IntrusivePtr<SceneNode> first = AddProbe("First", parent.Get());
+        const IntrusivePtr<SceneNode> asked = AddProbe("Asked", parent.Get());
+        const IntrusivePtr<SceneNode> last = AddProbe("Last", parent.Get());
+        ProbeOf(asked).detached = [&] {
+            // Enough for the list to move
+            for (int i = 0; i < 8; ++i) {
+                parent->AddChild("New"_intern);
+            }
+        };
+
+        parent->RemoveChild(asked.Get());
+
+        EXPECT_EQ(asked->GetParent(), nullptr);
+        EXPECT_EQ(parent->GetChildren().size(), 10u);
+        EXPECT_TRUE(IsIn(*parent, *first));
+        EXPECT_TRUE(IsIn(*parent, *last));
+
+        int32_t told = 0;
+        ProbeOf(first).detached = [&] {
+            ++told;
+            parent->RemoveChild(first.Get());
+        };
+        parent->RemoveChild(first.Get());
+
+        EXPECT_EQ(told, 1);
+        EXPECT_EQ(first->GetParent(), nullptr);
+        EXPECT_EQ(parent->GetChildren().size(), 9u);
+        EXPECT_TRUE(IsIn(*parent, *last));
+    }
+
+    TEST_F(SceneDeferredRemoveTest, AHookThatTakesOutASiblingLeavesEveryComponentToldOnce) {
+        constexpr size_t kSiblings = 3;
+        constexpr size_t kActor = 1;
+        // The one taken out was told before the actor, is the actor, is still to be told
+        for (size_t taken = 0; taken < kSiblings; ++taken) {
+            SCOPED_TRACE(Format("taken {}", taken).c_str());
+            const IntrusivePtr<SceneNode> components = Main().CreateNode("Components"_intern);
+            const IntrusivePtr<SceneNode> nodes = Main().CreateNode("Nodes"_intern);
+            Vector<IntrusivePtr<RemovalProbe>> probes;
+            Vector<IntrusivePtr<SceneNode>> children;
+            int32_t componentsTold[kSiblings] = {};
+            int32_t childrenTold[kSiblings] = {};
+            for (size_t i = 0; i < kSiblings; ++i) {
+                probes.push_back(BECore::New<RemovalProbe>());
+                components->AddComponent(probes[i]);
+                probes[i]->detached = [&, i] {
+                    ++componentsTold[i];
+                    if (i == kActor) {
+                        components->RemoveComponent(*probes[taken]);
+                    }
+                };
+                children.push_back(AddProbe("Child", nodes.Get()));
+                ProbeOf(children[i]).detached = [&, i] {
+                    ++childrenTold[i];
+                    if (i == kActor) {
+                        nodes->RemoveChild(children[taken].Get());
+                    }
+                };
+            }
+
+            Main().GetRootNode().RemoveChild(components.Get());
+            Main().GetRootNode().RemoveChild(nodes.Get());
+
+            for (size_t i = 0; i < kSiblings; ++i) {
+                SCOPED_TRACE(Format("sibling {}", i).c_str());
+                EXPECT_EQ(componentsTold[i], 1);
+                EXPECT_EQ(childrenTold[i], 1);
+            }
+        }
+    }
+
+    TEST_F(SceneDeferredRemoveTest, AComponentRemovalSurvivesAHookThatEditsTheComponents) {
+        const IntrusivePtr<SceneNode> node = Main().CreateNode("Node"_intern);
+        const IntrusivePtr<RemovalProbe> asked = BECore::New<RemovalProbe>();
+        const IntrusivePtr<RemovalProbe> other = BECore::New<RemovalProbe>();
+        node->AddComponent(asked);
+        node->AddComponent(other);
+        int32_t told = 0;
+        asked->detached = [&] {
+            ++told;
+            node->RemoveComponent(*asked);
+            // Enough for the list to move
+            for (int i = 0; i < 8; ++i) {
+                node->AddComponent(BECore::New<RemovalProbe>());
+            }
+        };
+
+        node->RemoveComponent(*asked);
+
+        EXPECT_EQ(told, 1);
+        EXPECT_EQ(asked->TryGetNode(), nullptr);
+        EXPECT_EQ(node->GetComponents().size(), 9u);
+        EXPECT_EQ(node->GetComponents().front().Get(), other.Get());
     }
 
     TEST_F(SceneDeferredRemoveTest, ACopyUnderAnotherParentIsGeneratedUnsavedAndGoneAfterARestore) {

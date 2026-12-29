@@ -2,7 +2,10 @@
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <Common/GpuPassCases.h>
+#include <Common/GpuSingleDraw.h>
+#include <Common/LogRecorder.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
+#include <CoreVulkan/VulkanRenderTarget.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <Vulkan/VulkanTestSupport.h>
 
@@ -77,6 +80,11 @@ namespace BECore::Tests {
             Renderer3D renderer3D;
             ExpectPixel(CaptureFrame(*backend, kBackground, [&] { oldCube.Render(*backend, renderer3D); }), kWidth / 2, kHeight / 2, oldCube.ShownAt(kWidth, kHeight, kWidth / 2, kHeight / 2));
 
+            // Held past Destroy() and written before it, so the restarted backend would sample or load it but for its emptied handles
+            IntrusivePtr<IRenderTarget> kept = backend->CreateRenderTarget(kTargetWidth, kTargetHeight);
+            ASSERT_TRUE(kept);
+            CaptureFrame(*backend, kBackground, [&] { backend->SetRenderTarget(kept.Get()); });
+
             // A target is released before Destroy(), here while it is bound in a frame that is never presented
             {
                 const IntrusivePtr<IRenderTarget> boundTarget = backend->CreateRenderTarget(kTargetWidth, kTargetHeight);
@@ -89,7 +97,7 @@ namespace BECore::Tests {
             EXPECT_NE(backend->GetNoGpuDeviceReason().find("not started"), String::npos);
             EXPECT_FALSE(old->CreateBuffer({BufferUsage::Vertex, sizeof(Vertex3D), {}}, {}));
             EXPECT_FALSE(old->CreateDepthTexture(kWidth, kHeight));
-            EXPECT_FALSE(old->CreatePipeline(Renderer3D::MakeLitPipelineDesc()).has_value());
+            EXPECT_FALSE(old->CreatePipeline(GpuSingleDraw::MakeSingleLitPipelineDesc()).has_value());
             old->BeginPass(LoadingPass(oldDepth.Get()));
             old->SetVertexBuffer(oldCube.mesh->GetVertexBuffer());
             old->DrawIndexed(kQuadIndexCount, 0, 0);
@@ -98,6 +106,33 @@ namespace BECore::Tests {
             ASSERT_TRUE(backend->InitializeOffscreen(kWidth, kHeight, adapter).has_value());
             ASSERT_NE(backend->GetGpuDevice(), nullptr);
             EXPECT_NE(backend->GetGpuDevice(), old.Get());
+
+            // Null whatever value the new VkDevice has
+            const VulkanRenderTarget& keptTarget = static_cast<const VulkanRenderTarget&>(*kept);
+            EXPECT_TRUE(keptTarget.GetImage() == VK_NULL_HANDLE);
+            EXPECT_TRUE(keptTarget.GetFramebuffer() == VK_NULL_HANDLE);
+            const LogRecorder log;
+            const PixelBuffer untouched = CaptureFrame(*backend, kBackground, [&] {
+                backend->SetRenderTarget(kept.Get());
+                EXPECT_EQ(backend->GetOutputWidth(), static_cast<float>(kWidth));
+                IGpuDevice& device = *backend->GetGpuDevice();
+                PassDesc pass = LoadingPass(nullptr);
+                pass.target = kept.Get();
+                pass.colorLoadOp = PassLoadOp::Clear;
+                pass.clearColor = kGreen;
+                device.BeginPass(pass);
+                device.EndPass();
+                device.BeginPass(LoadingPass(nullptr));
+                device.SetTargetTexture(0, *kept);
+                device.EndPass();
+            });
+            LogEvent::Flush();
+            EXPECT_NE(log.Find(LogLevel::Error, {"the target of the pass is no render target of this backend"}), nullptr);
+            EXPECT_NE(log.Find(LogLevel::Error, {"SetTargetTexture got no render target of this device"}), nullptr);
+            ExpectPixel(untouched, kWidth / 2, kHeight / 2, kBackground);
+            // Released while the backend runs again: nothing of it may reach the new device
+            kept = {};
+
             {
                 const TintedCube newCube(*backend->GetGpuDevice(), kOrange);
                 // The mesh of the old device draws nothing on the new one

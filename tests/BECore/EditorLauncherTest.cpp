@@ -2,6 +2,13 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/Console/EditorLauncher.h>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#undef RemoveDirectory  // the macro of the header would rename the engine's function
+#endif
 
 namespace BECore::Tests {
 
@@ -119,5 +126,17 @@ namespace BECore::Tests {
         EXPECT_FALSE(cache.IsOpenable(missing.c_str()));
         RemoveDirectory(folder.Parent());
     }
+
+#if defined(_WIN32)
+    // An editor started from the desktop has no standard handles to hand over
+    TEST(EditorLauncherTest, TheProgramStartsWhenThisOneHasNoStandardOutput) {
+        const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+        SetStdHandle(STD_OUTPUT_HANDLE, nullptr);
+        String error;
+        const bool started = LaunchEditor("cmd /c exit 0 {file}", "C:\\x.cpp", 1, error);
+        SetStdHandle(STD_OUTPUT_HANDLE, output);
+        EXPECT_TRUE(started) << error.c_str();
+    }
+#endif
 
 }  // namespace BECore::Tests

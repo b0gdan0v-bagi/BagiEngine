@@ -32,6 +32,15 @@ namespace BECore {
     /// The seconds before the next try to send after another editor was sending, so a frame does not open the files every time
     inline constexpr double kTodoSendLockRetrySeconds = 2.0;
 
+    /// The least seconds between two rebuilds of the context preview that the log alone asks for, since a rebuild reads files
+    inline constexpr double kTodoLogPreviewSeconds = 1.0;
+
+    /// How often an editor gives one entry whose id the store holds another id before the person has to decide
+    inline constexpr uint32_t kTodoMaxIdRenames = 3;
+
+    /// The random digits of the id of a title with no ASCII letter or digit, after the date
+    inline constexpr size_t kTodoIdRandomDigits = 4;
+
     /// A row of the list of entries the store has not taken yet
     struct TodoPendingRow {
         BE_CLASS(TodoPendingRow)
@@ -53,7 +62,7 @@ namespace BECore {
     /**
      * @brief What `TodoPanel.xml` binds to: the new-entry form and what the model says about it
      *
-     * `title`, `body`, `tagsText`, `area` and `attachContext` are written by the controls and read again by the model in its next `Update`; everything
+     * `title`, `body`, `tagsText`, `area`, `attachContext`, `keepContext` and `newEntryShown` are written by the controls and read again by the model in its next `Update`; everything
      * else is written by the model, and only when what it shows moved.
      */
     struct TodoPanelView {
@@ -66,8 +75,13 @@ namespace BECore {
         /// The id of an area; the model sets the default until the person chooses one
         BE_REFLECT_FIELD String area;
         BE_REFLECT_FIELD bool attachContext = true;
+        /// Send the context of the first filing again, not a fresh one; read while an entry that had one is edited
+        BE_REFLECT_FIELD bool keepContext = true;
+        BE_REFLECT_FIELD bool canKeepContext = false;
         /// A request to select the New entry tab: set by the model, cleared by the tab (`PanelTab::selectRequestBind`) in the frame it selects
         BE_REFLECT_FIELD bool selectNewEntryTab = false;
+        /// Written by the New entry tab (`PanelTab::selectedBind`): the log rebuilds the preview only while it is shown
+        BE_REFLECT_FIELD bool newEntryShown = true;
 
         /// The ids of the areas, those that are stopped last; `areaHints[i]` is `stopped` for them, else empty
         BE_REFLECT_FIELD Vector<String> areaItems;
@@ -100,7 +114,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasSignInText = false;
         /// `Normal` while it runs, `Error` after a failure, `Disabled` with no text (the asset draws a line for `Normal` and one for `Error`)
         BE_REFLECT_FIELD PanelTextStyle signInStyle = PanelTextStyle::Disabled;
-        /// Signed out and nothing runs
+        /// Signed out or rejected, and nothing runs
         BE_REFLECT_FIELD bool canSignIn = false;
         BE_REFLECT_FIELD bool canSend = false;
         BE_REFLECT_FIELD bool showPending = false;
@@ -122,12 +136,19 @@ namespace BECore {
      * request on `ImGuiNewFrameEvent`, so the lock is not held until it is opened again. An editor that ends lets the lock go with its request
      * perhaps arrived: the store refuses the used id at the next send.
      *
-     * The model sends the oldest waiting entry in `Update` (so only while the panel is open) when the session is signed in and idle; after a try
-     * that found the store offline the next one waits kTodoRetrySeconds (a person's "send now" or a refresh does not).
+     * The model sends the oldest waiting entry filed for the signed-in store in `Update` (so only while the panel is open) when the store has not
+     * rejected the sign-in and the session is idle; an entry of another store, or of none, waits for a person's "send now". Before a request the
+     * entry is marked `sent` in the file, so a `409` can be told apart: with no earlier try the entry takes the next id by itself, else it is
+     * refused, since the store may hold this very entry. After a try that found the store offline the next one waits kTodoRetrySeconds (a
+     * person's "send now" or a refresh does not).
+     *
+     * `todo.edit` copies a refused entry into the form and leaves it in the list and the file; `todo.send` replaces it by the edited one, under a
+     * new id, in one change of the file, so a closed editor or a failure keeps the old one. `todo.clearForm` and discarding that row end the edit.
      *
      * The view is rebuilt only when a key moved: the session's and the outbox's versions and the session's state, a form field, an event of the
-     * selection, the Asset Browser, the scene or the game, the log history's version or the last viewport capture. A settled frame allocates nothing
-     * and never calls `ReadSelection()`, which copies.
+     * selection, the Asset Browser, the scene or the game, or the last viewport capture. A new log record that is not Debug rebuilds the preview only
+     * while the New entry tab is shown, at most once in kTodoLogPreviewSeconds; Send gathers afresh whatever the preview shows. A settled frame
+     * allocates nothing and never calls `ReadSelection()`, which copies.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `todo.send`, `todo.sendNow`, `todo.edit` and `todo.discard` (the last three
      * take an entry's id), `todo.refresh`, `todo.clearForm`, `todo.signIn` and `todo.signInCancel`.
@@ -136,7 +157,8 @@ namespace BECore {
      * New entry tab (taken when the panel is open) and adds one line naming the chat to the body, after what the person typed there. The title and the context switch are left alone.
      *
      * `todo.signIn` is the one way in: it takes the sign-in of `todo.py` (stored in the user folder, no request) when there is one and the address
-     * field is empty or names its store, else starts `TodoSession`'s flow with `loginAddress`; with neither it says what to do. The field is filled for
+     * field is empty or names its store, else starts `TodoSession`'s flow with `loginAddress`; with neither it says what to do. Over a sign-in the
+     * store rejected, the CLI's counts only with another token and an empty field means the rejected store. The field is filled for
      * the person (never over typed text) when the panel opens signed out and when the sign-in goes away. `Update` shows the flow's code and page and
      * opens the page once (only when the flow says it is the store's own), and a panel that closes cancels a flow that runs.
      */
@@ -195,8 +217,16 @@ namespace BECore {
         void SendNextWaiting();
         bool SendItem(StringView id);
         void Send();
+        /// @p refusal is why the entry is refused; @p forgetSent says no try of it can have reached the store
+        void Refuse(const String& id, const String& refusal, bool forgetSent);
+        /// The entry whose id the store holds goes on under the next one; @p renames is how often that was done
+        void RenameTakenEntry(const String& id, uint32_t renames);
         void SendNow(StringView id);
         void Edit(StringView id);
+        /// The form is no longer the edit of a refused entry
+        void EndEdit();
+        /// The context sent and shown is that of the edited entry's first filing
+        [[nodiscard]] bool KeepsContext() const;
         void Discard(StringView id);
         void UseCliLogin(const TodoLogin& login);
         /// Puts the CLI login's store, else the last one this editor run had, into an empty address field
@@ -227,7 +257,9 @@ namespace BECore {
         /// The context object as text, from what the editor knows now: reads the selection, so never in a settled frame
         [[nodiscard]] String MakeContext();
         void RebuildPreview();
-        [[nodiscard]] bool ContextKeyMoved() const;
+        [[nodiscard]] bool ContextKeyMoved();
+        /// Looks at the log records added since the last look for one the context would hold
+        void NoteNewLogRecords();
 
         TodoPanelView _view;
         TodoOutbox _outbox;
@@ -254,11 +286,19 @@ namespace BECore {
         String _sendingId;
         /// Held while this editor's request is on its way (kTodoSendLockFile)
         Optional<EditorFileLock> _sendLock;
+        /// The entry on its way had a try before it that may have reached the store
+        bool _sendingWasSent = false;
+        /// By the id an entry got here: how often it was renamed
+        HashMap<String, uint32_t> _idRenames;
         /// When the last try to send found another editor sending or no readable file
         Optional<double> _sendBlockedAt;
         bool _submitOffline = false;
         bool _hasTried = false;
         double _lastTry = 0.0;
+        /// The refused entry the form holds a copy of; empty when none
+        String _editingId;
+        /// And the context it was filed with
+        String _editingContext;
         /// Ids the person took back for editing: the store may hold them, so the next entry of that title gets another
         Vector<String> _retiredIds;
         /// Entries that left the list and not the file, since writing failed: the next change removes them, so they never come back
@@ -270,6 +310,7 @@ namespace BECore {
         uint32_t _seenOutboxVersion = 0;
         TodoState _seenState = TodoState::NoSignIn;
         String _seenStatusText;
+        bool _seenRejected = false;
         /// The areas of the last answer, kept while the session is reloaded; with none read yet, the one area the form may still name
         Vector<TodoArea> _knownAreas;
         bool _dirty = true;
@@ -285,8 +326,13 @@ namespace BECore {
         /// Something the preview shows changed outside the keys Update compares (a selection event, the asset)
         bool _contextStale = true;
         bool _previewAttach = true;
+        bool _previewKept = false;
         const LogHistory* _seenHistory = nullptr;
         uint64_t _seenHistoryVersion = 0;
+        uint64_t _seenLogSequence = 0;
+        /// A record the preview does not show yet
+        bool _logPending = false;
+        double _previewAt = 0.0;
         uint32_t _seenCaptureSerial = 0;
         PoolString _seenGame;
         PoolString _seenScene;

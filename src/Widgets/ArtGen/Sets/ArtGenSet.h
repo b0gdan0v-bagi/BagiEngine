@@ -98,8 +98,10 @@ namespace BECore {
         Vector<ArtGenSetJob> jobs;
         Optional<ArtGenSetProcessing> processing;  // an image set: none until the first Accept all (or for good, see IsLegacyAccepted)
         Optional<ArtGenReference> reference;       // the picture every job's run is given (a style source); none: the preset's own `reference` applies
+        bool referenceNamedHere = false;           // this session was handed `reference`, so it may be anywhere; never written to the manifest
         String atlas;                              // an image set: the atlas group its sprites join and are packed into; empty: loose PNGs
         ArtGenTarget target = ArtGenTarget::Service;
+        String unsaved;  // why the last write of the manifest failed, empty while the file holds the set; never written to the manifest
     };
 
     /// The set name or job name from a subject: "White Knight!" -> "white_knight". Lowercase letters and digits, one `_` between words,
@@ -139,6 +141,8 @@ namespace BECore {
     /// Why Queue is off, or null when it is on: no preset, no row with a subject (a queued set clears the rows), a set name that is not a name
     [[nodiscard]] const char* ArtGenQueueBlocker(bool presetLoaded, const Vector<ArtGenSubjectRow>& rows, bool setNameValid);
 
+    /// Whether two job or accept names are one: a name is a folder and a file, and on Windows and macOS letter case does not tell files apart
+    [[nodiscard]] bool IsSameArtGenName(StringView left, StringView right);
     /// The checks of a list of subjects that did not come from text (a control call): 1..kMaxSetJobs, valid unique names, a subject each
     [[nodiscard]] std::expected<void, String> CheckArtGenSubjects(const Vector<ArtGenSubject>& subjects);
 
@@ -159,8 +163,8 @@ namespace BECore {
 
     /// Writes the manifest of @p set (Sets/CLAUDE.md, "The manifest") as one object, keys in byte order at every level (the bytes the DOM's `dump()` gave).
     /// By hand because the draft is the text of a document in the middle of it: `presetData` is `Raw` when set, else `null`. @p state is the
-    /// `artgen_set` answer's member, written at its sorted place after `set`
-    void WriteArtGenSet(JsonWriter& writer, const ArtGenSet& set, Optional<StringView> state = {});
+    /// `artgen_set` answer's member, written at its sorted place after `set`; @p unsaved too (the manifest itself is written without either)
+    void WriteArtGenSet(JsonWriter& writer, const ArtGenSet& set, Optional<StringView> state = {}, Optional<StringView> unsaved = {});
 
     /// A set from a manifest. Checked reads: a wrong type, an unknown `manifest` number, a bad name, a pick that is not a variant are an error
     /// that says where, never an abort; unknown keys are ignored, of two equal keys the first is read. `presetData` must be an object or null

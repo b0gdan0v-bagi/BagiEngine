@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Terrain/HeightField.h>
 #include <BECore/Utils/AsciiText.h>
@@ -56,6 +57,7 @@ namespace BECore {
             if (const auto written = WriteInto(*target, path.ToStringView(), bytes); !written) {
                 return written;
             }
+            NoteProjectFileWritten(files, *target);
             ReloadLoadedTerrains(path);
             return {};
         }
@@ -127,6 +129,7 @@ namespace BECore {
         if (const auto written = WriteHeightMap(files, name, shaped->bytes); !written) {
             return std::unexpected(written.error());
         }
+        ++_writeCount;
         History& history = FindOrAddHistory(name);
         // The steps below a change of somebody else would take that change back too
         if (history.written != *current) {
@@ -163,6 +166,7 @@ namespace BECore {
         if (const auto written = WriteHeightMap(files, name, step.bytes); !written) {
             return std::unexpected(written.error());
         }
+        ++_writeCount;
         history.written = restored->bytes;
         history.steps.pop_back();
         return std::move(*restored);
@@ -196,6 +200,7 @@ namespace BECore {
         if (const auto written = WriteInto(*target, request.path, png->bytes); !written) {
             return std::unexpected(written.error());
         }
+        NoteProjectFileWritten(files, *target);
         evict(request.path);
         return painted->shares;
     }

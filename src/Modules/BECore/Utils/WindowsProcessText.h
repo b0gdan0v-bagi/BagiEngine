@@ -11,6 +11,10 @@ namespace BECore::WindowsProcessText {
     /// `AppendArgument` with the quotes even where the runtime does not need them: for a line another reader splits first. Every platform has it
     void AppendQuotedArgument(String& line, StringView argument);
 
+    /// Whether Windows would run @p program through cmd.exe, whose rules read an argument as a command. Trailing dots and blanks are no part
+    /// of a name: `x.cmd.` and `x.cmd ` are the file `x.cmd`. Every platform has it
+    [[nodiscard]] bool IsBatchFile(StringView program);
+
     /// @p text as UTF-16 with a terminating zero. Windows only
     [[nodiscard]] Vector<wchar_t> Wide(StringView text);
 

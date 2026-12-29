@@ -94,6 +94,15 @@ namespace BECore {
         errors.push_back(error);
     }
 
+    void IDeserializer::NoteUnknownType(StringView baseName, StringView typeName) {
+        UnknownFactoryType unknown{String{baseName}, QuotableValue(typeName)};
+        const bool noted =
+            eastl::any_of(_unknownTypes.begin(), _unknownTypes.end(), [&unknown](const UnknownFactoryType& known) { return known.baseName == unknown.baseName && known.typeName == unknown.typeName; });
+        if (!noted && _unknownTypes.size() < ReaderLimits::kMaxRecordedErrors) {
+            _unknownTypes.push_back(eastl::move(unknown));
+        }
+    }
+
     bool IDeserializer::AcceptPoolStringLength(StringView key, size_t length) {
         if (length <= ReaderLimits::kMaxPoolStringBytes) {
             return true;

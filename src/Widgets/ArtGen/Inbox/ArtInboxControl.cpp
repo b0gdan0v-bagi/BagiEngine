@@ -245,6 +245,9 @@ namespace BECore {
             if (const auto done = SetInboxChoice(StringView(*id), seed, *choice); !done) {
                 return std::unexpected(done.error());
             }
+            if (const ArtInboxOrder* chosen = inbox.Find(StringView(*id)); chosen != nullptr) {
+                answer.unsaved = UnsavedOf(StringView(chosen->set));
+            }
         }
         const ArtInboxOrder* order = inbox.Find(StringView(*id));
         if (order == nullptr) {

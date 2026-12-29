@@ -28,6 +28,9 @@ namespace BECore {
         /// The order of the GPU server the variant is a file of, and the file's name there; both empty when it is of none
         String serverId;
         String serverFile;
+        /// Of the file at the scan: a picture written again under the same path has other ones
+        uint64_t fileSize = 0;
+        int64_t fileTimeNs = 0;
     };
 
     /// What one request made: the variants of one preset and subject in one folder of `artgen/out/`

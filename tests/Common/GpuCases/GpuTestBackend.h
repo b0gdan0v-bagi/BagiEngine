@@ -57,21 +57,12 @@ namespace BECore::Tests::GpuBackend {
     /// Where the executable finds tests/BECore/ModelData/sample_rig.glb
     Path SampleModelFile();
 
-    /// Whether the backend logs a target call inside a pass of the device once, not at every call
-    bool SaysATargetCallInsideAPassOnce();
-
     /// Whether a target of CreateRenderTarget() is opaque black before anything writes it. The pages give a transparent one, against the
     /// contract of the targets (SdlGpu/CLAUDE.md, "Targets")
     bool StartsTargetsOpaqueBlack();
 
     /// Whether an off-screen target of CreateRenderTarget() has an ImGui id
     bool ShowsOffscreenTargetsToImGui();
-
-    /// Whether CreateTexture() and CreateRenderTarget() refuse a size the device cannot make, before they read pixels or ask for it
-    bool RefusesImpossibleSizes();
-
-    /// Whether a destroyed backend refuses to make a texture, and a restarted one neither draws nor reads what the earlier start made
-    bool SurvivesWhatOutlivesDestroy();
 
     /// What the refusal of a pipeline says of a shader no layer has
     StringView UnknownShaderReason();

@@ -20,6 +20,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <gtest/gtest.h>
 #include <numbers>
@@ -170,6 +171,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneSpatialMaterialTest, ATintMultipliesTheMaterialFilesAndATextureOfTheComponentReplacesItsOwn) {
         const TestTempFolder folder("spatialmaterial");
+        const ScopedContentMount mount(folder.Root());
         const String path = folder.Write("half.material.xml", kHalfFaceMaterial);
         const ITexture* const ownTexture = At(Draw(), kTileBody).textures[0];
 

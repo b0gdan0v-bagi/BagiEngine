@@ -28,6 +28,20 @@ namespace BECore::Migrate {
             return Format("<component type=\"{}\"{}/>", type, AttributeText(attributes));
         }
 
+        /// The raw text with each line break or tab as the space a parser reads there: indenting a fragment would else add to the value
+        String OnOneLine(StringView raw) {
+            String out;
+            out.reserve(raw.size());
+            for (size_t i = 0; i < raw.size(); ++i) {
+                const char c = raw[i];
+                if (c == '\r' && i + 1 < raw.size() && raw[i + 1] == '\n') {
+                    continue;
+                }
+                out.push_back(c == '\r' || c == '\n' || c == '\t' ? ' ' : c);
+            }
+            return out;
+        }
+
         XmlTextElement& CanvasOf(XmlTextElement& element, XmlTextDocument& document) {
             for (XmlTextElement* node = element.Parent(); node != nullptr; node = node->Parent()) {
                 if (StringView(node->Name()) == "component" && StringView(node->Get("type").value_or(String{})) == kCanvasType) {
@@ -41,7 +55,7 @@ namespace BECore::Migrate {
 
     String AttributeValueText(const XmlTextElement& element, StringView name) {
         if (Optional<String> raw = element.GetRaw(name); raw && raw->find('"') == String::npos) {
-            return std::move(*raw);
+            return OnOneLine(*raw);
         }
         return EscapeXmlAttribute(element.Get(name).value_or(String{}));
     }

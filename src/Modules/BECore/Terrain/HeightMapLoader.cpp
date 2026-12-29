@@ -23,7 +23,7 @@ namespace BECore {
     }
 
     IntrusivePtr<HeightMapResource> HeightMapLoader::LoadInternal(PoolString path) {
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
+        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
         if (realPath.Empty()) {
             LOG_ERROR("HeightMapLoader: cannot open '{}'", path.ToStringView());
             return HeightMapResource::CreateFailed(path);

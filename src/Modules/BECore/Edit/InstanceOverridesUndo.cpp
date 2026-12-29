@@ -1,5 +1,5 @@
 // The way back of one ApplyToPrefab(): the node files to the history steps the apply started from, the instances it wrote from to their snapshots unless
-// they were changed since.
+// they were changed since, and so the other instances of the files where following those back would not do.
 
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/EditInternal.h>
@@ -12,6 +12,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <EASTL/sort.h>
 
@@ -30,7 +31,16 @@ namespace BECore {
             NodeSnapshot snapshot;
             PoolString changed;  // the name of an instance that keeps what it is now; empty for one that is taken back
             size_t depth = 0;    // of the live node below the root of the scene
+            Scene* scene = nullptr;
+            bool onlyIfDiffers = false;  // of an instance the apply was not made from: left alone when following the files gave it back
         };
+
+        /// Whether the live instance of @p entry is what it is to be put back to
+        bool HoldsItAlready(const PuttingBack& entry) {
+            const AuthoredView authored(*entry.scene);
+            const SceneNode* const live = FindNodeByRuntimeId(entry.scene->GetRootNode(), entry.id);
+            return live == nullptr || live->GetParent() == nullptr || NodeSnapshot::Of(*live).HoldsSameContent(entry.snapshot);
+        }
 
         size_t DepthOf(const SceneNode& node) {
             size_t depth = 0;
@@ -61,7 +71,6 @@ namespace BECore {
             SceneNode* const parent = live->GetParent();
             const NodePlace place = BECore::PlaceOf(*live);
             parent->RemoveChild(live);
-            scene.PrepareForSave();
             if (snapshot.At(place).Restore(scene) == nullptr) {
                 static_cast<void>(scene.InsertNode(old, parent, place.index));
                 notes.push_back(Format("the instance '{}' could not be made again", old->GetName().ToStringView()));
@@ -73,6 +82,19 @@ namespace BECore {
         }
 
     }  // namespace
+
+    Scene* FindLoadedScene(uint64_t root) {
+        const SceneManager* const scenes = CoreManager::FindSceneManager();
+        if (scenes == nullptr) {
+            return nullptr;
+        }
+        for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+            if (scene && scene->GetRootNode().GetRuntimeId() == root) {
+                return scene.Get();
+            }
+        }
+        return nullptr;
+    }
 
     Vector<String> PrefabApplyUndo::GetFiles() const {
         Vector<String> files;
@@ -121,14 +143,31 @@ namespace BECore {
                 }
                 NodeSnapshot now = NodeSnapshot::Of(*live);
                 const bool same = now.HoldsSameContent(instance.left);
-                puttingBack.push_back({instance.id, same ? instance.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), DepthOf(*live)});
+                puttingBack.push_back({instance.id, same ? instance.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), DepthOf(*live), &scene});
+            }
+        }
+        for (const PrefabApplyUndo::Instance& other : record._others) {
+            Scene* const there = FindLoadedScene(other.scene);
+            if (there == nullptr) {
+                continue;
+            }
+            const AuthoredView authored(*there);
+            const SceneNode* const live = FindNodeByRuntimeId(there->GetRootNode(), other.id);
+            if (live == nullptr || live->GetParent() == nullptr) {
+                continue;
+            }
+            NodeSnapshot now = NodeSnapshot::Of(*live);
+            const bool same = now.HoldsSameContent(other.left);
+            // One that followed the apply and was changed since follows the file back, and keeps those changes as it does
+            if (same || other.snapshot.HoldsSameContent(other.left)) {
+                puttingBack.push_back({other.id, same ? other.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), DepthOf(*live), there, true});
             }
         }
         // An instance inside another one comes back after it, which would else overwrite it
         eastl::insertion_sort(puttingBack.begin(), puttingBack.end(), [](const PuttingBack& left, const PuttingBack& right) { return left.depth < right.depth; });
 
-        // The old files first: the instances are made from them
-        for (size_t i = 0; i < opened.size(); ++i) {
+        // The old files first: the instances are made from them. The last written goes back first, ahead of the nested files it was made with
+        for (size_t i = opened.size(); i-- > 0;) {
             NodeFileDocument& document = *opened[i];
             String why;
             Vector<String> saved;
@@ -143,7 +182,7 @@ namespace BECore {
             }
             if (!why.empty()) {
                 // What was taken back is put forward again, as far as it goes: a file must not be left half-way
-                for (size_t back = 0; back <= i; ++back) {
+                for (size_t back = i; back < opened.size(); ++back) {
                     const Optional<size_t> after = opened[back]->PeekHistory().FindPositionOf(record._files[back].after);
                     if (after && opened[back]->JumpTo(*after).has_value()) {
                         static_cast<void>(opened[back]->Save());
@@ -161,13 +200,21 @@ namespace BECore {
         }
         result.replaced = sync.Apply();
 
+        eastl::erase_if(puttingBack, [](const PuttingBack& entry) { return entry.onlyIfDiffers && HoldsItAlready(entry); });
+
         if (!puttingBack.empty()) {
             ScenesWillRestoreEvent::Emit();
+            Vector<Scene*> restored;
             {
-                const Scene::ReferenceCheckHold hold(scene);
+                Vector<Scene::ReferenceCheckHold> holds;
+                holds.reserve(puttingBack.size());
                 for (const PuttingBack& instance : puttingBack) {
-                    if (PutBack(scene, instance.id, instance.snapshot, result.notes)) {
+                    holds.emplace_back(*instance.scene);
+                }
+                for (const PuttingBack& instance : puttingBack) {
+                    if (PutBack(*instance.scene, instance.id, instance.snapshot, result.notes)) {
                         ++result.restored;
+                        restored.push_back(instance.scene);
                         if (!instance.changed.Empty()) {
                             result.notes.push_back(Format("'{}' was changed after the apply: it keeps what it is now", instance.changed.ToStringView()));
                         }
@@ -177,9 +224,9 @@ namespace BECore {
             // The steps of a list address by index, which may name another element now
             SceneEditHistory& history = CoreManager::GetSceneEditHistory();
             history.DropSteps();
-            if (result.restored > 0) {
-                // A scene saved since the apply holds no override that has just come back
-                history.MarkChangedOutside();
+            // A scene saved since the apply holds no override that has just come back
+            for (Scene* const changed : restored) {
+                history.MarkChangedOutside(*changed);
             }
             ScenesRestoredEvent::Emit();
         }

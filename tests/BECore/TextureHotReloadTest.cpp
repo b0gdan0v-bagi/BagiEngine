@@ -9,6 +9,7 @@
 #include <BECore/Resource/TextureHotReload.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
@@ -115,6 +116,7 @@ namespace BECore::Tests {
 
     TEST_F(TextureHotReloadTest, TheSameHandleShowsTheNewPicture) {
         const TestTempFolder folder("texture_reload");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePicture(folder, "picture.png", kOldWidth, kOldHeight, kRed);
         const ResourceHandle<ITexture> texture = _manager.Load<ITexture>(path.c_str());
         ASSERT_TRUE(texture);
@@ -136,6 +138,7 @@ namespace BECore::Tests {
 
     TEST_F(TextureHotReloadTest, TheOldTexturesLiveUntilTheNextUpdate) {
         const TestTempFolder folder("texture_reload_retired");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePicture(folder, "picture.png", kOldWidth, kOldHeight, kRed);
         const ResourceHandle<ITexture> texture = _manager.Load<ITexture>(path.c_str());
         ASSERT_TRUE(texture);
@@ -158,6 +161,7 @@ namespace BECore::Tests {
 
     TEST_F(TextureHotReloadTest, TheNextDrawModulatesTheNewTexture) {
         const TestTempFolder folder("texture_reload_tint");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePicture(folder, "picture.png", kNewSide, kNewSide, kWhite);
         const ResourceHandle<ITexture> texture = _manager.Load<ITexture>(path.c_str());
         ASSERT_TRUE(texture);
@@ -172,6 +176,7 @@ namespace BECore::Tests {
 
     TEST_F(TextureHotReloadTest, AFileThatDoesNotDecodeLeavesTheOldPicture) {
         const TestTempFolder folder("texture_reload_broken");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePicture(folder, "picture.png", kOldWidth, kOldHeight, kRed);
         const ResourceHandle<ITexture> texture = _manager.Load<ITexture>(path.c_str());
         ASSERT_TRUE(texture);
@@ -187,6 +192,7 @@ namespace BECore::Tests {
 
     TEST_F(TextureHotReloadTest, ATextureThatFailedToLoadDrawsAfterItsFileIsFixed) {
         const TestTempFolder folder("texture_reload_fixed");
+        const ScopedContentMount mount(folder.Root());
         const String path = folder.Write("picture.png", "not a picture");
         const ResourceHandle<ITexture> texture = _manager.Load<ITexture>(path.c_str());
         ASSERT_TRUE(texture);
@@ -201,6 +207,7 @@ namespace BECore::Tests {
 
     TEST_F(TextureHotReloadTest, APathNobodyLoadedIsLeftAlone) {
         const TestTempFolder folder("texture_reload_unloaded");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePicture(folder, "picture.png", kNewSide, kNewSide, kRed);
         _renderer->TakeRenderCounters();
 
@@ -214,6 +221,7 @@ namespace BECore::Tests {
 
     TEST_F(TextureHotReloadTest, ARequestDecodedBeforeAChangeReadsTheFileAgain) {
         const TestTempFolder folder("texture_reload_pending");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePicture(folder, "picture.png", kOldWidth, kOldHeight, kRed);
         const AsyncHandle<ITexture> request = _manager.Request<ITexture>(path.c_str());
         ASSERT_TRUE(WaitUntil([this] { return _manager.GetDecodedCount() > 0; }));
@@ -232,6 +240,7 @@ namespace BECore::Tests {
     TEST_F(TextureHotReloadTest, ADeviceResetFreesWhatAReloadRetiredBeforeItMakesTextures) {
         ResourceManager& resources = CoreManager::GetResourceManager();  // the backend makes the textures of this one again
         const TestTempFolder folder("texture_reload_reset");
+        const ScopedContentMount mount(folder.Root());
         const String path = WritePicture(folder, "picture.png", kOldWidth, kOldHeight, kRed);
         const ResourceHandle<ITexture> texture = resources.Load<ITexture>(path.c_str());
         ASSERT_TRUE(texture);

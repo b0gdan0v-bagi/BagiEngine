@@ -4,9 +4,9 @@
 
 #include <BECore/Math/Mat4.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
-#include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Types/Types.h>
+#include <Common/GpuSingleDraw.h>
 #include <cstddef>
 #include <expected>
 #include <gtest/gtest.h>
@@ -31,7 +31,7 @@ namespace BECore::Tests {
     /// Writes quads into a depth texture in depth-only passes, their positions taken as the clip space of the light
     struct DepthPainter {
         explicit DepthPainter(IGpuDevice& gpu) : device(gpu) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(Renderer3D::MakeShadowDepthPipelineDesc());
+            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(GpuSingleDraw::MakeSingleShadowDepthPipelineDesc());
             EXPECT_TRUE(made.has_value()) << made.error().c_str();
             if (made) {
                 pipeline = std::move(*made);
@@ -46,7 +46,7 @@ namespace BECore::Tests {
             device.BeginPass(pass);
             device.SetPipeline(*pipeline);
             const ShadowPassConstants frame{Mat4::Identity()};
-            const DrawConstants draw{Mat4::Identity(), Vec4{}};
+            const GpuSingleDraw::SingleDrawConstants draw{Mat4::Identity(), Vec4{}};
             device.SetConstants(ConstantsSlot::Frame, BytesOf(frame));
             device.SetConstants(ConstantsSlot::Draw, BytesOf(draw));
             device.SetVertexBuffer(mesh.GetVertexBuffer());

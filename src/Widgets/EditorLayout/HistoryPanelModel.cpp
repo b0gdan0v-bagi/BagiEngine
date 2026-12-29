@@ -104,6 +104,8 @@ namespace BECore {
         Assign(_view.filesOff, _view.hasHistory ? StringView{} : session.GetOffReason());
         Assign(_view.blocked, _view.hasHistory ? _builtBlock : StringView{});
         _view.isBlocked = !_view.blocked.empty();
+        Assign(_view.captureProblem, session.GetCaptureProblem());
+        _view.hasCaptureProblem = !_view.captureProblem.empty();
         _view.points.clear();
         if (history != nullptr) {
             const auto points = history->Points();

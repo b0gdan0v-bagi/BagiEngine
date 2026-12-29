@@ -14,48 +14,21 @@ namespace BECore {
         *this = {};
     }
 
-    WebGlOwnedHandles::WebGlOwnedHandles(WebGlObjects& objects, const WebGlHandles& handles) : _objects(&objects), _handles(handles) {
-        objects._owners.push_back(this);
-    }
-
-    WebGlOwnedHandles::~WebGlOwnedHandles() {
-        if (_objects) {
-            _objects->Release(*this);
-        }
-    }
-
-    void WebGlOwnedHandles::Adopt(const WebGlHandles& handles) {
-        ASSERT(_objects != nullptr && _handles.IsEmpty(), "only a resource its owner holds, emptied by WebGlObjects::Lose(), takes new names");
-        _handles = handles;
-    }
-
     WebGlObjects::~WebGlObjects() {
         Destroy();
     }
 
     void WebGlObjects::Destroy() {
-        for (WebGlOwnedHandles* owner : _owners) {
-            owner->_handles.Release();
-            owner->_objects = nullptr;
-        }
-        _owners.clear();
+        _owners.ReleaseAll([](WebGlHandles& handles) { handles.Release(); });
         _targets.clear();
     }
 
     void WebGlObjects::Lose() {
-        for (WebGlOwnedHandles* owner : _owners) {
-            owner->_handles = {};
-        }
+        _owners.ForEach([](WebGlHandles& handles) { handles = {}; });
     }
 
     void WebGlObjects::DisownEmpty() {
-        const auto empty = [](const WebGlOwnedHandles* owner) { return owner->_handles.IsEmpty(); };
-        for (WebGlOwnedHandles* owner : _owners) {
-            if (empty(owner)) {
-                owner->_objects = nullptr;
-            }
-        }
-        _owners.erase(std::remove_if(_owners.begin(), _owners.end(), empty), _owners.end());
+        _owners.DisownIf([](const WebGlHandles& handles) { return handles.IsEmpty(); });
         _targets.erase(std::remove_if(_targets.begin(), _targets.end(), [](const WebGlRenderTarget* target) { return target->GetGlFramebuffer() == 0; }), _targets.end());
     }
 
@@ -70,13 +43,12 @@ namespace BECore {
         }
     }
 
-    void WebGlObjects::Release(WebGlOwnedHandles& owner) {
-        owner._handles.Release();
-        owner._objects = nullptr;
-        const auto found = std::find(_owners.begin(), _owners.end(), &owner);
-        if (found != _owners.end()) {
-            _owners.erase_unsorted(found);
-        }
+    void WebGlObjects::Adopt(WebGlOwnedHandles& owned) {
+        _owners.Add(owned);
+    }
+
+    void WebGlObjects::Release(WebGlOwnedHandles& owned) {
+        _owners.Release(owned, [](WebGlHandles& handles) { handles.Release(); });
     }
 
 }  // namespace BECore

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Application/ControlServerHost.h>
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Application/EditorRelaunch.h>
 #include <BECore/Control/ControlIdleExit.h>
@@ -9,10 +10,6 @@
 #include <Events/SubscriptionHolder.h>
 #include <chrono>
 #include <expected>
-
-#if BE_WITH_REMOTE_CONTROL
-#include <cstdint>
-#endif
 
 namespace BECore {
 
@@ -27,10 +24,6 @@ namespace BECore {
     namespace ApplicationEvents {
         struct EndEditorRequestEvent;
     }
-#if BE_WITH_REMOTE_CONTROL
-    class WebSocketServer;
-    class McpServer;
-#endif
 
     class Application : public Singleton<Application>, public SubscriptionHolder {
     public:
@@ -52,7 +45,7 @@ namespace BECore {
         /// build of an app that did not declare it refuses them (cmake/CLAUDE.md, "The control server"). True until a host says otherwise,
         /// so the test executables keep the API. Call it before Initialize()
         void SetControlServerAllowed(bool allowed) {
-            _controlServerAllowed = allowed;
+            _servers.SetAllowed(allowed);
         }
 
         /// Whether the developer chords are answered: Ctrl+Shift+E (the run mode, in a build with the editor) and Ctrl+Shift+P (the profiler's
@@ -92,8 +85,22 @@ namespace BECore {
             _exitCode = code;
         }
 
+        /// The config and the flags of this run, read at the start before anything is built from them
+        struct StartSettings;
+
         /// The start itself. A step that fails returns false and cleans nothing up: Initialize() does
         bool Start();
+
+        /// The steps of Start(), in its order
+        [[nodiscard]] bool StartProfiler();
+        void SubscribeToEvents();
+        [[nodiscard]] bool StartCoreServices();
+        [[nodiscard]] bool ReadStartSettings(StartSettings& settings) const;
+        void ApplyStartSettings(StartSettings& settings);
+        [[nodiscard]] bool OpenWindow(const StartSettings& settings);
+        void StartScenesAndApps(const StartSettings& settings);
+        /// The servers, the page's link and the replay: what a client of the control API comes in by
+        [[nodiscard]] bool OpenToClients(StartSettings& settings);
 
         void StopApplication();
 
@@ -122,55 +129,29 @@ namespace BECore {
         /// Sets the window title when the selected app or the run mode differs from the ones of the last call (a compare per frame)
         void UpdateWindowTitle();
 
-        /// Copies the state of the control server into ControlService (every pass of the loop, a few words), so that the editor can show it,
-        /// and asks to quit when the idle limit of the run has passed
+        /// Publishes the control server's status (every pass of the loop, a few words) and asks to quit when the idle limit of the run has passed
         void PublishControlStatus();
-
-#if BE_WITH_REMOTE_CONTROL
-        /// Starts the WebSocket server of the control API on @p port. False, with the reason in the log, when it cannot listen
-        bool StartControlServer(uint16_t port);
-        /// StartControlServerRequestEvent: the default port, else a free one; the reason of a failure goes to the log
-        void OnStartControlServerRequest();
-#endif
-#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        /// Starts the editor's MCP server on @p port, without one on the default port or a free one. False, with the reason in the log, when it cannot
-        bool StartMcpServer(Optional<uint16_t> port);
-        /// StartMcpServerRequestEvent
-        void OnStartMcpServerRequest();
-        /// Ends the MCP server and its status. Nothing when it is off
-        void StopMcpServer();
-        /// StopMcpServerRequestEvent
-        void OnStopMcpServerRequest();
-        /// Starts the server when the person's preferences say so (`autostartMcp`), once at the start of an editor run
-        void AutostartMcp();
-#endif
 
         bool _isRunning = false;
         bool _coreStarted = false;  // the core services are up: a shutdown is the whole Cleanup()
         bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
         Optional<std::chrono::steady_clock::time_point> _startedAt;  // when Start() began, until the first frame ends
-        bool _controlServerAllowed = true;
-        bool _headless = false;                  // a headless window gets no keys: the switch chord is ignored
-        bool _skipSteppedPictures = false;       // headless without `--draw-steps`: nobody sees a stepped frame unless a capture asks for it
-        ControlIdleExit _idleExit;               // `--idle-exit`, with the default of an unseen run
-        Color _clearColor = kDefaultClearColor;  // what IRenderer::BeginFrame() opens each frame with
+        bool _headless = false;                                      // a headless window gets no keys: the switch chord is ignored
+        bool _skipSteppedPictures = false;                           // headless without `--draw-steps`: nobody sees a stepped frame unless a capture asks for it
+        ControlIdleExit _idleExit;                                   // `--idle-exit`, with the default of an unseen run
+        Color _clearColor = kDefaultClearColor;                      // what IRenderer::BeginFrame() opens each frame with
         // The key of the title last applied: the selected app's name and the editor mode
         PoolString _titleApp;
         bool _titleEditor = false;
         bool _titleApplied = false;
         Vector<String> _arguments;
+        String _startFolder;  // the working folder when the arguments came, which their relative paths were written for
         Optional<EndRequest> _endRequest;
-        Optional<McpHandover> _handover;  // of the editor this one replaces, until the MCP server has it
-        bool _controlFromStart = false;   // the start asked for the control API
+        bool _controlFromStart = false;  // the start asked for the control API
         String _telemetryUrl;
         String _telemetryKey;
-#if BE_WITH_REMOTE_CONTROL
-        UniquePtr<WebSocketServer> _controlServer;
-#endif
-#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        UniquePtr<McpServer> _mcpServer;  // the editor's (`--mcp`, the MCP panel's Start MCP or the preference)
-#endif
+        ControlServerHost _servers;
 #if BE_CONTROL_LINK
         UniquePtr<ControlLink> _controlLink;  // a web Debug page that was asked to dial the bridge
 #endif

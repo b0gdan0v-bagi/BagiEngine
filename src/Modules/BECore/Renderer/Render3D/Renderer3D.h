@@ -140,25 +140,9 @@ namespace BECore {
         /// intensity above 0 and `levelCount` at least 1) and @p fog as the contract of `LitFrameConstants` says. A density below 0 or not finite, or a non-finite parameter of the fog, is no fog
         static void FillEnvironmentConstants(const Environment3D* environment, const Fog3D& fog, LitFrameConstants& frame);
 
-        /// The Draw block of one instance, for a caller's own draw with the single-draw pipelines below. Render() draws only the instanced and skinned
-        /// forms and never fills this block
-        [[nodiscard]] static DrawConstants MakeDrawConstants(const MeshInstance& instance);
-
-        // The three single-draw pipelines take a DrawConstants in `Draw` and are for a caller's own draw: Render() draws with none of them. The
-        // lit ones are Lambert alone (no environment, fog, local lights or metallic-roughness)
-
-        /// The description of the lit pipeline (the shader `Lit3D`, the Vertex3D layout)
-        [[nodiscard]] static PipelineDesc MakeLitPipelineDesc();
-
-        /// The lit pipeline that reads a shadow map in texture slot 1 (the shader `Lit3DShadowed`, ShadowedFrameConstants)
-        [[nodiscard]] static PipelineDesc MakeShadowedLitPipelineDesc();
-
-        /// The description of the depth-only pipeline of a shadow map (the shader `ShadowDepth3D`, the Vertex3D layout)
-        [[nodiscard]] static PipelineDesc MakeShadowDepthPipelineDesc();
-
-        /// The instanced forms of the three above (the shaders `Lit3DInstanced`, `Lit3DShadowedInstanced`, `ShadowDepth3DInstanced`): InstanceData
-        /// per instance in place of the Draw block; the lit ones, as every instanced lit pipeline below, take LitFrameConstants. Render() draws
-        /// with these.
+        /// The plain lit pipeline, the shadowed one (the shadow map in texture slot 1) and that of their shadow map, depth only (the shaders
+        /// `Lit3DInstanced`, `Lit3DShadowedInstanced`, `ShadowDepth3DInstanced`): the Vertex3D layout, InstanceData per instance and no Draw block;
+        /// the lit ones, as every instanced lit pipeline below, take LitFrameConstants.
         [[nodiscard]] static PipelineDesc MakeInstancedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();

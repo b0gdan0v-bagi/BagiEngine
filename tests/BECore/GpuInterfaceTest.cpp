@@ -41,7 +41,7 @@ namespace BECore::Tests {
 
         PipelineDesc MakeLitDesc() {
             PipelineDesc desc;
-            desc.shader = "Lit3D"_intern;
+            desc.shader = "TestLitShader"_intern;
             desc.vertexLayout.stride = kVertexStride;
             desc.vertexLayout.AddAttribute(0, VertexFormat::Float3, 0);
             desc.vertexLayout.AddAttribute(1, VertexFormat::Float3, 12);
@@ -239,7 +239,7 @@ namespace BECore::Tests {
         auto made = device.CreatePipeline(MakeLitDesc());
 
         ASSERT_TRUE(made.has_value());
-        EXPECT_EQ((*made)->GetDesc().shader, "Lit3D"_intern);
+        EXPECT_EQ((*made)->GetDesc().shader, "TestLitShader"_intern);
         EXPECT_EQ((*made)->GetDesc().frameConstantsSize, kFrameBytes);
         EXPECT_EQ(device.pipelinesCreated, 1u);
     }
@@ -387,7 +387,7 @@ namespace BECore::Tests {
 
     TEST(GpuInterfacePipelineTest, EveryLayoutOfTheEngineKeepsTheLimitsOfEveryBackend) {
         for (const PipelineDesc& desc :
-             {GpuPainter2D::MakePipelineDesc(BlendMode::Alpha), GpuPainter2D::MakeSpritePipelineDesc("Draw2D"_intern, BlendMode::Alpha, 0), Renderer3D::MakeLitPipelineDesc(),
+             {GpuPainter2D::MakePipelineDesc(BlendMode::Alpha), GpuPainter2D::MakeSpritePipelineDesc("Draw2D"_intern, BlendMode::Alpha, 0), Renderer3D::MakeInstancedLitPipelineDesc(),
               Renderer3D::MakeInstancedShadowedLitPipelineDesc(), Renderer3D::MakeSkinnedShadowedLitPipelineDesc(), Renderer3D::MakeBillboardPipelineDesc(BlendMode::Alpha, ColorFormat::Output),
               Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output), MotionPass::MakeObjectPipelineDesc(true), MotionPass::MakeWindPipelineDesc(), MotionPass::MakeReactiveBillboardPipelineDesc(),
               DecalPass::MakePipelineDesc(true, BlendMode::Alpha, ColorFormat::Output), ScreenReflectionPass::MakePipelineDesc(CullMode::Back), UpscalePass::MakePipelineDesc()}) {
@@ -430,15 +430,16 @@ namespace BECore::Tests {
     TEST(GpuInterfacePipelineTest, AShaderInputMayComeFromEitherLayout) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
-        const Optional<ShaderInterface> lit = FindShaderInterface("Lit3D"_intern);
+        const Optional<ShaderInterface> lit = FindShaderInterface("Lit3DInstanced"_intern);
         ASSERT_TRUE(lit.has_value());
-        PipelineDesc desc = MakeLitDesc();
-        // The last attribute of MakeLitDesc(), location 2
+        PipelineDesc desc = Renderer3D::MakeInstancedLitPipelineDesc();
+        // The last attribute of the Vertex3D layout, location 2
         desc.vertexLayout.attributeCount = 2;
         EXPECT_FALSE(ValidatePipelineShader(desc, *lit).has_value());
 
-        desc.instanceLayout.stride = 8;
-        desc.instanceLayout.AddAttribute(2, VertexFormat::Float2, 0);
+        // The instance layout is full: it takes location 2 in the place of its first attribute, location 3, which the vertex layout takes over
+        desc.vertexLayout.AddAttribute(desc.instanceLayout.attributes[0].location, VertexFormat::Float4, 0);
+        desc.instanceLayout.attributes[0] = {2, VertexFormat::Float2, 0};
         EXPECT_TRUE(ValidatePipelineShader(desc, *lit).has_value());
     }
 
@@ -1255,9 +1256,6 @@ namespace BECore::Tests {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
         const Vector<PipelineDesc> descs{GpuPainter2D::MakePipelineDesc(BlendMode::Alpha),
-                                         Renderer3D::MakeLitPipelineDesc(),
-                                         Renderer3D::MakeShadowedLitPipelineDesc(),
-                                         Renderer3D::MakeShadowDepthPipelineDesc(),
                                          Renderer3D::MakeInstancedLitPipelineDesc(),
                                          Renderer3D::MakeInstancedShadowedLitPipelineDesc(),
                                          Renderer3D::MakeInstancedShadowDepthPipelineDesc(),

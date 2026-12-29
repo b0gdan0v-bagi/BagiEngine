@@ -7,12 +7,10 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Time/FrameWake.h>
-#include <BECore/Utils/AsciiText.h>
-#include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/ProcessAnswer.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <BECore/Utils/VersionText.h>
 #include <Generated/ReleaseCheck.gen.hpp>
-#include <SDL3/SDL_error.h>
-#include <SDL3/SDL_misc.h>
 #include <Widgets/EditorLayout/AppUpdate/CurlRequest.h>
 #include <Widgets/Feedback/ToastEvents.h>
 
@@ -65,53 +63,33 @@ namespace BECore {
                 options.maxLineBytes = kMaxReleaseAnswerBytes;
                 options.killGraceMs = kCurlKillGraceMs;
                 options.onActivity = [] { WakeMainLoop(); };
-                auto process = ChildProcess::Start(std::move(options));
-                if (!process) {
-                    return std::unexpected(std::move(process.error()));
-                }
-                _process = std::move(*process);
-                return {};
+                // `--max-filesize` stops only a transfer whose size the server tells, on an older curl, so the answer is bounded here too
+                return _answer.Start(std::move(options), kMaxReleaseAnswerBytes);
             }
 
             Optional<std::expected<String, String>> TakeAnswer() override {
-                if (!_process) {
+                Optional<std::expected<String, ProcessAnswerError>> answer = _answer.Take();
+                if (!answer) {
                     return std::nullopt;
                 }
-                const Optional<int> exitCode = _process->Poll(_lines);
-                for (const String& line : _lines) {
-                    // `--max-filesize` stops only a transfer whose size the server tells, on an older curl
-                    _tooLong = _tooLong || _text.size() + line.size() > kMaxReleaseAnswerBytes;
-                    if (!_tooLong) {
-                        _text.append(line);
-                        _text.push_back('\n');
-                    }
+                if (answer->has_value()) {
+                    return std::expected<String, String>(std::move(**answer));
                 }
-                if (!exitCode) {
-                    return std::nullopt;
+                const ProcessAnswerError& error = answer->error();
+                if (error.fault == ProcessAnswerFault::TooLong) {
+                    return std::expected<String, String>(std::unexpected(Format("the answer is over {} bytes", kMaxReleaseAnswerBytes)));
                 }
-                std::expected<String, String> answer = std::move(_text);
-                if (*exitCode != 0) {
-                    String errors = _process->GetErrorTail();
-                    std::replace(errors.begin(), errors.end(), '\n', ' ');
-                    answer = std::unexpected(Format("curl ended with {}: {}", *exitCode, AsciiText::TrimWhitespace(errors)));
-                } else if (_tooLong) {
-                    answer = std::unexpected(Format("the answer is over {} bytes", kMaxReleaseAnswerBytes));
-                }
-                _process.reset();
-                return answer;
+                return std::expected<String, String>(std::unexpected(Format("curl ended with {}: {}", error.exitCode, ErrorTailLine(error.errorTail))));
             }
 
             void OpenLink(const String& url) override {
-                if (!SDL_OpenURL(url.c_str())) {
-                    LOG_WARNING("Editor: cannot open '{}': {}", url, SDL_GetError());
+                if (const auto opened = OpenWithSystem(url); !opened) {
+                    LOG_WARNING("Editor: cannot open '{}': {}", url, opened.error());
                 }
             }
 
         private:
-            UniquePtr<ChildProcess> _process;
-            Vector<String> _lines;
-            String _text;
-            bool _tooLong = false;
+            ProcessAnswer _answer;
         };
 
     }  // namespace

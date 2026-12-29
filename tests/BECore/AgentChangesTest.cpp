@@ -13,6 +13,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/UI/UICanvasComponent.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -42,6 +43,9 @@ namespace BECore::Tests {
   <scene type="Scene" name="Main"><nodes>
     <node name="Board"><components><component type="TransformComponent" x="1"/></components></node>
     <node name="Cell"/>
+    <node name="Hud"><components><component type="UICanvasComponent"><elements>
+      <element type="UIElement" name="First"/><element type="UIElement" name="Second"/>
+    </elements></component></components></node>
   </nodes></scene>
   <scene type="Scene" name="Other"><nodes/></scene>
 </scenes></SceneManager>)";
@@ -91,6 +95,35 @@ namespace BECore::Tests {
                 position.x = x;
                 transform.SetPosition(position);
                 ASSERT_TRUE(_history.CommitEdit(*_scene, capture, "Move"));
+            }
+
+            UICanvasComponent& Canvas() {
+                return Require(Node("Hud").GetComponent<UICanvasComponent>());
+            }
+
+            /// One step of `tool` that renames the element of the canvas of `Hud` that the path of @p places leads to
+            void RenameElement(std::initializer_list<size_t> places, const char* name) {
+                _author = "tool";
+                UIElement* element = &Canvas().GetRoot();
+                for (const size_t place : places) {
+                    element = At(element->children, place).Get();
+                }
+                IComponent* const components[] = {&Canvas()};
+                SceneEditCapture capture;
+                _history.BeginEdit(*_scene, capture, components);
+                element->name = PoolString::Intern(StringView(name));
+                ASSERT_TRUE(_history.CommitEdit(*_scene, capture, "Rename"));
+            }
+
+            /// The rows of the writes of the top card, as `path: before -> after`
+            Vector<String> Writes() {
+                Vector<String> writes;
+                for (const AgentChangeRow& row : Group(0).rows) {
+                    if (row.action == EditAction::Write) {
+                        writes.push_back("{}: {} -> {}"_format(row.field.c_str(), row.before.c_str(), row.after.c_str()));
+                    }
+                }
+                return writes;
             }
 
             Span<const AgentChangeGroup> Groups() {
@@ -298,6 +331,43 @@ namespace BECore::Tests {
             }
         }
         EXPECT_EQ(writes, (Vector<String>{"0: third -> third, at last", "1: second -> second, at last"}));
+    }
+
+    TEST_F(AgentChangesTest, AWriteAfterAListGrewOrShrankIsARowOfItsOwn) {
+        RenameElement({0}, "Renamed");
+        _author = "tool";
+        ASSERT_TRUE(_history.InsertListElement(*_scene, Canvas(), "elements", size_t{0}, "UIElement").has_value());
+        RenameElement({0}, "Made");
+        ASSERT_TRUE(_history.RemoveListElement(*_scene, Canvas(), "elements", 0).has_value());
+        // Back to what the first write found, at the same path: joined, it would erase that write
+        RenameElement({0}, "First");
+
+        EXPECT_EQ(Writes(), (Vector<String>{"elements[0].name: First -> Renamed", R"(elements[0].name: "" -> Made)", "elements[0].name: Renamed -> First"}));
+    }
+
+    TEST_F(AgentChangesTest, AListEditKeepsApartOnlyTheWritesBelowThatList) {
+        _author = "tool";
+        ASSERT_TRUE(_history.InsertListElement(*_scene, Canvas(), "elements[0].children", {}, "UIElement").has_value());
+        ASSERT_TRUE(_history.InsertListElement(*_scene, Canvas(), "elements[0].children", {}, "UIElement").has_value());
+        RenameElement({0}, "Top1");
+        RenameElement({0, 0}, "Child1");
+        MoveBoard("tool", 5.0f);
+        _author = "tool";
+        ASSERT_TRUE(_history.RemoveListElement(*_scene, Canvas(), "elements[0].children", 0).has_value());
+        RenameElement({0}, "Top2");
+        RenameElement({0, 0}, "Child2");
+        MoveBoard("tool", 9.0f);
+
+        const Vector<String> writes = Writes();
+        ASSERT_EQ(writes.size(), 4u);
+        EXPECT_EQ(writes[0], "elements[0].name: First -> Top2") << "a field above the list joins as before";
+        EXPECT_EQ(writes[1], R"(elements[0].children[0].name: "" -> Child1)");
+        EXPECT_NE(writes[2].find("1 -> 9"), String::npos) << writes[2].c_str();
+        EXPECT_EQ(writes[3], R"(elements[0].children[0].name: "" -> Child2)");
+
+        ASSERT_TRUE(_history.RemoveListElement(*_scene, Canvas(), "elements", 1).has_value());
+        RenameElement({0}, "Top3");
+        EXPECT_EQ(Writes().size(), 5u) << "a list closes the paths below every list inside it";
     }
 
     TEST_F(AgentChangesTest, OnlyTheTopRunIsRevertedAndTheOneBelowFollows) {

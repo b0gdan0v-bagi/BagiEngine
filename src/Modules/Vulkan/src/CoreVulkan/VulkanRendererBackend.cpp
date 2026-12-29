@@ -181,6 +181,7 @@ namespace BECore {
 
         // The 2D path draws a batch in one call, with the clip as the scissor of that call
         SetBatchingEnabled(true);
+        _currentExtent = GetBackBufferExtent();  // the output has its size from the start, not from the first frame
         _started = true;
         return true;
     }
@@ -517,7 +518,7 @@ namespace BECore {
         _recordedTargetPass = false;
         _gpuTimer.BeginFrame(cmd, frameIdx);
 
-        _currentExtent = GetBackBufferExtent();  // what GetOutputWidth() answers before the first pass of the frame opens
+        _currentExtent = GetBackBufferExtent();  // the swapchain may have been rebuilt since the last frame
         _frameAcquired = true;
     }
 

@@ -234,6 +234,29 @@ namespace BECore::Tests {
         EXPECT_NE(reread.Find("Alpha"), nullptr);
     }
 
+    TEST_F(ParticlePresetsTest, ASaveOverADeletedFileIsRefusedOnceAndThenWritesEveryPreset) {
+        WriteFile(GameFile(), PresetFile(Preset("Alpha", 1) + Preset("Beta", 2)));
+        ParticlePresets presets = Load();
+        RemoveFileIfPresent(GameFile());
+
+        const std::expected<void, String> refused = presets.SaveAs("Mine", ParticleEffect());
+        ASSERT_FALSE(refused);
+        EXPECT_NE(refused.error().find("was deleted: save again"), String::npos) << refused.error().c_str();
+        EXPECT_FALSE(PathExists(GameFile()));
+        EXPECT_EQ(presets.Find("Mine"), nullptr);
+
+        ASSERT_TRUE(presets.SaveAs("Mine", ParticleEffect()));
+        const ParticlePresets fresh = Load();
+        EXPECT_EQ(fresh.List().size(), 3u);
+        EXPECT_NE(fresh.Find("Alpha"), nullptr);
+        EXPECT_NE(fresh.Find("Beta"), nullptr);
+        EXPECT_NE(fresh.Find("Mine"), nullptr);
+
+        // The next deletion is told again
+        RemoveFileIfPresent(GameFile());
+        EXPECT_FALSE(presets.SaveAs("Other", ParticleEffect()));
+    }
+
     TEST_F(ParticlePresetsTest, ANameThatCannotBeSavedIsRefusedWithAReason) {
         ParticlePresets presets = Load();
         const uint64_t before = presets.GetVersion();

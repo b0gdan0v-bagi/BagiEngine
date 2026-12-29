@@ -50,14 +50,14 @@ namespace BECore::Tests {
         class CommandHistoryTest : public ::testing::Test {
         protected:
             /// Changes numbers of the document and records the change as one step
-            void Set(StringView label, std::initializer_list<Pair<const char*, int>> changes, StringView mergeTarget = {}) {
+            Optional<EditStep> Set(StringView label, std::initializer_list<Pair<const char*, int>> changes, StringView mergeTarget = {}) {
                 EditStep step{String(label), String(mergeTarget), {}};
                 for (const Pair<const char*, int>& change : changes) {
                     int& value = _document.values[change.first];
                     step.commands.push_back(MakeUnique<SetValue>(change.first, value, change.second));
                     value = change.second;
                 }
-                _history.Push(eastl::move(step));
+                return _history.Push(eastl::move(step));
             }
 
             [[nodiscard]] auto Apply() {
@@ -268,6 +268,20 @@ namespace BECore::Tests {
         EXPECT_TRUE(_history.IsAtSavedPoint());
         Set("new", {{"a", 4}}, "node 1");
         EXPECT_EQ(Labels(), "one;new;") << "the step below the removed one takes nothing";
+    }
+
+    TEST_F(CommandHistoryTest, APushAnswersTheStepThatWasNotKept) {
+        EXPECT_FALSE(Set("kept", {{"a", 1}}, "node 1").has_value());
+        EXPECT_FALSE(Set("joined", {{"b", 2}}, "node 1").has_value());
+
+        const Optional<EditStep> refused = Set("nothing", {{"a", 1}});
+        ASSERT_TRUE(refused.has_value());
+        EXPECT_EQ(refused->label, "nothing");
+
+        EXPECT_FALSE(Set("half back", {{"b", 0}}, "node 1").has_value());
+        const Optional<EditStep> dropped = Set("back", {{"a", 0}}, "node 1");
+        ASSERT_TRUE(dropped.has_value());
+        EXPECT_EQ(dropped->commands.size(), 2u) << "the joined step with all it held, not the edit that brought it back";
     }
 
     TEST_F(CommandHistoryTest, TheOldestStepGoesPastTheCapAndTheSavedPointMovesWithTheRest) {

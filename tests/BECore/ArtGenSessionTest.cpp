@@ -75,6 +75,7 @@ namespace BECore::Tests {
         /// What the fake acceptor was called with (a function pointer cannot capture, so the test reads it here)
         struct AcceptCall {
             int64_t seed = -1;
+            String path;
             String sprite;
             bool withNode = false;
             ArtGenImageSettings settings;
@@ -124,6 +125,7 @@ namespace BECore::Tests {
 
         std::expected<ArtGenAcceptAnswer, ControlError> FakeAcceptor(const ArtGenVariant& variant, StringView sprite, const ArtGenImagePlan& plan, SceneNode* node) {
             gAccepted.seed = variant.seed;
+            gAccepted.path = variant.path;
             gAccepted.settings = plan.settings;
             gAccepted.hasFrame = plan.frame.has_value();
             gAccepted.atlas = plan.atlas;
@@ -563,6 +565,137 @@ namespace BECore::Tests {
         EXPECT_EQ(session.FindVariant(1), nullptr);
     }
 
+    TEST_F(ArtGenSessionTest, ANewVariantOfAKeptSeedTakesItsPlace) {
+        RunWithImages({1, 2, 3});
+        const uint32_t id = Require(session.Request("wood", "queen", 1, Optional<int64_t>(2), true));
+        Call("artgen_poll", kReadyPoll);
+        Call("artgen_image", Report(id, R"("path":"D:/out/second_2.png","seed":2)"));
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+
+        const ArtGenRun& run = session.GetRun();
+        ASSERT_EQ(run.variants.size(), 3u);
+        EXPECT_EQ(run.keptVariants, 2);
+        EXPECT_EQ(run.image, 1);
+        EXPECT_EQ(run.variants[0].seed, 1);
+        EXPECT_EQ(run.variants[1].seed, 3);
+        EXPECT_EQ(run.variants[2].seed, 2);
+        session.SetAcceptor(&FakeAcceptor);
+        ASSERT_TRUE(Call("artgen_accept", R"({"seed":2,"sprite":"white_queen"})").IsOk());
+        EXPECT_EQ(gAccepted.path, "D:/out/second_2.png");
+    }
+
+    TEST_F(ArtGenSessionTest, ASecondFileOfOneSeedInOneRunIsNotTaken) {
+        const uint32_t id = Require(session.Request("wood", "queen", 2, Optional<int64_t>(7)));
+        Call("artgen_poll", kReadyPoll);
+        Call("artgen_image", Report(id, R"("path":"D:/out/first_7.png","seed":7)"));
+        Call("artgen_image", Report(id, R"("path":"D:/out/second_7.png","seed":7)"));
+        ASSERT_EQ(session.GetRun().variants.size(), 1u);
+        EXPECT_EQ(session.GetRun().variants[0].path, "D:/out/first_7.png");
+        EXPECT_EQ(session.GetRun().image, 1);
+    }
+
+    namespace {
+
+        /// A poll of the service @p instance that holds @p held (`,"run":1`, `,"setup":2`)
+        String PollOf(StringView instance, StringView held = {}) {
+            return Format(R"({{"instance":"{}","state":"ready"{}}})", instance, held);
+        }
+
+        String HoldingRun(StringView instance, uint32_t id) {
+            return PollOf(instance, Format(R"(,"run":{})", id));
+        }
+
+        String HoldingSetup(StringView instance, uint32_t id) {
+            return PollOf(instance, Format(R"(,"setup":{})", id));
+        }
+
+        constexpr double kSilence = ArtGenSession::kServiceTimeoutSeconds + 1.0;
+
+    }  // namespace
+
+    TEST_F(ArtGenSessionTest, ARunItsServicePollsWithoutHasFailedAndIsNotSentAgain) {
+        const uint32_t id = Require(session.Request("wood", "a", 1, 1));
+        Call("artgen_poll", PollOf("one"));
+        Call("artgen_poll", HoldingRun("one", id));
+        Call("artgen_poll", kReadyPoll);  // a service that names no instance ends nothing
+        ASSERT_EQ(session.GetRun().state, ArtGenRunState::Running);
+
+        const ControlReply poll = Call("artgen_poll", PollOf("one"));
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Failed);
+        EXPECT_EQ(session.GetRun().error, "the service lost the run");
+        EXPECT_FALSE(poll.Result().Find("request").has_value()) << "a paid call may have been made";
+        EXPECT_TRUE(session.Request("wood", "b", 1, 1).has_value());
+    }
+
+    TEST_F(ArtGenSessionTest, AnotherServiceEndsARunOnlyAfterItsHolderFellSilent) {
+        const uint32_t id = Require(session.Request("wood", "a", 1, 1));
+        Call("artgen_poll", PollOf("one"));
+        Call("artgen_poll", PollOf("two"));
+        ASSERT_EQ(session.GetRun().state, ArtGenRunState::Running);
+
+        // Each poll of the holder starts its silence anew
+        now += ArtGenSession::kServiceTimeoutSeconds - 0.5;
+        Call("artgen_poll", HoldingRun("one", id));
+        now += ArtGenSession::kServiceTimeoutSeconds - 0.5;
+        Call("artgen_poll", PollOf("two"));
+        ASSERT_EQ(session.GetRun().state, ArtGenRunState::Running);
+
+        now += kSilence;
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Running) << "silence alone ends nothing";
+        Call("artgen_poll", PollOf("two"));
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Failed);
+    }
+
+    TEST_F(ArtGenSessionTest, ASetupItsServiceLostFails) {
+        const uint32_t first = Require(session.RequestSetup(ArtGenSetupAction::Start));
+        Call("artgen_poll", PollOf("one"));
+        Call("artgen_poll", HoldingSetup("one", first));
+        ASSERT_EQ(session.GetSetup().state, ArtGenSetupState::Running);
+        Call("artgen_poll", PollOf("one"));
+        EXPECT_EQ(session.GetSetup().state, ArtGenSetupState::Failed);
+        EXPECT_EQ(session.GetSetup().error, "the service lost the setup action");
+
+        Require(session.RequestSetup(ArtGenSetupAction::Start));
+        Call("artgen_poll", PollOf("one"));
+        now += kSilence;
+        Call("artgen_poll", PollOf("two"));
+        EXPECT_EQ(session.GetSetup().state, ArtGenSetupState::Failed);
+    }
+
+    TEST_F(ArtGenSessionTest, CancelOfASilentServiceEndsAtOnceAndItsReturnIsToldToStop) {
+        const uint32_t id = Require(session.Request("wood", "a", 1, 1));
+        Call("artgen_poll", PollOf("one"));
+        session.Cancel();
+        ASSERT_EQ(session.GetRun().state, ArtGenRunState::Running);
+        now += kSilence;
+        session.Cancel();
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Cancelled);
+
+        const uint32_t next = Require(session.Request("wood", "b", 1, 1));
+        const ControlReply held = Call("artgen_poll", HoldingRun("one", id));
+        EXPECT_EQ(IntOf(held.Result(), "cancel"), Optional<int64_t>(id));
+        EXPECT_FALSE(held.Result().Find("request").has_value()) << "a service that still holds a run would drop it";
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Queued);
+        EXPECT_EQ(BoolOf(Call("artgen_done", Report(id, R"("status":"ok")")).Result(), "stale"), Optional<bool>(true));
+
+        const ControlReply free = Call("artgen_poll", PollOf("one"));
+        EXPECT_EQ(IntOf(MemberOf(free.Result(), "request"), "id"), Optional<int64_t>(next));
+    }
+
+    TEST_F(ArtGenSessionTest, CancelOfASetupOfASilentServiceEndsItAtOnce) {
+        const uint32_t id = Require(session.RequestSetup(ArtGenSetupAction::Install));
+        Call("artgen_poll", PollOf("one"));
+        now += kSilence;
+        session.CancelSetup();
+        EXPECT_EQ(session.GetSetup().state, ArtGenSetupState::Failed);
+        EXPECT_EQ(session.GetSetup().error, "cancelled");
+
+        ASSERT_TRUE(session.Request("wood", "a", 1, 1).has_value());
+        const ControlReply held = Call("artgen_poll", HoldingSetup("one", id));
+        EXPECT_EQ(IntOf(held.Result(), "setupCancel"), Optional<int64_t>(id));
+        EXPECT_FALSE(held.Result().Find("request").has_value()) << "a service that installs would drop it";
+    }
+
     TEST_F(ArtGenSessionTest, ASetupActionIsHandedOverOnceAndItsReportsFillIt) {
         const auto id = IntOf(Call("artgen_setup", R"({"action":"Plan"})").Result(), "id");
         ASSERT_TRUE(id.has_value());
@@ -931,11 +1064,48 @@ namespace BECore::Tests {
         RemoveDirectory(parent);
     }
 
+    TEST_F(ArtGenSessionTest, SaveRefusesANameThatIsAnotherPresetsInOtherLetters) {
+        const Path root(TestTempDirectory("artgen_save_case"));
+        RemoveDirectory(root);
+        session.SetAppRoot(root.View());
+        ASSERT_TRUE(session.SavePreset("Foo", kDraftPreset).has_value());
+        EXPECT_FALSE(session.SavePreset("foo", kDraftPreset).has_value());
+        EXPECT_EQ(Call("artgen_save_preset", Format(R"({{"name":"FOO","preset":{}}})", kDraftPreset)).ErrorCode(), "invalid_params");
+        EXPECT_TRUE(session.SavePreset("Foo", kDraftPreset).has_value()) << "its own letters";
+
+        // A file the list does not have
+        WriteFile(root / "artgen" / "presets" / "Bar.json", "{}");
+        EXPECT_FALSE(session.SavePreset("bar", kDraftPreset).has_value());
+        RemoveDirectory(root);
+    }
+
     TEST_F(ArtGenSessionTest, SaveRefusesABadNameOrAShapeThatIsNotAPreset) {
         EXPECT_FALSE(session.SavePreset("../escape", kDraftPreset).has_value());
         EXPECT_FALSE(session.SavePreset("", kDraftPreset).has_value());
         EXPECT_FALSE(session.SavePreset("ok", JsonWith(kDraftPreset, "/size", "[0,10]")).has_value());
         EXPECT_EQ(Call("artgen_save_preset", R"({"name":"ok"})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(ArtGenSessionTest, SaveRefusesAPresetWhosePictureIsOutsideTheAppAndAGenerateDoesNot) {
+        const TestTempFolder other{"artgen_session_other"};
+        const String outside = String((other.Root() / "a.png").View());
+        const String reference = Format(R"({{"image":"{}","mode":"init"}})", outside);
+        const String preset = JsonWith(kDraftPreset, "/reference", reference);
+
+        const auto saved = session.SavePreset("mine", preset);
+        ASSERT_FALSE(saved.has_value());
+        EXPECT_NE(saved.error().find(outside), String::npos) << saved.error().c_str();
+        EXPECT_EQ(Call("artgen_save_preset", Format(R"({{"name":"mine","preset":{}}})", preset)).ErrorCode(), "invalid_params");
+        EXPECT_FALSE(IsRegularFile((appRoot.Root() / "artgen" / "presets" / "mine.json").View()));
+
+        EXPECT_TRUE(session.SavePreset("mine", JsonWith(kDraftPreset, "/reference", R"({"image":"assets/a.png","mode":"init"})")).has_value());
+
+        // The request's picture is the caller's own choice
+        Call("artgen_poll", kReadyPoll);
+        const ControlReply generated = Call("artgen_generate", Format(R"({{"preset":"wood","reference":{},"subject":"knight"}})", reference));
+        ASSERT_TRUE(IntOf(generated.Result(), "id").has_value()) << String(generated.Text()).c_str();
+        const ControlReply poll = Call("artgen_poll", kReadyPoll);
+        EXPECT_EQ(StringOf(MemberOf(MemberOf(poll.Result(), "request"), "reference"), "image"), outside);
     }
 
     TEST_F(ArtGenSessionTest, KindsComeWithThePresetsTheWorkflowsAndTheImages) {
