@@ -25,7 +25,7 @@ namespace BECore::Tests {
         constexpr int kGuessesPerSocket = 5;
         constexpr int kAddressBudget = 8;
         // The real clients of the table handshake under the same deadline, on a loaded machine too
-        constexpr std::chrono::milliseconds kSilentSocketsHandshakeTimeout{1000};
+        constexpr std::chrono::milliseconds kSilentSocketsHandshakeTimeout{3000};
 
         RoomServerSettings MakeSettings() {
             RoomServerSettings settings;

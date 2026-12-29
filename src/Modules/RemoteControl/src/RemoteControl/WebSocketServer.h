@@ -36,7 +36,7 @@ namespace BECore {
         static constexpr size_t kMaxOutboxBytes = 16 * 1024 * 1024;
 
         /// How long a client has to complete the handshake after it connected
-        static constexpr std::chrono::milliseconds kHandshakeTimeout{5000};
+        static constexpr std::chrono::milliseconds kHandshakeTimeout = kDefaultHandshakeTimeout;
 
         explicit WebSocketServer(ControlService& service);
         ~WebSocketServer();

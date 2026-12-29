@@ -28,7 +28,7 @@ The server is public and its clients are programs of strangers. **Trusted:** the
 | lobby with no message but `ping` (`hub.lobbyTimeout`) | 15 min; the members get `left {lobby_timeout}` and keep their sockets (then 30 s idle) |
 | send queue of a connection (`maxOutboxBytes`; each frame counts a fixed charge besides its bytes, and one pong waits) | 1 MiB |
 | message | `hub.maxMessageBytes` (16 KiB) |
-| handshake | 5 s in all, request head 8 KiB |
+| handshake (`handshakeTimeout`) | 5 s in all, request head 8 KiB |
 | silence (`pingInterval`) | a ping after 20 s, a drop after 40 s |
 
 Two threads per connection, about 1200 at the limit: accepted for a server of friends.
