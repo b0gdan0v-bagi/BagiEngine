@@ -33,8 +33,7 @@ namespace BECore {
         };
 
         bool IsProject(const Path& folder) {
-            const Optional<FileInfo> info = GetFileInfo((folder / kProjectManifestFile).View());
-            return info && info->kind == FileKind::File;
+            return IsRegularFile((folder / kProjectManifestFile).View());
         }
 
         /// The store @p text holds; `bad` for whatever of it is not understood

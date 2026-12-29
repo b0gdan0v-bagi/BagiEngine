@@ -36,7 +36,8 @@ namespace BECore::Tests {
         reference.moreImages = {inside};
         EXPECT_FALSE(ArtGenReferenceOutside(app.Root().View(), reference).has_value());
 
-        for (const String& image : {outside, Format("{}/../a.png", app.Root().View()), String("../a.png"), String("assets\\a.png"), String("/a.png"), String("//host/share/a.png")}) {
+        for (const String& image :
+             {outside, Format("{}/../a.png", app.Root().View()), String("../a.png"), String("assets//a.png"), String("assets\\a.png"), String("/a.png"), String("//host/share/a.png")}) {
             reference.moreImages = {inside, image};
             EXPECT_EQ(ArtGenReferenceOutside(app.Root().View(), reference), Optional<StringView>(StringView(image))) << image.c_str();
         }

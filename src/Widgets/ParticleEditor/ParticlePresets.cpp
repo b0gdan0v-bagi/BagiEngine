@@ -35,18 +35,6 @@ namespace BECore {
             return place != entries.end() && StringView(place->name.data(), place->name.size()) == name;
         }
 
-        /// The file of the topmost `config` layer that has one; empty when none does. No lookup outside the layers: a file of the working directory is not content
-        Path FindInLayers(const FileSystem& files, StringView fileName) {
-            const Vector<Path> layers = files.GetMountLayers(MountPoints::config);
-            for (size_t i = layers.size(); i > 0; --i) {
-                Path candidate = layers[i - 1] / fileName;
-                if (const Optional<FileInfo> info = GetFileInfo(candidate); info && info->kind == FileKind::File) {
-                    return candidate;
-                }
-            }
-            return {};
-        }
-
         /// The presets of a file in the order it holds them, whatever their names
         std::expected<Vector<ParticlePresetEntry>, String> ReadPresetFile(const Path& path) {
             XmlDeserializer reader;
@@ -107,7 +95,7 @@ namespace BECore {
 
     Path ParticlePresets::SourcePath(ParticlePresetOrigin origin) const {
         const StringView fileName = kFileNames[static_cast<size_t>(origin)];
-        if (Path found = FindInLayers(Files(), fileName); !found.Empty()) {
+        if (Path found = Files().FindInTopLayer(MountPoints::config.ToPoolString(), fileName); !found.Empty()) {
             return found;
         }
         const Vector<Path> layers = Files().GetMountLayers(MountPoints::config);
@@ -121,7 +109,7 @@ namespace BECore {
         for (const ParticlePresetOrigin origin : EnumUtils<ParticlePresetOrigin>::Values()) {
             Table& table = TableOf(origin);
             table = {};
-            const Path path = FindInLayers(Files(), kFileNames[static_cast<size_t>(origin)]);
+            const Path path = Files().FindInTopLayer(MountPoints::config.ToPoolString(), kFileNames[static_cast<size_t>(origin)]);
             if (path.Empty()) {
                 continue;
             }

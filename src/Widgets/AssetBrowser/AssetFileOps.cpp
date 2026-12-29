@@ -38,16 +38,6 @@ namespace BECore {
             return std::nullopt;
         }
 
-        /// A link on the way from the content root to the file leads a change to wherever it points: another repository's file, for one
-        bool IsReachedThroughLink(const Path& file, const Path& root) {
-            for (Path step = file; step != root && !step.Empty(); step = step.Parent()) {
-                if (IsSymbolicLink(step.View())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// The name of the cooked form of the node file @p fileName
         String CookedName(StringView fileName) {
             return Format("{}{}", fileName.substr(0, fileName.size() - PathExtension(fileName).size()), kNodeBinaryExtension);
@@ -164,7 +154,8 @@ namespace BECore {
         if (file != root / content->mount.ToStringView() / content->relative) {
             return std::unexpected(Format("Only a file of the content root {} can be changed here; this one is {}", root.View(), file.View()));
         }
-        if (IsReachedThroughLink(file, root)) {
+        // A link would lead a change to wherever it points: another repository's file, for one
+        if (IsReachedByLink(root.View(), file.View())) {
             return std::unexpected(Format("'{}' is reached through a symbolic link: change it on disk", path));
         }
         return file;

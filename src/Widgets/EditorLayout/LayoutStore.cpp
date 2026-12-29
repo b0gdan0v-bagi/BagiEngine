@@ -104,11 +104,7 @@ namespace BECore {
     }
 
     bool LayoutStore::Exists(StringView name) const {
-        if (!IsValidLayoutName(name)) {
-            return false;
-        }
-        const Optional<FileInfo> info = GetFileInfo(PathOf(name));
-        return info && info->kind == FileKind::File;
+        return IsValidLayoutName(name) && IsRegularFile(PathOf(name));
     }
 
     Vector<String> LayoutStore::List() const {

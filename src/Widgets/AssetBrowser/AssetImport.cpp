@@ -230,16 +230,6 @@ namespace BECore {
             }
         }
 
-        /// A link on the way from the folder of the mount down to the target would lead the write to wherever it points
-        bool IsReachedThroughLink(const Path& target, const Path& mountRoot) {
-            for (Path step = target.Parent(); step != mountRoot && !step.Empty() && step.IsUnder(mountRoot); step = step.Parent()) {
-                if (IsSymbolicLink(step.View())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// The entry of @p directory that is the folder @p part, spelled as the highest layer that has the folder spells it (the part itself where that
         /// layer has it in that case)
         Optional<String> FindFolderSpelling(Span<const Path> layers, StringView directory, StringView part) {
@@ -359,7 +349,8 @@ namespace BECore {
         if (mountRoot.Empty() || target.Empty()) {
             return std::unexpected(String("The app has no assets folder to write into"));
         }
-        if (!target.IsUnder(mountRoot) || IsSymbolicLink(target.View()) || IsReachedThroughLink(target, mountRoot)) {
+        // A link on the way from the folder of the mount down to the target would lead the write to wherever it points
+        if (!target.IsUnder(mountRoot) || IsReachedByLink(mountRoot.View(), target.View())) {
             return std::unexpected(Format("'{}' would be written through a symbolic link or outside the assets folder {}", ShownClientText(path), mountRoot.View()));
         }
         return target;
