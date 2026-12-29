@@ -111,10 +111,6 @@ namespace BECore {
         SetXmlText(value, [&attr](auto... args) { attr.set_value(args...); });
     }
 
-    // =============================================================================
-    // Write methods (child elements)
-    // =============================================================================
-
     void XmlSerializer::Write(StringView name, bool value) {
         WriteValue(name, value);
     }
@@ -168,10 +164,6 @@ namespace BECore {
         NoteText(name, value.ToStringView());
         WriteValue(name, value);
     }
-
-    // =============================================================================
-    // WriteAttribute methods (XML attributes)
-    // =============================================================================
 
     void XmlSerializer::WriteAttribute(StringView name, bool value) {
         WriteAttributeValue(name, value);
@@ -227,10 +219,6 @@ namespace BECore {
         WriteAttributeValue(name, value);
     }
 
-    // =============================================================================
-    // Object nesting
-    // =============================================================================
-
     bool XmlSerializer::BeginObject(StringView name) {
         pugi::xml_node node = GetOrCreateChild(name);
         _nodeStack.push_back(node);
@@ -242,10 +230,6 @@ namespace BECore {
             _nodeStack.pop_back();
         }
     }
-
-    // =============================================================================
-    // Array support
-    // =============================================================================
 
     bool XmlSerializer::BeginArray(StringView name, StringView elementName, size_t& count) {
         pugi::xml_node node = GetOrCreateChild(name);

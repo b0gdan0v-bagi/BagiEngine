@@ -36,10 +36,6 @@ namespace BECore {
     struct Vec4;
     struct Vec4d;
 
-    // =========================================================================
-    // Internal helpers
-    // =========================================================================
-
     namespace Detail {
 
         template <typename Ptr>
@@ -68,9 +64,7 @@ namespace BECore {
 
     }  // namespace Detail
 
-    // =========================================================================
-    // DataAccessor<T> -- primary template (declared only: a type without a specialization is not reflected)
-    // =========================================================================
+    // DataAccessor<T>: the primary template is declared only, so a type without a specialization is not reflected
 
     namespace Ser {
 
@@ -84,11 +78,9 @@ namespace BECore {
             sizeof(DataAccessor<T>);
         };
 
-        // =================================================================
-        // Variant body: the `index` attribute and the active alternative under `value`, in the scope the caller opened
-        // (a field's own object, or an element of an array or a map). Defined before SaveElement / LoadElement, which call it:
-        // with a std::variant argument, ADL looks in namespace std only, so a later declaration here would not be found.
-        // =================================================================
+        // The variant body is the `index` attribute and the active alternative under `value`, in the scope the caller opened (a field's own object, or an element of an
+        // array or a map). It stands before SaveElement / LoadElement, which call it with a std::variant argument: ADL looks in namespace std only, so a later declaration
+        // would not be found.
 
         namespace Detail {
 
@@ -146,9 +138,7 @@ namespace BECore {
 
         }  // namespace Detail
 
-        // =================================================================
-        // Links (LinkTraits.h): the hooks of the serializer and the reader. Before the element helpers, which call them
-        // =================================================================
+        // The hooks of the serializer and the reader for links (LinkTraits.h) stand before the element helpers, which call them
 
         namespace Detail {
 
@@ -193,10 +183,6 @@ namespace BECore {
             }
 
         }  // namespace Detail
-
-        // =================================================================
-        // Internal element helpers (used by vector/map specializations)
-        // =================================================================
 
         namespace Detail {
 
@@ -565,10 +551,6 @@ namespace BECore {
 
         }  // namespace Detail
 
-        // =================================================================
-        // Primitives (arithmetic types)
-        // =================================================================
-
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<std::is_arithmetic_v<T>>> {
             static void Save(ISerializer& s, const T& value, eastl::string_view key) {
@@ -579,10 +561,6 @@ namespace BECore {
                 return d.ReadAttribute(key, value);
             }
         };
-
-        // =================================================================
-        // Strings: String, a string of any allocator, FixedString
-        // =================================================================
 
         namespace Detail {
 
@@ -634,9 +612,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // TextView: written as a string, never read
-        // =================================================================
+        // TextView is written as a string and never read
 
         template <>
         struct DataAccessor<TextView> {
@@ -649,10 +625,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // PoolString
-        // =================================================================
-
         template <>
         struct DataAccessor<PoolString> {
             static void Save(ISerializer& s, const PoolString& value, eastl::string_view key) {
@@ -664,9 +636,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // NodeId: the number alone
-        // =================================================================
+        // NodeId is written as the number alone
 
         template <>
         struct DataAccessor<NodeId> {
@@ -679,9 +649,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // Object references: the text alone. Not kWalkable, so a diff takes one whole
-        // =================================================================
+        // Object references are written as the text alone. Not kWalkable, so a diff takes one whole
 
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<IsObjectReference<T>>> {
@@ -699,10 +667,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // Links to nodes and components
-        // =================================================================
-
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<::BECore::Detail::IsLink<T>>> {
             static void Save(ISerializer& s, const T& value, StringView key) {
@@ -713,10 +677,6 @@ namespace BECore {
                 return Detail::LoadLink(d, value, key);
             }
         };
-
-        // =================================================================
-        // Reflected enums (via IsReflectedEnum concept)
-        // =================================================================
 
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<IsReflectedEnum<T>>> {
@@ -739,9 +699,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
         // How a math value is written, for a reader that refuses another form; empty for every other type
-        // =================================================================
 
         template <typename T>
         inline constexpr StringView kWrittenForm{};
@@ -767,10 +725,6 @@ namespace BECore {
         inline constexpr StringView kWrittenForm<Rect> = "a rectangle {x, y, w, h}";
         template <>
         inline constexpr StringView kWrittenForm<Color> = "a colour {r, g, b, a}";
-
-        // =================================================================
-        // Reflected objects (types with Serialize/Deserialize methods)
-        // =================================================================
 
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<!std::is_arithmetic_v<T> && !std::is_enum_v<T> && !::BECore::Detail::IsPointerType<T> && ::BECore::Detail::HasSerialize<T, ISerializer> &&
@@ -803,10 +757,6 @@ namespace BECore {
                 return false;
             }
         };
-
-        // =================================================================
-        // IntrusivePtr (non-factory)
-        // =================================================================
 
         template <typename Ptr>
         struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::IsPointerType<Ptr> && !::BECore::Detail::HasInnerFactory<Ptr>>> {
@@ -845,10 +795,6 @@ namespace BECore {
                 return false;
             }
         };
-
-        // =================================================================
-        // IntrusivePtr (factory-managed)
-        // =================================================================
 
         template <typename Ptr>
         struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
@@ -893,7 +839,6 @@ namespace BECore {
                         if constexpr (::BECore::Detail::HasInitialize<T>) {
                             ptr->Initialize();
                         }
-                        // No Initialize(IDeserializer&) hook here: only the factory vector can drop a failed element (LoadElement).
                     }
                     d.EndObject();
                     return true;
@@ -902,11 +847,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::vector -- factory (polymorphic) case
-        // (an element with `bool Initialize(IDeserializer&)` gets it called in its own scope;
-        //  `false` drops the element and reports it, see Detail::LoadElement)
-        // =================================================================
+        // An element with `bool Initialize(IDeserializer&)` gets it called in its own scope; `false` drops the element and reports it (Detail::LoadElement)
 
         template <typename Ptr, typename Alloc>
         struct DataAccessor<eastl::vector<Ptr, Alloc>, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
@@ -921,10 +862,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::vector -- general case
-        // =================================================================
-
         template <typename Elem, typename Alloc>
         struct DataAccessor<eastl::vector<Elem, Alloc>, std::enable_if_t<!::BECore::Detail::HasInnerFactory<Elem>>> {
             static constexpr bool kWalkable = true;
@@ -937,10 +874,6 @@ namespace BECore {
                 return Detail::LoadVectorLike(d, vec, key);
             }
         };
-
-        // =================================================================
-        // eastl::fixed_vector -- factory (polymorphic) case
-        // =================================================================
 
         template <typename Ptr, size_t N, bool bOverflow, typename Alloc>
         struct DataAccessor<eastl::fixed_vector<Ptr, N, bOverflow, Alloc>, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
@@ -955,10 +888,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::fixed_vector -- general case
-        // =================================================================
-
         template <typename Elem, size_t N, bool bOverflow, typename Alloc>
         struct DataAccessor<eastl::fixed_vector<Elem, N, bOverflow, Alloc>, std::enable_if_t<!::BECore::Detail::HasInnerFactory<Elem>>> {
             static constexpr bool kWalkable = true;
@@ -972,10 +901,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::array<T, N>
-        // =================================================================
-
         template <typename T, size_t N>
         struct DataAccessor<eastl::array<T, N>> {
             static constexpr bool kWalkable = true;
@@ -988,10 +913,6 @@ namespace BECore {
                 return Detail::LoadFixedArray(d, arr, key);
             }
         };
-
-        // =================================================================
-        // eastl::pair<A, B>
-        // =================================================================
 
         template <typename A, typename B>
         struct DataAccessor<eastl::pair<A, B>> {
@@ -1016,10 +937,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // std::optional<T>
-        // =================================================================
-
         template <typename T>
         struct DataAccessor<std::optional<T>> {
             static constexpr bool kWalkable = true;
@@ -1040,10 +957,6 @@ namespace BECore {
                 return false;
             }
         };
-
-        // =================================================================
-        // std::variant<Ts...> (Variant) and std::monostate
-        // =================================================================
 
         /**
          * @brief A Variant is an object `<key index="i">` holding the active alternative under `value` (an attribute for a scalar, a
@@ -1083,9 +996,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::unordered_map (HashMap) and eastl::fixed_hash_map (FixedHashMap) -- with sorted-key Save
-        // =================================================================
+        // Hash maps are saved with their keys sorted
 
         namespace Detail {
 
@@ -1245,10 +1156,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::map<K, V, Cmp, Alloc>
-        // =================================================================
-
         template <typename K, typename V, typename Cmp, typename Alloc>
         struct DataAccessor<eastl::map<K, V, Cmp, Alloc>> {
             static constexpr bool kWalkable = true;
@@ -1288,10 +1195,6 @@ namespace BECore {
                 return false;
             }
         };
-
-        // =================================================================
-        // Ser::Save / Ser::Load wrappers
-        // =================================================================
 
         template <typename T>
         void Save(ISerializer& s, const T& value, eastl::string_view key) {

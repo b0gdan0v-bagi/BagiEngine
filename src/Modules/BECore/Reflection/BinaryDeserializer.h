@@ -49,10 +49,6 @@ namespace BECore {
         BinaryDeserializer(BinaryDeserializer&&) = default;
         BinaryDeserializer& operator=(BinaryDeserializer&&) = default;
 
-        // =================================================================
-        // Input
-        // =================================================================
-
         /**
          * @brief Load and validate a buffer written by BinarySerializer, borrowing it (nothing is copied)
          *
@@ -101,10 +97,6 @@ namespace BECore {
          * @return true on success
          */
         bool LoadFromFile(const Path& path);
-
-        // =================================================================
-        // IDeserializer interface
-        // =================================================================
 
         bool ReadAttribute(StringView name, bool& outValue) override;
         bool ReadAttribute(StringView name, int8_t& outValue) override;

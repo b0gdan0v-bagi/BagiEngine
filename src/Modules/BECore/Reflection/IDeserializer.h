@@ -101,9 +101,7 @@ namespace BECore {
             return FindsElement(name) && ReadAttribute(name, outValue);
         }
 
-        // =================================================================
-        // Attribute deserialization (from XML attributes, inline for binary)
-        // =================================================================
+        // Read from XML attributes; inline in binary
 
         virtual bool ReadAttribute(StringView name, bool& outValue) = 0;
         virtual bool ReadAttribute(StringView name, int8_t& outValue) = 0;
@@ -128,10 +126,7 @@ namespace BECore {
          */
         virtual bool ReadAttributeView(StringView name, StringView& outView);
 
-        // =================================================================
-        // Links to live objects of a scene (`LinkTraits.h`). A reader that cannot find one reads nothing and answers false, so content that
-        // names one has an unknown key
-        // =================================================================
+        // Links to live objects of a scene (`LinkTraits.h`). A reader that cannot find one reads nothing and answers false, so content that names one has an unknown key
 
         virtual bool ReadNodeLink(StringView /*name*/, SceneNode*& /*outNode*/) {
             return false;
@@ -141,10 +136,6 @@ namespace BECore {
         virtual bool ReadComponentLink(StringView /*name*/, StringView /*typeName*/, IComponent*& /*outComponent*/) {
             return false;
         }
-
-        // =================================================================
-        // Strict values
-        // =================================================================
 
         /**
          * @brief Opt in to strict reading of numbers and booleans from text
@@ -165,10 +156,6 @@ namespace BECore {
             return false;
         }
 
-        // =================================================================
-        // Strict layout
-        // =================================================================
-
         /**
          * @brief Opt in to errors for what a read would pass over in silence: a key written twice, a text nothing reads, a second root
          *
@@ -184,10 +171,6 @@ namespace BECore {
         virtual bool IsStrictLayout() const {
             return false;
         }
-
-        // =================================================================
-        // Names of the input
-        // =================================================================
 
         /**
          * @brief Choose the PoolNameMode; Intern by default
@@ -217,10 +200,6 @@ namespace BECore {
          * an error, a text over ReaderLimits::kMaxPoolStringBytes.
          */
         [[nodiscard]] Optional<PoolString> MakePoolName(StringView key, StringView text);
-
-        // =================================================================
-        // Load diagnostics
-        // =================================================================
 
         /**
          * @brief Choose what ReportFinding does; Off by default, and the same for every format
@@ -350,10 +329,6 @@ namespace BECore {
             RecordFinding(key, message);
         }
 
-        // =================================================================
-        // Unknown types of factory objects
-        // =================================================================
-
         /**
          * @brief Note that an element of the type @p typeName loaded as a plain @p baseName; each pair is kept once
          *
@@ -365,10 +340,6 @@ namespace BECore {
         const Vector<UnknownFactoryType>& GetUnknownTypes() const {
             return _unknownTypes;
         }
-
-        // =================================================================
-        // Purpose filter (asset parts)
-        // =================================================================
 
         /**
          * @brief Load one part of an asset only: a reflected type of another purpose is refused
@@ -400,17 +371,9 @@ namespace BECore {
             return false;
         }
 
-        // =================================================================
-        // Error tracking
-        // =================================================================
-
         virtual bool HasErrors() const = 0;
         virtual const Vector<DeserializeError>& GetErrors() const = 0;
         virtual void ClearErrors() = 0;
-
-        // =================================================================
-        // Path-based error reporting (non-virtual, uses path stack)
-        // =================================================================
 
         /**
          * @brief Build the full path string from the current path stack + key

@@ -127,9 +127,7 @@ namespace BECore {
             WriteAttribute(name, value);
         }
 
-        // =================================================================
-        // Attribute serialization (for XML attributes, inline for binary)
-        // =================================================================
+        // Written as XML attributes; inline in binary
 
         virtual void WriteAttribute(StringView name, bool value) = 0;
         virtual void WriteAttribute(StringView name, int8_t value) = 0;
@@ -145,17 +143,13 @@ namespace BECore {
         virtual void WriteAttribute(StringView name, StringView value) = 0;
         virtual void WriteAttribute(StringView name, const PoolString& value) = 0;
 
-        // =================================================================
         // Links to live objects of a scene (`LinkTraits.h`). A serializer that cannot name one writes nothing, so content never holds a link
-        // =================================================================
 
         virtual void WriteNodeLink(StringView /*name*/, const SceneNode* /*node*/) {}
         virtual void WriteComponentLink(StringView /*name*/, const IComponent* /*component*/) {}
 
-        // =================================================================
-        // Char pointers: a text. Without these a string literal picks `bool`. A null pointer is an empty text.
+        // Char pointers are texts: without these a string literal picks `bool`. A null pointer is an empty text.
         // A derived serializer brings them in with `using`, or its own overloads hide them.
-        // =================================================================
 
         [[deprecated("use WriteAttribute")]] void Write(StringView name, const char* value) {
             Write(name, StringView(value != nullptr ? value : ""));

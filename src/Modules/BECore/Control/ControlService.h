@@ -488,13 +488,14 @@ namespace BECore {
         Fifo<UniquePtr<Request>> _inbox;  // taken from _queue, in order, waiting for the barrier
         Vector<ClientNotice> _notices;    // taken from _queuedNotices, empty between two Drain() calls; the two swap, so both keep their capacity
         HashMap<String, HandlerEntry> _handlers;
-        UniquePtr<ControlRoots> _roots;              // behind a pointer so this header does not pull in the reflection registry
-        UniquePtr<ControlLog> _log;                  // behind a pointer so this header does not pull in the logger
-        UniquePtr<ControlActivity> _activity;        // behind a pointer for the same reason
-        UniquePtr<ControlTouches> _touches;          // behind a pointer for the same reason
-        UniquePtr<ControlFileTouches> _fileTouches;  // behind a pointer for the same reason
-        UniquePtr<ControlJobs> _jobs;                // behind a pointer for the same reason; declared before the hooks that poll it
-        ControlCall* _currentCall = nullptr;         // whose handler or done runs now
+        // Behind pointers so this header does not pull in their headers, the reflection registry and the logger among them
+        UniquePtr<ControlRoots> _roots;
+        UniquePtr<ControlLog> _log;
+        UniquePtr<ControlActivity> _activity;
+        UniquePtr<ControlTouches> _touches;
+        UniquePtr<ControlFileTouches> _fileTouches;
+        UniquePtr<ControlJobs> _jobs;         // declared before the hooks that poll it
+        ControlCall* _currentCall = nullptr;  // whose handler or done runs now
         uint64_t _answeredCalls = 0;
         IControlCallObserver* _callObserver = nullptr;
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description
