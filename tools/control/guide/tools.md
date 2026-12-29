@@ -437,7 +437,7 @@ What agents changed that nobody has kept or reverted, the list the person sees: 
 
 - A group is a run of one author's undo steps of the scene, or of the `document` it names. `rows` are what the run changed in the end: `action`, `node` (a path the scene tools take), `component`, `field`, `before` and `after` for one value, `label`; at most 20 of `total`. At most 20 groups and 50 files (`truncated`).
 - `revert`: `{possible, why}`. `warnings`: the person's edit is inside the group, or the saved file holds some of it.
-- `files` are the files made or deleted (asset_import, asset_make, asset_delete, a new document): they are only kept. A file written with a tool of your own is in no list.
+- `files` are the files made, rewritten or deleted (asset_import, asset_make, asset_delete, model_make_lods, terrain_edit, terrain_paint, a new document): they are only kept. A file written with a tool of your own is in no list.
 - `autoKeep: true`: the person keeps changes without asking, so nothing waits. What was kept says `kept: true`, a rewritten file too, and has no `keep` or `revert`; `undo` still takes a step back, `project_restore` a file. Only the person turns this on or off.
 - The call ends your open edit group, so your latest writes are listed.
 

@@ -12,7 +12,7 @@ namespace BECore {
 
     class ControlService;
 
-    /// What a client did to a file. `PastUndo` is a file made or deleted, which no undo history holds. `Saved` wrote to disk what was changed before, by
+    /// What a client did to a file. `PastUndo` is a file made, rewritten or deleted, which no undo history holds. `Saved` wrote to disk what was changed before, by
     /// anyone: it takes no decision back, and by itself asks for none
     CORE_ENUM(ControlFileChange, uint8_t, Edited, PastUndo, Saved)
 
@@ -21,7 +21,7 @@ namespace BECore {
         uint64_t sequence = 0;  ///< from 1, never reused
         String path;            ///< virtual, such as `config/GameConfig.xml`; may hold client data: never interned, never a format string
         IntrusivePtr<ControlClient> client;
-        bool pastUndo = false;  ///< the file was made or deleted since the person last settled it
+        bool pastUndo = false;  ///< the file was made, rewritten or deleted since the person last settled it
         bool settled = false;   ///< nothing waits for a decision (Settle); the next report clears it
         /// Nothing but saves since it was last settled: whoever knows the histories settles it unless an undecided change of the file is in one
         bool savedOnly = false;
