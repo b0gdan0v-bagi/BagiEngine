@@ -14,6 +14,12 @@ Every file under `config/` (the engine's and the app's layers) is loaded at star
 - A loader of a config that holds one type and refuses it as a whole goes through `TypedConfig.h`: a cooked document has no element name, so its stamp is what keeps another type from passing for an empty one.
 - `MakeFromConfig<T>(name)` (`ConfigFactory.h`) returns defaults for a missing config, keeps what could be read and logs each error and finding, under a `ValueLinkScope` of the config's name (`Values/CLAUDE.md`). Include it from `.cpp` files only (pulls in `CoreManager.h`).
 
+## Content file limits
+
+A content file is untrusted input. A scene or node file past a limit of `XmlDocument` ("Components") is refused whole by the scene loader too, and what files and patches compose deeper than the depth limit is cut. Either sets `cutByLimit` (`Scene/SceneNodeFiles.h`).
+
+**What a limit cut is not saved over.** A scene save, in both `SceneSaveMode`s, is refused when a load of the file's `<scene>` is `cutByLimit`; a node file document's save when what it nests is. No scene save, document save or node file made from a node writes a file deeper than the limit.
+
 ## ConfigManager
 
 Read configs through `CoreManager::GetConfigManager()`; do not load engine configs with `LoadFromVirtualPath()`.

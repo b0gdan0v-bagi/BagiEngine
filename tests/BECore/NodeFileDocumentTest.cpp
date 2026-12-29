@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/SceneNode.h>
@@ -165,6 +166,15 @@ namespace BECore::Tests {
 
         void WriteBadge(int y = 2) const {
             WriteFile(BadgeFile(), Format(kBadge, kContentVersion, y));
+        }
+
+        /// The node file `nodes/@p name`: @p nodes nodes one below another, with @p inside below the deepest one
+        void WriteNodeChain(StringView name, size_t nodes, StringView inside) const {
+            String text(inside);
+            for (size_t level = 0; level < nodes; ++level) {
+                text = Format(R"(<node name="n"{}><children>{}</children></node>)", level + 1 == nodes ? Format(" contentVersion=\"{}\"", kContentVersion) : String(), text);
+            }
+            WriteFile(_folder / "root" / "config" / "nodes" / Format("{}.xml", name), text);
         }
 
         /// The file becomes the one that nests the badge. Use through ASSERT_NO_FATAL_FAILURE
@@ -669,6 +679,43 @@ namespace BECore::Tests {
 
         WriteBadge(/*y=*/8);
         EXPECT_EQ(Read(At("y", kTransform, "Badge")), "8.0") << "read again with nothing unsaved too";
+    }
+
+    TEST_F(NodeFileDocumentTest, AFileThatLoadsCutByALimitIsNotSavedOver) {
+        _original = Format(R"(<node name="Box" contentVersion="{}"><children><node ref="nodes/Nested"/></children></node>)", kContentVersion);
+        WriteFile(File(), _original);
+        // A nested file that is refused whole, and one that composes past the limit, where an override would remove what the cut left out
+        WriteNodeChain("Nested", ReaderLimits::kMaxXmlNesting / 2 + 1, {});
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("layer"), Number(3)), "");
+        const auto refused = _document->Save();
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().message.find("size or nesting limit"), String::npos) << refused.error().message.c_str();
+        EXPECT_EQ(ReadFile(File()), _original);
+
+        WriteNodeChain("Nested", 100, R"(<node ref="nodes/Inner"/>)");
+        WriteNodeChain("Inner", 100, {});
+        _document = MakeUnique<NodeFileDocument>(_fileSystem, "nodes/Box"_intern);
+        ASSERT_EQ(Write(At("layer", {}, "n/n/n"), Number(4)), "");
+        EXPECT_FALSE(_document->Save().has_value());
+        EXPECT_EQ(ReadFile(File()), _original);
+    }
+
+    TEST_F(NodeFileDocumentTest, AFormDeeperThanAFileMayBeIsNotSaved) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        FormEditedNodeFileDocument document(_fileSystem, "nodes/Box"_intern);
+        ASSERT_EQ(document.Get(At("x", kTransform)).has_value(), true);
+        String nodes;
+        for (size_t level = 0; level < ReaderLimits::kMaxXmlNesting / 2; ++level) {
+            nodes = Format(R"(<node name="n"><children>{}</children></node>)", nodes);
+        }
+
+        document.Change(Replaced(document.Form(), R"(<node name="Tag" layer="2"/>)", nodes));
+        const auto saved = document.Save();
+
+        ASSERT_FALSE(saved.has_value());
+        EXPECT_NE(saved.error().message.find("nested deeper than"), String::npos) << saved.error().message.c_str();
+        EXPECT_EQ(ReadFile(File()), _original);
     }
 
     TEST_F(NodeFileDocumentTest, EditsWaitWhileANestedFileTheyWereMadeAgainstDoesNotLoad) {

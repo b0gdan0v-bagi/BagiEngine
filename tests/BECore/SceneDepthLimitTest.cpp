@@ -1,11 +1,23 @@
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDepth.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Format/Format.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneDetachedRead.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -73,6 +85,63 @@ namespace BECore::Tests {
             }
 
             TestTempFolder _folder{"SceneDepthLimitTest"};
+        };
+
+        /// @p node, a node file's text, with the content version a file of the product needs
+        String Versioned(String node) {
+            const String version = Format(" contentVersion=\"{}\"", kContentVersion);
+            node.insert(node.find(' '), version);
+            return node;
+        }
+
+        /// A scene `Main` loaded from a SceneConfig of the folder, with the node files beside it, and saved back
+        class SceneSaveLimitTest : public SceneDepthLimitTest {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void TearDown() override {
+                Unload();
+            }
+
+            Path File() const {
+                return _folder.Root() / "SceneConfig.xml";
+            }
+
+            /// The scene holds a node `Box` and @p nodes. Use through ASSERT_NO_FATAL_FAILURE
+            void Load(StringView nodes) {
+                Unload();
+                WriteFile(File(), Format("<SceneManager contentVersion=\"{}\"><scenes><scene type=\"Scene\" name=\"Main\"><nodes><node name=\"Box\"/>{}</nodes></scene></scenes></SceneManager>\n",
+                                         kContentVersion, nodes));
+                _config = MakeUnique<ScopedShippedConfig>(_folder.Root());
+                const ConfigManager& configs = CoreManager::GetConfigManager();
+                _scenes = LoadSceneManagerFromConfig(configs, configs.GetFileSystem());
+                _scenes->Initialize();
+            }
+
+            void Unload() {
+                _scenes.Reset();
+                _config.reset();
+                CoreManager::GetSceneEditHistory().Clear();
+            }
+
+            Scene& Main() const {
+                return Require(_scenes->GetSceneByName("Main"_intern));
+            }
+
+            void AddMine() const {
+                Main().CreateNode("Mine"_intern)->SetGenerated(false);
+            }
+
+            /// The reason of a refused save, empty when it wrote
+            String Save(SceneSaveMode mode = SceneSaveMode::Compare) const {
+                const auto saved = SaveSceneToConfig(CoreManager::GetConfigManager(), Main(), mode);
+                return saved ? String() : String(saved.error());
+            }
+
+            UniquePtr<ScopedShippedConfig> _config;
+            IntrusivePtr<SceneManager> _scenes;
         };
 
     }  // namespace
@@ -182,6 +251,76 @@ namespace BECore::Tests {
         ASSERT_EQ(nodes.size(), 1u);
         EXPECT_TRUE(nodes.front().node);
         EXPECT_FALSE(nodes.front().nestedErrors.empty());
+    }
+
+    TEST_F(SceneSaveLimitTest, ASceneThatLoadedCutIsNotSavedOverItsFile) {
+        WriteNode("nodes/Deep", Versioned(DeepNode(ReaderLimits::kMaxXmlNesting + 1)));
+        WriteNode("nodes/Big", Versioned("<node name=\"a\"/>"));
+        ResizeFile(_folder.Root() / "nodes/Big.xml", ReaderLimits::kMaxXmlDocumentBytes + 1);
+        WriteNode("nodes/Outer", Versioned(DeepNode(200, "<node ref=\"nodes/Inner\"/>\n")));
+        WriteNode("nodes/Inner", Versioned(DeepNode(200)));
+
+        for (const StringView ref : {"nodes/Deep", "nodes/Big", "nodes/Outer"}) {
+            SCOPED_TRACE(String(ref).c_str());
+            ASSERT_NO_FATAL_FAILURE(Load(Format("<node ref=\"{}\"/>", ref)));
+            const String before = ReadFile(File());
+            AddMine();
+
+            for (const SceneSaveMode mode : {SceneSaveMode::Compare, SceneSaveMode::Overwrite}) {
+                const String reason = Save(mode);
+                EXPECT_TRUE(Says(reason, "past a size or nesting limit")) << reason.c_str();
+                EXPECT_EQ(ReadFile(File()), before);
+            }
+        }
+    }
+
+    TEST_F(SceneSaveLimitTest, ASceneWhoseReferencesLoadWholeStillSaves) {
+        WriteNode("nodes/Good", Versioned(DeepNode(20)));
+        ASSERT_NO_FATAL_FAILURE(Load("<node ref=\"nodes/Good\"/>"));
+        AddMine();
+
+        EXPECT_EQ(Save(), String());
+
+        EXPECT_TRUE(Says(ReadFile(File()), "Mine"));
+        EXPECT_TRUE(Says(ReadFile(File()), "ref=\"nodes/Good\""));
+    }
+
+    TEST_F(SceneSaveLimitTest, ALiveTreePastTheLimitIsNotWrittenAndTheDocumentStaysAsTheFile) {
+        ASSERT_NO_FATAL_FAILURE(Load(""));
+        const String before = ReadFile(File());
+        const IntrusivePtr<SceneNode> chain = Main().CreateNode("Chain"_intern);
+        chain->SetGenerated(false);
+        SceneNode* deepest = chain.Get();
+        for (size_t level = 0; level < ReaderLimits::kMaxXmlNesting / 2; ++level) {
+            const IntrusivePtr<SceneNode> child = deepest->AddChild("n"_intern);
+            child->SetGenerated(false);
+            deepest = child.Get();
+        }
+
+        for (const SceneSaveMode mode : {SceneSaveMode::Compare, SceneSaveMode::Overwrite}) {
+            const String reason = Save(mode);
+            EXPECT_TRUE(Says(reason, "nested deeper")) << reason.c_str();
+            EXPECT_EQ(ReadFile(File()), before);
+        }
+
+        // Left patched, the cached document would read as a change on disk, or be written by the next save
+        chain->GetParent()->RemoveChild(chain.Get());
+        AddMine();
+        EXPECT_EQ(Save(), String());
+        EXPECT_TRUE(Says(ReadFile(File()), "Mine"));
+        EXPECT_FALSE(Says(ReadFile(File()), "Chain"));
+    }
+
+    TEST_F(SceneSaveLimitTest, ANodeFileDeeperThanTheLimitIsNotWritten) {
+        ASSERT_NO_FATAL_FAILURE(Load(""));
+        pugi::xml_document deep;
+        ASSERT_TRUE(deep.load_string(DeepNode(ReaderLimits::kMaxXmlNesting + 1).c_str()));
+
+        const auto written = WriteNodeFile(CoreManager::GetConfigManager().GetFileSystem(), "nodes/Made"_intern, deep);
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_TRUE(Says(written.error(), "nested deeper")) << written.error().c_str();
+        EXPECT_FALSE(PathExists(_folder.Root() / "nodes/Made.xml"));
     }
 
 }  // namespace BECore::Tests

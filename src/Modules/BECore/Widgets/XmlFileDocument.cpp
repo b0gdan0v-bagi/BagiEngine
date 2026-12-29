@@ -1,6 +1,7 @@
 #include "XmlFileDocument.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/XmlDepth.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/File/File.h>
@@ -204,12 +205,15 @@ namespace BECore {
         const pugi::xml_node root = document.GetRoot().GetPugiNode();
         PatchRoot(root, _current, _base);
         // The patch reads the file as the writers spell it, the loader may take more: only its own reading says that nothing is lost
-        if (const std::expected<String, String> patched = LoadForm(root, _fileText); patched && *patched == _current) {
-            return Optional<String>();
+        Optional<String> rewritten;
+        if (const std::expected<String, String> patched = LoadForm(root, _fileText); !patched || *patched != _current) {
+            rewritten = RewriteRoot(root, _current);
+            if (!rewritten) {
+                return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does", ClientName())));
+            }
         }
-        Optional<String> rewritten = RewriteRoot(root, _current);
-        if (!rewritten) {
-            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does", ClientName())));
+        if (FindTooDeepElement(document.GetRoot().GetPugiNode())) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} would be nested deeper than {} elements", ClientName(), ReaderLimits::kMaxXmlNesting)));
         }
         return rewritten;
     }

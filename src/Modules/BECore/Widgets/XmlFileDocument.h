@@ -161,7 +161,7 @@ namespace BECore {
         /**
          * @brief What is wrong with the current form, as a line each: asked by Save() before it patches anything, once the file is read and edits wait
          *
-         * A non-empty answer is `save_failed` naming the first of them, with the file and the edits untouched. Read GetForm() alone; no I/O, so a
+         * A non-empty answer is `save_failed` naming the first of them, with the file and the edits untouched. Read GetForm() and what the last read noted; no I/O, so a
          * check that is run twice gives the same answer. Not asked when nothing is unsaved. Empty for a format whose reader takes anything it loads.
          */
         [[nodiscard]] virtual Vector<String> FindSaveProblems() const {

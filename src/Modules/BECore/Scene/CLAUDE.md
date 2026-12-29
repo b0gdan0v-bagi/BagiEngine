@@ -19,7 +19,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 - **Overrides of an instance** ride on the reference (`Overrides/CLAUDE.md`); a migration that rewrites components treats those too.
 - **Where the file is found:** the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error (`Config/CLAUDE.md`, "Binary configs").
 - **Errors never stop an app:** a bad reference, override or node file is one `LOG_ERROR`; that element is dropped, the rest loads.
-- **Limits:** a scene or node file over `kMaxXmlDocumentBytes` or deeper than `kMaxXmlNesting` elements is refused whole; what composes deeper is cut. Either sets `cutByLimit` (`SceneNodeFiles.h`).
+- **Limits** of size and depth, what they cut and which saves are then refused: `Config/CLAUDE.md`, "Content file limits".
 - **The expansion is done on a copy:** `ConfigManager`'s cached document keeps its references (the file as it is: `LoadSceneDocument`).
 - A node file made from a live node: `NodeFileEdit/CLAUDE.md`.
 - A large world loaded and dropped in pieces of node files around a focus: `Streaming/CLAUDE.md`.
@@ -44,7 +44,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 ## Layout import
 
-`scene_import_layout` (`SceneControlImport.h`, the writes in `SceneLayoutApply.h`) makes nodes of a layout `.glb` (`Model/CLAUDE.md`, "Layouts"). The method's rules: `.claude/rules/control-scene-api.md`.
+`scene_import_layout` (`SceneControlImport.h`, the writes in `SceneLayoutApply.h`) turns a layout `.glb` (`Model/CLAUDE.md`, "Layouts") into authored nodes with model, camera and light components below one layout root, as one history step; an import of the same file again matches by name and removes nothing. The method's rules: `.claude/rules/control-scene-api.md`.
 
 ## Component lifecycle
 
