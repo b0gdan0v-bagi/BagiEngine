@@ -9,11 +9,14 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlLists.h>
+#include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
@@ -29,7 +32,8 @@ namespace BECore::Tests {
   <component type="UICanvasComponent"><elements>
     <element type="UIElement" name="Panel" />
   </elements></component>
-</components></node>)";
+</components></node>
+<node name="Last" />)";
 
         constexpr const char* kScreen = R"(<?xml version="1.0" encoding="UTF-8"?>
 <ui>
@@ -57,6 +61,7 @@ namespace BECore::Tests {
             _scene = _manager->GetSceneByName("Main"_intern);
             ASSERT_NE(_scene, nullptr);
             RegisterSceneControl(_service, [this] { return _scene; }, [] { return true; }, &_history);
+            RegisterSceneStructureControl(_service, [this] { return _scene; }, [] { return true; }, _history);
             RegisterSceneListsControl(_service, [this] { return _scene; }, _history, [] { return true; });
         }
 
@@ -85,6 +90,25 @@ namespace BECore::Tests {
 
         EXPECT_EQ(reply.ErrorCode(), "invalid_params");
         EXPECT_NE(reply.ErrorMessage().find("value.type"), String::npos) << reply.ErrorMessage().c_str();
+    }
+
+    TEST_F(SceneControlGivenValuesTest, ANewNodeWithANullIndexAndLayerGoesToTheEndOnLayerZero) {
+        const ControlReply reply = Call("scene_add_node", R"({"name":"Hud","index":null,"layer":null})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const auto& nodes = _scene->GetRootNode().GetChildren();
+        ASSERT_EQ(nodes.size(), 3u);
+        EXPECT_EQ(Back(nodes)->GetRuntimeId(), static_cast<uint64_t>(IntOf(reply.Result(), "id").value_or(0)));
+        EXPECT_EQ(Back(nodes)->GetLayer(), 0);
+    }
+
+    TEST_F(SceneControlGivenValuesTest, AMoveWithANullIndexAppends) {
+        const ControlReply reply = Call("scene_move_node", R"({"node":"Hud","parent":null,"index":null})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const auto& nodes = _scene->GetRootNode().GetChildren();
+        ASSERT_EQ(nodes.size(), 2u);
+        EXPECT_EQ(Back(nodes)->GetName().ToStringView(), "Hud");
     }
 
     TEST(SceneControlGivenValuesDocumentTest, AnEscapedSpellingOfTheClassOfAnElementIsThatClass) {

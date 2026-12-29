@@ -16,6 +16,30 @@ namespace BECore {
     class SceneEditCapture;
     class SceneEditHistory;
 
+    /// What the handlers of one registration of scene editing methods share
+    struct SceneEditSource : RefCounted {
+        SceneEditSource(SceneProvider provider, SceneAuthoringProvider authoringProvider, SceneEditHistory& edits)
+            : find(std::move(provider)), authoring(std::move(authoringProvider)), history(edits) {}
+
+        /// False without a provider
+        [[nodiscard]] bool IsAuthoring() {
+            return authoring && authoring();
+        }
+
+        SceneProvider find;
+        SceneAuthoringProvider authoring;
+        SceneEditHistory& history;
+    };
+
+    /// A node of the scene of the moment
+    struct SceneNodeTarget {
+        Scene* scene = nullptr;
+        NamedSceneNode node;
+    };
+
+    /// The node @p ref names in the scene of @p activeScene, when a save keeps it; or its `no_scene`, `node_not_found` or `generated_node`
+    [[nodiscard]] std::expected<SceneNodeTarget, ControlError> RequireAuthoredSceneNode(SceneProvider& activeScene, SceneNodeRef ref);
+
     /// The component a request names: its node's `component`-th one of that type (`index`, 0 by default)
     struct ComponentRequest {
         SceneNodeRef node;
@@ -38,6 +62,9 @@ namespace BECore {
 
     /// The component @p request names in the scene of @p activeScene, or its `no_scene`, `node_not_found` or `component_not_found`
     [[nodiscard]] std::expected<ComponentTarget, ControlError> RequireComponent(SceneProvider& activeScene, const ComponentRequest& request);
+
+    /// RequireComponent() in a node a save keeps, else `generated_node`
+    [[nodiscard]] std::expected<ComponentTarget, ControlError> RequireAuthoredComponent(SceneProvider& activeScene, const ComponentRequest& request);
 
     /**
      * @brief `read_only` naming `enabled` for a write that would switch off a component that cannot be (IComponent::CanBeDisabled())

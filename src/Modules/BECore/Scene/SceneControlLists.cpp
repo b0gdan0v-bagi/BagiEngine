@@ -31,22 +31,6 @@ namespace BECore {
         constexpr StringView kValueKey = "value";
         constexpr Array<StringView, 7> kInsertParams = {"node", "component", "index", "path", kAtKey, kTypeKey, kValueKey};
 
-        /// What the handlers of one registration share
-        struct ListsSource : RefCounted {
-            ListsSource(SceneProvider provider, SceneAuthoringProvider authoringProvider, SceneEditHistory& edits)
-                : find(std::move(provider)), authoring(std::move(authoringProvider)), history(edits) {}
-
-            SceneProvider find;
-            SceneAuthoringProvider authoring;
-            SceneEditHistory& history;
-        };
-
-        /// The member @p key of @p params; a `null` one reads as absent
-        Optional<JsonView> FindGiven(JsonView params, StringView key) {
-            const Optional<JsonView> member = FindParam(params, key);
-            return member && !member->IsNull() ? member : Optional<JsonView>{};
-        }
-
         /// The list a request names: a path of a component of a node
         struct ListRequestParams {
             ComponentRequest component;
@@ -67,7 +51,7 @@ namespace BECore {
 
         /// The position `at` of @p params, empty when the member is absent
         std::expected<Optional<size_t>, ControlError> ReadPosition(JsonView params) {
-            if (!FindGiven(params, kAtKey)) {
+            if (!FindGivenParam(params, kAtKey)) {
                 return Optional<size_t>{};
             }
             const auto at = ReadParamCount(params, kAtKey, 0, 0, PropertyPathLimits::kMaxIndex);
@@ -77,18 +61,6 @@ namespace BECore {
             return Optional<size_t>{*at};
         }
 
-        /// The component whose list is to change, in a node a save keeps
-        std::expected<ComponentTarget, ControlError> RequireListTarget(SceneProvider& activeScene, const ComponentRequest& request) {
-            auto target = RequireComponent(activeScene, request);
-            if (!target) {
-                return target;
-            }
-            if (const auto authored = RequireAuthoredNode(target->node); !authored) {
-                return std::unexpected(authored.error());
-            }
-            return target;
-        }
-
         /// The class of the element @p path takes, for a request that names none
         String MissingTypeMessage(StringView path, bool isPart) {
             return Format("path '{}': 'type' is missing: the class of the new element, a name from list_types(base=\"{}\")", path,
@@ -96,7 +68,7 @@ namespace BECore {
         }
 
         /// The default element of the class @p type, or of the list's only one
-        std::expected<ListEditResult, ControlError> InsertDefault(ListsSource& source, const ComponentTarget& target, StringView path, Optional<size_t> at, StringView type) {
+        std::expected<ListEditResult, ControlError> InsertDefault(SceneEditSource& source, const ComponentTarget& target, StringView path, Optional<size_t> at, StringView type) {
             auto result = source.history.InsertListElement(*target.scene, *target.component, path, at, type);
             if (result) {
                 return *result;
@@ -110,7 +82,7 @@ namespace BECore {
         }
 
         /// The element `value` holds, into an element or component list of a canvas, checked as a new one of `scene_put` is
-        std::expected<ListEditResult, ControlError> InsertValue(ListsSource& source, const ComponentTarget& target, StringView path, Optional<size_t> at, StringView type, JsonView value) {
+        std::expected<ListEditResult, ControlError> InsertValue(SceneEditSource& source, const ComponentTarget& target, StringView path, Optional<size_t> at, StringView type, JsonView value) {
             if (!value.IsObject()) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'value' has to be an object: an element as scene_snapshot shows it"));
             }
@@ -141,7 +113,7 @@ namespace BECore {
                 named->ReadText(className);
             }
 
-            const bool authoring = source.authoring && source.authoring();
+            const bool authoring = source.IsAuthoring();
             if (const auto shape = CheckSingleElementEntry(entry, isPart, kValueKey); !shape) {
                 return std::unexpected(shape.error());
             }
@@ -186,7 +158,7 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        void HandleSceneListInsert(ControlCall& call, ControlService& service, ListsSource& source) {
+        void HandleSceneListInsert(ControlCall& call, ControlService& service, SceneEditSource& source) {
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), "scene_list_insert", {kInsertParams.data(), kInsertParams.size()})) {
                 call.Fail(*refused);
                 return;
@@ -202,7 +174,7 @@ namespace BECore {
                 return;
             }
             String type;
-            if (FindGiven(call.Params(), kTypeKey)) {
+            if (FindGivenParam(call.Params(), kTypeKey)) {
                 auto text = RequireParamString(call.Params(), kTypeKey);
                 if (!text) {
                     call.Fail(text.error());
@@ -210,16 +182,16 @@ namespace BECore {
                 }
                 type = std::move(*text);
             }
-            const auto target = RequireListTarget(source.find, request->component);
+            const auto target = RequireAuthoredComponent(source.find, request->component);
             if (!target) {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<JsonView> value = FindGiven(call.Params(), kValueKey);
+            const Optional<JsonView> value = FindGivenParam(call.Params(), kValueKey);
             FinishEdit(call, service, *target, request->path, value ? InsertValue(source, *target, request->path, *at, type, *value) : InsertDefault(source, *target, request->path, *at, type));
         }
 
-        void HandleSceneListRemove(ControlCall& call, ControlService& service, ListsSource& source) {
+        void HandleSceneListRemove(ControlCall& call, ControlService& service, SceneEditSource& source) {
             const auto request = ReadListRequest(call.Params());
             if (!request) {
                 call.Fail(request.error());
@@ -234,7 +206,7 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "'at' names the element to remove and is missing");
                 return;
             }
-            const auto target = RequireListTarget(source.find, request->component);
+            const auto target = RequireAuthoredComponent(source.find, request->component);
             if (!target) {
                 call.Fail(target.error());
                 return;
@@ -245,7 +217,7 @@ namespace BECore {
     }  // namespace
 
     void RegisterSceneListsControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history, SceneAuthoringProvider authoring) {
-        const IntrusivePtr<ListsSource> source = New<ListsSource>(std::move(activeScene), std::move(authoring), history);
+        const IntrusivePtr<SceneEditSource> source = New<SceneEditSource>(std::move(activeScene), std::move(authoring), history);
         service.RegisterHandler("scene_list_insert", [&service, source](ControlCall& call) { HandleSceneListInsert(call, service, *source); });
         service.RegisterHandler("scene_list_remove", [&service, source](ControlCall& call) { HandleSceneListRemove(call, service, *source); });
 
