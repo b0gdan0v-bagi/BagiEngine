@@ -52,7 +52,7 @@ Each is written where it lives; these are the ones a change outside that folder 
 ## Self-check of a diff
 
 - [ ] Every name it uses exists (grep); nothing is copied from memory of another engine
-- [ ] The ctests `BagiTypesCheck`, `BagiIncludeStyle`, `BagiHeadersStandalone` pass (aliases, callables, raw locks and threads, `fmt::`, includes)
+- [ ] The ctests `BagiTypesCheck`, `BagiIncludeStyle` pass (aliases, callables, raw locks and threads, `fmt::`, includes); a new header includes what it uses (`BagiHeadersStandalone` checks it in `alltests`, not here)
 - [ ] No `enum class` is left: no check catches it, `CORE_ENUM` is the rule
 - [ ] Subscriptions go through `SubscriptionHolder`; an order that matters is an explicit call, not an event
 - [ ] An operation that fails changes nothing; a choice that changes nothing does nothing
