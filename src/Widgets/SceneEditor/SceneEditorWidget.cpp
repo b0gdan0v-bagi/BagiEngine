@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlRunEvents.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlayEvents.h>
@@ -136,6 +137,8 @@ namespace BECore {
         Subscribe<UIRectDragEvent, &SceneEditorWidget::OnUIRectDrag>(this);
         Subscribe<SceneEditApplyingEvent, &SceneEditorWidget::OnSceneEditApplying>(this);
         Subscribe<SceneEditAppliedEvent, &SceneEditorWidget::OnSceneEditApplied>(this);
+        Subscribe<ControlActingRunBeganEvent, &SceneEditorWidget::OnControlActingRunBegan>(this);
+        Subscribe<ControlActingRunEndedEvent, &SceneEditorWidget::OnControlActingRunEnded>(this);
         Subscribe<ScenesCapturedEvent, &SceneEditorWidget::OnScenesCaptured>(this);
         Subscribe<ScenesWillRestoreEvent, &SceneEditorWidget::OnScenesWillRestore>(this);
         Subscribe<ScenesRestoredEvent, &SceneEditorWidget::OnScenesRestored>(this);
@@ -403,6 +406,17 @@ namespace BECore {
         }
         // A client's undo may come under a drag of the viewport, which has written values that no step holds
         _drags.Suspend(*scene);
+    }
+
+    void SceneEditorWidget::OnControlActingRunBegan() {
+        Scene* const scene = CoreManager::FindActiveScene();
+        if (scene != nullptr && FindRemote() == nullptr) {
+            _drags.HoldBack(*scene);
+        }
+    }
+
+    void SceneEditorWidget::OnControlActingRunEnded() {
+        _drags.PutBack(CoreManager::FindActiveScene());
     }
 
     void SceneEditorWidget::OnSceneEditApplied(const SceneEditAppliedEvent& event) {

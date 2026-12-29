@@ -36,6 +36,15 @@ namespace BECore {
         void Suspend(Scene& scene);
         /// Lets the steps of the open drags start from what an undo or a redo left (SceneEditHistory::RebaseEdit)
         void Rebase(Scene& scene);
+        /**
+         * @brief Suspend() of the open drags of @p scene for the time of a control client's call, until PutBack()
+         *
+         * Meanwhile Suspend() and Rebase() of an undo inside the call do nothing: the drag's values would be back ahead of the rest of the call.
+         */
+        void HoldBack(Scene& scene);
+        /// Rebase() after the call, when @p active is still the scene of HoldBack() and the history is still bound to it: a rebase binds, which would
+        /// drop the steps of another scene
+        void PutBack(Scene* active);
         /// Ends the captures with no step
         void Release();
 
@@ -44,6 +53,7 @@ namespace BECore {
         SceneEditCapture _rectCapture;      // the same for a drag of a canvas element
         SceneEditCapture _colliderCapture;  // the same for a drag of a collider handle
         SceneEditCapture _ropeCapture;      // the same for a drag of the handle of a rope's pin
+        const Scene* _heldBack = nullptr;   // the scene of HoldBack() until PutBack(), only compared
     };
 
 }  // namespace BECore

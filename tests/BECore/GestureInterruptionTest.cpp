@@ -1,6 +1,7 @@
 // A gesture of the editor that something interrupts, over the real ViewportWidget and SceneEditorWidget with a mouse. Whatever interrupts it, the scene worked on
 // keeps no half of it: it holds the text the interruption alone would leave, with no step of the gesture, or one finite edit with one step that an undo takes back.
 
+#include <BECore/Control/ControlCall.h>
 #include <BECore/DockTabsTestSupport.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -595,7 +596,7 @@ namespace BECore::Tests {
 
         constexpr float kWrittenFriction = 0.75f;
 
-        // A client writes into what a held drag captured, beside the field the drag writes, and the history then moves under the drag
+        // A client writes into what a held drag captured, the dragged field itself too, and may move the history under the drag
         class GestureInterruptionClientWriteTest : public GestureInterruptionTest {
         protected:
             void Set(StringView node, StringView component, StringView path, StringView value) {
@@ -676,6 +677,85 @@ namespace BECore::Tests {
                 Finish(GestureKind::ColliderHandle);
                 EXPECT_FLOAT_EQ(collider.GetFriction(), kWrittenFriction);
                 EXPECT_EQ(collider.GetSize().x, pressed);
+            }
+
+            /// The font size is a part of the one field `style` that holds the dragged rect. The client writes it under the drag, with @p elsewhere another
+            /// node after it, and takes its last write back. @p hidden ends the drag by its tab, else it is released with no further move
+            void CheckUndoUnderAWrittenElementDrag(bool elsewhere, bool hidden) {
+                const String pristine = SceneText();
+                ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
+                const float fontSize = Panel().style.fontSize;
+                const float pressed = Value(GestureKind::Element);
+                ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::Element, {}));
+                const float shown = Value(GestureKind::Element);
+                ASSERT_NO_FATAL_FAILURE(Set("Hud", "UICanvasComponent", "elements[0].fontSize", "30"));
+                if (elsewhere) {
+                    ASSERT_NO_FATAL_FAILURE(WriteElsewhere());
+                }
+                ASSERT_NO_FATAL_FAILURE(UndoByClient());
+                Frames(3);
+                EXPECT_EQ(Value(GestureKind::Element), shown);
+                const size_t kept = elsewhere ? 1 : 0;
+                if (hidden) {
+                    ASSERT_NO_FATAL_FAILURE(Interrupt(GestureKind::Element, Interruption::Tab));
+                    Finish(GestureKind::Element);
+                    ASSERT_EQ(Position(), kept);
+                } else {
+                    Release();
+                    EXPECT_EQ(Value(GestureKind::Element), shown);
+                    ASSERT_EQ(Position(), kept + 1);
+                    ASSERT_NO_FATAL_FAILURE(Undo());
+                }
+                EXPECT_EQ(Value(GestureKind::Element), pressed);
+                if (elsewhere) {
+                    EXPECT_EQ(Panel().style.fontSize, 30.0f);
+                    ASSERT_NO_FATAL_FAILURE(Undo());
+                }
+                EXPECT_EQ(Panel().style.fontSize, fontSize);
+                EXPECT_EQ(SceneText(), pristine);
+                EXPECT_FALSE(IsDirty());
+            }
+
+            /// A write of @p path of the Box under its gizmo drag, which its tab then takes away, after one more move with @p movesOn
+            void CheckAbortedNodeDrag(StringView component, StringView path, StringView value, bool movesOn) {
+                const String pristine = SceneText();
+                ASSERT_NO_FATAL_FAILURE(Set("Box", component, path, value));
+                const String written = SceneText();
+                ASSERT_NE(written, pristine);
+                ASSERT_NO_FATAL_FAILURE(UndoByClient());
+                ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::NodeGizmo));
+                ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::NodeGizmo, {}));
+                ASSERT_NO_FATAL_FAILURE(Set("Box", component, path, value));
+                if (movesOn) {
+                    MouseMoveTo({_pointerAt.x + kMoveOnBy.x, _pointerAt.y + kMoveOnBy.y});
+                    Frames(2);
+                }
+                ASSERT_NO_FATAL_FAILURE(Interrupt(GestureKind::NodeGizmo, Interruption::Tab));
+                Finish(GestureKind::NodeGizmo);
+                EXPECT_EQ(SceneText(), written);
+                ASSERT_EQ(Position(), 1u);
+                ASSERT_NO_FATAL_FAILURE(Undo());
+                EXPECT_EQ(SceneText(), pristine);
+                EXPECT_FALSE(IsDirty());
+            }
+
+            /// The client writes the very number a handle of a component drags, and the tab of the viewport takes the drag away
+            void CheckAbortedComponentDrag(GestureKind gesture, StringView node, StringView component, StringView path) {
+                const String pristine = SceneText();
+                ASSERT_NO_FATAL_FAILURE(Prepare(gesture));
+                const float pressed = Value(gesture);
+                ASSERT_NO_FATAL_FAILURE(Begin(gesture, {}));
+                const float shown = Value(gesture);
+                ASSERT_NO_FATAL_FAILURE(Set(node, component, path, "7"));
+                EXPECT_EQ(Value(gesture), shown);
+                ASSERT_NO_FATAL_FAILURE(Interrupt(gesture, Interruption::Tab));
+                Finish(gesture);
+                EXPECT_EQ(Value(gesture), 7.0f);
+                ASSERT_EQ(Position(), 1u);
+                ASSERT_NO_FATAL_FAILURE(Undo());
+                EXPECT_EQ(Value(gesture), pressed);
+                EXPECT_EQ(SceneText(), pristine);
+                EXPECT_FALSE(IsDirty());
             }
         };
 
@@ -796,6 +876,115 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(Undo());
             EXPECT_EQ(Value(GestureKind::Element), pressed);
             EXPECT_EQ(Panel().style.fontSize, fontSize);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoOfTheWriteUnderAHiddenElementDragLeavesNoneOfTheDrag) {
+            CheckUndoUnderAWrittenElementDrag(false, true);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoOfTheWriteUnderAReleasedElementDragLeavesOneStepOfTheDrag) {
+            CheckUndoUnderAWrittenElementDrag(false, false);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoOfALaterWriteUnderAHiddenElementDragLeavesNoneOfTheDrag) {
+            CheckUndoUnderAWrittenElementDrag(true, true);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, TheStepOfAFinishedElementDragLeavesWhatAClientWroteUnderIt) {
+            const String pristine = SceneText();
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
+            const float pressed = Value(GestureKind::Element);
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::Element, {}));
+            ASSERT_NO_FATAL_FAILURE(Set("Hud", "UICanvasComponent", "elements[0].fontSize", "30"));
+            Finish(GestureKind::Element);
+            ASSERT_EQ(Position(), 2u);
+            ASSERT_NO_FATAL_FAILURE(Undo());
+            EXPECT_EQ(Value(GestureKind::Element), pressed);
+            EXPECT_EQ(Panel().style.fontSize, 30.0f);
+            ASSERT_NO_FATAL_FAILURE(Undo());
+            EXPECT_EQ(SceneText(), pristine);
+            EXPECT_FALSE(IsDirty());
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, TheStepOfAFinishedNodeDragStartsFromTheClientsX) {
+            const String pristine = SceneText();
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::NodeGizmo));
+            const float pressed = Value(GestureKind::NodeGizmo);
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::NodeGizmo, {}));
+            const float shown = Value(GestureKind::NodeGizmo);
+            ASSERT_NO_FATAL_FAILURE(Set("Box", "TransformComponent", "x", "222"));
+            EXPECT_EQ(Value(GestureKind::NodeGizmo), shown);
+            Finish(GestureKind::NodeGizmo);
+            ASSERT_EQ(Position(), 2u);
+            ASSERT_NO_FATAL_FAILURE(Undo());
+            EXPECT_EQ(Value(GestureKind::NodeGizmo), 222.0f);
+            ASSERT_NO_FATAL_FAILURE(Undo());
+            EXPECT_EQ(Value(GestureKind::NodeGizmo), pressed);
+            EXPECT_EQ(SceneText(), pristine);
+            EXPECT_FALSE(IsDirty());
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnAbortedNodeDragLeavesTheClientsX) {
+            CheckAbortedNodeDrag("TransformComponent", "x", "222", true);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnAbortBeforeAnotherMoveLeavesTheClientsX) {
+            CheckAbortedNodeDrag("TransformComponent", "x", "222", false);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnAbortedNodeDragLeavesTheClientsRotation) {
+            CheckAbortedNodeDrag("TransformComponent", "rotation", "30", true);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnAbortedNodeDragLeavesTheClientsWidth) {
+            CheckAbortedNodeDrag("RectComponent", "width", "150", false);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnAbortedColliderDragLeavesTheClientsSize) {
+            CheckAbortedComponentDrag(GestureKind::ColliderHandle, "Walls", "BoxColliderComponent", "size.x");
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnAbortedRopePinDragLeavesTheClientsOffset) {
+            CheckAbortedComponentDrag(GestureKind::RopePin, "Cord", "RopeComponent", "end.offset.x");
+        }
+
+        // So a save or the plan of a `scene_put` sees the scene without the drag
+        TEST_F(GestureInterruptionClientWriteTest, AnActingCallReadsNoValueOfADragAndAQuietOneReadsIt) {
+            float seen = 0.0f;
+            const auto read = [this, &seen](ControlCall& call) {
+                seen = Value(GestureKind::Element);
+                call.ReplyEmpty();
+            };
+            _service.RegisterHandler("test_act", read);
+            _service.RegisterHandler("test_read", read);
+            _service.DescribeMethod("test_read", {.quiet = true});
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
+            const float pressed = Value(GestureKind::Element);
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::Element, {}));
+            const float shown = Value(GestureKind::Element);
+            ASSERT_NO_FATAL_FAILURE(ClientCall("test_act", "{}"));
+            EXPECT_EQ(seen, pressed);
+            EXPECT_EQ(Value(GestureKind::Element), shown);
+            ASSERT_NO_FATAL_FAILURE(ClientCall("test_read", "{}"));
+            EXPECT_EQ(seen, shown);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AGroupWrittenUnderADragHoldsNoValueOfTheDrag) {
+            const String pristine = SceneText();
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::Element, {}));
+            const float shown = Value(GestureKind::Element);
+            ASSERT_NO_FATAL_FAILURE(ClientCall("edit_begin", R"({"label":"Font"})"));
+            ASSERT_NO_FATAL_FAILURE(Set("Hud", "UICanvasComponent", "elements[0].fontSize", "30"));
+            ASSERT_NO_FATAL_FAILURE(ClientCall("edit_commit", "{}"));
+            ASSERT_NO_FATAL_FAILURE(UndoByClient());
+            Frames(3);
+            EXPECT_EQ(Value(GestureKind::Element), shown);
+            ASSERT_NO_FATAL_FAILURE(Interrupt(GestureKind::Element, Interruption::Tab));
+            Finish(GestureKind::Element);
+            EXPECT_EQ(Position(), 0u);
+            EXPECT_EQ(SceneText(), pristine);
+            EXPECT_FALSE(IsDirty());
         }
 
         INSTANTIATE_TEST_SUITE_P(Cells, GestureInterruptionTest, ::testing::ValuesIn(kCells), [](const ::testing::TestParamInfo<Cell>& info) {
