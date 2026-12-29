@@ -651,8 +651,8 @@ namespace BECore::Tests {
                 return ReadFile(ConfigFile()) != before;
             }
 
-            /// Writes only fields no edit of a sequence writes: over a drawn value a step holds that value as what was before, and an undo that follows another
-            /// draw leaves the undone value in the file
+            /// Writes only reflected fields no edit of a sequence writes, whole ones (an element's rect lies in `style`, which an edit writes): over a drawn value a
+            /// step holds that value as what was before, and an undo that follows another draw leaves the undone value in the file
             bool DoDraw(const SequenceStep& step, Scene& scene, const Vector<SceneNode*>& nodes, const Vector<ElementPlace>& elements) {
                 Vector<SceneNode*> drawn = nodes;
                 eastl::erase_if(drawn, [](const SceneNode* one) { return one->GetComponent<TransformComponent>() == nullptr; });
@@ -671,8 +671,10 @@ namespace BECore::Tests {
                     transform.SetScale2D({value, value});
                 } else {
                     const ElementPlace& place = elements[at - drawn.size()];
-                    changed = !(place.element->style.rect.height == UILength::Px(value));
-                    place.element->style.rect.height = UILength::Px(value);
+                    // Never the default, so that a drawn value left in a file would show
+                    const float opacity = static_cast<float>(1 + step.second % 3) / 4.0f;
+                    changed = place.element->opacity != opacity;
+                    place.element->opacity = opacity;
                     place.canvas->Invalidate();
                 }
                 ledger.EndDraw(scene);
