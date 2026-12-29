@@ -7,7 +7,6 @@
 #include <BECore/Text/Utf8.h>
 #include <Generated/SpriteSheetSlicePanel.gen.hpp>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/TextBuffer.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
@@ -67,9 +66,9 @@ namespace BECore {
         }
         changed |= TakeNumber(view.startIndex, 0, kMaxStartIndex, _startIndex);
         view.prefix.resize(Utf8::CutToBytes(StringView(view.prefix), kPrefixSize - 1).size());
-        changed |= CopyTextToBuffer(_prefix, StringView(view.prefix));
+        changed |= Utf8::CopyToBuffer(_prefix, StringView(view.prefix));
         view.names.resize(Utf8::CutToBytes(StringView(view.names), kNamesSize - 1).size());
-        changed |= CopyTextToBuffer(_names, StringView(view.names));
+        changed |= Utf8::CopyToBuffer(_names, StringView(view.names));
         if (view.policy != _policy) {
             _policy = view.policy;
             changed = true;

@@ -134,7 +134,8 @@ namespace BECore {
             if (const auto finished = Profiler::Finish(); !finished) {
                 LOG_ERROR("Profiler: {}", finished.error());
             }
-            LogEvent::Flush();
+            // The sinks' flush too: the process may end without destroying them, and a buffered file would lose its last lines
+            Logger::FlushOnMainThread();
         }
     }  // namespace
 

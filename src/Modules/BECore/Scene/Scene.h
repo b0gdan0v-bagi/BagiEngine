@@ -214,6 +214,30 @@ namespace BECore {
         }
 
         /**
+         * @brief The references the scene was built without, since they did not load
+         *
+         * A save keeps those the text of the scene writes in the file and is refused where it cannot, or where one that a node file writes
+         * loads by now (SceneUnloadedReferences.h). Those of a load, of an InstantiateNode() and of a changed node file taken in. Never
+         * saved; a SceneStateSnapshot carries them as it does IsCutByLimit().
+         */
+        Span<const UnloadedReference> GetUnloadedReferences() const {
+            return _unloadedReferences;
+        }
+
+        void SetUnloadedReferences(Vector<UnloadedReference> references) {
+            _unloadedReferences = eastl::move(references);
+        }
+
+        /// Records @p references, which the text of the scene does not write, as ones it was built without; one recorded already is not added again
+        void AddUnloadedReferences(Vector<UnloadedReference> references);
+
+        /// Keeps @p reason, why a save of this scene was refused, and returns a view of it that holds until the next refusal
+        StringView SetSaveRefusal(String reason) {
+            _saveRefusal = eastl::move(reason);
+            return _saveRefusal;
+        }
+
+        /**
          * @brief A tool's override of the pick: nullopt picks by the output as always, -1 forces the default view, `i` forces the variant `i`.
          *
          * An index out of range is the same as nullopt. It is not saved and not reflected: a tool (the editor viewport) sets it right before
@@ -573,6 +597,8 @@ namespace BECore {
         Vector<SystemEntry> _systems;  // in the order they were made
         String _sourceElement;         // see GetSourceElement(); never saved
         bool _cutByLimit = false;      // see IsCutByLimit()
+        Vector<UnloadedReference> _unloadedReferences;
+        String _saveRefusal;  // see SetSaveRefusal()
         uint64_t _moveCount = 0;
         bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of what hides a node
     };

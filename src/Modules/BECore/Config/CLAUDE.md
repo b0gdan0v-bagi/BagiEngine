@@ -16,9 +16,13 @@ Every file under `config/` (the engine's and the app's layers) is loaded at star
 
 ## Content file limits
 
-A content file is untrusted input. A scene or node file past a limit of `XmlDocument` ("Components") is refused whole by the scene loader too, and what files and patches compose deeper than the depth limit is cut. Either sets `cutByLimit` (`Scene/SceneNodeFiles.h`).
+A content file is untrusted input. A scene or node file past a limit of `XmlDocument` ("Components") is refused whole by the scene loader too, what files and patches compose deeper than the depth limit is cut, and a reference past a limit of the nesting (`kMaxNodeNestingDepth`, `kMaxNestedNodeReferences`) is dropped. Each sets `cutByLimit` (`Scene/SceneNodeFiles.h`).
 
 **What a limit cut is not saved over.** A scene save, in both `SceneSaveMode`s, is refused when a load of the file's `<scene>` is `cutByLimit`, and for as long as the live scene is `Scene::IsCutByLimit()` (built without the content), since the files may be fixed after the load: only loading it again clears that (a `SceneStateSnapshot` carries the mark, and a changed node file that would compose past a limit is not taken into its instances). A node file document's save is refused when what it nests is cut. No scene save, document save or node file made from a node writes a file deeper than the limit.
+
+**What did not load is kept.** A `<node ref>` of a `<scene>` that did not load, whatever the reason, stays in the file as written, with its overrides and comments, when the scene is saved, also after its file was repaired: the live scene has nothing for it, so only loading the scene again brings it back. `Scene::GetUnloadedReferences()` holds these.
+
+Where the written scene would lose one, the save is refused in both `SceneSaveMode`s, writes nothing and names the node file: what holds its line was moved, removed (on purpose too, which the writer cannot tell) or is written anew, or the `<scene>` would be rewritten whole; an instance would be written inline while its node file nests one that does not load; or one that a node file writes, and the scene was built without, loads by now, so it takes loading the scene again.
 
 ## ConfigManager
 

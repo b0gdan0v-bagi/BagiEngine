@@ -33,14 +33,14 @@ namespace BECore {
      * between them.
      *
      * Everything here works on pugixml documents: no CoreManager, no scene, no renderer. A bad reference never stops a
-     * game: it is one error in NodeExpansion::errors, the reference element is dropped and the rest of the scene stays,
-     * the rest of the instance it is nested in too. A patch whose target the file does not have is only a warning
-     * (NodeExpansion::warnings) and the instance stays.
+     * game: it is one error in NodeExpansion::errors, the reference element is dropped from the result (a save keeps it in
+     * the file, SceneUnloadedReferences.h) and the rest of the scene stays, the rest of the instance it is nested in too.
+     * A patch whose target the file does not have is only a warning (NodeExpansion::warnings) and the instance stays.
      *
      * A content file is untrusted input, so two limits hold besides those of the nesting: a file over
      * ReaderLimits::kMaxXmlDocumentBytes or nested deeper than ReaderLimits::kMaxXmlNesting elements is refused whole, and
-     * what files or patches compose deeper than that is cut out of the result. Both set `cutByLimit`: the result then holds
-     * less than its files say, and must not be saved over them.
+     * what files or patches compose deeper than that is cut out of the result. Each of these, and a reference past a limit
+     * of the nesting, sets `cutByLimit`: the result then holds less than its files say, and must not be saved over them.
      */
 
     /// Name of the element that is a node and of the one that may be a reference
@@ -139,13 +139,25 @@ namespace BECore {
      */
     using NodeFileChain = Span<const StringView>;
 
+    /// A reference that an expansion dropped
+    struct UnloadedReference {
+        String scene;  // the name of the scene that was built without it
+        String ref;
+        String reason;         // the loader's
+        String element;        // the `<node ref>` as XmlFieldDiff::CompactText
+        Vector<String> chain;  // the NodeFileChain it was written in
+        bool inText = false;   // the text of the scene writes it
+        bool patched = false;  // and brings it by a patch
+    };
+
     /// What an expansion meets below one reference and leaves that reference standing
     struct NestedNodeFindings {
         Vector<String> errors;    // one per nested reference that was dropped; each names it
         Vector<String> warnings;  // of patches written in node files, which the reference only brings with it
         // Again those warnings of the reference's own text whose `patch-set` or `patch-add` was skipped: what it writes is not in the result
         Vector<String> skippedWrites;
-        bool cutByLimit = false;  // NodeExpansion::cutByLimit
+        bool cutByLimit = false;             // NodeExpansion::cutByLimit
+        Vector<UnloadedReference> unloaded;  // one per nested reference that was dropped, but for those a limit cut
     };
 
     /// The result of an expansion: how many references were replaced, one message per reference that was not and per patch
@@ -154,8 +166,10 @@ namespace BECore {
         size_t expanded = 0;       // of the references written where the expansion was asked to look, not of those node files bring
         Vector<String> errors;     // each names the reference, and the scene where there is one
         Vector<String> warnings;   // the same, of references that were replaced
-        bool cutByLimit = false;   // something is missing from the result for a size or depth limit (an error says what)
+        bool cutByLimit = false;   // something is missing from the result for a limit (an error says what)
         Vector<String> cutScenes;  // the names of the scenes ExpandNodeReferences cut something from
+
+        Vector<UnloadedReference> unloaded;  // one per reference that was dropped, but for the nested ones a limit cut
 
         bool Ok() const {
             return errors.empty();

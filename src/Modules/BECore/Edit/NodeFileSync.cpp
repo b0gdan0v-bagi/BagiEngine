@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/SceneUnloadedReferences.h>
 #include <BECore/Time/FrameDemand.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -55,19 +56,29 @@ namespace BECore {
             }
         }
 
-        /// Whether a load of the node file @p ref through @p loader asks for a changed file, @p ref itself or one it nests
-        bool LoadReadsChange(PoolString ref, NodeFileLoaderRef loader, const Changes& changes) {
-            bool reads = false;
+        /// Appends to @p document a `<node>` that refers to @p ref and overrides nothing
+        void AppendBareReference(pugi::xml_document& document, PoolString ref) {
+            document.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(ref.CStr());
+        }
+
+        /// Whether a load of the node file @p ref through @p loader asks for a file that @p wanted takes, @p ref itself or one it nests
+        bool LoadAsksFor(PoolString ref, NodeFileLoaderRef loader, FunctionRef<bool(StringView)> wanted) {
+            bool asks = false;
             const auto noting = [&](StringView asked, pugi::xml_document& out, String& error) {
-                reads = reads || FindChange(changes, asked) != nullptr;
+                asks = asks || wanted(asked);
                 return loader(asked, out, error);
             };
             pugi::xml_document bare;
-            bare.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(ref.CStr());
+            AppendBareReference(bare, ref);
             pugi::xml_document expanded;
             String unheard;
             static_cast<void>(ExpandNodeReference(bare.document_element(), noting, false, expanded, unheard));
-            return reads;
+            return asks;
+        }
+
+        /// Whether a load of the node file @p ref asks for a changed file
+        bool LoadReadsChange(PoolString ref, NodeFileLoaderRef loader, const Changes& changes) {
+            return LoadAsksFor(ref, loader, [&changes](StringView asked) { return FindChange(changes, asked) != nullptr; });
         }
 
         /// Whether the scene history holds data that was read from a changed file, to bring back what is not in a scene
@@ -98,20 +109,53 @@ namespace BECore {
             return eastl::any_of(held.begin(), held.end(), [&](PoolString ref) { return eastl::count(kept.begin(), kept.end(), ref) < eastl::count(held.begin(), held.end(), ref); });
         }
 
+        /// Adds to @p lacked what the node files dropped from @p fresh, a new form of @p instance, and @p instance does not hold either
+        void NoteLacked(const SceneNode& instance, const SceneNode& fresh, Vector<UnloadedReference>& dropped, Vector<UnloadedReference>& lacked) {
+            Vector<PoolString> held;
+            CollectInstanceRefs(instance, held);
+            Vector<PoolString> made;
+            CollectInstanceRefs(fresh, made);
+            for (UnloadedReference& one : dropped) {
+                const auto isOfIt = [&one](PoolString ref) { return ref.ToStringView() == StringView(one.ref); };
+                // What the instance holds goes into its difference, and so does a reference a patch of that difference brings
+                if (!one.inText && eastl::count_if(held.begin(), held.end(), isOfIt) <= eastl::count_if(made.begin(), made.end(), isOfIt)) {
+                    lacked.push_back(eastl::move(one));
+                }
+            }
+        }
+
+        /// NoteLacked() of what the file of @p instance drops by itself, for an instance whose own difference is not read with the new files
+        void NoteLackedOfFile(const SceneNode& instance, NodeFileLoaderRef after, StringView what, Vector<UnloadedReference>& lacked) {
+            pugi::xml_document bare;
+            AppendBareReference(bare, instance.GetSourceRef());
+            pugi::xml_document expanded;
+            String error;
+            NestedNodeFindings nested;
+            if (ExpandNodeReference(bare.document_element(), after, true, expanded, error, nullptr, &nested) && !nested.unloaded.empty()) {
+                NoteLacked(instance, *DeserializeNode(expanded.document_element(), what), nested.unloaded, lacked);
+            }
+        }
+
         /**
          * @brief @p instance of @p scene made anew: its difference to the files of @p before, read with those of @p after
          *
-         * Empty when it stays as it is: the new files give it the data it has, or it cannot take them, which a warning and a line of @p kept explain
+         * Empty when it keeps its values since it cannot take the new files, which a warning and a line of @p kept explain. A null node when the
+         * new files give it the data it has. @p lacked gets what the new files drop and @p instance does not hold, in all three cases.
          */
-        IntrusivePtr<SceneNode> MakeAnew(Scene& scene, const SceneNode& instance, NodeFileLoaderRef before, NodeFileLoaderRef after, Vector<String>* kept) {
+        Optional<IntrusivePtr<SceneNode>> MakeAnew(Scene& scene, const SceneNode& instance, NodeFileLoaderRef before, NodeFileLoaderRef after, Vector<String>* kept,
+                                                   Vector<UnloadedReference>& lacked) {
             const String what = Format("Node files: scene '{}': instance '{}' of '{}'", scene.GetName().CStr(), instance.GetName().CStr(), instance.GetSourceRef().CStr());
-            const auto keeps = [&what, kept](StringView reason) {
+            bool readNew = false;
+            const auto keeps = [&](StringView reason) -> Optional<IntrusivePtr<SceneNode>> {
+                if (!readNew) {
+                    NoteLackedOfFile(instance, after, what, lacked);
+                }
                 String line = Format("{} keeps its values: {}", what, reason);
                 LOG_WARNING("{}", line);
                 if (kept != nullptr) {
                     kept->push_back(eastl::move(line));
                 }
-                return IntrusivePtr<SceneNode>();
+                return {};
             };
 
             // As a save writes it where it stands
@@ -137,11 +181,13 @@ namespace BECore {
             if (!ExpandNodeReference(list.first_child(), after, true, expanded, error, &warnings, &nested)) {
                 return keeps(Format("what it overrides does not apply to the new node files: {}", error));
             }
+            IntrusivePtr<SceneNode> fresh = DeserializeNode(expanded.document_element(), what);
+            NoteLacked(instance, *fresh, nested.unloaded, lacked);
+            readNew = true;
             // Made anew it would lack what was cut
             if (nested.cutByLimit) {
                 return keeps(Format("the new node files are past a size or nesting limit: {}", nested.errors.front()));
             }
-            IntrusivePtr<SceneNode> fresh = DeserializeNode(expanded.document_element(), what);
             if (!nested.errors.empty() && LacksInstanceOf(instance, *fresh)) {
                 return keeps(Format("the new node files drop a nested instance: {}", nested.errors.front()));
             }
@@ -170,6 +216,46 @@ namespace BECore {
             size_t index = 0;              // where `old` stood, the place of `fresh` when there is no such node
         };
 
+        /// The node files of the instances at and below @p node, generated ones too, but for the authored nodes at and below those of @p except
+        void CollectRefsOutside(const SceneNode& node, Span<const IntrusivePtr<SceneNode>> except, bool inside, Vector<PoolString>& out) {
+            inside = !node.IsGenerated() && (inside || eastl::any_of(except.begin(), except.end(), [&node](const IntrusivePtr<SceneNode>& one) { return one.Get() == &node; }));
+            if (!inside && !node.GetSourceRef().Empty()) {
+                out.push_back(node.GetSourceRef());
+            }
+            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                CollectRefsOutside(*child, except, inside, out);
+            }
+        }
+
+        /// Whether a load of one of @p instances, through either loader, asks for the node file @p file
+        bool AnyReads(Span<const PoolString> instances, StringView file, NodeFileLoaderRef before, NodeFileLoaderRef after) {
+            const auto isIt = [file](StringView asked) { return asked == file; };
+            return eastl::any_of(instances.begin(), instances.end(), [&](PoolString ref) { return LoadAsksFor(ref, before, isIt) || LoadAsksFor(ref, after, isIt); });
+        }
+
+        /**
+         * @brief Gives @p scene the references it is built without once the instances @p taken hold what the new files give
+         *
+         * @p lacked is added. A record of a node file goes when one of @p taken reads that file and no other instance does: one that keeps
+         * its values, or is left to its maker, may lack it still. So does one of @p taken when the reference loads through @p before already (a
+         * file that never loaded has no image): its difference then said the node was removed. What the text of the scene writes stays.
+         */
+        void FollowUnloaded(Scene& scene, Span<const IntrusivePtr<SceneNode>> taken, Vector<UnloadedReference> lacked, NodeFileLoaderRef before, NodeFileLoaderRef after) {
+            Vector<PoolString> read;
+            for (const IntrusivePtr<SceneNode>& instance : taken) {
+                CollectInstanceRefs(*instance, read);
+            }
+            Vector<PoolString> others;
+            CollectRefsOutside(scene.GetRootNode(), taken, false, others);
+            Vector<UnloadedReference> records(scene.GetUnloadedReferences().begin(), scene.GetUnloadedReferences().end());
+            eastl::erase_if(records, [&](const UnloadedReference& held) {
+                return !held.inText && !held.chain.empty() && AnyReads(read, held.chain.back(), before, after) && !AnyReads(others, held.chain.back(), before, after) &&
+                       FindReferenceThatLoadsNow({&held, 1}, before) == nullptr;
+            });
+            scene.SetUnloadedReferences(eastl::move(records));
+            scene.AddUnloadedReferences(eastl::move(lacked));
+        }
+
         /// Whether a changed file is part of an instance of @p scene
         bool PlanScene(Scene& scene, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes, Vector<Replacement>& out, Vector<String>* kept) {
             Vector<IntrusivePtr<SceneNode>> instances;
@@ -180,11 +266,17 @@ namespace BECore {
             }
             // The difference of an instance is what was authored, so what a draw wrote into it goes with the old objects
             const AuthoredView authored(scene);
+            Vector<IntrusivePtr<SceneNode>> taken;  // those that hold, or are about to, what the new files give
+            Vector<UnloadedReference> lacked;
             for (const IntrusivePtr<SceneNode>& instance : instances) {
-                if (IntrusivePtr<SceneNode> fresh = MakeAnew(scene, *instance, before, after, kept)) {
-                    out.push_back({IntrusivePtr<Scene>(&scene), instance, eastl::move(fresh)});
+                if (Optional<IntrusivePtr<SceneNode>> fresh = MakeAnew(scene, *instance, before, after, kept, lacked)) {
+                    taken.push_back(instance);
+                    if (*fresh) {
+                        out.push_back({IntrusivePtr<Scene>(&scene), instance, eastl::move(*fresh)});
+                    }
                 }
             }
+            FollowUnloaded(scene, taken, eastl::move(lacked), before, after);
             return true;
         }
 

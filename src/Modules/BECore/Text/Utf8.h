@@ -24,6 +24,10 @@ namespace BECore::Utf8 {
     /// The longest start of @p text of at most @p maxBytes that does not end inside a UTF-8 sequence; a view of @p text
     [[nodiscard]] StringView CutToBytes(StringView text, size_t maxBytes);
 
+    /// Copies @p text into the non-empty @p buffer, cut as CutToBytes cuts it to fit with its terminator; false and nothing
+    /// written when the buffer already holds @p text
+    bool CopyToBuffer(Span<char> buffer, StringView text);
+
     /// @p text without the byte order mark at its start, a view of @p text. One mark only: a second one is text
     [[nodiscard]] StringView WithoutByteOrderMark(StringView text);
 

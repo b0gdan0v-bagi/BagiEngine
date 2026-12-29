@@ -1,10 +1,10 @@
 #include <BECore/File/File.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenTiles.h>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/TextBuffer.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -65,9 +65,9 @@ namespace BECore {
         ArtGenDragPayload payload;
         payload.kind = kind;
         payload.seed = seed;
-        CopyTextToBuffer(payload.set, set);
-        CopyTextToBuffer(payload.job, job);
-        CopyTextToBuffer(payload.suggestedName, suggestedName);
+        Utf8::CopyToBuffer(payload.set, set);
+        Utf8::CopyToBuffer(payload.job, job);
+        Utf8::CopyToBuffer(payload.suggestedName, suggestedName);
         return payload;
     }
 

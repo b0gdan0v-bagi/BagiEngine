@@ -147,9 +147,14 @@ namespace BECore {
         /**
          * @brief Puts @p form in the place of @p root, for a patch that did not give it; @p root is not used afterwards
          *
-         * Answers the note of the save, or nothing, with the file unchanged, for a format that is never rewritten whole: the save then fails.
+         * Answers the note of the save, or nothing, with the file unchanged, for a format or a file that is not rewritten whole: the save then fails.
          */
         [[nodiscard]] virtual Optional<String> RewriteRoot(pugi::xml_node root, StringView form) = 0;
+
+        /// Why RewriteRoot() answered nothing, for the message of the failed save; empty when the format has no more to say
+        [[nodiscard]] virtual String DescribeRewriteRefusal() const {
+            return {};
+        }
 
         /**
          * @brief The current form for a file that changed while edits wait: @p root is its document element, which loads as @p loaded
