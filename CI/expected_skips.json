@@ -27,8 +27,10 @@
       "this build has a TLS backend: WssToAPlainServerEndsWithATlsFailureNotAHang covers wss://": 1,
       "this platform has a TLS backend": 1
     },
+    "macos-debug-single-thread": null,
     "macos-profile": null,
     "windows-clang-debug": null,
+    "windows-clang-debug-single-thread": null,
     "windows-clang-profile-editor": null
   }
 }

@@ -20,13 +20,13 @@ namespace BECore::Tests {
         using std::chrono::milliseconds;
         using std::chrono::seconds;
 
-        /// A scheduler on its own (no engine services, no worker thread is used): every task here is a
+        /// A scheduler on its own (no engine services, a pool with no worker): every task here is a
         /// MainThread task, so it runs only when the test calls ProcessMainThreadTasks. The wall clock
         /// is never waited for; the game clock moves only by AdvanceGameTime.
         class TaskSchedulerGameTimeTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                _pool = MakeUnique<ThreadPool>(1);
+                _pool = MakeUnique<ThreadPool>(ThreadPool::InlineTag{});
                 _scheduler.Initialize(_pool.get());
             }
 
