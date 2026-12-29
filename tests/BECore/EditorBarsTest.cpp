@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/HardwareLineText.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/AllocCheck.h>
@@ -27,7 +28,6 @@ namespace BECore::Tests {
         constexpr uint32_t kTestLoadPercent = 87;
         constexpr uint32_t kTestMemUsedMb = 9318;
         constexpr uint32_t kTestMemTotalMb = 12288;
-        constexpr size_t kLineSize = 96;
         constexpr float kTestFraction = 0.4f;
 
         /// The clock of the frame statistics, moved by a frame at a time: with the real one the meter shows other digits at every frame, and
@@ -156,9 +156,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] String HardwareLine() const {
-                char line[kLineSize] = {};
-                FormatHardwareLine(statusBar.GetHardwareText(), line);
-                return String(line);
+                return HardwareLineText(statusBar.GetHardwareText());
             }
 
             SettableReader* reader = nullptr;    // owned by the monitor

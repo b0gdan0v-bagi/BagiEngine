@@ -306,7 +306,7 @@ namespace BECore::Tests {
             Edit().agent = static_cast<int32_t>(agent);
             _model->Update();
             EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectCopySetup));
-            EXPECT_TRUE(Contains(copied.back(), kSecret)) << String(GetMcpConnectAgentKey(agent));
+            EXPECT_TRUE(Contains(copied.back(), kSecret)) << String(GetMcpConnectAgentLabel(agent));
             EXPECT_FALSE(Contains(View().setupPreview, kSecret));
             EXPECT_TRUE(Contains(View().setupPreview, kMcpConnectTokenPlaceholder));
         }

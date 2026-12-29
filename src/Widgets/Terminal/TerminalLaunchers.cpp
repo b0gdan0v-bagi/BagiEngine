@@ -154,6 +154,16 @@ namespace BECore {
             return Format(R"({} --help <nul 2>&1 | {} /c:"--standalone" >nul & if errorlevel 1 ({}) else ({}))", program, *findText, *shared, *standalone);
         }
 
+        Optional<String> FindWithBatchFallback(StringView name, FunctionRef<Optional<String>(StringView)> finder) {
+            Optional<String> found = finder(name);
+#if defined(SDL_PLATFORM_WINDOWS)
+            if (!found) {
+                found = finder(Format("{}{}", name, kBatchFileExtension));
+            }
+#endif
+            return found;
+        }
+
     }  // namespace
 
     StringView GetTerminalLauncherKey(TerminalLauncherKind kind) {
@@ -238,23 +248,11 @@ namespace BECore {
     }
 
     Optional<String> FindTerminalProgram(StringView name) {
-        Optional<String> found = FindProgram(name);
-#if defined(SDL_PLATFORM_WINDOWS)
-        if (!found) {
-            found = FindProgram(Format("{}{}", name, kBatchFileExtension));
-        }
-#endif
-        return found;
+        return FindWithBatchFallback(name, [](StringView program) { return FindProgram(program); });
     }
 
     Optional<String> FindTerminalProgramIn(StringView name, const Vector<String>& folders) {
-        Optional<String> found = FindProgramIn(name, folders);
-#if defined(SDL_PLATFORM_WINDOWS)
-        if (!found) {
-            found = FindProgramIn(Format("{}{}", name, kBatchFileExtension), folders);
-        }
-#endif
-        return found;
+        return FindWithBatchFallback(name, [&folders](StringView program) { return FindProgramIn(program, folders); });
     }
 
     String ChooseWindowsShell(FunctionRef<Optional<String>(StringView)> finder, StringView commandProcessor) {

@@ -36,8 +36,8 @@ namespace BECore::Tests {
     TEST(McpConnectSetupTest, EveryAgentTextHoldsThePortAndTheToken) {
         for (const McpConnectAgent agent : EnumUtils<McpConnectAgent>::Values()) {
             const String text = MakeMcpConnectSetup(agent, kPort, kToken);
-            EXPECT_TRUE(Contains(text, "127.0.0.1:8123/mcp")) << String(GetMcpConnectAgentKey(agent));
-            EXPECT_TRUE(Contains(text, kToken)) << String(GetMcpConnectAgentKey(agent));
+            EXPECT_TRUE(Contains(text, "127.0.0.1:8123/mcp")) << String(GetMcpConnectAgentLabel(agent));
+            EXPECT_TRUE(Contains(text, kToken)) << String(GetMcpConnectAgentLabel(agent));
         }
     }
 
@@ -69,7 +69,7 @@ namespace BECore::Tests {
                 }
                 const StringView line(text.data() + begin, end - begin);
                 const bool ok = line.empty() || line.front() == '#' || line.substr(0, 7) == "export ";
-                EXPECT_TRUE(ok) << String(GetMcpConnectAgentKey(agent)) << ": " << String(line.data(), line.size());
+                EXPECT_TRUE(ok) << String(GetMcpConnectAgentLabel(agent)) << ": " << String(line.data(), line.size());
                 begin = end + 1;
             }
         }
@@ -85,8 +85,8 @@ namespace BECore::Tests {
     TEST(McpConnectSetupTest, ThePreviewHoldsThePlaceholderAndNeverAToken) {
         for (const McpConnectAgent agent : EnumUtils<McpConnectAgent>::Values()) {
             const String preview = MakeMcpConnectSetup(agent, kPort, kMcpConnectTokenPlaceholder);
-            EXPECT_TRUE(Contains(preview, kMcpConnectTokenPlaceholder)) << String(GetMcpConnectAgentKey(agent));
-            EXPECT_FALSE(Contains(preview, kToken)) << String(GetMcpConnectAgentKey(agent));
+            EXPECT_TRUE(Contains(preview, kMcpConnectTokenPlaceholder)) << String(GetMcpConnectAgentLabel(agent));
+            EXPECT_FALSE(Contains(preview, kToken)) << String(GetMcpConnectAgentLabel(agent));
         }
     }
 
@@ -94,17 +94,6 @@ namespace BECore::Tests {
         for (const ProjectAgentFile& file : kProjectAgentFiles) {
             EXPECT_TRUE(Contains(kMcpConnectProjectNote, file.path)) << String(file.path);
         }
-    }
-
-    TEST(McpConnectSetupTest, KeysRoundTripAndAnUnknownKeyIsNone) {
-        for (const McpConnectAgent agent : EnumUtils<McpConnectAgent>::Values()) {
-            const Optional<McpConnectAgent> back = FindMcpConnectAgentByKey(GetMcpConnectAgentKey(agent));
-            ASSERT_TRUE(back);
-            EXPECT_EQ(*back, agent);
-            EXPECT_FALSE(GetMcpConnectAgentLabel(agent).empty());
-        }
-        EXPECT_FALSE(FindMcpConnectAgentByKey("Claude Code"));
-        EXPECT_FALSE(FindMcpConnectAgentByKey(""));
     }
 
     TEST(McpConnectSetupTest, CallAgeUsesTheLargestWholeUnit) {
