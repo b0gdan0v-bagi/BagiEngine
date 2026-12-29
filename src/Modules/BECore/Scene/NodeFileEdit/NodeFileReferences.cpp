@@ -1,7 +1,7 @@
 #include "NodeFileReferences.h"
 
 #include <BECore/Edit/SceneEditHistory.h>
-#include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/ReferencePathVisitor.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeInstance.h>
@@ -19,7 +19,7 @@ namespace BECore {
         constexpr NodeWriteOptions kNodeFileChildren{.skipGenerated = true};
 
         /// Hands every node and component reference that names something to a callback, which answers whether it wrote the text
-        class ReferenceVisitor final : public IPropertyVisitor {
+        class ReferenceVisitor final : public ReferencePathVisitor<FixedString<kPlaceCapacity>> {
         public:
             /// @p component is null for a field of the node itself; @p field is good during the call only
             using Callback = FunctionRef<bool(IComponent* component, StringView field, PoolString& text)>;
@@ -42,52 +42,12 @@ namespace BECore {
                 component.AcceptPropertyVisitor(*this);
             }
 
-            bool Visit(StringView /*name*/, bool& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int8_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint8_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int16_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint16_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int32_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint32_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, int64_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, uint64_t& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, float& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, double& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, PoolString& /*value*/) override {
-                return false;
-            }
-            bool Visit(StringView /*name*/, String& /*value*/) override {
-                return false;
-            }
-
             bool VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) override {
                 if (text.Empty() || (info.target != ReferenceTarget::Node && info.target != ReferenceTarget::Component)) {
                     return false;
                 }
                 const size_t length = _place.size();
-                Append(name);
+                Append(_place, name);
                 const bool isWritten = _callback(_component, StringView(_place.data(), _place.size()), text);
                 _place.resize(length);
                 return isWritten;
@@ -98,34 +58,12 @@ namespace BECore {
                 if (_component == nullptr && _places.empty() && (name == kComponentsField || name == kChildrenField)) {
                     return false;
                 }
-                _places.push_back(_place.size());
-                Append(name);
-                return true;
-            }
-
-            void EndCompound() override {
-                _place.resize(_places.back());
-                _places.pop_back();
-            }
-
-            // A hidden field is saved and read like any other
-            bool ShowsHidden() const override {
-                return true;
+                return ReferencePathVisitor::BeginCompound(name);
             }
 
         private:
-            /// A list element is labelled `[i]` and takes no dot
-            void Append(StringView name) {
-                if (!_place.empty() && !name.starts_with('[')) {
-                    _place.push_back('.');
-                }
-                _place.append(name.data(), name.size());
-            }
-
             Callback _callback;
             IComponent* _component = nullptr;  // null while the fields of the node are visited
-            SmallVector<size_t, 8> _places;    // the length of _place before each open compound
-            FixedString<kPlaceCapacity> _place;
         };
 
         /// Appends the references held in @p at and below it, @p skipped with its subtree left out, that name a node @p keeps takes

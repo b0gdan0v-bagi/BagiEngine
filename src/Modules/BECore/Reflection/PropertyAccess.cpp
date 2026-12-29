@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolStringEntry.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Reflection/LeafConvert.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Reflection/ReaderLimits.h>
 
 namespace BECore {
@@ -82,7 +83,7 @@ namespace BECore {
          * Says where a member lies that a path names some structs too high up. It follows the matched segments as PathVisitor does, then opens every struct below and no list, map or pointer
          * list, so that no other element is ever suggested; a matched scope that is one of those gets no suggestion at all. A `hidden` field is not visited. Reads only, interns nothing.
          */
-        class MemberFinder final : public IPropertyVisitor {
+        class MemberFinder final : public NullPropertyVisitor {
         public:
             MemberFinder(const PropertyPath& path, size_t matched) : _path(path), _matched(matched), _wanted(path.segments[matched].text.data(), path.segments[matched].text.size()) {}
 
@@ -98,47 +99,8 @@ namespace BECore {
                 return Format("; {} at {}", _count == 1 ? "a member of that name is" : "members of that name are", _places);
             }
 
-            bool Visit(StringView name, bool& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, int8_t& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, uint8_t& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, int16_t& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, uint16_t& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, int32_t& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, uint32_t& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, int64_t& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, uint64_t& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, float& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, double& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, PoolString& /*value*/) override {
-                return Value(name);
-            }
-            bool Visit(StringView name, String& /*value*/) override {
-                return Value(name);
-            }
             bool VisitEnum(StringView name, const StringView* /*enumNames*/, size_t /*enumCount*/, size_t& /*selectedIndex*/) override {
-                return Value(name);
+                return VisitValue(name);
             }
 
             bool BeginCompound(StringView name) override {
@@ -198,6 +160,13 @@ namespace BECore {
             }
 
         private:
+            bool VisitValue(StringView name) override {
+                if (_depth >= _matched) {
+                    CloseFound(Member(name));
+                }
+                return false;
+            }
+
             /// Opens the scope the next matched segment names
             bool Follow(StringView label, bool list, bool elements) {
                 if (!LabelMatches(_path.segments[_depth], label, _elements[_depth])) {
@@ -209,13 +178,6 @@ namespace BECore {
                     _inList = list;
                 }
                 return true;
-            }
-
-            bool Value(StringView name) {
-                if (_depth >= _matched) {
-                    CloseFound(Member(name));
-                }
-                return false;
             }
 
             /// A member of the open scope, of any kind; true when it is one the path asked for, whose place is then open until CloseFound
