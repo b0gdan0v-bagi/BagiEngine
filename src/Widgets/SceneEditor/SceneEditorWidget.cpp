@@ -1230,11 +1230,12 @@ namespace BECore {
     }
 
     void SceneEditorWidget::Update() {
+        _edits.SealFinishedGesture();
         // Also while the window is closed: the steps of a scene end when another one becomes active
         if (Scene* const active = FindActiveScene()) {
+            _edits.TakeBackGestureOfAnotherScene(*active);
             History().Bind(*active);
         }
-        _edits.SealFinishedGesture();
         RemoteSession* const remote = FindRemote();
         // Also while the window is closed: a switch of the active scene (the scene switcher) leaves the selection in a scene that is no longer shown, and the other panels follow it
         Scene* const active = FindActiveScene();
