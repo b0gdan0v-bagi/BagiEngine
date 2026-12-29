@@ -487,7 +487,7 @@ namespace BECore::Tests {
 
         EXPECT_NE(View().traceMessage.find("Written"), 0u) << View().traceMessage.c_str();
         EXPECT_NE(View().traceMessage.find("buffer is full"), String::npos) << View().traceMessage.c_str();
-        EXPECT_NE(View().traceMessage.find("Restart the editor"), String::npos) << View().traceMessage.c_str();
+        EXPECT_NE(View().traceMessage.find("Record or Restart starts an empty one"), String::npos) << View().traceMessage.c_str();
     }
 
     TEST_F(ProfilerPanelModelTest, DropsBeforeTheSessionStartedAreNotHeldAgainstItAlsoAfterRestart) {
