@@ -248,6 +248,28 @@ namespace BECore {
         return kArtGenReferenceModes[0];
     }
 
+    int32_t ArtGenReferenceModeIndexOf(StringView mode) {
+        for (size_t i = 0; i < kArtGenReferenceModes.size(); ++i) {
+            if (kArtGenReferenceModes[i].mode == mode) {
+                return static_cast<int32_t>(i);
+            }
+        }
+        return -1;
+    }
+
+    Optional<ArtGenReference> ArtGenReferenceWithEdit(const ArtGenReference& reference, ArtGenReferenceControls now, ArtGenReferenceControls shown) {
+        if (now.modeIndex != shown.modeIndex && now.modeIndex >= 0 && static_cast<size_t>(now.modeIndex) < kArtGenReferenceModes.size()) {
+            return ArtGenReferenceWithMode(reference, kArtGenReferenceModes[now.modeIndex].mode);
+        }
+        if (now.weight == shown.weight) {
+            return std::nullopt;
+        }
+        const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(reference.mode));
+        ArtGenReference changed = reference;
+        changed.weight = static_cast<double>(std::clamp(now.weight, row.minWeight, row.maxWeight));
+        return changed;
+    }
+
     double ArtGenReferenceDefaultWeight(StringView mode) {
         return ArtGenReferenceModeOf(mode).defaultWeight;
     }

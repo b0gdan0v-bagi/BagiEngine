@@ -240,6 +240,27 @@ namespace BECore::Tests {
         EXPECT_EQ(saves, 0);
     }
 
+    TEST(ArtGenLibraryEntryTest, AnEntryThatDiffersOnlyInAnOptOutIsSaved) {
+        const SpriteEntry base = LibraryEntry("queen", "assets/artgen/queen.png", Rect(0, 0, 64, 64));
+        SpriteEntry uncompressed = base;
+        uncompressed.compress = false;
+        SpriteEntry unmipped = base;
+        unmipped.mipmaps = false;
+        for (const SpriteEntry& other : {uncompressed, unmipped}) {
+            EXPECT_FALSE(IsSameSpriteEntry(base, other));
+            TextureLibrary library;
+            library.AddOrUpdate(base);
+            int saves = 0;
+            const auto stored = StoreSpriteEntry(library, other, [&saves] {
+                ++saves;
+                return true;
+            });
+            ASSERT_TRUE(stored);
+            EXPECT_TRUE(*stored);
+            EXPECT_EQ(saves, 1);
+        }
+    }
+
     TEST(ArtGenLibraryEntryTest, ANewEntryIsAddedAndSavedOnce) {
         TextureLibrary library;
         int saves = 0;
@@ -1772,6 +1793,25 @@ namespace BECore::Tests {
         EXPECT_FALSE(history.IsDirty());
 
         history.Clear();
+        EngineEnvironment::UseSceneManager({});
+    }
+
+    TEST(ArtGenAcceptReloadTest, AReloadReachesNestedNodesAndCountsOnlyThoseOnThePath) {
+        EngineEnvironment::EnsureCoreServices();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText(R"(
+            <node name="Piece"><components><component type="AudioSourceComponent" clip="assets/reload_probe.wav"/></components>
+                <children><node name="Child"><components><component type="AudioSourceComponent" clip="assets/reload_probe.wav"/></components></node></children>
+            </node>
+            <node name="Other"><components><component type="AudioSourceComponent" clip="assets/reload_other.wav"/></components></node>)")
+                                                    .c_str()));
+        IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
+        manager->Initialize();
+        EngineEnvironment::UseSceneManager(manager);
+        Scene& scene = Require(manager->GetActiveScene());
+
+        EXPECT_EQ(ReloadAudioSourcesUsing(scene.GetRootNode(), "assets/reload_probe.wav"_intern), 2u);
+        EXPECT_EQ(ReloadAudioSourcesUsing(scene.GetRootNode(), "assets/reload_nobody.wav"_intern), 0u);
         EngineEnvironment::UseSceneManager({});
     }
 

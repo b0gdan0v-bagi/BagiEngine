@@ -97,7 +97,7 @@ namespace BECore {
                         return CreateDirectories((to / relative).View());
                     }
                     if (kind != FileKind::File) {
-                        return std::unexpected(Format("'{}' cannot be read: is it a link that leads nowhere?", (from / relative).View()));
+                        return UnreadableExportContent(from / relative);
                     }
                     return _run.Copy(from / relative, to / relative);
                 });

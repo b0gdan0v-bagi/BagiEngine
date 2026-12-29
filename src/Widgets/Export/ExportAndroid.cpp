@@ -36,7 +36,6 @@ namespace BECore {
         constexpr StringView kBundleIndexFile = "bagi-files.txt";
         constexpr StringView kConfigMount = "config";
         constexpr StringView kShaderConfig = "shaders/";
-        constexpr StringView kShaderSourceSuffixes[] = {".slang", ".slangh"};
         constexpr StringView kCookedShaderSuffix = ".shaderbin";
         constexpr StringView kPhoneConfig = "mobile/config";
 
@@ -78,13 +77,11 @@ namespace BECore {
                     return {};
                 }
                 if (kind != FileKind::File) {
-                    return std::unexpected(Format("'{}' cannot be read: is it a link that leads nowhere?", (folder / relative).View()));
+                    return UnreadableExportContent(folder / relative);
                 }
                 const StringView name = relative.View();
-                const StringView extension = PathExtension(name);
                 // The phone reads the cooked shaders: it has no compiler for the sources
-                if (isConfig && name.starts_with(kShaderConfig) &&
-                    eastl::find(eastl::begin(kShaderSourceSuffixes), eastl::end(kShaderSourceSuffixes), extension) != eastl::end(kShaderSourceSuffixes)) {
+                if (isConfig && name.starts_with(kShaderConfig) && IsExportShaderSource(name)) {
                     return {};
                 }
                 files[Format("{}/{}", prefix, name)] = folder / relative;

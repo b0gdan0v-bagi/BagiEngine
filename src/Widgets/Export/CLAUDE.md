@@ -22,7 +22,7 @@ The editor's side of the export: desktop, web and Android. The work (build, pack
 | `Upload/` | a send of export folders to the person's builds by `bagi-ci` (`Upload/CLAUDE.md`); no ImGui |
 | `Device/` | a run of an APK on a device or an emulator by `adb` (`Device/CLAUDE.md`); no ImGui |
 | `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
-| `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
+| `ExportPanelModel.{h,cpp}`, `ExportPanel{Upload,Device}.cpp` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
 
 ## Three kinds of export

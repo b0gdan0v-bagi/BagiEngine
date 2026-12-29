@@ -22,10 +22,19 @@ namespace BECore {
     /// The folders of a project, and of a content root, that hold its content
     inline constexpr StringView kExportContentMounts[] = {"config", "assets"};
 
+    /// The shader sources a phone and a page leave out: neither compiles one
+    inline constexpr StringView kExportShaderSources[] = {".slang", ".slangh"};
+
     inline constexpr StringView kExportChmod = "/bin/chmod";
     inline constexpr StringView kExportDitto = "/usr/bin/ditto";
 
     [[nodiscard]] bool IsFileAt(const Path& path);
+
+    /// Whether the extension of @p path is one of `kExportShaderSources`, letter case included
+    [[nodiscard]] bool IsExportShaderSource(StringView path);
+
+    /// What an export answers for an entry of a content folder that is neither a file nor a folder
+    [[nodiscard]] std::unexpected<String> UnreadableExportContent(const Path& file);
 
     [[nodiscard]] Path WithoutTrailingSeparator(const Path& path);
 

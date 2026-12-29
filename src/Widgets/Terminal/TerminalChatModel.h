@@ -72,25 +72,17 @@ namespace BECore {
     /**
      * @brief The model of one chat window (`config/panels/TerminalChatPanel.xml`): one chat of `TerminalChats`, no ImGui
      *
-     * The factory builds it with the default constructor, so `SetChat` gives it the list and the chat's id before `Initialize`; the list outlives it.
-     * The window that owns the model draws the screen slot with `GetSession()` and acts on the two focus requests; the list is updated by its owner,
-     * not here. A chat that is gone makes `IsClosed()` true and every call a no-op.
+     * The factory builds it with the default constructor, so `SetChat` gives it the list and the chat's id before `Initialize`; the list outlives it and is updated
+     * by its owner, not here. The window that owns the model draws the screen slot with `GetSession()` and acts on the two focus requests. A chat that is gone makes
+     * `IsClosed()` true and every call a no-op.
      *
-     * **The MCP notice is derived each frame, never stored**, from whether the server listens and from the chat's own state (`TerminalChatView`): not
-     * begun and the server off: the line and "Start MCP and begin"; not begun and listening: "Begin"; begun, running and the server off: "MCP is off"
-     * and "Start MCP and begin"; running, listening and no client or a client of another generation of the server: "Restart with MCP"; otherwise
-     * nothing. An ended or failed program has its status line and "Restart" only.
+     * **The MCP notice is derived each frame, never stored**, from whether the server listens and from the chat's state (`TerminalChatView`): not begun and the
+     * server off: the line and "Start MCP and begin"; not begun and listening: "Begin"; begun, running and the server off: "MCP is off" and "Start MCP and begin";
+     * running, listening and no client or a client of another generation of the server: "Restart with MCP"; otherwise nothing. An ended or failed program has its
+     * status line and "Restart" only.
      *
-     * Commands (`EditorCommandIds`, run by the window on its own model): `terminal.begin` asks the server to start when it does not listen
-     * (`StartMcpServerRequestEvent`, synchronous) and calls `TerminalChats::Begin`; a begin the server has not answered yet is tried again for
-     * `kMcpStartWaitFrames` frames, then a toast says it did not start. `closeConfirm` / `closeCancel` answer the close popup, `showCalls` opens the Console
-     * on the chat's client, `revertTab` takes back the steps it authored (`TerminalRevert`), `insertNode`, `insertAsset` and `insertContext` paste the
-     * selected node's path, the last picked asset's path or the editor's context into the program (`TerminalSession::Paste`: bracketed only when the program
-     * asked, never an Enter) and give the screen the keyboard, `fileTodo` asks the Todo panel for a new entry about the chat
-     * (`TodoNewEntryRequestEvent`: its title and program, nothing else; the panel is never created or opened from here).
-     *
-     * **The attachment** (`AgentAttachment`) of an agent's chat is the node selected in the Scene Editor or the asset selected in Files, whichever was chosen
-     * last; `detach` takes it off. The node's path is read again only when the selection or the history moved.
+     * The path of the attachment (`AgentAttachment`) is read again only when the selection or the history moved. Commands: `EditorCommandIds::kTerminal*`, run by
+     * the window on its own model (CLAUDE.md here).
      */
     class TerminalChatModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(TerminalChatModel)

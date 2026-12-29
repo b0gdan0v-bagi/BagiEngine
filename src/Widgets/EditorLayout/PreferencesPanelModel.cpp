@@ -110,7 +110,6 @@ namespace BECore {
         _view.hotkeyRows = _hotkeys.GetRows();
         _view.rebindOpen = _hotkeys.GetStage() != RebindStage::Closed;
         _view.inConflict = _hotkeys.GetStage() == RebindStage::Conflict;
-        _view.rebindTitle = _hotkeys.GetTitle();
         _view.rebindText = _hotkeys.GetPrompt();
         _view.refusal = _hotkeys.GetRefusal();
         _view.hasRefusal = !_view.refusal.empty();

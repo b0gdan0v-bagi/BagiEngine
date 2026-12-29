@@ -32,7 +32,7 @@ namespace BECore {
     struct ArtInboxFound;
     class ArtInboxServer;
     class TodoSecret;
-    struct ArtGenSessionGpu;
+    struct ArtGenGpuRun;
     class ArtGenOrderPictureCache;
     struct ArtGenSoundTarget;
 
@@ -325,6 +325,8 @@ namespace BECore {
         }
         /// The client of "My GPU machine" (link, machine, order); null before EnableGpu()
         [[nodiscard]] const ArtGenGpuClient* GetGpuClient() const;
+        /// The sign-in, the client and the order of "My GPU machine"; null before EnableGpu()
+        [[nodiscard]] const ArtGenGpuRun* GetGpuRun() const;
         /// What the session's orders remember of their pictures; null before EnableGpu()
         [[nodiscard]] const ArtGenOrderPictureCache* GetGpuPictureCache() const;
         /// The address signed in to; empty while signed out
@@ -348,24 +350,25 @@ namespace BECore {
             return _setup.state == ArtGenSetupState::Queued || _setup.state == ArtGenSetupState::Running;
         }
 
-        /// What `artgen_accept` and the panel's Accept run (ArtGenAccept.h in the editor; a fake in the tests); without one `artgen_accept` fails
+        // The hooks below are injected: ArtGenAccept.h and ArtGenModelAccept.h give the editor's, a test gives fakes
+
+        /// What `artgen_accept` and the panel's Accept run; without one `artgen_accept` fails
         void SetAcceptor(Acceptor acceptor) {
             _acceptor = acceptor;
         }
-        /// What a sound variant's Accept runs (ArtGenAccept.h in the editor; a fake in the tests)
+        /// What a sound variant's Accept runs
         void SetSoundAcceptor(SoundAcceptor acceptor) {
             _soundAcceptor = acceptor;
         }
-        /// What a model variant's Accept runs (ArtGenModelAccept.h in the editor; a fake in the tests)
+        /// What a model variant's Accept runs
         void SetModelAcceptor(ModelAcceptor acceptor) {
             _modelAcceptor = acceptor;
         }
-        /// What Keep runs for each row it keeps, before the manifest changes (ArtGenAccept.h in the editor; a fake in the tests)
+        /// What Keep runs for each row it keeps, before the manifest changes
         void SetKeeper(Keeper keeper) {
             _keeper = keeper;
         }
-        /// What Keep and a pick of a live row's own seed ask before they trust the row's pick (ArtGenAccept.h in the editor; a fake in the
-        /// tests). With none installed the app is taken to hold it
+        /// What Keep and a pick of a live row's own seed ask before they trust the row's pick. With none installed the app is taken to hold it
         void SetInstalledCheck(InstalledCheck check) {
             _installedCheck = check;
         }
@@ -374,12 +377,12 @@ namespace BECore {
         void SetAtlasPacker(AtlasPacker packer) {
             _atlasPacker = packer;
         }
-        /// What the first Accept all of an image set measures its frame with (ArtGenAccept.h in the editor; a fake in the tests)
+        /// What the first Accept all of an image set measures its frame with
         void SetFrameMeasurer(FrameMeasurer measurer) {
             _frameMeasurer = measurer;
         }
-        /// The batch an Accept all of images runs its acceptors inside (ArtGenAccept.h in the editor; fakes in the tests). Both hooks must be
-        /// given for a batch; a null one leaves every accept saving the library itself and every row marked as soon as it is written
+        /// The batch an Accept all of images runs its acceptors inside. Both hooks must be given for a batch; a null one leaves every accept saving
+        /// the library itself and every row marked as soon as it is written
         void SetAcceptBatch(BatchBegin begin, BatchEnd end) {
             _batchBegin = begin;
             _batchEnd = end;
@@ -518,6 +521,8 @@ namespace BECore {
         [[nodiscard]] const Vector<ArtGenSet>& GetSets() const {
             return _sets;
         }
+        /// The `unsaved` member of an answer about the set @p name: why its manifest is not written; none when it is, or there is no such set
+        [[nodiscard]] Optional<String> UnsavedOf(StringView name) const;
         /// Grows on every change the panel shows (a poll that changed the status, a step, an image, the end)
         [[nodiscard]] uint64_t Version() const {
             return _version;
@@ -528,19 +533,17 @@ namespace BECore {
 
         /// The handlers, public for the tests: each takes the params of the call and answers like the method. `HandlePoll` and `HandleSet` answer the
         /// compact text of the reply, written by hand: `request.preset` of the poll is a preset's name or an inline draft (two types under one key,
-        /// the draft's text in the middle), and `artgen_set` is the manifest (`WriteArtGenSet`) with `state`
+        /// the draft's text in the middle), and `artgen_set` is the manifest (`WriteArtGenSet`) with `state`. The methods that need only the
+        /// session's public interface are free functions of ArtGenSessionMethods.cpp
         std::expected<String, ControlError> HandlePoll(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleProgress(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleImage(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleDone(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleSpendReport(JsonView params);
         std::expected<ArtGenQueuedAnswer, ControlError> HandleGenerate(JsonView params);
-        std::expected<ArtGenCancelAnswer, ControlError> HandleCancel(JsonView params);
         std::expected<ArtGenAcceptAnswer, ControlError> HandleAccept(JsonView params);
         std::expected<ArtInboxAnswer, ControlError> HandleInbox(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleSetupReport(JsonView params);
-        std::expected<ArtGenSetupQueuedAnswer, ControlError> HandleSetup(JsonView params);
-        std::expected<ArtGenSavedAnswer, ControlError> HandleSavePreset(JsonView params);
         /// `<app root>/artgen/presets/<name>.json`; empty without an app root
         [[nodiscard]] Path PresetFile(StringView name) const;
         /// The app preset that is @p name in other letters; none when one is named exactly @p name
@@ -548,11 +551,6 @@ namespace BECore {
         std::expected<ArtGenEnqueueAnswer, ControlError> HandleEnqueue(JsonView params);
         std::expected<String, ControlError> HandleSet(JsonView params);
         std::expected<ArtGenPickAnswer, ControlError> HandlePick(JsonView params);
-        std::expected<ArtGenRetryAnswer, ControlError> HandleRetry(JsonView params);
-        std::expected<ArtGenAcceptSetAnswer, ControlError> HandleAcceptSet(JsonView params);
-        std::expected<ArtGenKeepAnswer, ControlError> HandleKeep(JsonView params);
-        std::expected<ArtGenMoreAnswer, ControlError> HandleMore(JsonView params);
-        [[nodiscard]] ArtGenStateAnswer BuildState() const;
         std::expected<ArtGenSourcesAnswer, ControlError> HandleSources(JsonView params);
         /// Where art can be made, as `artgen_sources` and the panel Art Sources show it (Sources/CLAUDE.md)
         [[nodiscard]] ArtGenSourcesAnswer BuildSources() const;
@@ -597,8 +595,6 @@ namespace BECore {
         void EndLostActions(StringView instance, Optional<int64_t> heldRun, Optional<int64_t> heldSetup);
         /// Takes what moved in the order into the run, ends the run with it
         void SyncGpuRun();
-        void TakeGpuVariant(const ArtGenVariant& variant);
-        void RefreshGpuRow();
         /// With no service connected, the form lists the presets and workflows of the files (ArtGenGpuCatalog)
         void ReadGpuCatalog();
         /// What a control call or a queued job left for TickGpu() is done in the next frame
@@ -617,10 +613,6 @@ namespace BECore {
         [[nodiscard]] bool IsAnotherFileInApp(const ArtGenSet& set, const ArtGenSetJob& job) const;
         /// Writes the manifest. A failure is kept in `set.unsaved`, which RetryUnsavedSets() works off
         void SaveSet(ArtGenSet& set);
-        /// The `unsaved` member of an answer about the set @p name: why its manifest is not written; none when it is, or there is no such set
-        [[nodiscard]] Optional<String> UnsavedOf(StringView name) const;
-        /// An error has no `unsaved` member: a call that failed halfway says it in the message
-        void AppendUnsaved(ControlError& error, StringView name) const;
         /// The row's pick is @p seed now, so the inbox shows and sends no other
         void NoteInboxPick(StringView set, StringView job, int64_t seed);
         /// The document of a preset: a draft's @p presetData, else the text of the saved one by @p preset (empty when unknown)
@@ -651,11 +643,8 @@ namespace BECore {
         void EndSetJob(StringView cancelReason);
         void RecordSetImage(const ArtGenVariant& variant);
         void QueueSet(StringView name);
-        /// The methods of the sets (ArtGenSessionSets.cpp): the handlers and their descriptions
+        /// The methods of the sets (ArtGenSessionMethods.cpp): the handlers and their descriptions
         void RegisterSetControl(ControlService& service);
-        /// `artgen_cancel` with `job` or `set`: the one job, or the whole set
-        std::expected<ArtGenCancelAnswer, ControlError> CancelFromParams(JsonView params);
-        [[nodiscard]] Vector<ArtGenSetSummaryAnswer> BuildSetSummaries() const;
 
         Clock _clock;
         Acceptor _acceptor = nullptr;
@@ -691,7 +680,7 @@ namespace BECore {
         uint64_t _pollCount = 0;
         uint64_t _version = 0;
         ControlService* _registeredOn = nullptr;  // also where an accept reports the node it wrote
-        UniquePtr<ArtGenSessionGpu> _gpu;         // none before EnableGpu()
+        UniquePtr<ArtGenGpuRun> _gpu;             // none before EnableGpu()
         Optional<ArtGenTarget> _chosenTarget;
         bool _localService = true;
         Optional<std::chrono::steady_clock::time_point> _manifestRetry;

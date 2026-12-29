@@ -118,17 +118,14 @@ namespace BECore {
     /**
      * @brief The model of the Entries tab: the list the store holds, its filters, the card of one entry and the history, over `TodoSession`
      *
-     * Reads what the session holds (`GetEntries()` carries the bodies, so a card needs no request) and asks it for two things: the history of the
-     * selected entry (`RequestEvents`, once per selection and again when the entry's `version` moved; a failed read is not asked again by itself) and,
-     * while the panel is open and the session is Ready or Offline, a `Poll()` every kTodoPollSeconds, or at once (not oftener than
-     * kTodoMinPollGapSeconds) when the signal file of the todo tools changed. The tab writes nothing to the store.
+     * Reads what the session holds (`GetEntries()` carries the bodies, so a card needs no request) and asks it for two things: the history of the selected entry
+     * (once per selection and again when the entry's `version` moved) and, while the panel is open and the session is Ready or Offline, a `Poll()` every
+     * kTodoPollSeconds, or at once (not oftener than kTodoMinPollGapSeconds) when the signal file of the todo tools changed. The tab writes nothing to the store.
      *
-     * The rows are rebuilt only when a key moved: the session's version, state and sign-in name, a filter, the selection watch's version, the person's
-     * selection of a row. A settled frame calls no request and allocates nothing.
+     * The rows are rebuilt only when a key moved: the session's version, state and sign-in name, a filter, the selection watch's version, the person's selection
+     * of a row. A settled frame calls no request and allocates nothing.
      *
-     * Commands (`EditorCommandIds`, run only while the panel is open): `todo.entries.select` (the entry's id; an unknown id does nothing),
-     * `todo.entries.clearFilters`, `todo.entries.openDashboard` and `todo.entries.startAgent` (no argument: it emits `TodoStartAgentRequestEvent` for the
-     * selected entry, only while the card shows one; the Terminal answers it, and the tab still writes nothing). The tab's refresh button is `todo.refresh`, which `TodoPanelModel` answers.
+     * Commands: `EditorCommandIds::kTodoEntries*`, run only while the panel is open (CLAUDE.md here).
      */
     class TodoEntriesModel : public IPanelModel {
         BE_CLASS(TodoEntriesModel)
