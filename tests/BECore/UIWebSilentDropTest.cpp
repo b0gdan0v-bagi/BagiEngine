@@ -6,7 +6,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        // In the order of kKinds: the tables of silences below name kinds by these bits
+        // In the order of kKinds: the table of silences below names kinds by these bits
         constexpr uint32_t kGroup = 1u << 0, kPanel = 1u << 1, kText = 1u << 2, kImg = 1u << 3, kButton = 1u << 4, kInput = 1u << 5, kSegmented = 1u << 6, kPages = 1u << 7, kToggle = 1u << 8,
                            kSlider = 1u << 9, kProgress = 1u << 10, kChart = 1u << 11, kList = 1u << 12, kTree = 1u << 13, kTable = 1u << 14, kWindows = 1u << 15, kScroll = 1u << 16;
         constexpr uint32_t kEveryKind = (1u << 17) - 1;
@@ -225,85 +225,11 @@ namespace BECore::Tests {
             {"flex-direction", kTree | kTable, kAnywhere, "its rows run down already"},
             {"overflow", kList | kTree | kTable | kScroll, kAnywhere, "scrolls already"},
             {"overflow-y", kList | kTree | kTable, kAnywhere, "scrolls down already"},
-            {"overflow-y", kScroll, kRules, "scrolls down already"},
             {"pointer-events: auto", kPanel | kButton | kList | kTree | kTable | kScroll, kAnywhere, "takes the pointer already"},
-            {"pointer-events: auto", kInput | kToggle | kSlider | kProgress, kRules, "as the base rule has it"},
             {"pointer-events: none", kGroup | kText | kImg | kSegmented | kPages | kWindows, kAnywhere, "takes no pointer already"},
             {"data-counter-time", kEveryKind & ~(kText | kButton | kToggle), kPlain, "the data-counter it belongs to is what gets reported"},
             {"class", kEveryKind, kPlain, "only selectors read it"},
             {"<br>", kEveryKind, kPlain, "a line break with no text to break"},
-        };
-
-        // Real silent drops of the compiler. A row that starts to change the XML or to be reported fails the test: remove it then
-        constexpr const char* kRuleNotRead = "a rule's declaration that the element does not read is not reported, the base rule's is";
-        constexpr const char* kToggleRow = "the row of a toggle overwrites the layout the style asks for";
-        constexpr const char* kUnreadAttribute = "an HTML attribute nothing reads is not reported, a data-* one is";
-        constexpr Silence kKnownGaps[] = {
-            {"margin", kEveryKind & ~kWindows, kRules, kRuleNotRead},
-            {"-be-shape", kEveryKind & ~(kToggle | kSlider | kProgress), kRules, kRuleNotRead},
-            {"-be-track-color", kEveryKind & ~(kToggle | kSlider | kProgress), kRules, kRuleNotRead},
-            {"-be-fill-color", kEveryKind & ~(kToggle | kSlider | kProgress), kRules, kRuleNotRead},
-            {"-be-thumb-color", kGroup | kPanel | kText | kImg | kButton | kInput | kSegmented | kPages | kProgress | kChart | kWindows, kRules, kRuleNotRead},
-            {"-be-icon-color", kEveryKind & ~kButton, kRules, kRuleNotRead},
-            {"-be-dim-color", kEveryKind & ~kWindows, kRules, kRuleNotRead},
-            {"caret-color", kEveryKind & ~kInput, kRules, kRuleNotRead},
-            {"-be-placeholder-color", kEveryKind & ~kInput, kRules, kRuleNotRead},
-            {"-be-selection-color", kEveryKind & ~kInput, kRules, kRuleNotRead},
-            {"-be-focus-color", kEveryKind & ~kInput, kRules, kRuleNotRead},
-            {"-be-axis-color", kEveryKind & ~kChart, kRules, kRuleNotRead},
-            {"-be-grid-color", kEveryKind & ~kChart, kRules, kRuleNotRead},
-            {"-be-low-color", kEveryKind & ~kChart, kRules, kRuleNotRead},
-            {"-be-high-color", kEveryKind & ~kChart, kRules, kRuleNotRead},
-            {"-be-scroll-snap", kEveryKind & ~(kGroup | kPanel | kList | kTree | kScroll), kRules, kRuleNotRead},
-            {"-be-scroll-bar", kText | kImg | kButton | kInput | kSegmented | kPages | kToggle | kSlider | kProgress | kChart | kWindows, kRules, kRuleNotRead},
-            {"object-fit", kImg, kRules, kRuleNotRead},
-            {"vertical-align", kInput, kRules, kRuleNotRead},
-            {"text-overflow", kInput, kRules, kRuleNotRead},
-            {"-be-text-fit", kInput, kRules, kRuleNotRead},
-            {"-be-min-font-size", kInput, kRules, kRuleNotRead},
-            {"text-align", kInput, kRules, kRuleNotRead},
-            {"text-shadow", kInput, kRules, kRuleNotRead},
-            {"-be-text-outline", kInput, kRules, kRuleNotRead},
-            {"padding", kTable, kRules, kRuleNotRead},
-            {"flex-wrap", kTree | kTable, kRules, kRuleNotRead},
-            {"align-items", kList | kTree | kTable, kRules, kRuleNotRead},
-            {"overflow-x", kTree | kTable | kScroll, kRules, "a rule that asks for a second scroll axis is not reported"},
-            {"overflow-x", kTable, kPlain, "a table scrolls down only, and asking it to scroll sideways is not reported"},
-            {"pointer-events: none", kButton, kAnywhere, "a button cannot be told to let the pointer through"},
-            {"pointer-events: none", kInput | kToggle | kSlider | kProgress, kRules, "a rule cannot stop the element taking the pointer"},
-            {"flex-direction", kToggle, kPlain, kToggleRow},
-            {"gap", kToggle, kPlain, kToggleRow},
-            {"row-gap", kToggle, kPlain, kToggleRow},
-            {"column-gap", kToggle, kPlain, kToggleRow},
-            {"padding", kToggle, kPlain, kToggleRow},
-            {"flex-wrap", kToggle, kPlain, kToggleRow},
-            {"align-items", kToggle, kPlain, kToggleRow},
-            {"text-align", kSegmented, kAnywhere, "a segment keeps its own alignment over the inherited one"},
-            {"font-family", kChart, kAnywhere, "a chart draws its texts in the default font"},
-            {"font-weight", kChart, kAnywhere, "a chart draws its texts in the default font"},
-            {"line-height", kInput, kAnywhere, "a text field has one line, and unlike an alignment this is not reported"},
-            {"data-bind", kWindows, kPlain, "a window layer takes no variable, and the attribute is not reported"},
-            {"disabled", kGroup | kPanel | kText | kImg | kPages | kList | kTree | kTable | kWindows | kScroll, kPlain, kUnreadAttribute},
-            {"value", kEveryKind & ~kInput, kPlain, kUnreadAttribute},
-            {"type", kEveryKind & ~kInput, kPlain, kUnreadAttribute},
-            {"src", kEveryKind & ~kImg, kPlain, kUnreadAttribute},
-            {"action", kEveryKind & ~(kButton | kInput | kToggle | kSlider), kPlain, kUnreadAttribute},
-            {"alt", kEveryKind, kPlain, kUnreadAttribute},
-            {"name", kEveryKind, kPlain, kUnreadAttribute},
-            {"idx", kEveryKind, kPlain, kUnreadAttribute},
-            {"classx", kEveryKind, kPlain, kUnreadAttribute},
-            {"stylex", kEveryKind, kPlain, kUnreadAttribute},
-            {"titlex", kEveryKind, kPlain, kUnreadAttribute},
-            {"hiddenx", kEveryKind, kPlain, kUnreadAttribute},
-            {"disabledx", kEveryKind, kPlain, kUnreadAttribute},
-            {"placeholderx", kEveryKind, kPlain, kUnreadAttribute},
-            {"maxlengthx", kEveryKind, kPlain, kUnreadAttribute},
-            {"valuex", kEveryKind, kPlain, kUnreadAttribute},
-            {"typex", kEveryKind, kPlain, kUnreadAttribute},
-            {"altx", kEveryKind, kPlain, kUnreadAttribute},
-            {"srcx", kEveryKind, kPlain, kUnreadAttribute},
-            {"actionx", kEveryKind, kPlain, kUnreadAttribute},
-            {"namex", kEveryKind, kPlain, kUnreadAttribute},
         };
 
         constexpr const char* kChildren[] = {
@@ -430,16 +356,13 @@ namespace BECore::Tests {
             return false;
         }
 
-        /// Holds every cell of the matrix to the two tables of silences, both ways
+        /// Holds every cell of the matrix to the table of silences, both ways
         class Judge {
         public:
             /// @p item and @p detail are the two names a row may give the thing: `name` and `name: value`
             void Check(StringView item, StringView detail, size_t kind, uint32_t context, bool silent) {
                 const Silence* listed = nullptr;
                 for (const Silence& row : kOnPurpose) {
-                    listed = Matches(row, item, detail, kind, context) ? &row : listed;
-                }
-                for (const Silence& row : kKnownGaps) {
                     listed = Matches(row, item, detail, kind, context) ? &row : listed;
                 }
                 if (listed != nullptr) {
@@ -455,9 +378,6 @@ namespace BECore::Tests {
             /// A row that matched no cell is a misspelt one
             void CheckEveryRowUsed() const {
                 for (const Silence& row : kOnPurpose) {
-                    EXPECT_TRUE(_used.count(&row) != 0) << "no cell for the row " << row.item << ": " << row.reason;
-                }
-                for (const Silence& row : kKnownGaps) {
                     EXPECT_TRUE(_used.count(&row) != 0) << "no cell for the row " << row.item << ": " << row.reason;
                 }
             }

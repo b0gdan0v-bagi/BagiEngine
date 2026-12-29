@@ -163,7 +163,7 @@ namespace BECore::Tests {
         const auto corner = Compile(R"(<div id="e"></div>)", "#e { right: 5px; bottom: 6px }");
         EXPECT_EQ(corner->Attr("e", "anchor"), "BottomRight");
         EXPECT_EQ(corner->Attr("e", "x"), "-5");
-        EXPECT_EQ(Compile(R"(<div id="e"></div>)", "#e { anchor: top; left: 0; right: 0 }")->IssuesMentioning("opposite sides"), 1u);
+        EXPECT_EQ(Compile(R"(<div id="e"></div>)", "#e { anchor: top; left: 0; right: 0 }")->IssuesMentioning("opposite sides"), 2u);
     }
 
     TEST_F(UIWebReportTest, ADeclarationTheElementCannotShowIsReported) {
@@ -217,6 +217,71 @@ namespace BECore::Tests {
         for (const char* link : {R"(<link href="a.css">)", R"(<link rel="styelsheet" href="a.css">)", R"(<link rel="stylesheet">)"}) {
             EXPECT_EQ(Compile(link)->IssuesMentioning("<link>"), 1u) << link;
         }
+    }
+
+    TEST_F(UIWebReportTest, AnAttributeNothingReadsIsReportedAndOneForSelectorsOrAccessibilityIsNot) {
+        const auto quiet = Compile(R"(<html lang="en"><body><img src="Coin" alt="" role="presentation"><button type="button" aria-label="Go">Go</button></body></html>)");
+        EXPECT_FALSE(quiet->report.HasIssues()) << quiet->report.issues[0].message.c_str();
+
+        const auto loud = Compile("<body onload=\"x\">\n<div clas=\"a\">\n<p>a <a href=\"x\">b</a></p></div>\n<div data-widget=\"chart\">\n<div data-series=\"s\" colour=\"red\"></div></div></body>");
+        const Pair<const char*, uint32_t> expected[] = {{"onload", 1}, {"clas", 2}, {"href", 3}, {"colour", 5}};
+        EXPECT_EQ(loud->report.issues.size(), eastl::size(expected));
+        for (const auto& [name, line] : expected) {
+            EXPECT_EQ(loud->IssuesMentioning(name), 1u) << name;
+            for (const UIWebIssue& issue : loud->report.issues) {
+                if (issue.message.find(name) != String::npos) {
+                    EXPECT_EQ(issue.line, line) << issue.message.c_str();
+                }
+            }
+        }
+    }
+
+    TEST_F(UIWebReportTest, APropertyTheElementDoesNotReadIsReportedOnceForEachLineThatDeclaresIt) {
+        const auto compiled = Compile(R"(<span class="x">a</span><span class="x">b</span>)", ".x { caret-color: red }\n.x:hover { caret-color: blue }\n"
+                                                                                             "@media (orientation: portrait) { .x { caret-color: lime } }");
+        ASSERT_EQ(compiled->report.issues.size(), 3u);
+        const char* const values[] = {"red", "blue", "lime"};
+        for (uint32_t i = 0; i < 3; ++i) {
+            const UIWebIssue& issue = compiled->report.issues[i];
+            EXPECT_EQ(issue.source, "css");
+            EXPECT_EQ(issue.line, i + 1) << issue.message.c_str();
+            EXPECT_NE(issue.message.find(Format("'caret-color: {}' on <span>", values[i])), String::npos) << issue.message.c_str();
+        }
+    }
+
+    TEST_F(UIWebReportTest, EachPropertyRefusedForOneReasonIsReportedAtItsOwnPlace) {
+        const auto block = Compile(R"(<div class="k"></div>)", ".k {\n gap: 8px;\n align-items: center;\n padding: 2px }");
+        ASSERT_EQ(block->report.issues.size(), 3u);
+        const Pair<const char*, uint32_t> expected[] = {{"'gap: 8px'", 2}, {"'align-items: center'", 3}, {"'padding: 2px'", 4}};
+        for (const auto& [declaration, line] : expected) {
+            EXPECT_EQ(block->IssuesMentioning(declaration), 1u) << declaration;
+            for (const UIWebIssue& issue : block->report.issues) {
+                if (issue.message.find(declaration) != String::npos) {
+                    EXPECT_EQ(issue.line, line) << issue.message.c_str();
+                }
+            }
+        }
+
+        // An inline declaration wins over the rule, so a note of one winner for all would say nothing of the rule
+        const auto rule = Compile(R"(<div class="k" style="padding: 2px"></div>)", "\n.k:hover { gap: 8px }");
+        ASSERT_EQ(rule->report.issues.size(), 2u);
+        EXPECT_EQ(rule->IssuesMentioning("'gap: 8px' on <div>"), 1u);
+        for (const UIWebIssue& issue : rule->report.issues) {
+            if (issue.message.find("'gap: 8px'") != String::npos) {
+                EXPECT_EQ(issue.source, "css");
+                EXPECT_EQ(issue.line, 2u);
+            }
+        }
+    }
+
+    TEST_F(UIWebReportTest, AnInheritedTextPropertyOverAWidgetThatIgnoresItIsNotReported) {
+        const auto quiet = Compile(R"(<body><div data-widget="chart"></div><input><div data-widget="segmented" data-bind="v" class="row"></div></body>)",
+                                   "body { font-family: Foo; font-weight: bold; line-height: 2; text-align: right } .row { display: flex }");
+        EXPECT_EQ(quiet->IssuesMentioning("default font"), 0u);
+        EXPECT_EQ(quiet->IssuesMentioning("it has one line"), 0u);
+        EXPECT_EQ(quiet->IssuesMentioning("centres its text"), 0u);
+        // The same rule matching the parent and the element is the element's own wish too
+        EXPECT_EQ(Compile(R"(<div><input></div>)", "* { line-height: 2 }")->IssuesMentioning("it has one line"), 1u);
     }
 
     TEST_F(UIWebReportTest, TheLookForAnOwnStyleSpendsTheWorkOfTheCompile) {

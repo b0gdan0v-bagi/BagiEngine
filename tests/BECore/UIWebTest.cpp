@@ -1323,8 +1323,8 @@ button   { width: 124px; height: 48px; font-size: 24px; }
     TEST_F(UIWebTest, WidgetColorsOnAnythingElseAreReported) {
         const auto compiled = Compile(R"(<div id="d"></div><button id="b">B</button><span id="l">L</span><div id="p" data-widget="progress"></div>)",
                                       "#d, #b, #l { -be-fill-color: red; -be-track-color: red; } #p { -be-thumb-color: red; } #d { -be-thumb-color: red; }");
-        EXPECT_EQ(compiled->IssuesMentioning("-be-fill-color applies to a toggle, slider or progress bar only"), 1u);
-        EXPECT_EQ(compiled->IssuesMentioning("-be-track-color applies to a toggle, slider or progress bar only"), 1u);
+        EXPECT_EQ(compiled->IssuesMentioning("-be-fill-color applies to a toggle, slider or progress bar only"), 3u) << "one for each tag it stands on";
+        EXPECT_EQ(compiled->IssuesMentioning("-be-track-color applies to a toggle, slider or progress bar only"), 3u) << "one for each tag it stands on";
         EXPECT_EQ(compiled->IssuesMentioning("-be-thumb-color applies to a toggle, slider or scroll view only"), 1u) << "a progress bar has no thumb";
         for (const char* name : {"d", "b", "l", "p"}) {
             EXPECT_FALSE(compiled->Has(name, "fillColor")) << name;
@@ -2176,7 +2176,7 @@ data-readout="true" data-zoom="x" data-heatmap="h" data-value-min="0" data-value
 #t { display: flex; gap: 20px; height: 50px; font-size: 20px; }
 @media (max-width: 480px) { #t { font-size: 14px; } }
 )");
-        EXPECT_EQ(compiled->IssuesMentioning("lays its caption and switch out itself"), 1u);
+        EXPECT_EQ(compiled->IssuesMentioning("lays its caption and switch out itself"), 2u) << "display: flex and gap";
         EXPECT_EQ(compiled->Attr("t", "spacing"), "8");
         EXPECT_EQ(compiled->Attr("t", "direction"), "Horizontal");
         EXPECT_EQ(compiled->Attr("tCaption", "fontSize"), "20");
@@ -2410,7 +2410,7 @@ data-readout="true" data-zoom="x" data-heatmap="h" data-value-min="0" data-value
         EXPECT_EQ(compiled->IssuesMentioning("data-icon only applies to a <button>"), 1u);
         EXPECT_EQ(compiled->IssuesMentioning("data-icon-position only applies to a <button>"), 1u);
         EXPECT_EQ(compiled->IssuesMentioning("title only applies to a <button>"), 1u) << "one message for the div and the toggle";
-        EXPECT_EQ(compiled->IssuesMentioning("-be-icon-color applies to a button only"), 1u);
+        EXPECT_EQ(compiled->IssuesMentioning("-be-icon-color applies to a button only"), 2u) << "one for the div and one for the span";
         for (const char* name : {"d", "l", "t"}) {
             for (const char* key : {"icon", "iconTint", "iconPlacement", "tooltip"}) {
                 EXPECT_FALSE(compiled->Has(name, key)) << name << " " << key;
@@ -3581,7 +3581,7 @@ button:checked { background: var(--panel); }
         EXPECT_EQ(hidden->Attr("d", "type"), "UIElement");
 
         const auto both = Compile(R"(<div id="d"></div>)", "#d { overflow-x: auto; overflow-y: scroll }");
-        EXPECT_EQ(both->IssuesMentioning("a scroll view moves along one axis"), 1u);
+        EXPECT_EQ(both->IssuesMentioning("a scroll view moves along one axis"), 2u);
         EXPECT_EQ(both->Attr("d", "scrollAxis"), "Vertical");
 
         const auto others = Compile(R"(<button id="b">B</button><img id="i" src="x"><input id="n"><span id="s">S</span><div id="t">text only</div>)"
@@ -3599,7 +3599,7 @@ button:checked { background: var(--panel); }
         EXPECT_EQ(body->IssuesMentioning("overflow does not apply to <body>"), 1u);
 
         const auto stray = Compile(R"(<div id="d"></div>)", "#d { -be-scroll-snap: start; -be-scroll-bar: never }");
-        EXPECT_EQ(stray->IssuesMentioning("apply to a scroll view only"), 1u);
+        EXPECT_EQ(stray->IssuesMentioning("apply to a scroll view only"), 2u);
         EXPECT_FALSE(stray->Has("d", "snap") || stray->Has("d", "scrollBar"));
 
         const auto image = Compile(R"(<div id="d"></div>)", "#d { overflow: auto; background-image: url(Plate) }");
