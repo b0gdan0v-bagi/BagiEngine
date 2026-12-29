@@ -1,5 +1,7 @@
 #include "SDLWebDownload.h"
 
+#include <CoreSDL/VisibleAscii.h>
+
 #ifdef __EMSCRIPTEN__
 #include <BECore/Threading/BrowserMainThread.h>
 #include <emscripten/em_asm.h>
@@ -9,14 +11,10 @@ namespace BECore {
 
     namespace {
 
-        constexpr unsigned char kFirstPrintable = 0x21;
-        constexpr unsigned char kLastPrintable = 0x7e;
-
         // A space is allowed in a mime type parameter ("text/plain; charset=utf-8")
         bool IsMimeTypeValid(StringView mimeType) {
             for (const char c : mimeType) {
-                const auto byte = static_cast<unsigned char>(c);
-                if (byte < ' ' || byte > kLastPrintable) {
+                if (c != ' ' && !IsVisibleAscii(c)) {
                     return false;
                 }
             }
@@ -30,8 +28,7 @@ namespace BECore {
             return false;
         }
         for (const char c : name) {
-            const auto byte = static_cast<unsigned char>(c);
-            if (byte < kFirstPrintable || byte > kLastPrintable || c == '/' || c == '\\') {
+            if (!IsVisibleAscii(c) || c == '/' || c == '\\') {
                 return false;
             }
         }

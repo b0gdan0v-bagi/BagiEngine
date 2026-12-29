@@ -1,5 +1,7 @@
 #include "SDLWebPost.h"
 
+#include <CoreSDL/VisibleAscii.h>
+
 #ifdef __EMSCRIPTEN__
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Threading/BrowserMainThread.h>
@@ -9,13 +11,6 @@
 
 namespace BECore {
 
-    namespace {
-
-        constexpr unsigned char kFirstPrintable = 0x21;
-        constexpr unsigned char kLastPrintable = 0x7e;
-
-    }  // namespace
-
     bool IsWebPostPathValid(StringView path) {
         if (path.empty() || path.size() > kWebPostMaxPathBytes) {
             return false;
@@ -24,8 +19,7 @@ namespace BECore {
             return false;
         }
         for (const char c : path) {
-            const auto byte = static_cast<unsigned char>(c);
-            if (byte < kFirstPrintable || byte > kLastPrintable || c == '\\') {
+            if (!IsVisibleAscii(c) || c == '\\') {
                 return false;
             }
         }
