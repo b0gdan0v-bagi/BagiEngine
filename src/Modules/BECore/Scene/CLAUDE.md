@@ -108,6 +108,7 @@ A field that names another object is a reference of `Reflection/ObjectRef.h`: a 
 - **Hard and soft.** A hard reference that names nothing is one `LOG_ERROR` with the node, the field path and the text, and so is an id written twice in one scope. A hard asset is loaded then and held (`AssetRef::Get()`). A load does not look at a soft reference (`content_validate` reports one that names nothing); `SoftAssetRef::Request()` loads in the background. A dormant one (`ReferenceInfo::dormant`: kept data that nothing reads) is repointed by a copy and checked by nothing.
 - **A copy** (`DuplicateNode`) gets free ids derived from those of the original (`<id>-2`) in the scope the two share, and its references into the original point into the copy. Ids below an instance stay: the copy of the instance is their scope. `CopyNode` numbers them from the id without its `-<n>`, else copies of copies grow them without bound, and lets its caller refuse a text (`CopiedTextIntern`): the pool never frees.
 - **`MakeReferenceText`** is how an edit makes a text: it gives the missing ids (random, never from an app's seeded generator, so an edit does not move a replay) and answers nothing when the text would not resolve back.
+- **A move** keeps no reference by itself; which edits do: `NodeFileEdit/CLAUDE.md`, "A move".
 
 ## View size
 

@@ -9,13 +9,17 @@
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneSnapshot.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneControlPutPlan.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <EASTL/algorithm.h>
 #include <Events/SceneEvents.h>
 
 namespace BECore {
@@ -34,8 +38,89 @@ namespace BECore {
             SceneEditHistory& history;
         };
 
+        /// The moves of PutWriter::Place() that give a node another parent
+        Vector<PlannedMove> MovesOf(const ScenePutPlan& plan) {
+            struct Anchor {
+                SceneNode* parent = nullptr;
+                size_t at = 0;
+            };
+            HashMap<const SceneNode*, Anchor> standIns;  // of the new nodes: where in the scene each comes to stand
+            Vector<PlannedMove> moves;
+            // A list stands behind the one that holds its parent, so the stand-in of a new parent is known by then
+            for (const ChildListPut& list : plan.childLists) {
+                const auto found = standIns.find(list.parent.Get());
+                const Anchor anchor = found != standIns.end() ? found->second : Anchor{list.parent.Get(), 0};
+                size_t at = anchor.at;
+                for (const PlacedNode& placed : list.children) {
+                    if (placed.isNew) {
+                        standIns.insert({placed.node.Get(), Anchor{anchor.parent, at}});
+                        continue;
+                    }
+                    if (placed.node->GetParent() != list.parent.Get()) {
+                        moves.push_back({placed.node.Get(), anchor.parent, at});
+                    }
+                    ++at;
+                }
+            }
+            return moves;
+        }
+
+        /// Whether the put takes @p reference out, or writes something else in its field, which is then the client's to say
+        bool IsDroppedByPut(const ScenePutPlan& plan, const FollowedReference& reference) {
+            const auto leaves = [&plan](const SceneNode* node) {
+                // What was made at run time goes with the node it is below
+                while (node->IsGeneratedInTree()) {
+                    node = node->GetParent();
+                }
+                return eastl::any_of(plan.leaving.begin(), plan.leaving.end(), [node](const IntrusivePtr<SceneNode>& gone) { return gone.Get() == node; });
+            };
+            if (leaves(reference.holder) || leaves(reference.target)) {
+                return true;
+            }
+            for (const ComponentListPut& list : plan.componentLists) {
+                if (eastl::find(list.removed.begin(), list.removed.end(), reference.component) != list.removed.end()) {
+                    return true;
+                }
+            }
+            for (const ComponentPut& put : plan.components) {
+                const bool writesField = put.component == reference.component.Get() && eastl::any_of(put.edit.fields.begin(), put.edit.fields.end(), [&reference](const EditedField& change) {
+                                             return !change.element && change.field->name == reference.GetReflectedField();
+                                         });
+                if (writesField) {
+                    // The fields a script declares are presented only once it is initialized
+                    put.wanted->Initialize();
+                    return !HoldsReference(*put.wanted, reference);
+                }
+            }
+            return false;
+        }
+
+        /// What a put writes, and the references it writes anew so that they stay on their nodes through its moves
+        struct CheckedPut {
+            ScenePutPlan plan;
+            Vector<FollowedReference> followed;
+        };
+
+        std::expected<CheckedPut, ControlError> PlanWithMoves(Scene& scene, SceneNode& target, bool isRoot, JsonView live, JsonView given, PoolNameMode names) {
+            auto plan = PlanScenePut(target, isRoot, live, given, names);
+            if (!plan) {
+                return std::unexpected(std::move(plan.error()));
+            }
+            CheckedPut put{std::move(*plan), {}};
+            if (const Vector<PlannedMove> moves = MovesOf(put.plan); !moves.empty()) {
+                const auto nodeFiles = [](StringView path, pugi::xml_document& out, String& error) { return CoreManager::GetNodeFileImages().MakeLoader()(path, out, error); };
+                const auto isDropped = [&put](const FollowedReference& reference) { return IsDroppedByPut(put.plan, reference); };
+                auto followed = CollectReferencesBrokenByMoves(scene, {moves.data(), moves.size()}, nodeFiles, isDropped);
+                if (!followed) {
+                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("the put cannot move its nodes: {}", followed.error())));
+                }
+                put.followed = std::move(*followed);
+            }
+            return put;
+        }
+
         /// The plan of the put of @p given into @p target; changes nothing, and interns only while @p authoring a put that nothing else refuses
-        std::expected<ScenePutPlan, ControlError> Plan(SceneNode& target, bool isRoot, JsonView given, bool authoring) {
+        std::expected<CheckedPut, ControlError> Plan(Scene& scene, SceneNode& target, bool isRoot, JsonView given, bool authoring) {
             String text;
             JsonWriter writer(text);
             const auto written = isRoot ? WriteSceneRootSnapshot(writer, target) : WriteSceneNodeSnapshot(writer, target);
@@ -47,13 +132,13 @@ namespace BECore {
                 return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the snapshot of the node cannot be read back"));
             }
             if (!authoring) {
-                return PlanScenePut(target, isRoot, JsonView(live, 0), given, PoolNameMode::KnownOnly);
+                return PlanWithMoves(scene, target, isRoot, JsonView(live, 0), given, PoolNameMode::KnownOnly);
             }
             // The pool never frees, so everything else is checked before the load that fills it
-            if (auto checked = PlanScenePut(target, isRoot, JsonView(live, 0), given, PoolNameMode::SkipUnknown); !checked) {
+            if (auto checked = PlanWithMoves(scene, target, isRoot, JsonView(live, 0), given, PoolNameMode::SkipUnknown); !checked) {
                 return checked;
             }
-            return PlanScenePut(target, isRoot, JsonView(live, 0), given, PoolNameMode::Intern);
+            return PlanWithMoves(scene, target, isRoot, JsonView(live, 0), given, PoolNameMode::Intern);
         }
 
         /// A field of a component that was written, or a component that was added or removed, for the touch record
@@ -145,8 +230,8 @@ namespace BECore {
         public:
             PutWriter(Scene& scene, SceneEditHistory& history) : _scene(scene), _history(history) {}
 
-            /// Writes @p plan as one step labelled @p label
-            PutResult Write(ScenePutPlan& plan, StringView label) {
+            /// Writes @p plan as one step labelled @p label, and @p followed anew once the nodes are at their places
+            PutResult Write(ScenePutPlan& plan, const Vector<FollowedReference>& followed, StringView label) {
                 if (plan.IsEmpty()) {
                     return {};
                 }
@@ -170,6 +255,7 @@ namespace BECore {
                     NoteNode(node->GetRuntimeId());
                     Check(_history.RemoveNode(_scene, *node));
                 }
+                Check(RewriteReferences(_history, _scene, followed));
                 const bool changed = _history.EndGroup();
                 return {changed, _complete};
             }
@@ -347,15 +433,16 @@ namespace BECore {
                 }
                 target = named->node;
             }
-            auto plan = Plan(*target, isRoot, *snapshot, source.authoring && source.authoring());
-            if (!plan) {
-                call.Fail(plan.error());
+            auto put = Plan(**scene, *target, isRoot, *snapshot, source.authoring && source.authoring());
+            if (!put) {
+                call.Fail(put.error());
                 return;
             }
-            const PutRemovals removals = ReadRemovals(*plan);
+            ScenePutPlan& plan = put->plan;
+            const PutRemovals removals = ReadRemovals(plan);
             PutWriter writer(**scene, source.history);
             const String label = isRoot ? String("Put the scene") : Format("Put {}", target->GetName().ToStringView());
-            const PutResult written = writer.Write(*plan, label);
+            const PutResult written = writer.Write(plan, put->followed, label);
             // Ahead of the failure too: what went in stays, and the editor and the journal have to hear of it
             if (written.changed) {
                 writer.Report(service);
@@ -374,7 +461,7 @@ namespace BECore {
                 answer.BeginObject();
                 answer.Key("added");
                 answer.BeginArray();
-                for (const uint64_t added : plan->added) {
+                for (const uint64_t added : plan.added) {
                     answer.Value(added);
                 }
                 answer.EndArray();

@@ -12,6 +12,8 @@ namespace BECore {
     class Scene;
     class SceneEditHistory;
     class SceneNode;
+    struct FollowedReference;
+    struct PlannedMove;
 
     /**
      * @brief The model each node of @p layout names among @p files, the virtual paths of the `.glb` files under `assets/`
@@ -40,6 +42,14 @@ namespace BECore {
     /// takes along what is below it and no node of the file is
     [[nodiscard]] size_t ImportedHeight(const LayoutData& layout, const SceneLayoutMatch& match);
 
+    /**
+     * @brief The moves ApplySceneLayout() makes of the matched nodes, for CollectReferencesBrokenByMoves(); a parent it has yet to make is stood
+     * in by the nearest node above it that is there
+     *
+     * @param root The layout root, null when it is to be made: nothing is matched then
+     */
+    [[nodiscard]] Vector<PlannedMove> LayoutMoves(SceneNode* root, const LayoutData& layout, const SceneLayoutMatch& match);
+
     /// What an import writes; every new name is in the pool and every model is found before the first change
     struct SceneLayoutImport {
         const LayoutData& layout;
@@ -49,6 +59,8 @@ namespace BECore {
         Span<SceneNode* const> matched;  ///< SceneLayoutMatch::matched
         Span<const PoolString> names;    ///< of LayoutData::nodes, empty for a matched one, which keeps its name
         Span<const PoolString> models;   ///< of LayoutData::nodes, empty for a node with none
+        /// What CollectReferencesBrokenByMoves() answered for LayoutMoves(), written anew once the nodes have moved
+        const Vector<FollowedReference>& followed;
     };
 
     /// A write of an import, for the touch record: of the node as a whole when `component` is empty
