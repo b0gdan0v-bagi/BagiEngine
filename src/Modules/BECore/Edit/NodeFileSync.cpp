@@ -7,8 +7,10 @@
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
@@ -164,18 +166,79 @@ namespace BECore {
             size_t index = 0;              // where `old` stood, the place of `fresh` when there is no such node
         };
 
-        void PlanScene(Scene& scene, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes, Vector<Replacement>& out, Vector<String>* kept) {
+        /// Whether a changed file is part of an instance of @p scene
+        bool PlanScene(Scene& scene, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes, Vector<Replacement>& out, Vector<String>* kept) {
             Vector<IntrusivePtr<SceneNode>> instances;
             CollectOuterInstances(scene.GetRootNode(), instances);
             eastl::erase_if(instances, [&](const IntrusivePtr<SceneNode>& instance) { return !IsConcerned(*instance, before, after, changes); });
             if (instances.empty()) {
-                return;
+                return false;
             }
             // The difference of an instance is what was authored, so what a draw wrote into it goes with the old objects
             const AuthoredView authored(scene);
             for (const IntrusivePtr<SceneNode>& instance : instances) {
                 if (IntrusivePtr<SceneNode> fresh = MakeAnew(scene, *instance, before, after, kept)) {
                     out.push_back({IntrusivePtr<Scene>(&scene), instance, eastl::move(fresh)});
+                }
+            }
+            return true;
+        }
+
+        /// A scene a changed file is part of
+        struct Concerned {
+            IntrusivePtr<Scene> scene;
+            bool savedMeansOther = false;  // what its saved `<scene>` loads as has changed with the files
+        };
+
+        /// Appends to @p document a `<SceneManager>` that holds alone the `<scene>` @p scene was loaded from or last saved as; none for a scene without one
+        pugi::xml_node AppendSource(const Scene& scene, pugi::xml_document& document) {
+            const StringView text = scene.GetSourceElement();
+            pugi::xml_document source;
+            if (text.empty() || !source.load_buffer(text.data(), text.size())) {
+                return {};
+            }
+            pugi::xml_node root = document.append_child("SceneManager");
+            root.append_child("scenes").append_copy(source.document_element());
+            return root;
+        }
+
+        /// What the saved `<scene>` of @p scene loads as through @p loader, as text
+        String SavedMeaning(const Scene& scene, NodeFileLoaderRef loader) {
+            pugi::xml_document document;
+            const pugi::xml_node root = AppendSource(scene, document);
+            if (!root) {
+                return {};
+            }
+            static_cast<void>(ExpandNodeReferences(root, loader));
+            return XmlFieldDiff::CompactText(root);
+        }
+
+        /// Whether a save of @p scene would leave its saved `<scene>` as it is, so that this element still loads as the scene
+        bool SavesAsItsSource(Scene& scene, const NodeFileLoader& loader) {
+            pugi::xml_document document;
+            const pugi::xml_node root = AppendSource(scene, document);
+            if (!root) {
+                return true;
+            }
+            const String source = XmlFieldDiff::CompactText(root);
+            const AuthoredView authored(scene);
+            return WriteSceneToConfig(root, scene, &loader, nullptr, nullptr, "Node files") && XmlFieldDiff::CompactText(root) == source;
+        }
+
+        /**
+         * @brief Marks the scenes whose file no longer says what they hold: an override written with the node file's own value pins it in the file while the
+         * instance follows, and so does an instance that had to keep its values
+         */
+        void MarkStale(const Vector<Concerned>& concerned, const NodeFileLoader& loader) {
+            // A Play's scenes are thrown away; its Stop asks for the files again
+            if (!CoreManager::GetPlaySession().IsEditing()) {
+                return;
+            }
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            for (const Concerned& one : concerned) {
+                // An unsaved scene may reach its saved point by an undo, which then stands for a file that has come to mean something else
+                if (history.IsDirty(*one.scene) ? one.savedMeansOther : !SavesAsItsSource(*one.scene, loader)) {
+                    history.MarkChangedOutside(*one.scene);
                 }
             }
         }
@@ -308,10 +371,11 @@ namespace BECore {
 
         // Every new node before the first replacement: each is made against the scenes as they were
         Vector<Replacement> replacements;
+        Vector<Concerned> concerned;
         if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
             for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
-                if (scene) {
-                    PlanScene(*scene, before, after, changes, replacements, kept);
+                if (scene && PlanScene(*scene, before, after, changes, replacements, kept)) {
+                    concerned.push_back({scene, SavedMeaning(*scene, before) != SavedMeaning(*scene, after)});
                 }
             }
         }
@@ -324,6 +388,7 @@ namespace BECore {
                 CoreManager::GetSceneEditHistory().DropSteps();
                 LOG_INFO("Node files: the undo history is dropped: it holds removed content of a changed file");
             }
+            MarkStale(concerned, _images.MakeLoader());
             return 0;
         }
 
@@ -332,6 +397,7 @@ namespace BECore {
         Replace(replacements);
         // The steps of a list address by index, which may name another element now
         CoreManager::GetSceneEditHistory().DropSteps();
+        MarkStale(concerned, _images.MakeLoader());
         ScenesRestoredEvent::Emit();
         _requested = false;  // by the event above: what changed is taken in
         LOG_INFO("Node files: {} instance(s) made anew from changed files", replacements.size());

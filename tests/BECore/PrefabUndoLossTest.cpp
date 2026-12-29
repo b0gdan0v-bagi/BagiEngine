@@ -246,6 +246,61 @@ namespace BECore::Tests {
             EXPECT_EQ(Labels(Node("One")), (Vector<String>{"name", "TransformComponent.x", "TransformComponent.y", "child Star added"}));
         }
 
+        // Two held on its own what the apply put into the file: following the file back would take that away
+        TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyKeepsWhatAnotherInstanceOverrodeTheSameWay) {
+            for (const char* const name : {"One", "Two"}) {
+                Move(Node(name), kAppliedX);
+                ASSERT_TRUE(History().RemoveNode(*_scene, Require(FindNodeBelow(Node(name), "Dot"))));
+            }
+            const String before = Written();
+            PrefabApplyResult applied = Apply(Node("One"));
+            ASSERT_EQ(applied.applied, 2u) << "x and the removal of the child";
+
+            EXPECT_TRUE(Undo(applied).error.empty());
+
+            EXPECT_EQ(Written(), before);
+        }
+
+        TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyKeepsThatOfAnInstanceChangedSinceToo) {
+            Move(Node("One"), kAppliedX);
+            Move(Node("Two"), kAppliedX);
+            PrefabApplyResult applied = Apply(Node("One"));
+            Move(Node("Two"), kAppliedX, kLaterX);
+
+            const PrefabUndoResult undone = Undo(applied);
+
+            EXPECT_TRUE(Mentions(undone.notes, "'Two' was changed after the apply"));
+            EXPECT_EQ(XOf(Node("Two")), kAppliedX);
+            EXPECT_EQ(YOf(Node("Two")), kLaterX);
+        }
+
+        // An instance added below another one: the apply writes its file, and writes into the outer file a reference to it
+        TEST_F(PrefabUndoLossTest, AnApplyIntoAFileAndTheFileThatComesToNestItIsTakenBack) {
+            WriteNodeFile("Outer", R"(<components><component type="TransformComponent" x="10"/></components>)");
+            const NodeFileLoader loader = _images.MakeLoader();
+            const auto add = [this, &loader](SceneNode& parent, const char* ref) -> SceneNode& {
+                pugi::xml_document reference;
+                pugi::xml_node element = reference.append_child("node");
+                element.append_attribute("ref").set_value(ref);
+                SceneNode& added = Require(_scene->InstantiateNode(element, loader, &parent));
+                added.SetGenerated(false);
+                EXPECT_TRUE(History().RecordAddedNode(*_scene, added));
+                return added;
+            };
+            SceneNode& outer = add(_scene->GetRootNode(), "nodes/Outer");
+            Move(add(outer, "nodes/Solo"), kAppliedX);
+            const String outerText = Text("Outer");
+            const String soloText = Text("Solo");
+            PrefabApplyResult applied = Apply(outer);
+            ASSERT_EQ(applied.files.size(), 2u);
+
+            const PrefabUndoResult undone = Undo(applied);
+
+            EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
+            EXPECT_EQ(Text("Outer"), outerText);
+            EXPECT_EQ(Text("Solo"), soloText);
+        }
+
         TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyKeepsAnInstanceWhoseChildWasSwappedForAnEqualOne) {
             Move(Node("One"), kAppliedX);
             PrefabApplyResult applied = Apply(Node("One"));

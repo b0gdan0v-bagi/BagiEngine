@@ -1,10 +1,12 @@
-// Seeded sequences of a person's steps over a small project: a scene that counts as saved is what its files load as, an undo and a redo give the state back,
-// and a step changes only what it names. The single cases of the history are in SceneEditHistoryTest.cpp and PrefabUndoLossTest.cpp.
+// Seeded sequences of a person's steps over a small project, applies to prefabs and outside changes of node files among them: a scene that counts as saved is
+// what its files load as, an undo and a redo give the state back, and a step changes only what it names. The single cases are in SceneEditHistoryTest.cpp and
+// PrefabUndoLossTest.cpp. The ctest entry BagiEditSequences runs many more sequences (BAGI_EDIT_SEQUENCES).
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -14,12 +16,15 @@
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/Utils/Environment.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -28,6 +33,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <EASTL/algorithm.h>
+#include <charconv>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -35,14 +41,16 @@ namespace BECore::Tests {
     namespace {
 
         CORE_ENUM(SceneOp, uint8_t, EditTransform, SetLayer, Rename, EditElement, AddNode, RemoveNode, AddComponent, RemoveComponent, InsertElement, RemoveElement, MoveNode, Undo, Redo, Save, Draw,
-                  PlayStop, SwitchScene)
+                  PlayStop, SwitchScene, ApplyToPrefab, UndoApply, OutsideChange)
 
         /// What a sequence draws from, an operation as often as it stands here
         constexpr SceneOp kDrawnOps[] = {SceneOp::EditTransform, SceneOp::EditTransform, SceneOp::SetLayer,   SceneOp::Rename,       SceneOp::EditElement,
                                          SceneOp::EditElement,   SceneOp::AddNode,       SceneOp::RemoveNode, SceneOp::AddComponent, SceneOp::RemoveComponent,
                                          SceneOp::InsertElement, SceneOp::RemoveElement, SceneOp::MoveNode,   SceneOp::Undo,         SceneOp::Undo,
                                          SceneOp::Undo,          SceneOp::Redo,          SceneOp::Redo,       SceneOp::Save,         SceneOp::Save,
-                                         SceneOp::Save,          SceneOp::Draw,          SceneOp::PlayStop,   SceneOp::SwitchScene};
+                                         SceneOp::Save,          SceneOp::Draw,          SceneOp::PlayStop,   SceneOp::SwitchScene,  SceneOp::ApplyToPrefab,
+                                         SceneOp::ApplyToPrefab, SceneOp::ApplyToPrefab, SceneOp::UndoApply,  SceneOp::UndoApply,    SceneOp::OutsideChange,
+                                         SceneOp::OutsideChange};
 
         /// One operation and the two numbers it picks its target and its value by, from the candidates of the moment: any subsequence still runs
         struct SequenceStep {
@@ -55,8 +63,11 @@ namespace BECore::Tests {
         constexpr size_t kStepsPerSequence = 60;
         constexpr size_t kMaxShrinkRuns = 400;
         constexpr size_t kSceneCount = 2;
+        /// The seeds of the long run past the written ones start here
+        constexpr uint64_t kFurtherSeeds = 1000;
+        constexpr StringView kNodeFiles[] = {"Leaf", "Panel", "Badge", "Screen"};
 
-        constexpr const char* kSceneConfig = R"(<SceneManager><scenes>
+        constexpr const char* kSceneConfig = R"(<SceneManager contentVersion="{}"><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node ref="nodes/Badge" name="One"/>
     <node name="Holder"><components><component type="TransformComponent"/></components><children><node ref="nodes/Badge" name="Two"/></children></node>
@@ -143,6 +154,8 @@ namespace BECore::Tests {
         /// What one node holds, as authored: what a step may or may not have changed
         struct NodeState {
             uint64_t id = 0;
+            uint64_t parent = 0;
+            PoolString source;  ///< the node file of an instance
             String text;
         };
 
@@ -158,7 +171,7 @@ namespace BECore::Tests {
                 text += " ";
                 text += component;
             }
-            return {node.GetRuntimeId(), eastl::move(text)};
+            return {node.GetRuntimeId(), node.GetParent() != nullptr ? node.GetParent()->GetRuntimeId() : 0, node.GetSourceRef(), eastl::move(text)};
         }
 
         Vector<NodeState> StatesOf(Scene& scene) {
@@ -178,6 +191,25 @@ namespace BECore::Tests {
             return found != states.end() ? &*found : nullptr;
         }
 
+        /// Whether a change of one of the node files @p refs may reach the node file @p source: it is one of them, or nests one
+        bool IsOfFiles(PoolString source, const Vector<String>& refs) {
+            const auto is = [&refs](StringView ref) { return eastl::any_of(refs.begin(), refs.end(), [ref](const String& written) { return StringView(written.data(), written.size()) == ref; }); };
+            // The Panel file nests the Leaf file
+            return is(source.ToStringView()) || (source.ToStringView() == "nodes/Panel" && is("nodes/Leaf"));
+        }
+
+        /// Adds to @p named the nodes of @p states at or below an instance that a change of the node files @p refs may reach
+        void NameInstances(const Vector<NodeState>& states, const Vector<String>& refs, Vector<uint64_t>& named) {
+            for (const NodeState& state : states) {
+                for (const NodeState* at = &state; at != nullptr; at = FindState(states, at->parent)) {
+                    if (!at->source.Empty() && IsOfFiles(at->source, refs)) {
+                        named.push_back(state.id);
+                        break;
+                    }
+                }
+            }
+        }
+
         String AuthoredText(Scene& scene) {
             const AuthoredView authored(scene);
             return AuthoredNodesText(scene.GetRootNode());
@@ -187,6 +219,9 @@ namespace BECore::Tests {
         struct Tally {
             Array<size_t, EnumUtils<SceneOp>::Count()> changed{};
             size_t savedScenesChecked = 0;  ///< the load of a scene that had been edited and counts as saved
+            size_t takenBackAtOnce = 0;     ///< applies undone with nothing in between
+            size_t outsideReplaced = 0;     ///< outside changes that made instances anew
+            size_t outsideKeptSteps = 0;    ///< outside changes that made none, with steps of the history kept
         };
 
         /**
@@ -202,12 +237,12 @@ namespace BECore::Tests {
                 WriteNodeFile("Panel", kPanelBody);
                 WriteNodeFile("Badge", kBadgeBody);
                 WriteNodeFile("Screen", kScreenBody);
-                WriteFile(ConfigFile(), kSceneConfig);
+                WriteFile(ConfigFile(), Format(kSceneConfig, kContentVersion));
                 _fileSystem.AddContentRoot(_folder / "root");
                 _fileSystem.Initialize();
                 _configs.Initialize();
-                const NodeFileLoader loader = _images.MakeLoader();
-                _manager = LoadSceneManager(_configs.GetConfig(ConfigNames::scene), loader);
+                // As the app loads them: each scene keeps the `<scene>` it came from
+                _manager = LoadSceneManagerFromConfig(_configs, _images);
                 _manager->Initialize();
                 _scenes[0] = _manager->GetSceneByName("Main"_intern);
                 _scenes[1] = _manager->GetSceneByName("Second"_intern);
@@ -216,6 +251,7 @@ namespace BECore::Tests {
                 CoreManager::GetDrawWriteLedger().Clear();
                 CoreManager::GetPlaySession().Reset();
                 CoreManager::GetPlaySession().BeginEditing();
+                _handle = _documents.Add(_nodes);
             }
 
             ~SequenceProject() {
@@ -276,9 +312,10 @@ namespace BECore::Tests {
 
             void RunStep(const SequenceStep& step, Tally& tally) {
                 const size_t current = _current;
+                _written.clear();
                 const Array<Vector<NodeState>, kSceneCount> before{StatesOf(*_scenes[0]), StatesOf(*_scenes[1])};
                 Vector<uint64_t> named;
-                const bool changed = Do(step, *_scenes[current], named);
+                const bool changed = Do(step, *_scenes[current], named, tally);
                 const Array<Vector<NodeState>, kSceneCount> after{StatesOf(*_scenes[0]), StatesOf(*_scenes[1])};
                 // A step of the history taken back or made again names whatever of its scene it brings
                 if (changed && (step.op == SceneOp::Undo || step.op == SceneOp::Redo)) {
@@ -289,10 +326,21 @@ namespace BECore::Tests {
                     }
                 }
                 for (size_t i = 0; i < kSceneCount; ++i) {
-                    CheckNamed(before[i], after[i], i == current ? Span<const uint64_t>(named) : Span<const uint64_t>());
+                    Vector<uint64_t> allowed = i == current ? named : Vector<uint64_t>();
+                    NameInstances(before[i], _written, allowed);
+                    NameInstances(after[i], _written, allowed);
+                    CheckNamed(before[i], after[i], allowed);
                 }
                 if (changed) {
                     ++tally.changed[+step.op];
+                    if (step.op != SceneOp::ApplyToPrefab) {
+                        _beforeApply.reset();
+                    }
+                }
+                // What was remembered by the position of the history is of other files
+                if (!_written.empty()) {
+                    _held.clear();
+                    _heldScene = 0;
                 }
                 for (Scene* scene : _scenes) {
                     if (History().IsBoundTo(*scene)) {
@@ -391,7 +439,7 @@ namespace BECore::Tests {
             }
 
             /// Does @p step on @p scene, the current one; whether it changed something. @p named gets the nodes it may have changed
-            bool Do(const SequenceStep& step, Scene& scene, Vector<uint64_t>& named) {
+            bool Do(const SequenceStep& step, Scene& scene, Vector<uint64_t>& named, Tally& tally) {
                 Vector<SceneNode*> nodes;
                 CollectAuthored(scene.GetRootNode(), nodes);
                 Vector<ElementList> lists;
@@ -414,6 +462,12 @@ namespace BECore::Tests {
                     case SceneOp::SwitchScene:
                         _current = (_current + 1) % kSceneCount;
                         return true;
+                    case SceneOp::ApplyToPrefab:
+                        return DoApply(step, scene, nodes);
+                    case SceneOp::UndoApply:
+                        return DoUndoApply(scene, tally);
+                    case SceneOp::OutsideChange:
+                        return DoOutsideChange(step, tally);
                     default:
                         break;
                 }
@@ -625,7 +679,122 @@ namespace BECore::Tests {
                 return changed;
             }
 
-            /// A Play, a write of the game or a step of its trial, and the Stop that takes it back
+            /// Of an instance that holds something a person edited: the node with what is below it, or one item of it
+            bool DoApply(const SequenceStep& step, Scene& scene, const Vector<SceneNode*>& nodes) {
+                const EditJournal& journal = History().GetJournal();
+                Vector<SceneNode*> edited = nodes;
+                eastl::erase_if(edited, [this, &journal](SceneNode* one) {
+                    const Span<const InstanceOverride> items = _overrides.Of(*one);
+                    return _overrides.FindBase(*one) == nullptr ||
+                           eastl::none_of(items.begin(), items.end(), [&journal](const InstanceOverride& item) { return InstanceOverrides::IsEdited(item, journal); });
+                });
+                SceneNode* const* const target = PickOf(edited, step.first);
+                if (target == nullptr) {
+                    return false;
+                }
+                const Span<const InstanceOverride> items = _overrides.Of(**target);
+                const PrefabApplyRequest request = step.second % 2 == 0 ? PrefabApplyRequest::OfNode(**target) : PrefabApplyRequest::OfItem(items[(step.second / 2) % items.size()]);
+                const Array<String, kSceneCount> before{AuthoredText(*_scenes[0]), AuthoredText(*_scenes[1])};
+                PrefabApplyResult result = _overrides.ApplyToPrefab(scene, request, History().GetJournal(), _documents, _sync);
+                if (!result.error.empty()) {
+                    Fail(Format("the apply failed: {}", result.error));
+                }
+                if (result.applied == 0) {
+                    return false;
+                }
+                _written = eastl::move(result.files);
+                _applied = eastl::move(result.undo);
+                _beforeApply = before;
+                return true;
+            }
+
+            /// Of the last apply that wrote, in whatever scene is current by now: refused is fine, with nothing changed
+            bool DoUndoApply(Scene& scene, Tally& tally) {
+                if (!_applied || _applied->Empty()) {
+                    return false;
+                }
+                const Vector<String> files = _applied->GetFiles();
+                const Array<String, eastl::size(kNodeFiles)> texts = NodeFileTexts();
+                const PrefabUndoResult result = InstanceOverrides::UndoApplyToPrefab(scene, *_applied, History().GetJournal(), _documents, _sync);
+                if (!result.error.empty()) {
+                    if (_beforeApply) {
+                        Fail(Format("the apply cannot be taken back at once: {}", result.error));
+                    } else if (NodeFileTexts() != texts) {
+                        Fail(Format("a refused undo of an apply wrote a node file: {}", result.error));
+                    }
+                    return false;
+                }
+                _written = files;
+                if (_beforeApply) {
+                    ++tally.takenBackAtOnce;
+                    for (size_t i = 0; i < kSceneCount; ++i) {
+                        if (const String text = AuthoredText(*_scenes[i]); text != (*_beforeApply)[i]) {
+                            Fail(Format("an apply taken back at once turns\n{}\ninto\n{}", (*_beforeApply)[i], text));
+                        }
+                    }
+                    _beforeApply.reset();
+                }
+                return true;
+            }
+
+            Array<String, eastl::size(kNodeFiles)> NodeFileTexts() const {
+                Array<String, eastl::size(kNodeFiles)> texts;
+                for (size_t i = 0; i < texts.size(); ++i) {
+                    texts[i] = ReadFile(NodeFile(kNodeFiles[i]));
+                }
+                return texts;
+            }
+
+            /// Somebody else writes a node file: a value of it changes, or it gets one more child
+            bool WriteOutside(const SequenceStep& step) {
+                const StringView name = kNodeFiles[step.first % eastl::size(kNodeFiles)];
+                const String before = ReadFile(NodeFile(name));
+                pugi::xml_document document;
+                if (!document.load_buffer(before.data(), before.size())) {
+                    Fail(Format("the node file {} does not parse", name));
+                    return false;
+                }
+                pugi::xml_node root = document.document_element();
+                const uint32_t value = step.second / 4 % 40;
+                if (step.second % 4 == 0) {
+                    pugi::xml_node children = root.child("children");
+                    if (!children) {
+                        children = root.append_child("children");
+                    }
+                    children.append_child("node").append_attribute("name").set_value(Format("Extra{}", value % 3).c_str());
+                } else if (const pugi::xml_node element = root.select_node(".//element").node()) {
+                    pugi::xml_attribute width = element.attribute("width");
+                    width.set_value(10 + value);
+                } else {
+                    // The component of the node of the file, else that of its first child
+                    pugi::xml_node transform = root.select_node(step.second % 4 == 1 ? ".//component[@type='TransformComponent']" : "children//component[@type='TransformComponent']").node();
+                    if (!transform) {
+                        transform = root.select_node(".//component[@type='TransformComponent']").node();
+                    }
+                    if (!transform) {
+                        return false;
+                    }
+                    pugi::xml_attribute x = transform.attribute("x");
+                    (x ? x : transform.append_attribute("x")).set_value(value);
+                }
+                const String after = XmlText(root);
+                WriteFile(NodeFile(name), after);
+                _written.push_back(String(Format("nodes/{}", name)));
+                return true;
+            }
+
+            bool DoOutsideChange(const SequenceStep& step, Tally& tally) {
+                if (!WriteOutside(step)) {
+                    return false;
+                }
+                Vector<String> kept;
+                const size_t replaced = _sync.Apply(&kept);
+                tally.outsideReplaced += replaced > 0 ? 1 : 0;
+                tally.outsideKeptSteps += replaced == 0 && History().GetSteps().GetStepCount() > 0 ? 1 : 0;
+                return true;
+            }
+
+            /// A Play, a write of the game, a step of its trial or an outside change, and the Stop that takes back what was the Play's
             bool DoPlayStop(const SequenceStep& step, Scene& scene) {
                 PlaySession& session = CoreManager::GetPlaySession();
                 const String before = AuthoredText(scene);
@@ -633,14 +802,18 @@ namespace BECore::Tests {
                 Vector<SceneNode*> played;
                 CollectAuthored(scene.GetRootNode(), played);
                 SceneNode* const* const picked = PickOf(played, step.first);
-                if (step.second % 3 == 0 || picked == nullptr) {
+                bool outside = false;
+                if (step.second % 4 == 3) {
+                    outside = WriteOutside({step.op, step.first, step.second / 4});
+                    _sync.Apply();
+                } else if (step.second % 4 == 0 || picked == nullptr) {
                     History().AddNode(scene, NameOf(step.second));
-                } else if (step.second % 3 == 1) {
+                } else if (step.second % 4 == 1) {
                     History().RemoveNode(scene, **picked);
                 } else {
-                    (*picked)->SetName(NameOf(step.second / 3));
+                    (*picked)->SetName(NameOf(step.second / 4));
                 }
-                const bool changed = AuthoredText(scene) != before;
+                const bool changed = outside || AuthoredText(scene) != before;
                 session.Stop();
                 _sync.Update();
                 return changed;
@@ -651,12 +824,19 @@ namespace BECore::Tests {
             ConfigManager _configs{_fileSystem};
             NodeFileImages _images{_fileSystem};
             NodeFileSync _sync{_images};
+            InstanceOverrides _overrides{_images};
+            NodeFileDocumentSource _nodes{_fileSystem, []() -> ConfigManager* { return nullptr; }, [this]() -> Scene* { return _scenes[_current]; }};
+            ContentDocuments _documents;
+            ContentDocumentsHandle _handle;
             IntrusivePtr<SceneManager> _manager;
             Array<Scene*, kSceneCount> _scenes{};
             size_t _current = 0;
             Array<bool, kSceneCount> _edited{};
             Vector<Held> _held;  // by position of the history, of the scene below
             uint64_t _heldScene = 0;
+            Vector<String> _written;  // the node files the running step wrote
+            Optional<PrefabApplyUndo> _applied;
+            Optional<Array<String, kSceneCount>> _beforeApply;  // the scenes ahead of the last apply, while no later step changed anything
             String _failure;
         };
 
@@ -669,6 +849,19 @@ namespace BECore::Tests {
                 step.second = static_cast<uint32_t>(numbers.Next());
             }
             return steps;
+        }
+
+        /// The written seeds, and as many more as BAGI_EDIT_SEQUENCES asks past them
+        Vector<uint64_t> Seeds() {
+            Vector<uint64_t> seeds(eastl::begin(kSeeds), eastl::end(kSeeds));
+            if (const Optional<String> text = ReadEnvironmentVariable("BAGI_EDIT_SEQUENCES")) {
+                size_t wanted = 0;
+                std::from_chars(text->data(), text->data() + text->size(), wanted);
+                while (seeds.size() < wanted) {
+                    seeds.push_back(kFurtherSeeds + seeds.size());
+                }
+            }
+            return seeds;
         }
 
         class SceneEditSequenceTest : public ::testing::Test {
@@ -716,7 +909,7 @@ namespace BECore::Tests {
 
         TEST_F(SceneEditSequenceTest, NoSequenceOfStepsLosesWork) {
             Tally tally;
-            for (const uint64_t seed : kSeeds) {
+            for (const uint64_t seed : Seeds()) {
                 const Vector<SequenceStep> steps = MakeSequence(seed);
                 if (Run(steps, tally)) {
                     FAIL() << Describe(seed, Shrink(steps)).c_str();
@@ -726,6 +919,9 @@ namespace BECore::Tests {
                 EXPECT_GT(tally.changed[+op], 0u) << String(EnumUtils<SceneOp>::ToString(op)).c_str() << " never changed anything";
             }
             EXPECT_GT(tally.savedScenesChecked, 0u) << "no edited scene was ever checked against its files";
+            EXPECT_GT(tally.takenBackAtOnce, 0u) << "no apply was taken back at once";
+            EXPECT_GT(tally.outsideReplaced, 0u) << "no outside change made an instance anew";
+            EXPECT_GT(tally.outsideKeptSteps, 0u) << "no outside change kept steps";
         }
 
     }  // namespace

@@ -70,6 +70,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **A unit that cannot take the change keeps all its values**, with one warning: no reference can say its difference and keep every link below, the new files make its reference unusable, a nested instance would be dropped, or a `patch-set` / `patch-add` would be skipped and the node differ. A skipped `patch-remove` or a missing anchor only warns. The images move on all the same, so the unit's next save writes its difference to the new file.
 - **The swap** makes every new node before the first old one goes, between `ScenesWillRestoreEvent` and `ScenesRestoredEvent`. A new node takes the runtime id and editor flags of the old one it pairs with by name; the rest is new.
 - **History:** a replacement drops the steps (in a Play those of the trial) and keeps the unsaved mark, since a list step addresses by index, which may name another element now. A change that replaces nothing keeps them, as an editor's own save of a value does, unless they hold removed content read from a changed file (`CollectHeldSources`): brought back, its old values would be saved as overrides of the new one.
+- **The unsaved mark:** a clean scene gets it when a save would now write its `<scene>` otherwise, an unsaved one when that element loads as something else.
 
 ## What an instance overrides
 
@@ -81,7 +82,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **Revert** is one step of the scene history. Drawn values give way to authored ones first, so an undo brings back no drawn value.
 - **Refused** (`InstanceOverride::refusal`): a second component, which only a file can hold, of a class that allows one per node; an own field of a node but name and layer; what was removed while something added holds its type or name, until that is reverted.
 - **Apply to prefab** (`ApplyToPrefab`) writes what a person edited into the node file; **its undo** (`UndoApplyToPrefab`) is a record, no scene step. What each takes, skips and refuses: `.claude/rules/edit-prefab-apply.md`.
-- **An undo of an apply loses no later work.** An instance changed since keeps what it is now, the applied values among it as overrides of the old file; one that was moved stays where it is. While an instance of the record is gone the undo is refused, since going on would drop the steps that can bring it back. Both calls mark the scene changed: a save made before them holds other overrides.
+- **An undo of an apply loses no later work.** An instance changed since keeps what it is now, the applied values among it as overrides of the old file; one that was moved stays where it is. So do the other instances of the file, in any loaded scene, for what they held by themselves. While an instance of the record is gone the undo is refused, since going on would drop the steps that can bring it back. Both calls mark the scene changed: a save made before them holds other overrides.
 
 ## Play session
 
