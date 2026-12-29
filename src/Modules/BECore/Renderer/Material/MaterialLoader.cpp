@@ -5,7 +5,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <Generated/MaterialLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
 
@@ -28,20 +27,13 @@ namespace BECore {
         return ReadMaterialAsset(*text);
     }
 
+    MaterialLoader::MaterialLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load material")) {}
+
     bool MaterialLoader::CanLoad(StringView extension) const {
         return extension == kMaterialFileSuffix;
     }
 
-    Task<IntrusivePtr<IResource>> MaterialLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load material"));
-        co_return LoadInternal(path);
-    }
-
-    IntrusivePtr<IResource> MaterialLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
-    }
-
-    IntrusivePtr<MaterialResource> MaterialLoader::LoadInternal(PoolString path) {
+    IntrusivePtr<IResource> MaterialLoader::Load(PoolString path) {
         IntrusivePtr<MaterialResource> resource = New<MaterialResource>();
         const auto fail = [&resource, path](StringView reason) {
             LOG_ERROR("MaterialLoader: '{}': {}", path.ToStringView(), reason);

@@ -6,7 +6,6 @@
 #include <BECore/UI/UIDocument.h>
 #include <BECore/UI/UIWebCompiler.h>
 #include <Generated/UIWebDocumentLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
 
@@ -42,20 +41,13 @@ namespace BECore {
 
     }  // namespace
 
+    UIWebDocumentLoader::UIWebDocumentLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load web UI document")) {}
+
     bool UIWebDocumentLoader::CanLoad(StringView extension) const {
         return extension == kHtmlExtension;
     }
 
-    Task<IntrusivePtr<IResource>> UIWebDocumentLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load web UI document"));
-        co_return LoadInternal(path);
-    }
-
-    IntrusivePtr<IResource> UIWebDocumentLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
-    }
-
-    IntrusivePtr<UIDocument> UIWebDocumentLoader::LoadInternal(PoolString path) {
+    IntrusivePtr<IResource> UIWebDocumentLoader::Load(PoolString path) {
         auto document = UIDocument::Create();
 
         const auto html = ReadVirtualFile(path.ToStringView());
