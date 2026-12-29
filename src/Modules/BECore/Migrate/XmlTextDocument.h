@@ -25,7 +25,8 @@ namespace BECore::Migrate {
         [[nodiscard]] String ToString() const;
     };
 
-    /// The raw text of an attribute value written between @p quote marks: `&`, `<`, the quote and the whitespace a parser would fold are escaped
+    /// The raw text of an attribute value written between @p quote marks: `&`, `<`, the quote and every control character are escaped, one that XML
+    /// forbids included, so that a value read from a reference is written as one again
     [[nodiscard]] String EscapeXmlAttribute(StringView value, char quote = '"');
 
     class XmlTextDocument;

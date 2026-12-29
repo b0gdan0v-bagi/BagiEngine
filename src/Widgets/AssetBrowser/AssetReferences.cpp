@@ -1,6 +1,7 @@
 #include "AssetReferences.h"
 
 #include <BECore/Config/XmlDepth.h>
+#include <BECore/Config/XmlTextRules.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -54,13 +55,6 @@ namespace BECore {
         constexpr StringView kUtf8ByteOrderMark = "\xEF\xBB\xBF";
         constexpr StringView kStyleElementOpen = "<style";
         constexpr StringView kStyleElementClose = "</style";
-
-        struct NamedEntity {
-            StringView name;
-            char character = '\0';
-        };
-
-        constexpr NamedEntity kXmlEntities[] = {{"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&apos;", '\''}};
 
         constexpr uint32_t kMaxCodePoint = 0x10FFFF;
         constexpr uint32_t kHighSurrogateFirst = 0xD800;
@@ -254,10 +248,10 @@ namespace BECore {
 
         /// Decodes the character reference at the start of @p text into @p out; returns the characters it took, 0 for none
         size_t DecodeMarkupReference(StringView text, String& out) {
-            for (const NamedEntity& entity : kXmlEntities) {
-                if (text.starts_with(entity.name)) {
+            for (const XmlNamedEntity& entity : kXmlNamedEntities) {
+                if (text.starts_with(entity.reference)) {
                     out.push_back(entity.character);
-                    return entity.name.size();
+                    return entity.reference.size();
                 }
             }
             const size_t end = text.find(';');

@@ -1,5 +1,6 @@
 #include "XmlTextDocument.h"
 
+#include <BECore/Config/XmlTextRules.h>
 #include <BECore/Migrate/XmlTextParser.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
@@ -11,12 +12,6 @@ namespace BECore::Migrate {
         constexpr StringView kDefaultIndentUnit = "  ";
         constexpr StringView kDefaultTailOfOpenedEmpty = " ";
         constexpr StringView kIndentCharacters = " \t";
-
-        struct NamedEntity {
-            StringView reference;
-            char value;
-        };
-        constexpr NamedEntity kNamedEntities[] = {{"&lt;", '<'}, {"&gt;", '>'}, {"&amp;", '&'}, {"&quot;", '"'}, {"&apos;", '\''}};
 
         constexpr StringView kDecimalReference = "&#";
         constexpr StringView kHexReference = "&#x";
@@ -31,9 +26,9 @@ namespace BECore::Migrate {
 
         /// Appends what the reference at the start of @p text names and returns its length; 0 when it is none the model resolves
         size_t AppendReference(StringView text, String& out) {
-            for (const NamedEntity& entity : kNamedEntities) {
+            for (const XmlNamedEntity& entity : kXmlNamedEntities) {
                 if (text.starts_with(entity.reference)) {
-                    out.push_back(entity.value);
+                    out.push_back(entity.character);
                     return entity.reference.size();
                 }
             }
@@ -176,23 +171,7 @@ namespace BECore::Migrate {
     String EscapeXmlAttribute(StringView value, char quote) {
         String out;
         out.reserve(value.size());
-        for (const char c : value) {
-            if (c == '&') {
-                out += "&amp;";
-            } else if (c == '<') {
-                out += "&lt;";
-            } else if (c == quote) {
-                out += quote == '"' ? "&quot;" : "&apos;";
-            } else if (c == '\r') {
-                out += "&#13;";
-            } else if (c == '\n') {
-                out += "&#10;";
-            } else if (c == '\t') {
-                out += "&#9;";
-            } else {
-                out.push_back(c);
-            }
-        }
+        AppendXmlEscaped(out, value, quote);
         return out;
     }
 
