@@ -214,8 +214,6 @@ namespace BECore {
     // Unknown keys
     // =============================================================================
 
-    namespace {}  // namespace
-
     LinearArena& XmlDeserializer::GetScopeArena() const {
         if (!_scopeArena) {
             _scopeArena = MakeUnique<LinearArena>("XmlDeserializer", kAskedNamesArenaChunkBytes);

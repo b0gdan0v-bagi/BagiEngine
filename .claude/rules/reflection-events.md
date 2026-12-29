@@ -9,7 +9,7 @@ paths:
 
 ## Overview
 
-`BE_EVENT` is a lightweight reflection macro for event types: static type metadata, field iteration and non-virtual `Serialize` / `Deserialize`, with no virtual dispatch and no vptr of its own. It is independent of `EventBase<T>` (the dispatch side, see `src/Modules/Events/CLAUDE.md`).
+`BE_EVENT` is a lightweight reflection macro for event types: static type metadata and non-virtual `Serialize` / `Deserialize`, with no virtual dispatch and no vptr of its own. It is independent of `EventBase<T>` (the dispatch side, see `src/Modules/Events/CLAUDE.md`).
 
 ## BE_EVENT vs BE_CLASS
 
@@ -33,7 +33,7 @@ paths:
 - You need reflection for serialization or logging.
 
 **Use `BE_CLASS` when:**
-- You need `Is<T>()` / `Cast<T>()`, polymorphic inheritance with a factory, mutable field iteration or method reflection.
+- You need `Is<T>()` / `Cast<T>()`, polymorphic inheritance with a factory, or method reflection.
 
 ## Usage Pattern
 
