@@ -98,6 +98,77 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// How many simple selectors of each kind a selector has, for its specificity
+        struct SpecificityCounts {
+            uint32_t ids = 0;
+            uint32_t classes = 0;  ///< pseudo-classes included
+            uint32_t tags = 0;
+        };
+
+        /// Reads the compound that starts at @p pos, which is moved past it, and adds what it holds to @p counts; its combinator is the caller's. On failure @p why says what is outside
+        /// the subset
+        Optional<UICssCompound> ParseCompound(StringView text, size_t& pos, SpecificityCounts& counts, String& why) {
+            UICssCompound compound;
+            const char c = text[pos];
+            if (c == '*') {
+                ++pos;
+            } else if (AsciiText::IsNameCharacter(c)) {
+                const size_t start = pos;
+                while (pos < text.size() && AsciiText::IsNameCharacter(text[pos])) {
+                    ++pos;
+                }
+                compound.tag = AsciiText::ToLowerString(text.substr(start, pos - start));
+                ++counts.tags;
+            }
+            bool any = !compound.tag.empty() || c == '*';
+            while (pos < text.size() && !UIWebText::IsSpace(text[pos]) && text[pos] != '>') {
+                const char marker = text[pos];
+                if (marker == '[') {
+                    why = "an attribute selector";
+                    return std::nullopt;
+                }
+                if (marker != '#' && marker != '.' && marker != ':') {
+                    why = Format("the character '{}'", marker);
+                    return std::nullopt;
+                }
+                ++pos;
+                if (marker == ':' && pos < text.size() && text[pos] == ':') {
+                    why = "a pseudo-element";
+                    return std::nullopt;
+                }
+                const size_t start = pos;
+                while (pos < text.size() && AsciiText::IsNameCharacter(text[pos])) {
+                    ++pos;
+                }
+                const StringView name = text.substr(start, pos - start);
+                if (name.empty()) {
+                    why = "an empty name";
+                    return std::nullopt;
+                }
+                if (marker == '#') {
+                    compound.id = String(name);
+                    ++counts.ids;
+                } else if (marker == '.') {
+                    compound.classes.push_back(String(name));
+                    ++counts.classes;
+                } else {
+                    const auto pseudo = ParsePseudo(AsciiText::ToLowerString(name));
+                    if (!pseudo) {
+                        why = Format("the pseudo-class ':{}'", String(name).c_str());
+                        return std::nullopt;
+                    }
+                    compound.pseudo = *pseudo;
+                    ++counts.classes;
+                }
+                any = true;
+            }
+            if (!any) {
+                why = "an empty selector";
+                return std::nullopt;
+            }
+            return compound;
+        }
+
         /// Reads one selector. On failure @p why says what is outside the subset
         Optional<UICssSelector> ParseSelector(StringView text, String& why) {
             if (text.size() > UICssParser::kMaxSelectorBytes) {
@@ -105,9 +176,7 @@ namespace BECore {
                 return std::nullopt;
             }
             UICssSelector selector;
-            uint32_t ids = 0;
-            uint32_t classes = 0;  // pseudo-classes included
-            uint32_t tags = 0;
+            SpecificityCounts counts;
             size_t pos = 0;
             UICssCombinator pending = UICssCombinator::None;
             while (pos < text.size()) {
@@ -132,70 +201,17 @@ namespace BECore {
                     return std::nullopt;
                 }
 
-                UICssCompound compound;
-                compound.combinator = selector.compounds.empty() ? UICssCombinator::None : pending;
-                pending = UICssCombinator::None;
-                if (c == '*') {
-                    ++pos;
-                } else if (AsciiText::IsNameCharacter(c)) {
-                    const size_t start = pos;
-                    while (pos < text.size() && AsciiText::IsNameCharacter(text[pos])) {
-                        ++pos;
-                    }
-                    compound.tag = AsciiText::ToLowerString(text.substr(start, pos - start));
-                    ++tags;
-                }
-                bool any = !compound.tag.empty() || c == '*';
-                while (pos < text.size() && !UIWebText::IsSpace(text[pos]) && text[pos] != '>') {
-                    const char marker = text[pos];
-                    if (marker == '[') {
-                        why = "an attribute selector";
-                        return std::nullopt;
-                    }
-                    if (marker != '#' && marker != '.' && marker != ':') {
-                        why = Format("the character '{}'", marker);
-                        return std::nullopt;
-                    }
-                    ++pos;
-                    if (marker == ':' && pos < text.size() && text[pos] == ':') {
-                        why = "a pseudo-element";
-                        return std::nullopt;
-                    }
-                    const size_t start = pos;
-                    while (pos < text.size() && AsciiText::IsNameCharacter(text[pos])) {
-                        ++pos;
-                    }
-                    const StringView name = text.substr(start, pos - start);
-                    if (name.empty()) {
-                        why = "an empty name";
-                        return std::nullopt;
-                    }
-                    if (marker == '#') {
-                        compound.id = String(name);
-                        ++ids;
-                    } else if (marker == '.') {
-                        compound.classes.push_back(String(name));
-                        ++classes;
-                    } else {
-                        const auto pseudo = ParsePseudo(AsciiText::ToLowerString(name));
-                        if (!pseudo) {
-                            why = Format("the pseudo-class ':{}'", String(name).c_str());
-                            return std::nullopt;
-                        }
-                        compound.pseudo = *pseudo;
-                        ++classes;
-                    }
-                    any = true;
-                }
-                if (!any) {
-                    why = "an empty selector";
+                Optional<UICssCompound> compound = ParseCompound(text, pos, counts, why);
+                if (!compound) {
                     return std::nullopt;
                 }
+                compound->combinator = selector.compounds.empty() ? UICssCombinator::None : pending;
+                pending = UICssCombinator::None;
                 if (selector.compounds.size() >= UICssParser::kMaxSelectorParts) {
                     why = Format("a selector of more than {} parts", UICssParser::kMaxSelectorParts);
                     return std::nullopt;
                 }
-                selector.compounds.push_back(std::move(compound));
+                selector.compounds.push_back(std::move(*compound));
             }
             if (selector.compounds.empty()) {
                 why = "an empty selector";
@@ -207,8 +223,8 @@ namespace BECore {
                     return std::nullopt;
                 }
             }
-            selector.specificity =
-                std::min(ids, kMaxSpecificityField) * kIdSpecificity + std::min(classes, kMaxSpecificityField) * kClassSpecificity + std::min(tags, kMaxSpecificityField) * kTagSpecificity;
+            selector.specificity = std::min(counts.ids, kMaxSpecificityField) * kIdSpecificity + std::min(counts.classes, kMaxSpecificityField) * kClassSpecificity +
+                                   std::min(counts.tags, kMaxSpecificityField) * kTagSpecificity;
             return selector;
         }
 
