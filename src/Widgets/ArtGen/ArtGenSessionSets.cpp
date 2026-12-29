@@ -386,6 +386,12 @@ namespace BECore {
         return set->unsaved;
     }
 
+    void ArtGenSession::AppendUnsaved(ControlError& error, StringView name) const {
+        if (const Optional<String> unsaved = UnsavedOf(name)) {
+            error.message = Format("{}; manifest.json is not written: {}", error.message, *unsaved);
+        }
+    }
+
     void ArtGenSession::QueueSet(StringView name) {
         if (std::none_of(_setQueue.begin(), _setQueue.end(), [&](const String& queued) { return StringView(queued) == name; })) {
             _setQueue.push_back(String(name));
@@ -1492,7 +1498,11 @@ namespace BECore {
             return std::unexpected(InvalidParams("'job' must be a string"));
         }
         const String job = IsGiven(params, "job") ? *GetParamString(params, "job") : String();
-        return KeepSet(*set, StringView(job));
+        auto answer = KeepSet(*set, StringView(job));
+        if (!answer) {
+            AppendUnsaved(answer.error(), *set);
+        }
+        return answer;
     }
 
     std::expected<ArtGenMoreAnswer, ControlError> ArtGenSession::HandleMore(JsonView params) {
@@ -1543,9 +1553,7 @@ namespace BECore {
         }
         auto answer = AcceptSet(*set);
         if (!answer) {
-            if (const Optional<String> unsaved = UnsavedOf(*set)) {
-                answer.error().message = Format("{}; manifest.json is not written: {}", answer.error().message, *unsaved);
-            }
+            AppendUnsaved(answer.error(), *set);
         }
         return answer;
     }

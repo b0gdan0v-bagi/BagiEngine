@@ -1849,6 +1849,22 @@ namespace BECore::Tests {
         EXPECT_EQ(CountKept(OnDisk("kfail")), 3);
     }
 
+    TEST_F(ArtGenSetSessionTest, AKeepThatFailsHalfwayTellsTheManifestThatWasNotWritten) {
+        ASSERT_TRUE(Enqueue("khalf", "a\nb").has_value());
+        RunAndPickAll("khalf");
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("khalf"));
+        ASSERT_EQ(AcceptAllCall("khalf").ErrorCode(), "");
+        const Path blocker(Format("{}{}", ManifestPath(_root, "khalf").View(), kAtomicTempSuffix));
+        MakeDirectory(blocker);
+
+        gKeepFailOn = "b";
+        const ControlReply refused = Call("artgen_keep", R"({"set":"khalf"})");
+        EXPECT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        const String message = refused.ErrorMessage();
+        EXPECT_NE(message.find("kept before it: a"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("manifest.json is not written"), String::npos) << message.c_str();
+    }
+
     TEST_F(ArtGenSetSessionTest, ARowTheAppNoLongerHoldsIsNotKeptAndAPickOfItsOwnSeedWritesItAgain) {
         ASSERT_TRUE(Enqueue("gone", "a").has_value());
         RunAndPickAll("gone");

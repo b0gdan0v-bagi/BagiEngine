@@ -619,6 +619,8 @@ namespace BECore {
         void SaveSet(ArtGenSet& set);
         /// The `unsaved` member of an answer about the set @p name: why its manifest is not written; none when it is, or there is no such set
         [[nodiscard]] Optional<String> UnsavedOf(StringView name) const;
+        /// An error has no `unsaved` member: a call that failed halfway says it in the message
+        void AppendUnsaved(ControlError& error, StringView name) const;
         /// The row's pick is @p seed now, so the inbox shows and sends no other
         void NoteInboxPick(StringView set, StringView job, int64_t seed);
         /// The document of a preset: a draft's @p presetData, else the text of the saved one by @p preset (empty when unknown)
