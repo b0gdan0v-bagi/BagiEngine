@@ -2,7 +2,7 @@
 
 #include <BECore/Math/Angles.h>
 #include <BECore/Scene/ComponentProblems.h>
-#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Generated/WindComponent.gen.hpp>
 #include <cmath>
@@ -10,17 +10,11 @@
 namespace BECore {
 
     void WindComponent::OnAttached() {
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddWind(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddWind(*this, {}); });
     }
 
     void WindComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveWind(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveWind(*this, {}); });
     }
 
     void WindComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {

@@ -161,6 +161,17 @@ namespace BECore::Tests {
         EXPECT_EQ(Filled().fog.density, Fog3D{}.density);
     }
 
+    TEST_F(SceneSpatialEnvironmentTest, ARemovedComponentLeavesThePicture) {
+        Node("First").RemoveComponent("EnvironmentComponent"_intern);
+        ASSERT_TRUE(Fill());
+        ASSERT_TRUE(Filled().environment.has_value());
+        EXPECT_EQ(Filled().environment->intensity, 1.0f) << "the second component's own field";
+
+        Node("Second").RemoveComponent("EnvironmentComponent"_intern);
+        ASSERT_TRUE(Fill());
+        EXPECT_FALSE(Filled().environment.has_value());
+    }
+
     TEST_F(SceneSpatialEnvironmentTest, AnEditOfTheFieldsShowsInTheNextFillWithoutAReloadAndANewPathLoadsOnce) {
         ASSERT_TRUE(Fill());
         ASSERT_TRUE(Fill());

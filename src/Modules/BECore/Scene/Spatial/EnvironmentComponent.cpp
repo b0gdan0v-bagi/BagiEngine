@@ -6,7 +6,7 @@
 #include <BECore/Renderer/Environment/EnvironmentPair.h>
 #include <BECore/Renderer/Render3D/EnvironmentTexture.h>
 #include <BECore/Scene/ComponentProblems.h>
-#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Generated/EnvironmentComponent.gen.hpp>
 
@@ -46,17 +46,11 @@ namespace BECore {
     }  // namespace
 
     void EnvironmentComponent::OnAttached() {
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddEnvironment(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddEnvironment(*this, {}); });
     }
 
     void EnvironmentComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveEnvironment(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveEnvironment(*this, {}); });
     }
 
     void EnvironmentComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {

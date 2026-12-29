@@ -11,12 +11,11 @@
 #include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Spatial/SpatialMeshKey.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /// What one part of a mesh renderer looks like: the texture multiplied by the tint, the tint alone without a texture. With a material file
     /// the tint multiplies the material's, and a texture or a sprite named here replaces its `baseColor`
@@ -104,7 +103,7 @@ namespace BECore {
 
         LoadedPart _body;
         LoadedPart _face;
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        SpatialRegistration _registration;
         uint32_t _motionOwner = 0;
     };
 

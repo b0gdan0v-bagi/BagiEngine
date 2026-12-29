@@ -54,17 +54,11 @@ namespace BECore {
     void TerrainComponent::OnAttached() {
         Refresh();
         LoadMaterial();
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddTerrain(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddTerrain(*this, {}); });
     }
 
     void TerrainComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveTerrain(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveTerrain(*this, {}); });
     }
 
     void TerrainComponent::CollectAssets(Vector<PoolString>& assets) const {
@@ -87,8 +81,8 @@ namespace BECore {
     void TerrainComponent::LoadMaterial() {
         MeshRendererComponent::Load(_material, _surface, "TerrainComponent");
         // The instances of the last fill borrow a material file that may have just been let go
-        if (_system != nullptr) {
-            _system->OnTerrainMaterialChanged({});
+        if (SceneSpatialSystem* const system = _registration.GetSystem()) {
+            system->OnTerrainMaterialChanged({});
         }
     }
 

@@ -4,11 +4,10 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 #include <cstdint>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /// The directional light and the ambient light of the 3D pass of a scene, turned by its node (`Scene/Spatial/CLAUDE.md`)
     class DirectionalLightComponent : public IComponent {
@@ -42,7 +41,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _shadowDistance = DirectionalShadow::kDefaultDistance;         ///< DirectionalShadow::distance
 
     private:
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        SpatialRegistration _registration;
     };
 
 }  // namespace BECore

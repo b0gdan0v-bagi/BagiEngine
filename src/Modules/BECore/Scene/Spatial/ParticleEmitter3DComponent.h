@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Render3D/Billboard.h>
 #include <BECore/Scene/Components/ParticleEmitterBaseComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 #include <BECore/Utils/PassKey.h>
 
 namespace BECore {
@@ -45,8 +46,8 @@ namespace BECore {
         void BurstByAction() override;
 
     private:
-        Vector<Billboard> _billboards;          ///< what `BuildGroup` spans, reserved with the pool
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        Vector<Billboard> _billboards;  ///< what `BuildGroup` spans, reserved with the pool
+        SpatialRegistration _registration;
     };
 
 }  // namespace BECore
