@@ -1,5 +1,6 @@
 #include "SpriteLibraryPanel.h"
 
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
@@ -54,21 +55,7 @@ namespace BECore {
                 return;
             }
 
-            const float textureWidth = texture->GetWidth();
-            const float textureHeight = texture->GetHeight();
-            const ThumbnailUv uv = ComputeThumbnailUv(entry.srcRect, textureWidth, textureHeight);
-            const float sourceWidth = (uv.u1 - uv.u0) * textureWidth;
-            const float sourceHeight = (uv.v1 - uv.v0) * textureHeight;
-            const FitSize fit = FitInside(sourceWidth, sourceHeight, kThumbnailSize, kThumbnailSize, true);
-
-            DrawCheckerRect(drawList, origin, corner, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg), kThumbnailCheckerCell);
-            if (fit.w <= 0.0f || fit.h <= 0.0f) {
-                return;
-            }
-            const ImVec2 imageMin(origin.x + (kThumbnailSize - fit.w) * kHalf, origin.y + (kThumbnailSize - fit.h) * kHalf);
-            const ImVec2 imageMax(imageMin.x + fit.w, imageMin.y + fit.h);
-            const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
-            drawList->AddImage(id, imageMin, imageMax, ImVec2(uv.u0, uv.v0), ImVec2(uv.u1, uv.v1));
+            DrawTextureInSquare(*drawList, *texture, entry.srcRect, origin, kThumbnailSize, kThumbnailCheckerCell);
         }
 
         void DrawTooltip(const SpriteEntry& entry, SpriteAtlasState state) {

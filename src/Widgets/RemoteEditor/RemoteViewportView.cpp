@@ -4,11 +4,11 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/ScenePickControl.h>
 #include <CoreSDL/SDLScreenshot.h>
-#include <EASTL/algorithm.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
+#include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -43,15 +43,11 @@ namespace BECore {
     }  // namespace
 
     Rect FitRemotePicture(const Rect& area, uint32_t width, uint32_t height) {
-        if (width == 0 || height == 0 || area.w <= 0.0f || area.h <= 0.0f) {
+        const FitSize fit = FitInside(static_cast<float>(width), static_cast<float>(height), area.w, area.h, true);
+        if (fit.w <= 0.0f || fit.h <= 0.0f) {
             return {};
         }
-        const float pictureWidth = static_cast<float>(width);
-        const float pictureHeight = static_cast<float>(height);
-        const float scale = eastl::min(area.w / pictureWidth, area.h / pictureHeight);
-        const float shownWidth = pictureWidth * scale;
-        const float shownHeight = pictureHeight * scale;
-        return {area.x + (area.w - shownWidth) * 0.5f, area.y + (area.h - shownHeight) * 0.5f, shownWidth, shownHeight};
+        return {area.x + (area.w - fit.w) * 0.5f, area.y + (area.h - fit.h) * 0.5f, fit.w, fit.h};
     }
 
     Optional<RemotePicturePoint> PointOfRemotePicture(const Rect& image, float x, float y) {
