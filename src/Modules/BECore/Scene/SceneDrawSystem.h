@@ -12,8 +12,7 @@ namespace BECore {
      * @brief The draw pass of a scene: a loop over the dense draw list.
      *
      * The list (SceneDrawList, a member of the scene) holds one entry per drawing component of a visible node, in draw order. Run() rebuilds
-     * it when Scene::IsDrawListValid() is false, that is after a node was added, removed, moved, put on another layer or draw key, shown or
-     * hidden, a component was added or removed, or the editor flags changed; a steady frame only loops. The rebuild orders an item per node
+     * it when Scene::IsDrawListValid() is false; a steady frame only loops. The rebuild orders an item per node
      * (BuildItems()), writes each node's rank (its index in the items) before any OnDraw() so a component can ask Scene::GetDrawRank() in
      * O(1), and then fills the entries from the items. The order is the one documented at Scene::Draw().
      *

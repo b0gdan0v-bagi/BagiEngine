@@ -273,14 +273,19 @@ namespace BECore {
          * scene is active. Drawing is not an event: override OnDraw().
          *
          * SceneEvents::SceneUpdateEvent, SceneFixedUpdateEvent and SceneSimulationEvent are not delivered through the global channel: the component joins the
-         * update list of its scene, which Scene::Update() runs while the scene is active, the last registered first. That needs the scene,
+         * update list of its scene, which Scene::Update() runs. That needs the scene,
          * so call it from OnAttached(); without one (Initialize(), a removed component) the event goes through the channel with the per-call
          * filter below, and a hand SceneEvents::SceneUpdateEvent::Emit() reaches only that kind of subscriber. The component leaves the list when it leaves
          * its node (SceneNode::RemoveComponent, RemoveChild); a node that only moves stays. For every other event the connection is
          * permanent and only the call is filtered, so switching the active scene never connects or disconnects anything.
          *
-         * Connecting or disconnecting from inside a handler is tolerated, but the order of delivery after it is not a contract (Events/CLAUDE.md);
-         * a component that a handler adds to a node registers in an update list without harm and is first called in the next pass.
+         * The lists run only while the scene is active, read once at the start of Scene::Update(): an inactive scene updates no component, and a
+         * handler that switches the active scene does not cut the pass. A disabled component is passed over. The last registered runs first; the
+         * components of a node whose class allows several (AllowsSeveral()) register anew, the last of the node first, when one joins or moves
+         * (inside a pass: after it), so they run in node order. A handler may add and remove nodes and components: a component it adds first runs in
+         * the next pass (Scene::Update() says what a pass is), and one it removes or disables that has not run yet does not run.
+         *
+         * Connecting or disconnecting from inside a handler is tolerated, but the order of delivery after it is not a contract (Events/CLAUDE.md).
          */
         template <typename Event, auto Handler, typename T>
         void SubscribeInScene(T* instance) {

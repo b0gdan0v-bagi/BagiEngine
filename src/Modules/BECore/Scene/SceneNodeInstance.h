@@ -137,15 +137,9 @@ namespace BECore {
      * The reference is the node's SceneNode::GetSourceRef(). What differs from the node file is the override; what equals it is
      * left out, so an untouched instance is a bare `<node ref="..."/>`.
      *
-     * - **Baseline:** the node file expanded without overrides, the instances it nests included, and read with DeserializeNode, so both
-     *   sides go through the same serializer and compare whatever spelling the file uses (`color=".."` or `<color>`). Both are serialized
-     *   without the fields the live component at the same place does not save, generated nodes left out.
-     * - **Node level:** the attributes of `kNodeOverrideAttributes` are written only when they differ. A reference can override nothing else of the node itself,
-     *   so it refuses when the type or another own field differs from the baseline's.
-     * - **Components and child nodes:** diffed against the file's own element (AppendNodeTreeDiff, `Overrides/CLAUDE.md`):
-     *   single fields and list items as patch elements where they can be said so, components and children removed and
-     *   added, a new child as AppendChildNodeElement writes it. What did not change is not named. It refuses where no
-     *   reference can say the change.
+     * - **Baseline and diff:** `Overrides/CLAUDE.md`, "The diff" and "Components and child nodes". It refuses where no reference can say the change.
+     * - **Node level:** a reference overrides nothing of the node itself besides `kNodeOverrideAttributes`, so it refuses when the type or another own
+     *   field differs from the node file's.
      * - **Round trip:** the reference just built is expanded again and read; its own text must expand with no warning (what
      *   the node files bring with them does not count) and its node, with its components and authored children, must
      *   serialize equal to the live one. Failing that, each differing field is written whole (NodeOverrideDepth::WholeFields)

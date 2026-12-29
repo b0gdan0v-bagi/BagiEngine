@@ -73,8 +73,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 - A quad of `shape` `Ellipse` is geometry (`SceneEllipseMesh`) built through `GetWorld2D()`, so every transform takes one path; culling and picking still take the box.
 - A quad or sprite whose box cannot reach the render output is culled; `OnDraw()` is never culled.
-- A lower layer is drawn first (negative = background). On one layer: scene order, parent before children, later siblings on top. A child does not inherit its parent's layer.
-- **Draw groups** (`SortingGroupComponent`): the subtree is one block at the node's own layer and scene order. In it: the node, then those below by layer (a negative one is a shadow pass under its layer 0), `SetDrawKey()` of the group's child they hang from, scene order. Groups nest.
+- Layers, scene order and draw groups (`SortingGroupComponent`): the comment of `Scene::Draw()`.
 - **Run-time node state**, never saved or copied: `SetDrawKey()` and `SetVisible(false)`: the subtree is not drawn, takes no pointer input and is not picked; it keeps its ranks and still updates. The editor flag `Hidden` draws the same way, and so does a streamed piece that is not whole, apart from the flag (`IsDrawn()`).
 - **Override `OnDraw()`, never subscribe to draw.** Only the active scene draws. `OnDraw()` only reads state and issues renderer calls: it must not add or remove nodes or components, call `SetLayer()`, `SetDrawKey()` or `SetVisible()`, or change the editor flags: the list holds raw pointers and is stale after such a change (Debug asserts).
 - **A node's layer changes only through `SceneNode::SetLayer()`**: a write to the reflected `_layer` shows only after a rebuild that nothing triggers.
@@ -141,6 +140,6 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 
 ## Gotchas
 
-- **Update events are lists, input events are global.** `SubscribeInScene` of `SceneUpdateEvent`, `SceneFixedUpdateEvent` or `SceneSimulationEvent` registers in a list of the scene (`SceneUpdateList.h`) that `Scene::Update()` runs when the scene was active at its start. Last registered first, so the components of a node that allow several register anew, the last of the node first, when one joins or moves (inside a pass: after it) and run in node order. A handler may add and remove nodes and components: an added one runs from the next pass. A fixed step is the fixed pass, then the simulation pass. `MouseButtonDownEvent` and `ActionEvent` are global: `SubscribeInScene` filters them by `IsActive()`, plain `Subscribe` makes an inactive scene react.
+- **Update events are lists, input events are global.** `SubscribeInScene` of `SceneUpdateEvent`, `SceneFixedUpdateEvent` or `SceneSimulationEvent` registers in a list of the scene (`SceneUpdateList.h`) that `Scene::Update()` runs; who runs and in which order: the comment of `IComponent::SubscribeInScene`. `MouseButtonDownEvent` and `ActionEvent` are global: `SubscribeInScene` filters them by `IsActive()`, plain `Subscribe` makes an inactive scene react.
 - A component that reads a model owned by its `IApp` does nothing unless `AppManager::GetActive()` is that app.
 - Do not keep `SceneNode*` / `IComponent*` across scene edits; hold `IntrusivePtr` or look up again.
