@@ -26,6 +26,37 @@ namespace BECore {
         return {};
     }
 
+    pugi::xml_node RemoveTooDeepElements(pugi::xml_node root, size_t maxDepth) {
+        pugi::xml_node first;
+        pugi::xml_node node = root;
+        size_t depth = root.type() == pugi::node_element ? 1 : 0;
+        while (node) {
+            if (depth >= maxDepth) {
+                for (pugi::xml_node child = node.first_child(); child;) {
+                    const pugi::xml_node next = child.next_sibling();
+                    if (child.type() == pugi::node_element) {
+                        RemoveSubtree(child);
+                        first = first ? first : node;
+                    }
+                    child = next;
+                }
+            } else if (const pugi::xml_node child = node.first_child()) {
+                node = child;
+                ++depth;
+                continue;
+            }
+            while (node != root && !node.next_sibling()) {
+                node = node.parent();
+                --depth;
+            }
+            if (node == root) {
+                break;
+            }
+            node = node.next_sibling();
+        }
+        return first;
+    }
+
     void RemoveSubtree(pugi::xml_node node) {
         pugi::xml_node current = node;
         while (current) {
