@@ -698,6 +698,7 @@ namespace BECore {
         }
         if (info->size > ReaderLimits::kMaxXmlDocumentBytes) {
             result.errors.push_back(Format("scene file '{}' is {} bytes, over the {} of an XML document", sceneConfigFile.View(), info->size, ReaderLimits::kMaxXmlDocumentBytes));
+            result.cutByLimit = true;
             return result;
         }
         // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
@@ -718,6 +719,7 @@ namespace BECore {
             if (const int32_t line = LineOfTooDeepElement(out, bytes, parsed); line >= 0) {
                 out.reset();
                 result.errors.push_back(Format("scene file '{}', line {} is nested deeper than {} elements", sceneConfigFile.View(), line, ReaderLimits::kMaxXmlNesting));
+                result.cutByLimit = true;
                 return result;
             }
         }

@@ -180,6 +180,7 @@ namespace BECore::Tests {
         const Path scene = WriteScene(DeepNode(kDepth));
         pugi::xml_document out;
         const NodeExpansion read = LoadSceneDocument(scene, out);
+        EXPECT_TRUE(read.cutByLimit);
         ASSERT_EQ(read.errors.size(), 1u);
         EXPECT_TRUE(Says(read.errors.front(), "SceneConfig.xml")) << read.errors.front().c_str();
         EXPECT_FALSE(out.first_child());
@@ -208,6 +209,7 @@ namespace BECore::Tests {
         ResizeFile(scene, ReaderLimits::kMaxXmlDocumentBytes + 1);
         pugi::xml_document out;
         const NodeExpansion read = LoadSceneDocument(scene, out);
+        EXPECT_TRUE(read.cutByLimit);
         ASSERT_EQ(read.errors.size(), 1u);
         EXPECT_TRUE(Says(read.errors.front(), limit)) << read.errors.front().c_str();
         EXPECT_FALSE(out.first_child());
