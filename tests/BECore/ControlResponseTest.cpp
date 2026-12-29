@@ -47,6 +47,14 @@ namespace BECore::Tests {
             return Format(R"({{"id":{},"ok":true,"result":{}}})", id, resultText);
         }
 
+        void AppendOk(String& out, StringView id, FunctionRef<void(JsonWriter&)> writeResult) {
+            const std::expected<void, ControlError> written = TryAppendOkResponse(out, id, [&writeResult](JsonWriter& writer) -> std::expected<void, ControlError> {
+                writeResult(writer);
+                return {};
+            });
+            EXPECT_TRUE(written.has_value());
+        }
+
         class ControlResponseTest : public ::testing::Test {
         protected:
             ControlReplyFn Raw() {
@@ -84,7 +92,7 @@ namespace BECore::Tests {
         for (const StringView id : ids) {
             for (const ResultCase& result : results) {
                 String text;
-                AppendOkResponse(text, id, result.write);
+                AppendOk(text, id, result.write);
                 EXPECT_EQ(text, OkText(id, result.text));
             }
         }
@@ -92,14 +100,14 @@ namespace BECore::Tests {
 
     TEST_F(ControlResponseTest, OkResponseHasItsKeysInAlphabeticalOrder) {
         String empty;
-        AppendOkResponse(empty, "1", [](JsonWriter& writer) {
+        AppendOk(empty, "1", [](JsonWriter& writer) {
             writer.BeginObject();
             writer.EndObject();
         });
         EXPECT_EQ(empty, R"({"id":1,"ok":true,"result":{}})");
 
         String one;
-        AppendOkResponse(one, R"("x")", [](JsonWriter& writer) {
+        AppendOk(one, R"("x")", [](JsonWriter& writer) {
             writer.BeginObject();
             writer.Member("a", 1);
             writer.EndObject();
@@ -120,11 +128,22 @@ namespace BECore::Tests {
 
         // The envelope's own object counts as a level; an EXPECT of the writer would fail the case
         String text;
-        AppendOkResponse(text, "1", [&deep](JsonWriter& writer) { WriteJson(writer, deep.Root()); });
+        AppendOk(text, "1", [&deep](JsonWriter& writer) { WriteJson(writer, deep.Root()); });
 
         const ControlReply reply{StringView(text.c_str(), text.size())};
         ASSERT_TRUE(reply.View().IsValid());
         EXPECT_TRUE(reply.IsOk());
+    }
+
+    TEST_F(ControlResponseTest, TheDeprecatedAppendIsFalseAndAppendsNothingWithoutOneCompleteValue) {
+        String out("prefix ");
+        const AssertBridge::Capture misuse;  // the writer reports a value that is missing or left open as a failed EXPECT too
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+        EXPECT_FALSE(AppendOkResponse(out, "1", [](JsonWriter&) {}));
+        EXPECT_FALSE(AppendOkResponse(out, "1", [](JsonWriter& writer) { writer.BeginObject(); }));
+#pragma GCC diagnostic pop
+        EXPECT_EQ(out, String("prefix "));
     }
 
     TEST_F(ControlResponseTest, ErrorResponseBytesAreThePinnedText) {
@@ -136,7 +155,7 @@ namespace BECore::Tests {
 
     TEST_F(ControlResponseTest, AppendingKeepsWhatIsAlreadyInTheString) {
         String out("prefix ");
-        AppendOkResponse(out, "1", [](JsonWriter& writer) { writer.Value(true); });
+        AppendOk(out, "1", [](JsonWriter& writer) { writer.Value(true); });
         AppendErrorResponse(out, "2", MakeControlError("c", "m"));
 
         EXPECT_EQ(out, String(R"(prefix {"id":1,"ok":true,"result":true}{"error":{"code":"c","message":"m"},"id":2,"ok":false})"));
@@ -146,7 +165,7 @@ namespace BECore::Tests {
         String out;
         const auto write = [&out] {
             out.clear();
-            AppendOkResponse(out, "7", [](JsonWriter& writer) {
+            AppendOk(out, "7", [](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("frame", 12);
                 writer.Member("paused", false);

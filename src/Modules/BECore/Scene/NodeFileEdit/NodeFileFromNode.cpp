@@ -5,6 +5,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeInstance.h>
@@ -131,6 +132,7 @@ namespace BECore {
         if (auto written = WriteFileAtomically(target.View(), text.ToText()); !written) {
             return std::unexpected(Format("'{}' cannot be written: {}", target.View(), written.error()));
         }
+        NoteProjectFileWritten(fileSystem, target);
         return target;
     }
 

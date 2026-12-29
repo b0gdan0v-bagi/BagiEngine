@@ -130,24 +130,14 @@ namespace BECore {
             font->_impl->info.gpos = 0;
         }
         font->_impl->hasFamilyName = tables->name;
-        font->_path = name;
-        font->_state = ResourceState::Loaded;
+        font->MarkLoaded(name);
         return font;
     }
 
     void Font::SetFailed(PoolString name) {
-        _path = name;
         _data.clear();
         _impl.reset();
-        _state = ResourceState::Failed;
-    }
-
-    ResourceState Font::GetState() const {
-        return _state;
-    }
-
-    PoolString Font::GetPath() const {
-        return _path;
+        MarkFailed(name);
     }
 
     String Font::GetFamilyName() const {

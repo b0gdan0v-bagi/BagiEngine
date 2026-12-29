@@ -54,7 +54,7 @@ For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the 
 
 ## The editor's MCP server
 
-`--mcp` (`.claude/rules/control-startup.md`), the MCP panel's Start MCP and the preference `autostartMcp` turn it on; Stop MCP ends it (`StopMcpServerRequestEvent`), which drops the issued tokens. What is said over it: `BECore/Mcp/CLAUDE.md`. `Application` owns it, only in a build with the editor.
+`--mcp` (`.claude/rules/control-startup.md`), the MCP panel's Start MCP and the preference `autostartMcp` turn it on; Stop MCP ends it (`StopMcpServerRequestEvent`), which drops the issued tokens. What is said over it: `BECore/Mcp/CLAUDE.md`. `ControlServerHost` (`src/Application/`) owns it, only in a build with the editor.
 
 - One `POST` is one message and its answer: 200 with the JSON, or 202 with nothing for a notification. No session and no event stream. `prompts/*` are answered from the table, as `guide` is: no editor call.
 - **An issued client** keeps its changes in an edit group, one history step named after the client; when it opens and commits is in `McpServer.h`.

@@ -7,9 +7,13 @@
 #include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/SchemaExportReference.h>
+#include <BECore/UI/UIBoxStyle.h>
+#include <BECore/UI/UIElementStyle.h>
+#include <BECore/UI/UITextEffects.h>
 #include <BECore/Widgets/IWidget.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/JsonDoc.h>
@@ -67,6 +71,33 @@ namespace BECore::Tests {
             for (size_t i = 0; i < count; ++i) {
                 steps[reversed ? count - 1 - i : i](registry);
             }
+        }
+
+        /// The names of the attributes `Serialize` of @p value writes, sorted
+        template <typename T>
+        Vector<String> WrittenAttributes(const T& value) {
+            XmlSerializer serializer;
+            value.Serialize(serializer);
+            Vector<String> names;
+            for (const pugi::xml_attribute attribute : serializer.GetRootNode().attributes()) {
+                names.emplace_back(attribute.name());
+            }
+            eastl::sort(names.begin(), names.end());
+            return names;
+        }
+
+        /// The `flatMembers` of the desc of @p T as the schema writes them, sorted
+        template <typename T>
+        Vector<String> FlatMembersOf() {
+            const IntrusivePtr<TypeSchemaDesc> schema = MakeTypeSchemaDesc(DescribeType<T>());
+            Vector<String> names;
+            if (schema->flatMembers) {
+                for (const TextView name : *schema->flatMembers) {
+                    names.emplace_back(name.View());
+                }
+            }
+            eastl::sort(names.begin(), names.end());
+            return names;
         }
 
         /// The member @p key of @p object, which has to be there
@@ -304,6 +335,51 @@ namespace BECore::Tests {
         const JsonView range = MemberOf(attributes, "range");
         ASSERT_TRUE(range.IsArray());
         EXPECT_EQ(ItemAt(range, 1).AsDouble(), 100.0);
+    }
+
+    TEST_F(SchemaExportTest, ATypeThatIsOneAttributeTextSaysSo) {
+        for (const TypeDesc* desc : {&DescribeType<UIColor>(), &DescribeType<UIEdges>()}) {
+            const JsonDoc type = DocOf(*MakeTypeSchemaDesc(*desc));
+            EXPECT_EQ(String(Member(type, "attributeText").Raw()), "true");
+            EXPECT_FALSE(type.Root().Find("flatMembers").has_value());
+        }
+        EXPECT_FALSE(DocOf(*MakeTypeSchemaDesc(DescribeType<Color>())).Root().Find("attributeText").has_value()) << "a plain colour is an element";
+    }
+
+    TEST_F(SchemaExportTest, AFlatTypeNamesTheAttributesItWrites) {
+        UIElementStyle style;
+        style.visible = false;
+        style.rect.anchor = UIAnchor::Center;
+        style.rect.anchorMin = Vec2{0.1f, 0.1f};
+        style.rect.anchorMax = Vec2{0.9f, 0.9f};
+        style.rect.pivot = Vec2{0.5f, 0.5f};
+        style.rect.x = style.rect.y = style.rect.width = style.rect.height = UILength::Px(1.0f);
+        style.rect.minWidth = style.rect.maxWidth = style.rect.minHeight = style.rect.maxHeight = UILength::Px(2.0f);
+        style.rect.aspectRatio = 2.0f;
+        style.rect.aspectMode = UIAspectMode::Fill;
+        style.rect.margin.left = 1.0f;
+        style.rect.flex = 1.0f;
+        style.rect.region = "safe"_intern;
+        style.stack.direction = UIStackDirection::Horizontal;
+        style.stack.spacing = 1.0f;
+        style.stack.padding.left = 1.0f;
+        style.stack.wrap = true;
+        style.stack.crossAlign = UIStackAlign::End;
+        style.fontSize = 12.0f;
+        EXPECT_EQ(FlatMembersOf<UIElementStyle>(), WrittenAttributes(style));
+
+        UIBoxStyle box;
+        box.cornerRadius = UICorners::Uniform(1.0f);
+        box.borderWidth = 1.0f;
+        box.borderColor = box.gradientColor = box.highlight = UIColor(1, 2, 3, 4);
+        box.gradientDirection = UIGradientDirection::Vertical;
+        box.shadow.blur = box.glow.blur = 1.0f;
+        EXPECT_EQ(FlatMembersOf<UIBoxStyle>(), WrittenAttributes(box));
+
+        UITextEffects effects;
+        effects.outlineWidth = 1.0f;
+        effects.shadowOffsetX = 1.0f;
+        EXPECT_EQ(FlatMembersOf<UITextEffects>(), WrittenAttributes(effects));
     }
 
     TEST_F(SchemaExportTest, AMathTypeIsNamedInItsOpaqueDesc) {

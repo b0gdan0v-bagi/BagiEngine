@@ -12,6 +12,7 @@
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
 #include <Generated/ConfigDeserializerTest.gen.hpp>
+#include <TaskSystem/TaskManager.h>
 
 namespace BECore::Tests {
 
@@ -167,6 +168,23 @@ namespace BECore::Tests {
 
         EXPECT_EQ(probe.width, DeserializerProbe{}.width);
         EXPECT_TRUE(probe.title.ToStringView().empty());
+    }
+
+    TEST_F(ConfigDeserializerTest, LoadSerializedAsyncAnswersLikeTheBlockingForm) {
+        ASSERT_NO_FATAL_FAILURE(WriteProbeXml("probe.xml"));
+        auto& resources = CoreManager::GetResourceManager();
+        auto& tasks = CoreManager::GetTaskManager();
+
+        auto existingHandle = tasks.Run(resources.LoadSerializedAsync<DeserializerProbe>(VirtualPath("probe.xml")));
+        auto missingHandle = tasks.Run(resources.LoadSerializedAsync<DeserializerProbe>(VirtualPath("missing.xml")));
+        const auto existing = existingHandle->GetResult();
+        const auto missing = missingHandle->GetResult();
+
+        ASSERT_TRUE(existing.has_value());
+        ExpectProbe(*existing);
+        ASSERT_TRUE(missing.has_value());
+        EXPECT_EQ(missing->width, DeserializerProbe{}.width);
+        EXPECT_TRUE(missing->title.ToStringView().empty());
     }
 
     TEST_F(ConfigDeserializerTest, CommentsInAnArrayAreNoElements) {

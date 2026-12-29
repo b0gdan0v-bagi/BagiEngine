@@ -4,7 +4,7 @@
 
 namespace BECore {
 
-    class SDL3ApplicationFabric : public IApplicationFabric {
+    class [[deprecated("use CreateSdlApplication")]] SDL3ApplicationFabric : public IApplicationFabric {
         BE_CLASS(SDL3ApplicationFabric)
     public:
         bool Create(const ApplicationConfig& config, const ApplicationOptions& options) override;

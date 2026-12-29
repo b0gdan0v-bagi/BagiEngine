@@ -188,6 +188,9 @@ namespace BECore {
         writeState(serializer);
         serializer.EndObject();
         serializer.EndObject();
+        if (const StringView limit = serializer.GetLimitError(); !limit.empty()) {
+            return MakeError(SaveErrorKind::WriteFailed, Format("The save for slot '{}' cannot be read back: {}", slot, limit));
+        }
         return WriteSlot(slot, serializer.GetData(), durability);
     }
 

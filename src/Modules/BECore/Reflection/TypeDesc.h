@@ -101,6 +101,11 @@ namespace BECore {
         /// Opaque: the math type that a type derived from one asks to be taken as (`using MathBase = Vec3;`), so that `MathTypeOf` answers for it; null for every
         /// other type. Deriving alone does not set it: a type with state of its own (`UIColor` and its token) would lose it in a whole write. Not part of `SameType`
         const TypeDesc* mathBase = nullptr;
+        /// The type is one attribute text in a file, never an element (`static constexpr bool kAttributeText` of its `Ser::DataAccessor`). Not part of `SameType`, as `flatMembers`
+        bool attributeText = false;
+        /// The type is flat in its owner: a field of it writes these attributes on the owner's element and nothing under the field's own name (`kFlatMembers` of its `Ser::DataAccessor`).
+        /// Empty for every other type
+        Span<const StringView> flatMembers{};
 
         /// The name of the class of an Object or a Pointer; empty when the type has none.
         [[nodiscard]] StringView ObjectName() const {
@@ -288,6 +293,17 @@ namespace BECore {
             typename T::MathBase;
         };
 
+        /// The form of a type in a file, said by its `Ser::DataAccessor` (`TypeDesc::attributeText`, `TypeDesc::flatMembers`)
+        template <typename T>
+        concept HasAttributeText = requires {
+            Ser::DataAccessor<T>::kAttributeText;
+        };
+
+        template <typename T>
+        concept HasFlatMembers = requires {
+            Ser::DataAccessor<T>::kFlatMembers;
+        };
+
         /// A `BE_CLASS` / `BE_EVENT` type: the macro declares `GetStaticTypeMeta`, whatever translation unit defines it
         template <typename T>
         concept HasStaticMeta = requires {
@@ -420,6 +436,12 @@ namespace BECore {
                         static_assert(std::is_base_of_v<typename T::MathBase, T> && sizeof(T) == sizeof(typename T::MathBase), "MathBase is a base of the type and holds all of its state");
                         desc.mathBase = &DescHolder<typename T::MathBase>::kValue;
                     }
+                }
+                if constexpr (HasAttributeText<T>) {
+                    desc.attributeText = Ser::DataAccessor<T>::kAttributeText;
+                }
+                if constexpr (HasFlatMembers<T>) {
+                    desc.flatMembers = Span<const StringView>(Ser::DataAccessor<T>::kFlatMembers, std::size(Ser::DataAccessor<T>::kFlatMembers));
                 }
             }
             return desc;

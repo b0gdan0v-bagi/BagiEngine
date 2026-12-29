@@ -88,9 +88,10 @@ namespace BECore {
         pugi::xml_node element = document.append_child(kSceneElement);
         element.append_attribute(kTypeAttribute).set_value("Scene");
         element.append_attribute(kNameAttribute).set_value(name.CStr());
-        if (like != nullptr && like->GetViewWidth() > 0.0f && like->GetViewHeight() > 0.0f) {
-            element.append_attribute(kViewWidthAttribute).set_value(like->GetViewWidth());
-            element.append_attribute(kViewHeightAttribute).set_value(like->GetViewHeight());
+        const Vec2 view = like != nullptr ? like->GetDefaultViewSize() : Vec2{};
+        if (view.x > 0.0f && view.y > 0.0f) {
+            element.append_attribute(kViewWidthAttribute).set_value(view.x);
+            element.append_attribute(kViewHeightAttribute).set_value(view.y);
         }
         XmlDeserializer deserializer;
         auto scene = New<Scene>();
@@ -129,9 +130,17 @@ namespace BECore {
         NodeFileImages& images = CoreManager::GetNodeFileImages();
         Vector<NodeFileImages::Change> changes;
         images.CollectChanges(changes);
+        // The load reads through the images, so the changes go in ahead of it: a refused one takes them out again
+        Vector<NodeFileImages::Change> before;
+        for (const NodeFileImages::Change& change : changes) {
+            if (Optional<NodeFileImages::Change> image = images.CopyImage(change.ref)) {
+                before.push_back(eastl::move(*image));
+            }
+        }
         images.Take(eastl::move(changes));
         const IntrusivePtr<SceneManager> fresh = LoadSceneManagerFromConfig(CoreManager::GetConfigManager(), images);
         if (fresh->GetScenes().empty()) {
+            images.Take(eastl::move(before));
             return false;
         }
 

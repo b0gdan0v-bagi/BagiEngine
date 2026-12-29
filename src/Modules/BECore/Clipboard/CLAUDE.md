@@ -33,7 +33,7 @@ The text clipboard of the app: `CoreManager::GetClipboard()` (`Clipboard`), with
 
 ## Desktop
 
-`SDLClipboardBackend` (`SDL/src/CoreSDL/SDLClipboard.h`) runs on `SDL_SetClipboardText` / `SDL_GetClipboardText`; `SDL3ApplicationFabric::Create` installs it (`MakePlatformClipboardBackend()`). It is available once SDL video is initialised, and a read finishes at once (answered at the next `Update()` all the same). A headless run (the `dummy` driver) keeps the clipboard in SDL's memory, so a control smoke never touches the system one. The paste shortcut (`IsPasteShortcut`: V with Cmd on Apple, Ctrl elsewhere, Shift allowed, Alt and the other primary modifier not, no key repeat) is turned into `RequestPaste()` by `SDLEventsProvider` under the rules of keys: not while paused and not while ImGui wants the keyboard.
+`SDLClipboardBackend` (`SDL/src/CoreSDL/SDLClipboard.h`) runs on `SDL_SetClipboardText` / `SDL_GetClipboardText`; `CreateSdlApplication` installs it (`MakePlatformClipboardBackend()`). It is available once SDL video is initialised, and a read finishes at once (answered at the next `Update()` all the same). A headless run (the `dummy` driver) keeps the clipboard in SDL's memory, so a control smoke never touches the system one. The paste shortcut (`IsPasteShortcut`: V with Cmd on Apple, Ctrl elsewhere, Shift allowed, Alt and the other primary modifier not, no key repeat) is turned into `RequestPaste()` by `SDLEventsProvider` under the rules of keys: not while paused and not while ImGui wants the keyboard.
 
 ## Browser
 

@@ -1,10 +1,8 @@
 #pragma once
 
-#include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Resource/BackgroundResourceLoader.h>
 
 namespace BECore {
-
-    class UIDocument;
 
     /**
      * @brief Loads `.ui.xml` files into UIDocument resources.
@@ -12,22 +10,16 @@ namespace BECore {
      * Parses the XML only (no element is created and no GPU is touched), so it may run on a pool thread. ResourceManager picks it for "x.ui.xml" before
      * XmlResourceLoader, which takes the plain ".xml".
      */
-    class UIDocumentLoader : public IResourceLoader {
+    class UIDocumentLoader : public BackgroundResourceLoader {
         BE_CLASS(UIDocumentLoader)
     public:
-        UIDocumentLoader() = default;
+        UIDocumentLoader();
         ~UIDocumentLoader() override = default;
 
         bool CanLoad(StringView extension) const override;
-        Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
-        IntrusivePtr<IResource> LoadSync(PoolString path) override;
-
-        bool LoadsOnAnyThread() const override {
-            return true;
-        }
 
     private:
-        IntrusivePtr<UIDocument> LoadInternal(PoolString path);
+        IntrusivePtr<IResource> Load(PoolString path) override;
     };
 
 }  // namespace BECore

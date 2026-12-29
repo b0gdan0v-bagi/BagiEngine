@@ -2,7 +2,7 @@
 
 #include <BECore/Audio/AudioDecode.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
-#include <BECore/Resource/IResource.h>
+#include <BECore/Resource/LoadedResource.h>
 
 namespace BECore {
 
@@ -12,7 +12,7 @@ namespace BECore {
      * Immutable once made, so the pool thread that loads it and the main thread that plays it never race. A clip that failed to load is
      * Failed with no samples; playing it does nothing.
      */
-    class AudioClip : public IResource {
+    class AudioClip : public LoadedResource {
         BE_CLASS(AudioClip)
     public:
         AudioClip() = default;
@@ -21,8 +21,6 @@ namespace BECore {
         [[nodiscard]] static IntrusivePtr<AudioClip> Create(PoolString path, DecodedAudio audio);
         [[nodiscard]] static IntrusivePtr<AudioClip> CreateFailed(PoolString path);
 
-        ResourceState GetState() const override;
-        PoolString GetPath() const override;
         uint64_t GetMemoryUsage() const override;
         PoolString GetTypeName() const override;
 
@@ -42,8 +40,6 @@ namespace BECore {
         [[nodiscard]] double GetDurationSeconds() const;
 
     private:
-        PoolString _path;
-        ResourceState _state = ResourceState::Unloaded;
         DecodedAudio _audio;
     };
 

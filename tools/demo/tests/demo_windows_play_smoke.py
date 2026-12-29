@@ -62,7 +62,7 @@ REFUSED_FLAGS = {"--control": "Control API: not available in this build", "--mcp
 # A PC with no sound output is no fault of the package
 NO_SOUND_LINES = ("SDLAudioBackend: no playback device", "Audio: the backend did not open an output")
 # What the Vulkan driver hidden costs on the way to the SDL renderer: the window is made again without the Vulkan flag, the Vulkan backend
-# says so and the fabric names the fallback
+# says so and CreateSdlApplication names the fallback
 NO_DRIVER_LINES = ("[SDLMainWindow] cannot create the window with SDL_WINDOW_VULKAN", "VulkanRendererBackend: SDL_Window was not created with SDL_WINDOW_VULKAN",
                    "ApplicationConfig: renderer 'VulkanRendererBackend' cannot start on this machine")
 # The SDL renderer has no GPU device, so nothing of the 3D start scene is drawn and the engine says so as an Error behind a real window.

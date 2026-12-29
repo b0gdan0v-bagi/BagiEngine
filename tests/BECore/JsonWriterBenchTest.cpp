@@ -114,7 +114,10 @@ namespace BECore::Tests {
             const StringView id = "7";
             const Measure measure = MeasureReply([&] {
                 sent.clear();
-                AppendOkResponse(sent, id, writeResult);
+                EXPECT_TRUE(TryAppendOkResponse(sent, id, [&writeResult](JsonWriter& writer) -> std::expected<void, ControlError> {
+                    writeResult(writer);
+                    return {};
+                }));
             });
             EXPECT_FALSE(sent.empty());
             return measure;

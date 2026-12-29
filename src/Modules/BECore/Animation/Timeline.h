@@ -28,15 +28,8 @@ namespace BECore {
      * Clips are visited in order of start, equal starts in insertion order; a sub-timeline is evaluated with its own local time (the
      * time minus its start).
      *
-     * **Yoyo.** With `Yoyo()` every second iteration (index 1, 3, ...) is the exact time reversal of a forward one: the clips are entered
-     * latest end first (equal ends in reverse insertion order), a tween writes `Lerp(from, to, Ease(type, 1 - p))` so the same curve is
-     * walked back and the last call of a clip is exactly its `from`, the `delay` of a clip sits at the end of its backward slot, a callback
-     * fires once per iteration at the mirrored time (`duration - at`), and a sub-timeline is played reversed as a whole (its own repeats
-     * and yoyo too).
-     *
-     * **Cost.** One outermost `Evaluate`, `Advance` or `Seek` returns in bounded time however short a repeated clip is and however deep
-     * repeats nest: past `kMaxStepVisits` it skips whole periods (an iteration, two with `Yoyo()`) of a repeat. The values and the direction
-     * are those of the full walk; the callbacks of a skipped iteration never fire.
+     * **Yoyo and cost.** `Yoyo()` plays every second iteration as the exact time reversal of a forward one. A call returns in bounded time: past
+     * `kMaxStepVisits` a repeat skips whole periods, whose callbacks never fire. Both: `Animation/CLAUDE.md`, rules 13 and 16.
      *
      * Move-only: a copy of the callbacks and of a sub-timeline could not share state.
      *
@@ -115,20 +108,20 @@ namespace BECore {
             return *this;
         }
 
-        /// With a repeat, every second iteration (index 1, 3, ...) runs backwards: an exact time reversal of the forward pass (see the class
-        /// comment). A single iteration is not changed by it
+        /// With a repeat, every second iteration (index 1, 3, ...) runs backwards (`Animation/CLAUDE.md`, rule 16). A single iteration is not
+        /// changed by it
         Timeline& Yoyo(bool enabled = true) {
             _yoyo = enabled;
             return *this;
         }
 
         /**
-         * @brief Applies the state of the timeline at @p time seconds since its start (the rules are in the class comment).
+         * @brief Applies the state of the timeline at @p time seconds since its start (the rules: `Animation/CLAUDE.md`).
          *
          * @p time must never go back between two calls; `Reset()` starts over. A negative @p time counts as zero, NaN is ignored (so is a
          * time that is not finite, for an endless timeline), and a call after the timeline is finished does nothing. A @p time that spans
-         * several iterations crosses every one of them: each ends with its exact final values and its callbacks (up to the class comment's
-         * "Cost").
+         * several iterations crosses every one of them: each ends with its exact final values and its callbacks (up to the
+         * bound of one call: rule 13 there).
          */
         void Evaluate(float time);
 
@@ -147,10 +140,8 @@ namespace BECore {
          *
          * A seek is a look, not a play: no callback clip fires (the ones at or before @p time count as fired), also in sub-timelines. Repeats
          * and yoyo are honoured (@p time is into the whole run), a time at or after `GetDuration()` finishes the timeline, a negative one is
-         * zero, NaN (and a time that is not finite, for an endless timeline) is ignored. A time far into a run of many iterations costs as
-         * much as a few of them. `Evaluate` and `Advance` go on from there. The stop
-         * check is honoured, and a `Seek` from a callback or a setter of a call in progress takes effect at once: that call ends where the
-         * seek was asked and writes nothing more.
+         * zero, NaN (and a time that is not finite, for an endless timeline) is ignored. `Evaluate` and `Advance` go on from there. What a long
+         * run costs and a `Seek` from inside a call: `Animation/CLAUDE.md`, rule 18.
          */
         void Seek(float time);
 

@@ -1,10 +1,8 @@
 #pragma once
 
-#include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Resource/BackgroundResourceLoader.h>
 
 namespace BECore {
-
-    class UIDocument;
 
     /**
      * @brief Loads `.ui.html` files, the web-style front-end, into UIDocument resources.
@@ -13,22 +11,16 @@ namespace BECore {
      * document by UIWebCompiler, and the document keeps that XML, so a canvas cannot tell which front-end wrote it. What the compile left out is logged as
      * warnings with the file and line. Reads text only (no element is created and no GPU is touched), so it may run on a pool thread.
      */
-    class UIWebDocumentLoader : public IResourceLoader {
+    class UIWebDocumentLoader : public BackgroundResourceLoader {
         BE_CLASS(UIWebDocumentLoader)
     public:
-        UIWebDocumentLoader() = default;
+        UIWebDocumentLoader();
         ~UIWebDocumentLoader() override = default;
 
         bool CanLoad(StringView extension) const override;
-        Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
-        IntrusivePtr<IResource> LoadSync(PoolString path) override;
-
-        bool LoadsOnAnyThread() const override {
-            return true;
-        }
 
     private:
-        IntrusivePtr<UIDocument> LoadInternal(PoolString path);
+        IntrusivePtr<IResource> Load(PoolString path) override;
     };
 
 }  // namespace BECore

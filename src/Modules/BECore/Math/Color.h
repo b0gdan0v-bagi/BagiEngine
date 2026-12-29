@@ -53,4 +53,11 @@ namespace BECore {
         return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
     }
 
+    /// Each channel is the product over 255, rounded: 255 x 255 is 255, 255 x 128 is 128, 200 x 128 is 100
+    [[nodiscard]] constexpr Color Multiply(Color a, Color b) {
+        constexpr unsigned kMaxChannel = 255;
+        const auto channel = [](unsigned left, unsigned right) { return static_cast<unsigned char>((left * right + kMaxChannel / 2) / kMaxChannel); };
+        return {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), channel(a.a, b.a)};
+    }
+
 }  // namespace BECore

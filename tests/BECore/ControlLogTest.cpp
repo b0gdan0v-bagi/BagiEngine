@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Logger/LogRingBuffer.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/Printers.h>
@@ -23,6 +24,16 @@ namespace BECore::Tests {
         }
 
         constexpr size_t kUnlimited = 100000;
+
+        /// Overfills the log ring until it has lost @p count lines, then flushes: Info lines, which no ControlLog keeps, and the warning about the loss, which it does
+        void LoseLines(size_t count) {
+            const LogRingBuffer<>& ring = LogRingBuffer<>::GetGlobal();
+            const size_t before = ring.GetDroppedCount();
+            while (ring.GetDroppedCount() < before + count) {
+                LogEvent::Emit(LogLevel::Info, "ControlLogTest filler");
+            }
+            LogEvent::Flush();
+        }
 
         class ControlLogTest : public ::testing::Test {
         protected:
@@ -150,6 +161,38 @@ namespace BECore::Tests {
         EXPECT_EQ(log.GetWarnings(), 6U);
 
         EXPECT_EQ(log.ReadSince(log.GetNextSequence() - 1, LogLevel::Warning, kUnlimited).dropped, 0U);
+    }
+
+    TEST_F(ControlLogTest, DroppedCountsTheLinesTheLogBufferHasLost) {
+        constexpr size_t kLost = 3;
+        LoseLines(kLost);
+        ControlLog log;
+        log.Start();
+        const uint64_t mark = log.GetNextSequence();
+
+        LoseLines(kLost);
+
+        EXPECT_EQ(log.ReadSince(0, LogLevel::Warning, kUnlimited).dropped, kLost) << "what was lost before Start() is not counted";
+        EXPECT_EQ(log.ReadSince(mark, LogLevel::Warning, kUnlimited).dropped, kLost);
+        EXPECT_EQ(log.ReadSince(log.GetNextSequence(), LogLevel::Warning, kUnlimited).dropped, 0U);
+
+        ControlLog late;
+        late.Start();
+        EXPECT_EQ(late.ReadSince(0, LogLevel::Warning, kUnlimited).dropped, 0U);
+    }
+
+    TEST_F(ControlLogTest, AMarkAtTheOldestKeptLineDoesNotCountAnEarlierLoss) {
+        constexpr size_t kCapacity = 4;
+        constexpr size_t kLost = 3;
+        ControlLog log(kCapacity);
+        log.Start();
+        LoseLines(kLost);
+        const uint64_t mark = log.GetNextSequence();
+        for (size_t i = 0; i < kCapacity; ++i) {
+            Log(LogLevel::Warning, Format("ControlLogTest later {}", i));
+        }
+
+        EXPECT_EQ(log.ReadSince(mark, LogLevel::Warning, kUnlimited).dropped, 0U);
     }
 
     TEST_F(ControlLogTest, TheLinesAreOldestFirstWithTheClockText) {

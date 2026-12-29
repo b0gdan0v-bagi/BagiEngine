@@ -30,4 +30,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(root.ParseAttribute<Color>("bad").has_value());
     }
 
+    TEST(ColorTest, AProductOfChannelsIsOver255AndRounded) {
+        const Color product = Multiply({255, 255, 200, 0}, {255, 128, 128, 255});
+
+        EXPECT_EQ(product.r, 255);
+        EXPECT_EQ(product.g, 128);
+        EXPECT_EQ(product.b, 100);
+        EXPECT_EQ(product.a, 0);
+    }
+
 }  // namespace BECore::Tests

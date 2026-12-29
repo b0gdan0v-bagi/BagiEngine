@@ -1,20 +1,15 @@
 #include "SDLWebPost.h"
 
+#include <CoreSDL/VisibleAscii.h>
+
 #ifdef __EMSCRIPTEN__
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Threading/BrowserMainThread.h>
 #include <BECore/Time/FrameDemand.h>
 #include <emscripten/em_asm.h>
-#include <emscripten/threading.h>
 #endif
 
 namespace BECore {
-
-    namespace {
-
-        constexpr unsigned char kFirstPrintable = 0x21;
-        constexpr unsigned char kLastPrintable = 0x7e;
-
-    }  // namespace
 
     bool IsWebPostPathValid(StringView path) {
         if (path.empty() || path.size() > kWebPostMaxPathBytes) {
@@ -24,8 +19,7 @@ namespace BECore {
             return false;
         }
         for (const char c : path) {
-            const auto byte = static_cast<unsigned char>(c);
-            if (byte < kFirstPrintable || byte > kLastPrintable || c == '\\') {
+            if (!IsVisibleAscii(c) || c == '\\') {
                 return false;
             }
         }
@@ -35,9 +29,8 @@ namespace BECore {
 #ifdef __EMSCRIPTEN__
     namespace {
 
-        // The page's script and its answers live on the main thread (a Worker has no window)
         void CheckOwner() {
-            ASSERT(emscripten_is_main_browser_thread(), "WebPost is used off the main thread");
+            AssertBrowserMainThread("WebPost");
         }
 
         // The JavaScript of EM_ASM is stringized as it stands, so clang-format must not touch it (it splits === into == =)

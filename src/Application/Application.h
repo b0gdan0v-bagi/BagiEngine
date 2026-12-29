@@ -17,7 +17,6 @@ namespace BECore {
         struct SDLEventWrapper;
     }
 
-    class ApplicationMainAccess;
     class ControlLink;
     class FrameReport;
     struct CookRequest;

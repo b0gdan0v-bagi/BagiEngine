@@ -37,16 +37,16 @@ The holder owns the connections and drops them in its destructor. `IComponent`, 
 
 ## A task and `co_await`
 
-`src/Modules/BECore/Text/FontLoader.cpp`, `src/Modules/BECore/Audio/AudioClipLoader.cpp`.
+`src/Modules/BECore/Resource/BackgroundResourceLoader.cpp`.
 
 ```cpp
-Task<IntrusivePtr<IResource>> FontLoader::LoadAsync(PoolString path) {
-    co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load font"));
-    co_return LoadInternal(path);
+Task<IntrusivePtr<IResource>> BackgroundResourceLoader::LoadAsync(PoolString path) {
+    co_await SwitchToBackground(TaskPriority::Normal, _label);
+    co_return Load(path);
 }
 ```
 
-The synchronous and the asynchronous load share one function; the coroutine only says on which thread it runs. Back on the main thread with `co_await SwitchToMainThread()` before touching the scene.
+The synchronous and the asynchronous load share one function; the coroutine only says on which thread it runs. A loader passes its `BE_TASK_LABEL` to the base constructor. Back on the main thread with `co_await SwitchToMainThread()` before touching the scene.
 
 ## `CORE_ENUM` and `EnumUtils`
 

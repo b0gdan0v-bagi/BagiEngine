@@ -50,35 +50,18 @@ namespace BECore {
     bool WheelOutputPoint(UIInput& input, float x, float y, float dx, float dy, bool flipped, uint32_t which);
 
     /**
-     * @brief Registers the control API methods `click_at`, `drag_at` and `wheel_at`.
+     * @brief Registers the control API methods `click_at`, `drag_at` and `wheel_at`, which go through `UIInput` with no element name.
      *
-     * `click_at`: a click at a point, through `UIInput`, with no element name.
+     * The "output" space is render output pixels, the pixels of a `screenshot`; "scene" is scene units of the active scene, mapped by the transform
+     * of its last draw (the 2D camera and then the fit), so `step` a frame first: `no_scene` when there is none. A number that is not finite, or
+     * outside +-kMaxClickCoordinate, is `invalid_params`. Every param is checked before anything is pressed or sent.
+     * `click_at` and `drag_at` also fail with `no_active_app` (`FailClickWhileEditing`). Each answer comes after its events.
      *
-     * | Method | Params | Result |
-     * |--------|--------|--------|
-     * | click_at | {"x", "y": numbers; "space"?: "output" (default) or "scene"; "button"?: "left" (default), "right" or "middle"; "which"?: pointer id, default `kControlPointerId`} | {"x", "y",
-     * "outputX", "outputY", "consumed"}; errors `invalid_params`, `no_active_app` (`FailClickWhileEditing`), `no_scene` |
+     * `consumed` says whether a handler took the press or the wheel: a scene target (`ClickableComponent`, a game's `PointerTargetComponent`),
+     * a canvas, a scrollable document. What nobody takes reaches game code as the raw mouse events (`MouseWheelEvent` for a wheel).
      *
-     * "output" is render output pixels, the pixels of a `screenshot`; "scene" is scene units of the active scene, mapped by the transform of its last draw (the 2D camera and then the fit)
-     * (`step` a frame first; `no_scene` when there is none). A number that is not finite, or outside +-kMaxClickCoordinate, is `invalid_params`, checked before
-     * anything is pressed. "consumed" says whether a handler took the press: a scene target (`ClickableComponent`, a game's `PointerTargetComponent`) or a
-     * canvas. A press that nobody takes reaches game code as the raw mouse events. The answer comes after the click.
-     *
-     * | Method | Params | Result |
-     * |--------|--------|--------|
-     * | drag_at | {"x", "y", "toX", "toY": numbers; "space"?, "button"?, "which"? as `click_at`} | {"x", "y", "toX", "toY", "outputX", "outputY", "outputToX", "outputToY", "consumed"}; errors as
-     * `click_at` |
-     *
-     * A press at (x, y), equal moves with the button held to (toX, toY) and a release there, all in one call and no frame between: a slider follows the moves, a scene target
-     * gets its press, drags and release, app code gets the raw events of a press nobody took. Every param is checked before anything is pressed. "consumed" is of the press.
-     *
-     * | Method | Params | Result |
-     * |--------|--------|--------|
-     * | wheel_at | {"x", "y": output pixels; "dx"?, "dy"?: numbers, at least one; "flipped"?: bool; "which"?: pointer id} | {"x", "y", "consumed"}; error `invalid_params` |
-     *
-     * One wheel event through `UIInput::DispatchMouseWheel` at the point, as SDL gives it: `dx` positive to the right, `dy` positive away from the user (up); "flipped" is
-     * `SDL_MOUSEWHEEL_FLIPPED`, where SDL reports the values opposite. "consumed" says whether a handler took it (a scrollable document, a canvas); otherwise it
-     * reaches game code as the raw `MouseWheelEvent`. Every number is checked before anything is sent.
+     * `drag_at` presses, makes equal moves with the button held and releases, all in one call and no frame between: a slider follows the moves,
+     * a scene target gets its press, drags and release.
      *
      * Registering twice replaces the handler.
      */

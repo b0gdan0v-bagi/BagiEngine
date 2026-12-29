@@ -12,7 +12,7 @@ namespace BECore {
         ~EventsProviderManager() = default;
 
         void RegisterProvider(const IntrusivePtr<IEventsProvider>& provider);
-        void UnregisterProvider(const IntrusivePtr<IEventsProvider>& provider);
+        [[deprecated("unused by the engine, removed in the next major release")]] void UnregisterProvider(const IntrusivePtr<IEventsProvider>& provider);
 
         void ProcessEvents() const;
 

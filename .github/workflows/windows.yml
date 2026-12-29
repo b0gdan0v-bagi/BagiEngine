@@ -1,9 +1,7 @@
 name: Windows
 
+# By hand only: a run on each push holds the hosted runners of the owner's account for hours
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:

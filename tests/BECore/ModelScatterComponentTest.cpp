@@ -349,7 +349,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Fill().empty());
         EXPECT_TRUE(Fill().empty());
         LogEvent::Flush();
-        EXPECT_EQ(log.Count(LogLevel::Error, {"density map", "no/such/map.png"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"density map", "no/such/map.png", "is not a file"}), 1u);
     }
 
     TEST_F(ModelScatterComponentTest, AModelWithLevelsGivesASetForEachWithTheSizesItIsDrawnBetween) {

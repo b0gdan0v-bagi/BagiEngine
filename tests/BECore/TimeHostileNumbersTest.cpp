@@ -15,6 +15,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/HostileFloats.h>
+#include <Common/ParticleGeometry.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -301,8 +302,8 @@ namespace BECore::Tests {
             const ParticleEffect clean = effect.Sanitized();
             EXPECT_TRUE(std::isfinite(simulation.GetTime()));
             ASSERT_LE(simulation.GetLiveCount(), static_cast<size_t>(ParticleLimits::kMaxParticles));
-            simulation.BuildGeometry(effect, {}, {64.0f, 64.0f}, vertices, indices);
-            simulation.BuildBillboards(effect, {}, {64.0f, 64.0f}, billboards);
+            BuildAllQuads(simulation, effect, {}, {64.0f, 64.0f}, vertices, indices);
+            BuildAllBillboards(simulation, effect, {}, {64.0f, 64.0f}, billboards);
             bool finite = true;
             for (const Particle& particle : simulation.GetParticles()) {
                 const Vec2 position = simulation.PositionOf(particle, clean);
