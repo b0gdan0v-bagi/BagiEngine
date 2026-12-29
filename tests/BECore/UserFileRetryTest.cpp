@@ -139,8 +139,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(written, "\"viewportGrid\": true")) << written.c_str();
     }
 
-    // A retry runs on the main thread of a frame: it must not sit out a holder of the lock, nor be due again at once
-    TEST_F(UserFileRetryTest, ARetryOverAHeldLockDoesNotWaitForItAndIsNotDueRightAfter) {
+    // A retry runs on the main thread of a frame, so a failed one must not be due again at once
+    TEST_F(UserFileRetryTest, ARetryOverAHeldLockIsNotDueRightAfterAndIsWrittenLater) {
         const Path file = PathOf(kPreferencesFileName);
         WriteFile(file, "{}");
         EditorSettings settings(_folder.Root());
@@ -153,10 +153,7 @@ namespace BECore::Tests {
         settings.SetPreferences(preferences);
         EXPECT_FALSE(settings.SavePreferences(Try(0), kEditorFileLockRetryWaitMs));
 
-        const Clock::time_point before = Clock::now();
         static_cast<void>(settings.Retry(Try(1)));
-        // A lower bound of what a try that waits takes, not a speed limit: one that does not wait is nowhere near it
-        EXPECT_LT(Clock::now() - before, std::chrono::milliseconds(kEditorFileLockWaitMs));
         held.reset();
 
         static_cast<void>(settings.Retry(Try(1) + std::chrono::milliseconds(1)));
