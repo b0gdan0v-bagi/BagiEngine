@@ -3,34 +3,17 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/MountPoints.h>
-#include <BECore/FileSystem/ProjectFolder.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/GltfImport.h>
-#include <BECore/Resource/ResourceManager.h>
-#include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/ArtGen/ArtGenAcceptFrame.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/Model3D/ArtGenNotices.h>
 
 namespace BECore {
 
     namespace {
-
-        void ReloadModelsUnder(SceneNode& node, PoolString model, uint32_t& count) {
-            if (auto renderer = node.GetComponent<ModelRendererComponent>()) {
-                if (renderer->_model == model) {
-                    renderer->ReloadModel();
-                    ++count;
-                }
-            }
-            for (const auto& child : node.GetChildren()) {
-                ReloadModelsUnder(*child, model, count);
-            }
-        }
 
         void WriteAccepted(JsonWriter& writer, const Path& source, const ArtGenModelWritten& written) {
             writer.BeginObject();
@@ -163,45 +146,28 @@ namespace BECore {
     }
 
     uint32_t ReloadModelsUsing(SceneNode& root, PoolString model) {
-        uint32_t count = 0;
-        ReloadModelsUnder(root, model, count);
-        return count;
+        return ReloadComponentsUnder<ModelRendererComponent>(root, [model](ModelRendererComponent& renderer) {
+            if (renderer._model != model) {
+                return false;
+            }
+            renderer.ReloadModel();
+            return true;
+        });
     }
 
     std::expected<ArtGenAcceptAnswer, ControlError> AcceptModelForControl(const ArtGenVariant& variant, StringView name, SceneNode* node) {
-        auto fail = [](const String& message) { return std::unexpected(ControlError{String("artgen_accept_failed"), message}); };
-        const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
-        if (assetsDir.Empty()) {
-            return fail(String("the app has no assets folder"));
-        }
-        if (node != nullptr && !node->GetComponent<ModelRendererComponent>()) {
-            return fail(Format("'{}' has no ModelRendererComponent", node->GetName().ToStringView()));
-        }
-        auto written = WriteModelIntoAssets(Path(variant.path), Path(variant.provenancePath), assetsDir, name);
-        if (!written) {
-            return fail(written.error());
-        }
-        NoteProjectFileWritten(CoreManager::GetFileSystem(), written->modelFile);
-        const PoolString model = PoolString::Intern(written->modelPath);
-        CoreManager::GetResourceManager().Evict(written->modelPath);
-        uint32_t reloaded = 0;
-        if (Scene* scene = CoreManager::GetSceneManager().GetActiveScene()) {
-            reloaded = ReloadModelsUsing(scene->GetRootNode(), model);
-        }
-        ArtGenAcceptAnswer reply;
-        reply.model = written->modelPath;
-        reply.file = String(written->modelFile.View());
-        reply.reloadedModels = reloaded;
-        SetCounts(reply, written->counts);
-        if (node != nullptr) {
-            auto renderer = node->GetComponent<ModelRendererComponent>();
-            WriteArtGenStep(*renderer, "Use {} on {}"_format(model.CStr(), node->GetName().CStr()), [&renderer, model] {
-                renderer->_model = model;
-                renderer->ReloadModel();
-            });
-            reply.usedOn = String(node->GetName().ToStringView());
-        }
-        return reply;
+        const ArtGenPlayer<ModelRendererComponent> player{"ModelRendererComponent", &ModelRendererComponent::_model, &ModelRendererComponent::ReloadModel, &ReloadModelsUsing,
+                                                          &ArtGenAcceptAnswer::reloadedModels};
+        return AcceptForPlayer<ModelRendererComponent>(player, node, [&](const Path& assetsDir, ArtGenAcceptAnswer& reply) -> std::expected<ArtGenAcceptedFile, String> {
+            auto written = WriteModelIntoAssets(Path(variant.path), Path(variant.provenancePath), assetsDir, name);
+            if (!written) {
+                return std::unexpected(std::move(written.error()));
+            }
+            reply.model = written->modelPath;
+            reply.file = String(written->modelFile.View());
+            SetCounts(reply, written->counts);
+            return ArtGenAcceptedFile{written->modelPath, written->modelFile};
+        });
     }
 
 }  // namespace BECore

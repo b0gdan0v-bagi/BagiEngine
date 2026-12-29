@@ -1775,6 +1775,25 @@ namespace BECore::Tests {
         EngineEnvironment::UseSceneManager({});
     }
 
+    TEST(ArtGenAcceptReloadTest, AReloadReachesNestedNodesAndCountsOnlyThoseOnThePath) {
+        EngineEnvironment::EnsureCoreServices();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText(R"(
+            <node name="Piece"><components><component type="AudioSourceComponent" clip="assets/reload_probe.wav"/></components>
+                <children><node name="Child"><components><component type="AudioSourceComponent" clip="assets/reload_probe.wav"/></components></node></children>
+            </node>
+            <node name="Other"><components><component type="AudioSourceComponent" clip="assets/reload_other.wav"/></components></node>)")
+                                                    .c_str()));
+        IntrusivePtr<SceneManager> manager = LoadTestScenes(deserializer);
+        manager->Initialize();
+        EngineEnvironment::UseSceneManager(manager);
+        Scene& scene = Require(manager->GetActiveScene());
+
+        EXPECT_EQ(ReloadAudioSourcesUsing(scene.GetRootNode(), "assets/reload_probe.wav"_intern), 2u);
+        EXPECT_EQ(ReloadAudioSourcesUsing(scene.GetRootNode(), "assets/reload_nobody.wav"_intern), 0u);
+        EngineEnvironment::UseSceneManager({});
+    }
+
     TEST(ArtGenDragTest, ADropNobodyAnsweredSaysSoAndIsNotOk) {
         ArtGenDropResult result;
         ArtGenVariantDropEvent::Emit(MakeArtGenDragPayload(ArtGenDragKind::Image, 1, "", "", "x"), StringView("x"), &result);
