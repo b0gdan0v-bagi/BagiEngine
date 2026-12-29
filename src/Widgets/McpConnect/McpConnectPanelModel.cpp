@@ -168,10 +168,8 @@ namespace BECore {
             _appliedAutostart = _view.autostart;
             if (settings->SavePreferences()) {
                 _view.error.clear();
-                _view.hasError = false;
             } else {
                 _view.error = Format("Not saved: {}", settings->GetLastSaveError());
-                _view.hasError = true;
             }
         } else if (stored != _appliedAutostart) {
             // Another window (the Preferences) changed it: show it and do not write the old value back
@@ -197,7 +195,6 @@ namespace BECore {
     void McpConnectPanelModel::SyncRows() {
         if (!_view.listening) {
             _view.rows.clear();
-            _view.hasRows = false;
             return;
         }
         const double now = Now();
@@ -241,7 +238,6 @@ namespace BECore {
             setRow(name, true);
         }
         _view.rows.resize(used);
-        _view.hasRows = used > 0;
     }
 
     bool McpConnectPanelModel::RunCommand(StringView id, StringView argument) {

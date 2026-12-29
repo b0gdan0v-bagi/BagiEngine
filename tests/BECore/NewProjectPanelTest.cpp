@@ -219,7 +219,7 @@ namespace BECore::Tests {
         Type(&NewAppPanelView::folder, taken);
         Run(EditorCommandIds::kProjectNewCreate);
         EXPECT_TRUE(View().open);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_NE(View().error.find("not an empty folder"), String::npos) << View().error.c_str();
 
         Type(&NewAppPanelView::folder, "relative/folder");
@@ -238,7 +238,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kProjectNewCancel);
         EXPECT_FALSE(View().open);
         Run(EditorCommandIds::kProjectNew);
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
     }
 
     TEST_F(NewProjectPanelTest, AChosenFolderTakesTheProjectWhenEmptyAndAFolderForItOtherwise) {

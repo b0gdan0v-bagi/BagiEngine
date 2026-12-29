@@ -762,12 +762,12 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
         EXPECT_EQ(Posts(), 0U);
         _model->Update();
-        EXPECT_TRUE(View().hasFormError) << "the asset shows the sentence by this flag";
+        EXPECT_FALSE(View().formError.empty()) << "the asset shows the sentence by this flag";
 
         View().title = "Typed";
         _model->Update();
         EXPECT_TRUE(View().formError.empty()) << "an edit takes the sentence away";
-        EXPECT_FALSE(View().hasFormError);
+        EXPECT_TRUE(View().formError.empty());
     }
 
     TEST_F(TodoPanelModelTest, TheDefaultAreaIsChosenOnceAndAChoiceStays) {
@@ -798,11 +798,11 @@ namespace BECore::Tests {
         View().tagsText = "UI, fresh, Other";
         _model->Update();
         EXPECT_EQ(View().tagHint, "new tag: fresh, other");
-        EXPECT_TRUE(View().hasTagHint);
+        EXPECT_FALSE(View().tagHint.empty());
         View().tagsText = "ui";
         _model->Update();
         EXPECT_TRUE(View().tagHint.empty());
-        EXPECT_FALSE(View().hasTagHint);
+        EXPECT_TRUE(View().tagHint.empty());
     }
 
     TEST_F(TodoPanelModelTest, ThePreviewMovesWithItsKeysAndOnlyWithThem) {
@@ -1109,7 +1109,7 @@ namespace BECore::Tests {
         _model = MakeModel();
         _model->OnOpenChanged(true);
         Settle();
-        EXPECT_TRUE(View().hasNotice);
+        EXPECT_FALSE(View().notice.empty());
         EXPECT_FALSE(View().canSend);
         Fill("Cannot");
         Run(EditorCommandIds::kTodoSend);
@@ -1153,7 +1153,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_FALSE(View().showSignIn);
-        EXPECT_FALSE(View().hasNotice) << View().notice.c_str();
+        EXPECT_TRUE(View().notice.empty()) << View().notice.c_str();
         EXPECT_FALSE(View().signInRunning);
         for (const TodoFakeTransport::Seen& seen : _store->GetSeen()) {
             EXPECT_NE(seen.path, kTodoLoginStartPath);
@@ -1201,7 +1201,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoSignIn);
         Settle();
 
-        EXPECT_TRUE(View().hasNotice);
+        EXPECT_FALSE(View().notice.empty());
         EXPECT_TRUE(Has(View().notice, "Advanced")) << View().notice;
         EXPECT_TRUE(View().showSignIn);
         EXPECT_FALSE(View().signInRunning);
@@ -1213,14 +1213,14 @@ namespace BECore::Tests {
         OpenSignedOut();
         Run(EditorCommandIds::kTodoSignIn);
         Settle();
-        EXPECT_TRUE(View().hasNotice);
+        EXPECT_FALSE(View().notice.empty());
         EXPECT_TRUE(Has(View().notice, "todo.py")) << View().notice;
         EXPECT_FALSE(Has(View().notice, "Advanced")) << "that file's own sentence, not the advice for no file";
         EXPECT_TRUE(_store->GetSeen().empty());
 
         ASSERT_NO_FATAL_FAILURE(PressSignIn());
         EXPECT_TRUE(View().signInRunning);
-        EXPECT_FALSE(View().hasNotice) << View().notice.c_str();
+        EXPECT_TRUE(View().notice.empty()) << View().notice.c_str();
     }
 
     TEST_F(TodoPanelModelTest, TheAddressFieldIsFilledForThePersonAndNeverOverWhatIsTyped) {
@@ -1364,7 +1364,7 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(PressSignIn("https://todo.example.org/secret-path"));
 
-        EXPECT_TRUE(View().hasNotice);
+        EXPECT_FALSE(View().notice.empty());
         EXPECT_FALSE(Has(View().notice, "secret-path")) << View().notice;
         EXPECT_TRUE(_store->GetSeen().empty());
         EXPECT_FALSE(View().signInRunning);
@@ -1380,8 +1380,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().signInRunning);
         EXPECT_EQ(View().signInCode, kTodoTestCode);
         EXPECT_EQ(View().signInPage, kTodoTestPage);
-        EXPECT_TRUE(View().hasSignInPage);
-        EXPECT_TRUE(View().hasSignInText);
+        EXPECT_FALSE(View().signInPage.empty());
+        EXPECT_FALSE(View().signInText.empty());
         EXPECT_EQ(View().signInStyle, PanelTextStyle::Normal);
         EXPECT_EQ(View().stateText, "Signing in...");
         EXPECT_FALSE(View().canSignIn);
@@ -1411,7 +1411,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(View().signInRunning);
         EXPECT_EQ(View().signInCode, kTodoTestCode);
-        EXPECT_FALSE(View().hasSignInPage);
+        EXPECT_TRUE(View().signInPage.empty());
         EXPECT_TRUE(View().signInPage.empty());
         EXPECT_TRUE(gOpened.empty());
     }
@@ -1441,11 +1441,11 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().signInRunning);
         EXPECT_TRUE(View().signInCode.empty());
         EXPECT_TRUE(View().signInPage.empty());
-        EXPECT_FALSE(View().hasSignInPage);
-        EXPECT_FALSE(View().hasSignInText);
+        EXPECT_TRUE(View().signInPage.empty());
+        EXPECT_TRUE(View().signInText.empty());
         EXPECT_EQ(View().stateText, Format("Signed in as {} at {}", kTodoTestPerson, kAddress));
         EXPECT_EQ(View().stateStyle, PanelTextStyle::Success);
-        EXPECT_FALSE(View().hasNotice);
+        EXPECT_TRUE(View().notice.empty());
         EXPECT_TRUE(IsPrivateFile((User() / kTodoLoginFile).View()));
         ExpectNoSecretInTheView();
         _store->ExpectTokenOnlyWhereItBelongs();
@@ -1481,7 +1481,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().signInRunning);
         EXPECT_TRUE(View().signInCode.empty());
         EXPECT_TRUE(View().signInPage.empty());
-        EXPECT_FALSE(View().hasSignInText);
+        EXPECT_TRUE(View().signInText.empty());
         EXPECT_TRUE(View().canSignIn);
         const size_t asked = _store->GetSeen().size();
         Wait(20);

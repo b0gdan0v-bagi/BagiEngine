@@ -287,9 +287,6 @@ namespace BECore {
         if (ContextKeyMoved()) {
             RebuildPreview();
         }
-        // A condition of the asset reads a bool, not whether a text is empty; the commands set formError in many places, so the flags follow it here
-        _view.hasFormError = !_view.formError.empty();
-        _view.hasTagHint = !_view.tagHint.empty();
     }
 
     bool TodoPanelModel::TakeFormChanges() {
@@ -372,7 +369,6 @@ namespace BECore {
         _view.showSignIn = _seenState == TodoState::NoSignIn || _seenRejected;
         _view.canSend = _view.hasAreas && _outboxUsable;
         _view.notice = _notice;
-        _view.hasNotice = !_notice.empty();
 
         const String& status = _seenStatusText;
         switch (_seenState) {
@@ -424,7 +420,6 @@ namespace BECore {
         _view.signInRunning = running;
         _view.signInCode = flow.GetCode();
         _view.signInPage = flow.GetPage();
-        _view.hasSignInPage = !_view.signInPage.empty();
         // Only a run and a failure speak: a finished flow's line is the state line's "Signed in as", a cancelled one needs no sentence
         const bool speaks = running || flow.GetPhase() == TodoSignInPhase::Failed;
         _view.signInText = speaks ? flow.GetText() : String();
@@ -432,9 +427,8 @@ namespace BECore {
             _view.signInText += ' ';
             _view.signInText += _pageNote;
         }
-        _view.hasSignInText = !_view.signInText.empty();
         // The asset draws a line per style, so no text is the style no line is drawn for
-        _view.signInStyle = !_view.hasSignInText ? PanelTextStyle::Disabled : (running ? PanelTextStyle::Normal : PanelTextStyle::Error);
+        _view.signInStyle = _view.signInText.empty() ? PanelTextStyle::Disabled : (running ? PanelTextStyle::Normal : PanelTextStyle::Error);
         _view.canSignIn = !session.IsBusy() && (session.GetState() == TodoState::NoSignIn || session.IsSignInRejected());
     }
 

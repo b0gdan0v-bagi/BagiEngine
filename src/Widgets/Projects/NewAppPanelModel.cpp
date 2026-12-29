@@ -126,7 +126,6 @@ namespace BECore {
         _view.templateIndex = 0;
         _view.name = String(kDefaultName);
         _view.error.clear();
-        _view.hasError = false;
         _view.open = true;
         _describedIndex = -1;
         _baseFolder = ProjectsFolder();
@@ -142,7 +141,6 @@ namespace BECore {
         }
         Sync();
         _view.error.clear();
-        _view.hasError = false;
         if (_view.templateIndex < 0 || static_cast<size_t>(_view.templateIndex) >= _templates.size()) {
             ShowError("This program has no template to copy");
             return;
@@ -186,7 +184,6 @@ namespace BECore {
             return;
         }
         _view.error.clear();
-        _view.hasError = false;
         if (argument.empty()) {
             PickFolder(_baseFolder, _mailbox);
         } else if (Path(argument).IsAbsolute()) {
@@ -272,7 +269,6 @@ namespace BECore {
 
     void NewAppPanelModel::ShowError(String error) {
         _view.error = std::move(error);
-        _view.hasError = true;
     }
 
     void NewAppPanelModel::ShowOpenError(String error) {

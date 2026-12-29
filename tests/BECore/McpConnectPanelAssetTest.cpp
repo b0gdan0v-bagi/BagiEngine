@@ -325,7 +325,7 @@ namespace BECore::Tests {
     TEST_F(McpConnectPanelAssetTest, WhileOffOnlyStartIsEnabledAndThereIsNoCopyAndNoTable) {
         Open();
 
-        EXPECT_FALSE(View().hasRows);
+        EXPECT_TRUE(View().rows.empty());
         EXPECT_TRUE(FindAll("Revoke").empty());
         ClickFirst("Start MCP");
         EXPECT_EQ(recorder.starts, 1);

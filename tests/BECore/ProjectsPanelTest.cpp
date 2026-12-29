@@ -174,12 +174,12 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kProjectListsOpenLocal, _temp.PathOf("nothing"));
 
         EXPECT_TRUE(View().open);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_FALSE(View().error.empty());
         EXPECT_TRUE(_launched.empty());
 
         Run(EditorCommandIds::kProjectLists);
-        EXPECT_FALSE(View().hasError) << "opening the dialog again starts clean";
+        EXPECT_TRUE(View().error.empty()) << "opening the dialog again starts clean";
     }
 
     TEST_F(ProjectsPanelTest, TheDialogOpensByItselfOncePerRun) {
@@ -231,12 +231,12 @@ namespace BECore::Tests {
     TEST_F(ProjectsPanelTest, TheSentProjectsAreReadWhenTheDialogOpens) {
         _model.Update();
         ASSERT_EQ(_list->started.size(), 1u);
-        EXPECT_TRUE(View().hasBuildsLine);
+        EXPECT_FALSE(View().buildsLine.empty());
 
         _list->answer = Builds({"Cats", "Dogs", "Cats"});
         _model.Update();
 
-        EXPECT_FALSE(View().hasBuildsLine) << View().buildsLine.c_str();
+        EXPECT_TRUE(View().buildsLine.empty()) << View().buildsLine.c_str();
         ASSERT_EQ(View().builds.size(), 2u) << "one row per project";
         EXPECT_EQ(View().builds[0].project, "Cats");
         EXPECT_EQ(View().builds[0].madeAt, "2026-12-01 10:20");
@@ -266,7 +266,7 @@ namespace BECore::Tests {
 
         OpenWithBuilds({2, {}, "not signed in"});
 
-        EXPECT_FALSE(View().hasBuilds);
+        EXPECT_TRUE(View().builds.empty());
         EXPECT_NE(View().buildsLine.find("not signed in"), String::npos) << View().buildsLine.c_str();
         EXPECT_EQ(View().local.size(), 1u);
     }
@@ -276,11 +276,11 @@ namespace BECore::Tests {
         _model.Update();
 
         EXPECT_TRUE(_list->started.empty());
-        EXPECT_TRUE(View().hasBuildsLine);
+        EXPECT_FALSE(View().buildsLine.empty());
 
         Run(EditorCommandIds::kProjectFetch, "Cats");
         EXPECT_FALSE(View().busy);
-        EXPECT_TRUE(View().hasStatus);
+        EXPECT_FALSE(View().status.empty());
         EXPECT_TRUE(_fetch->started.empty());
     }
 
@@ -364,7 +364,7 @@ namespace BECore::Tests {
         _fetch->answer = BagiCiAnswer{1, "{\"ok\": false, \"error\": \"stopped\"}", {}};
         _model.Update();
         EXPECT_FALSE(View().busy);
-        EXPECT_FALSE(View().hasReady);
+        EXPECT_TRUE(View().ready.empty());
         EXPECT_TRUE(_launched.empty());
     }
 
@@ -424,7 +424,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kProjectFetch, "Cats");
         _model.Update();
 
-        ASSERT_TRUE(View().hasReady) << View().status.c_str();
+        ASSERT_FALSE(View().ready.empty()) << View().status.c_str();
         EXPECT_NE(View().ready, String(cats.View()));
         EXPECT_EQ(ReadFile(cats / "config" / "SceneConfig.xml"), kept);
         EXPECT_EQ(View().builds[0].mark, "on this computer");

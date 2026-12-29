@@ -213,7 +213,7 @@ namespace BECore::Tests {
         const TodoEntriesView& view = View();
         EXPECT_EQ(Ids(view), (IdList{"a-one", "b-two", "c-three"}));
         EXPECT_EQ(view.countText, "3 of 3");
-        EXPECT_TRUE(view.hasRows);
+        EXPECT_FALSE(view.rows.empty());
         EXPECT_TRUE(view.emptyText.empty());
         EXPECT_EQ(view.rows[0].status, "open P1 inbox");
         EXPECT_EQ(view.rows[0].style, PanelTextStyle::Warning);
@@ -232,7 +232,7 @@ namespace BECore::Tests {
         EXPECT_EQ(View().countText, "1 of 3");
         View().search = "no such text";
         Settle();
-        EXPECT_FALSE(View().hasRows);
+        EXPECT_TRUE(View().rows.empty());
         EXPECT_EQ(View().emptyText, "No entry matches the filters");
         Run(EditorCommandIds::kTodoEntriesClearFilters);
         Settle();
@@ -263,7 +263,7 @@ namespace BECore::Tests {
         View().mine = true;
         View().areaFilter = "chess";
         Settle();
-        EXPECT_FALSE(View().hasRows) << "the filters are together";
+        EXPECT_TRUE(View().rows.empty()) << "the filters are together";
 
         Run(EditorCommandIds::kTodoEntriesClearFilters);
         Settle();
@@ -276,7 +276,7 @@ namespace BECore::Tests {
 
     TEST_F(TodoEntriesModelTest, AboutHereFollowsTheSelectedNodeAndAssetAndIsOffWhenNeitherIsKnown) {
         Open();
-        EXPECT_FALSE(View().hasAbout);
+        EXPECT_TRUE(View().aboutText.empty());
         View().aboutHere = true;
         Settle();
         EXPECT_FALSE(View().aboutHere) << "nothing to match: the tick is taken back, so no row is hidden by it";
@@ -284,7 +284,7 @@ namespace BECore::Tests {
 
         AssetSelectedEvent::Emit("assets/menu.ogg"_intern);
         Settle();
-        EXPECT_TRUE(View().hasAbout);
+        EXPECT_FALSE(View().aboutText.empty());
         EXPECT_EQ(View().aboutText, "asset assets/menu.ogg");
         View().aboutHere = true;
         Settle();
@@ -302,7 +302,7 @@ namespace BECore::Tests {
         AssetSelectedEvent::Emit(PoolString());
         SceneNodeSelectedEvent::Emit(nullptr, nullptr);
         Settle();
-        EXPECT_FALSE(View().hasAbout);
+        EXPECT_TRUE(View().aboutText.empty());
         EXPECT_FALSE(View().aboutHere);
     }
 
@@ -322,8 +322,8 @@ namespace BECore::Tests {
         EXPECT_NE(view.cardContext.find("Root/Ball"), String::npos);
         EXPECT_NE(view.cardFacts.find("filed by person"), String::npos);
         ASSERT_EQ(view.blockedBy.size(), 2U);
-        EXPECT_TRUE(view.hasBlockedBy);
-        EXPECT_FALSE(view.hasBlocks);
+        EXPECT_FALSE(view.blockedBy.empty());
+        EXPECT_TRUE(view.blocks.empty());
         EXPECT_EQ(view.blockedBy[0].id, "b-two");
         EXPECT_TRUE(view.blockedBy[0].canOpen);
         EXPECT_FALSE(view.blockedBy[1].canOpen) << "a closed entry is not in the list";
@@ -333,7 +333,7 @@ namespace BECore::Tests {
         Select("c-three");
         EXPECT_FALSE(View().hasNote);
         EXPECT_FALSE(View().hasContext);
-        EXPECT_FALSE(View().hasBlockedBy);
+        EXPECT_TRUE(View().blockedBy.empty());
         EXPECT_TRUE(View().canOpenDashboard);
     }
 
@@ -361,10 +361,10 @@ namespace BECore::Tests {
         TodoSession::GetInstance().Refresh();
         Settle();
         EXPECT_FALSE(View().hasCard);
-        EXPECT_TRUE(View().hasGone);
+        EXPECT_FALSE(View().goneText.empty());
         EXPECT_NE(View().goneText.find("b-two"), String::npos);
         Select("a-one");
-        EXPECT_FALSE(View().hasGone);
+        EXPECT_TRUE(View().goneText.empty());
         EXPECT_TRUE(View().hasCard);
     }
 
@@ -377,7 +377,7 @@ namespace BECore::Tests {
         ASSERT_EQ(View().history.size(), 2U);
         EXPECT_EQ(View().history[0].kind, "plan") << "newest first";
         EXPECT_EQ(View().history[1].kind, "update");
-        EXPECT_FALSE(View().hasHistoryText);
+        EXPECT_TRUE(View().historyText.empty());
 
         Wait(5);
         EXPECT_EQ(HistoryRequests(), 1U) << "a settled card asks nothing more";
@@ -396,7 +396,7 @@ namespace BECore::Tests {
         Open();
         Select("a-one");
         EXPECT_EQ(HistoryRequests(), 1U);
-        EXPECT_TRUE(View().hasHistoryText);
+        EXPECT_FALSE(View().historyText.empty());
         EXPECT_NE(View().historyText.find("No access"), String::npos);
         EXPECT_TRUE(View().history.empty());
         EXPECT_EQ(TodoSession::GetInstance().GetState(), TodoState::Ready) << "a history that fails is no offline store";
@@ -412,7 +412,7 @@ namespace BECore::Tests {
         TodoSession::GetInstance().Refresh();
         Settle();
         EXPECT_EQ(HistoryRequests(), 3U);
-        EXPECT_FALSE(View().hasHistoryText);
+        EXPECT_TRUE(View().historyText.empty());
         EXPECT_EQ(View().history.size(), 2U);
     }
 
@@ -421,7 +421,7 @@ namespace BECore::Tests {
         _store->Hold(true);
         Select("a-one");
         EXPECT_EQ(HistoryRequests(), 1U);
-        EXPECT_TRUE(View().hasHistoryText) << "loading";
+        EXPECT_FALSE(View().historyText.empty()) << "loading";
         Select("b-two");
         EXPECT_EQ(HistoryRequests(), 1U) << "one request at a time: B waits for A's answer";
 
@@ -534,7 +534,7 @@ namespace BECore::Tests {
         _model->OnOpenChanged(true);
         Wait(3 * kTodoPollSeconds);
         EXPECT_TRUE(_store->GetSeen().empty());
-        EXPECT_FALSE(View().hasRows);
+        EXPECT_TRUE(View().rows.empty());
         EXPECT_EQ(View().emptyText, "Sign in to read the entries");
     }
 
@@ -581,7 +581,7 @@ namespace BECore::Tests {
         Open();
         Run(EditorCommandIds::kTodoEntriesOpenDashboard);
         EXPECT_EQ(gOpenedUrl, "https://todo.example.org/app/roadmap");
-        EXPECT_FALSE(View().hasNotice);
+        EXPECT_TRUE(View().notice.empty());
 
         Select("b-two");
         Run(EditorCommandIds::kTodoEntriesOpenDashboard);
@@ -589,11 +589,11 @@ namespace BECore::Tests {
 
         gOpenerAnswer = "The page could not be opened: no browser";
         Run(EditorCommandIds::kTodoEntriesOpenDashboard);
-        EXPECT_TRUE(View().hasNotice);
+        EXPECT_FALSE(View().notice.empty());
         EXPECT_EQ(View().notice, gOpenerAnswer);
         gOpenerAnswer.clear();
         Run(EditorCommandIds::kTodoEntriesOpenDashboard);
-        EXPECT_FALSE(View().hasNotice) << "the next command clears it";
+        EXPECT_TRUE(View().notice.empty()) << "the next command clears it";
         EXPECT_EQ(gOpens, 4);
     }
 
@@ -687,7 +687,7 @@ namespace BECore::Tests {
             EXPECT_EQ(View().tag, "ui") << offline;
             EXPECT_TRUE(View().hasCard) << offline;
             EXPECT_EQ(View().cardId, "a-one") << offline;
-            EXPECT_FALSE(View().hasGone) << View().goneText;
+            EXPECT_TRUE(View().goneText.empty()) << View().goneText;
         }
         panel.Reset();
     }
@@ -705,7 +705,7 @@ namespace BECore::Tests {
         TodoSession::GetInstance().ReloadSignIn();
         Settle();
 
-        EXPECT_FALSE(View().hasGone) << View().goneText;
+        EXPECT_TRUE(View().goneText.empty()) << View().goneText;
         EXPECT_EQ(View().areaFilter, "engine");
 
         TodoSession::GetInstance().Refresh();

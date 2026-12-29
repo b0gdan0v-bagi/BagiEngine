@@ -298,7 +298,6 @@ namespace BECore {
             }
         }
         SetIfChanged(_view.mcpText, notice);
-        _view.hasMcpText = !notice.empty();
         _view.offerBegin = offerBegin;
         _view.offerStartMcp = offerStartMcp;
         _view.offerRestart = offerRestart;
@@ -306,7 +305,6 @@ namespace BECore {
 
     void TerminalChatModel::SyncClient(const TerminalChatView& chat) {
         if (SetIfChanged(_view.clientText, chat.clientName)) {
-            _view.hasClient = !chat.clientName.empty();
             // A new client is a restarted program, which the phase may not show
             _attachment.Forget();
         }

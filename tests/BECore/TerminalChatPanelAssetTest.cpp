@@ -362,9 +362,9 @@ namespace BECore::Tests {
 
         const String expected = Format("<xterm-256color|{}|{}>", kUrl, kToken);
         EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), expected); })) << RunsText(Session().GetView()).c_str();
-        EXPECT_TRUE(View().hasClient);
+        EXPECT_FALSE(View().clientText.empty());
         EXPECT_EQ(View().clientText, "terminal-1");
-        EXPECT_FALSE(View().hasMcpText);
+        EXPECT_TRUE(View().mcpText.empty());
         EXPECT_EQ(OfferCount(), 0);
         EXPECT_EQ(FindButton(kRestart), nullptr) << "a running chat with its client has nothing to restart";
 
@@ -378,7 +378,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Chat().phase, TerminalSessionPhase::NotStarted);
         EXPECT_EQ(_issued, 0) << "no client is issued for a start that does not happen";
-        EXPECT_TRUE(View().hasMcpText);
+        EXPECT_FALSE(View().mcpText.empty());
         EXPECT_NE(FindButton(kStartMcp), nullptr);
         EXPECT_EQ(OfferCount(), 1);
         EXPECT_EQ(Find("Show calls"), nullptr);
@@ -484,7 +484,7 @@ namespace BECore::Tests {
         _clientless = true;
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
 
-        EXPECT_FALSE(View().hasClient);
+        EXPECT_TRUE(View().clientText.empty());
         EXPECT_NE(FindButton(kRestartWithMcp), nullptr);
         EXPECT_FALSE(SaysMcpIsOff());
     }
@@ -654,7 +654,7 @@ namespace BECore::Tests {
         EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
         Recorder recorder;
 
-        EXPECT_FALSE(View().hasClient);
+        EXPECT_TRUE(View().clientText.empty());
         EXPECT_EQ(Find("Show calls"), nullptr);
 
         EXPECT_TRUE(_model->RunCommand("terminal.showCalls", ""));

@@ -19,7 +19,7 @@
                 <element type="PanelButton" id="refresh" icon="refresh-cw" command="todo.refresh" visible="!todo.showSignIn" tooltip="Ask the store again for its areas and tags, and try the waiting entries"/>
               </elements>
             </element>
-            <element type="PanelText" id="notice" bind="todo.notice" style="Warning" wrap="true" visible="todo.hasNotice"/>
+            <element type="PanelText" id="notice" bind="todo.notice" style="Warning" wrap="true" visible="todo.notice"/>
             <element type="PanelRow" id="signInRow" visible="todo.showSignIn">
               <elements>
                 <element type="PanelButton" id="signIn" icon="log-in" text="Sign in" command="todo.signIn" enableWhen="todo.canSignIn" tooltip="Sign in to the store. The sign-in that todo.py login saved on this machine is used when there is one; otherwise the editor asks the store for a code and opens its page in the browser, and you allow the code there. The token stays in a file of the editor's folder that only you can read"/>
@@ -32,7 +32,7 @@
                 <element type="PanelText" id="signInCode" bind="todo.signInCode" mono="true"/>
               </elements>
             </element>
-            <element type="PanelRow" id="signInPageRow" visible="todo.hasSignInPage">
+            <element type="PanelRow" id="signInPageRow" visible="todo.signInPage">
               <elements>
                 <element type="PanelText" id="signInPageLabel" text="Page:"/>
                 <element type="PanelText" id="signInPage" bind="todo.signInPage" mono="true" wrap="true"/>
@@ -51,7 +51,7 @@
             <element type="PanelCombo" id="area" bind="todo.area" items="todo.areaItems" text="Area" visible="todo.hasAreas" tooltip="The area of the store that gets the entry (stopped areas are last)"/>
             <element type="PanelText" id="noAreas" text="The store lists no area for this token yet" style="Disabled" visible="!todo.hasAreas"/>
             <element type="PanelInput" id="tags" bind="todo.tagsText" hint="Tags, separated by commas" tooltip="Names the store has are used as they are; the others become new tags"/>
-            <element type="PanelText" id="tagHint" bind="todo.tagHint" style="Warning" visible="todo.hasTagHint"/>
+            <element type="PanelText" id="tagHint" bind="todo.tagHint" style="Warning" visible="todo.tagHint"/>
             <element type="PanelCheckbox" id="attach" bind="todo.attachContext" text="Attach context" tooltip="Send what the editor knows now (the selected node and asset, the scene, the app, the checkout's commit, the last screenshot, the log's tail) with the entry"/>
             <element type="PanelCheckbox" id="keepContext" bind="todo.keepContext" text="Keep the context of the first filing" visible="todo.canKeepContext" enableWhen="todo.attachContext" tooltip="Send what the editor knew when the refused entry was filed, not what it knows now"/>
             <element type="PanelSection" id="contextSection" title="Context" icon="info" defaultOpen="true" visible="todo.attachContext">
@@ -59,7 +59,7 @@
                 <element type="PanelText" id="contextPreview" bind="todo.contextPreview" mono="true" wrap="true" maxLines="10"/>
               </elements>
             </element>
-            <element type="PanelText" id="formError" bind="todo.formError" style="Error" wrap="true" visible="todo.hasFormError"/>
+            <element type="PanelText" id="formError" bind="todo.formError" style="Error" wrap="true" visible="todo.formError"/>
             <element type="PanelRow" id="actions">
               <elements>
                 <element type="PanelButton" id="send" icon="send" text="Send" command="todo.send" enableWhen="todo.canSend" tooltip="Put the entry into the inbox of the area. It waits here while the store does not answer"/>
@@ -89,7 +89,7 @@
                 <element type="PanelButton" id="eRefresh" icon="refresh-cw" command="todo.refresh" visible="!todo.showSignIn" tooltip="Ask the store again for its entries, areas and tags"/>
               </elements>
             </element>
-            <element type="PanelText" id="eNotice" bind="entries.notice" style="Warning" wrap="true" visible="entries.hasNotice"/>
+            <element type="PanelText" id="eNotice" bind="entries.notice" style="Warning" wrap="true" visible="entries.notice"/>
             <element type="PanelRow" id="eSignInRow" visible="todo.showSignIn">
               <elements>
                 <element type="PanelButton" id="eSignIn" icon="log-in" text="Sign in" command="todo.signIn" enableWhen="todo.canSignIn" tooltip="Sign in to the store. The sign-in that todo.py login saved on this machine is used when there is one; otherwise the editor asks the store for a code and opens its page in the browser, and you allow the code there. The token stays in a file of the editor's folder that only you can read"/>
@@ -102,7 +102,7 @@
                 <element type="PanelText" id="eSignInCode" bind="todo.signInCode" mono="true"/>
               </elements>
             </element>
-            <element type="PanelRow" id="eSignInPageRow" visible="todo.hasSignInPage">
+            <element type="PanelRow" id="eSignInPageRow" visible="todo.signInPage">
               <elements>
                 <element type="PanelText" id="eSignInPageLabel" text="Page:"/>
                 <element type="PanelText" id="eSignInPage" bind="todo.signInPage" mono="true" wrap="true"/>
@@ -119,11 +119,11 @@
             <element type="PanelRow" id="eFilterRow">
               <elements>
                 <element type="PanelCheckbox" id="eMine" bind="entries.mine" text="Mine" tooltip="Only the entries you filed"/>
-                <element type="PanelCheckbox" id="eAbout" bind="entries.aboutHere" text="About here" enableWhen="entries.hasAbout" tooltip="Only the entries whose context names the selected node or the selected asset"/>
+                <element type="PanelCheckbox" id="eAbout" bind="entries.aboutHere" text="About here" enableWhen="entries.aboutText" tooltip="Only the entries whose context names the selected node or the selected asset"/>
                 <element type="PanelButton" id="eClear" icon="eraser" text="Clear" command="todo.entries.clearFilters" tooltip="Empty the search and the filters"/>
               </elements>
             </element>
-            <element type="PanelText" id="eAboutText" bind="entries.aboutText" style="Disabled" visible="entries.hasAbout"/>
+            <element type="PanelText" id="eAboutText" bind="entries.aboutText" style="Disabled" visible="entries.aboutText"/>
             <element type="PanelRow" id="eComboRow">
               <elements>
                 <element type="PanelCombo" id="eStatus" bind="entries.status" items="entries.statusItems" width="9" tooltip="Only the entries in this status"/>
@@ -132,8 +132,8 @@
               </elements>
             </element>
             <element type="PanelText" id="eCount" bind="entries.countText" style="Disabled"/>
-            <element type="PanelText" id="eEmpty" bind="entries.emptyText" style="Disabled" wrap="true" visible="!entries.hasRows"/>
-            <element type="PanelTable" id="eRows" source="entries.rows" header="false" scrollRows="10" visible="entries.hasRows">
+            <element type="PanelText" id="eEmpty" bind="entries.emptyText" style="Disabled" wrap="true" visible="!entries.rows"/>
+            <element type="PanelTable" id="eRows" source="entries.rows" header="false" scrollRows="10" visible="entries.rows">
               <columns>
                 <item type="Text" id="id" field="id" styleField="style" tooltipField="title"/>
                 <item type="Selectable" id="title" field="title" selectedField="selected" tooltipField="title" command="todo.entries.select" argument="id"/>
@@ -142,7 +142,7 @@
               </columns>
             </element>
             <element type="PanelSeparator" id="eCardLine" title="Entry" visible="entries.hasCard"/>
-            <element type="PanelText" id="eGone" bind="entries.goneText" style="Warning" wrap="true" visible="entries.hasGone"/>
+            <element type="PanelText" id="eGone" bind="entries.goneText" style="Warning" wrap="true" visible="entries.goneText"/>
             <element type="PanelText" id="eCardTitle" bind="entries.cardTitle" wrap="true" visible="entries.hasCard"/>
             <element type="PanelButton" id="eStartAgent" icon="play" text="Start agent" command="todo.entries.startAgent" visible="entries.hasCard" tooltip="Open a new chat window with this entry's id in its field. Nothing is sent: you press Enter"/>
             <element type="PanelText" id="eCardFacts" bind="entries.cardFacts" style="Disabled" wrap="true" visible="entries.hasCard"/>
@@ -154,16 +154,16 @@
                 <element type="PanelText" id="eCardContext" bind="entries.cardContext" mono="true" wrap="true" maxLines="8"/>
               </elements>
             </element>
-            <element type="PanelSeparator" id="eBlockedByLine" title="Blocked by" visible="entries.hasBlockedBy"/>
-            <element type="PanelTable" id="eBlockedBy" source="entries.blockedBy" header="false" visible="entries.hasBlockedBy">
+            <element type="PanelSeparator" id="eBlockedByLine" title="Blocked by" visible="entries.blockedBy"/>
+            <element type="PanelTable" id="eBlockedBy" source="entries.blockedBy" header="false" visible="entries.blockedBy">
               <columns>
                 <item type="Button" id="open" field="id" tooltip="Show this entry" command="todo.entries.select" argument="id" enableField="canOpen"/>
                 <item type="Text" id="status" field="status"/>
                 <item type="Text" id="title" field="title" tooltipField="title"/>
               </columns>
             </element>
-            <element type="PanelSeparator" id="eBlocksLine" title="Blocks" visible="entries.hasBlocks"/>
-            <element type="PanelTable" id="eBlocks" source="entries.blocks" header="false" visible="entries.hasBlocks">
+            <element type="PanelSeparator" id="eBlocksLine" title="Blocks" visible="entries.blocks"/>
+            <element type="PanelTable" id="eBlocks" source="entries.blocks" header="false" visible="entries.blocks">
               <columns>
                 <item type="Button" id="open" field="id" tooltip="Show this entry" command="todo.entries.select" argument="id" enableField="canOpen"/>
                 <item type="Text" id="status" field="status"/>
@@ -171,7 +171,7 @@
               </columns>
             </element>
             <element type="PanelSeparator" id="eHistoryLine" title="History" visible="entries.hasCard"/>
-            <element type="PanelText" id="eHistoryText" bind="entries.historyText" style="Disabled" wrap="true" visible="entries.hasHistoryText"/>
+            <element type="PanelText" id="eHistoryText" bind="entries.historyText" style="Disabled" wrap="true" visible="entries.historyText"/>
             <element type="PanelTable" id="eHistory" source="entries.history" header="true" scrollRows="8" visible="entries.hasCard">
               <columns>
                 <item type="Text" id="time" title="Time" field="time"/>
@@ -191,11 +191,11 @@
                 <element type="PanelText" id="wStatus" bind="workers.statusText" style="Disabled"/>
               </elements>
             </element>
-            <element type="PanelText" id="wError" bind="workers.errorText" style="Warning" wrap="true" visible="workers.hasError"/>
-            <element type="PanelText" id="wStoreNote" bind="workers.storeNote" style="Disabled" wrap="true" visible="workers.hasStoreNote"/>
-            <element type="PanelText" id="wSummary" bind="workers.summaryText" visible="workers.hasRows"/>
-            <element type="PanelText" id="wEmpty" bind="workers.emptyText" style="Disabled" wrap="true" visible="!workers.hasRows"/>
-            <element type="PanelTable" id="wRows" source="workers.rows" header="true" scrollRows="12" visible="workers.hasRows">
+            <element type="PanelText" id="wError" bind="workers.errorText" style="Warning" wrap="true" visible="workers.errorText"/>
+            <element type="PanelText" id="wStoreNote" bind="workers.storeNote" style="Disabled" wrap="true" visible="workers.storeNote"/>
+            <element type="PanelText" id="wSummary" bind="workers.summaryText" visible="workers.rows"/>
+            <element type="PanelText" id="wEmpty" bind="workers.emptyText" style="Disabled" wrap="true" visible="!workers.rows"/>
+            <element type="PanelTable" id="wRows" source="workers.rows" header="true" scrollRows="12" visible="workers.rows">
               <columns>
                 <item type="Text" id="name" title="Worker" field="name" tooltipField="tooltip"/>
                 <item type="Text" id="state" title="State" field="state" styleField="style"/>

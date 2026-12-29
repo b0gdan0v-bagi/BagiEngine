@@ -11,6 +11,14 @@
 #include <Widgets/ArtGen/ArtGenPanelViews.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxPanelModel.h>
 #include <Widgets/ArtGen/Sources/ArtSourcesPanelModel.h>
+#include <Widgets/McpConnect/McpConnectPanelModel.h>
+#include <Widgets/Projects/NewAppPanelModel.h>
+#include <Widgets/Projects/ProjectsPanelModel.h>
+#include <Widgets/Projects/SendProjectPanelModel.h>
+#include <Widgets/Terminal/TerminalChatModel.h>
+#include <Widgets/Todo/TodoEntriesModel.h>
+#include <Widgets/Todo/TodoPanelModel.h>
+#include <Widgets/Todo/TodoWorkersModel.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -111,6 +119,35 @@ namespace BECore::Tests {
         ExpectAlias("hasMadeFor", &ArtInboxPickedView::madeFor);
         ExpectAlias("hasMessage", &ArtInboxPickedView::message);
         ExpectAlias("hasWarning", &ArtSourcesPanelView::warning);
+        ExpectAlias("hasRows", &TodoEntriesView::rows);
+        ExpectAlias("hasAbout", &TodoEntriesView::aboutText);
+        ExpectAlias("hasBlockedBy", &TodoEntriesView::blockedBy);
+        ExpectAlias("hasBlocks", &TodoEntriesView::blocks);
+        ExpectAlias("hasHistoryText", &TodoEntriesView::historyText);
+        ExpectAlias("hasGone", &TodoEntriesView::goneText);
+        ExpectAlias("hasNotice", &TodoEntriesView::notice);
+        ExpectAlias("hasTagHint", &TodoPanelView::tagHint);
+        ExpectAlias("hasFormError", &TodoPanelView::formError);
+        ExpectAlias("hasNotice", &TodoPanelView::notice);
+        ExpectAlias("hasSignInPage", &TodoPanelView::signInPage);
+        ExpectAlias("hasSignInText", &TodoPanelView::signInText);
+        ExpectAlias("hasStoreNote", &TodoWorkersView::storeNote);
+        ExpectAlias("hasError", &TodoWorkersView::errorText);
+        ExpectAlias("hasRows", &TodoWorkersView::rows);
+        ExpectAlias("hasMcpText", &TerminalChatPanelView::mcpText);
+        ExpectAlias("hasClient", &TerminalChatPanelView::clientText);
+        ExpectAlias("hasError", &McpConnectPanelView::error);
+        ExpectAlias("hasRows", &McpConnectPanelView::rows);
+        ExpectAlias("hasError", &NewAppPanelView::error);
+        ExpectAlias("hasError", &ProjectsPanelView::error);
+        ExpectAlias("hasBuilds", &ProjectsPanelView::builds);
+        ExpectAlias("hasBuildsLine", &ProjectsPanelView::buildsLine);
+        ExpectAlias("hasStatus", &ProjectsPanelView::status);
+        ExpectAlias("hasReady", &ProjectsPanelView::ready);
+        ExpectAlias("hasUnsaved", &SendProjectPanelView::unsaved);
+        ExpectAlias("hasWarning", &SendProjectPanelView::warning);
+        ExpectAlias("hasStatus", &SendProjectPanelView::status);
+        ExpectAlias("hasSent", &SendProjectPanelView::sent);
     }
 
     TEST_F(PanelFlagAliasTest, AFieldOfTheFlagsOwnNameWinsOverTheAlias) {
