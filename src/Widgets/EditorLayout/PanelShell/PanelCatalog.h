@@ -5,6 +5,7 @@
 #include <BECore/Utils/Singleton.h>
 #include <BECore/Widgets/PanelAssets/PanelAsset.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <cstdint>
 
 namespace BECore {
@@ -27,31 +28,8 @@ namespace BECore {
 
     class PanelCatalog;
 
-    /// The entry of a panel in the catalogue; it is removed when the handle ends. Move-only
-    class PanelCatalogHandle {
-    public:
-        PanelCatalogHandle() = default;
-        ~PanelCatalogHandle();
-
-        PanelCatalogHandle(const PanelCatalogHandle&) = delete;
-        PanelCatalogHandle& operator=(const PanelCatalogHandle&) = delete;
-        PanelCatalogHandle(PanelCatalogHandle&& other) noexcept;
-        PanelCatalogHandle& operator=(PanelCatalogHandle&& other) noexcept;
-
-        /// Removes the entry now (a no-op for an empty handle)
-        void Reset();
-
-        /// Whether it holds an entry
-        explicit operator bool() const {
-            return _token != 0;
-        }
-
-    private:
-        friend class PanelCatalog;
-        explicit PanelCatalogHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The entry of a panel in the catalogue; it is removed when the handle ends
+    using PanelCatalogHandle = RegistrationHandle<PanelCatalog>;
 
     /**
      * @brief Every panel a person can open, listed by the panels themselves, so a new panel needs no second table. No ImGui
@@ -79,7 +57,7 @@ namespace BECore {
         }
 
     private:
-        friend class PanelCatalogHandle;
+        friend PanelCatalogHandle;
 
         void Unregister(uint64_t token);
 

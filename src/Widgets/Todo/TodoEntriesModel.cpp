@@ -19,17 +19,6 @@ namespace BECore {
         constexpr StringView kNodePrefix = "node ";
         constexpr StringView kAssetPrefix = "asset ";
 
-        String Join(const Vector<String>& list) {
-            String text;
-            for (size_t i = 0; i < list.size(); ++i) {
-                if (i > 0) {
-                    text.append(kListSeparator.data(), kListSeparator.size());
-                }
-                text += list[i];
-            }
-            return text;
-        }
-
         /// A filter item the list no longer offers goes back to the first item
         void KeepItem(String& field, const Vector<String>& items) {
             if (!items.empty() && !ContainsTodoString(items, field)) {
@@ -303,7 +292,7 @@ namespace BECore {
         _view.cardId = entry->id;
         _view.cardTitle = entry->title;
         _view.cardFacts = FormatTodoEntryFacts(*entry);
-        _view.cardTags = Join(entry->tags);
+        _view.cardTags = StringUtils::Join(entry->tags, kListSeparator);
         _view.cardNote = entry->statusNote;
         _view.hasNote = !entry->statusNote.empty();
         _view.cardBody = entry->body;
@@ -336,7 +325,7 @@ namespace BECore {
                 _view.history[i].text = event.text;
             }
         } else if (mine && session.GetEventsState() == TodoEventsState::Failed) {
-            _view.historyText = Format("The history is not available: {}", session.GetEventsText());
+            _view.historyText = Format("The history is not available: {}", OneLineTodoText(session.GetEventsText(), kMaxTodoRefusalBytes));
         } else if (!_selectedId.empty() && session.GetState() != TodoState::NoSignIn) {
             _view.historyText = String(kLoadingHistory);
         }

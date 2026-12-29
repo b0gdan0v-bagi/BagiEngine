@@ -2,7 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/Singleton.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <cstdint>
 
 namespace BECore {
@@ -106,56 +106,15 @@ namespace BECore {
 
     class SceneEditorHostRegistry;
 
-    /**
-     * @brief The registration of a host; the host is unregistered when the handle ends
-     *
-     * Move-only. A host registered again replaces the first, whose handle then unregisters nothing.
-     */
-    class SceneEditorHostHandle {
-    public:
-        SceneEditorHostHandle() = default;
-        ~SceneEditorHostHandle();
-
-        SceneEditorHostHandle(const SceneEditorHostHandle&) = delete;
-        SceneEditorHostHandle& operator=(const SceneEditorHostHandle&) = delete;
-        SceneEditorHostHandle(SceneEditorHostHandle&& other) noexcept;
-        SceneEditorHostHandle& operator=(SceneEditorHostHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle or one that a later registration replaced)
-        void Reset();
-
-        [[nodiscard]] explicit operator bool() const {
-            return _token != 0;
-        }
-
-    private:
-        friend class SceneEditorHostRegistry;
-        explicit SceneEditorHostHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The registration of a host (RegistrationHandle in EditorLayout/SingleRegistry.h)
+    using SceneEditorHostHandle = RegistrationHandle<SceneEditorHostRegistry>;
 
     /// The one Scene Editor of the editor, found by the models of its panel assets. Main thread only, so it takes no lock
-    class SceneEditorHostRegistry : public Singleton<SceneEditorHostRegistry> {
+    class SceneEditorHostRegistry : public SingleRegistry<SceneEditorHostRegistry, ISceneEditorHost> {
     public:
+        static constexpr StringView kReplacedWarning = "[SceneEditorHost] a host is registered again, the new one replaces the old one";
+
         SceneEditorHostRegistry() = default;
-
-        /// Makes @p host the one models find; it must outlive the handle. A host registered before is replaced (logged once)
-        [[nodiscard]] SceneEditorHostHandle Register(ISceneEditorHost& host);
-
-        /// The registered host, or null
-        [[nodiscard]] ISceneEditorHost* Get() const {
-            return _host;
-        }
-
-    private:
-        friend class SceneEditorHostHandle;
-
-        void Unregister(uint64_t token);
-
-        ISceneEditorHost* _host = nullptr;
-        uint64_t _token = 0;
-        uint64_t _nextToken = 1;
     };
 
 }  // namespace BECore

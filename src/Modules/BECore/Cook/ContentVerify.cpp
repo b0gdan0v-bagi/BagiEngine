@@ -17,6 +17,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Text/Utf8.h>
 
 namespace BECore {
 
@@ -55,7 +56,7 @@ namespace BECore {
             if (line.size() <= kMaxQuotedLineLength) {
                 return Format("'{}'", line);
             }
-            return Format("'{}{}'", line.substr(0, kMaxQuotedLineLength), kEllipsis);
+            return Format("'{}{}'", Utf8::CutToBytes(line, kMaxQuotedLineLength), kEllipsis);
         }
 
         /// Appends the reason when the file @p copy does not have the bytes of @p source

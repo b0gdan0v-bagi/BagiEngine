@@ -7,24 +7,9 @@ namespace BECore {
 
     namespace {
 
-        constexpr char kReplacementForControl = ' ';
-        constexpr unsigned char kFirstPrintable = 0x20;
-        constexpr unsigned char kDelete = 0x7F;
-
-        /// @p text cut at @p limit bytes, a control character as a blank, so a line stays one line
-        String OneLine(StringView text, size_t limit) {
-            String line(CutTodoText(text, limit));
-            for (char& symbol : line) {
-                if (static_cast<unsigned char>(symbol) < kFirstPrintable || static_cast<unsigned char>(symbol) == kDelete) {
-                    symbol = kReplacementForControl;
-                }
-            }
-            return line;
-        }
-
         void WriteText(JsonWriter& writer, StringView key, const String& text) {
             if (!text.empty()) {
-                writer.Member(key, StringView(OneLine(text, kMaxTodoContextTextBytes)));
+                writer.Member(key, StringView(OneLineTodoText(text, kMaxTodoContextTextBytes)));
             }
         }
 
@@ -41,7 +26,7 @@ namespace BECore {
                 writer.Key("log");
                 writer.BeginArray();
                 for (size_t i = firstLog; i < input.log.size(); ++i) {
-                    writer.Value(StringView(OneLine(input.log[i], kMaxTodoEventTextBytes)));
+                    writer.Value(StringView(OneLineTodoText(input.log[i], kMaxTodoEventTextBytes)));
                 }
                 writer.EndArray();
             }
@@ -75,7 +60,7 @@ namespace BECore {
             const StringView category = history.GetCategoryName(record.category);
             const String level = UpperTodoAscii(EnumUtils<LogLevel>::ToString(record.level));
             const String line = Format("{} {} {}: {}", StringView(record.time), level, category, record.message);
-            lines.push_back(OneLine(line, kMaxTodoEventTextBytes));
+            lines.push_back(OneLineTodoText(line, kMaxTodoEventTextBytes));
         }
         std::reverse(lines.begin(), lines.end());
         return lines;

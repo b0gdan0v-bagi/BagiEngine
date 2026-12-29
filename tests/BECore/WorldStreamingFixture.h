@@ -116,6 +116,12 @@ namespace BECore::Tests {
         void Frame() {
             CoreManager::GetResourceManager().Update();
             CoreManager::GetRemoteContent().Update(CoreManager::GetResourceManager().GetPendingCount() == 0);
+#if BE_SINGLE_THREAD
+            // The reads go on only in a frame of the tasks here; TaskManager::Update takes a PassKey
+            TaskScheduler& scheduler = Require(TaskManager::GetInstance().GetScheduler());
+            scheduler.ProcessMainThreadTasks();
+            scheduler.ProcessBackgroundSlices(TaskManager::GetInstance().GetFrameBudget());
+#endif
             const uint64_t loads = CountLoads();
             ScriptSceneTest::Frame();
             _loadsInScene += CountLoads() - loads;

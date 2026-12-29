@@ -21,8 +21,8 @@ namespace BECore {
         }
 
     private:
-        /// `MAX_PATH` and the zero
-        static constexpr size_t kInlineChars = 261;
+        /// The path length `File.cpp` keeps inline, and the zero: its calls take no heap for such a path
+        static constexpr size_t kInlineChars = 513;
 
         SmallVector<wchar_t, kInlineChars> _chars;
     };

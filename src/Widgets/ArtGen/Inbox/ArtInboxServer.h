@@ -171,7 +171,7 @@ namespace BECore {
         /// The epoch: due at the next Tick()
         ArtGenGpuClock::time_point _nextRequest{};
         ArtGenGpuClock::time_point _nextList{};
-        uint32_t _failures = 0;
+        ArtGenGpuBackoff _backoff;
         bool _listWanted = true;
         bool _panelOpen = false;
 

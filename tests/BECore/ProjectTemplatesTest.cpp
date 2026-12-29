@@ -115,7 +115,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ProjectTemplatesTest, ARefusalWritesNothing) {
-        for (const StringView name : {StringView(""), StringView("   "), StringView("two\nlines")}) {
+        for (const StringView name : {StringView(""), StringView("   "), StringView("two\nlines"), StringView("two\xC2\x85lines")}) {
             EXPECT_FALSE(CreateProjectFromTemplate(_game, _target, name).has_value());
             EXPECT_FALSE(Exists(_target));
         }

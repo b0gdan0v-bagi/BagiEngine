@@ -310,6 +310,22 @@ namespace BECore::Tests {
         EXPECT_EQ(nothing.error().status, CallStatus::unknown_method);
     }
 
+    TEST(MethodCallTest, AShownNameIsCutBetweenCharactersAndMasksC1Controls) {
+        // One byte and then two-byte letters, so that the limit falls inside a letter
+        String name = "x";
+        String shown = "x";
+        for (size_t i = 0; i < MethodCallLimits::kMaxShownNameBytes; ++i) {
+            name += "\xD1\x8B";
+            if (shown.size() + 2 <= MethodCallLimits::kMaxShownNameBytes) {
+                shown += "\xD1\x8B";
+            }
+        }
+        shown += "...";
+        EXPECT_EQ(ShownName(name), shown);
+
+        EXPECT_EQ(ShownName("a\xC2\x85z"), "a?z");
+    }
+
     TEST(MethodCallTest, AListedMethodThatIsNotCallableIsNeverInvoked) {
         McCounter counter;
         counter.total = 3;

@@ -9,6 +9,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFileList.h>
 #include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/Utils/HexText.h>
 
 namespace BECore::ProjectHistoryDetail {
 
@@ -71,7 +72,7 @@ namespace BECore::ProjectHistoryDetail {
     }
 
     bool IsDigestName(StringView text) {
-        return text.size() == kDigestLength && text.find_first_not_of("0123456789abcdef") == StringView::npos;
+        return IsLowerHex(text, kDigestLength);
     }
 
     Path RecordPath(const Path& history, uint64_t number) {

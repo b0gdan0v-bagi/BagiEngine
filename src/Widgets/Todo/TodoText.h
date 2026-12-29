@@ -1,21 +1,18 @@
 #pragma once
 
+#include <BECore/Control/JsonView.h>
+#include <BECore/File/Path.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <Widgets/Todo/TodoStoreTypes.h>
+#include <initializer_list>
 
 namespace BECore {
 
     /// The longest prefix of @p text within @p limit bytes that does not end inside a UTF-8 sequence
     [[nodiscard]] inline StringView CutTodoText(StringView text, size_t limit) {
-        if (text.size() <= limit) {
-            return text;
-        }
-        constexpr unsigned char kContinuationMask = 0xC0;
-        constexpr unsigned char kContinuation = 0x80;
-        size_t end = limit;
-        while (end > 0 && (static_cast<unsigned char>(text[end]) & kContinuationMask) == kContinuation) {
-            --end;
-        }
-        return text.substr(0, end);
+        return Utf8::CutToBytes(text, limit);
     }
 
     /// @p text without a leading UTF-8 byte order mark: a JsonTape refuses the mark, and Notepad writes one into a file the person edited
@@ -76,6 +73,36 @@ namespace BECore {
         }
         return out;
     }
+
+    /// @p text cut at a character within @p limit bytes, each control character (C0, DEL) a blank, so a line stays one line. Trimming is the
+    /// caller's
+    [[nodiscard]] String OneLineTodoText(StringView text, size_t limit);
+
+    /// A string member read into @p out, cut at a character; a missing key or another type leaves @p out as it was
+    void ReadTodoString(JsonView object, StringView key, String& out, size_t limit = kMaxTodoLabelBytes);
+
+    /// `ReadTodoString` for a text shown on one line: its control characters are blanks (OneLineTodoText)
+    void ReadTodoLine(JsonView object, StringView key, String& out, size_t limit = kMaxTodoLabelBytes);
+
+    /// The values of some environment variables and of the home ones, copied when made, so the lookup can hand out views
+    class TodoEnvironment {
+    public:
+        explicit TodoEnvironment(std::initializer_list<StringView> names);
+
+        /// Empty is unset
+        [[nodiscard]] StringView operator()(StringView name) const;
+
+    private:
+        void Read(StringView name);
+
+        HashMap<String, String> _values;
+    };
+
+    /// `$HOME`, else `$USERPROFILE`, from the value of an environment variable by name; empty when both are
+    [[nodiscard]] StringView TodoHomeFolder(FunctionRef<StringView(StringView)> variable);
+
+    /// @p path with a leading `~/` as the folder @p home; as written when it has none or @p home is empty
+    [[nodiscard]] Path ExpandTodoHome(StringView path, StringView home);
 
     [[nodiscard]] inline bool ContainsTodoString(const Vector<String>& list, StringView text) {
         for (const String& item : list) {

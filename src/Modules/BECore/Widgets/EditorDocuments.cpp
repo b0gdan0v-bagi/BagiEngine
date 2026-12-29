@@ -92,38 +92,10 @@ namespace BECore {
         return ScopeNames::app;
     }
 
-    EditorDocumentsHandle::~EditorDocumentsHandle() {
-        Reset();
-    }
-
-    EditorDocumentsHandle::EditorDocumentsHandle(EditorDocumentsHandle&& other) noexcept : _owner(other._owner), _token(other._token) {
-        other._owner = nullptr;
-        other._token = 0;
-    }
-
-    EditorDocumentsHandle& EditorDocumentsHandle::operator=(EditorDocumentsHandle&& other) noexcept {
-        if (this != &other) {
-            Reset();
-            _owner = other._owner;
-            _token = other._token;
-            other._owner = nullptr;
-            other._token = 0;
-        }
-        return *this;
-    }
-
-    void EditorDocumentsHandle::Reset() {
-        if (_owner != nullptr) {
-            _owner->Remove(_token);
-            _owner = nullptr;
-            _token = 0;
-        }
-    }
-
     EditorDocumentsHandle EditorDocuments::Add(Source source, Saver saver) {
         const uint64_t token = _nextToken++;
         _sources.push_back(Entry{token, std::move(source), std::move(saver)});
-        return EditorDocumentsHandle(this, token);
+        return EditorDocumentsHandle(*this, token);
     }
 
     Vector<EditorDocumentState> EditorDocuments::Collect() const {

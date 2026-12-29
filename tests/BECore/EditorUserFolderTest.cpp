@@ -9,6 +9,7 @@
 #include <BECore/ScopedEditorVariable.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/MachineProbes.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -200,15 +201,17 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorUserFolderTest, TheImGuiOfAHeadlessRunHasNoIniFile) {
-        const IntrusivePtr<SDLMainWindow> window = MakeWindow(true, false);
-        if (!window->Initialize("config/SDLWindowConfig.xml")) {
-            GTEST_SKIP() << "no headless window: " << SDL_GetError();
+        if (!HasDummyVideoDriver()) {
+            GTEST_SKIP() << kNoDummyVideoDriverSkip;
         }
+        if (!HasSoftwareRenderDriver()) {
+            GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+        }
+        const IntrusivePtr<SDLMainWindow> window = MakeWindow(true, false);
+        ASSERT_TRUE(window->Initialize("config/SDLWindowConfig.xml")) << SDL_GetError();
         const ScopeGuard destroyWindow([&window] { window->Destroy(); });
         const IntrusivePtr<SDLRendererBackend> renderer = New<SDLRendererBackend>();
-        if (!renderer->Initialize(*window)) {
-            GTEST_SKIP() << "no software renderer: " << SDL_GetError();
-        }
+        ASSERT_TRUE(renderer->Initialize(*window)) << SDL_GetError();
         const IntrusivePtr<IRenderer> previousRenderer = CoreManager::GetRenderer();
         UseWindow(window);
         CoreManager::GetRendererManager().SetRenderer(renderer);

@@ -2,6 +2,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
+#include <Common/MachineProbes.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRenderTarget.h>
 #include <CoreSDL/SDLRendererBackend.h>
@@ -66,16 +67,22 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
+                if (!HasDummyVideoDriver()) {
+                    GTEST_SKIP() << kNoDummyVideoDriverSkip;
+                }
+                if (!HasSoftwareRenderDriver()) {
+                    GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+                }
                 window = New<SDLMainWindow>();
                 window->SetHeadless(true);
                 if (!window->Initialize(kWindowConfig)) {
                     window.Reset();
-                    GTEST_SKIP() << "no headless window: " << SDL_GetError();
+                    FAIL() << "no headless window: " << SDL_GetError();
                 }
                 renderer = New<SDLRendererBackend>();
                 if (!renderer->Initialize(*window)) {
                     renderer.Reset();
-                    GTEST_SKIP() << "no software renderer: " << SDL_GetError();
+                    FAIL() << "no software renderer: " << SDL_GetError();
                 }
             }
 

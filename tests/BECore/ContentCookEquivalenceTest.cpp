@@ -360,4 +360,18 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(text, "..."));
     }
 
+    TEST(ContentVerifyDifference, ALongLineIsCutBetweenCharacters) {
+        // One byte and then two-byte letters, so that the limit falls inside a letter
+        String line = "x";
+        String shown = "x";
+        for (size_t i = 0; i < kMaxQuotedLineLength; ++i) {
+            line += "\xD1\x8B";
+            if (shown.size() + 2 <= kMaxQuotedLineLength) {
+                shown += "\xD1\x8B";
+            }
+        }
+        const String text = DescribeDifference(line, "b");
+        EXPECT_TRUE(Contains(text, Format("'{}...'", shown))) << text.c_str();
+    }
+
 }  // namespace BECore::Tests

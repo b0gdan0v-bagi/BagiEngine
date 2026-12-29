@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Cook/EditableConfigs.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore {
@@ -54,19 +55,6 @@ namespace BECore {
         constexpr size_t kMaxRefusalReasons = 3;
         constexpr size_t kMaxRefusalReasonLength = 160;
 
-        /// @p text up to @p limit bytes, ended where a character does
-        StringView CutText(StringView text, size_t limit) {
-            if (text.size() <= limit) {
-                return text;
-            }
-            size_t end = limit;
-            // A continuation byte of UTF-8 is 10xxxxxx
-            while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) {
-                --end;
-            }
-            return text.substr(0, end);
-        }
-
     }  // namespace
 
     ConfigDocumentSession::ConfigDocumentSession(ConfigManager& manager, PoolString name, const ContentCookRegistry& registry, const ContentRootRegistry& roots, const EditableConfigRegistry& editable)
@@ -101,7 +89,7 @@ namespace BECore {
         const Vector<String>& reasons = GetSaveRefusal();
         String text;
         for (size_t i = 0; i < reasons.size() && i < kMaxRefusalReasons; ++i) {
-            const StringView reason = CutText(reasons[i], kMaxRefusalReasonLength);
+            const StringView reason = Utf8::CutToBytes(reasons[i], kMaxRefusalReasonLength);
             text += Format("{}{}{}", i == 0 ? "" : "; ", reason, reason.size() < reasons[i].size() ? "..." : "");
         }
         if (reasons.size() > kMaxRefusalReasons) {

@@ -4,6 +4,7 @@
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <Common/LogRecorder.h>
+#include <Common/MachineProbes.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRendererBackend.h>
 #include <Physics/Components/RigidBodyComponent.h>
@@ -170,15 +171,19 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhysicsDebugDrawTest, TheSoftwareRendererShowsTheOutline) {
+        if (!HasDummyVideoDriver()) {
+            GTEST_SKIP() << kNoDummyVideoDriverSkip;
+        }
+        if (!HasSoftwareRenderDriver()) {
+            GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+        }
         IntrusivePtr<SDLMainWindow> window = New<SDLMainWindow>();
         window->SetHeadless(true);
-        if (!window->Initialize(kWindowConfig)) {
-            GTEST_SKIP() << "no headless window";
-        }
+        ASSERT_TRUE(window->Initialize(kWindowConfig)) << SDL_GetError();
         IntrusivePtr<SDLRendererBackend> renderer = New<SDLRendererBackend>();
         if (!renderer->Initialize(*window)) {
             window->Destroy();
-            GTEST_SKIP() << "no software renderer";
+            FAIL() << "no software renderer: " << SDL_GetError();
         }
         CoreManager::GetRendererManager().SetRenderer(renderer);
         const ScopedDebugDraw debug;

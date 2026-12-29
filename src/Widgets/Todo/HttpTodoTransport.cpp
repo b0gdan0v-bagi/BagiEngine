@@ -16,22 +16,6 @@ namespace BECore {
         constexpr StringView kIfNoneMatch = "If-None-Match";
         constexpr StringView kJson = "application/json";
 
-        TodoFailure ToFailure(HttpClientErrorKind kind) {
-            switch (kind) {
-                case HttpClientErrorKind::Connect:
-                case HttpClientErrorKind::Tls:
-                case HttpClientErrorKind::Timeout:
-                    return TodoFailure::Offline;
-                case HttpClientErrorKind::Cancelled:
-                    return TodoFailure::Cancelled;
-                case HttpClientErrorKind::Url:
-                case HttpClientErrorKind::Protocol:
-                case HttpClientErrorKind::TooLarge:
-                    break;
-            }
-            return TodoFailure::Protocol;
-        }
-
     }  // namespace
 
     HttpTodoTransport::HttpTodoTransport(HttpClientSettings settings)
@@ -75,7 +59,7 @@ namespace BECore {
 
         auto answer = HttpClient::Send(*url, std::move(http), _settings, &cancel);
         if (!answer) {
-            reply.failure = ToFailure(answer.error().kind);
+            reply.failure = ToRequestFailure(answer.error().kind);
             reply.text = std::move(answer.error().text);
             return reply;
         }

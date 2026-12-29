@@ -276,6 +276,15 @@ namespace BECore::Tests {
         EXPECT_EQ(events->dropped, 1U);
     }
 
+    TEST(TodoStoreJsonTest, HistoryLinesHaveNoControlCharacters) {
+        const auto events = ParseTodoEvents(R"json([{"at": "t", "actor": "a\nb\u007f", "kind": "up\tdate", "data": {"note": "one\r\ntwo"}}])json");
+        ASSERT_TRUE(events.has_value());
+        ASSERT_EQ(events->rows.size(), 1U);
+        EXPECT_EQ(events->rows[0].actor, "a b ");
+        EXPECT_EQ(events->rows[0].kind, "up date");
+        EXPECT_EQ(events->rows[0].text, "note=one  two");
+    }
+
     TEST(TodoStoreJsonTest, EventTextIsBounded) {
         const String text = Format(R"([{{"at": "t", "kind": "update", "data": {{"a": "{0}", "b": "{0}", "c": "{0}", "d": "{0}", "e": "{0}"}}}}])", String(200, 'y'));
         const auto events = ParseTodoEvents(text);

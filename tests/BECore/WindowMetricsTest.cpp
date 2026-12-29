@@ -4,6 +4,7 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
+#include <Common/MachineProbes.h>
 #include <Common/Require.h>
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
@@ -131,11 +132,14 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
+            if (!HasDummyVideoDriver()) {
+                GTEST_SKIP() << kNoDummyVideoDriverSkip;
+            }
             window = New<SDLMainWindow>();
             window->SetHeadless(true);
             if (!window->Initialize(kWindowConfig)) {
                 window.Reset();
-                GTEST_SKIP() << "no headless window: " << SDL_GetError();
+                FAIL() << "no headless window: " << SDL_GetError();
             }
         }
 

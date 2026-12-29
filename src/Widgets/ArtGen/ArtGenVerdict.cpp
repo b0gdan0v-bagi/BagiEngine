@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/File/File.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 
 namespace BECore {
@@ -30,26 +31,12 @@ namespace BECore {
         constexpr StringView kPassedTip = "Checks passed";
         constexpr StringView kFailedTip = "Checks failed";
         constexpr StringView kUnreadableTip = "Checks gave no verdict";
-        constexpr uint8_t kUtf8ContinuationMask = 0xC0;
-        constexpr uint8_t kUtf8ContinuationBits = 0x80;
 
         static_assert(std::is_sorted(kCheckMeanings.begin(), kCheckMeanings.end(), [](const CheckMeaning& a, const CheckMeaning& b) { return a.name < b.name; }));
 
         StringView MeaningOf(StringView name) {
             const auto it = std::lower_bound(kCheckMeanings.begin(), kCheckMeanings.end(), name, [](const CheckMeaning& row, StringView key) { return row.name < key; });
             return (it != kCheckMeanings.end() && it->name == name) ? it->meaning : StringView();
-        }
-
-        /// The first @p limit bytes of @p text, moved back to the start of a character when the cut would split one
-        StringView CutAtCharacter(StringView text, size_t limit) {
-            if (text.size() <= limit) {
-                return text;
-            }
-            size_t end = limit;
-            while (end > 0 && (static_cast<uint8_t>(text[end]) & kUtf8ContinuationMask) == kUtf8ContinuationBits) {
-                --end;
-            }
-            return text.substr(0, end);
         }
 
         void Append(String& out, StringView text) {
@@ -74,7 +61,7 @@ namespace BECore {
         void AppendError(ArtGenVerdict& verdict, JsonView checks) {
             if (const Optional<String> error = GetParamString(checks, "error"); error && !error->empty()) {
                 Append(verdict.tip, ": ");
-                Append(verdict.tip, CutAtCharacter(StringView(error->data(), error->size()), kMaxVerdictError));
+                Append(verdict.tip, Utf8::CutToBytes(StringView(error->data(), error->size()), kMaxVerdictError));
             }
         }
 

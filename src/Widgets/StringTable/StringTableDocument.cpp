@@ -3,6 +3,7 @@
 #include <BECore/Config/XmlTextPatch.h>
 #include <BECore/UI/UIStringGaps.h>
 #include <BECore/UI/UIStrings.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -44,11 +45,6 @@ namespace BECore {
             eastl::sort(names.begin(), names.end());
             names.erase(eastl::unique(names.begin(), names.end()), names.end());
             return names;
-        }
-
-        bool ContainsIgnoringAsciiCase(StringView text, StringView part) {
-            const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
-            return part.empty() || eastl::search(text.begin(), text.end(), part.begin(), part.end(), [&lower](char a, char b) { return lower(a) == lower(b); }) != text.end();
         }
 
     }  // namespace
@@ -459,11 +455,11 @@ namespace BECore {
     }
 
     bool StringTableDocument::Matches(size_t row, StringView search) const {
-        if (ContainsIgnoringAsciiCase(_rows[row].key, search)) {
+        if (AsciiText::ContainsIgnoreCase(_rows[row].key, search)) {
             return true;
         }
         return eastl::any_of(_rows[row].cells.begin(), _rows[row].cells.end(),
-                             [&](const Cell& cell) { return AnyText(cell, [search](StringView text) { return ContainsIgnoringAsciiCase(text, search); }); });
+                             [&](const Cell& cell) { return AnyText(cell, [search](StringView text) { return AsciiText::ContainsIgnoreCase(text, search); }); });
     }
 
     bool StringTableDocument::BuildText(String& out, String& error) const {

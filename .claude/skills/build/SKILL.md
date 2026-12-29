@@ -32,6 +32,7 @@ The presets are the engine's. An app includes them through its own `CMakePresets
 | `macos-rmlui-debug`, `macos-rmlui-release` | macOS | Clang + Ninja, with `ENGINE_UI_RMLUI=ON` (RmlUi host and its tests, which are part of the engine's own test executable). The executables land in `build/<preset>/bin`, like every preset's |
 | `windows-clang-debug`, `windows-clang-release` | Windows | Clang + Ninja: **the default on Windows** |
 | `windows-msvc-debug`, `windows-msvc-release` | Windows | MSVC (`cl`) + Ninja: only by explicit name |
+| `macos-debug-single-thread`, `windows-clang-debug-single-thread` | macOS / Windows | `Debug` with `ENGINE_SINGLE_THREAD` (no worker threads, as the web's single-thread page) and without Vulkan and SDL GPU: only by explicit name, a full build of its own; its test set is not green (`.claude/rules/build-project.md`, "Tests") |
 | `macos-release-editor`, `windows-msvc-release-editor` | macOS / Windows | The same toolchains as the plain Release presets, with `BE_WITH_EDITOR=ON` (the editor panels and their tests in a Release build; a plain Release build leaves them out) |
 | `macos-profile` | macOS | Clang + Ninja, `RelWithDebInfo` with `ENGINE_PROFILER` and `ENGINE_PROFILER_ALLOC` on, no editor, asserts off: the build to measure with (`--trace=<file>`). Only by explicit name |
 | `macos-profile-tracy` | macOS | `macos-profile` plus `ENGINE_PROFILER_TRACY=ON`: the vendored Tracy client is the default backend (a Tracy viewer of the same version connects). Only by explicit name |

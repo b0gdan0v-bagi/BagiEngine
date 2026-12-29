@@ -2,10 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/Utils/ChildProcess.h>
-#include <SDL3/SDL_error.h>
-#include <SDL3/SDL_process.h>
-#include <SDL3/SDL_properties.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <Widgets/EditorLayout/EngineTools.h>
 
 namespace BECore {
@@ -48,31 +45,12 @@ namespace BECore {
 
     bool LaunchArtGenBridge(const Path& script, uint16_t port, const Path& log, String& error, StringView engine) {
         error.clear();
-        const String python = EnginePython();
-        Vector<String> arguments = BuildBridgeLaunch(python, script.View(), port, log.View(), engine);
-        auto program = ResolveStartProgram(python);
-        if (!program) {
-            error = std::move(program.error());
+        const Vector<String> arguments = BuildBridgeLaunch(EnginePython(), script.View(), port, log.View(), engine);
+        // The bridge goes on without this process and lives until the editor goes away
+        if (auto started = StartDetachedProgram(arguments); !started) {
+            error = std::move(started.error());
             return false;
         }
-        arguments.front() = std::move(*program);
-        Vector<const char*> argv;
-        argv.reserve(arguments.size() + 1);
-        for (const String& argument : arguments) {
-            argv.push_back(argument.c_str());
-        }
-        argv.push_back(nullptr);
-        const SDL_PropertiesID props = SDL_CreateProperties();
-        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
-        SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
-        SDL_Process* process = SDL_CreateProcessWithProperties(props);
-        SDL_DestroyProperties(props);
-        if (process == nullptr) {
-            error = Format("could not start {}: {}", python, SDL_GetError());
-            return false;
-        }
-        // Destroying the handle does not stop the child: the bridge lives until the editor goes away
-        SDL_DestroyProcess(process);
         return true;
     }
 

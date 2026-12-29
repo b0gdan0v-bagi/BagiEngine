@@ -207,6 +207,20 @@ namespace BECore::Tests {
         EXPECT_FALSE(Model().GetDocument().IsDirty());
     }
 
+    // Text a cell still holds is an unsaved edit too
+    TEST_F(StringTableAssetTest, AFileThatTurnsUnreadableKeepsTheCellThatIsStillEdited) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_NO_FATAL_FAILURE(Click(kQuitRu));
+        TypeText("Выход");
+
+        WriteFile(TableFile(), "<Strings/>\n");
+        ASSERT_TRUE(_manager.ReloadConfig("UIStrings"_intern));
+        Settle();
+        PressKey(ImGuiKey_Enter);
+
+        EXPECT_EQ(RuText("menu.quit"), StringView{"Выход"});
+    }
+
     // The clicked cell is drawn before the one that had the keyboard, which must not lose its text for that
     TEST_F(StringTableAssetTest, AClickOnAnEarlierCellKeepsWhatWasTyped) {
         ASSERT_NO_FATAL_FAILURE(Start());

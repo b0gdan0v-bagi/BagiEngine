@@ -1,4 +1,5 @@
 #include <BECore/FileSystem/FileSystem.h>
+#include <Common/MachineProbes.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -119,6 +120,9 @@ namespace BECore::Tests {
     // The real start: in the background, without the standard streams of the editor (one started from the desktop has none), and the script
     // gets its arguments. A stand-in script writes them to the log path it was given.
     TEST(ArtGenLaunchTest, TheBridgeStartsInTheBackgroundAndGetsItsArguments) {
+        if (!HasEnginePython()) {
+            GTEST_SKIP() << kNoEnginePythonSkip;
+        }
         const Path base = TestTempDirectory("artgen_launch_run");
         MakeDirectory(base);
         const Path script = base / "artgen_bridge.py";
@@ -126,9 +130,7 @@ namespace BECore::Tests {
         WriteFile(script, "import sys\nopen(sys.argv[sys.argv.index('--log') + 1], 'w').write(' '.join(sys.argv[1:]))\n");
 
         String error;
-        if (!LaunchArtGenBridge(script, 8765, log, error)) {
-            GTEST_SKIP() << "no " << EnginePython().c_str() << " to run: " << error.c_str();
-        }
+        ASSERT_TRUE(LaunchArtGenBridge(script, 8765, log, error)) << error.c_str();
         ASSERT_TRUE(WaitUntil([&] { return PathExists(log); })) << "the stand-in bridge did not run in " << kWaitLimit.count() << " s";
         String written;
         WaitUntil([&] {

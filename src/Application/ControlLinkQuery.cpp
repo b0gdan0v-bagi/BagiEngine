@@ -28,8 +28,7 @@ namespace BECore {
         constexpr size_t kMaxTokenBytes = 128;
 
         [[nodiscard]] bool IsToken(StringView text) {
-            return !text.empty() && text.size() <= kMaxTokenBytes &&
-                   eastl::all_of(text.begin(), text.end(), [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
+            return !text.empty() && text.size() <= kMaxTokenBytes && eastl::all_of(text.begin(), text.end(), AsciiText::IsNameCharacter);
         }
 
         /// Exactly one of @p hosts and at most a port: a user name, a longer host name and a backslash all fail that

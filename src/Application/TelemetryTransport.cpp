@@ -73,7 +73,7 @@ namespace BECore {
 
     void PageTelemetryTransport::Start(const TelemetryPiece& piece) {
         // A post given up is left to the page, which forgets an answer nobody asks for
-        const auto started = WebPostStartBytes(TelemetryPieceAddress(_url, piece), {reinterpret_cast<const uint8_t*>(piece.bytes.data()), piece.bytes.size()}, TelemetryContentType(piece.kind));
+        const auto started = WebPostStartBytes(TelemetryPieceAddress(_url, piece), StringUtils::AsBytes(piece.bytes), TelemetryContentType(piece.kind));
         _post = started.value_or(0);
         _result = started ? TelemetryPostResult::Pending : TelemetryPostResult::Retry;
     }

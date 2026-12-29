@@ -1,4 +1,5 @@
 #include <BECore/HttpTestClient.h>
+#include <Common/MachineProbes.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -18,6 +19,12 @@ namespace BECore::Tests {
         /// Runs the stand-in script @p text with the arguments @p extra; skips the test when there is no Python
         class ExportProcessTest : public ::testing::Test {
         protected:
+            void SetUp() override {
+                if (!HasEnginePython()) {
+                    GTEST_SKIP() << kNoEnginePythonSkip;
+                }
+            }
+
             UniquePtr<IExportProcess> Start(const char* text, uint64_t killGraceMs, String& error) {
                 const String script = _folder.Write("stand_in.py", text);
                 _launcher = MakeExportLauncher(killGraceMs);
@@ -202,9 +209,7 @@ namespace BECore::Tests {
     TEST_F(ExportProcessTest, BothStreamsReachTheLogAndACancelIsToldOnTheInput) {
         String error;
         const UniquePtr<IExportProcess> process = Start(kObedient, kExportKillGraceMs, error);
-        if (!process) {
-            GTEST_SKIP() << "no " << EnginePython().c_str() << " to run: " << error.c_str();
-        }
+        ASSERT_TRUE(process) << error.c_str();
         ASSERT_TRUE(WaitForLog("to stderr")) << Log().c_str();
         EXPECT_NE(Log().find("ready"), String::npos);
         EXPECT_FALSE(process->Poll().has_value());
@@ -219,9 +224,7 @@ namespace BECore::Tests {
     TEST_F(ExportProcessTest, DestroyingARunningProcessCancelsIt) {
         String error;
         UniquePtr<IExportProcess> process = Start(kObedient, kExportKillGraceMs, error);
-        if (!process) {
-            GTEST_SKIP() << "no " << EnginePython().c_str() << " to run: " << error.c_str();
-        }
+        ASSERT_TRUE(process) << error.c_str();
         ASSERT_TRUE(WaitForLog("ready")) << Log().c_str();
         process.reset();
         const Path marker(_folder.PathOf("marker"));
@@ -231,9 +234,7 @@ namespace BECore::Tests {
     TEST_F(ExportProcessTest, AProcessThatIgnoresItsCancelIsKilledAfterTheGrace) {
         String error;
         const UniquePtr<IExportProcess> process = Start("import time\nprint('ready', flush=True)\ntime.sleep(600)\n", kShortGraceMs, error);
-        if (!process) {
-            GTEST_SKIP() << "no " << EnginePython().c_str() << " to run: " << error.c_str();
-        }
+        ASSERT_TRUE(process) << error.c_str();
         ASSERT_TRUE(WaitForLog("ready")) << Log().c_str();
         process->Cancel();
         Optional<int> code;
@@ -244,9 +245,7 @@ namespace BECore::Tests {
     TEST_F(ExportProcessTest, ASendWritesItsLinesWhileItRunsAndKeepsItsReportOutOfTheLog) {
         String error;
         const UniquePtr<IExportProcess> send = StartSend(kSender, kShortGraceMs, error);
-        if (!send) {
-            GTEST_SKIP() << "no " << EnginePython().c_str() << " to run: " << error.c_str();
-        }
+        ASSERT_TRUE(send) << error.c_str();
         // The lines reach the file as the process is polled
         ASSERT_TRUE(WaitUntil([&] { return !send->Poll() && Log().find("My Game.zip 50%") != String::npos; })) << Log().c_str();
         EXPECT_TRUE(send->GetReport().empty());
@@ -260,9 +259,7 @@ namespace BECore::Tests {
     TEST_F(ExportProcessTest, ASendThatEndsWithNoReportLeavesItsReasonLastInTheLog) {
         String error;
         const UniquePtr<IExportProcess> send = StartSend("import sys\nsys.stderr.write('bagi-ci: not set up')\nsys.exit(2)\n", kShortGraceMs, error);
-        if (!send) {
-            GTEST_SKIP() << "no " << EnginePython().c_str() << " to run: " << error.c_str();
-        }
+        ASSERT_TRUE(send) << error.c_str();
         EXPECT_EQ(UntilEnd(*send), Optional<int>(2));
         EXPECT_TRUE(send->GetReport().empty());
         EXPECT_EQ(Log(), "bagi-ci: not set up\n");
@@ -279,9 +276,7 @@ namespace BECore::Tests {
                                                          "print('ready', file=sys.stderr, flush=True)\n"
                                                          "time.sleep(600)\n",
                                                          kExportKillGraceMs, error);
-        if (!send) {
-            GTEST_SKIP() << "no " << EnginePython().c_str() << " to run: " << error.c_str();
-        }
+        ASSERT_TRUE(send) << error.c_str();
         ASSERT_TRUE(WaitUntil([&] { return !send->Poll() && Log().find("ready") != String::npos; })) << Log().c_str();
         send->Cancel();
         EXPECT_EQ(UntilEnd(*send), Optional<int>(1));
@@ -295,9 +290,7 @@ namespace BECore::Tests {
                                                          "print('ready', file=sys.stderr, flush=True)\n"
                                                          "time.sleep(600)\n",
                                                          kShortGraceMs, error);
-        if (!send) {
-            GTEST_SKIP() << "no " << EnginePython().c_str() << " to run: " << error.c_str();
-        }
+        ASSERT_TRUE(send) << error.c_str();
         ASSERT_TRUE(WaitUntil([&] { return !send->Poll() && Log().find("ready") != String::npos; })) << Log().c_str();
         send->Cancel();
         const Optional<int> code = UntilEnd(*send);

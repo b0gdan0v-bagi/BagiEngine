@@ -3,6 +3,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/WindowsProcess.h>
+#include <BECore/Utils/WindowsProcessText.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -115,42 +116,6 @@ namespace BECore {
             return true;
         }
 
-        /// One argument as the C runtime's parser reads it back (CommandLineToArgvW): quoted when it has a blank or a quote or is empty, a quote
-        /// escaped, and backslashes doubled only before a quote
-        void AppendArgument(String& line, StringView argument) {
-            if (!line.empty()) {
-                line.push_back(' ');
-            }
-            if (!argument.empty() && argument.find_first_of(" \t\n\v\"") == StringView::npos) {
-                line.append(argument.data(), argument.size());
-                return;
-            }
-            line.push_back('"');
-            size_t backslashes = 0;
-            for (const char character : argument) {
-                if (character == '\\') {
-                    ++backslashes;
-                    continue;
-                }
-                const size_t written = character == '"' ? backslashes * 2 + 1 : backslashes;
-                line.append(written, '\\');
-                backslashes = 0;
-                line.push_back(character);
-            }
-            line.append(backslashes * 2, '\\');
-            line.push_back('"');
-        }
-
-        /// UTF-16 with a terminating zero; CreateProcessW may write into its command line, so the buffer is not const
-        Vector<wchar_t> Widen(StringView text) {
-            const int length = text.empty() ? 0 : MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-            Vector<wchar_t> wide(static_cast<size_t>(length) + 1, L'\0');
-            if (length > 0) {
-                MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
-            }
-            return wide;
-        }
-
         void Stop(HANDLE process) {
             TerminateProcess(process, kStoppedExitCode);
             WaitForSingleObject(process, INFINITE);
@@ -159,9 +124,10 @@ namespace BECore {
         std::expected<ToolResult, String> RunWindowsTool(Span<const StringView> argv, const String& program, const ToolRunLimits& limits) {
             String line;
             for (const StringView argument : argv) {
-                AppendArgument(line, argument);
+                WindowsProcessText::AppendArgument(line, argument);
             }
-            Vector<wchar_t> commandLine = Widen(line);
+            // CreateProcessW may write into its command line, so the buffer is not const
+            Vector<wchar_t> commandLine = WindowsProcessText::Wide(line);
 
             HandlePipe output;
             HandlePipe errors;

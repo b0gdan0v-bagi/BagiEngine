@@ -5,6 +5,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/MachineProbes.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/ScopedContentMount.h>
@@ -83,16 +84,22 @@ namespace BECore::Tests {
 #if BE_SINGLE_THREAD
             GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
 #endif
+            if (!HasDummyVideoDriver()) {
+                GTEST_SKIP() << kNoDummyVideoDriverSkip;
+            }
+            if (!HasSoftwareRenderDriver()) {
+                GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+            }
             _window = New<SDLMainWindow>();
             _window->SetHeadless(true);
             if (!_window->Initialize(kWindowConfig)) {
                 _window.Reset();
-                GTEST_SKIP() << "no headless window: " << SDL_GetError();
+                FAIL() << "no headless window: " << SDL_GetError();
             }
             _renderer = New<SDLRendererBackend>();
             if (!_renderer->Initialize(*_window)) {
                 _renderer.Reset();
-                GTEST_SKIP() << "no software renderer: " << SDL_GetError();
+                FAIL() << "no software renderer: " << SDL_GetError();
             }
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             _manager.RegisterLoader(New<SDLTextureLoader>());

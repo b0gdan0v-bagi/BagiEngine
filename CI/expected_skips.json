@@ -1,7 +1,7 @@
 {
   "presets": {
     "macos-debug": {
-      "allocations are counted only with BE_PROFILER_ALLOC (the macos-profile preset); the other checks of the case ran": 501,
+      "allocations are counted only with BE_PROFILER_ALLOC (a profile preset); the other checks of the case ran": 501,
       "the allocation counters are off in this preset (ENGINE_PROFILER_ALLOC)": 20,
       "reading pipelines.toml needs Python 3.11 (tomllib)": 16,
       "the real OS watch backend runs only in the ctest entry BagiNativeFileWatch (label native-watch), or with BAGI_NATIVE_FILEWATCH_TESTS=1": 13,
@@ -27,8 +27,10 @@
       "this build has a TLS backend: WssToAPlainServerEndsWithATlsFailureNotAHang covers wss://": 1,
       "this platform has a TLS backend": 1
     },
+    "macos-debug-single-thread": null,
     "macos-profile": null,
     "windows-clang-debug": null,
+    "windows-clang-debug-single-thread": null,
     "windows-clang-profile-editor": null
   }
 }

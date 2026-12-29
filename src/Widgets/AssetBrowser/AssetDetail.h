@@ -2,8 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Resource/AssetKind.h>
-#include <BECore/Utils/Singleton.h>
-#include <cstdint>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 
 namespace BECore {
 
@@ -27,52 +26,15 @@ namespace BECore {
 
     class AssetDetailViewRegistry;
 
-    /**
-     * @brief The registration of a detail view; it is unregistered when the handle ends
-     *
-     * Move-only. A view registered again replaces the first, whose handle then unregisters nothing.
-     */
-    class AssetDetailViewHandle {
-    public:
-        AssetDetailViewHandle() = default;
-        ~AssetDetailViewHandle();
-
-        AssetDetailViewHandle(const AssetDetailViewHandle&) = delete;
-        AssetDetailViewHandle& operator=(const AssetDetailViewHandle&) = delete;
-        AssetDetailViewHandle(AssetDetailViewHandle&& other) noexcept;
-        AssetDetailViewHandle& operator=(AssetDetailViewHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle or one that a later registration replaced)
-        void Reset();
-
-    private:
-        friend class AssetDetailViewRegistry;
-        explicit AssetDetailViewHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The registration of a detail view (RegistrationHandle in EditorLayout/SingleRegistry.h)
+    using AssetDetailViewHandle = RegistrationHandle<AssetDetailViewRegistry>;
 
     /// The one detail view of the editor. Main thread only, so it takes no lock
-    class AssetDetailViewRegistry : public Singleton<AssetDetailViewRegistry> {
+    class AssetDetailViewRegistry : public SingleRegistry<AssetDetailViewRegistry, IAssetDetailView> {
     public:
+        static constexpr StringView kReplacedWarning = "[AssetDetail] a view is registered again, the new one replaces the old one";
+
         AssetDetailViewRegistry() = default;
-
-        /// Makes @p view the one panels find; it must outlive the handle
-        [[nodiscard]] AssetDetailViewHandle Register(IAssetDetailView& view);
-
-        /// The registered view, or null
-        [[nodiscard]] IAssetDetailView* Get() const {
-            return _view;
-        }
-
-    private:
-        friend class AssetDetailViewHandle;
-
-        void Unregister(uint64_t token);
-
-        IAssetDetailView* _view = nullptr;
-        uint64_t _token = 0;
-        uint64_t _nextToken = 1;
     };
 
 }  // namespace BECore

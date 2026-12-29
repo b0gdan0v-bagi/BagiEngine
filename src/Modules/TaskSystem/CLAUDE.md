@@ -58,7 +58,7 @@ A loop that sleeps between frames (`BECore/Time/CLAUDE.md`) is woken by the task
 - A job submitted while an inline job runs is queued and run FIFO before the outer `Submit` returns (bounded recursion). The pool asserts it is used only from its creating thread; `Shutdown` is idempotent and later jobs are dropped.
 - `Wait()` on the main thread works only for tasks that finish inline. A task parked on a delay, the main-thread queue or the cooperative queue is released by `Update`, which cannot run while the main thread waits. `SwitchToMainThread` never parks here.
 - **Two deadlocks here:** an inline job that starts a child with `Run(...)` and then `Wait()` / `GetResult()` / `WaitAll()` on it (the child runs only after the outer job returns: `co_await` the child, as in every build, "Waiting"; no assert here); and, in this build only, `Run(...)` / a background `Schedule` while holding a mutex the job also takes (locked twice on one thread).
-- Test guards depend on `BE_SINGLE_THREAD` only, so the web-like desktop build (`cmake/CLAUDE.md`) runs them without Emscripten.
+- Test guards depend on `BE_SINGLE_THREAD` only, so the presets `*-debug-single-thread` run them without Emscripten.
 
 ### Frame budget
 
