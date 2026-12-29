@@ -83,7 +83,8 @@ POLLS = 400  # more than a game needs to get where the smoke takes it
 PLAY_ON = {"frames": 1, "dt": 0.1}  # game time between two looks at a game: one frame, since each one costs real time
 GUIDE_CUT_MARK = "(cut here:"  # the last line of a `script_guide` answer that was over its limit (LuauHost/ScriptGuide.cpp)
 EXIT_NO_PROJECT = 2  # kProjectExitUsage
-RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused start
+RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API that only starts and refuses
+COOK_TIMEOUT_SECONDS = 300.0  # of a cook: with an empty shader cache it compiles every shader
 # A config the engine no longer reads, as an app of an older engine may still hold it, with a type of the app's own
 LEFTOVER_CONFIG = Path("config/TestsConfig.xml")
 LEFTOVER_SOURCE = b'<root><tests><test type="MyAppCheck" enabled="true"/></tests></root>\n'
@@ -104,12 +105,12 @@ def copy_sample(target: Path) -> Path:
     return target
 
 
-def run_player(exe: Path, *flags: str) -> subprocess.CompletedProcess:
+def run_player(exe: Path, *flags: str, timeout: float = RUN_TIMEOUT_SECONDS) -> subprocess.CompletedProcess:
     """A run that ends by itself."""
     try:
-        return subprocess.run([str(exe), *flags], cwd=exe.parent, capture_output=True, text=True, errors="replace", timeout=RUN_TIMEOUT_SECONDS)
+        return subprocess.run([str(exe), *flags], cwd=exe.parent, capture_output=True, text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise SmokeFailure(f"{exe.name} {' '.join(flags)} did not end in {RUN_TIMEOUT_SECONDS} s") from None
+        raise SmokeFailure(f"{exe.name} {' '.join(flags)} did not end in {timeout} s") from None
 
 
 def copy_with_leftover(target: Path) -> Path:
@@ -129,7 +130,7 @@ def check_cook(exe: Path, work: Path) -> None:
     """The cook of a project writes its content as the top layer, a config the engine does not read as it is."""
     project = copy_with_leftover(work / "cooked-project")
     out = work / "cooked"
-    result = run_player(exe, f"--project={project}", f"--cook={out}", "--cook-verify")
+    result = run_player(exe, f"--project={project}", f"--cook={out}", "--cook-verify", timeout=COOK_TIMEOUT_SECONDS)
     check(result.returncode == 0, f"the cook of the project exited with {result.returncode}:\n{result.stdout}{result.stderr}")
     layers = sorted(out.glob("layer*"), key=lambda layer: int(layer.name.removeprefix("layer")))
     check(bool(layers), f"the cook wrote no layer into {out}")

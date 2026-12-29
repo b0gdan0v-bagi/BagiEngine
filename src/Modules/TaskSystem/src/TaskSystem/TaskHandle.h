@@ -179,10 +179,10 @@ namespace BECore {
             return _cancelled.load(std::memory_order_acquire);
         }
 
-        Task<T>& GetTask() {
+        [[deprecated("use GetResult()")]] Task<T>& GetTask() {
             return _task;
         }
-        const Task<T>& GetTask() const {
+        [[deprecated("use GetResult()")]] const Task<T>& GetTask() const {
             return _task;
         }
 

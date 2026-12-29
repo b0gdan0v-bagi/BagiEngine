@@ -219,7 +219,7 @@ EDITS_APPLY_SECOND_VERDICT = "unchanged"
 EDITS_APPLY_CHECKOUT_NAME = "game"
 EDITS_EXPORT_ZIP_NAME = "export.zip"
 # Check 12: the two ways an init script leaves the page without a WebGPU device before web/webgpu_device.js asks for it, and the
-# warning of SDL3ApplicationFabric when a renderer gives way to the config's fallback
+# warning of CreateSdlApplication when a renderer gives way to the config's fallback
 FALLBACK_SCRIPTS = {
     "no-webgpu": "Object.defineProperty(navigator, 'gpu', {configurable: true, get: () => undefined});",
     "device-refused": """(() => {

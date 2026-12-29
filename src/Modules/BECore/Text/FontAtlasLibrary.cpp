@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/WaitForRenderer.h>
 #include <BECore/Text/GlyphOutline.h>
 
 namespace BECore {
@@ -70,10 +71,7 @@ namespace BECore {
             return;
         }
         // A frame in flight may still read a page: the GPU has to be idle before a texture is freed
-        const auto& renderer = CoreManager::GetRenderer();
-        if (renderer && renderer->GetId() == _rendererId) {
-            renderer->WaitIdle();
-        }
+        WaitForRenderer(_rendererId);
         _atlases.clear();
         _rendererId = 0;
     }

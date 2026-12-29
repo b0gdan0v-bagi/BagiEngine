@@ -6,6 +6,7 @@
 #include <BECore/SceneReferencesFixture.h>
 #include <Common/Printers.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
+#include <initializer_list>
 
 namespace BECore::Tests {
 
@@ -106,6 +107,21 @@ namespace BECore::Tests {
                 History().BeginEdit(*_scene, capture, components);
                 link.target.SetText(Require(History().MakeReference(*_scene, capture, node, Node("First/B"))));
                 ASSERT_TRUE(History().CommitEdit(*_scene, capture, "Pick"));
+            }
+
+            /// A `scene_put` of the root that gives it the children @p root and `First` the children @p first, each node by its path as it is now
+            void PutFirstChildren(std::initializer_list<StringView> first, std::initializer_list<StringView> root) {
+                const auto entries = [this](std::initializer_list<StringView> paths, const String& firstEntry) {
+                    String list;
+                    for (const StringView path : paths) {
+                        const String entry = path == "First" ? firstEntry : Format(R"({{"id":{}}})", Node(path).GetRuntimeId());
+                        list += Format("{}{}", list.empty() ? "" : ",", entry.c_str()).c_str();
+                    }
+                    return list;
+                };
+                const String firstEntry = Format(R"({{"id":{},"children":[{}]}})", Node("First").GetRuntimeId(), entries(first, {}));
+                const ControlReply reply = Call("scene_put", Format(R"({{"node":null,"snapshot":{{"children":[{}]}}}})", entries(root, firstEntry)));
+                EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
             }
 
             PrefabApplyResult ApplyFirst() {
@@ -254,6 +270,16 @@ namespace BECore::Tests {
              [](Test& test) {
                  const ControlReply reply = test.Call("scene_move_node", R"({"node":"First","parent":"Second"})");
                  EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+                 return test.Unchanged();
+             }},
+            {"PutIntoAnInstance", nullptr,
+             [](Test& test) {
+                 test.PutFirstChildren({"First/A", "First/B", "First/C", "First/Chip", "Group"}, {"Hud", "Far", "Into", "Other", "First", "Second"});
+                 return test.Unchanged();
+             }},
+            {"PutOutOfAnInstance", nullptr,
+             [](Test& test) {
+                 test.PutFirstChildren({"First/B", "First/C", "First/Chip"}, {"Hud", "Far", "Into", "Group", "Other", "First", "Second", "First/A"});
                  return test.Unchanged();
              }},
             // New Node File is left out: it breaks the references to the node it replaces (new-node-file-breaks-refs)

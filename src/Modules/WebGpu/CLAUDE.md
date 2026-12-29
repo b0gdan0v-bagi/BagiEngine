@@ -24,7 +24,7 @@ The browser may take the device (a crashed or reset GPU). The C callback of the 
 
 `WebGpuRendererBackend` is chosen by `renderer="WebGpuRendererBackend"` of a page's `ApplicationConfig.xml`; the engine's web overlay names it. It draws 2D, 3D and ImGui.
 
-- **Fallback:** `Initialize()` needs a device, the back buffer and then the canvas, in that order. A canvas that gave a `webgpu` context gives no WebGL one, so everything that can fail on a browser without WebGPU fails before the canvas is touched, with a warning and never an error line (that fails the browser smoke), and `SDL3ApplicationFabric` starts `fallbackRenderer="WebGlRendererBackend"`.
+- **Fallback:** `Initialize()` needs a device, the back buffer and then the canvas, in that order. A canvas that gave a `webgpu` context gives no WebGL one, so everything that can fail on a browser without WebGPU fails before the canvas is touched, with a warning and never an error line (that fails the browser smoke), and `CreateSdlApplication` starts `fallbackRenderer="WebGlRendererBackend"`.
 - **Offscreen:** `InitializeOffscreen()` makes no surface, so tests can start and destroy it repeatedly on one page.
 - `Destroy()` releases the imported handle and not the page's device.
 

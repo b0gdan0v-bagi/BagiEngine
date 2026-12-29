@@ -148,21 +148,20 @@ namespace BECore {
         void SampleProfilerCounters();
 
         /**
-         * Sets the time per frame that Update gives to the background jobs that yielded (single-thread build: the
-         * inline pool; a threaded build never reads it). A negative value is stored as zero, which still resumes one
-         * slice per frame. A setting: Shutdown keeps it.
+         * Sets the time per frame that Update gives to the background jobs that yielded
+         * (TaskScheduler::ProcessBackgroundSlices). A negative value is stored as zero. A setting: Shutdown keeps it.
          */
         void SetFrameBudget(Duration budget) {
             _frameBudget = budget < Duration::zero() ? Duration::zero() : budget;
         }
 
+        /// For tests
         [[nodiscard]] Duration GetFrameBudget() const {
             return _frameBudget;
         }
 
         /**
-         * True when the running background job should suspend (single-thread build: its slice of the frame is spent).
-         * Always false on a threaded build, in a main-thread job and outside any job. For a loop that checks by hand:
+         * TaskScheduler::ShouldYield, whose cases are in ProcessBackgroundSlices. For a loop that checks by hand:
          * if (TaskManager::GetInstance().ShouldYield()) { co_await Yield(); }  (co_await YieldIfNeeded() does the same.)
          */
         [[nodiscard]] bool ShouldYield() const {

@@ -360,6 +360,17 @@ namespace BECore::Tests {
         EXPECT_EQ(problems.GetAll().front().severity, ContentSeverity::Warning);
     }
 
+    TEST_F(TerrainComponentTest, AnAbsentHeightMapIsReportedAsNotAFile) {
+        TerrainComponent& west = Tile("West");
+        west._heightMap = "no/such/west.r16"_intern;
+
+        ComponentProblems problems(&CoreManager::GetFileSystem());
+        west.ReportProblems(Node("West"), problems);
+
+        ASSERT_EQ(problems.GetAll().size(), 1u);
+        EXPECT_EQ(problems.GetAll().front().message, "the height map 'no/such/west.r16' is not a file");
+    }
+
     TEST_F(TerrainComponentTest, ASaveKeepsTheGround) {
         Tile("West")._lodDistance = 7.0f;
         Tile("West")._chunkCells = 32;

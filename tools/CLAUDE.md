@@ -43,7 +43,7 @@ Most tools have their own `CLAUDE.md`; Python tools have pytest suites outside c
 
 ## GitHub workflows
 
-`.github/workflows/` is the public face of the repository (a clean machine builds it and the README shows it); the main CI is the owner's, `pipelines.toml` below. The repository is public, so a workflow runs on GitHub-hosted runners only, uses only `actions/*`, reads no secret and publishes, signs or deploys nothing. One file per OS (`macos.yml`, `windows.yml`), because GitHub's status badge is per workflow.
+`.github/workflows/` builds the engine on a clean machine, started by hand only (`workflow_dispatch`): a run on each push holds the hosted runners of the owner's account for hours. The main CI is the owner's, `pipelines.toml` below. The repository is public, so a workflow runs on GitHub-hosted runners only, uses only `actions/*`, reads no secret and publishes, signs or deploys nothing. One file per OS (`macos.yml`, `windows.yml`), so that each is started alone.
 
 `CI/scripts/setup_vulkan_sdk.py` gives a macOS or Windows runner the Vulkan SDK (`glslc`, `slangc`, `spirv-cross`; on Windows also the `vulkan-1.dll` a runner without a GPU driver lacks): the version and the SHA-256s are pinned in it, and its install stays inside one folder, without `sudo` or a registry write. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_setup_vulkan_sdk.py`.
 

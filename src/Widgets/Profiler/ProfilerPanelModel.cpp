@@ -405,7 +405,7 @@ namespace BECore {
             } else if (lost == 0) {
                 _view.traceMessage = Format("Written {}", _view.tracePath);
             } else {
-                _view.traceMessage = Format("Incomplete trace in {}: {} event(s) lost, a thread's buffer is full. Restart the editor to record that thread again", _view.tracePath, lost);
+                _view.traceMessage = Format("Incomplete trace in {}: {} event(s) lost, a thread's buffer is full. Record or Restart starts an empty one", _view.tracePath, lost);
             }
         }
         RefreshRecording();

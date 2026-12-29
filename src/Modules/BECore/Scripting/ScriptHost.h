@@ -145,7 +145,7 @@ namespace BECore {
         /// @p text, a name a script gave, as a `PoolString` under the budget of the texts its writes intern: `limit_exceeded` past it, nothing interned
         [[nodiscard]] std::expected<PoolString, ScriptError> InternName(StringView text);
 
-        /// Replaces what is left of that budget
+        /// Replaces what is left of that budget. For tests
         void SetInternBytes(size_t bytes) {
             _internBudget.bytes = bytes;
         }

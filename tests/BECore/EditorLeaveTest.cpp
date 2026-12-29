@@ -733,6 +733,7 @@ namespace BECore::Tests {
                 _world.app = _directory / "apps" / "Editor.app";
                 WriteFile(_world.app / "build.txt", "old");
                 _world.sessionFile = _directory / "session.txt";
+                AppUpdater::DestroyInstance();  // another test's menu may have made one, and it takes a single offer
                 AppUpdater& updater = AppUpdater::GetInstance();
                 updater.SetServices(MakeUnique<FakeAppUpdateServices>(_world));
                 updater.Offer(kUpdateAddress, ReleaseOffer{.version = "9.0.0", .url = String(kUpdatePage.data(), kUpdatePage.size()), .build = 42});

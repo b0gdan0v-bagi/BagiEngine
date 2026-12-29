@@ -6,7 +6,7 @@ The first part of this page is for you, who build the zip. The rest is for the p
 
 | Package | It runs on |
 |---------|------------|
-| Mac | a Mac with Apple silicon (M1 or newer) and macOS 26 or newer |
+| Mac | a Mac with Apple silicon (M1 or newer) and macOS 26 or newer; an Intel Mac with macOS 26 takes a zip of its own, which you build ([On a Mac](#on-a-mac)) |
 | Windows | a 64-bit (x64) PC with Windows 10 version 1809 or newer |
 
 **The Windows package has not been built or run on Windows yet.** What this page says about Windows comes from the code, so a step there may go differently. Say so when you send the zip.
@@ -27,9 +27,18 @@ Two apps carry the editor. This page is about the first one. Look at the **File*
 
 Both apps are named `BagiEngine.app`, so if you move one into **Applications** over the other, it replaces it.
 
-The demo's editor app is a showcase: you change the demo's content and ask the agent for changes, and you do not make an app in it. A save goes to `~/Library/Application Support/BagiEngine/Player/no-project/<engine version>/`. Only that version of the app reads the folder. After an update the old changes are out of sight and the content starts again from what the new app ships; the old folder stays on disk, so you can still copy a file out of it.
+The demo's editor app is a showcase: you change the demo's content and ask the agent for changes, and you do not make an app in it. A save goes to `~/Library/Application Support/BagiEngine/BagiDemo Editor/no-project/<engine version>/`. Only that version of the app reads the folder. After an update the old changes are out of sight and the content starts again from what the new app ships; the old folder stays on disk, so you can still copy a file out of it.
 
 An app of your own is made in the plain editor, which the rest of this page is about. The agent of the demo's editor app knows this and says so when you ask it for an app.
+
+An app with C++ sources of its own can give its editor app another name and bundle id, so that it lies in **Applications** beside the engine's. Its repository says so in `macos/editor.json`:
+
+<!-- illustration: the file of an app's repository, which the engine's content does not hold -->
+```json
+{"name": "My Editor", "bundleId": "com.example.myeditor"}
+```
+
+Both keys are needed. The app and its zip then take that name in the place of `BagiEngine` in what follows.
 
 ## 1. Make the package
 
@@ -55,6 +64,15 @@ The first run is a full build in a folder of its own, so it takes a while. The l
 | `BagiEngine.app` | the editor, with the engine's content inside |
 | `BagiEngine-<version>-macos-arm64.zip` | the same app, ready to send |
 | `bagi-package.txt` | a marker for the next export, which replaces the folder |
+
+That app is for Apple silicon. For an Intel Mac add `--arch x86_64`:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --arch x86_64
+```
+
+It builds everything again, in another folder of its own, and the zip's name ends `-macos-x86_64.zip`. The new export replaces `dist/BagiPlayer-app`, so copy the first zip out before you run it. An Intel Mac needs this command: it cannot make the Apple silicon app. On a Mac with Apple silicon the export runs the Intel program on the way, so macOS needs Rosetta. Do not give an Intel zip the address of an Apple silicon release ([below](#tell-the-program-where-new-versions-are)): it would offer the wrong app.
 
 This editor makes no Android app until you put a ready player into it: one file that holds the program for the phone. Making that file needs [Android Studio](https://developer.android.com/studio) with the NDK, which you add in its SDK Manager, and it takes a while. Run both commands from the same commit, with the version from the name of the first one's file in the place of `<version>`:
 
@@ -209,7 +227,7 @@ The folder is `dist/<Name>-app` inside your project, unless you named another on
 | File | What it is |
 |------|------------|
 | `<Name>.app` | your app: it starts on the start scene of the project |
-| `<Name>-macos-arm64.zip` | the same app, ready to send |
+| `<Name>-macos-arm64.zip` | the same app, ready to send. From an editor built for Intel the name ends `-macos-x86_64.zip`, and the app is for an Intel Mac; a Mac with Apple silicon runs it only with Rosetta |
 | `bagi-package.txt` | a marker for the next export, which replaces the folder |
 
 The app gets the icon `macos/AppIcon.icns` of your project, when there is one. The app only plays your project: **Ctrl+Shift+E** does not open the editor in it, and **Ctrl+Shift+P** opens no profiler in it.
@@ -417,7 +435,8 @@ A newer version may bring an older project up to date when it opens it, and keep
 
 ## What the package cannot do
 
-- It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
+- It runs on the systems in the table at the top only. There is no package for Linux or for Windows on ARM.
+- The downloads on the site are for Apple silicon only. An Intel Mac takes a zip built with `--arch x86_64` ([On a Mac](#on-a-mac)). Only some Intel Macs run macOS 26, and the graphics on a real Intel Mac are not confirmed.
 - A shader that your project adds is not compiled: the package has no shader tools.
 - The package makes no Windows app of your project: the Mac editor makes a Mac app, a web page and an Android app (step 6). A Windows app takes a Windows PC with the sources and tools of the engine ([On Windows](#on-windows)). From the folder of the engine, `python tools\export\export.py build --project <your project folder> --config release --app --play` makes `<Name>-windows-x64.zip` in `dist\<Name>-app` inside your project, with `windows\AppIcon.ico` of your project as the icon, when there is one. The friend who gets it extracts the zip and double clicks `<Name>.exe`. It has no signature, so when SmartScreen says that Windows protected their PC, they press **More info**, then **Run anyway**.
 - The Windows package makes no Android app of your project: that takes the sources of the engine ([step 6](#an-android-app-from-the-sources)).
@@ -426,7 +445,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.
 
-When something goes wrong after a double click, the log is `engine.log`. It lies in `~/Library/Application Support/BagiEngine/Player/` on a Mac and in `%APPDATA%\BagiEngine\Player\` on Windows.
+When something goes wrong after a double click, the log is `engine.log`. It lies in `~/Library/Application Support/BagiEngine/Player/` on a Mac and in `%APPDATA%\BagiEngine\Player\` on Windows. The demo's editor app has its own folder, `BagiDemo Editor` in the place of `Player`.
 
 ## What you did
 

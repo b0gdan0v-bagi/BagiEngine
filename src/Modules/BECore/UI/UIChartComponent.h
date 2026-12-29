@@ -57,11 +57,13 @@ namespace BECore {
         UIChartComponent() = default;
         ~UIChartComponent() override = default;
 
-        BE_REFLECT_FIELD Vector<UIChartSeries> series;          ///< drawn in this order; past kMaxShownSeries are not
-        BE_REFLECT_FIELD Optional<double> xMin;                 ///< the left end of the x axis; empty: from the data
-        BE_REFLECT_FIELD Optional<double> xMax;                 ///< the right end of the x axis; empty: from the data
-        BE_REFLECT_FIELD Optional<double> yMin;                 ///< the bottom end of the y axis; empty: from the data
-        BE_REFLECT_FIELD Optional<double> yMax;                 ///< the top end of the y axis; empty: from the data
+        BE_REFLECT_FIELD Vector<UIChartSeries> series;  ///< drawn in this order; past kMaxShownSeries are not
+        BE_REFLECT_FIELD Optional<double> xMin;         ///< the left end of the x axis; empty: from the data
+        BE_REFLECT_FIELD Optional<double> xMax;         ///< the right end of the x axis; empty: from the data
+        BE_REFLECT_FIELD Optional<double> yMin;         ///< the bottom end of the y axis; empty: from the data
+        BE_REFLECT_FIELD Optional<double> yMax;         ///< the top end of the y axis; empty: from the data
+        /// Off: no axes, grid lines, numbers or titles of the axes, and the plot is the element but for the ink of its series; `legend`, `readout` and `zoom` stay their own
+        BE_REFLECT_FIELD bool axes = true;
         BE_REFLECT_FIELD bool grid = true;                      ///< lines across the plot at the ticks
         BE_REFLECT_FIELD UIColor axisColor;                     ///< transparent: a translucent white
         BE_REFLECT_FIELD UIColor gridColor;                     ///< transparent: a fainter white
@@ -180,6 +182,7 @@ namespace BECore {
             Optional<double> xMax;
             Optional<double> yMin;
             Optional<double> yMax;
+            bool axes = false;
             bool grid = false;
             bool legend = false;
             uint32_t viewRevision = 0;
@@ -247,6 +250,8 @@ namespace BECore {
         /// Places the names with their marks in rows at the top of the area
         /// @return the height the rows take
         [[nodiscard]] float LayOutLegend(const Frame& frame, size_t maxRows, float line);
+        /// How far the widest line or mark of the shown series reaches past its point, in UI units
+        [[nodiscard]] float SeriesReach(float pixelsPerUnit) const;
         /// Makes the numbers of the y axis beside the plot and takes their width from it, when it can spare it
         void LayOutYTicks(const Frame& frame, float line);
         void LayOutXTicks(const Frame& frame, float line, float top);

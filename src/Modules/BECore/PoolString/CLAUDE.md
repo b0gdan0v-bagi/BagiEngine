@@ -6,7 +6,7 @@
 
 - **One pointer** to an entry that holds the length and hash, so **equality is a pointer compare**. In a `consteval` context no pool exists and equality compares the hashes.
 - **Entry layout** (`PoolStringEntry.h`): hash, size, the text and a NUL, padded to 8. A `static_assert` pins the text offset because the pool lays entries out by it. The empty text is built at compile time, is not in the table and not counted.
-- **A code constant costs the pool no memory:** its entry is in read-only data and registered by pointer on first use. When the text was in the pool first, that older entry wins, so `Entry()` of a constant is not necessarily its `PoolString`: use the `PoolString`.
+- **A code constant costs the pool no memory:** its entry is in read-only data and registered by pointer on first use. When the text was in the pool first, that older entry wins, so `Entry()` of a constant is not necessarily its `PoolString`: use the `PoolString` (`PoolString::RegisterStatic`).
 - **The pool never frees.** A `PoolString` is valid forever and cheap to copy, and a text put in the pool is a permanent cost; batches and adopted blocks make loading cheaper, not this. Only **names that come from data** (a content key, a type, a field, an event) go in; never text for display, a message or an error. A path that lets a client choose the text (`allowInterning` of the control API, `Reflection/CLAUDE.md`) is off by default; the scene methods open it only in the authoring mode (`.claude/rules/control-scene-api.md`). Readers cap one value read into a `PoolString` field (`ReaderLimits::kMaxPoolStringBytes`).
 
 ## Constants in code
@@ -19,14 +19,12 @@
 
 `Details::PoolStringStorage` is the pool: table, blocks, lock, counters. `PoolString.cpp` wraps the one process-wide instance, never destroyed because a static destructor may still read a `PoolString` at exit. A test builds its own over a `CountingBlockSource` (`IsolatedPool`) to check absolute numbers.
 
-- **Blocks** come from an `IPoolBlockSource`: a reserved virtual-memory arena on native platforms, the heap on wasm or when the reservation is refused. The arena is **bump-only**, so no entry ever moves. A source with no more sends the storage to the heap: `Intern` never fails. The source is called under the unique lock.
-- **Allocation:** entries never cross the end of a block. A single entry that fits a standard block but not the current one starts a new current block; a larger entry or a batch of several gets a block of its own size that does not become current, so one huge string does not waste the room for small ones.
-- **Table** (`PoolEntryTable`): open addressing that grows from the stored hashes; entries do not move, so an entry pointer stays valid.
-- **Locks.** One `SharedMutex`. A hit takes the shared lock and writes nothing shared (hits are counted per thread); every write is under the unique lock, and a miss looks again under it.
-- **`InternBatch`** takes the unique lock once for all missing texts, not at all when every text hits. The form with `hashes` **trusts** them (`ASSERT` in Debug): a wrong one puts the text where a lookup never looks, so data from outside uses the form that hashes.
-- **`RegisterStatic`** puts the **pointer** of a process-lifetime `const` entry into the table. The first entry of a text wins, whoever it was, so a caller uses the returned `*value`, not its own entry.
-- **`AllocateBlock` / `AdoptBlock`** (`PoolBlock.h`) let a loader read a cooked string section straight into pool memory. `AllocateBlock` gives a move-only, non-owning `PoolBlock` token; a successful `AdoptBlock` spends it, and nothing may be written through a pointer taken from it. **Validation comes first, linking after:** one bad byte refuses the whole block (`PoolAdoptError`), links nothing and leaves it adoptable. A loader of untrusted bytes passes `maxTextBytes`; with `verifyHashes` off a wrong hash is the caller's contract. A text already known keeps its older entry (the block's is dead weight), so a caller uses `out` and never its own pointers. Corpus: `FuzzBinaryContent` (`tests/Fuzz/CLAUDE.md`).
-- **`Reserve`** is a hint; its counts may come from a file header, so an insane one is **ignored**, not clamped. `AllocateBlock` asserts its size instead: a loader validates a size it read.
+- **Blocks** come from an `IPoolBlockSource`: a bump-only reserved virtual-memory arena on native platforms, the heap on wasm or when the reservation is refused.
+- **Allocation and locks:** one huge string must not waste the room left for small ones, and a hit, the common case, must write nothing shared. The invariants that do both are in the class comment of `PoolStringStorage`.
+- **Table** (`PoolEntryTable`): open addressing that grows from the stored hashes.
+- **`InternBatch` with `hashes`** saves hashing what a cook stored and trusts it, so data from outside uses the form that hashes (`PoolString::InternBatch`).
+- **`AllocateBlock` / `AdoptBlock`** (`PoolBlock.h`) let a loader read a cooked string section straight into pool memory. The whole block is validated before anything is linked, because the pool never frees what a bad file would leave in it (contract: `PoolString::AdoptBlock`). Corpus: `FuzzBinaryContent` (`tests/Fuzz/CLAUDE.md`).
+- **`Reserve` forgives, `AllocateBlock` does not:** a hint may come unchecked from a file header, a block size may not (`PoolString.h`).
 
 ## Inspection
 
@@ -50,4 +48,4 @@ For tools that look at the pool or watch it grow (`src/Widgets/PoolStrings/CLAUD
 
 ## Statistics
 
-`PoolString::GetStats()` (`PoolStringStats`, the fields are documented in `PoolString.h`). The pool is process-wide, so a test of the shared pool compares two snapshots. The snapshot is not one instant: the call counters are read under no lock. `Find` is not counted.
+`PoolString::GetStats()` (`PoolStringStats`, what each field covers is in `PoolString.h`). The pool is process-wide, so a test of the shared pool compares two snapshots.

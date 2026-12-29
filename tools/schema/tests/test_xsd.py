@@ -174,6 +174,56 @@ def test_a_reference_takes_the_patch_elements_on_the_node_and_in_a_component(tmp
         assert f"Element '{name}': This element is not expected" in findings
 
 
+def rules_schema() -> dict:
+    """A list of objects that hold a list of scalars, as the demo's `rules` / `rule` / `to` / `zone`."""
+
+    def entry(name: str, fields: list) -> dict:
+        return {"name": name, "parent": None, "abstract": False, "creatable": True, "fields": [{"name": field, "type": kind, "attributes": {}} for field, kind in fields]}
+
+    types = [
+        entry("Rule", [("name", {"kind": "string"}), ("to", {"kind": "list", "element": {"kind": "string"}})]),
+        entry("Rules", [("rules", {"kind": "list", "element": {"kind": "object", "object": "Rule"}})]),
+    ]
+    return {"version": 1, "types": types, "factories": [], "roots": []}
+
+
+NAMED_LISTS = """<Rules><rules>
+  <rule name="a"><to><zone value="left"/><item value="top"/><zone value="right"/></to></rule>
+  <item name="b"/>
+  <override name="c"><to/></override>
+  <rule name="d"/>
+</rules></Rules>
+"""
+
+
+def list_names(text: str, field: str) -> list[str]:
+    element = next(node for node in declared(text, "element") if node.get("name") == field)
+    return [node.get("name") for node in complex_type(text, element.get("type")).iter(f"{{{XS_NAMESPACE}}}element")]
+
+
+def test_a_list_declares_item_the_singular_and_the_names_of_the_file():
+    text = xsd.build_xsd(rules_schema(), "Rules", "Rules", child_names=xsd.child_element_names(ET.fromstring(NAMED_LISTS)))
+    assert list_names(text, "rules") == ["item", "rule", "override"]
+    assert list_names(text, "to") == ["item", "zone"]
+    bare = xsd.build_xsd(rules_schema(), "Rules", "Rules")
+    assert list_names(bare, "rules") == ["item", "rule"]
+    assert list_names(bare, "to") == ["item"]
+
+
+@needs_xmllint
+def test_a_list_takes_the_element_names_its_file_uses(tmp_path):
+    config = tmp_path / "config"
+    config.mkdir()
+    file = config / "Rules.xml"
+    file.write_text(NAMED_LISTS, encoding="utf-8")
+    results = xsd.convert_config_dir(rules_schema(), config, tmp_path / "out")
+    assert xsd.check_files(results, config) == {}
+    for wrong, message in ((NAMED_LISTS.replace('<override name="c">', '<override nmae="c">'), "attribute 'nmae' is not allowed"),
+                           (NAMED_LISTS.replace('<zone value="right"/>', '<zone valeu="right"/>'), "attribute 'valeu' is not allowed")):
+        file.write_text(wrong, encoding="utf-8")
+        assert message in " ".join(xsd.check_files(results, config).get("Rules", []))
+
+
 def test_a_type_that_holds_itself_ends(schema):
     text = xsd.build_xsd(schema, "Leaf", SETTINGS_ROOT)
     assert 'type="factory_Leaf"' in text

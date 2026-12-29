@@ -27,4 +27,14 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD WorldProbeAct _act = WorldProbeAct::Extend;
     };
 
+    /// A component outside the world that asks it to load at once while its own node leaves the scene
+    class WorldLoadingLeaver : public IComponent {
+        BE_CLASS(WorldLoadingLeaver)
+    public:
+        WorldLoadingLeaver() = default;
+        ~WorldLoadingLeaver() override = default;
+
+        void OnDetached() override;
+    };
+
 }  // namespace BECore::Tests

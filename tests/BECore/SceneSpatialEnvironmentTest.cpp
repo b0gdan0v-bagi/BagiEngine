@@ -478,10 +478,14 @@ namespace BECore::Tests {
         const String message = MessageOf(missing, "Error Component Sky|EnvironmentComponent|environment");
         EXPECT_NE(message.find("BagiTextureCook"), String::npos) << message.c_str();
         EXPECT_NE(message.find("sky.hdr.env"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("is missing"), String::npos) << message.c_str();
         EXPECT_FALSE(missing.ok);
 
         Write("assets/sky.hdr.env", "bytes of some other file");
-        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error Component Sky|EnvironmentComponent|environment"});
+        const ContentValidateAnswer foreign = Validate();
+        ASSERT_EQ(BriefsOf(foreign), Vector<String>{"Error Component Sky|EnvironmentComponent|environment"});
+        const String foreignMessage = MessageOf(foreign, "Error Component Sky|EnvironmentComponent|environment");
+        EXPECT_NE(foreignMessage.find("is not a file of the cook"), String::npos) << foreignMessage.c_str();
     }
 
     TEST_F(EnvironmentContentTest, ASecondSkyThatIsNotCookedOrDoesNotFitIsAnErrorOfItsField) {

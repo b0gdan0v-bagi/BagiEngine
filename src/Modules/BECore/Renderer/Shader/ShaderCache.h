@@ -10,8 +10,7 @@
 
 namespace BECore {
 
-    /// Bumped with `kShaderBinaryVersion`, whenever a flag of `ShaderForms.h` changes and when a tool's output is rewritten another way: neither
-    /// the tools' arguments nor that rewrite are part of the key
+    /// Bumped with `kShaderBinaryVersion` and when a tool's output is rewritten another way: that rewrite is code, which the key does not see
     inline constexpr uint32_t kShaderCacheFormat = 7;
 
     /// Names the folder of the cache, over the default one (a test or a build machine keeps its own)
@@ -54,9 +53,9 @@ namespace BECore {
         /**
          * @brief The key of the shader @p request compiles, or nullopt when an input cannot be read (the shader is then not cached)
          *
-         * The SHA-256, as hex, of the format numbers, @p descriptorText as it was read, the forms, @p toolVersions and, per layer's `shaders`
-         * folder in the order of `request.includeFolders`, the name and text of every `.slang` and `.slangh` in it: an include is found by the
-         * compiler, not by this code, so every file counts and a file of an upper layer, or a changed include, changes the key. The text of
+         * The SHA-256, as hex, of the format numbers, @p descriptorText as it was read, the forms, @p toolVersions, the arguments the tools get
+         * (without their paths) and, per layer's `shaders` folder in the order of `request.includeFolders`, the name and text of every `.slang`
+         * and `.slangh` in it: an include is found by the compiler, not by this code, so every file counts and a file of an upper layer, or a changed include, changes the key. The text of
          * the source is in that set. Paths and times are not in it, so a checkout elsewhere shares the entries.
          */
         [[nodiscard]] static Optional<String> Key(StringView descriptorText, const ShaderCompileRequest& request, StringView toolVersions);

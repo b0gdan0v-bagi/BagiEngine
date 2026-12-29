@@ -42,7 +42,7 @@ namespace BECore::UIWebDetail {
     };
     constexpr ChartAttribute kChartNumbers[] = {{"data-x-min", "xMin"}, {"data-x-max", "xMax"},         {"data-y-min", "yMin"},
                                                 {"data-y-max", "yMax"}, {"data-value-min", "valueMin"}, {"data-value-max", "valueMax"}};
-    constexpr ChartAttribute kChartSwitches[] = {{"data-grid", "grid"}, {"data-legend", "legend"}, {"data-readout", "readout"}};
+    constexpr ChartAttribute kChartSwitches[] = {{"data-axes", "axes"}, {"data-grid", "grid"}, {"data-legend", "legend"}, {"data-readout", "readout"}};
     constexpr ChartAttribute kChartTexts[] = {{"data-x-title", "xTitle"}, {"data-y-title", "yTitle"}, {"data-heatmap", "heatmap"}};
     constexpr const char* kChartZoomAttribute = "data-zoom";
 

@@ -1,25 +1,15 @@
 #include <BECore/Resource/XmlResourceLoader.h>
 #include <Generated/XmlResourceLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
+
+    XmlResourceLoader::XmlResourceLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load XML resource")) {}
 
     bool XmlResourceLoader::CanLoad(StringView extension) const {
         return extension == ".xml";
     }
 
-    Task<IntrusivePtr<IResource>> XmlResourceLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load XML resource"));
-
-        auto resource = LoadInternal(path);
-        co_return resource;
-    }
-
-    IntrusivePtr<IResource> XmlResourceLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
-    }
-
-    IntrusivePtr<XmlResource> XmlResourceLoader::LoadInternal(PoolString path) {
+    IntrusivePtr<IResource> XmlResourceLoader::Load(PoolString path) {
         auto resource = XmlResource::Create();
 
         auto config = XmlConfig::Create();

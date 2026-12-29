@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Logger/Logger.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/ImageLoadJob.h>

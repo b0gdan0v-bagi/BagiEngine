@@ -159,6 +159,7 @@ namespace BECore {
                     return allowed;
                 }
                 _put.component = &_live;
+                _put.wanted = wanted;
                 if (const auto planned = PlanFields(TypedRef::Of(_live), TypedRef::Of(*baseline), TypedRef::Of(*wanted), wanted.Get(), {}, {}, _path); !planned) {
                     return planned;
                 }

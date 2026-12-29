@@ -1,8 +1,7 @@
 #include "TerrainComponent.h"
 
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ContentRead.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
@@ -160,13 +159,9 @@ namespace BECore {
     }
 
     std::expected<HeightField, String> TerrainComponent::LoadHeightMap(const FileSystem& files) const {
-        const Path path = files.ResolveContentPath(_heightMap.ToStringView());
-        if (path.Empty()) {
-            return std::unexpected(Format("the height map '{}' is not a file", _heightMap.ToStringView()));
-        }
-        const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(path, kMaxHeightMapBytes);
+        const auto bytes = ReadContentBytes(files, _heightMap.ToStringView(), kMaxHeightMapBytes);
         if (!bytes) {
-            return std::unexpected(Format("the height map '{}' cannot be read: {}", _heightMap.ToStringView(), bytes.error()));
+            return std::unexpected(DescribeContentReadError("the height map", _heightMap.ToStringView(), bytes.error()));
         }
         return MakeHeightField({bytes->data(), bytes->size()});
     }

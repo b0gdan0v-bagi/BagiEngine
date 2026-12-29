@@ -60,6 +60,11 @@ namespace BECore {
         return String(program);
     }
 
+    String EditorApplicationName(StringView program) {
+        const String name = PackageApplicationName(program);
+        return StringView(name) == kPlainEditorProgram ? String(kEditorUserApplication) : Format("{} Editor", name);
+    }
+
     Path ExecutableDirectory() {
         const char* basePath = SDL_GetBasePath();  // owned by SDL
         return basePath != nullptr ? Path(basePath) : Path();

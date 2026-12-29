@@ -222,10 +222,13 @@ namespace BECore {
         const Path userDirectory = EditorUserDirectory();
         if (userDirectory.Empty()) {
             LOG_WARNING("Editor: there is no per-user folder, so preferences, hotkeys, layouts and workspaces are not stored");
-        } else {
-            _layouts.emplace(userDirectory);
         }
         const EditorConfig config = ReadEditorConfig();
+        const Path layoutDirectory = EditorLayoutDirectory(config);
+        if (!layoutDirectory.Empty()) {
+            _layouts.emplace(layoutDirectory);
+        }
+        _startDocument.emplace(layoutDirectory, config.startDocument);
         WorkspaceCatalog catalog = ReadWorkspaceCatalog();
         // Only a declared workspace places a document's panel, so without one no kind is made here
         if (catalog.HasDeclared()) {
@@ -233,7 +236,7 @@ namespace BECore {
             catalog.SetDocumentPanels({documentPanels.data(), documentPanels.size()});
         }
         const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
-        _dock.emplace(userDirectory, std::move(catalog), firstStart);
+        _dock.emplace(layoutDirectory, std::move(catalog), firstStart);
         _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
         _sceneSwitcherSlot = PanelSlots::GetInstance().Register(MainToolbar::kSceneSwitcherSlot, [] { MainToolbar::DrawSceneSwitcher(); });
         _findFieldSlot = PanelSlots::GetInstance().Register(MainToolbar::kFindFieldSlot, [this] { _findField.Draw(_settings->GetHotkeys()); });
@@ -284,7 +287,7 @@ namespace BECore {
         if (iniDropped) {
             EditorToastEvent::Emit(ToastLevel::Warning, "imgui.ini cannot be read now, so this session neither reads nor saves the dock layout");
         }
-        SayWorkspacesAreTabs(userDirectory);
+        SayWorkspacesAreTabs(layoutDirectory);
         TouchHighlights::GetInstance().Connect(CoreManager::GetControlService().Touches());
 
         Subscribe<EditorCommandEvent, &EditorLayoutWidget::OnCommand>(this);
@@ -328,8 +331,8 @@ namespace BECore {
         return true;
     }
 
-    void EditorLayoutWidget::SayWorkspacesAreTabs(const Path& userDirectory) {
-        if (userDirectory.Empty() || !GetFileInfo((userDirectory / kOldWorkspacesFileName).View()) || GetFileInfo((userDirectory / kPanelsFileName).View())) {
+    void EditorLayoutWidget::SayWorkspacesAreTabs(const Path& layoutDirectory) {
+        if (layoutDirectory.Empty() || !GetFileInfo((layoutDirectory / kOldWorkspacesFileName).View()) || GetFileInfo((layoutDirectory / kPanelsFileName).View())) {
             return;
         }
         constexpr StringView kWord = "Workspaces are now tabs on the left; the old arrangement was not carried over, the file is kept";
@@ -624,6 +627,8 @@ namespace BECore {
     }
 
     void EditorLayoutWidget::Update() {
+        // Before the dock and the document's panels, so that the first frame shows them
+        _startDocument->Update();
         // The control API and the manual clock change the game too
         _playModel = ReadEditorPlayModel();
         // A user file that could not be read or written is tried again; values read only now reach the panels as a change of the preferences

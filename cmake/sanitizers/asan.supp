@@ -1,0 +1,13 @@
+# Runtime suppressions of AddressSanitizer (ASAN_OPTIONS=suppressions=<this file>, set by the test presets macos-asan*; the flags:
+# cmake/BagiFuzz.cmake). They reach only the reports of ASan's run-time interceptors, also those out of a system library; an
+# instrumented access of code we compile is silenced in ignorelist.txt, and nothing of UBSan is silenced here.
+# Format: <type>:<pattern> lines (interceptor_name, interceptor_via_fun, interceptor_via_lib). The pattern is matched against any frame of the
+# report's stack, so a broad one also hides an engine finding that passes through the match: name the narrowest function that covers the report.
+# Only vendored code, the SDK and system libraries are listed. Each line needs a comment that says: the library, the report text, why it
+# cannot be fixed here. An engine finding is never listed here.
+# No line is added without a finding behind it.
+
+# Apple's CoreGraphics PDF parser: "heap-buffer-overflow READ of size 140" in strndup from pdf_lexer_scan, under
+# -[NSImage initWithContentsOfURL:] of SDL's LoadHiddenSystemCursor on a system cursor.pdf, reached from ImGui_ImplSDL3_Init (seen in
+# BagiStressControlSmoke.vulkan and .sdl-gpu-api). A system library cannot be recompiled.
+interceptor_via_fun:pdf_lexer_scan

@@ -8,11 +8,6 @@ namespace BECore {
 
     namespace {
 
-        template <typename TContainer>
-        uint64_t HeapBytes(const TContainer& values) {
-            return values.capacity() * sizeof(typename TContainer::value_type);
-        }
-
         uint64_t HeapBytesOf(const SkeletonAttachment& attachment) {
             return HeapBytes(attachment.uvs) + HeapBytes(attachment.triangles) + HeapBytes(attachment.positions) + HeapBytes(attachment.influenceCounts) + HeapBytes(attachment.influences);
         }
@@ -52,25 +47,13 @@ namespace BECore {
 
     IntrusivePtr<SkeletonResource> SkeletonResource::Create(PoolString path, SkeletonData data) {
         auto skeleton = New<SkeletonResource>();
-        skeleton->_path = path;
         skeleton->_data = std::move(data);
-        skeleton->_state = ResourceState::Loaded;
+        skeleton->MarkLoaded(path);
         return skeleton;
     }
 
     IntrusivePtr<SkeletonResource> SkeletonResource::CreateFailed(PoolString path) {
-        auto skeleton = New<SkeletonResource>();
-        skeleton->_path = path;
-        skeleton->_state = ResourceState::Failed;
-        return skeleton;
-    }
-
-    ResourceState SkeletonResource::GetState() const {
-        return _state;
-    }
-
-    PoolString SkeletonResource::GetPath() const {
-        return _path;
+        return MakeFailed<SkeletonResource>(path);
     }
 
     uint64_t SkeletonResource::GetMemoryUsage() const {

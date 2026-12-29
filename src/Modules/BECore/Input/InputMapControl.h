@@ -43,23 +43,19 @@ namespace BECore {
     /**
      * @brief Registers the control API methods of the keys, the mouse axes and the action map: `key_down`, `key_up`, `input_action`, `mouse_move` and `input_state`, over @p map
      *
-     * | Method | Params | Errors beside `invalid_params` |
-     * |--------|--------|--------------------------------|
-     * | key_down | {"key": SDL scancode name, as `InputActions` takes} | `no_active_app` while the scenes are edited |
-     * | key_up | {"key"} | |
-     * | input_action | an action: {"name", "state"?: "press" (default), "down" or "up"}; an axis: {"name", "value": -1 to 1, 0 releases} | `no_active_app` for a press while editing |
-     * | mouse_move | at least one of {"dx"?, "dy"?: window units, +y down, "capture"?: boolean} | `no_active_app` for a movement or `capture` true while editing |
-     * | input_state | {} | |
+     * While the scenes are edited `key_down`, a press of `input_action`, and a movement or `capture` true of `mouse_move` are `no_active_app`; a
+     * release never is. A refused call changes nothing.
      *
-     * All five answer `InputStateAnswer`: actions with `down`, axes with `value`, and the two cursor states of `CursorCapture`. `input_state` lists every mapped one; the others those the
-     * call drives (for a key, what its bindings name; for `mouse_move`, the mouse axes) and those held or off 0 now, since the whole map after each press is mostly rows that say nothing.
+     * All five answer `InputStateAnswer`. `input_state` lists every mapped action and axis; the others those the call drives (for a key, what its
+     * bindings name; for `mouse_move`, the mouse axes) and those held or off 0 now, since the whole map after each press is mostly rows that say
+     * nothing.
      *
-     * `mouse_move` feeds `InputMap::AddMouseMovement`, whether the cursor is captured or not: the mouse axes read it in the next game frame, so the answer still has their old values.
-     * A mouse axis takes no value: `input_action` and `input_play` refuse its name.
+     * `mouse_move` feeds `InputMap::AddMouseMovement`, whether the cursor is captured or not: the mouse axes read it in the next game frame, so
+     * the answer still has their old values. A mouse axis takes no value: `input_action` and `input_play` refuse its name.
      *
-     * A key goes through `InputMap::DispatchKeyDown` / `Up` as the holder `InputSource::Control`, so the text focus, the map and `KeyDownEvent` see a real key; no text is typed and ImGui is
-     * not involved. The "name" of `input_action` is a mapped action or axis, or a name of `ActionsLibrary`, which can only be pressed. No pause gates these methods, and what "down" or an
-     * axis value holds stays until it is released or a Play stops. A refused call changes nothing.
+     * A key goes through `InputMap::DispatchKeyDown` / `Up` as the holder `InputSource::Control`, so the text focus, the map and `KeyDownEvent`
+     * see a real key; ImGui is not involved. A name of `ActionsLibrary` can only be pressed. No pause gates these methods, and what "down" or an
+     * axis value holds stays until it is released or a Play stops.
      *
      * Registering twice replaces the handlers.
      */

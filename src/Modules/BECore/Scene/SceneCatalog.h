@@ -31,7 +31,7 @@ namespace BECore {
     /**
      * @brief An empty scene named @p name that has not been Initialize()d: SceneManager::AddScene does it
      *
-     * @param like The scene whose `viewWidth` and `viewHeight` it takes (the active scene), so its UI lays out as the game's other scenes do; null for none
+     * @param like The scene (the active one) whose default view size it takes, not that of a variant shown, so its UI lays out as the game's other scenes do; null for none
      */
     [[nodiscard]] IntrusivePtr<Scene> MakeNewScene(PoolString name, const Scene* like);
 
@@ -61,7 +61,7 @@ namespace BECore {
      * The node-file images are read again first. Between ScenesWillRestoreEvent and ScenesRestoredEvent; the scene edit history is emptied, its
      * steps name what is gone. Not to be called while a scene updates or draws.
      *
-     * @return false, with nothing changed, when the file gives no scene
+     * @return false, with nothing changed (the node-file images included), when the file gives no scene
      */
     [[nodiscard]] bool ReloadScenesFromConfig(SceneManager& scenes);
 

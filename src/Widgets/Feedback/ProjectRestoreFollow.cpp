@@ -101,7 +101,7 @@ namespace BECore {
                 if (sceneFile) {
                     taken = std::unexpected("{} of the point gives no scene"_format(kSceneFile));
                 } else {
-                    LOG_WARNING("Project history: {} gives no scene, the scenes are as before the restore", kSceneFile);
+                    LOG_WARNING("Project history: {} gives no scene, the scenes are not read again", kSceneFile);
                 }
             }
         }
