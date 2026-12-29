@@ -58,7 +58,8 @@ namespace BECore {
         constexpr uint8_t kChunkPrefix = 0xA5;
         constexpr uint8_t kDigestsPrefix = 0x5A;
 
-        /// CRC-32 of zip (ISO 3309), by one table
+        /// CRC-32 of zip (ISO 3309), by a table of our own: SDL_crc32 gives the same sum but keeps no table and is several times slower,
+        /// which counts over an APK of hundreds of megabytes
         struct CrcTable {
             uint32_t rows[256];
         };
