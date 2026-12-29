@@ -6,7 +6,6 @@
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/ModelResource.h>
 #include <Generated/ModelLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
 
@@ -29,20 +28,13 @@ namespace BECore {
         return ModelResource::Create(path, std::move(*model));
     }
 
+    ModelLoader::ModelLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load model")) {}
+
     bool ModelLoader::CanLoad(StringView extension) const {
         return extension == kModelFileSuffix;
     }
 
-    Task<IntrusivePtr<IResource>> ModelLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load model"));
-        co_return LoadInternal(path);
-    }
-
-    IntrusivePtr<IResource> ModelLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
-    }
-
-    IntrusivePtr<ModelResource> ModelLoader::LoadInternal(PoolString path) {
+    IntrusivePtr<IResource> ModelLoader::Load(PoolString path) {
         BE_PROFILE_SCOPE("ModelLoader::Load");
         auto model = ReadModelFile(CoreManager::GetFileSystem(), path);
         if (!model) {

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Resource/BackgroundResourceLoader.h>
 
 namespace BECore {
 
@@ -17,22 +17,16 @@ namespace BECore {
      *
      * CPU only, so it may run on a pool thread (`LoadAsync`). Logs why a file does not load, and what the import left out of one that does.
      */
-    class ModelLoader : public IResourceLoader {
+    class ModelLoader : public BackgroundResourceLoader {
         BE_CLASS(ModelLoader)
     public:
-        ModelLoader() = default;
+        ModelLoader();
         ~ModelLoader() override = default;
 
         bool CanLoad(StringView extension) const override;
-        Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
-        IntrusivePtr<IResource> LoadSync(PoolString path) override;
-
-        bool LoadsOnAnyThread() const override {
-            return true;
-        }
 
     private:
-        IntrusivePtr<ModelResource> LoadInternal(PoolString path);
+        IntrusivePtr<IResource> Load(PoolString path) override;
     };
 
 }  // namespace BECore
