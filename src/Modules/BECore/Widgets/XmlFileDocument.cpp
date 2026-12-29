@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/XmlDepth.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Config/XmlLineIndex.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -46,6 +47,19 @@ namespace BECore {
 
     String XmlFileDocument::DescribeParseError(StringView /*text*/) const {
         return "it does not parse";
+    }
+
+    String XmlFileDocument::DescribeParseFailure(StringView text, const pugi::xml_parse_result& parsed) {
+        const int32_t line = XmlLineIndex(text).LineAt(eastl::max(parsed.offset, ptrdiff_t{0}));
+        return Format("it does not parse: line {}: {}", line, parsed.description());
+    }
+
+    std::expected<Path, String> XmlFileDocument::FindMountedFile(StringView path) const {
+        Path file = _fileSystem.ResolvePath(path);
+        if (file.Empty()) {
+            return std::unexpected(String("the file does not exist"));
+        }
+        return file;
     }
 
     std::expected<void, ControlError> XmlFileDocument::Refresh() {

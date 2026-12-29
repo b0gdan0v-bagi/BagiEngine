@@ -1,6 +1,5 @@
 #include "MaterialDocument.h"
 
-#include <BECore/Config/XmlLineIndex.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -110,19 +109,13 @@ namespace BECore {
     }
 
     std::expected<Path, String> MaterialDocument::FindFile() const {
-        Path file = GetFileSystem().ResolvePath(_path.ToStringView());
-        if (file.Empty()) {
-            return std::unexpected(String("the file does not exist"));
-        }
-        return file;
+        return FindMountedFile(_path.ToStringView());
     }
 
     String MaterialDocument::DescribeParseError(StringView text) const {
         pugi::xml_document document;
         const pugi::xml_parse_result parsed = document.load_buffer(text.data(), text.size(), pugi::parse_default, pugi::encoding_utf8);
-        XmlLineIndex lines;
-        lines.Assign(text);
-        return Format("it does not parse: line {}: {}", lines.LineAt(parsed.offset), parsed.description());
+        return DescribeParseFailure(text, parsed);
     }
 
     std::expected<String, String> MaterialDocument::LoadForm(pugi::xml_node root, StringView text) const {

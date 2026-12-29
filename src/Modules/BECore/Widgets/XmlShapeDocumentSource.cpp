@@ -32,7 +32,7 @@ namespace BECore {
     }  // namespace
 
     XmlShapeDocumentSource::XmlShapeDocumentSource(const FileSystem& fileSystem, XmlShapeRegistry& registry, ConfigManagerProvider configs)
-        : _fileSystem(fileSystem), _registry(registry), _configs(std::move(configs)) {
+        : _fileSystem(fileSystem), _registry(registry), _configs(std::move(configs)), _documents([](const XmlShapeDocument& document) { return StringView(document.GetName()); }) {
         AddBuiltInShapes(_registry);
     }
 
@@ -86,26 +86,19 @@ namespace BECore {
         Vector<const XmlShapeDocument*> listed;
         for (const UniquePtr<XmlShapedConfigEntry>& entry : _registry.GetEntries()) {
             const String name = NameOf(*entry);
-            if (const XmlShapeDocument* const open = FindOpen(name)) {
+            if (const XmlShapeDocument* const open = _documents.Find(name)) {
                 out.push_back(open->GetInfo());
                 listed.push_back(open);
             } else if (Optional<EditorDocumentState> row = RowOf(*entry)) {
                 out.push_back(eastl::move(*row));
             }
         }
-        // One whose file is gone since it was opened
-        for (const UniquePtr<XmlShapeDocument>& document : _documents) {
-            if (eastl::find(listed.begin(), listed.end(), document.get()) == listed.end()) {
-                out.push_back(document->GetInfo());
-            }
-        }
+        _documents.AppendUnlisted(listed, out);
     }
 
     std::expected<ContentDocument*, ControlError> XmlShapeDocumentSource::Open(StringView path) {
-        for (const UniquePtr<XmlShapeDocument>& document : _documents) {
-            if (document->GetPath() == path) {
-                return document.get();
-            }
+        if (XmlShapeDocument* const open = _documents.FindIf([path](const XmlShapeDocument& document) { return document.GetPath() == path; })) {
+            return open;
         }
         for (const UniquePtr<XmlShapedConfigEntry>& entry : _registry.GetEntries()) {
             const bool projectFile = entry->stem.empty();
@@ -122,12 +115,7 @@ namespace BECore {
                 return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("the file '{}' cannot be edited: {}", path, file.error())));
             }
             const XmlShapedConfigEntry& shaped = *entry;
-            auto document = MakeUnique<XmlShapeDocument>(_fileSystem, shaped, NameOf(shaped), String(path), [this, &shaped]() { return FindFileOf(shaped); });
-            if (auto read = document->Refresh(); !read) {
-                return std::unexpected(eastl::move(read.error()));
-            }
-            _documents.push_back(eastl::move(document));
-            return _documents.back().get();
+            return _documents.Add(MakeUnique<XmlShapeDocument>(_fileSystem, shaped, NameOf(shaped), String(path), [this, &shaped]() { return FindFileOf(shaped); }));
         }
         return nullptr;
     }
@@ -172,7 +160,7 @@ namespace BECore {
                 return nullptr;
             }
             // A config is found by its stem, whichever folder holds it, and an open document outlives its file
-            if (FindOpen(NameOf(*entry)) != nullptr || configs->HasConfig(entry->stem) || _fileSystem.Exists(path)) {
+            if (_documents.Find(NameOf(*entry)) != nullptr || configs->HasConfig(entry->stem) || _fileSystem.Exists(path)) {
                 return RefuseTakenPath(path);
             }
             if (!configs->CreateConfig(PoolString::Intern(entry->stem), entry->newText)) {
@@ -185,20 +173,16 @@ namespace BECore {
 
     ContentDocument* XmlShapeDocumentSource::Find(StringView id) {
         const Optional<StringView> name = DocumentIdName(EditorDocumentKind::Config, id);
-        return name ? FindOpen(*name) : nullptr;
+        return name ? _documents.Find(*name) : nullptr;
+    }
+
+    bool XmlShapeDocumentSource::Close(StringView id) {
+        const Optional<StringView> name = DocumentIdName(EditorDocumentKind::Config, id);
+        return name && _documents.Close(*name);
     }
 
     void XmlShapeDocumentSource::AppendUnsaved(Vector<EditorDocumentState>& out) const {
-        for (const UniquePtr<XmlShapeDocument>& document : _documents) {
-            if (document->HasUnsavedEdits()) {
-                out.push_back(document->GetInfo());
-            }
-        }
-    }
-
-    XmlShapeDocument* XmlShapeDocumentSource::FindOpen(StringView name) const {
-        const auto found = eastl::find_if(_documents.begin(), _documents.end(), [name](const UniquePtr<XmlShapeDocument>& document) { return document->GetName() == name; });
-        return found != _documents.end() ? found->get() : nullptr;
+        _documents.AppendUnsaved(out);
     }
 
 }  // namespace BECore
