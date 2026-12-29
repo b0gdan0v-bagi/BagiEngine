@@ -2,11 +2,11 @@
 
 #include <BECore/Control/ControlCall.h>
 #include <BECore/FakeControlEndpoint.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
-#include <Common/NullPropertyVisitor.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>

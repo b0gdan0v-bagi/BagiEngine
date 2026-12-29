@@ -1,6 +1,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -15,7 +16,6 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
-#include <Common/NullPropertyVisitor.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>

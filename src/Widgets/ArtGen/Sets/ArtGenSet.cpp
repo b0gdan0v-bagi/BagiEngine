@@ -66,15 +66,9 @@ namespace BECore {
             return std::unexpected(Format("{}: '{}' must be an integer", where, key));
         }
 
-        /// The member @p key, unless it is absent or null
-        Optional<JsonView> FindGiven(JsonView object, StringView key) {
-            const Optional<JsonView> member = FindParam(object, key);
-            return member && !member->IsNull() ? member : Optional<JsonView>();
-        }
-
         /// A member that may be absent or null, but when present must be a string
         std::expected<String, String> OptionalString(JsonView object, StringView key, const Where& where) {
-            if (!FindGiven(object, key)) {
+            if (!FindGivenParam(object, key)) {
                 return String();
             }
             return RequireString(object, key, where);
@@ -118,7 +112,7 @@ namespace BECore {
 
         /// The `more` of a job: absent or null is none
         std::expected<Optional<ArtGenSetMore>, String> ReadMore(JsonView item, const Where& where) {
-            const Optional<JsonView> member = FindGiven(item, "more");
+            const Optional<JsonView> member = FindGivenParam(item, "more");
             if (!member) {
                 return Optional<ArtGenSetMore>();
             }
@@ -176,7 +170,7 @@ namespace BECore {
             job.state = *parsedState;
             job.error = std::move(*error);
 
-            if (const Optional<JsonView> variants = FindGiven(item, "variants")) {
+            if (const Optional<JsonView> variants = FindGivenParam(item, "variants")) {
                 if (!variants->IsArray()) {
                     return std::unexpected(Format("{}: 'variants' must be an array", where));
                 }
@@ -190,7 +184,7 @@ namespace BECore {
                 }
             }
 
-            if (FindGiven(item, "pick")) {
+            if (FindGivenParam(item, "pick")) {
                 const auto seed = GetParamInt(item, "pick");
                 if (!seed) {
                     return std::unexpected(Format("{}: 'pick' must be an integer or null", where));
@@ -201,7 +195,7 @@ namespace BECore {
                 job.pick = *seed;
             }
 
-            if (const Optional<JsonView> accepted = FindGiven(item, "accepted")) {
+            if (const Optional<JsonView> accepted = FindGivenParam(item, "accepted")) {
                 if (!accepted->IsObject()) {
                     return std::unexpected(Format("{}: 'accepted' must be an object or null", where));
                 }
@@ -634,7 +628,7 @@ namespace BECore {
         set.count = static_cast<int32_t>(*count);
         set.seed = *seed;
 
-        if (const Optional<JsonView> presetData = FindGiven(manifest, "presetData")) {
+        if (const Optional<JsonView> presetData = FindGivenParam(manifest, "presetData")) {
             if (!presetData->IsObject()) {
                 return std::unexpected(String("manifest: 'presetData' must be an object or null"));
             }
@@ -666,7 +660,7 @@ namespace BECore {
             ++index;
         }
 
-        if (const Optional<JsonView> processing = FindGiven(manifest, "processing")) {
+        if (const Optional<JsonView> processing = FindGivenParam(manifest, "processing")) {
             auto read = ReadProcessing(*processing);
             if (!read) {
                 return std::unexpected(read.error());
@@ -674,7 +668,7 @@ namespace BECore {
             set.processing = *read;
         }
 
-        if (const Optional<JsonView> reference = FindGiven(manifest, "reference")) {
+        if (const Optional<JsonView> reference = FindGivenParam(manifest, "reference")) {
             auto read = ReadArtGenReference(*reference);
             if (!read) {
                 return std::unexpected(Format("manifest: {}", read.error()));
@@ -683,7 +677,7 @@ namespace BECore {
         }
 
         // Absent in a manifest from before atlases (the format number stays 1: the key is additive)
-        if (FindGiven(manifest, "atlas")) {
+        if (FindGivenParam(manifest, "atlas")) {
             auto group = RequireString(manifest, "atlas", top);
             if (!group) {
                 return std::unexpected(group.error());
@@ -694,7 +688,7 @@ namespace BECore {
             set.atlas = std::move(*group);
         }
         // Written only for a set of "My GPU machine", so the key is additive too
-        if (FindGiven(manifest, "target")) {
+        if (FindGivenParam(manifest, "target")) {
             auto target = RequireString(manifest, "target", top);
             if (!target) {
                 return std::unexpected(target.error());

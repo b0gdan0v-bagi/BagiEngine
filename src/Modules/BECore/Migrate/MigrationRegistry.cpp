@@ -1,6 +1,7 @@
 #include "MigrationRegistry.h"
 
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/File/Path.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore::Migrate {
@@ -25,13 +26,8 @@ namespace BECore::Migrate {
             return IsName(text) && AsciiText::IsAlpha(text.front());
         }
 
-        StringView FileNameOf(StringView path) {
-            const size_t slash = path.find_last_of("/\\");
-            return slash == StringView::npos ? path : path.substr(slash + 1);
-        }
-
         std::expected<void, String> CheckStep(const MigrationStep& step, bool ofGame) {
-            const StringView where = FileNameOf(step.origin);
+            const StringView where = PathFilenameAnySeparator(step.origin);
             if (step.fromVersion < kUnversionedContentVersion) {
                 return std::unexpected(Format("{}: the step '{}' has from_version {}: a number from {} up is expected", where, step.name, step.fromVersion, kUnversionedContentVersion));
             }
@@ -57,16 +53,18 @@ namespace BECore::Migrate {
                 const uint32_t expected = kUnversionedContentVersion + static_cast<uint32_t>(i);
                 if (i > 0 && step.fromVersion == track.steps[i - 1].fromVersion) {
                     const MigrationStep& other = track.steps[i - 1];
-                    return std::unexpected(
-                        Format("track {}: two steps from version {}: {} ({}) and {} ({})", track.name, step.fromVersion, other.name, FileNameOf(other.origin), step.name, FileNameOf(step.origin)));
+                    return std::unexpected(Format("track {}: two steps from version {}: {} ({}) and {} ({})", track.name, step.fromVersion, other.name, PathFilenameAnySeparator(other.origin),
+                                                  step.name, PathFilenameAnySeparator(step.origin)));
                 }
                 if (step.fromVersion != expected) {
-                    return std::unexpected(Format("track {}: step {} ({}) starts at version {}, {} expected (a gap)", track.name, step.name, FileNameOf(step.origin), step.fromVersion, expected));
+                    return std::unexpected(
+                        Format("track {}: step {} ({}) starts at version {}, {} expected (a gap)", track.name, step.name, PathFilenameAnySeparator(step.origin), step.fromVersion, expected));
                 }
                 for (size_t earlier = 0; earlier < i; ++earlier) {
                     const MigrationStep& other = track.steps[earlier];
                     if (other.name == step.name) {
-                        return std::unexpected(Format("track {}: the step name {} is used twice ({} and {})", track.name, step.name, FileNameOf(other.origin), FileNameOf(step.origin)));
+                        return std::unexpected(
+                            Format("track {}: the step name {} is used twice ({} and {})", track.name, step.name, PathFilenameAnySeparator(other.origin), PathFilenameAnySeparator(step.origin)));
                     }
                 }
             }

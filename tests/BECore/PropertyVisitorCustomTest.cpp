@@ -3,8 +3,8 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
-#include <Common/NullPropertyVisitor.h>
 #include <Common/Printers.h>
 #include <Generated/PropertyVisitorCustomTest.gen.hpp>
 #include <gtest/gtest.h>

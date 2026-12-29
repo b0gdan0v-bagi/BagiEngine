@@ -1,6 +1,7 @@
 #include "ConsoleSlots.h"
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/File/Path.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogHistory.h>
 #include <Widgets/Console/ConsoleCommandLine.h>
@@ -65,14 +66,9 @@ namespace BECore {
             }
         }
 
+        /// NUL-terminated, being a suffix of @p path
         const char* FileNameOf(const char* path) {
-            const char* name = path;
-            for (const char* c = path; *c != '\0'; ++c) {
-                if (*c == '/' || *c == '\\') {
-                    name = c + 1;
-                }
-            }
-            return name;
+            return PathFilenameAnySeparator(path).data();
         }
 
         void TextColored(const ImVec4& color, const char* begin, const char* end = nullptr) {

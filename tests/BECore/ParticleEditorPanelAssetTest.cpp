@@ -10,6 +10,7 @@
 #include <BECore/ParticleEditorTestModel.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -17,7 +18,6 @@
 #include <BECore/Time/Time.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Common/EngineEnvironment.h>
-#include <Common/NullPropertyVisitor.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>

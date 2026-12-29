@@ -1,9 +1,9 @@
 // The inspector's hook for a Value<T> field (IPropertyVisitor::VisitValueField): what a visitor is told for each kind and that the explanation it can ask for is the one of ExplainValue.
 
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Explain/ValueExplain.h>
 #include <BECore/Values/Programs/ProgramCompiler.h>
-#include <Common/NullPropertyVisitor.h>
 #include <algorithm>
 #include <gtest/gtest.h>
 

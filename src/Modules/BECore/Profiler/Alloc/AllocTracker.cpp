@@ -1,5 +1,6 @@
 #include "AllocTracker.h"
 
+#include <BECore/Memory/AtomicStats.h>
 #include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocPlatform.h>
 #include <BECore/Profiler/Profiler.h>
@@ -66,12 +67,6 @@ namespace BECore {
 #if BE_PROFILER_ALLOC
         constinit AllocSiteTable g_nameTable;
 #endif
-
-        void RaiseTo(std::atomic<uint64_t>& value, uint64_t candidate) {
-            uint64_t current = value.load(std::memory_order_relaxed);
-            while (candidate > current && !value.compare_exchange_weak(current, candidate, std::memory_order_relaxed)) {
-            }
-        }
 
         /// The slot of @p site, claimed on first use (open addressing, never removed); nullptr when the table is full
         ZoneSlot* FindSlot(const ProfileSite& site) {
