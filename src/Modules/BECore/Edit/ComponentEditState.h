@@ -26,6 +26,9 @@ namespace BECore {
         /// What changed since the last `Capture`, which must have been of @p component
         [[nodiscard]] ComponentEdit Diff(IComponent& component) const;
 
+        /// `UIElement::name` that the element at @p path had at the last `Capture`, which Diff compares with; empty for a path with no element
+        [[nodiscard]] PoolString FindElementName(const UIElementPath& path) const;
+
         /// Lets go of the captured component and of what its canvas holds, for a state kept between uses: the next call is a `Capture`, which still finds the texts
         void Release();
 

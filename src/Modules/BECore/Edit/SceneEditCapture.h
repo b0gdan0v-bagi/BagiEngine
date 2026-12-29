@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/ComponentEditState.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
@@ -36,6 +37,10 @@ namespace BECore {
         struct Target {
             IntrusivePtr<IComponent> component;
             ComponentEditState state;
+            /// What the editor began from, kept from the first SceneEditHistory::RebaseEdit(), which makes `state` newer than that
+            Optional<ComponentEditState> begun;
+            /// What SuspendEdit() took back, for RebaseEdit() to make again; null for nothing
+            UniquePtr<ComponentEditCommand> suspended;
         };
 
         /// A node id given while the edit was open (SceneEditHistory::MakeReference)
@@ -47,7 +52,8 @@ namespace BECore {
 
         Vector<Target> _targets;
         Vector<GivenId> _ids;
-        uint64_t _scene = 0;  // the runtime id of the root of the scene of the open edit; 0 while none is open
+        uint64_t _scene = 0;     // the runtime id of the root of the scene of the open edit; 0 while none is open
+        size_t _stepNumber = 0;  // CommandHistory::GetStepNumber() when `state` was taken: the steps from there on are newer than it
     };
 
 }  // namespace BECore

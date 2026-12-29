@@ -208,10 +208,6 @@ namespace BECore::Tests {
 
             EXPECT_FALSE(renderer.CreateTexture(pixels.data(), 0, kHeight));
             EXPECT_FALSE(renderer.CreateTexture(nullptr, kWidth, kHeight));
-            // Last, so that a backend that cannot take it has had every other expectation
-            if (!GpuBackend::RefusesImpossibleSizes()) {
-                GTEST_SKIP() << "The backend does not refuse a texture over the device's limit: it reads past the pixels";
-            }
             EXPECT_FALSE(renderer.CreateTexture(pixels.data(), kBeyondAnyDevice, 1));
             EXPECT_EQ(renderer.TakeRenderCounters().textureUploadBytes, 0u);
         });
@@ -261,9 +257,6 @@ namespace BECore::Tests {
             EXPECT_EQ(renderer.GetOutputWidth(), static_cast<float>(kSide));
             ExpectPixel(GpuBackend::ReadTarget(renderer, *target), 0, 0, kBlack);
 
-            if (!GpuBackend::RefusesImpossibleSizes()) {
-                GTEST_SKIP() << "The backend does not refuse a render target of a size the device cannot make";
-            }
             EXPECT_FALSE(renderer.CreateRenderTarget(0, kTextureHeight));
             EXPECT_FALSE(renderer.CreateRenderTarget(kTextureWidth, kBeyondAnyDevice));
         });
@@ -271,9 +264,6 @@ namespace BECore::Tests {
 
     // What the backend of the first start made is neither drawn nor drawn into by the second
     TEST(BE_GPU_SUITE(ResourceTest), WhatOutlivesDestroyIsHarmless) {
-        if (!GpuBackend::SurvivesWhatOutlivesDestroy()) {
-            GTEST_SKIP() << "The backend asks its destroyed device for a texture and does not refuse the capture of a target of an earlier start";
-        }
         GpuBackend::ForEachRestartable(kSide, kSide, [](IRenderer& renderer, FunctionRef<bool()> start) {
             const PixelBuffer pixels = SolidImage(kTextureWidth, kTextureHeight, kRed);
             const IntrusivePtr<ITexture> texture = renderer.CreateTexture(pixels.rgba.data(), kTextureWidth, kTextureHeight);

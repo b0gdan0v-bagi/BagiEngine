@@ -31,6 +31,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <EASTL/sort.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -343,7 +344,10 @@ namespace BECore::Tests {
                 return InstanceOverrides::UndoApplyToPrefab(*_scene, applied.undo, CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync);
             }
 
-            static void Describe(const SceneNode& node, String& out) {
+            static void Describe(const SceneNode& node, String& out, const SceneNode* skipped = nullptr) {
+                if (&node == skipped) {
+                    return;
+                }
                 out += Format("{} [", node.GetName().ToStringView());
                 for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
                     out += Format("{} ", component->GetTypeMeta().typeName);
@@ -358,7 +362,7 @@ namespace BECore::Tests {
                 }
                 out += "] {";
                 for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
-                    Describe(*child, out);
+                    Describe(*child, out, skipped);
                 }
                 out += "} ";
             }
@@ -371,36 +375,28 @@ namespace BECore::Tests {
                 out += ">";
             }
 
-            /// Every node of the scene with its components, values of the transform, children and canvas elements, and the items of the nodes that can have some
-            String Fingerprint() {
+            /// Whether an item of a node above the child @p name is about that child or what is below it
+            static bool IsAbout(const String& label, StringView name) {
+                const auto starts = [&label](const String& with) { return label.find(with) == 0; };
+                return starts(Format("{}: ", name)) || starts(Format("child {}/", name)) || label == Format("child {} added", name);
+            }
+
+            /// Every node of the scene with its components, values of the transform, children and canvas elements, and the items of the nodes that can have some.
+            /// Without @p skipped and below, and without the items of another node that are about it
+            String Fingerprint(const SceneNode* skipped = nullptr) {
                 String text;
-                Describe(_scene->GetRootNode(), text);
+                Describe(_scene->GetRootNode(), text, skipped);
                 for (const IntrusivePtr<SceneNode>& node : _scene->GetRootNode().GetChildren()) {
+                    if (node.Get() == skipped) {
+                        continue;
+                    }
                     for (const String& label : Labels(*node)) {
-                        text += Format("{}: {}; ", node->GetName().ToStringView(), label);
+                        if (skipped == nullptr || !IsAbout(label, skipped->GetName().ToStringView())) {
+                            text += Format("{}: {}; ", node->GetName().ToStringView(), label);
+                        }
                     }
                 }
                 return text;
-            }
-
-            /// Applies @p request, takes it back, and finds the files, the instances and the items as they were before; then the apply goes through again
-            void ExpectApplyAndUndoRestore(const PrefabApplyRequest& request, StringView file) {
-                const String text = Text(file);
-                const String scene = Fingerprint();
-                PrefabApplyResult applied = Apply(request);
-                ASSERT_GT(applied.applied, 0u) << DescribeResult(applied).c_str();
-                ASSERT_NE(Text(file), text);
-                ASSERT_FALSE(applied.undo.Empty());
-                const size_t count = applied.applied;
-
-                const PrefabUndoResult undone = Undo(applied);
-
-                EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
-                EXPECT_EQ(Text(file), text) << "byte for byte";
-                EXPECT_EQ(Fingerprint(), scene);
-                EXPECT_TRUE(applied.undo.Empty()) << "single use";
-                PrefabApplyResult again = Apply(request);
-                EXPECT_EQ(again.applied, count) << "the keys are back: " << DescribeResult(again).c_str();
             }
 
             Path _folder;
@@ -414,6 +410,102 @@ namespace BECore::Tests {
             ContentDocuments _documents;
             UniquePtr<NodeFileDocumentSource> _nodes;
             ContentDocumentsHandle _handle;
+        };
+
+        /// What happens between an apply and its undo; Move and ChildAdded are of the instance applied from
+        CORE_ENUM(Between, uint8_t, Nothing, Save, Move, ChildAdded)
+        constexpr Between kBetween[] = {Between::Nothing, Between::Save, Between::Move, Between::ChildAdded};
+
+        class PrefabApplyUndoBetweenTest : public PrefabApplyStructureTest, public ::testing::WithParamInterface<Between> {
+        protected:
+            /// Whether nothing between keeps the instance as the apply left it, where it was
+            static bool IsUntouched() {
+                return GetParam() == Between::Nothing || GetParam() == Between::Save;
+            }
+
+            static String Content(const SceneNode& node) {
+                String text;
+                Describe(node, text);
+                return text;
+            }
+
+            static size_t IndexOf(const SceneNode& node) {
+                const auto& siblings = node.GetParent()->GetChildren();
+                size_t index = 0;
+                while (siblings[index].Get() != &node) {
+                    ++index;
+                }
+                return index;
+            }
+
+            /// Applies the node @p name, does what the parameter says, takes the apply back and finds the file and the other instances as they were. The
+            /// instance is as before the apply, or, with a child added to it, as it was just ahead of the undo; with nothing but a save in between the apply
+            /// then goes through again
+            void ExpectApplyAndUndoRestore(StringView name, StringView file) {
+                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                const PrefabApplyRequest request = PrefabApplyRequest::OfNode(Node(name));
+                const String text = Text(file);
+                const String others = Fingerprint(&Node(name));
+                const String content = Content(Node(name));
+                Vector<String> labels = Labels(Node(name));
+                PrefabApplyResult applied = Apply(request);
+                ASSERT_GT(applied.applied, 0u) << DescribeResult(applied).c_str();
+                ASSERT_NE(Text(file), text);
+                ASSERT_FALSE(applied.undo.Empty());
+                const size_t count = applied.applied;
+
+                switch (GetParam()) {
+                    case Between::Nothing:
+                        break;
+                    case Between::Save:
+                        ASSERT_TRUE(history.IsDirty(*_scene));
+                        history.MarkSaved(*_scene);
+                        ASSERT_FALSE(history.IsDirty(*_scene));
+                        break;
+                    case Between::Move: {
+                        const SceneNode* const parent = Node(name).GetParent();
+                        const size_t index = IndexOf(Node(name));
+                        ASSERT_TRUE(history.MoveNode(*_scene, Node(name), nullptr));
+                        ASSERT_TRUE(Node(name).GetParent() != parent || IndexOf(Node(name)) != index);
+                        break;
+                    }
+                    case Between::ChildAdded:
+                        ASSERT_NE(history.AddNode(*_scene, "Visitor"_intern, &Node(name)), nullptr);
+                        break;
+                }
+                const String left = Content(Node(name));
+                // By its id: the instance above may be made again, which keeps it
+                const uint64_t parent = Node(name).GetParent()->GetRuntimeId();
+                const size_t index = IndexOf(Node(name));
+
+                const PrefabUndoResult undone = Undo(applied);
+
+                EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
+                EXPECT_EQ(Text(file), text) << "byte for byte";
+                EXPECT_TRUE(applied.undo.Empty()) << "single use";
+                EXPECT_EQ(Fingerprint(&Node(name)), others);
+                EXPECT_EQ(Node(name).GetParent()->GetRuntimeId(), parent);
+                EXPECT_EQ(IndexOf(Node(name)), index);
+                EXPECT_EQ(Mentions(undone.notes, "was changed after the apply"), GetParam() == Between::ChildAdded);
+                Vector<String> after = Labels(Node(name));
+                if (GetParam() == Between::ChildAdded) {
+                    EXPECT_NE(left, content);
+                    EXPECT_EQ(Content(Node(name)), left);
+                    labels.push_back("child Visitor added");
+                    eastl::sort(labels.begin(), labels.end());
+                    eastl::sort(after.begin(), after.end());
+                } else {
+                    EXPECT_EQ(Content(Node(name)), content);
+                }
+                EXPECT_EQ(after, labels);
+                if (GetParam() == Between::Save) {
+                    EXPECT_TRUE(history.IsDirty(*_scene));
+                }
+                if (IsUntouched()) {
+                    PrefabApplyResult again = Apply(request);
+                    EXPECT_EQ(again.applied, count) << "the keys are back: " << DescribeResult(again).c_str();
+                }
+            }
         };
 
         TEST_F(PrefabApplyStructureTest, AComponentAPersonAddedIsInTheFileAndEveryInstanceHasIt) {
@@ -810,16 +902,16 @@ namespace BECore::Tests {
             EXPECT_EQ(Text("Badge"), before);
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackAnApplyOfAFieldGivesBackTheFileTheInstancesAndTheOverrideWithItsKey) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackAnApplyOfAFieldGivesBackTheFileTheInstancesAndTheOverrideWithItsKey) {
             SceneNode& one = Node("One");
             const uint64_t id = one.GetRuntimeId();
             EditX(one, kNewX);
 
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("One", "Badge"));
 
             EXPECT_EQ(Node("One").GetRuntimeId(), id) << "a selection by runtime id survives";
             EXPECT_EQ(XOf(Node("One")), kNewX);
-            EXPECT_EQ(XOf(Node("Two")), 50.0f) << "the second apply of the helper wrote it again";
+            EXPECT_EQ(XOf(Node("Two")), IsUntouched() ? kNewX : 10.0f) << "only a second apply of the helper writes it again";
         }
 
         TEST_F(PrefabApplyStructureTest, TheInstancesFollowTheOldFileAgainAndTheEditedOneHasItsOverrideBack) {
@@ -840,58 +932,60 @@ namespace BECore::Tests {
             EXPECT_GT(undone.replaced, 0u);
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAComponentAddedGivesBackTheFile) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackTheApplyOfAComponentAddedGivesBackTheFile) {
             SceneNode& one = Node("One");
             ASSERT_TRUE(CoreManager::GetSceneEditHistory().AddComponent(*_scene, one, New<ClickableComponent>()));
 
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("One", "Badge"));
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAComponentRemovedGivesBackTheFileAndTheComponent) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackTheApplyOfAComponentRemovedGivesBackTheFileAndTheComponent) {
             SceneNode& two = Node("Two");
             ASSERT_TRUE(CoreManager::GetSceneEditHistory().RemoveComponent(*_scene, two, "ClipRectComponent"));
 
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(two), "Badge"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("Two", "Badge"));
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAChildAddedGivesBackTheFile) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackTheApplyOfAChildAddedGivesBackTheFile) {
             SceneEditHistory& history = CoreManager::GetSceneEditHistory();
             SceneNode& one = Node("One");
             const IntrusivePtr<SceneNode> star = history.AddNode(*_scene, "Star"_intern, &one, 1);
             ASSERT_NE(star, nullptr);
             ASSERT_TRUE(history.AddComponent(*_scene, *star, New<ClickableComponent>()));
 
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("One", "Badge"));
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAChildRemovedGivesBackTheFileAndTheChild) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackTheApplyOfAChildRemovedGivesBackTheFileAndTheChild) {
             SceneNode& two = Node("Two");
             ASSERT_TRUE(CoreManager::GetSceneEditHistory().RemoveNode(*_scene, Below(two, "Dot")));
 
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(two), "Badge"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("Two", "Badge"));
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAChildMovedGivesBackTheFileAndTheOrder) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackTheApplyOfAChildMovedGivesBackTheFileAndTheOrder) {
             SceneNode& one = Node("One");
             ASSERT_TRUE(CoreManager::GetSceneEditHistory().MoveNode(*_scene, Below(one, "Dot"), &one));
 
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("One", "Badge"));
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfElementsPartsAndAWholeCanvasGivesBackTheFiles) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackTheApplyOfElementsAndPartsGivesBackTheFile) {
             SceneEditHistory& history = CoreManager::GetSceneEditHistory();
             SceneNode& hud = Node("Hud");
             AddElement(hud, "elements[0].children", 0, "Front");
             ASSERT_TRUE(history.InsertListElement(*_scene, CanvasOf(hud), "elements[0].children[1].components", {}, "UIImageComponent").has_value());
             ASSERT_TRUE(history.RemoveListElement(*_scene, CanvasOf(hud), "elements[0].children[2].components", 0).has_value());
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(hud), "Screen"));
-
-            SceneNode& twins = Node("Twins");
-            AddElement(twins, "elements", {}, "Extra");
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(twins), "Twins"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("Hud", "Screen"));
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackAMixOfEveryKindOfOneFileIsOneJump) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackTheApplyOfAWholeCanvasGivesBackTheFile) {
+            SceneNode& twins = Node("Twins");
+            AddElement(twins, "elements", {}, "Extra");
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("Twins", "Twins"));
+        }
+
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackAMixOfEveryKindOfOneFileIsOneJump) {
             SceneEditHistory& history = CoreManager::GetSceneEditHistory();
             SceneNode& one = Node("One");
             ASSERT_TRUE(history.AddComponent(*_scene, one, New<ClickableComponent>()));
@@ -900,16 +994,16 @@ namespace BECore::Tests {
             ASSERT_TRUE(history.RemoveNode(*_scene, Below(one, "Dot")));
             EditX(one, kNewX);
 
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(one), "Badge"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("One", "Badge"));
         }
 
-        TEST_F(PrefabApplyStructureTest, TakingBackTheApplyOfAnInstanceAddedInTheSceneGivesItsOwnFileAndItsItemsBack) {
+        TEST_P(PrefabApplyUndoBetweenTest, TakingBackTheApplyOfAnInstanceAddedInTheSceneGivesItsOwnFileAndItsItemsBack) {
             SceneNode& one = Node("One");
             SceneNode& tag = AddInstance(one, "nodes/Leaf", "Tag");
             ASSERT_TRUE(CoreManager::GetSceneEditHistory().AddComponent(*_scene, tag, New<ClickableComponent>()));
             EditX(tag, kNewX);
 
-            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore(PrefabApplyRequest::OfNode(Below(Node("One"), "Tag")), "Leaf"));
+            ASSERT_NO_FATAL_FAILURE(ExpectApplyAndUndoRestore("Tag", "Leaf"));
         }
 
         TEST_F(PrefabApplyStructureTest, TwoAppliesAreTakenBackInTheReverseOrderAndTheFirstOneRefusesToGoFirst) {
@@ -1003,6 +1097,11 @@ namespace BECore::Tests {
             EXPECT_EQ(Text("Badge"), before);
             EXPECT_FALSE(applied.undo.Empty());
         }
+
+        INSTANTIATE_TEST_SUITE_P(Cells, PrefabApplyUndoBetweenTest, ::testing::ValuesIn(kBetween), [](const ::testing::TestParamInfo<Between>& info) {
+            const StringView name = EnumUtils<Between>::ToString(info.param);
+            return std::string(name.data(), name.size());  //-NoStd: gtest takes the name of a case as a std::string
+        });
 
     }  // namespace
 

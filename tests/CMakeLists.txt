@@ -139,6 +139,15 @@ set_tests_properties(BagiFuzzMutations PROPERTIES
     ENVIRONMENT "BAGI_FUZZ_ITERATIONS=50000"
     LABELS extended)
 
+# SceneEditSequenceTest walks a few seeded sequences in the shards; this entry walks many more
+add_test(NAME BagiEditSequences COMMAND BagiEngineTests --gtest_filter=SceneEditSequenceTest.* --gtest_brief=1)
+set_tests_properties(BagiEditSequences PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    FAIL_REGULAR_EXPRESSION "\\] 0 tests from 0 test suites ran"
+    ENVIRONMENT "BAGI_EDIT_SEQUENCES=300"
+    TIMEOUT 1800
+    LABELS extended)
+
 # The cases over the real OS watch backend wait for the platform (fseventsd drops events on a busy machine and a case sits out its wait), so the
 # shards and the perf run skip them (tests/Common/NativeFileWatch.h) and this entry runs them, with the polling and facade cases of the same files.
 # No test preset runs the label: `ctest --test-dir build/<preset> -L native-watch` after a change of the backends (.claude/rules/todo-project.md)

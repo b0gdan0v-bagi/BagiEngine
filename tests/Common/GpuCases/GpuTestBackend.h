@@ -64,12 +64,6 @@ namespace BECore::Tests::GpuBackend {
     /// Whether an off-screen target of CreateRenderTarget() has an ImGui id
     bool ShowsOffscreenTargetsToImGui();
 
-    /// Whether CreateTexture() and CreateRenderTarget() refuse a size the device cannot make, before they read pixels or ask for it
-    bool RefusesImpossibleSizes();
-
-    /// Whether a destroyed backend refuses to make a texture, and a restarted one neither draws nor reads what the earlier start made
-    bool SurvivesWhatOutlivesDestroy();
-
     /// What the refusal of a pipeline says of a shader no layer has
     StringView UnknownShaderReason();
 
