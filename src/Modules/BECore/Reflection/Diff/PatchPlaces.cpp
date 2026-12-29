@@ -34,9 +34,7 @@ namespace BECore::PatchPlaces {
     }
 
     void* FieldValue(const TypedRef& object, const FieldRef& field) {
-        // `address` takes the part of the object that declares the field
-        void* owner = static_cast<char*>(object.object) + field.offset - field.field->offset;
-        return field.field->address(owner);
+        return field.field->address(field.OwnerIn(object.object));
     }
 
     TypedRef Pointee(const ValueAccess& access, void* pointer) {

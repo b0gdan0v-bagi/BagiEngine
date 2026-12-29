@@ -31,16 +31,6 @@ namespace BECore {
             return false;
         }
 
-        Vector<UICanvasComponent*> CanvasesOf(const SceneNode& node) {
-            Vector<UICanvasComponent*> canvases;
-            for (const auto& component : node.GetComponents()) {
-                if (UICanvasComponent* const canvas = component->Cast<UICanvasComponent>()) {
-                    canvases.push_back(canvas);
-                }
-            }
-            return canvases;
-        }
-
     }  // namespace
 
     void UINodeFileSession::Note(IntrusivePtr<UIElement> element) {

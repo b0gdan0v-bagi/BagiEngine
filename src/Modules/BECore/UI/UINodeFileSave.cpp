@@ -13,19 +13,8 @@ namespace BECore {
 
         constexpr StringView kCanvasTypeName = "UICanvasComponent";
 
-        const UICanvasComponent* AsCanvas(const IComponent& component) {
-            return component.GetTypeMeta().typeName == kCanvasTypeName ? static_cast<const UICanvasComponent*>(&component) : nullptr;
-        }
-
-        /// The canvases of @p node in the order of the node's components: their position here is the ordinal of the `<component>` in the node file
-        Vector<const UICanvasComponent*> CanvasesOf(const SceneNode& node) {
-            Vector<const UICanvasComponent*> canvases;
-            for (const auto& component : node.GetComponents()) {
-                if (const UICanvasComponent* const canvas = AsCanvas(*component)) {
-                    canvases.push_back(canvas);
-                }
-            }
-            return canvases;
+        UICanvasComponent* AsCanvas(IComponent& component) {
+            return component.GetTypeMeta().typeName == kCanvasTypeName ? static_cast<UICanvasComponent*>(&component) : nullptr;
         }
 
         bool TreeHolds(const UIElement& parent, const UIElement& target) {
@@ -62,6 +51,16 @@ namespace BECore {
 
     }  // namespace
 
+    Vector<UICanvasComponent*> CanvasesOf(const SceneNode& node) {
+        Vector<UICanvasComponent*> canvases;
+        for (const auto& component : node.GetComponents()) {
+            if (UICanvasComponent* const canvas = AsCanvas(*component)) {
+                canvases.push_back(canvas);
+            }
+        }
+        return canvases;
+    }
+
     bool PatchNodeFileText(StringView fileText, const SceneNode& node, Span<const IntrusivePtr<UIElement>> edited, String& patched, size_t& elementsPatched, Vector<String>& notes) {
         patched = String(fileText);
         elementsPatched = 0;
@@ -77,7 +76,7 @@ namespace BECore {
 
         Vector<XmlTextPatch::ElementEdit> edits;
         Vector<const UIElement*> seen;
-        const Vector<const UICanvasComponent*> canvases = CanvasesOf(node);
+        const Vector<UICanvasComponent*> canvases = CanvasesOf(node);
         for (uint32_t ordinal = 0; ordinal < canvases.size(); ++ordinal) {
             const UICanvasComponent& canvas = *canvases[ordinal];
             for (const auto& element : edited) {

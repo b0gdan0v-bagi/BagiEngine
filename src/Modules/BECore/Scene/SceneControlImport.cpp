@@ -14,6 +14,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlImportAnswers.h>
 #include <BECore/Scene/SceneControlNode.h>
+#include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneLayoutApply.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
@@ -30,13 +31,10 @@ namespace BECore {
         constexpr StringView kLayoutExtension = ".glb";
 
         /// What the handler of one registration holds
-        struct ImportSource : RefCounted {
+        struct ImportSource : SceneEditSource {
             ImportSource(SceneProvider provider, SceneAuthoringProvider authoringProvider, SceneEditHistory& edits, const FileSystem& fileSystem)
-                : find(std::move(provider)), authoring(std::move(authoringProvider)), history(edits), files(fileSystem) {}
+                : SceneEditSource(std::move(provider), std::move(authoringProvider), edits), files(fileSystem) {}
 
-            SceneProvider find;
-            SceneAuthoringProvider authoring;
-            SceneEditHistory& history;
             const FileSystem& files;
         };
 
@@ -196,7 +194,7 @@ namespace BECore {
             }
 
             // Nothing can refuse from here on but a new name the pool lacks, and outside the authoring mode none goes in
-            const bool authoring = source.authoring && source.authoring();
+            const bool authoring = source.IsAuthoring();
             PoolString rootName;
             if (root == nullptr) {
                 const auto pooled = RequireClientName(request->name, authoring);

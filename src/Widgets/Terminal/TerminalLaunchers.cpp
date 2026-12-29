@@ -1,5 +1,6 @@
 #include "TerminalLaunchers.h"
 
+#include <BECore/File/Path.h>
 #include <BECore/FileSystem/ProjectAgentConfig.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcess.h>
@@ -85,14 +86,8 @@ namespace BECore {
         /// Set in an environment, it takes the current folder out of the search of `cmd.exe` and `CreateProcessW`, whatever its value
         constexpr StringView kNoCurrentDirectoryVariable = "NoDefaultCurrentDirectoryInExePath";
 
-        /// The file name of a Windows path, whatever the platform that builds the line
-        StringView WindowsFileName(StringView path) {
-            const size_t separator = path.find_last_of("\\/");
-            return separator == StringView::npos ? path : path.substr(separator + 1);
-        }
-
         bool IsPowerShell(StringView program) {
-            const StringView file = WindowsFileName(program);
+            const StringView file = PathFilenameAnySeparator(program);
             const StringView stem = file.substr(0, file.find_last_of('.'));
             return std::any_of(kPowerShells.begin(), kPowerShells.end(), [stem](StringView shell) { return AsciiText::EqualsIgnoreCase(stem, shell); });
         }
@@ -321,7 +316,7 @@ namespace BECore {
         WindowsProcessText::AppendArgument(processorArgument, processor);
         const String command = Format("\"{}\"", *line);
         if (processorArgument.size() + kCommandProcessorSwitches.size() + command.size() > kMaxCommandProcessorLineBytes) {
-            return std::unexpected(Format("the line that starts {} is longer than cmd.exe takes", WindowsFileName(file)));
+            return std::unexpected(Format("the line that starts {} is longer than cmd.exe takes", PathFilenameAnySeparator(file)));
         }
         start.arguments = {processor, String("/d"), String("/s"), String("/c"), command};
         start.verbatimArguments = true;

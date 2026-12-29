@@ -16,6 +16,11 @@ namespace BECore {
         const TypeInfo* owner = nullptr;
         /// From the address of the asked-for type's object to the field, the ancestors' subobject offsets included
         size_t offset = 0;
+
+        /// What `save`, `load` and `address` of the field take, the part of @p object (of the asked-for type) that declares it: `offset` less the field's own offset
+        [[nodiscard]] void* OwnerIn(void* object) const {
+            return static_cast<char*>(object) + offset - field->offset;
+        }
     };
 
     /// A method seen from the type it is asked for: its owner (this type or an ancestor) and where the owner's subobject sits in the object

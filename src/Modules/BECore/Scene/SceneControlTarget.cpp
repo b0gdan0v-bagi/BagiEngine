@@ -19,12 +19,37 @@ namespace BECore {
         if (!component) {
             return std::unexpected(std::move(component.error()));
         }
-        const Optional<JsonView> given = FindParam(params, "index");
-        const auto index = given && given->IsNull() ? std::expected<size_t, ControlError>(0) : ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
+        const auto index = FindGivenParam(params, "index") ? ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1) : std::expected<size_t, ControlError>(0);
         if (!index) {
             return std::unexpected(index.error());
         }
         return ComponentRequest{std::move(*node), std::move(*component), *index};
+    }
+
+    std::expected<SceneNodeTarget, ControlError> RequireAuthoredSceneNode(SceneProvider& activeScene, SceneNodeRef ref) {
+        const auto scene = RequireActiveScene(activeScene);
+        if (!scene) {
+            return std::unexpected(scene.error());
+        }
+        auto node = RequireSceneNode(**scene, std::move(ref));
+        if (!node) {
+            return std::unexpected(node.error());
+        }
+        if (const auto authored = RequireAuthoredNode(*node); !authored) {
+            return std::unexpected(authored.error());
+        }
+        return SceneNodeTarget{*scene, std::move(*node)};
+    }
+
+    std::expected<ComponentTarget, ControlError> RequireAuthoredComponent(SceneProvider& activeScene, const ComponentRequest& request) {
+        auto target = RequireComponent(activeScene, request);
+        if (!target) {
+            return target;
+        }
+        if (const auto authored = RequireAuthoredNode(target->node); !authored) {
+            return std::unexpected(authored.error());
+        }
+        return target;
     }
 
     std::expected<ComponentTarget, ControlError> RequireComponent(SceneProvider& activeScene, const ComponentRequest& request) {

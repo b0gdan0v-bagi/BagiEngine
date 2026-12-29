@@ -117,6 +117,12 @@ namespace BECore::Tests {
         EXPECT_TRUE(inside(PathExtension(view)));
     }
 
+    TEST(PathTest, FilenameAnySeparatorSplitsAtBothSlashesOnEveryPlatform) {
+        EXPECT_EQ(PathFilenameAnySeparator("a/b\\c.txt"), "c.txt");
+        EXPECT_EQ(PathFilenameAnySeparator("c.txt"), "c.txt");
+        EXPECT_EQ(PathFilenameAnySeparator("a\\b/"), "");
+    }
+
 #ifndef _WIN32
     TEST(PathTest, TableMatchesStdFilesystem) {
         for (const PathRow& row : Rows()) {

@@ -1,10 +1,10 @@
 #include "ReflectionFieldAttributesTest.h"
 
 #include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
-#include <Common/NullPropertyVisitor.h>
 #include <Generated/ReflectionFieldAttributesTest.gen.hpp>
 
 namespace BECore::Tests {

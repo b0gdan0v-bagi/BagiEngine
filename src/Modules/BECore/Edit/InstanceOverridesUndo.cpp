@@ -42,21 +42,6 @@ namespace BECore {
             return live == nullptr || live->GetParent() == nullptr || NodeSnapshot::Of(*live).HoldsSameContent(entry.snapshot);
         }
 
-        size_t DepthOf(const SceneNode& node) {
-            size_t depth = 0;
-            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
-                ++depth;
-            }
-            return depth;
-        }
-
-        void CollectRuntimeIds(const SceneNode& node, Vector<uint64_t>& out) {
-            out.push_back(node.GetRuntimeId());
-            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
-                CollectRuntimeIds(*child, out);
-            }
-        }
-
         /// Makes @p instance again from its snapshot where the live node of its runtime id stands; false, with the live node left there, when it could not be made
         bool PutBack(Scene& scene, uint64_t id, const NodeSnapshot& snapshot, Vector<String>& notes) {
             SceneNode* const live = FindNodeByRuntimeId(scene.GetRootNode(), id);
@@ -143,7 +128,7 @@ namespace BECore {
                 }
                 NodeSnapshot now = NodeSnapshot::Of(*live);
                 const bool same = now.HoldsSameContent(instance.left);
-                puttingBack.push_back({instance.id, same ? instance.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), DepthOf(*live), &scene});
+                puttingBack.push_back({instance.id, same ? instance.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), live->GetDepth(), &scene});
             }
         }
         for (const PrefabApplyUndo::Instance& other : record._others) {
@@ -160,7 +145,7 @@ namespace BECore {
             const bool same = now.HoldsSameContent(other.left);
             // One that followed the apply and was changed since follows the file back, and keeps those changes as it does
             if (same || other.snapshot.HoldsSameContent(other.left)) {
-                puttingBack.push_back({other.id, same ? other.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), DepthOf(*live), there, true});
+                puttingBack.push_back({other.id, same ? other.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), live->GetDepth(), there, true});
             }
         }
         // An instance inside another one comes back after it, which would else overwrite it

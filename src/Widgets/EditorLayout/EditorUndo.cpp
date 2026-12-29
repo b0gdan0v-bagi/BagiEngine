@@ -2,18 +2,13 @@
 
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Scene.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <imgui.h>
 
 namespace BECore {
 
     namespace {
-
-        Scene* FindActiveScene() {
-            SceneManager* const scenes = CoreManager::FindSceneManager();
-            return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
-        }
 
         class SceneUndoTarget final : public IUndoTarget {
         public:
@@ -27,7 +22,7 @@ namespace BECore {
             }
 
             EditResult JumpTo(size_t position) override {
-                Scene* const scene = FindActiveScene();
+                Scene* const scene = CoreManager::FindActiveScene();
                 if (scene == nullptr || !TakesSteps()) {
                     return EditResult::NothingToDo;
                 }
@@ -36,7 +31,7 @@ namespace BECore {
             }
 
             [[nodiscard]] StringView GetDocumentName() const override {
-                const Scene* const scene = FindActiveScene();
+                const Scene* const scene = CoreManager::FindActiveScene();
                 return scene != nullptr ? scene->GetName().ToStringView() : StringView{};
             }
         };

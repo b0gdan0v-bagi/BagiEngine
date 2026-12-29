@@ -611,8 +611,7 @@ namespace BECore {
         }
         // A scope of its own, as in `LoadField`
         const ValueLinkScope fieldScope(_stem);
-        // `FieldDesc::load` takes the part of the object that declares the field
-        field.field->load(static_cast<char*>(object.object) + field.offset - field.field->offset, data);
+        field.field->load(field.OwnerIn(object.object), data);
         data.FinishLoad();
         return {};
     }

@@ -1,5 +1,6 @@
 #include "ConfigDocumentAccess.h"
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
@@ -46,16 +47,12 @@ namespace BECore {
             }
         };
 
-        std::unexpected<ControlError> Refuse(PropertyErrorCode code, String message) {
-            return std::unexpected(MakePropertyControlError({code, std::move(message)}));
-        }
-
         /// The error of an access inside the object of @p target, which names only the path inside it
         std::unexpected<ControlError> RefuseInner(const ConfigTarget& target, const PropertyError& error) {
             if (!target.element) {
                 return std::unexpected(MakePropertyControlError(error));
             }
-            return Refuse(error.code, Format("{}[{}]: {}", target.list->name, *target.element, error.message));
+            return RefuseProperty(error.code, Format("{}[{}]: {}", target.list->name, *target.element, error.message));
         }
 
         std::expected<ReflectedConfigDocument*, ControlError> RequireDocument(ConfigDocumentSession& session) {
@@ -69,7 +66,7 @@ namespace BECore {
         std::expected<ConfigTarget, ControlError> Resolve(const ReflectedConfigDocument& document, StringView path) {
             std::expected<PropertyPath, PathError> parsed = ParsePropertyPath(path);
             if (!parsed) {
-                return Refuse(parsed.error().code, parsed.error().message);
+                return RefuseProperty(parsed.error().code, parsed.error().message);
             }
             const Vector<PathSegment>& segments = parsed->segments;
             const StringView first(segments.front().text);
@@ -80,7 +77,7 @@ namespace BECore {
             if (list == lists.end()) {
                 target.object = document.GetRoot();
                 if (target.object == nullptr) {
-                    return Refuse(PropertyErrorCode::not_found, "the config holds only lists, and the path starts with none of them");
+                    return RefuseProperty(PropertyErrorCode::not_found, "the config holds only lists, and the path starts with none of them");
                 }
                 target.inner = std::move(*parsed);
                 return target;
@@ -92,7 +89,7 @@ namespace BECore {
             }
             const PathSegment& index = segments[1];
             if (index.kind != PathSegmentKind::Index || index.index >= list->elements.size()) {
-                return Refuse(PropertyErrorCode::not_found, Format("the list '{}' takes an index below {}", list->name, list->elements.size()));
+                return RefuseProperty(PropertyErrorCode::not_found, Format("the list '{}' takes an index below {}", list->name, list->elements.size()));
             }
             target.element = index.index;
             target.object = &list->elements[index.index];
@@ -116,7 +113,7 @@ namespace BECore {
 
         std::expected<PropertyValue, ControlError> ReadTarget(const ConfigTarget& target) {
             if (target.object == nullptr || target.inner.segments.empty()) {
-                return Refuse(PropertyErrorCode::not_a_value, "the path names a list or an element, not a value");
+                return RefuseProperty(PropertyErrorCode::not_a_value, "the path names a list or an element, not a value");
             }
             if (target.Names(kTypeKey)) {
                 return PropertyValue(std::in_place_type<String>, String(target.Element().type->Name()));
@@ -190,10 +187,6 @@ namespace BECore {
             return WriteSnapshotPart(text, *target.object->type, target.inner, path, writer);
         }
 
-        std::unexpected<ControlError> RefuseParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         /// The path of a list inside the object of @p target, as `InsertListElement` takes it
         String InnerPathOf(const ConfigTarget& target) {
             return FormatPropertyPath(target.inner.segments, target.inner.segments.size());
@@ -216,7 +209,7 @@ namespace BECore {
         /// Whether the path of an object names a list inside it, and not the element or the root itself
         std::expected<void, ControlError> RequireInnerList(const ConfigTarget& target) {
             if (target.inner.segments.empty()) {
-                return Refuse(PropertyErrorCode::not_a_list, "the path names an element, not a list");
+                return RefuseProperty(PropertyErrorCode::not_a_list, "the path names an element, not a list");
             }
             return {};
         }
@@ -257,19 +250,18 @@ namespace BECore {
                     read = document.CheckValues(*field->field, fresh);
                 }
                 if (!read) {
-                    return RefuseParams(Format("{}.{}: {}", LabelOf(target), name, read.error()));
+                    return RefuseInvalidParams(Format("{}.{}: {}", LabelOf(target), name, read.error()));
                 }
             } else {
                 const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
                 JsonDeserializer reader;
-                reader.SetDiagnostics(DiagnosticsMode::Error);
+                SetUpClientReader(reader);
                 reader.Load(StringView(wrapped));
                 if (const auto read = document.ReadField(fresh, *field, reader); !read) {
-                    return RefuseParams(Format("{}.{}: {}", LabelOf(target), name, read.error()));
+                    return RefuseInvalidParams(Format("{}.{}: {}", LabelOf(target), name, read.error()));
                 }
                 if (reader.HasErrors()) {
-                    const DeserializeError& first = reader.GetErrors().front();
-                    return RefuseParams(Format("{}.{}: the value does not read: {}: {}", LabelOf(target), name, first.path, first.errorMessage));
+                    return std::unexpected(UnreadValueError(Format("{}.{}", LabelOf(target), name), reader));
                 }
             }
             if (const auto writable = RequireWritable(*field->field, target.Ref(), fresh, LabelOf(target)); !writable) {
@@ -282,7 +274,7 @@ namespace BECore {
             const uint64_t version = history.Version();
             history.Seal();
             if (!document.LoadField(*target.object, *field->field, wanted)) {
-                return RefuseParams(Format("{}.{}: the value cannot be written", LabelOf(target), name));
+                return RefuseInvalidParams(Format("{}.{}: the value cannot be written", LabelOf(target), name));
             }
             NoteWritten(document, history);
             return history.Version() != version;
@@ -301,14 +293,14 @@ namespace BECore {
             }
             JsonTape held;
             if (!held.Parse(current)) {
-                return RefuseParams("the list cannot be read as JSON");
+                return RefuseInvalidParams("the list cannot be read as JSON");
             }
             Vector<StringView> items;
             for (const JsonView item : JsonView(held, 0).Items()) {
                 items.push_back(item.Raw());
             }
             if (at && *at > items.size()) {
-                return Refuse(PropertyErrorCode::out_of_range, Format("the list takes a position up to {}", items.size()));
+                return RefuseProperty(PropertyErrorCode::out_of_range, Format("the list takes a position up to {}", items.size()));
             }
             const size_t position = at.value_or(items.size());
             items.insert(items.begin() + position, element.Raw());
@@ -322,7 +314,7 @@ namespace BECore {
             spliced += "]";
             JsonTape joined;
             if (!joined.Parse(spliced)) {
-                return RefuseParams("the element is no JSON value");
+                return RefuseInvalidParams("the element is no JSON value");
             }
             const std::expected<bool, ControlError> put = PutField(document, target, history, JsonView(joined, 0));
             if (!put) {
@@ -344,36 +336,36 @@ namespace BECore {
             if (element) {
                 if (const Optional<JsonView> member = element->Find(kTypeKey)) {
                     if (member->Kind() != JsonKind::String) {
-                        return RefuseParams("'type' of the element is the name of a class");
+                        return RefuseInvalidParams("'type' of the element is the name of a class");
                     }
                     String own;
                     member->ReadText(own);
                     if (!name.empty() && name != own) {
-                        return RefuseParams(Format("'type' is '{}' but the 'type' of the value is '{}': give one class", name, own));
+                        return RefuseInvalidParams(Format("'type' is '{}' but the 'type' of the value is '{}': give one class", name, own));
                     }
                     name = own;
                 }
             }
             if (name.empty()) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("the list '{}' takes elements of several classes: name one in 'type' ({})", list.name, ClassesOf(list)));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("the list '{}' takes elements of several classes: name one in 'type' ({})", list.name, ClassesOf(list)));
             }
             const auto found = eastl::find_if(list.types.begin(), list.types.end(), [&name](const TypeInfo* candidate) { return candidate->Name() == StringView(name); });
             if (found == list.types.end()) {
-                return Refuse(PropertyErrorCode::unknown_type, Format("'{}' is no class the list '{}' takes: {}", name, list.name, ClassesOf(list)));
+                return RefuseProperty(PropertyErrorCode::unknown_type, Format("'{}' is no class the list '{}' takes: {}", name, list.name, ClassesOf(list)));
             }
             const size_t size = list.elements.size();
             if (at && *at > size) {
-                return Refuse(PropertyErrorCode::out_of_range, Format("the list '{}' takes a position up to {}", list.name, size));
+                return RefuseProperty(PropertyErrorCode::out_of_range, Format("the list '{}' takes a position up to {}", list.name, size));
             }
             const size_t position = at.value_or(size);
             JsonDeserializer reader;
             if (element) {
-                reader.SetDiagnostics(DiagnosticsMode::Error);
+                SetUpClientReader(reader);
                 reader.Load(*element);
             }
             history.Seal();
             if (const auto inserted = document.InsertElement(target.listIndex, position, **found, element ? &reader : nullptr); !inserted) {
-                return RefuseParams(Format("{}[{}]: the element does not read: {}", list.name, position, inserted.error()));
+                return RefuseInvalidParams(Format("{}[{}]: the element does not read: {}", list.name, position, inserted.error()));
             }
             history.Seal();
             return ListEditResult{position, size + 1};
@@ -412,17 +404,17 @@ namespace BECore {
             return std::unexpected(target.error());
         }
         if (target->object == nullptr || target->inner.segments.empty()) {
-            return Refuse(PropertyErrorCode::not_a_value, "the path names a list or an element, not a value");
+            return RefuseProperty(PropertyErrorCode::not_a_value, "the path names a list or an element, not a value");
         }
         if (target->Names(kTypeKey)) {
-            return Refuse(PropertyErrorCode::read_only, "the type of an element is not changed by path");
+            return RefuseProperty(PropertyErrorCode::read_only, "the type of an element is not changed by path");
         }
         // One write is one step: it joins no gesture of an editor, and none joins it
         CommandHistory& history = session.GetHistory();
         if (target->Names(kEnabledKey) && !target->Element().hasEnabledField) {
             const bool* const enabled = std::get_if<bool>(&value);
             if (enabled == nullptr) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", kEnabledKey));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", kEnabledKey));
             }
             history.Seal();
             (*document)->SetEnabled(target->listIndex, *target->element, *enabled);
@@ -476,7 +468,7 @@ namespace BECore {
             return InsertFactoryElement(**document, *target, history, at, type, element);
         }
         if (element && !type.empty()) {
-            return RefuseParams("'type' does not go with 'value' on a list inside an object: 'value' is the whole element as a file holds it, so leave 'type' out");
+            return RefuseInvalidParams("'type' does not go with 'value' on a list inside an object: 'value' is the whole element as a file holds it, so leave 'type' out");
         }
         if (const auto inner = RequireInnerList(*target); !inner) {
             return std::unexpected(inner.error());
@@ -505,7 +497,7 @@ namespace BECore {
         if (target->object == nullptr) {
             const size_t size = target->list->elements.size();
             if (at >= size) {
-                return Refuse(PropertyErrorCode::out_of_range, Format("the list '{}' holds {} elements", target->list->name, size));
+                return RefuseProperty(PropertyErrorCode::out_of_range, Format("the list '{}' holds {} elements", target->list->name, size));
             }
             history.Seal();
             (*document)->RemoveElement(target->listIndex, at);

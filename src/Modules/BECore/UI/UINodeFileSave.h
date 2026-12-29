@@ -9,6 +9,7 @@ namespace BECore {
 
     class Scene;
     class SceneNode;
+    class UICanvasComponent;
     class UIElement;
 
     /// How the save reaches the node files, so the unit holds no file system: @p ref is the reference of the node file (`nodes/MahjongHud`). Both return false with the reason in @p error
@@ -39,6 +40,10 @@ namespace BECore {
      * @return true when @p patched differs from @p fileText
      */
     bool PatchNodeFileText(StringView fileText, const SceneNode& node, Span<const IntrusivePtr<UIElement>> edited, String& patched, size_t& elementsPatched, Vector<String>& notes);
+
+    /// The canvases of @p node in the order of the node's components: their position here is the ordinal of the `<component>` in the node file.
+    /// The type name has to match exactly, as the file's `type` does
+    Vector<UICanvasComponent*> CanvasesOf(const SceneNode& node);
 
     /// How many elements of @p edited lie in a canvas of @p node (the inspector's "will be written" count)
     size_t CountEditedElements(const SceneNode& node, Span<const IntrusivePtr<UIElement>> edited);

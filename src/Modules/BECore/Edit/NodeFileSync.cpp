@@ -339,13 +339,6 @@ namespace BECore {
             }
         }
 
-        void CollectRuntimeIds(const SceneNode& node, Vector<uint64_t>& out) {
-            out.push_back(node.GetRuntimeId());
-            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
-                CollectRuntimeIds(*child, out);
-            }
-        }
-
         void Replace(Vector<Replacement>& replacements) {
             const auto isReplaced = [&replacements](const SceneNode& node) {
                 return eastl::any_of(replacements.begin(), replacements.end(), [&node](const Replacement& one) { return one.old.Get() == &node; });

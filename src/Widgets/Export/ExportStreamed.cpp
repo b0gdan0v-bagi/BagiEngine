@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <EASTL/sort.h>
 #include <Widgets/Export/ExportProject.h>
 
 namespace BECore {

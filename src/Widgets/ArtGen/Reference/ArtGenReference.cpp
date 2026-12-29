@@ -284,8 +284,7 @@ namespace BECore {
     }
 
     StringView ArtGenReferenceFileName(StringView image) {
-        const size_t slash = image.find_last_of("/\\");
-        return slash == StringView::npos ? image : image.substr(slash + 1);
+        return PathFilenameAnySeparator(image);
     }
 
 }  // namespace BECore

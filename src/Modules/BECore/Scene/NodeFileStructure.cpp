@@ -1,5 +1,6 @@
 #include "NodeFileStructure.h"
 
+#include <BECore/Config/XmlElements.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeInstance.h>
@@ -34,16 +35,6 @@ namespace BECore {
             if (const pugi::xml_node list = node.child(name.data()); list && !list.first_child()) {
                 node.remove_child(list);
             }
-        }
-
-        /// The element number @p index (from 0) named @p element of @p list; null when there are not that many
-        pugi::xml_node NthElement(pugi::xml_node list, StringView element, size_t index) {
-            for (pugi::xml_node child = list.child(element.data()); child; child = child.next_sibling(element.data())) {
-                if (index-- == 0) {
-                    return child;
-                }
-            }
-            return {};
         }
 
         /// The @p ordinal-th element named @p element of @p list whose attribute @p attribute is @p value, with its place among the elements of that name

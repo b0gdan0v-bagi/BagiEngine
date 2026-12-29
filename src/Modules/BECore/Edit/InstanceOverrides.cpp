@@ -17,7 +17,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kLayerField = "layer";
         constexpr StringView kElementsField = "elements";
 
         constexpr const char* kSecondOfType = "a node holds one component of this class, so a second one that the node file holds is left as it is";
@@ -35,11 +34,6 @@ namespace BECore {
 
         bool IsSameChild(const SceneNode& live, const SceneNode& prefab) {
             return live.GetTypeMeta() == prefab.GetTypeMeta() && live.GetSourceRef() == prefab.GetSourceRef();
-        }
-
-        size_t CountAuthoredNamed(const SceneNode& parent, PoolString name) {
-            return static_cast<size_t>(
-                eastl::count_if(parent.GetChildren().begin(), parent.GetChildren().end(), [name](const IntrusivePtr<SceneNode>& child) { return !child->IsGenerated() && child->GetName() == name; }));
         }
 
         /// Pairs the authored children of a node, taken in their order, with those of its prefab: by the n-th of a name, the class and the node file
@@ -189,11 +183,6 @@ namespace BECore {
             return true;
         }
 
-        size_t CountOfClass(const SceneNode& node, StringView type) {
-            return static_cast<size_t>(
-                eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
-        }
-
         /// Those of a class that @p node or @p other holds several of are told apart by their identity too, as the override writer pairs them
         Vector<ListItem> ComponentItems(const SceneNode& node, const SceneNode& other) {
             Vector<ListItem> items;
@@ -227,18 +216,28 @@ namespace BECore {
             return static_cast<size_t>(eastl::count_if(items.begin(), items.end(), [key](const ListItem& item) { return item.key == key; }));
         }
 
-        String JoinNames(const Vector<PoolString>& names) {
-            String text;
-            for (const PoolString name : names) {
-                if (!text.empty()) {
-                    text += "/";
-                }
-                text += name.CStr();
-            }
-            return text;
-        }
-
     }  // namespace
+
+    size_t CountAuthoredNamed(const SceneNode& parent, PoolString name) {
+        return static_cast<size_t>(
+            eastl::count_if(parent.GetChildren().begin(), parent.GetChildren().end(), [name](const IntrusivePtr<SceneNode>& child) { return !child->IsGenerated() && child->GetName() == name; }));
+    }
+
+    size_t CountOfClass(const SceneNode& node, StringView type) {
+        return static_cast<size_t>(
+            eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
+    }
+
+    String JoinNames(const Vector<PoolString>& names) {
+        String text;
+        for (const PoolString name : names) {
+            if (!text.empty()) {
+                text += "/";
+            }
+            text += name.CStr();
+        }
+        return text;
+    }
 
     bool InstanceOverride::SameTarget(const InstanceOverride& other) const {
         return kind == other.kind && node == other.node && child == other.child && componentType == other.componentType && componentOrdinal == other.componentOrdinal && elements == other.elements &&

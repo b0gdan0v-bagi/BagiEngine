@@ -33,10 +33,6 @@ namespace BECore {
         constexpr ViewName kViewNames[] = {{"corner", FramingView::Corner}, {"front", FramingView::Front}, {"back", FramingView::Back},
                                            {"left", FramingView::Left},     {"right", FramingView::Right}, {"top", FramingView::Top}};
 
-        std::unexpected<ControlError> Invalid(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
         std::expected<Vec3, ControlError> ReadPoint(JsonView value, StringView key) {
             Vec3 point;
             float* const axes[] = {&point.x, &point.y, &point.z};
@@ -51,7 +47,7 @@ namespace BECore {
                 }
             }
             if (count != std::size(axes)) {
-                return Invalid("'{}' has to be [x, y, z]"_format(key));
+                return RefuseInvalidParams("'{}' has to be [x, y, z]"_format(key));
             }
             return point;
         }
@@ -92,7 +88,7 @@ namespace BECore {
                 const Optional<String> name = GetParamString(params, "view");
                 const auto found = std::find_if(std::begin(kViewNames), std::end(kViewNames), [&name](const ViewName& entry) { return name && entry.name == StringView(*name); });
                 if (found == std::end(kViewNames)) {
-                    return Invalid("'view' has to be corner, front, back, left, right or top");
+                    return RefuseInvalidParams("'view' has to be corner, front, back, left, right or top");
                 }
                 shot.view = found->view;
             }
@@ -106,13 +102,13 @@ namespace BECore {
             if (const Optional<NodeBox> box = FindNodeBox(node)) {
                 if (const Rect bounds = box->GetBounds(); bounds.w > 0.0f && bounds.h > 0.0f) {
                     if (view) {
-                        return Invalid("'view' is a direction in 3D, and this node is framed by its 2D box");
+                        return RefuseInvalidParams("'view' is a direction in 3D, and this node is framed by its 2D box");
                     }
                     shot.frame2D = bounds;
                     return {};
                 }
             }
-            return Invalid("the node has nothing to frame: no shown mesh or model below it, and no box");
+            return RefuseInvalidParams("the node has nothing to frame: no shown mesh or model below it, and no box");
         }
 
     }  // namespace
@@ -125,24 +121,23 @@ namespace BECore {
         if (FindParam(params, "ui")) {
             const Optional<bool> ui = GetParamBool(params, "ui");
             if (!ui) {
-                return Invalid("'ui' has to be true or false");
+                return RefuseInvalidParams("'ui' has to be true or false");
             }
             shot.hideUI = !*ui;
         }
         if (position.has_value() != target.has_value()) {
-            return Invalid("'position' and 'target' go together");
+            return RefuseInvalidParams("'position' and 'target' go together");
         }
         if (position && hasNode) {
-            return Invalid("give 'node' or 'position' with 'target', not both");
+            return RefuseInvalidParams("give 'node' or 'position' with 'target', not both");
         }
         if (FindParam(params, "view") && !hasNode) {
-            return Invalid("'view' is only for 'node'");
+            return RefuseInvalidParams("'view' is only for 'node'");
         }
         if (!position && !hasNode) {
             return shot.hideUI ? Optional<ViewportShot>(std::move(shot)) : Optional<ViewportShot>();
         }
-        SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr) {
             return std::unexpected(MakeControlError(SceneControlErrors::kNoScene, "there is no active scene"));
         }
@@ -153,11 +148,11 @@ namespace BECore {
                 return std::unexpected(!from ? from.error() : at.error());
             }
             if (!((*at - *from).Length() > 0.0f)) {
-                return Invalid("'position' and 'target' are the same point");
+                return RefuseInvalidParams("'position' and 'target' are the same point");
             }
             const SceneSpatialSystem* const spatial = scene->FindSystem<SceneSpatialSystem>();
             if (spatial == nullptr || !spatial->ShowsDrawable()) {
-                return Invalid("the scene shows nothing 3D, so there is nothing for a 3D camera to see");
+                return RefuseInvalidParams("the scene shows nothing 3D, so there is nothing for a 3D camera to see");
             }
             shot.look = ViewportShot::Look{*from, *at};
         } else if (const std::expected<void, ControlError> framed = ReadFramedNode(params, *scene, shot); !framed) {

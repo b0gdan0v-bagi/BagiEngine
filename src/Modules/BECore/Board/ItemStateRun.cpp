@@ -49,10 +49,6 @@ namespace BECore {
             return {};
         }
 
-        bool IsSameColor(const Color& a, const Color& b) {
-            return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
-        }
-
         /// @p text as a value of the kind @p like holds; empty when it is none
         Optional<PropertyValue> ParseAs(const PropertyValue& like, const String& text) {
             return std::visit(
@@ -322,7 +318,7 @@ namespace BECore {
         const TypedRef object = TypedRef::Of(*bound.component);
         switch (target.kind) {
             case ItemStateTargetKind::Color:
-                if (IsSameColor(color, bound.color)) {
+                if (ColorsEqual(color, bound.color)) {
                     return;
                 }
                 bound.color = color;

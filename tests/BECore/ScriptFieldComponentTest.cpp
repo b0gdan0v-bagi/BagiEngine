@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/Scene.h>
@@ -25,7 +26,6 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/JsonDoc.h>
 #include <Common/MountedFolderTest.h>
-#include <Common/NullPropertyVisitor.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>

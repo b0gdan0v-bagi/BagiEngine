@@ -271,6 +271,9 @@ namespace BECore {
         /// A component uses a drag of this direction that begins here (`UIComponent::ClaimsDrag`)
         [[nodiscard]] bool ClaimsDrag(bool horizontal) const;
 
+        /// Whether a component of the class named @p typeName is among `components`
+        [[nodiscard]] bool HoldsComponent(StringView typeName) const;
+
         /// The first component of type T, null when there is none
         template <typename T>
         [[nodiscard]] T* GetComponent() const {

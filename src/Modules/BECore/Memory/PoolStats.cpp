@@ -1,5 +1,7 @@
 #include "PoolStats.h"
 
+#include <BECore/Memory/AtomicStats.h>
+
 namespace BECore {
 
     namespace {
@@ -33,12 +35,6 @@ namespace BECore {
 
         void SubSingle(std::atomic<uint64_t>& value, uint64_t delta) {
             value.store(value.load(std::memory_order_relaxed) - delta, std::memory_order_relaxed);
-        }
-
-        void RaiseTo(std::atomic<uint64_t>& peak, uint64_t value) {
-            uint64_t seen = peak.load(std::memory_order_relaxed);
-            while (value > seen && !peak.compare_exchange_weak(seen, value, std::memory_order_relaxed)) {
-            }
         }
 
     }  // namespace

@@ -1,5 +1,6 @@
 #include "SpriteLibraryDocumentAccess.h"
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
@@ -37,27 +38,23 @@ namespace BECore {
             }
         };
 
-        std::unexpected<ControlError> Refuse(PropertyErrorCode code, String message) {
-            return std::unexpected(MakePropertyControlError({code, std::move(message)}));
-        }
-
         /// The error of an access inside the entry of @p target, which names only the path inside it
         std::unexpected<ControlError> RefuseInner(const SpriteTarget& target, const PropertyError& error) {
-            return Refuse(error.code, Format("{}[{}]: {}", kSpritesKey, *target.entry, error.message));
+            return RefuseProperty(error.code, Format("{}[{}]: {}", kSpritesKey, *target.entry, error.message));
         }
 
         std::unexpected<ControlError> RefuseNoValue() {
-            return Refuse(PropertyErrorCode::not_a_value, "the path names the list or an entry, not a value");
+            return RefuseProperty(PropertyErrorCode::not_a_value, "the path names the list or an entry, not a value");
         }
 
         std::expected<SpriteTarget, ControlError> Resolve(const TextureLibrary& library, StringView path) {
             std::expected<PropertyPath, PathError> parsed = ParsePropertyPath(path);
             if (!parsed) {
-                return Refuse(parsed.error().code, parsed.error().message);
+                return RefuseProperty(parsed.error().code, parsed.error().message);
             }
             const Vector<PathSegment>& segments = parsed->segments;
             if (StringView(segments.front().text) != kSpritesKey) {
-                return Refuse(PropertyErrorCode::not_found, Format("the library holds '{}' alone", kSpritesKey));
+                return RefuseProperty(PropertyErrorCode::not_found, Format("the library holds '{}' alone", kSpritesKey));
             }
             SpriteTarget target;
             if (segments.size() == 1) {
@@ -65,7 +62,7 @@ namespace BECore {
             }
             const PathSegment& index = segments[1];
             if (index.kind != PathSegmentKind::Index || index.index >= library.GetAll().size()) {
-                return Refuse(PropertyErrorCode::not_found, Format("the list '{}' takes an index below {}", kSpritesKey, library.GetAll().size()));
+                return RefuseProperty(PropertyErrorCode::not_found, Format("the list '{}' takes an index below {}", kSpritesKey, library.GetAll().size()));
             }
             target.entry = index.index;
             target.inner.segments.assign(segments.begin() + 2, segments.end());
@@ -108,31 +105,26 @@ namespace BECore {
         /// The rules that refuse a write whatever its value
         std::expected<void, ControlError> RequireWritable(const SpriteEntry& entry, const SpriteTarget& target) {
             if (IsPackedSprite(entry) && (target.IsField(0, kTextureKey) || target.IsField(0, kRectKey) || target.IsField(0, kAtlasKey))) {
-                return Refuse(PropertyErrorCode::read_only, Format("'{}' is packed on '{}': unpack first", entry.name.ToStringView(), entry.atlas->name.ToStringView()));
+                return RefuseProperty(PropertyErrorCode::read_only, Format("'{}' is packed on '{}': unpack first", entry.name.ToStringView(), entry.atlas->name.ToStringView()));
             }
             if (target.IsField(0, kAtlasKey) && (target.IsField(1, kSourceKey) || target.IsField(1, kPackKey))) {
-                return Refuse(PropertyErrorCode::read_only, Format("'{}.{}' and '{}.{}' are written by Pack", kAtlasKey, kSourceKey, kAtlasKey, kPackKey));
+                return RefuseProperty(PropertyErrorCode::read_only, Format("'{}.{}' and '{}.{}' are written by Pack", kAtlasKey, kSourceKey, kAtlasKey, kPackKey));
             }
             return {};
-        }
-
-        std::unexpected<ControlError> RefuseParams(String message) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
         }
 
         /// The reader of a put: strict, so an unknown key or a wrong type is an error and nothing is half read
         std::expected<void, ControlError> ReadStrictly(JsonView value, FunctionRef<void(IDeserializer&)> read, StringView what) {
             if (!value.IsObject()) {
-                return RefuseParams(Format("{} is an object, as doc_get shows it", what));
+                return RefuseInvalidParams(Format("{} is an object, as doc_get shows it", what));
             }
             JsonDeserializer reader;
-            reader.SetDiagnostics(DiagnosticsMode::Error);
+            SetUpClientReader(reader);
             reader.Load(value);
             read(reader);
             reader.FinishLoad();
             if (reader.HasErrors()) {
-                const DeserializeError& first = reader.GetErrors().front();
-                return RefuseParams(Format("the value does not read as {}: {}: {}", what, first.path, first.errorMessage));
+                return std::unexpected(UnreadValueError(what, reader));
             }
             return {};
         }
@@ -152,19 +144,9 @@ namespace BECore {
                 if (field.name != name || field.load == nullptr) {
                     continue;
                 }
-                const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
-                JsonDeserializer reader;
-                reader.SetDiagnostics(DiagnosticsMode::Error);
-                reader.Load(StringView(wrapped));
-                field.load(&entry, reader);
-                reader.FinishLoad();
-                if (reader.HasErrors()) {
-                    const DeserializeError& first = reader.GetErrors().front();
-                    return RefuseParams(Format("the value does not read as '{}': {}: {}", name, first.path, first.errorMessage));
-                }
-                return {};
+                return ReadClientField(field, &entry, value, name);
             }
-            return Refuse(PropertyErrorCode::not_found, Format("a sprite has no readable field '{}'", name));
+            return RefuseProperty(PropertyErrorCode::not_found, Format("a sprite has no readable field '{}'", name));
         }
 
         bool HasPackedParts(const SpriteEntry& entry) {
@@ -187,7 +169,7 @@ namespace BECore {
                 return Optional<SpriteAtlasLink>();
             }
             if (!IsValidSpriteName(group.ToStringView())) {
-                return Refuse(PropertyErrorCode::out_of_range, Format("'{}' is not an atlas name: use 1 to {} letters, digits, _ or -", group.ToStringView(), kMaxSpriteNameLength));
+                return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}' is not an atlas name: use 1 to {} letters, digits, _ or -", group.ToStringView(), kMaxSpriteNameLength));
             }
             SpriteAtlasLink link;
             link.name = group;
@@ -205,8 +187,8 @@ namespace BECore {
                 probe.mipmaps = before.mipmaps;
                 probe.compress = before.compress;
                 if (!SameSprite(probe, before)) {
-                    return Refuse(PropertyErrorCode::read_only,
-                                  Format("'{}' is packed on '{}': unpack first; only its name, mipmaps and compress take a write", before.name.ToStringView(), before.atlas->name.ToStringView()));
+                    return RefuseProperty(PropertyErrorCode::read_only, Format("'{}' is packed on '{}': unpack first; only its name, mipmaps and compress take a write", before.name.ToStringView(),
+                                                                               before.atlas->name.ToStringView()));
                 }
                 return {};
             }
@@ -216,7 +198,7 @@ namespace BECore {
             }
             const bool regrouped = after.GetAtlasGroup() != before.GetAtlasGroup();
             if (PackedPartsOf(after) != PackedPartsOf(before) && !(regrouped && !HasPackedParts(after))) {
-                return Refuse(PropertyErrorCode::read_only, Format("'{}.{}' and '{}.{}' are written by Pack", kAtlasKey, kSourceKey, kAtlasKey, kPackKey));
+                return RefuseProperty(PropertyErrorCode::read_only, Format("'{}.{}' and '{}.{}' are written by Pack", kAtlasKey, kSourceKey, kAtlasKey, kPackKey));
             }
             if (regrouped) {
                 auto link = LinkTo(after.GetAtlasGroup());
@@ -224,7 +206,7 @@ namespace BECore {
                     return std::unexpected(link.error());
                 }
                 if (const auto spelled = CheckAtlasCase(library, after.GetAtlasGroup().ToStringView(), before.name); !spelled) {
-                    return Refuse(PropertyErrorCode::out_of_range, spelled.error());
+                    return RefuseProperty(PropertyErrorCode::out_of_range, spelled.error());
                 }
                 after.atlas = std::move(*link);
             }
@@ -234,13 +216,13 @@ namespace BECore {
         /// @p except is the name the sprite had, which it may spell in other letters; empty for a new sprite
         std::expected<void, ControlError> CheckNewName(const TextureLibrary& library, const SpriteEntry& entry, PoolString except) {
             if (entry.name.Empty()) {
-                return Refuse(PropertyErrorCode::out_of_range, "a sprite needs a name");
+                return RefuseProperty(PropertyErrorCode::out_of_range, "a sprite needs a name");
             }
             if (library.GetSprite(entry.name) != nullptr) {
-                return Refuse(PropertyErrorCode::out_of_range, Format("a sprite named '{}' already exists", entry.name.ToStringView()));
+                return RefuseProperty(PropertyErrorCode::out_of_range, Format("a sprite named '{}' already exists", entry.name.ToStringView()));
             }
             if (const SpriteEntry* const other = library.FindOtherCase(entry.name.ToStringView(), except)) {
-                return Refuse(PropertyErrorCode::out_of_range, OtherCaseError(entry.name.ToStringView(), other->name.ToStringView()));
+                return RefuseProperty(PropertyErrorCode::out_of_range, OtherCaseError(entry.name.ToStringView(), other->name.ToStringView()));
             }
             return {};
         }
@@ -249,14 +231,14 @@ namespace BECore {
         std::expected<void, ControlError> RequireListPath(StringView path) {
             std::expected<PropertyPath, PathError> parsed = ParsePropertyPath(path);
             if (!parsed) {
-                return Refuse(parsed.error().code, parsed.error().message);
+                return RefuseProperty(parsed.error().code, parsed.error().message);
             }
             const Vector<PathSegment>& segments = parsed->segments;
             if (StringView(segments.front().text) != kSpritesKey) {
-                return Refuse(PropertyErrorCode::not_found, Format("the library holds '{}' alone", kSpritesKey));
+                return RefuseProperty(PropertyErrorCode::not_found, Format("the library holds '{}' alone", kSpritesKey));
             }
             if (segments.size() != 1) {
-                return Refuse(PropertyErrorCode::not_a_list, Format("the path has to end at the list '{}'", kSpritesKey));
+                return RefuseProperty(PropertyErrorCode::not_a_list, Format("the path has to end at the list '{}'", kSpritesKey));
             }
             return {};
         }
@@ -290,11 +272,11 @@ namespace BECore {
         if (target->IsAtlasName()) {
             const String* const group = std::get_if<String>(&value);
             if (group == nullptr) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}.{}' takes a text", kAtlasKey, kNameKey));
+                return RefuseProperty(PropertyErrorCode::type_mismatch, Format("'{}.{}' takes a text", kAtlasKey, kNameKey));
             }
             const std::expected<bool, String> set = SetSpriteAtlas(library, change.before.name, *group);
             if (!set) {
-                return Refuse(PropertyErrorCode::out_of_range, set.error());
+                return RefuseProperty(PropertyErrorCode::out_of_range, set.error());
             }
             if (!*set) {
                 return std::nullopt;
@@ -316,7 +298,7 @@ namespace BECore {
                 return std::unexpected(free.error());
             }
             if (!library.Rename(change.before.name, change.after.name)) {
-                return Refuse(PropertyErrorCode::out_of_range, "the sprite cannot be renamed");
+                return RefuseProperty(PropertyErrorCode::out_of_range, "the sprite cannot be renamed");
             }
         }
         library.AddOrUpdate(change.after);
@@ -378,7 +360,7 @@ namespace BECore {
             }
             // Rename keeps the entry's place, which adding the new name would not
             if (!library.Rename(change.before.name, change.after.name)) {
-                return Refuse(PropertyErrorCode::out_of_range, "the sprite cannot be renamed");
+                return RefuseProperty(PropertyErrorCode::out_of_range, "the sprite cannot be renamed");
             }
         }
         library.AddOrUpdate(change.after);
@@ -391,7 +373,7 @@ namespace BECore {
         }
         const size_t size = library.GetAll().size();
         if (at && *at > size) {
-            return Refuse(PropertyErrorCode::out_of_range, Format("the list '{}' takes a position up to {}", kSpritesKey, size));
+            return RefuseProperty(PropertyErrorCode::out_of_range, Format("the list '{}' takes a position up to {}", kSpritesKey, size));
         }
         SpriteEntry entry;
         if (value) {
@@ -411,7 +393,7 @@ namespace BECore {
         }
         const size_t position = at.value_or(size);
         if (!library.Insert(entry, position)) {
-            return Refuse(PropertyErrorCode::out_of_range, "the sprite cannot be inserted");
+            return RefuseProperty(PropertyErrorCode::out_of_range, "the sprite cannot be inserted");
         }
         return SpriteListEdit{std::move(entry), position, library.GetAll().size()};
     }
@@ -421,7 +403,7 @@ namespace BECore {
             return std::unexpected(listed.error());
         }
         if (at >= library.GetAll().size()) {
-            return Refuse(PropertyErrorCode::out_of_range, Format("the list '{}' takes an index below {}", kSpritesKey, library.GetAll().size()));
+            return RefuseProperty(PropertyErrorCode::out_of_range, Format("the list '{}' takes an index below {}", kSpritesKey, library.GetAll().size()));
         }
         SpriteEntry entry = library.GetAll()[at];
         library.Remove(entry.name);

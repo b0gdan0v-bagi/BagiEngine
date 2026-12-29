@@ -166,6 +166,13 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(SceneNodeFilesRefTest, APathGivesAReferenceOnlyWhenItStartsWithTheMountPoint) {
+        EXPECT_EQ(NodeRefOfPath("config/nodes/Hud.xml"), "nodes/Hud");
+        EXPECT_EQ(NodeRefOfPath("config/nodes/Hud.XML"), "nodes/Hud");
+        // Under the mount point once `.` is folded, but a cut at a fixed offset would give the valid reference `g/nodes/Hud`
+        EXPECT_EQ(NodeRefOfPath("./config/nodes/Hud.xml"), "");
+    }
+
     TEST_F(SceneNodeFilesTest, ReferenceIsReplacedInPlace) {
         pugi::xml_document doc;
         const auto result = Expand(SceneConfigText(R"(<node name="A"/><node ref="nodes/Hud"/><node name="C"/>)"), doc);

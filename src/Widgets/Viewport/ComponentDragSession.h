@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Edit/PlayEvents.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/Scene.h>
@@ -117,23 +118,23 @@ namespace BECore {
 
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {
             // Asked now: by the next frame a new node may have the address of one the drag lost
-            if (Scene* const active = FindActiveScene(); IsActive() && !CanContinue(active)) {
+            if (Scene* const active = CoreManager::FindActiveScene(); IsActive() && !CanContinue(active)) {
                 Abort(active);
             }
         }
 
         void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event) {
             if (IsActive() && event.scene == _scene && HierarchyModel::ContainsNode(*event.node, _node)) {
-                Abort(FindActiveScene());
+                Abort(CoreManager::FindActiveScene());
             }
         }
 
         void OnScenesWillRestore() {
-            Abort(FindActiveScene());
+            Abort(CoreManager::FindActiveScene());
         }
 
         void OnScenesWillCapture() {
-            Abort(FindActiveScene());
+            Abort(CoreManager::FindActiveScene());
         }
 
         void End() {

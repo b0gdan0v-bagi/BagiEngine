@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Config/XmlElements.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonDeserializer.h>
@@ -75,11 +76,6 @@ namespace BECore {
             return std::move(*path);
         }
 
-        /// Whether the UI components of @p element hold one of the class @p typeName: an element holds one of each
-        bool HoldsPart(const UIElement& element, StringView typeName) {
-            return eastl::any_of(element.components.begin(), element.components.end(), [&](const IntrusivePtr<UIComponent>& part) { return part && part->GetTypeMeta().typeName == typeName; });
-        }
-
         /**
          * Replaces the field of @p component that @p path names, whole, by @p value; false when the component holds that already. A refused call changes nothing
          *
@@ -133,16 +129,6 @@ namespace BECore {
                 return std::unexpected(unwritable);
             }
             return true;
-        }
-
-        /// The @p index-th (from 0) @p element child of @p list; null when there are not that many
-        pugi::xml_node NthElement(pugi::xml_node list, StringView element, size_t index) {
-            for (pugi::xml_node child = list.child(element.data()); child; child = child.next_sibling(element.data())) {
-                if (index-- == 0) {
-                    return child;
-                }
-            }
-            return {};
         }
 
         size_t CountElements(pugi::xml_node list, StringView element) {
@@ -596,7 +582,7 @@ namespace BECore {
                 }
             }
             const UIElement* const owner = FindCanvasListOwner(*canvas, *parsed);
-            if (owner != nullptr && HoldsPart(*owner, added)) {
+            if (owner != nullptr && owner->HoldsComponent(added)) {
                 return RefuseProperty(PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", address.path));
             }
         }

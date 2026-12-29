@@ -2,6 +2,7 @@
 
 #include <BECore/Format/Format.h>
 #include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Reflection/DataAccessorFwd.h>
 #include <BECore/Reflection/FactoryTraits.h>
 #include <BECore/Reflection/FieldAttributes.h>
 #include <BECore/Reflection/IDeserializer.h>
@@ -88,7 +89,7 @@ namespace BECore {
 
         /// A type with no specialization is not reflected: using it is a compile error ("implicit instantiation of undefined template
         /// DataAccessor<T>"), and HasDataAccessor<T> is false (it is declared and never defined, so asking for its size is no error).
-        template <typename T, typename = void>
+        template <typename T, typename>
         struct DataAccessor;
 
         template <typename T>

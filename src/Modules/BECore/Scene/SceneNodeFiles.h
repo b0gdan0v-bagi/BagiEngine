@@ -25,8 +25,8 @@ namespace BECore {
      * field of a component, is data. So references nest, and the files can refer to each other in a circle: that, and
      * more nesting than the limits below, drops the reference that goes too far.
      *
-     * A reference may override values of its instance (see ApplyNodeOverrides): the attributes `name` and `layer` of the
-     * node, whole fields of the node file's components and, with patch elements, single fields, list items, components and
+     * A reference may override values of its instance (see ApplyNodeOverrides): the attributes of
+     * `kNodeOverrideAttributes`, whole fields of the node file's components and, with patch elements, single fields, list items, components and
      * child nodes at any depth (`Overrides/CLAUDE.md`).
      *
      * ExpandNodeReference is shared by the scene expansion and `Scene::InstantiateNode`, so the overrides cannot differ
@@ -186,25 +186,13 @@ namespace BECore {
     /**
      * @brief The reference of the node file at the virtual path @p path (`config/nodes/X.xml` gives `nodes/X`)
      *
-     * Empty for a path that is no `.xml` (ASCII case ignored) under kNodeFilesMountPoint. A view into @p path, not checked by IsValidNodeRef.
+     * Empty for a path that is no `.xml` (ASCII case ignored) or does not literally start with kNodeFilesMountPoint and `/`: `.` and `..` are not
+     * folded, because the reference is cut out of the text as it is. A view into @p path, not checked by IsValidNodeRef.
      */
     [[nodiscard]] StringView NodeRefOfPath(StringView path);
 
     /**
-     * @brief Merges the overrides of a node reference into the `<node>` of its file
-     *
-     * - The attributes `name` and `layer` of @p reference replace (or add) the same attribute of @p node; `ref` is the
-     *   reference itself; any other attribute is an error.
-     * - The child elements of @p reference are one `<components>` at most, whose only children are `<component type="..">`,
-     *   and patch elements (`Overrides/NodeOverridePatch.h`) whose paths start at @p node.
-     * - Each `<component>` is merged into the component of @p node with the same `type` (MergeOverrideFields: a field is
-     *   replaced whole in either spelling, no deep merge), then its own patch elements, whose paths start at that
-     *   component, are applied to it. A `type` that @p node has no component of is an error.
-     * - The patch elements of @p reference itself are applied after every `<component>`, in document order.
-     * - A reference a patch brings with it stays as written: only the expansion, which has a loader, replaces it.
-     * - A duplicate `type`, a field of one component written in both spellings, a child element of another name, a second
-     *   `<components>`, a `component` without `type` and a patch element that is not well formed are errors. Text and
-     *   comments are ignored.
+     * @brief Merges the overrides of a node reference into the `<node>` of its file, by the rules of `Overrides/CLAUDE.md`
      *
      * The whole reference is checked before anything changes: on false @p node is untouched and @p error holds the reason.
      *

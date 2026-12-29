@@ -13,4 +13,13 @@ namespace BECore {
         }
     }
 
+    Vec2 PivotInBox(const RectComponent* rect) {
+        if (rect == nullptr) {
+            return {};
+        }
+        const Vec2 size = rect->GetSize();
+        const Vec2 pivot = rect->GetPivot();
+        return {pivot.x * size.x, pivot.y * size.y};
+    }
+
 }  // namespace BECore

@@ -3,7 +3,6 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/Time.h>
 #include <Generated/PhysicsSimulation.gen.hpp>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
@@ -19,11 +18,6 @@ namespace BECore {
 
     namespace {
 
-        const Scene* FindActiveScene() {
-            const SceneManager* const scenes = CoreManager::FindSceneManager();
-            return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
-        }
-
         /// The component a simulation pass of the active scene would step, or null; the world it steps is the one FindWorldKind() says
         template <typename TWorld>
         auto FindSteppedWorld(const Scene& scene) {
@@ -34,7 +28,7 @@ namespace BECore {
 
         /// Whether a simulation pass of the active scene would step a world: the first world component of the scene that has any must be enabled
         bool HasSteppedWorld() {
-            const Scene* const scene = FindActiveScene();
+            const Scene* const scene = CoreManager::FindActiveScene();
             switch (FindWorldKind(scene)) {
                 case PhysicsWorldKind::None:
                     break;
@@ -91,7 +85,7 @@ namespace BECore {
             return allowed;
         }
         // A handler of a contact may remove the component, so nothing of it is read after the call
-        const Scene& scene = *FindActiveScene();
+        const Scene& scene = *CoreManager::FindActiveScene();
         const float deltaTime = CoreManager::GetTime().GetFixedDeltaTime();
         const bool stepped =
             FindWorldKind(&scene) == PhysicsWorldKind::ThreeD ? FindSteppedWorld<PhysicsWorld3D>(scene)->StepOnce(deltaTime, {}) : FindSteppedWorld<PhysicsWorld2D>(scene)->StepOnce(deltaTime, {});
@@ -104,7 +98,7 @@ namespace BECore {
     PhysicsSimulationReport PhysicsSimulation::MakeReport() const {
         PhysicsSimulationReport report;
         report.paused = _paused;
-        const Scene* const scene = FindActiveScene();
+        const Scene* const scene = CoreManager::FindActiveScene();
         switch (FindWorldKind(scene)) {
             case PhysicsWorldKind::None:
                 break;

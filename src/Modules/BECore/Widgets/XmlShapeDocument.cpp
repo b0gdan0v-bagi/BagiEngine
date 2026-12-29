@@ -10,14 +10,6 @@ namespace BECore {
 
     namespace {
 
-        [[nodiscard]] ControlError Refuse(PropertyErrorCode code, String message) {
-            return MakePropertyControlError(PropertyError{code, eastl::move(message)});
-        }
-
-        [[nodiscard]] String Join(StringView place, StringView name) {
-            return place.empty() ? String(name) : Format("{}.{}", place, name);
-        }
-
         /// The path of the element that holds the attribute @p path names: what is before its last name
         [[nodiscard]] StringView OwnerPlace(StringView path) {
             const size_t dot = path.rfind('.');
@@ -214,7 +206,7 @@ namespace BECore {
     std::expected<void, ControlError> XmlShapeDocument::CommitTree(const XmlShapeTree& before, const XmlShapeTree& tree, StringView label) {
         // A read only value is one a save stamps: a client's tree that holds another is refused, not saved over it
         if (const Optional<String> changed = FindReadOnlyChange(*_entry.shape, &tree, &before, {})) {
-            return std::unexpected(Refuse(PropertyErrorCode::read_only, Format("{}: the attribute is read only", *changed)));
+            return RefuseProperty(PropertyErrorCode::read_only, Format("{}: the attribute is read only", *changed));
         }
         Commit(WriteShapeForm(tree, _entry.rootElement), label);
         return {};
@@ -244,12 +236,12 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError(target.error()));
         }
         if (target->kind != XmlShapeTargetKind::Attribute) {
-            return std::unexpected(
-                Refuse(PropertyErrorCode::not_a_value, Format("'{}' is {}, not a value: read it with doc_snapshot", address.path, target->kind == XmlShapeTargetKind::List ? "a list" : "an element")));
+            return RefuseProperty(PropertyErrorCode::not_a_value,
+                                  Format("'{}' is {}, not a value: read it with doc_snapshot", address.path, target->kind == XmlShapeTargetKind::List ? "a list" : "an element"));
         }
         Optional<PropertyValue> value = GetShapeAttribute(*target->element, target->member);
         if (!value) {
-            return std::unexpected(Refuse(PropertyErrorCode::not_found, Format("'{}' is not set in the file", address.path)));
+            return RefuseProperty(PropertyErrorCode::not_found, Format("'{}' is not set in the file", address.path));
         }
         return eastl::move(*value);
     }
@@ -264,8 +256,8 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError(target.error()));
         }
         if (target->kind != XmlShapeTargetKind::Attribute) {
-            return std::unexpected(
-                Refuse(PropertyErrorCode::not_a_value, Format("'{}' is {}, not a value: write it with doc_put", address.path, target->kind == XmlShapeTargetKind::List ? "a list" : "an element")));
+            return RefuseProperty(PropertyErrorCode::not_a_value,
+                                  Format("'{}' is {}, not a value: write it with doc_put", address.path, target->kind == XmlShapeTargetKind::List ? "a list" : "an element"));
         }
         if (const auto written = SetShapeAttribute(*target->element, target->member, value, OwnerPlace(address.path)); !written) {
             return std::unexpected(MakePropertyControlError(written.error()));
@@ -334,13 +326,13 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError(target.error()));
         }
         if (target->kind != XmlShapeTargetKind::List) {
-            return std::unexpected(Refuse(PropertyErrorCode::not_a_list, Format("'{}' is not a list", address.path)));
+            return RefuseProperty(PropertyErrorCode::not_a_list, Format("'{}' is not a list", address.path));
         }
         const XmlShape& itemShape = *target->element->shape->lists[target->member].shape;
         Vector<XmlShapeElement>& items = target->element->lists[target->member];
         const size_t position = at.value_or(items.size());
         if (position > items.size()) {
-            return std::unexpected(Refuse(PropertyErrorCode::out_of_range, Format("'{}': position {} is past the end of the list, which holds {}", address.path, position, items.size())));
+            return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}': position {} is past the end of the list, which holds {}", address.path, position, items.size()));
         }
         XmlShapeElement made = MakeShapeElement(itemShape);
         if (element) {
@@ -375,11 +367,11 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError(target.error()));
         }
         if (target->kind != XmlShapeTargetKind::List) {
-            return std::unexpected(Refuse(PropertyErrorCode::not_a_list, Format("'{}' is not a list", address.path)));
+            return RefuseProperty(PropertyErrorCode::not_a_list, Format("'{}' is not a list", address.path));
         }
         Vector<XmlShapeElement>& items = target->element->lists[target->member];
         if (at >= items.size()) {
-            return std::unexpected(Refuse(PropertyErrorCode::out_of_range, Format("'{}': position {} is outside the list, which holds {}", address.path, at, items.size())));
+            return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}': position {} is outside the list, which holds {}", address.path, at, items.size()));
         }
         items.erase(items.begin() + at);
         const ListEditResult result{at, items.size()};
@@ -402,7 +394,7 @@ namespace BECore {
             case XmlShapeTargetKind::Attribute: {
                 const Optional<PropertyValue> value = GetShapeAttribute(*target->element, target->member);
                 if (!value) {
-                    return std::unexpected(Refuse(PropertyErrorCode::not_found, Format("'{}' is not set in the file", address.path)));
+                    return RefuseProperty(PropertyErrorCode::not_found, Format("'{}' is not set in the file", address.path));
                 }
                 WritePropertyValue(writer, *value);
                 break;

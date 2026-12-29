@@ -1,5 +1,7 @@
 #include "XmlTextPatch.h"
 
+#include <BECore/Config/XmlElements.h>
+#include <BECore/Config/XmlTextRules.h>
 #include <BECore/Text/Utf8.h>
 #include <EASTL/sort.h>
 
@@ -10,7 +12,6 @@ namespace BECore {
         constexpr unsigned kParseFlags = pugi::parse_default | pugi::parse_comments | pugi::parse_declaration | pugi::parse_pi;
 
         constexpr StringView kNameStopCharacters = "=<>/\"'&";
-        constexpr StringView kNameExtraCharacters = "-.";
         constexpr StringView kCommentOpen = "<!--";
         constexpr StringView kCommentClose = "-->";
 
@@ -33,24 +34,12 @@ namespace BECore {
             return (first == kMarkHigh && second == kMarkLow) || (first == kMarkLow && second == kMarkHigh);
         }
 
-        bool IsHighByte(char c) {
-            return (static_cast<unsigned char>(c) & 0x80U) != 0;
-        }
-
-        bool IsNameStart(char c) {
-            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == ':' || IsHighByte(c);
-        }
-
-        bool IsNameCharacter(char c) {
-            return IsNameStart(c) || (c >= '0' && c <= '9') || kNameExtraCharacters.find(c) != StringView::npos;
-        }
-
         bool IsValidName(StringView name) {
-            if (name.empty() || !IsNameStart(name.front())) {
+            if (name.empty() || !IsXmlNameStart(name.front())) {
                 return false;
             }
             for (const char c : name) {
-                if (!IsNameCharacter(c)) {
+                if (!IsXmlNamePart(c)) {
                     return false;
                 }
             }
@@ -196,37 +185,15 @@ namespace BECore {
             return true;
         }
 
-        void AppendCharacterReference(String& out, char c) {
-            out.append(Format("&#{};", static_cast<int>(c)));
-        }
-
         /// A value as it is written between @p quote characters; a control character that XML 1.0 forbids is refused
         bool AppendEscaped(String& out, StringView value, char quote, String& error) {
             for (const char c : value) {
-                switch (c) {
-                    case '&':
-                        out.append("&amp;");
-                        break;
-                    case '<':
-                        out.append("&lt;");
-                        break;
-                    case '\n':
-                    case '\r':
-                    case '\t':
-                        AppendCharacterReference(out, c);
-                        break;
-                    default:
-                        if (c == quote) {
-                            out.append(quote == '"' ? "&quot;" : "&apos;");
-                        } else if (static_cast<unsigned char>(c) < 0x20U) {
-                            error = Format("a value holds the control character {}", static_cast<int>(c));
-                            return false;
-                        } else {
-                            out.push_back(c);
-                        }
-                        break;
+                if (IsForbiddenXmlControl(c)) {
+                    error = Format("a value holds the control character {}", static_cast<int>(c));
+                    return false;
                 }
             }
+            AppendXmlEscaped(out, value, quote);
             return true;
         }
 
@@ -428,15 +395,6 @@ namespace BECore {
             }
             const size_t lineStart = LineStart(text, open);
             return text.substr(lineStart, open - lineStart);
-        }
-
-        pugi::xml_node FirstElementChild(pugi::xml_node element) {
-            for (const pugi::xml_node child : element.children()) {
-                if (child.type() == pugi::node_element) {
-                    return child;
-                }
-            }
-            return {};
         }
 
         /// How a child of @p parent is indented: like its first child, else like the children of an element of the same name

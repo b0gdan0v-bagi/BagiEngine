@@ -33,7 +33,7 @@ namespace BECore {
     /**
      * @brief The JSON object @p element with @p type as its `type`; @p element as it is when @p type is empty
      *
-     * `invalid_params` for an @p element that is no object, and for one whose own `type` names another class.
+     * `invalid_params` for an @p element that is no object, and for one whose own `type` is no string that decodes to @p type.
      */
     [[nodiscard]] std::expected<String, ControlError> ElementOfType(JsonView element, StringView type);
 
@@ -42,5 +42,13 @@ namespace BECore {
 
     /// The `invalid_params` of the first finding of @p reader, which must hold one; @p place names what was read
     [[nodiscard]] ControlError UnreadValueError(StringView place, const IDeserializer& reader);
+
+    /**
+     * @brief Reads @p value of a client into @p field of the object at @p owner with the field's own reader
+     *
+     * A value the reader cannot take as it stands is the UnreadValueError() of @p place, and the object may then hold a part of it: read into one
+     * that can be dropped. A `Quat` is not taken as a turn in degrees: a document holds a value as a file does.
+     */
+    [[nodiscard]] std::expected<void, ControlError> ReadClientField(const FieldDesc& field, void* owner, JsonView value, StringView place);
 
 }  // namespace BECore

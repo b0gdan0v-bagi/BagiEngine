@@ -1,7 +1,7 @@
 #include "SceneControlPutRules.h"
 
 #include <BECore/Control/ControlProperty.h>
-#include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/ReferencePathVisitor.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlTarget.h>
@@ -22,7 +22,7 @@ namespace BECore {
         };
 
         /// Lists the values a client may not write below one field of an object; changes nothing
-        class ProtectedValueVisitor final : public IPropertyVisitor {
+        class ProtectedValueVisitor final : public ReferencePathVisitor<String> {
         public:
             ProtectedValueVisitor(StringView field, Vector<ProtectedValue>& values) : _field(field), _values(values) {}
 
@@ -71,15 +71,7 @@ namespace BECore {
 
             bool BeginCompound(StringView name) override {
                 Enter(name);
-                _places.push_back(_place.size());
-                _place.append(name.data(), name.size());
-                _place.push_back('.');
-                return true;
-            }
-
-            void EndCompound() override {
-                _place.resize(_places.back());
-                _places.pop_back();
+                return ReferencePathVisitor::BeginCompound(name);
             }
 
             bool BeginList(StringView name, const ListInfo& info) override {
@@ -107,10 +99,6 @@ namespace BECore {
                 _fields.pop_back();
             }
 
-            bool ShowsHidden() const override {
-                return true;
-            }
-
         private:
             /// The first call of a field of the object itself says which one it is
             void Enter(StringView name) {
@@ -125,7 +113,9 @@ namespace BECore {
                 const bool hidden = eastl::any_of(_fields.begin(), _fields.end(), [](const FieldAttributes& field) { return field.hidden; });
                 const bool readOnly = eastl::any_of(_fields.begin(), _fields.end(), [](const FieldAttributes& field) { return field.readOnly; });
                 if (_isWanted && (hidden || readOnly)) {
-                    _values.push_back({Format("{}{}={}", StringView(_place), name, value), hidden});
+                    String place = _place;
+                    Append(place, name);
+                    _values.push_back({Format("{}={}", place, value), hidden});
                 }
                 return false;
             }
@@ -133,8 +123,6 @@ namespace BECore {
             StringView _field;
             Vector<ProtectedValue>& _values;
             SmallVector<FieldAttributes, 8> _fields;  // of the open fields
-            SmallVector<size_t, 8> _places;           // the length of _place before each open compound
-            String _place;
             bool _isWanted = false;
         };
 

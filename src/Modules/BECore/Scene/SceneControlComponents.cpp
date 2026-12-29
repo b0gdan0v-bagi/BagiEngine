@@ -18,14 +18,6 @@ namespace BECore {
 
     namespace {
 
-        /// What the handlers of one registration share
-        struct ComponentsSource : RefCounted {
-            ComponentsSource(SceneProvider provider, SceneEditHistory& edits) : find(std::move(provider)), history(edits) {}
-
-            SceneProvider find;
-            SceneEditHistory& history;
-        };
-
         /// Announces the change, then reports the touch and answers. @p type is the registry's name, which outlives the component that stood at @p ordinal
         void FinishChange(ControlCall& call, ControlService& service, Scene& scene, const NamedSceneNode& named, StringView type, uint32_t ordinal) {
             SceneEvents::SceneStructureEditedEvent::Emit(&scene);
@@ -53,7 +45,7 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        void HandleSceneAddComponent(ControlCall& call, ControlService& service, ComponentsSource& source) {
+        void HandleSceneAddComponent(ControlCall& call, ControlService& service, SceneEditSource& source) {
             auto ref = RequireParamNode(call.Params());
             if (!ref) {
                 call.Fail(ref.error());
@@ -64,18 +56,9 @@ namespace BECore {
                 call.Fail(type.error());
                 return;
             }
-            const auto scene = RequireActiveScene(source.find);
-            if (!scene) {
-                call.Fail(scene.error());
-                return;
-            }
-            const auto named = RequireSceneNode(**scene, std::move(*ref));
-            if (!named) {
-                call.Fail(named.error());
-                return;
-            }
-            if (const auto authored = RequireAuthoredNode(*named); !authored) {
-                call.Fail(authored.error());
+            const auto target = RequireAuthoredSceneNode(source.find, std::move(*ref));
+            if (!target) {
+                call.Fail(target.error());
                 return;
             }
             const AbstractFactory<IComponent>& factory = AbstractFactory<IComponent>::GetInstance();
@@ -86,30 +69,26 @@ namespace BECore {
             }
             const IntrusivePtr<IComponent> component = factory.Create(*meta);
             // The history would replace a component of a type that allows one, and an "add" must destroy nothing
-            if (component && !component->AllowsSeveral() && named->node->GetComponent(meta->typeName)) {
-                call.Fail(SceneControlErrors::kComponentExists, Format("node '{}' has a component '{}' already", ShownClientText(named->path), meta->typeName));
+            if (component && !component->AllowsSeveral() && target->node.node->GetComponent(meta->typeName)) {
+                call.Fail(SceneControlErrors::kComponentExists, Format("node '{}' has a component '{}' already", ShownClientText(target->node.path), meta->typeName));
                 return;
             }
-            if (!component || !source.history.AddComponent(**scene, *named->node, component)) {
+            if (!component || !source.history.AddComponent(*target->scene, *target->node.node, component)) {
                 call.Fail(ControlErrors::kInternalError, "the component was not added");
                 return;
             }
-            FinishPlace(call, service, **scene, *named, *component, true);
+            FinishPlace(call, service, *target->scene, target->node, *component, true);
         }
 
-        void HandleSceneRemoveComponent(ControlCall& call, ControlService& service, ComponentsSource& source) {
+        void HandleSceneRemoveComponent(ControlCall& call, ControlService& service, SceneEditSource& source) {
             const auto request = ReadComponentRequest(call.Params());
             if (!request) {
                 call.Fail(request.error());
                 return;
             }
-            const auto target = RequireComponent(source.find, *request);
+            const auto target = RequireAuthoredComponent(source.find, *request);
             if (!target) {
                 call.Fail(target.error());
-                return;
-            }
-            if (const auto authored = RequireAuthoredNode(target->node); !authored) {
-                call.Fail(authored.error());
                 return;
             }
             // A node keeps one of such a type: a second comes only from a file, and is not the client's to pick
@@ -126,7 +105,7 @@ namespace BECore {
             FinishChange(call, service, *target->scene, target->node, type, ordinal);
         }
 
-        void HandleSceneMoveComponent(ControlCall& call, ControlService& service, ComponentsSource& source) {
+        void HandleSceneMoveComponent(ControlCall& call, ControlService& service, SceneEditSource& source) {
             const auto request = ReadComponentRequest(call.Params());
             if (!request) {
                 call.Fail(request.error());
@@ -136,13 +115,9 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "'to' is required: the place among the components of the type, from 0");
                 return;
             }
-            const auto target = RequireComponent(source.find, *request);
+            const auto target = RequireAuthoredComponent(source.find, *request);
             if (!target) {
                 call.Fail(target.error());
-                return;
-            }
-            if (const auto authored = RequireAuthoredNode(target->node); !authored) {
-                call.Fail(authored.error());
                 return;
             }
             SceneNode& node = *target->node.node;
@@ -174,7 +149,7 @@ namespace BECore {
     }  // namespace
 
     void RegisterSceneComponentsControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history) {
-        const IntrusivePtr<ComponentsSource> source = New<ComponentsSource>(std::move(activeScene), history);
+        const IntrusivePtr<SceneEditSource> source = New<SceneEditSource>(std::move(activeScene), SceneAuthoringProvider{}, history);
         service.RegisterHandler("scene_add_component", [&service, source](ControlCall& call) { HandleSceneAddComponent(call, service, *source); });
         service.RegisterHandler("scene_remove_component", [&service, source](ControlCall& call) { HandleSceneRemoveComponent(call, service, *source); });
         service.RegisterHandler("scene_move_component", [&service, source](ControlCall& call) { HandleSceneMoveComponent(call, service, *source); });

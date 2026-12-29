@@ -569,7 +569,8 @@ namespace BECore {
 
     StringView NodeRefOfPath(StringView path) {
         const size_t start = kNodeFilesMountPoint.size() + 1;
-        if (!PathIsUnder(path, kNodeFilesMountPoint) || path.size() <= start + kNodeFileExtension.size() || !AsciiText::EndsWithIgnoreCase(path, kNodeFileExtension)) {
+        if (path.size() <= start + kNodeFileExtension.size() || !path.starts_with(kNodeFilesMountPoint) || path[kNodeFilesMountPoint.size()] != '/' ||
+            !AsciiText::EndsWithIgnoreCase(path, kNodeFileExtension)) {
             return {};
         }
         return path.substr(start, path.size() - start - kNodeFileExtension.size());
@@ -677,23 +678,17 @@ namespace BECore {
     }
 
     std::expected<Path, String> FindEditableNodeFile(const FileSystem& fs, StringView ref) {
-        if (!IsValidNodeRef(ref)) {
-            return std::unexpected(String("not a valid reference"));
+        std::expected<NodeFileLocation, String> found = FindNodeFile(fs, ref);
+        if (!found) {
+            return std::unexpected(eastl::move(found.error()));
         }
-        NodeFileInLayer found = FindInLayers(fs, ref);
-        if (!found.xml.Empty() && !found.binary.Empty()) {
-            return std::unexpected(BothFormsReason(found));
+        if (found->cooked) {
+            return std::unexpected(Format("'{}' is a cooked node file, which is read only", found->file.View()));
         }
-        if (!found.binary.Empty()) {
-            return std::unexpected(Format("'{}' is a cooked node file, which is read only", found.binary.View()));
-        }
-        if (found.xml.Empty()) {
-            found.xml = fs.ResolvePath(Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension));
-        }
-        if (found.xml.Empty()) {
+        if (found->file.Empty()) {
             return std::unexpected(String("the node file does not exist"));
         }
-        return eastl::move(found.xml);
+        return eastl::move(found->file);
     }
 
     std::expected<void, String> CheckNodeFileRoot(pugi::xml_node root, StringView versionLabel) {

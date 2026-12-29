@@ -327,6 +327,11 @@ namespace BECore::Tests {
         EXPECT_EQ(Edited(text, [](XmlTextDocument& d) { d.Root().Set("t", "\"q\" & A"); }), String(text));
     }
 
+    TEST(XmlTextDocumentTest, AForbiddenControlCharacterIsWrittenAsAReferenceAgain) {
+        const String text = Edited("<a from=\"x&#1;y\"/>", [](XmlTextDocument& d) { d.Root().Set("to", Require(d.Root().Get("from"))); });
+        EXPECT_EQ(text, "<a from=\"x&#1;y\" to=\"x&#1;y\"/>");
+    }
+
     TEST(XmlTextDocumentTest, SetEscapesWhatItWrites) {
         EXPECT_EQ(Edited("<a t='x'/>", [](XmlTextDocument& d) { d.Root().Set("t", "it's <&> \"q\""); }), "<a t='it&apos;s &lt;&amp;> \"q\"'/>");
         EXPECT_EQ(Edited("<a t=\"x\"/>", [](XmlTextDocument& d) { d.Root().Set("t", "it's <&> \"q\"\n\t"); }), "<a t=\"it's &lt;&amp;> &quot;q&quot;&#10;&#9;\"/>");

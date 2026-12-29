@@ -1,6 +1,7 @@
 #include "ViewportUIGizmos.h"
 
 #include <BECore/Edit/PlayEvents.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/ScenePick.h>
@@ -92,19 +93,19 @@ namespace BECore {
 
     void UIElementEditSession::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {
         // Asked now: by the next frame a new node may have the address of one the drag lost
-        if (Scene* const active = FindActiveScene(); _active && !CanContinue(active, true)) {
+        if (Scene* const active = CoreManager::FindActiveScene(); _active && !CanContinue(active, true)) {
             Abort(active);
         }
     }
 
     void UIElementEditSession::OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event) {
         if (_active && event.scene == _scene && HierarchyModel::ContainsNode(*event.node, _node)) {
-            Abort(FindActiveScene());
+            Abort(CoreManager::FindActiveScene());
         }
     }
 
     void UIElementEditSession::OnScenesWillCapture() {
-        Abort(FindActiveScene());
+        Abort(CoreManager::FindActiveScene());
     }
 
     bool UIElementEditSession::Begin(Scene& scene, SceneNode& node, UICanvasComponent& canvas, UIElement& element) {

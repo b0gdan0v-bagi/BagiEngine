@@ -48,15 +48,6 @@ namespace BECore {
             return std::unexpected(MakeControlError(ReflectionControlErrors::kUnknownType, Format("{}: there is no {} type '{}'", path, kind, ShownClientText(type))));
         }
 
-        /// The segments of the path of @p node: 0 for the root
-        size_t DepthOf(const SceneNode& node) {
-            size_t depth = 0;
-            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
-                ++depth;
-            }
-            return depth;
-        }
-
         /// A tree deeper than a path names is out of reach of the requests, and the walks of a tree recurse once per level
         std::expected<void, ControlError> RequireDepth(size_t depth, StringView path) {
             if (depth > SceneNodePathLimits::kMaxSegments) {
@@ -224,12 +215,6 @@ namespace BECore {
             return meta;
         }
 
-        /// Asks a new object of the class: the answer is the class's, not the object's
-        bool AllowsSeveral(const ClassMeta& meta) {
-            const IntrusivePtr<IComponent> component = AbstractFactory<IComponent>::GetInstance().Create(meta);
-            return component && component->AllowsSeveral();
-        }
-
         String IdentityOf(JsonView entry) {
             String identity;
             // One without the member is matched by its order
@@ -338,7 +323,7 @@ namespace BECore {
             /// @p depth is the number of segments of the path of @p node after the put
             std::expected<void, ControlError> PlanNode(SceneNode& node, bool isRoot, JsonView live, JsonView given, const String& path, size_t depth) {
                 // A tree a file loaded too deep stays, until a put takes a node of it deeper
-                const bool deeper = depth > DepthOf(node);
+                const bool deeper = depth > node.GetDepth();
                 if (JsonEquals(live, given)) {
                     return deeper ? RequireStayingDepth(node, depth, true, path) : std::expected<void, ControlError>{};
                 }
@@ -750,7 +735,7 @@ namespace BECore {
         }
         ScenePutPlan plan;
         NodePlanner planner(subtree, names, plan);
-        if (const auto planned = planner.PlanNode(target, isRoot, live, given, {}, DepthOf(target)); !planned) {
+        if (const auto planned = planner.PlanNode(target, isRoot, live, given, {}, target.GetDepth()); !planned) {
             return std::unexpected(planned.error());
         }
         if (const auto loaded = planner.RequireLoaded(); !loaded) {

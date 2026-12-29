@@ -59,12 +59,9 @@ namespace BECore {
         /**
          * @brief Update the scene: first every fixed step due this frame (the fixed update list, then the simulation list), then the frame list.
          *
-         * Each pass runs an update list of the scene (components that registered with SubscribeInScene of SceneFixedUpdateEvent,
-         * SceneSimulationEvent or SceneUpdateEvent; see IComponent::OnAttached()) and then emits the event for the plain subscribers, which are not
-         * scene bound. The simulation pass of a step starts after the whole fixed pass, so a component a fixed handler adds runs in it. The
-         * lists run only while the scene is active, read once at the start: an inactive scene updates no component, and a handler that
-         * switches the active scene does not cut the pass. Last registered runs first; a component a handler adds first runs in the next pass,
-         * one a handler removes (node or component) or disables and that has not run yet does not run.
+         * Each pass runs an update list of the scene (who is in it, in which order it runs and what a handler that adds or removes sees:
+         * IComponent::SubscribeInScene()) and then emits the event for the plain subscribers, which are not scene bound. The simulation pass of a step
+         * starts after the whole fixed pass, so a component a fixed handler adds runs in it.
          *
          * The nodes of RemoveNodeLater() leave at its start and after each pass; a nested call removes none.
          *
@@ -104,11 +101,12 @@ namespace BECore {
         void RemoveOriginFocus(const OriginShiftComponent& component, PassKey<OriginShiftComponent>);
 
         /**
-         * @brief Draw every component in draw order: by SceneNode::GetLayer(), then scene order (depth-first, a parent before its children).
+         * @brief Draw every component in draw order: by SceneNode::GetLayer() (the lower first, so a negative one is background), then scene order
+         * (depth-first, a parent before its children, later siblings on top). A child does not inherit its parent's layer.
          *
          * A draw group (SceneNode::IsDrawGroup()) draws its subtree as one block at its own place in that order, so nothing from outside comes
          * between. In the block the group node comes first, then the nodes below by their layer (counted within the block: a negative one is a
-         * pass under all of its layer 0), then SceneNode::GetDrawKey() of the group's child that is or holds the node, then scene order. A group
+         * shadow pass under all of its layer 0), then SceneNode::GetDrawKey() of the group's child that is or holds the node, then scene order. A group
          * in a group is a block in the block.
          *
          * SceneDrawSystem walks the draw list (SceneDrawList): it draws QuadRendererComponent and SpriteRendererComponent itself (the first of

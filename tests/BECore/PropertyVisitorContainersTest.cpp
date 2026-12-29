@@ -2,9 +2,9 @@
 
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <Common/AllocCheck.h>
-#include <Common/NullPropertyVisitor.h>
 #include <Common/Printers.h>
 #include <Generated/PropertyVisitorContainersTest.gen.hpp>
 

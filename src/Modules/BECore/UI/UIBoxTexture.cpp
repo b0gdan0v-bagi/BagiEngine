@@ -16,10 +16,6 @@ namespace BECore {
 
         CORE_ENUM(Side, uint8_t, Left, Right, Top, Bottom)
 
-        [[nodiscard]] bool IsVisible(const Color& color) {
-            return color.a > 0;
-        }
-
         [[nodiscard]] bool IsBoundedLook(const UIBoxLook& look) {
             const auto spec = [](const UIShadowSpec& s) { return UIBounds::IsBounded(s.offsetX) && UIBounds::IsBounded(s.offsetY) && UIBounds::IsBounded(s.blur) && UIBounds::IsBounded(s.spread); };
             return UIBounds::IsBounded(look.corners.topLeft) && UIBounds::IsBounded(look.corners.topRight) && UIBounds::IsBounded(look.corners.bottomRight) &&
@@ -65,7 +61,7 @@ namespace BECore {
         /// The rings of a shadow or glow go from `reach` outside the edge of its shape to `reach` inside it; the corner of each ring keeps its centre and stays within the larger of its
         /// radius and the ring's inset (UIBoxMesh::AppendShadow), so the paint is the same along the edge beyond that
         void AddShadow(const UIBoxLook& look, const UIShadowSpec& spec, Side side, Reach& reach) {
-            if (!IsVisible(spec.color)) {
+            if (!HasAlpha(spec.color)) {
                 return;
             }
             const float feather = kFeatherPixels / look.scale;
@@ -85,7 +81,7 @@ namespace BECore {
             if (look.borderWidth > 0.0f) {
                 reach.inside = std::max(reach.inside, look.borderWidth * look.scale + kHalfFeather);
             }
-            if (IsVisible(look.highlight) && side != Side::Bottom) {
+            if (HasAlpha(look.highlight) && side != Side::Bottom) {
                 reach.inside = std::max(reach.inside, UIBoxMesh::kHighlightWidth * look.scale + kFeatherPixels);
             }
             return reach;
@@ -265,7 +261,7 @@ namespace BECore {
     UIBoxLook UIBoxTexture::MakeLook(const UIBoxStyle& style, const Color& fill, const Color& gradientEnd, float scale, float width, float height) {
         UIBoxLook look;
         look.corners = style.cornerRadius.Clamped(width, height);
-        if (style.borderWidth > 0.0f && IsVisible(style.borderColor)) {
+        if (style.borderWidth > 0.0f && HasAlpha(style.borderColor)) {
             look.borderWidth = style.borderWidth;
             look.borderColor = style.borderColor;
         }
@@ -273,13 +269,13 @@ namespace BECore {
         look.fill = fill;
         look.gradientEnd = look.gradientDirection == UIGradientDirection::None ? fill : gradientEnd;
         // A shadow or a glow with no alpha, a highlight with none, is the same as none: equal keys
-        if (IsVisible(style.shadow.color)) {
+        if (HasAlpha(style.shadow.color)) {
             look.shadow = style.shadow;
         }
-        if (IsVisible(style.glow.color)) {
+        if (HasAlpha(style.glow.color)) {
             look.glow = style.glow;
         }
-        if (IsVisible(style.highlight)) {
+        if (HasAlpha(style.highlight)) {
             look.highlight = style.highlight;
         }
         look.scale = scale;

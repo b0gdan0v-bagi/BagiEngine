@@ -22,6 +22,12 @@ namespace BECore {
     [[nodiscard]] StringView PathStem(StringView path);
     [[nodiscard]] StringView PathExtension(StringView path);
 
+    /**
+     * The part of @p path after its last `/` or `\\`, on every platform, unlike `PathFilename`: for text that may name a file of another system.
+     * The whole text without a separator, empty after a trailing one. A suffix view of @p path, so a NUL-terminated argument stays so.
+     */
+    [[nodiscard]] StringView PathFilenameAnySeparator(StringView path);
+
     /// A separator of `std::filesystem::path`: `/`, and a backslash only on Windows.
     [[nodiscard]] bool PathIsSeparator(char ch);
 

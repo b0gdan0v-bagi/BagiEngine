@@ -62,17 +62,6 @@ namespace BECore {
             return nullptr;
         }
 
-        String JoinNames(const Vector<PoolString>& names) {
-            String text;
-            for (const PoolString name : names) {
-                if (!text.empty()) {
-                    text += "/";
-                }
-                text += name.CStr();
-            }
-            return text;
-        }
-
         /// Appends to @p path the way from @p root, which is no node's parent here, down to @p target; false, with @p path as it was, when @p target is not below
         bool AppendPathBelow(const SceneNode& root, const SceneNode& target, String& path) {
             const size_t start = path.size();
@@ -94,15 +83,6 @@ namespace BECore {
             size_t count = 0;
             for (pugi::xml_node child = node.child(kChildrenElementName.data()).child(kNodeElementName.data()); child; child = child.next_sibling(kNodeElementName.data())) {
                 count += StringView{child.attribute("name").value()} == name ? 1 : 0;
-            }
-            return count;
-        }
-
-        /// The authored children of @p node that carry the name @p name
-        size_t CountAuthoredNamed(const SceneNode& node, PoolString name) {
-            size_t count = 0;
-            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
-                count += !child->IsGenerated() && child->GetName() == name ? 1 : 0;
             }
             return count;
         }

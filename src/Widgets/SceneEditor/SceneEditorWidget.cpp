@@ -93,7 +93,7 @@ namespace BECore {
 
         /// The drag may be of a scene that was left by a switch, which still gets back what a step wrote under it
         void CancelDragEdit(const Scene* dragged, SceneEditCapture& capture) {
-            if (Scene* const scene = FindDragScene(FindActiveScene(), dragged)) {
+            if (Scene* const scene = FindDragScene(CoreManager::FindActiveScene(), dragged)) {
                 History().CancelEdit(*scene, capture);
             }
             capture.Release();
@@ -252,7 +252,7 @@ namespace BECore {
             _sceneConfigChanged = false;
             ReloadUneditedScenes();
         }
-        const Scene* const active = FindActiveScene();
+        const Scene* const active = CoreManager::FindActiveScene();
         if (_recheckDisk || active != _diskCheckedScene) {
             _recheckDisk = false;
             _diskCheckedScene = active;
@@ -279,7 +279,7 @@ namespace BECore {
 
     void SceneEditorWidget::ReloadActiveSceneFromDisk() {
         SceneManager* const manager = CoreManager::FindSceneManager();
-        const Scene* const scene = FindActiveScene();
+        const Scene* const scene = CoreManager::FindActiveScene();
         if (manager == nullptr || scene == nullptr) {
             return;
         }
@@ -304,7 +304,7 @@ namespace BECore {
         if (FindRemote() != nullptr) {
             return nullptr;
         }
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr || scene != _lastScene || _hierarchy.selected == nullptr) {
             return nullptr;
         }
@@ -316,7 +316,7 @@ namespace BECore {
             return RemoteSceneView::Inspect(*remote);
         }
         SceneInspectedNode inspected;
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         inspected.hasScene = scene != nullptr;
         inspected.dirty = scene != nullptr && History().IsDirty(*scene);
         inspected.changedOnDisk = _changedOnDisk;
@@ -359,7 +359,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::AppendDocuments(Vector<EditorDocumentState>& out) {
-        if (Scene* const scene = FindActiveScene()) {
+        if (Scene* const scene = CoreManager::FindActiveScene()) {
             const size_t first = out.size();
             AppendSceneDocuments(out, Configs(), *scene, History().IsDirty(*scene), _uiFileSession);
             // What SaveActiveScene() refuses
@@ -375,7 +375,7 @@ namespace BECore {
 
     void SceneEditorWidget::SaveDocument(StringView id) {
         // A dirty scene is written for its own row alone, which EditorDocuments may hold back; that save takes the pending elements with it
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (DocumentIdName(EditorDocumentKind::Scene, id) || (scene != nullptr && !History().IsDirty(*scene) && _uiFileSession.PendingCount() > 0)) {
             // False leaves the rows dirty, which is all the caller of SaveAll needs to know
             static_cast<void>(SaveActiveScene());
@@ -396,7 +396,7 @@ namespace BECore {
             } else if (CoreManager::GetPlaySession().IsSaveBlocked()) {
                 // Told also with nothing unsaved: the chord would otherwise seem to have saved
                 EditorToastEvent::Emit(ToastLevel::Warning, kSaveBlockedText);
-            } else if (Scene* const scene = FindActiveScene(); scene != nullptr && History().IsDirty(*scene)) {
+            } else if (Scene* const scene = CoreManager::FindActiveScene(); scene != nullptr && History().IsDirty(*scene)) {
                 SaveScene();
             }
         }
@@ -448,7 +448,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::StepEditHistory(bool redo) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr || FindRemote() != nullptr || !EditorUndoRegistry::GetInstance().IsSceneTarget()) {
             return;
         }
@@ -461,7 +461,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnSceneEditApplying(const SceneEditApplyingEvent& event) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr || event.scene != scene || FindRemote() != nullptr) {
             return;
         }
@@ -472,7 +472,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnSceneEditApplied(const SceneEditAppliedEvent& event) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr || event.scene != scene) {
             return;
         }
@@ -529,7 +529,7 @@ namespace BECore {
 
     bool SceneEditorWidget::PruneSelection() {
         // Of another scene than the adopted one nothing is selected, and what is kept of it may be gone
-        if (_lastScene == nullptr || _lastScene != FindActiveScene() || FindRemote() != nullptr) {
+        if (_lastScene == nullptr || _lastScene != CoreManager::FindActiveScene() || FindRemote() != nullptr) {
             return false;
         }
         _selection.Prune(*_lastScene);
@@ -552,7 +552,7 @@ namespace BECore {
         if (FindRemote() != nullptr) {
             return read;
         }
-        const Scene* const active = FindActiveScene();
+        const Scene* const active = CoreManager::FindActiveScene();
         if (active == nullptr) {
             return read;
         }
@@ -578,7 +578,7 @@ namespace BECore {
     }
 
     bool SceneEditorWidget::IsNodeAlive(uint64_t id) const {
-        Scene* const active = FindRemote() == nullptr ? FindActiveScene() : nullptr;
+        Scene* const active = FindRemote() == nullptr ? CoreManager::FindActiveScene() : nullptr;
         return active != nullptr && FindNodeByRuntimeId(active->GetRootNode(), id) != nullptr;
     }
 
@@ -620,7 +620,7 @@ namespace BECore {
         _colliderCapture.Release();
         _ropeCapture.Release();
         // A Stop and a restart of the run throw away what was edited during the Play. Objects made anew otherwise keep the rects that wait for their file
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (!stops && !session.IsRestarting() && scene != nullptr && scene == _lastScene) {
             _uiFileSession.Detach(*scene);
         } else {
@@ -633,7 +633,7 @@ namespace BECore {
 
     void SceneEditorWidget::OnScenesRestored() {
         _recheckDisk = true;
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr) {
             return;
         }
@@ -672,7 +672,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::StepSelectionHistory(bool forward) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         // The history of a replaced scene is cleared only by the next Update
         if (scene == nullptr || scene != _lastScene || FindRemote() != nullptr) {
             return;
@@ -698,7 +698,7 @@ namespace BECore {
         if (FindRemote() != nullptr) {
             return;
         }
-        if (Scene* scene = CoreManager::GetSceneManager().GetActiveScene()) {
+        if (Scene* scene = CoreManager::FindActiveScene()) {
             // Before the reveal: a window that was never drawn has adopted no scene, and adopting drops the selection
             AdoptScene(scene);
             if (!HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
@@ -717,7 +717,7 @@ namespace BECore {
 
     void SceneEditorWidget::OnViewportClick(const ViewportEditClickEvent& event) {
         constexpr uint8_t kLeftButton = 0;
-        Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
+        Scene* scene = CoreManager::FindActiveScene();
         if (event.button != kLeftButton || !scene || FindRemote() != nullptr) {
             return;
         }
@@ -762,7 +762,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnViewportDelete(const ViewportDeleteRequestEvent& /*event*/) {
-        if (Scene* const scene = FindActiveScene()) {
+        if (Scene* const scene = CoreManager::FindActiveScene()) {
             DeleteSelection(*scene);
         }
     }
@@ -810,7 +810,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnSelectUIElementRequest(const SelectUIElementRequestEvent& event) {
-        Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
+        Scene* scene = CoreManager::FindActiveScene();
         if (!scene || FindRemote() != nullptr) {
             return;
         }
@@ -841,7 +841,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnViewportBoxSelect(const ViewportBoxSelectEvent& event) {
-        Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
+        Scene* scene = CoreManager::FindActiveScene();
         if (!scene || FindRemote() != nullptr) {
             return;
         }
@@ -862,7 +862,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnViewportAssetDrop(const ViewportAssetDropEvent& event) {
-        Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
+        Scene* scene = CoreManager::FindActiveScene();
         if (!scene || FindRemote() != nullptr) {
             return;
         }
@@ -905,7 +905,7 @@ namespace BECore {
     }
 
     Scene* SceneEditorWidget::FindSceneForNodeFileRow(StringView row) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         String why;
         if (FindRemote() != nullptr) {
             why = "the editor is attached to another program: nothing local is edited";
@@ -945,7 +945,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::SelectNodeByPath(StringView path) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         String why;
         if (FindRemote() != nullptr) {
             why = "the editor is attached to another program: no local node is selected";
@@ -992,7 +992,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnNodeFileMade(const SceneNodeFileMadeEvent& event) {
-        if (event.scene != nullptr && event.scene == FindActiveScene() && event.instance != nullptr) {
+        if (event.scene != nullptr && event.scene == CoreManager::FindActiveScene() && event.instance != nullptr) {
             SelectReplacement(*event.scene, *event.instance);
         }
     }
@@ -1011,7 +1011,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnTransformEdit(const NodeTransformEditEvent& event) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         const bool local = scene != nullptr && scene == event.scene && FindRemote() == nullptr;
         switch (event.phase) {
             case NodeTransformEditPhase::Begin:
@@ -1052,7 +1052,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnColliderEdit(const ColliderEditEvent& event) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
         switch (event.phase) {
             case ColliderEditPhase::Begin:
@@ -1077,7 +1077,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnRopeEdit(const RopeEditEvent& event) {
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
         switch (event.phase) {
             case RopeEditPhase::Begin:
@@ -1102,7 +1102,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event) {
-        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr || event.scene != scene) {
             return;
         }
@@ -1114,7 +1114,7 @@ namespace BECore {
 
     void SceneEditorWidget::OnSceneSaved(const SceneEvents::SceneSavedEvent& event) {
         _recheckDisk = true;
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         // The pending rects of any other node are in the scene file that was just written
         if (scene != nullptr && event.scene == scene && _uiFileSession.PendingFiles(*scene).empty()) {
             _uiFileSession.Clear();
@@ -1123,7 +1123,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnNodeAdded(const SceneNodeAddedEvent& event) {
-        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene != nullptr && event.scene == scene && FindRemote() == nullptr) {
             AdoptScene(scene);
             SelectRevealed(*scene, event.node);
@@ -1138,7 +1138,7 @@ namespace BECore {
         }
         const bool selected = event.element != nullptr && event.element == _selectedUIElement.Get();
         // The node is alive in the active scene at Begin and Commit (the session ends a drag that lost it)
-        Scene* const scene = FindActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         SceneNode* const node = scene != nullptr && scene == event.scene ? HierarchyModel::FindNode(scene->GetRootNode(), event.node) : nullptr;
         const IntrusivePtr<UICanvasComponent> canvas = node != nullptr ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
         switch (event.phase) {
@@ -1227,13 +1227,13 @@ namespace BECore {
     void SceneEditorWidget::Update() {
         _edits.SealFinishedGesture();
         // Also while the window is closed: the steps of a scene end when another one becomes active
-        if (Scene* const active = FindActiveScene()) {
+        if (Scene* const active = CoreManager::FindActiveScene()) {
             _edits.TakeBackGestureOfAnotherScene(*active);
             History().Bind(*active);
         }
         RemoteSession* const remote = FindRemote();
         // Also while the window is closed: a switch of the active scene (the scene switcher) leaves the selection in a scene that is no longer shown, and the other panels follow it
-        Scene* const active = FindActiveScene();
+        Scene* const active = CoreManager::FindActiveScene();
         if (remote == nullptr && _lastScene != nullptr && active != _lastScene) {
             AdoptScene(active);
             AnnounceSelection(active);
@@ -1297,8 +1297,7 @@ namespace BECore {
             return;
         }
 
-        auto& sceneManager = CoreManager::GetSceneManager();
-        auto* scene = sceneManager.GetActiveScene();
+        Scene* const scene = CoreManager::FindActiveScene();
         AdoptScene(scene);
 
         if (!scene) {
@@ -1606,7 +1605,7 @@ namespace BECore {
     }
 
     bool SceneEditorWidget::SaveScene(SceneSaveMode mode) {
-        auto* scene = CoreManager::GetSceneManager().GetActiveScene();
+        auto* scene = CoreManager::FindActiveScene();
         if (!scene) {
             return false;
         }

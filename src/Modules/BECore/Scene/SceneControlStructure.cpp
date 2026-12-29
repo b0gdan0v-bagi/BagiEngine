@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -23,20 +24,6 @@ namespace BECore {
 
     namespace {
 
-        /// What the handlers of one registration share
-        struct StructureSource : RefCounted {
-            StructureSource(SceneProvider provider, SceneAuthoringProvider authoringProvider, SceneEditHistory& edits)
-                : find(std::move(provider)), authoring(std::move(authoringProvider)), history(edits) {}
-
-            [[nodiscard]] bool IsAuthoring() {
-                return authoring && authoring();
-            }
-
-            SceneProvider find;
-            SceneAuthoringProvider authoring;
-            SceneEditHistory& history;
-        };
-
         /// The member `name`: what a node may be called
         std::expected<String, ControlError> ReadNodeName(JsonView params) {
             auto name = RequireParamString(params, "name");
@@ -49,9 +36,9 @@ namespace BECore {
             return name;
         }
 
-        /// The member `index`: a place among siblings, past the last one when absent
+        /// The member `index`: a place among siblings, past the last one when absent or `null`
         std::expected<size_t, ControlError> ReadSiblingIndex(JsonView params) {
-            if (!FindParam(params, "index")) {
+            if (!FindGivenParam(params, "index")) {
                 return Scene::kAppend;
             }
             const Optional<int64_t> index = GetParamInt(params, "index");
@@ -61,9 +48,9 @@ namespace BECore {
             return static_cast<size_t>(*index);
         }
 
-        /// The member `layer` of a new node: 0 when absent
+        /// The member `layer` of a new node: 0 when absent or `null`
         std::expected<int32_t, ControlError> ReadNewLayer(JsonView params) {
-            if (!FindParam(params, "layer")) {
+            if (!FindGivenParam(params, "layer")) {
                 return 0;
             }
             const Optional<int64_t> layer = GetParamInt(params, "layer");
@@ -191,7 +178,7 @@ namespace BECore {
             ReplyNode(call, node.GetRuntimeId(), path);
         }
 
-        void HandleSceneAddNode(ControlCall& call, ControlService& service, StructureSource& source) {
+        void HandleSceneAddNode(ControlCall& call, ControlService& service, SceneEditSource& source) {
             const auto name = ReadNodeName(call.Params());
             if (!name) {
                 call.Fail(name.error());
@@ -262,37 +249,28 @@ namespace BECore {
             ReportAndReply(call, service, *placed.node);
         }
 
-        void HandleSceneRemoveNode(ControlCall& call, ControlService& service, StructureSource& source) {
+        void HandleSceneRemoveNode(ControlCall& call, ControlService& service, SceneEditSource& source) {
             auto ref = RequireParamNode(call.Params());
             if (!ref) {
                 call.Fail(ref.error());
                 return;
             }
-            const auto scene = RequireActiveScene(source.find);
-            if (!scene) {
-                call.Fail(scene.error());
+            const auto target = RequireAuthoredSceneNode(source.find, std::move(*ref));
+            if (!target) {
+                call.Fail(target.error());
                 return;
             }
-            const auto named = RequireSceneNode(**scene, std::move(*ref));
-            if (!named) {
-                call.Fail(named.error());
-                return;
-            }
-            if (const auto authored = RequireAuthoredNode(*named); !authored) {
-                call.Fail(authored.error());
-                return;
-            }
-            if (!source.history.RemoveNode(**scene, *named->node)) {
+            if (!source.history.RemoveNode(*target->scene, *target->node.node)) {
                 call.Fail(ControlErrors::kInternalError, "the node was not removed");
                 return;
             }
             // The node is gone: only its id and the path it had are used from here on
-            SceneEvents::SceneStructureEditedEvent::Emit(*scene);
-            service.ReportTouch(named->id);
-            ReplyNode(call, named->id, named->path);
+            SceneEvents::SceneStructureEditedEvent::Emit(target->scene);
+            service.ReportTouch(target->node.id);
+            ReplyNode(call, target->node.id, target->node.path);
         }
 
-        void HandleSceneMoveNode(ControlCall& call, ControlService& service, StructureSource& source) {
+        void HandleSceneMoveNode(ControlCall& call, ControlService& service, SceneEditSource& source) {
             auto ref = RequireParamNode(call.Params());
             if (!ref) {
                 call.Fail(ref.error());
@@ -351,7 +329,7 @@ namespace BECore {
             ReportAndReply(call, service, *named->node);
         }
 
-        void HandleSceneRenameNode(ControlCall& call, ControlService& service, StructureSource& source) {
+        void HandleSceneRenameNode(ControlCall& call, ControlService& service, SceneEditSource& source) {
             auto ref = RequireParamNode(call.Params());
             if (!ref) {
                 call.Fail(ref.error());
@@ -362,18 +340,9 @@ namespace BECore {
                 call.Fail(name.error());
                 return;
             }
-            const auto scene = RequireActiveScene(source.find);
-            if (!scene) {
-                call.Fail(scene.error());
-                return;
-            }
-            const auto named = RequireSceneNode(**scene, std::move(*ref));
-            if (!named) {
-                call.Fail(named.error());
-                return;
-            }
-            if (const auto authored = RequireAuthoredNode(*named); !authored) {
-                call.Fail(authored.error());
+            const auto target = RequireAuthoredSceneNode(source.find, std::move(*ref));
+            if (!target) {
+                call.Fail(target.error());
                 return;
             }
             const auto pooled = RequireClientName(*name, source.IsAuthoring());
@@ -382,17 +351,10 @@ namespace BECore {
                 return;
             }
             // False here means the node is called so already
-            if (source.history.RenameNode(**scene, *named->node, *pooled)) {
-                SceneEvents::SceneStructureEditedEvent::Emit(*scene);
+            if (source.history.RenameNode(*target->scene, *target->node.node, *pooled)) {
+                SceneEvents::SceneStructureEditedEvent::Emit(target->scene);
             }
-            ReportAndReply(call, service, *named->node);
-        }
-
-        /// The place of @p node among the children of its parent
-        size_t SiblingPlaceOf(const SceneNode& node) {
-            const auto& siblings = node.GetParent()->GetChildren();
-            const auto found = eastl::find_if(siblings.begin(), siblings.end(), [&node](const IntrusivePtr<SceneNode>& child) { return child.Get() == &node; });
-            return static_cast<size_t>(found - siblings.begin());
+            ReportAndReply(call, service, *target->node.node);
         }
 
         /// Moves @p copy by @p offset from where its transform is, as an edit
@@ -416,7 +378,7 @@ namespace BECore {
                     break;
                 }
                 // A duplicate stands right after its original, ahead of the copies made before it
-                history.MoveNode(scene, *copy, original.GetParent(), SiblingPlaceOf(original) + i);
+                history.MoveNode(scene, *copy, original.GetParent(), PlaceOf(original).index + i);
                 if (name) {
                     history.RenameNode(scene, *copy, *name);
                 }
@@ -428,7 +390,7 @@ namespace BECore {
             return copies;
         }
 
-        void HandleSceneDuplicateNode(ControlCall& call, ControlService& service, StructureSource& source) {
+        void HandleSceneDuplicateNode(ControlCall& call, ControlService& service, SceneEditSource& source) {
             auto ref = RequireParamNode(call.Params());
             if (!ref) {
                 call.Fail(ref.error());
@@ -448,25 +410,16 @@ namespace BECore {
                 call.Fail(layout.error());
                 return;
             }
-            const auto scene = RequireActiveScene(source.find);
-            if (!scene) {
-                call.Fail(scene.error());
+            const auto target = RequireAuthoredSceneNode(source.find, std::move(*ref));
+            if (!target) {
+                call.Fail(target.error());
                 return;
             }
-            const auto named = RequireSceneNode(**scene, std::move(*ref));
-            if (!named) {
-                call.Fail(named.error());
-                return;
-            }
-            if (const auto authored = RequireAuthoredNode(*named); !authored) {
-                call.Fail(authored.error());
-                return;
-            }
-            if (layout->step && !named->node->GetComponent<TransformComponent>()) {
+            if (layout->step && !target->node.node->GetComponent<TransformComponent>()) {
                 call.Fail(ControlErrors::kInvalidParams, "'step' moves a TransformComponent, which the node does not have");
                 return;
             }
-            if (layout->step && !PlacesAreFinite(*layout, named->node->GetComponent<TransformComponent>()->GetPosition())) {
+            if (layout->step && !PlacesAreFinite(*layout, target->node.node->GetComponent<TransformComponent>()->GetPosition())) {
                 call.Fail(ControlErrors::kInvalidParams, "'count', 'step' and 'rowStep' put a copy out of the range of a position");
                 return;
             }
@@ -480,11 +433,11 @@ namespace BECore {
                 pooled = *known;
             }
             // All of it is one step, nested into the group of the caller when one is open
-            source.history.BeginGroup(**scene, Format("Duplicate {}", named->node->GetName().CStr()));
-            const Vector<IntrusivePtr<SceneNode>> copies = MakeCopies(**scene, source.history, *named->node, *layout, pooled);
+            source.history.BeginGroup(*target->scene, Format("Duplicate {}", target->node.node->GetName().CStr()));
+            const Vector<IntrusivePtr<SceneNode>> copies = MakeCopies(*target->scene, source.history, *target->node.node, *layout, pooled);
             source.history.EndGroup();
             if (!copies.empty()) {
-                SceneEvents::SceneStructureEditedEvent::Emit(*scene);
+                SceneEvents::SceneStructureEditedEvent::Emit(target->scene);
             }
             if (copies.size() != layout->count) {
                 call.Fail(ControlErrors::kInternalError, "the node was not duplicated");
@@ -510,7 +463,7 @@ namespace BECore {
     }  // namespace
 
     void RegisterSceneStructureControl(ControlService& service, SceneProvider activeScene, SceneAuthoringProvider authoring, SceneEditHistory& history) {
-        const IntrusivePtr<StructureSource> source = New<StructureSource>(std::move(activeScene), std::move(authoring), history);
+        const IntrusivePtr<SceneEditSource> source = New<SceneEditSource>(std::move(activeScene), std::move(authoring), history);
         service.RegisterHandler("scene_add_node", [&service, source](ControlCall& call) { HandleSceneAddNode(call, service, *source); });
         service.RegisterHandler("scene_remove_node", [&service, source](ControlCall& call) { HandleSceneRemoveNode(call, service, *source); });
         service.RegisterHandler("scene_move_node", [&service, source](ControlCall& call) { HandleSceneMoveNode(call, service, *source); });

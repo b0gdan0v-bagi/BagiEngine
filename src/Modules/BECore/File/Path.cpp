@@ -180,6 +180,11 @@ namespace BECore {
         return relative.substr(start);
     }
 
+    StringView PathFilenameAnySeparator(StringView path) {
+        const size_t separator = path.find_last_of("/\\");
+        return separator == StringView::npos ? path : path.substr(separator + 1);
+    }
+
     StringView PathParent(StringView path) {
         const Parts parts = Split(path);
         if (parts.relativeBegin >= path.size()) {

@@ -1,6 +1,8 @@
 #include "ContentSnapshot.h"
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonViewOps.h>
@@ -43,10 +45,6 @@ namespace BECore {
             return json;
         }
 
-        std::unexpected<ControlError> Refused(PropertyErrorCode code, String message) {
-            return std::unexpected(MakePropertyControlError({code, std::move(message)}));
-        }
-
     }  // namespace
 
     std::expected<void, ControlError> WriteSnapshotPart(StringView object, const TypeInfo& type, const PropertyPath& path, StringView shownPath, JsonWriter& writer) {
@@ -81,7 +79,7 @@ namespace BECore {
             const String place = FormatPropertyPath(path.segments, i + 1);
             if (segment.kind == PathSegmentKind::Field) {
                 if (!at.IsObject()) {
-                    return Refused(PropertyErrorCode::invalid_path, Format("'{}': the value above is no object", place));
+                    return RefuseProperty(PropertyErrorCode::invalid_path, Format("'{}': the value above is no object", place));
                 }
                 const Optional<JsonView> member = at.Find(segment.text);
                 if (!member && last) {
@@ -100,15 +98,15 @@ namespace BECore {
                     return made;
                 }
                 if (!member) {
-                    return Refused(PropertyErrorCode::not_found, Format("'{}' is not in the value", place));
+                    return RefuseProperty(PropertyErrorCode::not_found, Format("'{}' is not in the value", place));
                 }
                 at = *member;
             } else if (segment.kind == PathSegmentKind::Index) {
                 if (!at.IsArray()) {
-                    return Refused(PropertyErrorCode::invalid_path, Format("'{}': the value above is no list", place));
+                    return RefuseProperty(PropertyErrorCode::invalid_path, Format("'{}': the value above is no list", place));
                 }
                 if (segment.index >= at.Size()) {
-                    return Refused(PropertyErrorCode::out_of_range, Format("'{}': the list holds {}", place, at.Size()));
+                    return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}': the list holds {}", place, at.Size()));
                 }
                 uint32_t position = 0;
                 for (const JsonView item : at.Items()) {
@@ -118,7 +116,7 @@ namespace BECore {
                     }
                 }
             } else {
-                return Refused(PropertyErrorCode::invalid_path, Format("'{}': a map is not put by key", place));
+                return RefuseProperty(PropertyErrorCode::invalid_path, Format("'{}': a map is not put by key", place));
             }
         }
         const StringView old = at.Raw();
@@ -133,22 +131,22 @@ namespace BECore {
         if (type.empty()) {
             return String(element.Raw());
         }
-        const auto invalid = [](String message) { return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message))); };
         if (!element.IsObject()) {
-            return invalid("'value' is an object when 'type' is given");
+            return RefuseInvalidParams("'value' is an object when 'type' is given");
         }
-        String quoted;
-        JsonWriter quotedWriter(quoted);
-        quotedWriter.Value(type);
         if (const Optional<JsonView> own = element.Find("type")) {
-            if (own->Raw() != StringView(quoted)) {
-                return invalid(Format("'type' is '{}' and the 'type' of 'value' names another class", type));
+            String text;
+            // By the decoded text: a JSON escape spells the same class
+            if (!own->ReadText(text) || StringView(text) != type) {
+                const StringView said = own->IsString() ? StringView(text) : own->Raw();
+                return RefuseInvalidParams(Format("'type' is '{}' and 'value.type' is '{}': give one, or the same", ShownClientText(type), ShownClientText(said)));
             }
             return String(element.Raw());
         }
         const StringView raw = element.Raw();
         String made("{\"type\":");
-        made += quoted;
+        JsonWriter quotedWriter(made);
+        quotedWriter.Value(type);
         made += element.Size() == 0 ? "" : ",";
         made.append(raw.data() + 1, raw.size() - 1);
         return made;
@@ -162,6 +160,19 @@ namespace BECore {
     ControlError UnreadValueError(StringView place, const IDeserializer& reader) {
         const DeserializeError& first = reader.GetErrors().front();
         return MakeControlError(ControlErrors::kInvalidParams, Format("{}: the value does not read: {}: {}", place, first.path, first.errorMessage));
+    }
+
+    std::expected<void, ControlError> ReadClientField(const FieldDesc& field, void* owner, JsonView value, StringView place) {
+        const String wrapped = Format(R"({{"{}":{}}})", field.name, value.Raw());
+        JsonDeserializer reader;
+        SetUpClientReader(reader);
+        reader.Load(StringView(wrapped));
+        field.load(owner, reader);
+        reader.FinishLoad();
+        if (reader.HasErrors()) {
+            return std::unexpected(UnreadValueError(place, reader));
+        }
+        return {};
     }
 
 }  // namespace BECore

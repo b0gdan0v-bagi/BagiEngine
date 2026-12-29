@@ -1,5 +1,6 @@
 #include "XmlTextParser.h"
 
+#include <BECore/Config/XmlTextRules.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 
@@ -17,15 +18,6 @@ namespace BECore::Migrate {
 
         constexpr uint8_t kContinuationMask = 0xC0;
         constexpr uint8_t kContinuationTag = 0x80;
-
-        /// A byte of a multi-byte code point counts as a letter: names are not checked beyond ASCII
-        bool IsNameStart(char c) {
-            return AsciiText::IsAlpha(c) || c == '_' || c == ':' || static_cast<uint8_t>(c) >= kContinuationTag;
-        }
-
-        bool IsNameRest(char c) {
-            return IsNameStart(c) || AsciiText::IsDigit(c) || c == '.' || c == '-';
-        }
 
     }  // namespace
 
@@ -61,11 +53,11 @@ namespace BECore::Migrate {
     }
 
     size_t XmlTextParser::MatchName(size_t offset) const {
-        if (offset >= _source.size() || !IsNameStart(_source[offset])) {
+        if (offset >= _source.size() || !IsXmlNameStart(_source[offset])) {
             return offset;
         }
         ++offset;
-        while (offset < _source.size() && IsNameRest(_source[offset])) {
+        while (offset < _source.size() && IsXmlNamePart(_source[offset])) {
             ++offset;
         }
         return offset;

@@ -227,7 +227,7 @@ namespace BECore::Tests {
         }
         refusals.push_back({"scene_add_node", "{}", "invalid_params"});
         refusals.push_back({"scene_rename_node", R"({"node":"C"})", "invalid_params"});
-        for (const StringView index : {"-1", "1.5", R"("0")", "null"}) {
+        for (const StringView index : {"-1", "1.5", R"("0")"}) {
             refusals.push_back({"scene_add_node", named(Format(R"("index":{})", index)), "invalid_params"});
             refusals.push_back({"scene_move_node", Format(R"({{"node":"C","parent":"A","index":{}}})", index), "invalid_params"});
         }

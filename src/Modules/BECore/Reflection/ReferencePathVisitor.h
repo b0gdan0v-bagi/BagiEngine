@@ -1,59 +1,19 @@
 #pragma once
 
-#include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/NullPropertyVisitor.h>
 #include <BECore/Types/Types.h>
 
 namespace BECore {
 
     /**
-     * @brief The base of a visitor that looks for the references of an object: it keeps the property path of the place it is at and changes nothing
+     * @brief The base of a visitor that looks for the references, or for other values, of an object: it keeps the property path of the place it is at and changes nothing
      *
-     * A subclass answers `VisitReference` and overrides the visits of the plain values it reads. @p TText is the text of the path: a fixed one keeps a walk
+     * A subclass answers `VisitReference` or overrides the visits of the plain values it reads. @p TText is the text of the path: a fixed one keeps a walk
      * of a tree from allocating.
      */
     template <typename TText>
-    class ReferencePathVisitor : public IPropertyVisitor {
+    class ReferencePathVisitor : public NullPropertyVisitor {
     public:
-        bool Visit(StringView /*name*/, bool& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, int8_t& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, uint8_t& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, int16_t& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, uint16_t& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, int32_t& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, uint32_t& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, int64_t& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, uint64_t& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, float& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, double& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, PoolString& /*value*/) override {
-            return false;
-        }
-        bool Visit(StringView /*name*/, String& /*value*/) override {
-            return false;
-        }
-
         bool BeginCompound(StringView name) override {
             _places.push_back(_place.size());
             Append(_place, name);

@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneCamera2DSystem.h>
@@ -270,6 +271,10 @@ namespace BECore {
             // Widgets and ImGui draw in output pixels, so the scene's transform must not leak out of its pass.
             renderer->SetViewTransform({});
         }
+    }
+
+    TypedRef SceneSystem::GetScriptObject() {
+        return {};
     }
 
     TypedRef Scene::FindScriptObject(StringView typeName) const {

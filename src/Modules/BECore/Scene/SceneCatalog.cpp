@@ -27,13 +27,6 @@ namespace BECore {
         constexpr unsigned char kFirstPrintable = ' ';
         constexpr unsigned char kDelete = 0x7f;
 
-        void CollectRuntimeIds(const SceneNode& node, Vector<uint64_t>& out) {
-            out.push_back(node.GetRuntimeId());
-            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
-                CollectRuntimeIds(*child, out);
-            }
-        }
-
         bool IsTaken(const SceneManager& scenes, StringView text) {
             // A name nobody interned yet cannot be a scene's, and a refused text must not grow the pool
             const Optional<PoolString> known = PoolString::Find(text);

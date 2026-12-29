@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/ComponentEdit.h>
 #include <BECore/Edit/EditJournal.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 
@@ -9,6 +10,7 @@ namespace BECore {
 
     class InstanceOverride;
     class Scene;
+    class SceneNode;
     class UICanvasComponent;
     class UIElement;
 
@@ -17,8 +19,20 @@ namespace BECore {
     /// The saved name of a node and of a canvas element
     inline constexpr StringView kNameField = "name";
 
+    /// The saved name of the draw layer of a node
+    inline constexpr StringView kLayerField = "layer";
+
     /// Why a change of node files is refused outside the edited state
     inline constexpr const char* kNotWhilePlaying = "the app runs: a node file is changed while the scenes are edited";
+
+    /// The authored (not generated) children of @p parent that carry the name @p name
+    [[nodiscard]] size_t CountAuthoredNamed(const SceneNode& parent, PoolString name);
+
+    /// The components of the class @p type that @p node holds
+    [[nodiscard]] size_t CountOfClass(const SceneNode& node, StringView type);
+
+    /// @p names as one path, joined by `/`
+    [[nodiscard]] String JoinNames(const Vector<PoolString>& names);
 
     /// The loaded scene whose root node has the runtime id @p root; null when there is none
     [[nodiscard]] Scene* FindLoadedScene(uint64_t root);

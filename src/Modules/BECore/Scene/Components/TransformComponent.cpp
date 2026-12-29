@@ -33,16 +33,6 @@ namespace BECore {
             return rect != nullptr ? rect->GetSize() : Vec2{};
         }
 
-        /// The pivot of the turn and the scale in box space: the corner without a rect
-        Vec2 PivotInBox(const RectComponent* rect) {
-            if (rect == nullptr) {
-                return {};
-            }
-            const Vec2 size = rect->GetSize();
-            const Vec2 pivot = rect->GetPivot();
-            return {pivot.x * size.x, pivot.y * size.y};
-        }
-
         /// The top left corner of the upright rect of @p place, whose scale and flips are set, around @p center, where the scene has the pivot
         Vec2 UprightCorner(const TransformPlacement& place, Vec2 center, const RectComponent* rect) {
             const Vec2 size = SizeOfBox(rect);

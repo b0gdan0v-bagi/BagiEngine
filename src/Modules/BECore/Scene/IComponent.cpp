@@ -1,5 +1,6 @@
 #include "IComponent.h"
 
+#include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Generated/IComponent.gen.hpp>
@@ -27,6 +28,11 @@ namespace BECore {
     bool IComponent::IsSceneActive() const {
         const Scene* const scene = TryGetScene();
         return scene != nullptr && scene->IsActive();
+    }
+
+    bool AllowsSeveral(const ClassMeta& meta) {
+        const IntrusivePtr<IComponent> component = AbstractFactory<IComponent>::GetInstance().Create(meta);
+        return component && component->AllowsSeveral();
     }
 
     void IComponent::SetEnabled(bool enabled) {

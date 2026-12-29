@@ -2,10 +2,10 @@
 
 #include <BECore/Reflection/IPropertyVisitor.h>
 
-namespace BECore::Tests {
+namespace BECore {
 
-    /// A property visitor that edits nothing and overrides no hook: a test visitor derives from it and overrides only what it looks at, so a new
-    /// Visit overload of IPropertyVisitor is added here once, not in every test
+    /// A property visitor that edits nothing and overrides no hook: a visitor that only reads derives from it and overrides what it looks at, so a new
+    /// Visit overload of IPropertyVisitor is added here once, not in every such visitor
     class NullPropertyVisitor : public IPropertyVisitor {
     public:
         bool Visit(StringView name, bool&) override {
@@ -49,10 +49,10 @@ namespace BECore::Tests {
         }
 
     protected:
-        /// Every Visit of a value comes here unless the test overrides that overload; true would mean the value was edited
+        /// Every Visit of a value comes here unless a subclass overrides that overload; true would mean the value was edited
         virtual bool VisitValue(StringView /*name*/) {
             return false;
         }
     };
 
-}  // namespace BECore::Tests
+}  // namespace BECore
