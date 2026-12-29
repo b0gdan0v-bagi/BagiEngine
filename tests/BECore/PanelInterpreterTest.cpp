@@ -6,6 +6,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiLocate.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Generated/PanelInterpreterProbe.gen.hpp>
@@ -799,19 +800,8 @@ namespace BECore::Tests {
 
         /// A point of the rectangle @p from to @p to where the mouse is over the control @p id, found by moving it over a grid; none when no point is
         Optional<ImVec2> TryLocateIn(ImGuiID id, ImVec2 from, ImVec2 to) {
-            ImGuiIO& io = ImGui::GetIO();
-            for (float y = from.y; y < to.y; y += kSearchStep) {
-                for (float x = from.x; x < to.x; x += kSearchStep) {
-                    io.AddMousePosEvent(x, y);
-                    Frame();
-                    Frame();
-                    const ImGuiID hovered = ImGui::GetCurrentContext()->HoveredId;
-                    if (id == 0 ? hovered != 0 : hovered == id) {
-                        return ImVec2(x, y);
-                    }
-                }
-            }
-            return std::nullopt;
+            const auto frame = [this] { Settle(); };
+            return LocateImGuiItem(id, from, to, kSearchStep, frame);
         }
 
         /// A point of the host window where the mouse is over the control @p id; none when no point is

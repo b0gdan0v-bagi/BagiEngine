@@ -9,6 +9,7 @@
 #include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiLocate.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -269,17 +270,8 @@ namespace BECore::Tests {
             }
             const ImVec2 from = window->Pos;
             const ImVec2 to(from.x + window->Size.x, from.y + window->Size.y);
-            ImGuiIO& io = ImGui::GetIO();
-            for (float y = from.y; y < to.y; y += kSearchStep) {
-                for (float x = from.x; x < to.x; x += kSearchStep) {
-                    io.AddMousePosEvent(x, y);
-                    Settle();
-                    if (ImGui::GetCurrentContext()->HoveredId == id) {
-                        return ImVec2(x, y);
-                    }
-                }
-            }
-            return std::nullopt;
+            const auto frame = [this] { Settle(); };
+            return LocateImGuiItem(id, from, to, kSearchStep, frame);
         }
 
         void ClickAt(ImVec2 point) {
