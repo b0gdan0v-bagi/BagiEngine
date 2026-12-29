@@ -140,7 +140,7 @@ namespace BECore {
      * - **Baseline:** the node file expanded without overrides, the instances it nests included, and read with DeserializeNode, so both
      *   sides go through the same serializer and compare whatever spelling the file uses (`color=".."` or `<color>`). Both are serialized
      *   without the fields the live component at the same place does not save, generated nodes left out.
-     * - **Node level:** `name` and `layer` are written only when they differ. A reference can override nothing else of the node itself,
+     * - **Node level:** the attributes of `kNodeOverrideAttributes` are written only when they differ. A reference can override nothing else of the node itself,
      *   so it refuses when the type or another own field differs from the baseline's.
      * - **Components and child nodes:** diffed against the file's own element (AppendNodeTreeDiff, `Overrides/CLAUDE.md`):
      *   single fields and list items as patch elements where they can be said so, components and children removed and

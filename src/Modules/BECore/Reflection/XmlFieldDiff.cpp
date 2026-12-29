@@ -1,6 +1,7 @@
 #include "XmlFieldDiff.h"
 
 #include <BECore/Config/StringXmlWriter.h>
+#include <BECore/Config/XmlElements.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Widgets/XmlListPatch.h>
 
@@ -49,10 +50,6 @@ namespace BECore::XmlFieldDiff {
             return elements;
         }
 
-        bool SameAttribute(pugi::xml_node left, pugi::xml_node right, const char* name) {
-            return StringView{left.attribute(name).value()} == right.attribute(name).value();
-        }
-
         /// Patches @p targetList element by element; false, with nothing changed, when its elements cannot be paired with those of @p baseList
         bool PatchList(pugi::xml_node currentList, pugi::xml_node baseList, pugi::xml_node targetList) {
             const StringView name = ListElementName(baseList);
@@ -81,10 +78,6 @@ namespace BECore::XmlFieldDiff {
                 }
             }
             return true;
-        }
-
-        pugi::xml_node FirstElement(pugi::xml_node list) {
-            return list.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; });
         }
 
         /// Whether all that the form @p list holds are elements @p name that say their class; true for a list the form leaves out
@@ -119,7 +112,7 @@ namespace BECore::XmlFieldDiff {
 
         /// Patches the factory list @p field of @p target; false, with nothing changed, when it is no factory list or @p target does not hold that of @p baseList
         bool PatchFactoryList(pugi::xml_node currentList, pugi::xml_node baseList, pugi::xml_node target, const char* field) {
-            const pugi::xml_node sample = FirstElement(currentList) ? FirstElement(currentList) : FirstElement(baseList);
+            const pugi::xml_node sample = FirstElementChild(currentList) ? FirstElementChild(currentList) : FirstElementChild(baseList);
             const StringView name = sample.name();
             if (!sample || name == kMapElement || !HoldsOnlyClassElements(currentList, name) || !HoldsOnlyClassElements(baseList, name)) {
                 return false;
@@ -155,7 +148,7 @@ namespace BECore::XmlFieldDiff {
 
         /// Gives the elements of @p list, written anew in place of @p old, the name of the first element of @p old when any name loads
         void KeepElementName(pugi::xml_node old, pugi::xml_node list) {
-            const pugi::xml_node first = old.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; });
+            const pugi::xml_node first = FirstElementChild(old);
             // An `item` among the old ones may be a member of that name of an object that is no list
             if (!first || old.child(kGenericElementName.data()) || ListElementName(list) != kGenericElementName) {
                 return;

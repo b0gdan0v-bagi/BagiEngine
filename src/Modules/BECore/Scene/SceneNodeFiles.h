@@ -25,8 +25,8 @@ namespace BECore {
      * field of a component, is data. So references nest, and the files can refer to each other in a circle: that, and
      * more nesting than the limits below, drops the reference that goes too far.
      *
-     * A reference may override values of its instance (see ApplyNodeOverrides): the attributes `name` and `layer` of the
-     * node, whole fields of the node file's components and, with patch elements, single fields, list items, components and
+     * A reference may override values of its instance (see ApplyNodeOverrides): the attributes of
+     * `kNodeOverrideAttributes`, whole fields of the node file's components and, with patch elements, single fields, list items, components and
      * child nodes at any depth (`Overrides/CLAUDE.md`).
      *
      * ExpandNodeReference is shared by the scene expansion and `Scene::InstantiateNode`, so the overrides cannot differ
@@ -193,7 +193,7 @@ namespace BECore {
     /**
      * @brief Merges the overrides of a node reference into the `<node>` of its file
      *
-     * - The attributes `name` and `layer` of @p reference replace (or add) the same attribute of @p node; `ref` is the
+     * - The attributes of `kNodeOverrideAttributes` on @p reference replace (or add) the same attribute of @p node; `ref` is the
      *   reference itself; any other attribute is an error.
      * - The child elements of @p reference are one `<components>` at most, whose only children are `<component type="..">`,
      *   and patch elements (`Overrides/NodeOverridePatch.h`) whose paths start at @p node.

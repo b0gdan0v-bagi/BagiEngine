@@ -30,7 +30,7 @@ namespace BECore {
      * - **Inline node:** its own fields are patched; its components are paired by type (several of one by identity) and patched the same way, in the current order (the comments
      *   directly above one go with it, also when it is removed); a component of the file that does not load stays; `<children>` is a node list. A list element that loses its last child is
      *   removed, a new `<components>` stands before `<children>`.
-     * - **Reference:** `name`, `layer` and the overrides are patched. The override of a type is edited where it is, never written twice; one that is left
+     * - **Reference:** the attributes of `kNodeOverrideAttributes` and the overrides are patched. The override of a type is edited where it is, never written twice; one that is left
      *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays.
      * - **Several of a type** (scripts, told apart by kSeveralIdentityAttribute): in an inline node each keeps its element by it. A reference says a
      *   change by a `<component>` override while one is held and by patches that name it while several are; the spelling of the file stays for a

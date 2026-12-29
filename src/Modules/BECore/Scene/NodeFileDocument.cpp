@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Config/XmlElements.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonDeserializer.h>
@@ -128,16 +129,6 @@ namespace BECore {
                 return std::unexpected(unwritable);
             }
             return true;
-        }
-
-        /// The @p index-th (from 0) @p element child of @p list; null when there are not that many
-        pugi::xml_node NthElement(pugi::xml_node list, StringView element, size_t index) {
-            for (pugi::xml_node child = list.child(element.data()); child; child = child.next_sibling(element.data())) {
-                if (index-- == 0) {
-                    return child;
-                }
-            }
-            return {};
         }
 
         size_t CountElements(pugi::xml_node list, StringView element) {

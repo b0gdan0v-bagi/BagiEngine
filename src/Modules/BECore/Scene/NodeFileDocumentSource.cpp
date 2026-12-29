@@ -18,13 +18,9 @@ namespace BECore {
 
         /// The reference of the node file at the virtual path @p path (`config/<ref>.xml`), or an empty view
         StringView RefOfPath(StringView path) {
-            const StringView mount = kNodeFilesMountPoint;
-            if (!path.starts_with(mount) || !path.substr(mount.size()).starts_with('/') || !path.ends_with(kNodeFileExtension)) {
-                return {};
-            }
-            path.remove_prefix(mount.size() + 1);
-            path.remove_suffix(kNodeFileExtension.size());
-            return IsValidNodeRef(path) ? path : StringView();
+            // Only the exact lower-case extension: the loader builds `<ref>.xml`, which another spelling would not match on a case-sensitive disk
+            const StringView ref = NodeRefOfPath(path);
+            return path.ends_with(kNodeFileExtension) && IsValidNodeRef(ref) ? ref : StringView();
         }
 
         constexpr NewFilePlace kNewNodePlace{.folder = "config/nodes/", .suffix = kNodeFileExtension, .subfolders = true};

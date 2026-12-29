@@ -1,5 +1,6 @@
 #include "SceneElementPatch.h"
 
+#include <BECore/Config/XmlElements.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/IComponent.h>
@@ -44,10 +45,6 @@ namespace BECore {
 
         bool SameText(pugi::xml_node left, pugi::xml_node right) {
             return XmlFieldDiff::CompactText(left) == XmlFieldDiff::CompactText(right);
-        }
-
-        bool SameAttribute(pugi::xml_node left, pugi::xml_node right, const char* name) {
-            return StringView{left.attribute(name).value()} == right.attribute(name).value();
         }
 
         Vector<pugi::xml_node> PatchElements(pugi::xml_node holder) {
@@ -573,10 +570,6 @@ namespace BECore {
 
         bool IsNamed(pugi::xml_node element, StringView name) {
             return StringView{element.name()} == name;
-        }
-
-        pugi::xml_node FirstElementChild(pugi::xml_node node) {
-            return node.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; });
         }
 
         void RemoveWithComments(pugi::xml_node element) {
