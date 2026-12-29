@@ -214,6 +214,7 @@ Writes the active scene to its SceneConfig file (the overlay's when the app runs
 - `problems` is `{errors, warnings}`, the counts of `content_validate` for the saved scene; errors do not stop the save, so read it (`content_validate` lists them).
 - Writes no node file and no screen (`doc_save` does). Refused with `edit_open` while an edit group is open.
 - Errors: `no_scene`, `edit_open`, `save_failed`.
+- `save_failed` writes nothing and says why. `SceneConfig` or the scene changed outside: an editor without unsaved edits of the scene reads it again by itself; with them, ask the person, then `editor_command` `sceneEditor.reloadFromDisk` (drops the edits) or `sceneEditor.saveOverDisk` (writes over the file). The file was deleted or moved: it refuses once, and the next save writes it anew. A scene whose origin was shifted is not written, nor is one during a Play.
 
 ## content_validate
 <!-- keywords: content_validate, validate, check content, findings, before saving -->
@@ -304,6 +305,7 @@ Writes the edits of a document to its file (the overlay's under `content_overlay
 
 - A scene or node file is refused with `edit_open` while an edit group is open: commit or roll back first.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `save_failed`, `edit_open`.
+- `save_failed` says why. A scene: as for `scene_save`. A config changed outside and not yet read again: once it is read the unsaved edits are dropped, so write them again, then save. A config deleted or moved: it refuses once, and the next `doc_save` writes it anew. A config that `tools/tables` generated is never written: change the sheets the message names and import them.
 
 ## list_types
 <!-- keywords: list_types, types, type names, search types, find a component, base class, creatable -->
@@ -475,6 +477,7 @@ The command rows of the editor, the ones the menus, the toolbar and the palette 
 Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?, closing?, reconnect?}`.
 
 - `ran` means emitted, not changed: read the effect with `editor_state`, `scene_tree` or `status`.
+- `file.saveAll` says `ran` even when files stay unsaved (a Play, an attached program, a scene that is not open, one file in two editors, a refused write): read `editor_state` and the `Save All:` warning of `log_since`. In an edit group it is `edit_open`.
 - `argument`: a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
 - A button of a closed panel is `panel_closed`: the editor never opens a panel for you; run the `view.*` row the message names first.
 - A long row (export, generate) adds `started`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`: follow it with `job_status`. See "Long rows" of `commands`.
