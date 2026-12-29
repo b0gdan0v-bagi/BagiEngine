@@ -208,6 +208,9 @@ namespace BECore::Tests {
             }
             writer.EndArray();
         }
+        if (desc.attributeText) {
+            writer.Member("attributeText", true);
+        }
         if (desc.capacity != 0) {
             writer.Member("capacity", desc.capacity);
         }
@@ -217,6 +220,14 @@ namespace BECore::Tests {
         if (desc.element != nullptr) {
             writer.Key("element");
             WriteReferenceTypeDesc(writer, *desc.element);
+        }
+        if (!desc.flatMembers.empty()) {
+            writer.Key("flatMembers");
+            writer.BeginArray();
+            for (const StringView name : desc.flatMembers) {
+                writer.Value(name);
+            }
+            writer.EndArray();
         }
         if (desc.key != nullptr) {
             writer.Key("key");

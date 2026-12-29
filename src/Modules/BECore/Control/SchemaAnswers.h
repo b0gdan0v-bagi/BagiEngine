@@ -29,10 +29,14 @@ namespace BECore {
         BE_CLASS(TypeSchemaDesc)
 
         BE_REFLECT_FIELD Optional<ArenaVector<IntrusivePtr<TypeSchemaDesc>>> alternatives;
+        /// Set for a type that a file holds as one attribute text, never as an element (`TypeDesc::attributeText`)
+        BE_REFLECT_FIELD Optional<bool> attributeText;
         BE_REFLECT_FIELD Optional<uint64_t> capacity;
         /// Set for a `node` or `component` link whose pointee is `const`
         BE_REFLECT_FIELD Optional<bool> constPointee;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> element;
+        /// The attributes a flat type writes on its owner's element (`TypeDesc::flatMembers`); absent for every other type
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> flatMembers;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> key;
         BE_REFLECT_FIELD TextView kind;
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> members;
