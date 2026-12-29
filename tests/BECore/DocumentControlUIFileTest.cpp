@@ -366,10 +366,9 @@ namespace BECore::Tests {
         const String before = ReadFile(ScreenFile());
         for (const StringView params : {
                  StringView(R"({"path":"assets/ui/doc_control_screen.ui.xml","create":"screen"})"),  // a layer holds it
-                 StringView(R"({"path":"assets/ui/new.xml","create":"screen"})"),
-                 StringView(R"({"path":"config/new.ui.xml","create":"screen"})"),
-                 StringView(R"({"path":"assets/ui/../new.ui.xml","create":"screen"})"),
-                 StringView(R"({"path":"assets/ui/new.ui.xml","create":"scene"})"),
+                 StringView(R"({"path":"assets/ui/new.xml","create":"screen"})"), StringView(R"({"path":"config/new.ui.xml","create":"screen"})"),
+                 StringView(R"({"path":"assets/ui/../new.ui.xml","create":"screen"})"), StringView(R"({"path":"assets/ui/new.ui.xml","create":"scene"})"),
+                 StringView(R"({"path":"assets/ui/con.ui.xml","create":"screen"})"),  // a Windows device
              }) {
             EXPECT_EQ(Call("doc_open", params).ErrorCode(), ControlErrors::kInvalidParams) << String(params).c_str();
         }

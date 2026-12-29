@@ -1,5 +1,6 @@
 #include "PanelCondition.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLimits.h>
 #include <cmath>
 
@@ -25,16 +26,8 @@ namespace BECore {
             return c == ' ' || c == '\t';
         }
 
-        bool IsWordStart(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-        }
-
-        bool IsWordChar(char c) {
-            return IsWordStart(c) || (c >= '0' && c <= '9');
-        }
-
         bool IsNumberStart(char c) {
-            return (c >= '0' && c <= '9') || c == '-' || c == '.';
+            return AsciiText::IsDigit(c) || c == '-' || c == '.';
         }
 
         /// Splits at blanks outside a quoted key of a path; an unterminated quote runs to the end and fails in the path's parser
@@ -87,13 +80,8 @@ namespace BECore {
                 term.number = *number;
                 return {};
             }
-            if (token.empty() || !IsWordStart(token.front())) {
+            if (!AsciiText::IsIdentifier(token)) {
                 return std::unexpected(String("the literal is a number or a word of letters, digits and '_'"));
-            }
-            for (const char c : token) {
-                if (!IsWordChar(c)) {
-                    return std::unexpected(String("the literal is a number or a word of letters, digits and '_'"));
-                }
             }
             if (IsOrder(term.compare)) {
                 return std::unexpected(String("an order compare takes a number"));

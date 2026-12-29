@@ -29,11 +29,22 @@ namespace BECore::Tests {
     }
 
     TEST(BundledContentTest, IndexRefusesAPathThatLeavesTheBundle) {
-        for (const StringView line : {"/etc/passwd", "../x", "content/../../x", "content//x", "a\\b", "C:/x", "./x"}) {
+        for (const StringView line : {"/etc/passwd", "../x", "content/../../x", "content//x", "a\\b", "C:/x", "./x", "x/", "x/."}) {
             EXPECT_FALSE(ParseBundleIndex(Format("stamp\n{}\n", line)).has_value()) << line.data();
         }
+        // The system would open the name cut at the NUL
+        constexpr StringView kNulInName("stamp\na\0b\n", 10);
+        EXPECT_FALSE(ParseBundleIndex(kNulInName).has_value());
         EXPECT_FALSE(ParseBundleIndex("").has_value());
         EXPECT_FALSE(ParseBundleIndex("\nfile\n").has_value());
+    }
+
+    TEST(BundledContentTest, IndexCutShortBeforeTheLineFeedKeepsNoCarriageReturn) {
+        const auto index = ParseBundleIndex("abc\r\nname\r");
+
+        ASSERT_TRUE(index.has_value());
+        ASSERT_EQ(index->files.size(), 1u);
+        EXPECT_EQ(index->files[0], "name");
     }
 
     TEST(BundledContentTest, FirstUnpackCopiesEveryFileAndTheIndex) {

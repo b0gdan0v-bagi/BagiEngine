@@ -20,11 +20,6 @@ namespace BECore {
         constexpr StringView kContentFolder = "config";
         constexpr StringView kContentExtension = ".xml";
 
-        bool IsFileOfKind(const Path& path, FileKind kind) {
-            const Optional<FileInfo> info = GetFileInfo(path.View());
-            return info.has_value() && info->kind == kind;
-        }
-
         void AddContentFile(const Path& file, ProjectContentVersions& versions) {
             XmlDocument document;
             if (!document.LoadFromFile(file)) {
@@ -130,7 +125,7 @@ namespace BECore {
 
     std::expected<ProjectManifest, String> ReadProjectManifest(const Path& folder) {
         const Path file = folder / kProjectManifestFile;
-        if (!IsFileOfKind(file, FileKind::File)) {
+        if (!IsRegularFile(file)) {
             return std::unexpected(Format("'{}' is no project: it has no {}", folder.View(), kProjectManifestFile));
         }
         XmlDocument document;
@@ -161,7 +156,7 @@ namespace BECore {
 
     Path FindManifestRoot(const Vector<Path>& roots) {
         for (auto root = roots.rbegin(); root != roots.rend(); ++root) {
-            if (IsFileOfKind(*root / kProjectManifestFile, FileKind::File)) {
+            if (IsRegularFile(*root / kProjectManifestFile)) {
                 return *root;
             }
         }
@@ -174,7 +169,7 @@ namespace BECore {
             versions.newest = std::max(versions.newest, *manifest._contentVersion);
         }
         const Path config = folder / kContentFolder;
-        if (!IsFileOfKind(config, FileKind::Directory)) {
+        if (!IsDirectory(config)) {
             return versions;
         }
         const auto walked = WalkDirectory(config.View(), WalkMode::Tree, [&config, &versions](StringView relativePath, FileKind kind) {
@@ -237,7 +232,7 @@ namespace BECore {
     }
 
     std::expected<void, String> CheckProjectOpens(const FileSystem& fileSystem, const Path& folder) {
-        if (!IsFileOfKind(folder, FileKind::Directory)) {
+        if (!IsDirectory(folder)) {
             return std::unexpected(Format("the project folder '{}' does not exist", folder.View()));
         }
         const Path& open = fileSystem.GetProjectFolder();
@@ -273,11 +268,11 @@ namespace BECore {
                 return std::unexpected(Format("{} needs a folder: {}=<dir>", kProjectFlag, kProjectFlag));
             }
             folder = Path(flag->value);
-        } else if (folder.Empty() || !IsFileOfKind(folder / kProjectManifestFile, FileKind::File)) {
+        } else if (folder.Empty() || !IsRegularFile(folder / kProjectManifestFile)) {
             return {};
         }
 
-        if (!IsFileOfKind(folder, FileKind::Directory)) {
+        if (!IsDirectory(folder)) {
             return std::unexpected(Format("the project folder '{}' does not exist", folder.View()));
         }
         const auto manifest = ReadProjectManifest(folder);

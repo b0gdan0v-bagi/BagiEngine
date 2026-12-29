@@ -202,13 +202,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(cooked.ok);
     }
 
-    TEST_F(ContentValidateRoundTripTest, AnyParamButABooleanCookIsRefused) {
+    TEST_F(ContentValidateRoundTripTest, AnyParamButABooleanOrNullCookIsRefused) {
         ASSERT_NO_FATAL_FAILURE(Start(""));
 
-        for (const StringView params : {R"({"cook":1})", R"({"cook":null})", R"({"cok":true})", R"({"cook":true,"other":1})"}) {
+        for (const StringView params : {R"({"cook":1})", R"({"cok":true})", R"({"cook":true,"other":1})"}) {
             const ControlReply reply = Call(params);
             EXPECT_EQ(reply.ErrorCode(), ControlErrors::kInvalidParams) << String(params).c_str();
         }
+
+        // A null member is one left out
+        const ControlReply left = Call(R"({"cook":null})");
+        ASSERT_TRUE(left.IsOk()) << String(left.ErrorCode()).c_str();
+        EXPECT_EQ(BriefsOf(Validate(R"({"cook":null})")), BriefsOf(Validate()));
     }
 
 }  // namespace BECore::Tests

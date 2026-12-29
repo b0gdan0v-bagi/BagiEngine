@@ -1,12 +1,11 @@
 #include "MethodCall.h"
 
+#include <BECore/Text/Utf8.h>
+
 namespace BECore {
 
     namespace {
 
-        constexpr unsigned char kFirstPrintable = 0x20;
-        constexpr unsigned char kDelete = 0x7F;
-        constexpr char kReplacementChar = '?';
         constexpr StringView kUnknownKeyPrefix = "Unknown key ";
 
         std::unexpected<CallError> Fail(CallStatus status, String message) {
@@ -38,16 +37,7 @@ namespace BECore {
     }
 
     String ShownName(StringView text) {
-        const bool cut = text.size() > MethodCallLimits::kMaxShownNameBytes;
-        String shown;
-        for (const char c : text.substr(0, MethodCallLimits::kMaxShownNameBytes)) {
-            const auto byte = static_cast<unsigned char>(c);
-            shown += (byte < kFirstPrintable || byte == kDelete) ? kReplacementChar : c;
-        }
-        if (cut) {
-            shown += "...";
-        }
-        return shown;
+        return Utf8::QuotableText(text, MethodCallLimits::kMaxShownNameBytes);
     }
 
     std::expected<void, CallError> CallMethod(TypedRef object, StringView name, IDeserializer& args, ISerializer& result, const TypeRegistry& registry) {

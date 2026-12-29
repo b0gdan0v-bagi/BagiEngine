@@ -64,27 +64,21 @@ namespace BECore {
                 }
             }
             ValidateParams read;
-            if (const Optional<JsonView> project = FindParam(params, kProjectParam)) {
-                const Optional<bool> value = project->AsBool();
-                if (!value) {
-                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a boolean", kProjectParam)));
-                }
-                read.project = *value;
+            const std::expected<Optional<bool>, ControlError> project = ReadOptionalParam<bool>(params, kProjectParam);
+            if (!project) {
+                return std::unexpected(project.error());
             }
-            if (const Optional<JsonView> cook = FindParam(params, kCookParam)) {
-                const Optional<bool> value = cook->AsBool();
-                if (!value) {
-                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a boolean", kCookParam)));
-                }
-                read.cook = *value;
+            read.project = project->value_or(false);
+            const std::expected<Optional<bool>, ControlError> cook = ReadOptionalParam<bool>(params, kCookParam);
+            if (!cook) {
+                return std::unexpected(cook.error());
             }
-            if (FindParam(params, kDocumentParam)) {
-                std::expected<String, ControlError> document = RequireParamString(params, kDocumentParam);
-                if (!document) {
-                    return std::unexpected(std::move(document.error()));
-                }
-                read.document = std::move(*document);
+            read.cook = cook->value_or(false);
+            std::expected<Optional<String>, ControlError> document = ReadOptionalParam<String>(params, kDocumentParam);
+            if (!document) {
+                return std::unexpected(std::move(document.error()));
             }
+            read.document = std::move(*document);
             if (read.project && read.document) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' checks the whole project: it takes no '{}'", kProjectParam, kDocumentParam)));
             }

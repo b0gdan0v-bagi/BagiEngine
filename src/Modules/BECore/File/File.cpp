@@ -3,6 +3,7 @@
 #include <BECore/File/FileStream.h>
 #include <BECore/File/Path.h>
 #include <BECore/Memory/LinearArena.h>
+#include <BECore/Utils/WideText.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
@@ -130,25 +131,6 @@ namespace BECore {
         }
 
 #ifdef _WIN32
-        /// A path as UTF-16 with a terminating zero, which the wide Windows calls need
-        class WidePath {
-        public:
-            explicit WidePath(StringView path) {
-                const int length = path.empty() ? 0 : MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), nullptr, 0);
-                _chars.resize(static_cast<size_t>(length) + 1, L'\0');
-                if (length > 0) {
-                    MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), _chars.data(), length);
-                }
-            }
-
-            const wchar_t* Get() const {
-                return _chars.data();
-            }
-
-        private:
-            SmallVector<wchar_t, kInlinePathBytes + 1> _chars;
-        };
-
         String WindowsFailure(const char* action, StringView path, DWORD code = GetLastError()) {
             return Format("Cannot {} '{}': Windows error {}", action, path, code);
         }
@@ -196,8 +178,8 @@ namespace BECore {
         /// The last step of the atomic write. A refusal that a holder of the target can cause is tried again; the error carries the code of
         /// MoveFileExW, not that of the fallback
         std::expected<void, String> RenameOverTarget(StringView tempPath, StringView path) {
-            const WidePath from{tempPath};
-            const WidePath to{path};
+            const WideText from{tempPath};
+            const WideText to{path};
             const uint64_t deadline = SDL_GetTicks() + kReplaceRetryMs;
             uint32_t pauseMs = kFirstReplacePauseMs;
             // Not SDL_RenamePath: whether to try again depends on the error code of Windows, which SDL only puts into a text
@@ -379,7 +361,7 @@ namespace BECore {
             const DWORD share = mode == FileMode::Read ? kShare | FILE_SHARE_DELETE : kShare;
             // The right to append without the right to write makes Windows put every write at the end of the file
             constexpr DWORD kAppendAccess = FILE_GENERIC_WRITE & ~static_cast<DWORD>(FILE_WRITE_DATA);
-            const auto open = [&](DWORD access, DWORD disposition) { return CreateFileW(WidePath(path).Get(), access, share, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr); };
+            const auto open = [&](DWORD access, DWORD disposition) { return CreateFileW(WideText(path).Get(), access, share, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr); };
             switch (mode) {
                 case FileMode::Write:
                     return open(GENERIC_WRITE, CREATE_ALWAYS);
@@ -406,7 +388,7 @@ namespace BECore {
         /// Whether @p path is itself a symbolic link (or a Windows reparse point such as a junction), which GetFileInfo cannot tell: it follows links
         bool IsLinkAt(const char* path) {
 #ifdef _WIN32
-            const DWORD attributes = GetFileAttributesW(WidePath(path).Get());
+            const DWORD attributes = GetFileAttributesW(WideText(path).Get());
             return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
 #else
             struct stat info;
@@ -423,7 +405,7 @@ namespace BECore {
 
         std::expected<FileIdentity, String> IdentityOf(StringView path) {
 #ifdef _WIN32
-            const HANDLE handle = CreateFileW(WidePath(path).Get(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+            const HANDLE handle = CreateFileW(WideText(path).Get(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
             if (handle == INVALID_HANDLE_VALUE) {
                 return std::unexpected(WindowsFailure("open", path));
             }
@@ -689,7 +671,7 @@ namespace BECore {
     // long as the program runs. The kinds and the clock are SDL's
     Optional<FileInfo> GetFileInfo(StringView path) {
         WIN32_FILE_ATTRIBUTE_DATA data;
-        if (GetFileAttributesExW(WidePath(path).Get(), GetFileExInfoStandard, &data) == 0) {
+        if (GetFileAttributesExW(WideText(path).Get(), GetFileExInfoStandard, &data) == 0) {
             return std::nullopt;
         }
         constexpr unsigned kHighWordShift = 32;
@@ -861,7 +843,7 @@ namespace BECore {
 
     std::expected<void, String> ChangeCurrentDirectory(StringView path) {
 #ifdef _WIN32
-        if (SetCurrentDirectoryW(WidePath(path).Get()) == 0) {
+        if (SetCurrentDirectoryW(WideText(path).Get()) == 0) {
             return std::unexpected(WindowsFailure("work in", path));
         }
 #else
@@ -886,7 +868,7 @@ namespace BECore {
         constexpr DWORD kStartCapacity = MAX_PATH;
         constexpr StringView kExtendedPrefix = "\\\\?\\";
         constexpr StringView kExtendedUncPrefix = "\\\\?\\UNC\\";
-        const HANDLE handle = CreateFileW(WidePath(path).Get(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        const HANDLE handle = CreateFileW(WideText(path).Get(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
         if (handle == INVALID_HANDLE_VALUE) {
             return std::unexpected(WindowsFailure("resolve", path));
         }

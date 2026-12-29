@@ -1,6 +1,7 @@
 #include "BundledContent.h"
 
 #include <BECore/File/File.h>
+#include <BECore/File/TextReader.h>
 
 #if defined(PLATFORM_ANDROID)
 #include <SDL3/SDL_system.h>
@@ -11,14 +12,14 @@ namespace BECore {
     namespace {
 
         bool IsSafeRelativePath(StringView path) {
-            if (path.empty() || path.front() == '/' || path.find('\\') != StringView::npos || path.find(':') != StringView::npos) {
+            // Stricter than `PathIsConfined`: one spelling of a name, which reads alike on every platform
+            if (!PathIsConfined(path) || path.back() == '/' || path.find('\\') != StringView::npos || path.find(':') != StringView::npos) {
                 return false;
             }
             size_t start = 0;
-            while (start <= path.size()) {
+            while (start < path.size()) {
                 const size_t end = std::min(path.find('/', start), path.size());
-                const StringView name = path.substr(start, end - start);
-                if (name.empty() || name == "." || name == "..") {
+                if (path.substr(start, end - start) == ".") {
                     return false;
                 }
                 start = end + 1;
@@ -35,11 +36,10 @@ namespace BECore {
     std::expected<BundleIndex, String> ParseBundleIndex(StringView text) {
         BundleIndex index;
         bool first = true;
-        size_t start = 0;
-        while (start < text.size()) {
-            const size_t end = std::min(text.find('\n', start), text.size());
-            const StringView line = WithoutCarriageReturn(text.substr(start, end - start));
-            start = end + 1;
+        TextReader lines(text);
+        while (const Optional<StringView> read = lines.ReadLine()) {
+            // `ReadLine` keeps the '\r' of a last line without '\n'
+            const StringView line = WithoutCarriageReturn(*read);
             if (first) {
                 first = false;
                 if (line.empty()) {
