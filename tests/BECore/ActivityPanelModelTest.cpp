@@ -165,7 +165,7 @@ namespace BECore::Tests {
         model.Update();
 
         ASSERT_EQ(model.GetView().rows.size(), 4u);
-        EXPECT_TRUE(model.GetView().hasRows);
+        EXPECT_FALSE(model.GetView().rows.empty());
         EXPECT_EQ(Row(0).client, "engine") << "a call with no client";
         EXPECT_EQ(Row(1).method, "refused");
         EXPECT_EQ(Row(1).error, "not_now");
@@ -205,7 +205,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(model.RunCommand(clear.ToStringView(), {}));
         EXPECT_EQ(service.Activity().Size(), 0u);
         EXPECT_TRUE(model.GetView().rows.empty());
-        EXPECT_FALSE(model.GetView().hasRows);
+        EXPECT_TRUE(model.GetView().rows.empty());
 
         Send("refused");
         model.Update();

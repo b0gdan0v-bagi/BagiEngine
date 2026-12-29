@@ -30,7 +30,6 @@ namespace BECore {
     struct ActivityPanelView {
         BE_CLASS(ActivityPanelView)
 
-        BE_REFLECT_FIELD bool hasRows = false;
         /// Newest first
         BE_REFLECT_FIELD Vector<ActivityRow> rows;
     };

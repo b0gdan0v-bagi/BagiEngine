@@ -61,7 +61,6 @@ namespace BECore {
         }
         _view.layoutName.clear();
         _view.error.clear();
-        _view.hasError = false;
         Derive(*host->GetLayouts());
         _view.saveLayoutOpen = true;
     }
@@ -82,7 +81,6 @@ namespace BECore {
         } else {
             _view.warning.clear();
         }
-        _view.hasWarning = !_view.warning.empty();
     }
 
     void EditorDialogsModel::Save(IEditorLayoutHost& host, bool replace) {
@@ -94,11 +92,9 @@ namespace BECore {
         const std::expected<void, String> result = host.SaveCurrentLayoutAs(_view.layoutName);
         if (!result) {
             _view.error = result.error();
-            _view.hasError = true;
             return;
         }
         _view.error.clear();
-        _view.hasError = false;
         Close();
     }
 

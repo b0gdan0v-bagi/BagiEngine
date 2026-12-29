@@ -30,12 +30,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool canRunAll = false;
         BE_REFLECT_FIELD bool recording = false;
         BE_REFLECT_FIELD bool canRecord = false;
-        BE_REFLECT_FIELD String recordName;  ///< written by the field
-        BE_REFLECT_FIELD bool hasRows = false;
+        BE_REFLECT_FIELD String recordName;
         BE_REFLECT_FIELD bool showEmpty = false;
-        BE_REFLECT_FIELD bool hasError = false;
-        BE_REFLECT_FIELD bool hasStatus = false;
-        BE_REFLECT_FIELD bool hasReport = false;
         BE_REFLECT_FIELD String error;   ///< why the last button started nothing
         BE_REFLECT_FIELD String status;  ///< how far the run is, or how the last one ended
         BE_REFLECT_FIELD String report;  ///< what failed: the line, what was expected and what came

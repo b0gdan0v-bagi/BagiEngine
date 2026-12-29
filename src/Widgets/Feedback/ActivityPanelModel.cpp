@@ -79,7 +79,6 @@ namespace BECore {
     void ActivityPanelModel::RebuildView() {
         const ControlActivity& activity = Service().Activity();
         const size_t count = activity.Size();
-        _view.hasRows = count > 0;
         _view.rows.resize(count);
         for (size_t i = 0; i < count; ++i) {
             const ControlActivityEntry& entry = activity.At(count - 1 - i);

@@ -18,7 +18,7 @@
       </elements>
     </element>
     <element type="PanelEmptyState" id="nothing" icon="list-checks" text="The project has no scenario: a file scenarios/&lt;name>.jsonl is one" visible="scenarios.showEmpty"/>
-    <element type="PanelTable" id="list" source="scenarios.rows" scrollRows="10" visible="scenarios.hasRows">
+    <element type="PanelTable" id="list" source="scenarios.rows" scrollRows="10" visible="scenarios.rows">
       <columns>
         <item type="Button" id="run" icon="play" tooltip="Play this scenario" command="scenario.run" argument="name" enableField="canRun"/>
         <item type="Text" id="name" title="Scenario" field="name"/>
@@ -26,8 +26,8 @@
         <item type="Text" id="note" title="Note" field="note"/>
       </columns>
     </element>
-    <element type="PanelText" id="error" bind="scenarios.error" style="Error" wrap="true" visible="scenarios.hasError"/>
-    <element type="PanelText" id="status" bind="scenarios.status" visible="scenarios.hasStatus"/>
-    <element type="PanelText" id="report" bind="scenarios.report" wrap="true" visible="scenarios.hasReport"/>
+    <element type="PanelText" id="error" bind="scenarios.error" style="Error" wrap="true" visible="scenarios.error"/>
+    <element type="PanelText" id="status" bind="scenarios.status" visible="scenarios.status"/>
+    <element type="PanelText" id="report" bind="scenarios.report" wrap="true" visible="scenarios.report"/>
   </elements>
 </PanelAsset>

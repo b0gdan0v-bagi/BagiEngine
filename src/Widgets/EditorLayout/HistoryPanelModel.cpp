@@ -102,7 +102,6 @@ namespace BECore {
         SetIfChanged(_view.blocked, _view.hasHistory ? _builtBlock : StringView{});
         _view.isBlocked = !_view.blocked.empty();
         SetIfChanged(_view.captureProblem, session.GetCaptureProblem());
-        _view.hasCaptureProblem = !_view.captureProblem.empty();
         _view.points.clear();
         if (history != nullptr) {
             const auto points = history->Points();
@@ -121,7 +120,6 @@ namespace BECore {
                 }
             }
         }
-        _view.hasPoints = !_view.points.empty();
     }
 
     void HistoryPanelModel::Ask(uint64_t point) {
@@ -150,9 +148,8 @@ namespace BECore {
         add(preview->written, kRestoreChange, true);
         add(preview->removed, kRemoveChange, true);
         add(preview->left, kLeftChange, false);
-        _view.hasChanges = !_view.changes.empty();
         _view.canConfirm = !_view.isRefused && !(preview->written.empty() && preview->removed.empty());
-        if (_view.hasChanges) {
+        if (!_view.changes.empty()) {
             AppendFormat(_view.question, "Restore point {}? The files as they are now stay a point.", point);
         } else {
             AppendFormat(_view.question, "The files are as point {} holds them.", point);
@@ -177,7 +174,6 @@ namespace BECore {
         _view.asking = false;
         _view.question.clear();
         _view.changes.clear();
-        _view.hasChanges = false;
         _view.refusal.clear();
         _view.isRefused = false;
         _view.canConfirm = false;
@@ -186,7 +182,6 @@ namespace BECore {
 
     void HistoryPanelModel::SetOutcome(StringView text) {
         SetIfChanged(_view.outcome, text);
-        _view.hasOutcome = !_view.outcome.empty();
     }
 
     void HistoryPanelModel::RebuildView(const IUndoTarget& target) {
@@ -195,13 +190,11 @@ namespace BECore {
         _builtTakesSteps = target.TakesSteps();
         SetIfChanged(_builtDocument, target.GetDocumentName());
 
-        _view.hasDocument = !_builtDocument.empty();
         _view.document.clear();
-        if (_view.hasDocument) {
+        if (!_builtDocument.empty()) {
             AppendFormat(_view.document, "Steps of {}", _builtDocument);
         }
         const size_t count = steps.GetStepCount();
-        _view.hasRows = count > 0;
         _view.rows.resize(count > 0 ? count + 1 : 0);
         for (size_t position = 0; position < _view.rows.size(); ++position) {
             HistoryRow& row = _view.rows[position];

@@ -11,10 +11,17 @@
 #include <Widgets/ArtGen/ArtGenPanelViews.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxPanelModel.h>
 #include <Widgets/ArtGen/Sources/ArtSourcesPanelModel.h>
+#include <Widgets/EditorLayout/EditorDialogsModel.h>
+#include <Widgets/EditorLayout/HistoryPanelModel.h>
+#include <Widgets/EditorLayout/MainMenuModel.h>
+#include <Widgets/EditorLayout/PreferencesPanelModel.h>
+#include <Widgets/Export/ExportPanelModel.h>
+#include <Widgets/Feedback/ActivityPanelModel.h>
 #include <Widgets/McpConnect/McpConnectPanelModel.h>
 #include <Widgets/Projects/NewAppPanelModel.h>
 #include <Widgets/Projects/ProjectsPanelModel.h>
 #include <Widgets/Projects/SendProjectPanelModel.h>
+#include <Widgets/Scenarios/ScenariosPanelModel.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
 #include <Widgets/Todo/TodoEntriesModel.h>
 #include <Widgets/Todo/TodoPanelModel.h>
@@ -148,6 +155,26 @@ namespace BECore::Tests {
         ExpectAlias("hasWarning", &SendProjectPanelView::warning);
         ExpectAlias("hasStatus", &SendProjectPanelView::status);
         ExpectAlias("hasSent", &SendProjectPanelView::sent);
+        ExpectAlias("hasWarning", &EditorDialogsView::warning);
+        ExpectAlias("hasError", &EditorDialogsView::error);
+        ExpectAlias("hasDocument", &HistoryPanelView::document);
+        ExpectAlias("hasRows", &HistoryPanelView::rows);
+        ExpectAlias("hasCaptureProblem", &HistoryPanelView::captureProblem);
+        ExpectAlias("hasPoints", &HistoryPanelView::points);
+        ExpectAlias("hasOutcome", &HistoryPanelView::outcome);
+        ExpectAlias("hasChanges", &HistoryPanelView::changes);
+        ExpectAlias("hasLayouts", &MainMenuView::layouts);
+        ExpectAlias("hasError", &PreferencesPanelView::error);
+        ExpectAlias("hasRefusal", &PreferencesPanelView::refusal);
+        ExpectAlias("hasHotkeysMessage", &PreferencesPanelView::hotkeysMessage);
+        ExpectAlias("hasFindings", &ExportPanelView::findings);
+        ExpectAlias("hasDeviceNote", &ExportPanelView::deviceNote);
+        ExpectAlias("hasDeviceSummary", &ExportPanelView::deviceSummary);
+        ExpectAlias("hasRows", &ActivityPanelView::rows);
+        ExpectAlias("hasRows", &ScenariosPanelView::rows);
+        ExpectAlias("hasError", &ScenariosPanelView::error);
+        ExpectAlias("hasStatus", &ScenariosPanelView::status);
+        ExpectAlias("hasReport", &ScenariosPanelView::report);
     }
 
     TEST_F(PanelFlagAliasTest, AFieldOfTheFlagsOwnNameWinsOverTheAlias) {
