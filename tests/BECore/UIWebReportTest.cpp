@@ -236,6 +236,29 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(UIWebReportTest, APropertyTheElementDoesNotReadIsReportedOnceForEachLineThatDeclaresIt) {
+        const auto compiled = Compile(R"(<span class="x">a</span><span class="x">b</span>)", ".x { caret-color: red }\n.x:hover { caret-color: blue }\n"
+                                                                                             "@media (orientation: portrait) { .x { caret-color: lime } }");
+        ASSERT_EQ(compiled->report.issues.size(), 3u);
+        const char* const values[] = {"red", "blue", "lime"};
+        for (uint32_t i = 0; i < 3; ++i) {
+            const UIWebIssue& issue = compiled->report.issues[i];
+            EXPECT_EQ(issue.source, "css");
+            EXPECT_EQ(issue.line, i + 1) << issue.message.c_str();
+            EXPECT_NE(issue.message.find(Format("'caret-color: {}' on <span>", values[i])), String::npos) << issue.message.c_str();
+        }
+    }
+
+    TEST_F(UIWebReportTest, AnInheritedTextPropertyOverAWidgetThatIgnoresItIsNotReported) {
+        const auto quiet = Compile(R"(<body><div data-widget="chart"></div><input><div data-widget="segmented" data-bind="v" class="row"></div></body>)",
+                                   "body { font-family: Foo; font-weight: bold; line-height: 2; text-align: right } .row { display: flex }");
+        EXPECT_EQ(quiet->IssuesMentioning("default font"), 0u);
+        EXPECT_EQ(quiet->IssuesMentioning("it has one line"), 0u);
+        EXPECT_EQ(quiet->IssuesMentioning("centres its text"), 0u);
+        // The same rule matching the parent and the element is the element's own wish too
+        EXPECT_EQ(Compile(R"(<div><input></div>)", "* { line-height: 2 }")->IssuesMentioning("it has one line"), 1u);
+    }
+
     TEST_F(UIWebReportTest, TheLookForAnOwnStyleSpendsTheWorkOfTheCompile) {
         String rule = "* {";
         for (size_t i = 0; i < 250; ++i) {

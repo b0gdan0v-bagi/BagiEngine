@@ -482,6 +482,13 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             seeds.push_back({kUiGeometryFolder, "mixed-extremes.bin", WriteRounds({mixed, shifted})});
         }
 
+        // Attributes and properties nothing reads, in the base rule and in every kind of rule
+        constexpr StringView kMisspeltHtml = R"xml(<body onload="x"><div id="a" clas="a" data-state="on"><p>a <a href="x">b</a></p></div></body>)xml";
+        constexpr StringView kMisspeltCss = R"xml(#a { caret-color: red; margin: 2px }
+#a:hover { -be-dim-color: red; overflow: hidden }
+@media (orientation: portrait) { #a { -be-shape: round; gap: 2px } }
+#a.on { text-overflow: ellipsis })xml";
+
     }  // namespace
 
     void AddUiSeeds(Vector<FuzzSeedFile>& seeds) {
@@ -499,6 +506,8 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
         seeds.push_back({kWebUiFolder, "unknown-tags.bin", HtmlAndCss(kUnknownTagsHtml, {})});
         seeds.push_back({kWebUiFolder, "theme-tokens.bin", HtmlAndCss(kTokenHtml, kTokenCss)});
         seeds.push_back({kWebUiFolder, "outside-the-subset.bin", HtmlAndCss("<div id=\"a\"><p>text</p></div>", kUnsupportedCss)});
+
+        seeds.push_back({kWebUiFolder, "misspelt-attributes.bin", HtmlAndCss(kMisspeltHtml, kMisspeltCss)});
 
         const String nested = NestedHtml(kNestingDepth);
         seeds.push_back({kWebUiFolder, "deep-nesting.bin", HtmlAndCss(StringView(nested), ".n { padding: 1px; display: flex; }")});
