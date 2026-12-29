@@ -36,7 +36,7 @@ namespace BECore {
      *
      * A non-zero exit code is a result, not an error: the caller reads the exit code and the text of the tool. An error is a program that could not
      * be started, one that ran past @p limits.timeoutMs, wrote more than @p limits.maxOutputBytes or was cancelled (killed first in all
-     * three), and a platform without processes (the web, a phone).
+     * three), a batch file on Windows, and a platform without processes (the web, a phone).
      *
      * Main thread or a worker; blocks the caller until the tool ends.
      */

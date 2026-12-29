@@ -122,6 +122,10 @@ namespace BECore {
         }
 
         std::expected<ToolResult, String> RunWindowsTool(Span<const StringView> argv, const String& program, const ToolRunLimits& limits) {
+            // The resolved file and not @p program: a bare name may stand for a batch file
+            if (WindowsProcessText::IsBatchFile(argv.front())) {
+                return std::unexpected(WindowsProcessText::BatchFileRefusal(argv.front()));
+            }
             String line;
             for (const StringView argument : argv) {
                 WindowsProcessText::AppendArgument(line, argument);
