@@ -9,7 +9,7 @@ The same command on Windows. The build takes `windows-clang-release` (`windows-c
 | In the output | What |
 |---------------|------|
 | `BagiEngine/` | `BagiEngine.exe` (the target's executable under this name), its libraries (`vulkan-1.dll`), `THIRD_PARTY_NOTICES.txt`, `bagi-package.txt` with the second line `editor`, `content/` as in the app |
-| `BagiEngine-<engine version>-windows-x64.zip` | that folder under its name; unsigned, no installer |
+| `BagiEngine-<version>-windows-x64.zip` | that folder under its name; unsigned, no installer. `<version>` is the engine's, an app's own when it has a changelog |
 | `bagi-package.txt` | the marker of `run`; its first line is the executable in the folder |
 
 1. Copy the program. 2. Refuse, before the long copies, a binary that would not load on a friend's machine: `pe_imports.py` reads what the exe and every library import. Refused are a compiler runtime by name and, when the package does not hold it, a DLL that lies beside the build's executable or the Vulkan loader, which Windows has only with a GPU driver: the build deploys it from `VULKAN_SDK\Bin` or `external/Vulkan-Loader/Windows/Bin` (its README), and an export without one is refused. No allow list of Windows' own libraries: an incomplete one would refuse a good package. 3. Copy the content. 4. Cook the shaders with the packaged executable. 5. Write `content/platform/config/`: `windows/config/` (Vulkan, the SDL renderer when it cannot start) and with `--release-url` `ReleaseConfig.xml` (the build in it is the engine's commit count, as on macOS). 6. Zip.

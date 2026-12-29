@@ -5,6 +5,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/IWidget.h>
+#include <Widgets/AppDocuments/StartDocument.h>
 #include <Widgets/AppPanel/AppCommandRunner.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/AppPanel/AppEditorPanels.h>
@@ -143,7 +144,7 @@ namespace BECore {
         void SetKeepAgentChanges(bool keep);
 
         /// Once, at the first start of this editor over the folder of an older build's workspaces: a log line, a toast, and `panels.json` so it stays said
-        void SayWorkspacesAreTabs(const Path& userDirectory);
+        void SayWorkspacesAreTabs(const Path& layoutDirectory);
         /// Sets the font scale of ImGui (the colours and sizes are ImGuiTheme.h's, not a preference) and takes the layout the preferences ask for (`_wantedLayout`).
         /// Called at start and when the preferences change, not every frame.
         void ApplyPreferences(const EditorPreferences& preferences);
@@ -188,6 +189,7 @@ namespace BECore {
         AppEditorPanels _appPanels;
 
         Optional<PanelDock> _dock;
+        Optional<StartDocument> _startDocument;
         PanelRail _rail;
         PanelAll _allPanels;
         PanelList _places;  // every panel, for GetPanelPlaces

@@ -44,6 +44,8 @@ Every app executable has the cache variables `BAGI_TELEMETRY_URL_<App>` and `BAG
 
 `be_add_app_executable(... VERSION x.y.z)` (anything else is a `FATAL_ERROR`; default the engine version, read from `BECore/Utils/EngineVersion.h`, which is a configure dependency) is written to the export manifest (`version`) and to `<Name>.rc` (`BagiWindowsResource.cmake`): a VERSIONINFO and the icon `<app root>/windows/AppIcon.ico`, else the engine's `tools/export/windows/AppIcon.ico`. The `.rc` is a source of the executable itself, because the linker drops a resource object of a static library; `enable_language(RC)` is called in that file's directory scope (not allowed in a function), the toolchain file only names `rc.exe`. A Windows build only; the web and Android have no resource.
 
+An app that keeps a changelog of its own (`tools/changelog/CLAUDE.md`, "An app's changelog") takes the version from `<app root>/changelog/version.txt` instead (`be_app_changelog_version`, `BagiAppChangelog.cmake`; a configure dependency), so an explicit `VERSION` beside it is a `FATAL_ERROR`, and gets the ctest `<Name>ChangelogCheck`.
+
 ## Web-like build on the desktop
 
 The platform options are in `BagiPlatformOptions.cmake`; Emscripten forces Vulkan, SDL GPU, remote control and static SDL to the web values, but not `ENGINE_SINGLE_THREAD` (the web default is the threaded page). To check the web configuration without emsdk: `cmake --preset <release preset> -B build/webcheck -DENGINE_WITH_VULKAN=OFF -DENGINE_SINGLE_THREAD=ON`, then build `BagiStress BagiEngineTests`; run it with `ENGINE_SINGLE_THREAD` ON and OFF. It has no preset.

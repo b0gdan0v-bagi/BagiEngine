@@ -629,6 +629,16 @@ Entry: `leave-question`. Bump: patch.
 - A window that gets its document later, such as after a repaired file, takes Undo and Save without a new click.
 - In the sprite library a click in the atlas picture selects at the release, so a group or name being typed goes to its own sprite.
 
+## 1.89.0 - 2026-12-28 - Changelog: an app can keep a changelog and a version of its own
+
+Entry: `app-changelog-version`. Bump: minor.
+
+### Added
+
+- An app turns on a changelog of its own with one file, `changelog/version.txt`: the changelog tool, the merge of an entry and a check in the app's tests then work for it as for the engine. How: `tools/changelog/CLAUDE.md`, "An app's changelog".
+- The macOS and Windows packages of such an app show its version and carry `CHANGELOG.md`; on macOS the version of the engine stays in `BagiEngineVersion`. Web pages and APKs carry neither yet.
+- `FindAppRelease` (`BECore/FileSystem/AppRelease.h`) gives the running app its version and the path of its changelog.
+
 ## 1.88.3 - 2026-12-28 - Memory that was kept for good: text in transitions, dropped resources, post targets, Vulkan geometry
 
 Entry: `memory-never-given-back-mac`. Bump: patch.
@@ -751,6 +761,20 @@ Entry: `unreadable-is-not-empty-mac`. Bump: patch.
 - Script values (`ScriptStore`): a file that another program holds is waited for up to a second and is never written over unread; once it reads, its values are merged under those of the run.
 - Script values: a damaged file is renamed to `<slot>.save.refused` before the first write instead of being lost.
 - Telemetry: an answer to the consent question that could not be stored is written again, and a stored consent that was taken back does not return at the next launch.
+
+## 1.87.0 - 2026-12-27 - Export: the macOS app of an editor for Intel, and with a name of its own
+
+Entry: `export-mac-arch-and-name`. Bump: minor.
+
+### Added
+
+- `export.py build --app --arch arm64|x86_64` picks the processor of a macOS app; `arm64` stays the default. An `x86_64` app was tried under Rosetta only, not on an Intel Mac.
+- An app can name its editor's macOS app and give it a bundle id, in `macos/editor.json`. Without the file it stays `BagiEngine.app`.
+
+### Changed
+
+- The editor app of an app keeps its files in a folder of its own, `<program> Editor`, instead of sharing `Player` with the plain editor: edits saved in the old folder are not read by the new build.
+- The zip of an app that the downloaded macOS editor exports is named after the processor of that editor.
 
 ## 1.86.4 - 2026-12-27 - Control API: a closed connection cannot open an edit group
 
