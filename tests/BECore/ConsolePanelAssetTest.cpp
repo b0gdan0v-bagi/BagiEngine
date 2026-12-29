@@ -308,9 +308,12 @@ namespace BECore::Tests {
         const ImGuiItemRecord* clear = Find("Clear");
         ASSERT_NE(clear, nullptr);
         const ImVec2 afterTheButtons(clear->maxX + kRightOfTheButtons, clear->CenterY());
+        // The model reads the process-wide queue's counter, which an earlier case of this process may have raised: the view is set as the model would set it
+        View().lost = 0;
+        View().lostText = "0 lost";
+        Settle();
         EXPECT_FALSE(TooltipAt(afterTheButtons));
 
-        // The model reads the process-wide queue's counter, which a test cannot overflow: the view is set as the model would set it
         View().lost = 3;
         View().lostText = "3 lost";
         Settle();
