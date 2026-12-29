@@ -529,6 +529,7 @@ The restore points of the open project's files, newest first: `{points: [{point,
 
 - A point holds the files as they are after what `label` names; `author` is absent for changes no agent made.
 - `point`: that one alone, with the paths it `added`, `changed` and `removed`, and `notKept`, the files too large to keep. `limit`: points to list.
+- `problem`, `leftOut`: the last point could not be made, or lacks these entries, which cannot be read; a restore leaves them as they are.
 - Errors: `no_history`, `unknown_point`, `invalid_params`.
 
 ## project_restore

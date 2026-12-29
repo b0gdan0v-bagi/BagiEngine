@@ -329,6 +329,7 @@ def make_history_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         """The restore points of the project's files, newest first: {points: [{point, label, author?, added, changed, removed, ageSeconds, timeMs}], total, truncated?}.
 
         A point holds the files as they are after what its label names. point: that one alone, with the paths it changed.
+        problem, leftOut: the last point could not be made, or lacks these entries, which cannot be read; a restore leaves them as they are.
         """
         return call("project_history", bagi_mcp.given(point=point, limit=limit))
 
