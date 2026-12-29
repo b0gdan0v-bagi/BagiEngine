@@ -26,8 +26,8 @@ namespace BECore {
      * from a counter, so fields of the same name do not clash. A `PoolString` field changes its value only when its text is committed
      * (`InputCommittedText`), or by a pick or a drop; a `String` field at every key.
      *
-     * What the attributes of `BE_FIELD_ATTRS(...)` (`.claude/rules/reflection-module.md`), the field drawers, references, containers and marks look like:
-     * `src/Widgets/FieldDrawers/CLAUDE.md`, "What the property visitor draws".
+     * What the attributes of `BE_FIELD_ATTRS(...)` (`.claude/rules/reflection-module.md`), references, containers and marks look like:
+     * `src/Widgets/FieldDrawers/CLAUDE.md`, "What the property visitor draws"; the field drawers: "The registry" there.
      */
     class ImGuiPropertyVisitor : public IPropertyVisitor {
     public:

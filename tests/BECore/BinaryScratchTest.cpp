@@ -26,7 +26,7 @@ namespace BECore::Tests {
             BinarySerializer serializer;
             serializer.BeginObject("doc");
             for (size_t i = 0; i < kWideEntries; ++i) {
-                serializer.Write(NameOf(i), kBase + static_cast<int32_t>(i));
+                serializer.WriteAttribute(NameOf(i), kBase + static_cast<int32_t>(i));
             }
             serializer.EndObject();
             return serializer.GetData();
@@ -37,7 +37,7 @@ namespace BECore::Tests {
             BinarySerializer serializer;
             serializer.BeginObject("doc");
             for (size_t i = 0; i < kPooledEntries; ++i) {
-                serializer.Write(NameOf(i), PoolString::Intern(Format("binary_scratch_text_{}", i)));
+                serializer.WriteAttribute(NameOf(i), PoolString::Intern(Format("binary_scratch_text_{}", i)));
             }
             serializer.EndObject();
             return serializer.GetData();
@@ -49,7 +49,7 @@ namespace BECore::Tests {
             String name;
             for (size_t i = 0; i < kWideEntries; ++i) {
                 name = NameOf(i);
-                serializer.Write(name, kBase + static_cast<int32_t>(i));
+                serializer.WriteAttribute(name, kBase + static_cast<int32_t>(i));
                 name.assign(name.size(), '#');
             }
             serializer.EndObject();
@@ -77,7 +77,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.BeginObject("doc"));
         int32_t value = 0;
         for (size_t i = 0; i < kWideEntries; ++i) {
-            ASSERT_TRUE(reader.Read(NameOf(i), value));
+            ASSERT_TRUE(reader.ReadAttribute(NameOf(i), value));
             EXPECT_EQ(value, kBase + static_cast<int32_t>(i));
         }
         if constexpr (AllocTracker::kEnabled) {
@@ -94,7 +94,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(warm.LoadFromView(bytes.data(), bytes.size()));
             ASSERT_TRUE(warm.BeginObject("doc"));
             PoolString ignored;
-            ASSERT_TRUE(warm.Read(NameOf(0), ignored));  // interns the texts and gives the scratch arena its chunk
+            ASSERT_TRUE(warm.ReadAttribute(NameOf(0), ignored));  // interns the texts and gives the scratch arena its chunk
         }
 
         BinaryDeserializer reader;
@@ -102,13 +102,13 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.BeginObject("doc"));
         PoolString first;
         bool read = false;
-        const AllocCount count = CountAllocations([&] { read = reader.Read(NameOf(0), first); });
+        const AllocCount count = CountAllocations([&] { read = reader.ReadAttribute(NameOf(0), first); });
 
         ASSERT_TRUE(read);
         EXPECT_EQ(first, "binary_scratch_text_0"_intern);
         for (size_t i = 1; i < kPooledEntries; ++i) {
             PoolString text;
-            ASSERT_TRUE(reader.Read(NameOf(i), text));
+            ASSERT_TRUE(reader.ReadAttribute(NameOf(i), text));
             EXPECT_EQ(text, PoolString::Intern(Format("binary_scratch_text_{}", i)));
         }
         if constexpr (AllocTracker::kEnabled) {
@@ -133,7 +133,7 @@ namespace BECore::Tests {
             BinarySerializer serializer;
             serializer.BeginObject("doc");
             for (size_t i = 0; i < kWideEntries; ++i) {
-                serializer.Write(names[i], kBase + static_cast<int32_t>(i));
+                serializer.WriteAttribute(names[i], kBase + static_cast<int32_t>(i));
             }
             serializer.EndObject();
             written = serializer.GetData();
@@ -157,7 +157,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.BeginObject("doc"));
         int32_t value = 0;
         for (size_t i = 0; i < kWideEntries; ++i) {
-            ASSERT_TRUE(reader.Read(NameOf(i), value));
+            ASSERT_TRUE(reader.ReadAttribute(NameOf(i), value));
             EXPECT_EQ(value, kBase + static_cast<int32_t>(i));
         }
     }

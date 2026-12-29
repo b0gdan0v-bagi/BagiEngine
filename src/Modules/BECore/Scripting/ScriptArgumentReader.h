@@ -42,42 +42,6 @@ namespace BECore {
         ScriptArgumentReader(ScriptArgumentReader&&) = delete;
         ScriptArgumentReader& operator=(ScriptArgumentReader&&) = delete;
 
-        bool Read(StringView name, bool& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, int8_t& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, uint8_t& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, int16_t& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, uint16_t& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, int32_t& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, uint32_t& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, int64_t& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, uint64_t& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, float& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, double& outValue) override {
-            return ReadNumber(name, outValue);
-        }
-        bool Read(StringView name, String& outValue) override;
-        bool Read(StringView name, PoolString& outValue) override;
-
         bool ReadAttribute(StringView name, bool& outValue) override {
             return ReadNumber(name, outValue);
         }
@@ -111,12 +75,8 @@ namespace BECore {
         bool ReadAttribute(StringView name, double& outValue) override {
             return ReadNumber(name, outValue);
         }
-        bool ReadAttribute(StringView name, String& outValue) override {
-            return Read(name, outValue);
-        }
-        bool ReadAttribute(StringView name, PoolString& outValue) override {
-            return Read(name, outValue);
-        }
+        bool ReadAttribute(StringView name, String& outValue) override;
+        bool ReadAttribute(StringView name, PoolString& outValue) override;
 
         /// A math value or a struct
         bool BeginObject(StringView name) override;

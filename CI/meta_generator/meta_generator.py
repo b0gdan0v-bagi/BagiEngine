@@ -270,11 +270,6 @@ Examples:
     )
 
     parser.add_argument(
-        '--settings',
-        help='(Ignored, kept for backwards compatibility)'
-    )
-
-    parser.add_argument(
         '--include-dir', '-I',
         action='append',
         dest='include_dirs',

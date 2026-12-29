@@ -15,9 +15,9 @@ namespace BECore::Tests::BinaryStreams {
                 BinaryFormat::EntryView view;
                 bool parsed = false;
                 if (pool != nullptr) {
-                    parsed = BinaryFormat::ParseEntryV3(data, position, end, *table, pool->size(), view);
+                    parsed = BinaryFormat::ParseTabledEntry(data, position, end, *table, pool->size(), view);
                 } else {
-                    parsed = table != nullptr ? BinaryFormat::ParseEntryV2(data, position, end, *table, view) : BinaryFormat::ParseEntry(data, position, end, view);
+                    parsed = table != nullptr ? BinaryFormat::ParseTabledEntry(data, position, end, *table, table->count, view) : BinaryFormat::ParseEntry(data, position, end, view);
                 }
                 if (!parsed) {
                     ADD_FAILURE() << "ReadTree: the stream is not well formed";

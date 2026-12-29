@@ -397,7 +397,6 @@ class CodeGenerator:
             enums=enums_data,
             factory_deps=factory_deps_data,
             editor_commands=commands_data,
-            factory_bases=[],  # Factory bases are no longer generated separately
         )
 
         # Write output file
@@ -480,24 +479,3 @@ class CodeGenerator:
             factory_bases.append(factory_base)
         
         return factory_bases
-    
-    def should_regenerate(self, source_path: Path, output_path: Path) -> bool:
-        """
-        Check if generated file needs to be regenerated.
-        
-        Args:
-            source_path: Path to source file
-            output_path: Path to generated file
-            
-        Returns:
-            True if regeneration is needed
-        """
-        if not output_path.exists():
-            return True
-        
-        try:
-            source_mtime = source_path.stat().st_mtime
-            output_mtime = output_path.stat().st_mtime
-            return source_mtime > output_mtime
-        except OSError:
-            return True

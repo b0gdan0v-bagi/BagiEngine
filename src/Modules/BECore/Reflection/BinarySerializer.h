@@ -19,7 +19,7 @@ namespace BECore {
      * layout, with the hash of the PoolString that was written: it is never recomputed here). A PoolString over
      * ReaderLimits::kMaxPoolStringBytes is written inline like a String, because the section may hold only what a pool can
      * take; a reader reports the limit when it reads that entry into a PoolString. A String value
-     * (`Write(name, StringView)`) is never tabled, so it never reaches the pool of the reader. Both tables are sorted in the
+     * (`WriteAttribute(name, StringView)`) is never tabled, so it never reaches the pool of the reader. Both tables are sorted in the
      * image, so the same document gives the same bytes whatever order the texts were first written in.
      *
      * The working lists (the tables, the open scopes, the offsets to patch) live in an arena the serializer owns, so a
@@ -66,24 +66,8 @@ namespace BECore {
         /// never a half file. False if it cannot be written, and also, with nothing written, when GetLimitError() is not empty.
         bool SaveToFile(const Path& path) const;
 
-        using ISerializer::Write;
         using ISerializer::WriteAttribute;
 
-        void Write(StringView name, bool value) override;
-        void Write(StringView name, int8_t value) override;
-        void Write(StringView name, uint8_t value) override;
-        void Write(StringView name, int16_t value) override;
-        void Write(StringView name, uint16_t value) override;
-        void Write(StringView name, int32_t value) override;
-        void Write(StringView name, uint32_t value) override;
-        void Write(StringView name, int64_t value) override;
-        void Write(StringView name, uint64_t value) override;
-        void Write(StringView name, float value) override;
-        void Write(StringView name, double value) override;
-        void Write(StringView name, StringView value) override;
-        void Write(StringView name, const PoolString& value) override;
-
-        // Binary has no attributes: these write the same entries as Write()
         void WriteAttribute(StringView name, bool value) override;
         void WriteAttribute(StringView name, int8_t value) override;
         void WriteAttribute(StringView name, uint8_t value) override;

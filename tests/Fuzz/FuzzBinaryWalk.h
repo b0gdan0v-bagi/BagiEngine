@@ -94,9 +94,9 @@ namespace BECore::Fuzz::BinaryWalk {
                 BinaryFormat::EntryView entry;
                 bool parsed = false;
                 if (_pool != nullptr) {
-                    parsed = BinaryFormat::ParseEntryV3(_data, position, end, *_table, _pool->size(), entry);
+                    parsed = BinaryFormat::ParseTabledEntry(_data, position, end, *_table, _pool->size(), entry);
                 } else if (_table != nullptr) {
-                    parsed = BinaryFormat::ParseEntryV2(_data, position, end, *_table, entry);
+                    parsed = BinaryFormat::ParseTabledEntry(_data, position, end, *_table, _table->count, entry);
                 } else {
                     parsed = BinaryFormat::ParseEntry(_data, position, end, entry);
                 }
@@ -144,6 +144,9 @@ namespace BECore::Fuzz::BinaryWalk {
         }
 
     private:
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
         template <typename T>
         void ProbeType(const BinaryFormat::EntryView& entry) {
             const bool expected = IsTagOf<T>(entry.tag);
@@ -158,6 +161,7 @@ namespace BECore::Fuzz::BinaryWalk {
                 }
             }
         }
+#pragma GCC diagnostic pop
 
         /// Every Read / ReadAttribute overload for the name of a scalar entry: only the one of its own type may succeed
         void ProbeScalar(const BinaryFormat::EntryView& entry) {
@@ -259,7 +263,7 @@ namespace BECore::Fuzz::BinaryWalk {
         int32_t number = 0;
         String text;
         size_t count = 0;
-        FUZZ_CHECK(!reader.Read("a", number));
+        FUZZ_CHECK(!reader.ReadAttribute("a", number));
         FUZZ_CHECK(!reader.ReadAttribute("a", text));
         FUZZ_CHECK(!reader.BeginObject("a"));
         FUZZ_CHECK(!reader.BeginArray("a", "b", count));

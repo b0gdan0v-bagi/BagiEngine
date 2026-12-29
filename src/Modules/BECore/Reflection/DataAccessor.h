@@ -11,6 +11,7 @@
 #include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/SerializationTraits.h>
+#include <BECore/Reflection/ShapeTraits.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <EASTL/algorithm.h>
@@ -36,27 +37,10 @@ namespace BECore {
     struct Vec4;
     struct Vec4d;
 
-    // =========================================================================
-    // Internal helpers
-    // =========================================================================
-
     namespace Detail {
 
         template <typename Ptr>
-        struct IntrusivePtrPointeeType {};
-
-        template <typename T>
-        struct IntrusivePtrPointeeType<IntrusivePtr<T>> {
-            using type = T;
-        };
-
-        template <typename Ptr>
-        concept IsIntrusivePtr = requires {
-            typename IntrusivePtrPointeeType<Ptr>::type;
-        };
-
-        template <typename Ptr>
-        concept HasInnerFactory = IsIntrusivePtr<Ptr> && HasFactory<typename IntrusivePtrPointeeType<Ptr>::type>;
+        concept HasInnerFactory = IsPointerType<Ptr> && HasFactory<typename PointerTraits<Ptr>::Pointee>;
 
         template <typename T>
         concept HasInitialize = requires(T & t) {
@@ -81,9 +65,7 @@ namespace BECore {
 
     }  // namespace Detail
 
-    // =========================================================================
-    // DataAccessor<T> -- primary template (declared only: a type without a specialization is not reflected)
-    // =========================================================================
+    // DataAccessor<T>: the primary template is declared only, so a type without a specialization is not reflected
 
     namespace Ser {
 
@@ -97,22 +79,11 @@ namespace BECore {
             sizeof(DataAccessor<T>);
         };
 
-        // =================================================================
-        // Variant body: the `index` attribute and the active alternative under `value`, in the scope the caller opened
-        // (a field's own object, or an element of an array or a map). Defined before SaveElement / LoadElement, which call it:
-        // with a std::variant argument, ADL looks in namespace std only, so a later declaration here would not be found.
-        // =================================================================
+        // The variant body is the `index` attribute and the active alternative under `value`, in the scope the caller opened (a field's own object, or an element of an
+        // array or a map). It stands before SaveElement / LoadElement, which call it with a std::variant argument: ADL looks in namespace std only, so a later declaration
+        // would not be found.
 
         namespace Detail {
-
-            template <typename T>
-            struct IsVariantType : std::false_type {};
-
-            template <typename... Ts>
-            struct IsVariantType<std::variant<Ts...>> : std::true_type {};
-
-            template <typename T>
-            concept IsVariant = IsVariantType<T>::value;
 
             inline constexpr StringView kVariantIndexKey = "index";
             inline constexpr StringView kVariantValueKey = "value";
@@ -168,9 +139,7 @@ namespace BECore {
 
         }  // namespace Detail
 
-        // =================================================================
-        // Links (LinkTraits.h): the hooks of the serializer and the reader. Before the element helpers, which call them
-        // =================================================================
+        // The hooks of the serializer and the reader for links (LinkTraits.h) stand before the element helpers, which call them
 
         namespace Detail {
 
@@ -216,23 +185,19 @@ namespace BECore {
 
         }  // namespace Detail
 
-        // =================================================================
-        // Internal element helpers (used by vector/map specializations)
-        // =================================================================
-
         namespace Detail {
 
             template <typename T>
             void SaveElement(ISerializer& s, const T& item) {
-                if constexpr (IsVariant<T>) {
+                if constexpr (::BECore::Detail::IsVariantType<T>) {
                     SaveVariantBody(s, item);
                 } else if constexpr (IsObjectReference<T>) {
                     s.WriteAttribute("value", item.GetText());
                 } else if constexpr (::BECore::Detail::IsLink<T>) {
                     SaveLink(s, item, "value");
-                } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
+                } else if constexpr (::BECore::Detail::IsPointerType<T>) {
                     if (item) {
-                        using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
+                        using Pointee = typename ::BECore::Detail::PointerTraits<T>::Pointee;
                         if constexpr (HasFactory<Pointee>) {
                             s.WriteAttribute("type", item->GetTypeMeta().typeName);
                         } else if constexpr (requires { item->GetTypeMeta(); }) {
@@ -293,7 +258,7 @@ namespace BECore {
              */
             template <typename T>
             void LoadElement(IDeserializer& d, T& item) {
-                if constexpr (IsVariant<T>) {
+                if constexpr (::BECore::Detail::IsVariantType<T>) {
                     LoadVariantBody(d, item);
                 } else if constexpr (IsObjectReference<T>) {
                     PoolString text;
@@ -302,8 +267,8 @@ namespace BECore {
                     }
                 } else if constexpr (::BECore::Detail::IsLink<T>) {
                     LoadLink(d, item, "value");
-                } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
-                    using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
+                } else if constexpr (::BECore::Detail::IsPointerType<T>) {
+                    using Pointee = typename ::BECore::Detail::PointerTraits<T>::Pointee;
                     if (!item) {
                         // A view into the reader, used before the element is read: no copy of a long type name per element
                         StringView typeStr;
@@ -410,7 +375,7 @@ namespace BECore {
             /// Resizable lists write no element for a null pointer: an empty element would load as a new object
             template <typename T>
             bool IsNullPointer([[maybe_unused]] const T& item) {
-                if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
+                if constexpr (::BECore::Detail::IsPointerType<T>) {
                     return !item;
                 } else if constexpr (::BECore::Detail::IsLink<T>) {
                     return item == nullptr;
@@ -422,7 +387,7 @@ namespace BECore {
             template <typename Container>
             void SaveVectorLike(ISerializer& s, const Container& vec, eastl::string_view key) {
                 size_t count = vec.size();
-                if constexpr (::BECore::Detail::IsIntrusivePtr<typename Container::value_type> || ::BECore::Detail::IsLink<typename Container::value_type>) {
+                if constexpr (::BECore::Detail::IsPointerType<typename Container::value_type> || ::BECore::Detail::IsLink<typename Container::value_type>) {
                     count -= static_cast<size_t>(eastl::count_if(vec.begin(), vec.end(), [](const auto& item) { return IsNullPointer(item); }));
                 }
                 if (s.BeginArray(key, kGenericElementName, count)) {
@@ -474,7 +439,7 @@ namespace BECore {
             template <typename Container>
             void SaveVectorLikeFactory(ISerializer& s, const Container& vec, eastl::string_view key) {
                 using Ptr = typename Container::value_type;
-                using Base = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+                using Base = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
                 using Traits = FactoryTraits<Base>;
 
                 size_t count = vec.size();
@@ -493,7 +458,7 @@ namespace BECore {
             template <typename Container>
             bool LoadVectorLikeFactory(IDeserializer& d, Container& vec, eastl::string_view key) {
                 using Ptr = typename Container::value_type;
-                using Base = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+                using Base = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
                 using Traits = FactoryTraits<Base>;
 
                 size_t count = 0;
@@ -587,10 +552,6 @@ namespace BECore {
 
         }  // namespace Detail
 
-        // =================================================================
-        // Primitives (arithmetic types)
-        // =================================================================
-
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<std::is_arithmetic_v<T>>> {
             static void Save(ISerializer& s, const T& value, eastl::string_view key) {
@@ -601,10 +562,6 @@ namespace BECore {
                 return d.ReadAttribute(key, value);
             }
         };
-
-        // =================================================================
-        // Strings: String, a string of any allocator, FixedString
-        // =================================================================
 
         namespace Detail {
 
@@ -656,9 +613,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // TextView: written as a string, never read
-        // =================================================================
+        // TextView is written as a string and never read
 
         template <>
         struct DataAccessor<TextView> {
@@ -671,10 +626,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // PoolString
-        // =================================================================
-
         template <>
         struct DataAccessor<PoolString> {
             static void Save(ISerializer& s, const PoolString& value, eastl::string_view key) {
@@ -686,9 +637,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // NodeId: the number alone
-        // =================================================================
+        // NodeId is written as the number alone
 
         template <>
         struct DataAccessor<NodeId> {
@@ -701,9 +650,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // Object references: the text alone. Not kWalkable, so a diff takes one whole
-        // =================================================================
+        // Object references are written as the text alone. Not kWalkable, so a diff takes one whole
 
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<IsObjectReference<T>>> {
@@ -721,10 +668,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // Links to nodes and components
-        // =================================================================
-
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<::BECore::Detail::IsLink<T>>> {
             static void Save(ISerializer& s, const T& value, StringView key) {
@@ -735,10 +678,6 @@ namespace BECore {
                 return Detail::LoadLink(d, value, key);
             }
         };
-
-        // =================================================================
-        // Reflected enums (via IsReflectedEnum concept)
-        // =================================================================
 
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<IsReflectedEnum<T>>> {
@@ -761,9 +700,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
         // How a math value is written, for a reader that refuses another form; empty for every other type
-        // =================================================================
 
         template <typename T>
         inline constexpr StringView kWrittenForm{};
@@ -790,12 +727,8 @@ namespace BECore {
         template <>
         inline constexpr StringView kWrittenForm<Color> = "a colour {r, g, b, a}";
 
-        // =================================================================
-        // Reflected objects (types with Serialize/Deserialize methods)
-        // =================================================================
-
         template <typename T>
-        struct DataAccessor<T, std::enable_if_t<!std::is_arithmetic_v<T> && !std::is_enum_v<T> && !::BECore::Detail::IsIntrusivePtr<T> && ::BECore::Detail::HasSerialize<T, ISerializer> &&
+        struct DataAccessor<T, std::enable_if_t<!std::is_arithmetic_v<T> && !std::is_enum_v<T> && !::BECore::Detail::IsPointerType<T> && ::BECore::Detail::HasSerialize<T, ISerializer> &&
                                                 ::BECore::Detail::HasDeserialize<T, IDeserializer>>> {
             /// Marks the generic accessor of a shape: what it writes is what the value holds, so a diff may walk into it (Reflection/Diff/ValueAccess.h).
             /// Of an object it also says that a load reads into the value as it is, so a writer may leave members out
@@ -826,13 +759,9 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // IntrusivePtr (non-factory)
-        // =================================================================
-
         template <typename Ptr>
-        struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::IsIntrusivePtr<Ptr> && !::BECore::Detail::HasInnerFactory<Ptr>>> {
-            using T = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+        struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::IsPointerType<Ptr> && !::BECore::Detail::HasInnerFactory<Ptr>>> {
+            using T = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
 
             static constexpr bool kWalkable = true;
 
@@ -868,13 +797,9 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // IntrusivePtr (factory-managed)
-        // =================================================================
-
         template <typename Ptr>
         struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
-            using T = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+            using T = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
 
             static constexpr bool kWalkable = true;
 
@@ -915,7 +840,6 @@ namespace BECore {
                         if constexpr (::BECore::Detail::HasInitialize<T>) {
                             ptr->Initialize();
                         }
-                        // No Initialize(IDeserializer&) hook here: only the factory vector can drop a failed element (LoadElement).
                     }
                     d.EndObject();
                     return true;
@@ -924,11 +848,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::vector -- factory (polymorphic) case
-        // (an element with `bool Initialize(IDeserializer&)` gets it called in its own scope;
-        //  `false` drops the element and reports it, see Detail::LoadElement)
-        // =================================================================
+        // An element with `bool Initialize(IDeserializer&)` gets it called in its own scope; `false` drops the element and reports it (Detail::LoadElement)
 
         template <typename Ptr, typename Alloc>
         struct DataAccessor<eastl::vector<Ptr, Alloc>, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
@@ -943,10 +863,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::vector -- general case
-        // =================================================================
-
         template <typename Elem, typename Alloc>
         struct DataAccessor<eastl::vector<Elem, Alloc>, std::enable_if_t<!::BECore::Detail::HasInnerFactory<Elem>>> {
             static constexpr bool kWalkable = true;
@@ -959,10 +875,6 @@ namespace BECore {
                 return Detail::LoadVectorLike(d, vec, key);
             }
         };
-
-        // =================================================================
-        // eastl::fixed_vector -- factory (polymorphic) case
-        // =================================================================
 
         template <typename Ptr, size_t N, bool bOverflow, typename Alloc>
         struct DataAccessor<eastl::fixed_vector<Ptr, N, bOverflow, Alloc>, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
@@ -977,10 +889,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::fixed_vector -- general case
-        // =================================================================
-
         template <typename Elem, size_t N, bool bOverflow, typename Alloc>
         struct DataAccessor<eastl::fixed_vector<Elem, N, bOverflow, Alloc>, std::enable_if_t<!::BECore::Detail::HasInnerFactory<Elem>>> {
             static constexpr bool kWalkable = true;
@@ -994,10 +902,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::array<T, N>
-        // =================================================================
-
         template <typename T, size_t N>
         struct DataAccessor<eastl::array<T, N>> {
             static constexpr bool kWalkable = true;
@@ -1010,10 +914,6 @@ namespace BECore {
                 return Detail::LoadFixedArray(d, arr, key);
             }
         };
-
-        // =================================================================
-        // eastl::pair<A, B>
-        // =================================================================
 
         template <typename A, typename B>
         struct DataAccessor<eastl::pair<A, B>> {
@@ -1038,10 +938,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // std::optional<T>
-        // =================================================================
-
         template <typename T>
         struct DataAccessor<std::optional<T>> {
             static constexpr bool kWalkable = true;
@@ -1062,10 +958,6 @@ namespace BECore {
                 return false;
             }
         };
-
-        // =================================================================
-        // std::variant<Ts...> (Variant) and std::monostate
-        // =================================================================
 
         /**
          * @brief A Variant is an object `<key index="i">` holding the active alternative under `value` (an attribute for a scalar, a
@@ -1105,9 +997,7 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::unordered_map (HashMap) and eastl::fixed_hash_map (FixedHashMap) -- with sorted-key Save
-        // =================================================================
+        // Hash maps are saved with their keys sorted
 
         namespace Detail {
 
@@ -1267,10 +1157,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // eastl::map<K, V, Cmp, Alloc>
-        // =================================================================
-
         template <typename K, typename V, typename Cmp, typename Alloc>
         struct DataAccessor<eastl::map<K, V, Cmp, Alloc>> {
             static constexpr bool kWalkable = true;
@@ -1311,10 +1197,6 @@ namespace BECore {
             }
         };
 
-        // =================================================================
-        // Ser::Save / Ser::Load wrappers
-        // =================================================================
-
         template <typename T>
         void Save(ISerializer& s, const T& value, eastl::string_view key) {
             static_assert(HasDataAccessor<T>, "The type has no Ser::DataAccessor: it is not a reflected type (see Reflection/DataAccessor.h)");
@@ -1340,18 +1222,6 @@ namespace BECore {
                     return static_cast<uint64_t>(value);
                 }
             }
-
-            template <typename T>
-            struct IsOptionalType : std::false_type {};
-
-            template <typename T>
-            struct IsOptionalType<std::optional<T>> : std::true_type {};
-
-            template <typename T>
-            struct IsPairType : std::false_type {};
-
-            template <typename A, typename B>
-            struct IsPairType<eastl::pair<A, B>> : std::true_type {};  //-NoStd: the specialization names the type it matches
 
             /// A map: its mapped values are checked, the keys are not
             template <typename T>
@@ -1406,13 +1276,13 @@ namespace BECore {
                             d.ReportFinding(path, message);
                         }
                     }
-                } else if constexpr (IsVariant<T>) {
+                } else if constexpr (::BECore::Detail::IsVariantType<T>) {
                     const RangeSite alternative{&site, kVariantValueKey};
                     std::visit([&](const auto& active) { CheckRange(d, active, alternative, attributes); }, value);
-                } else if constexpr (IsPairType<T>::value) {
+                } else if constexpr (::BECore::Detail::IsPairType<T>) {
                     CheckRange(d, value.first, RangeSite{&site, "first"}, attributes);
                     CheckRange(d, value.second, RangeSite{&site, "second"}, attributes);
-                } else if constexpr (IsOptionalType<T>::value) {
+                } else if constexpr (::BECore::Detail::IsOptionalType<T>) {
                     if (value.has_value()) {
                         CheckRange(d, *value, site, attributes);
                     }

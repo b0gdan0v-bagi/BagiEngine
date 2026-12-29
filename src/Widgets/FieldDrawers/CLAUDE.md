@@ -8,7 +8,7 @@ A field drawer draws one reflected value in place of the generic editor. One reg
 
 - The dispatch offers a drawer of a type for reflected enums and compounds only (`IPropertyVisitor::VisitCustom`). A number, a `bool`, a `PoolString` and a `String` (any text field arrives as a `String`) take a named drawer only. A container takes none: its elements do, under the attributes of the container's field.
 - The type is exact: a drawer of `Color` does not draw a `UIColor`.
-- The inspector does around a drawer what it does around its own widgets (`ImGuiPropertyVisitor.h`): the default mark, the touch mark, the help tooltip, `readonly`, the undo step. A drawer writes the value, answers whether it changed it, and keeps no reference to it. A tooltip of a drawer's own item opens as usual and the field's text is appended to it.
+- The inspector does around a drawer what it does around its own widgets: the default mark, the touch mark, the help tooltip, `readonly`, the undo step. A drawer writes the value, answers whether it changed it, and keeps no reference to it. A tooltip of a drawer's own item opens as usual and the field's text is appended to it.
 
 ## Built-in drawers
 

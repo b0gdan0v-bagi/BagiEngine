@@ -14,7 +14,7 @@ namespace BECore::Tests {
         MakeDirectory(Path{folder.PathOf("data.xml.tmp")});
 
         XmlSerializer writer;
-        writer.Write("value", int32_t{2});
+        writer.WriteAttribute("value", int32_t{2});
 
         EXPECT_FALSE(writer.SaveToFile(file));
         EXPECT_EQ(ReadFile(file), old);

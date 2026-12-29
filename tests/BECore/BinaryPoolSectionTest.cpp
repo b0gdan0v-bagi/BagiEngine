@@ -181,10 +181,10 @@ namespace BECore::Tests {
         // tag PoolString, name 0, index 5
         Vector<uint8_t> entry = {BF::Tag::PoolString, 0, 0, 0, 0, 5, 0, 0, 0};
         BF::EntryView view;
-        EXPECT_FALSE(BF::ParseEntryV3(entry.data(), 0, entry.size(), table, 5, view));
-        EXPECT_TRUE(BF::ParseEntryV3(entry.data(), 0, entry.size(), table, 6, view));
+        EXPECT_FALSE(BF::ParseTabledEntry(entry.data(), 0, entry.size(), table, 5, view));
+        EXPECT_TRUE(BF::ParseTabledEntry(entry.data(), 0, entry.size(), table, 6, view));
         EXPECT_EQ(view.name, "n");
-        EXPECT_FALSE(BF::ParseEntryV2(entry.data(), 0, entry.size(), table, view));
+        EXPECT_FALSE(BF::ParseTabledEntry(entry.data(), 0, entry.size(), table, table.count, view));
     }
 
 }  // namespace BECore::Tests

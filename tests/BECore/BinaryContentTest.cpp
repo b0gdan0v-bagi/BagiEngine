@@ -147,17 +147,17 @@ namespace BECore::Tests {
             String kindAsString;
             int32_t dup = 0;
             const bool hasDup = reader.HasKey("dup");
-            reader.Read("count", count);
-            reader.Read("label", label);
-            reader.Read("kind", kind);
-            reader.Read("kindAsString", kindAsString);
-            reader.Read("dup", dup);
+            reader.ReadAttribute("count", count);
+            reader.ReadAttribute("label", label);
+            reader.ReadAttribute("kind", kind);
+            reader.ReadAttribute("kindAsString", kindAsString);
+            reader.ReadAttribute("dup", dup);
             String inner;
             if (reader.BeginObject("inner")) {
                 int32_t a = 0;
                 PoolString p;
-                reader.Read("a", a);
-                reader.Read("p", p);
+                reader.ReadAttribute("a", a);
+                reader.ReadAttribute("p", p);
                 inner = Format("{}/{}", a, p.ToStringView());
                 reader.EndObject();
             }
@@ -168,8 +168,8 @@ namespace BECore::Tests {
                     if (reader.BeginArrayElement()) {
                         int32_t id = 0;
                         PoolString tag;
-                        reader.Read("id", id);
-                        reader.Read("tag", tag);
+                        reader.ReadAttribute("id", id);
+                        reader.ReadAttribute("tag", tag);
                         items += Format("[{}:{}]", id, tag.ToStringView());
                         reader.EndArrayElement();
                     }
@@ -536,8 +536,8 @@ namespace BECore::Tests {
 
         PoolString kind;
         String asString;
-        ASSERT_TRUE(reader.Read("kind", kind));
-        ASSERT_TRUE(reader.Read("kindAsString", asString));
+        ASSERT_TRUE(reader.ReadAttribute("kind", kind));
+        ASSERT_TRUE(reader.ReadAttribute("kindAsString", asString));
         const PoolStringStats after = PoolString::GetStats();
         EXPECT_EQ(after.stringCount, before.stringCount);
         EXPECT_EQ(after.internCalls, before.internCalls);
@@ -607,7 +607,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(stamp.has_value()) << String(stamp.error()).c_str();
         EXPECT_EQ(stamp->layout, layout);
         PoolString kind;
-        EXPECT_TRUE(reader.Read("kind", kind));
+        EXPECT_TRUE(reader.ReadAttribute("kind", kind));
         EXPECT_EQ(kind.ToStringView(), StringView(texts[0]));
 
         const auto other = LoadContentBytes(View(Streams::Build({stamped(layout + 1), Streams::Pooled("kind", texts[0])}, options)), Verify(true));
@@ -641,7 +641,7 @@ namespace BECore::Tests {
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromBuffer(save));
         PoolString kind;
-        ASSERT_TRUE(reader.Read("kind", kind));
+        ASSERT_TRUE(reader.ReadAttribute("kind", kind));
         const Optional<PoolString> found = PoolString::Find(StringView(texts[0]));
         ASSERT_TRUE(found.has_value()) << "the reader hashed the text itself";
         EXPECT_EQ(kind, *found);

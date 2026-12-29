@@ -208,8 +208,8 @@ namespace BECore {
         if (!writer.BeginObject(BinaryFormat::ContentStampName)) {
             return false;
         }
-        writer.Write(kRootKey, rootTypeName);
-        writer.Write(kLayoutKey, *layout);
+        writer.WriteAttribute(kRootKey, rootTypeName);
+        writer.WriteAttribute(kLayoutKey, *layout);
         writer.EndObject();
         return true;
     }

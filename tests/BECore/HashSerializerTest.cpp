@@ -40,6 +40,9 @@ namespace BECore::Tests {
         EXPECT_EQ(hash, 0x6fd7a31252961917ull);
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(HashSerializer, FloatsHashAsTheirBitsWithOneZeroAndOneNaN) {
         const uint64_t hash = HashOf([](HashSerializer& s) {
             s.Write("f", 1.5f);
@@ -90,6 +93,7 @@ namespace BECore::Tests {
                       s.BeginArray("a", "item", count);
                   }));
     }
+#pragma GCC diagnostic pop
 
     TEST(HashSerializer, TheElementNameAndTheCountOfAnArrayAreNoPartOfTheHash) {
         const auto of = [](StringView elementName, size_t announced) {

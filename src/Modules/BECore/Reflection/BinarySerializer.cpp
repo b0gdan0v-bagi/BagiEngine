@@ -275,62 +275,6 @@ namespace BECore {
         AppendPoolIndex(value);
     }
 
-    void BinarySerializer::Write(StringView name, bool value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, int8_t value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, uint8_t value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, int16_t value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, uint16_t value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, int32_t value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, uint32_t value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, int64_t value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, uint64_t value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, float value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, double value) {
-        WriteScalar(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, StringView value) {
-        WriteString(name, value);
-    }
-
-    void BinarySerializer::Write(StringView name, const PoolString& value) {
-        WritePoolString(name, value);
-    }
-
-    // =============================================================================
-    // WriteAttribute methods (same entries as Write)
-    // =============================================================================
-
     void BinarySerializer::WriteAttribute(StringView name, bool value) {
         WriteScalar(name, value);
     }

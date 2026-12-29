@@ -170,7 +170,7 @@ namespace BECore {
         }
 
         if (Scope* const scope = NoteAsked(name, false, true); scope && _strictLayout) {
-            AddAskedName(scope->readElements, name);
+            scope->readElements.Add(name);
         }
         return FindXmlChild(_nodeStack.back(), name);
     }
@@ -214,28 +214,9 @@ namespace BECore {
     // Unknown keys
     // =============================================================================
 
-    namespace {
-
-        /// Each scope keeps a few names, and the arena is rewound with every scope: a small chunk is enough
-        constexpr size_t kScopeArenaChunkBytes = 4 * 1024;
-
-        /// The names a scope usually collects, reserved at once because an arena vector leaves its old blocks behind when it grows
-        constexpr size_t kExpectedAskedNames = 16;
-
-        bool Contains(const ArenaVector<StringView>& names, StringView name) {
-            for (const StringView known : names) {
-                if (known == name) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-    }  // namespace
-
     LinearArena& XmlDeserializer::GetScopeArena() const {
         if (!_scopeArena) {
-            _scopeArena = MakeUnique<LinearArena>("XmlDeserializer", kScopeArenaChunkBytes);
+            _scopeArena = MakeUnique<LinearArena>("XmlDeserializer", kAskedNamesArenaChunkBytes);
         }
         return *_scopeArena;
     }
@@ -245,18 +226,6 @@ namespace BECore {
         if (_scopeArena) {
             _scopeArena->Reset();
         }
-    }
-
-    void XmlDeserializer::AddAskedName(ArenaVector<StringView>& names, StringView name) const {
-        if (Contains(names, name)) {
-            return;
-        }
-        if (names.capacity() == 0) {
-            names.reserve(kExpectedAskedNames);
-        }
-        char* const text = GetScopeArena().Allocate<char>(name.size());
-        std::memcpy(text, name.data(), name.size());
-        names.push_back(StringView(text, name.size()));
     }
 
     void XmlDeserializer::SyncScopes() const {
@@ -275,10 +244,10 @@ namespace BECore {
         SyncScopes();
         Scope& scope = _scopes.back();
         if (asAttribute) {
-            AddAskedName(scope.askedAttributes, name);
+            scope.askedAttributes.Add(name);
         }
         if (asElement) {
-            AddAskedName(scope.askedElements, name);
+            scope.askedElements.Add(name);
         }
         return &scope;
     }
@@ -315,18 +284,13 @@ namespace BECore {
         GetScopeArena().Rewind(mark);
     }
 
-    bool XmlDeserializer::FindingsFull() const {
-        const Vector<DeserializeError>& list = GetDiagnostics() == DiagnosticsMode::Warn ? GetWarnings() : GetErrors();
-        return list.size() >= ReaderLimits::kMaxRecordedErrors;
-    }
-
     String XmlDeserializer::QuoteName(StringView name) {
         const StringView shown = CutText(name, ReaderLimits::kMaxQuotedValueBytes);
         return Format("'{}{}'", shown, shown.size() < name.size() ? "..." : "");
     }
 
     void XmlDeserializer::ReportUnknown(const Scope& scope, StringView kind, StringView name) {
-        const String hint = MakeDidYouMeanHint(name, {&scope.askedAttributes, &scope.askedElements});
+        const String hint = MakeDidYouMeanHint(name, {&scope.askedAttributes.View(), &scope.askedElements.View()});
         ReportFinding(name, Format("Unknown {} {}{}", kind, QuoteName(name), hint));
     }
 
@@ -347,7 +311,7 @@ namespace BECore {
                 return;
             }
             const StringView name = attribute.name();
-            if (!Contains(scope.askedAttributes, name)) {
+            if (!scope.askedAttributes.Contains(name)) {
                 ReportUnknown(scope, "attribute", name);
             }
         }
@@ -359,7 +323,7 @@ namespace BECore {
         const LinearArena::Mark reportedMark = arena.GetMark();
         {
             // Views into the document, which outlives the check; the list is the arena's and goes back with the mark below
-            ArenaVector<StringView> reported{ArenaAllocator(arena)};
+            AskedNames reported(arena);
             for (const pugi::xml_node child : scope.node.children()) {
                 if (FindingsFull()) {
                     break;
@@ -368,11 +332,8 @@ namespace BECore {
                     continue;
                 }
                 const StringView name = child.name();
-                if (!Contains(scope.askedElements, name) && !Contains(reported, name)) {
-                    if (reported.capacity() == 0) {
-                        reported.reserve(kExpectedAskedNames);
-                    }
-                    reported.push_back(name);
+                if (!scope.askedElements.Contains(name) && !reported.Contains(name)) {
+                    reported.AddBorrowed(name);
                     ReportUnknown(scope, "element", name);
                 }
             }
@@ -466,7 +427,7 @@ namespace BECore {
             return;
         }
         // The names are those the code asked for, each of which a read has searched the children for already
-        for (const StringView name : scope.readElements) {
+        for (const StringView name : scope.readElements.View()) {
             const pugi::xml_node first = FindXmlChild(scope.node, name);
             if (const pugi::xml_node second = first ? SkipToElement(first.next_sibling(), name) : pugi::xml_node(); second) {
                 ReportLayout(name, Format("Repeated element {}", QuoteName(name)), second);

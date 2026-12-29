@@ -271,6 +271,9 @@ namespace BECore::Tests {
         }
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlDeserializerAllocTest, TheSerializerCopiesNeitherNamesNorValues) {
         constexpr size_t kFields = 400;
         constexpr StringView kLongValue = "a value that is well over the twenty-three bytes a small string keeps";
@@ -303,5 +306,6 @@ namespace BECore::Tests {
             GTEST_SKIP() << kNoAllocTracker;
         }
     }
+#pragma GCC diagnostic pop
 
 }  // namespace BECore::Tests

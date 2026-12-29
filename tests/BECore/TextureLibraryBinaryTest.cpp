@@ -154,8 +154,8 @@ namespace BECore::Tests {
         const uint64_t layout = ComputeLayoutHash(kRootName).value_or(0);
         BinarySerializer writer;
         ASSERT_TRUE(writer.BeginObject(BinaryFormat::ContentStampName));
-        writer.Write("root", kRootName);
-        writer.Write("layout", layout ^ 1);
+        writer.WriteAttribute("root", kRootName);
+        writer.WriteAttribute("layout", layout ^ 1);
         writer.EndObject();
         library.Write(writer);
         WriteContentBytes(_folder / "TextureLibrary.bin", writer.GetData());

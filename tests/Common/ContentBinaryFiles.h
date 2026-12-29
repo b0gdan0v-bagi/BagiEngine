@@ -25,8 +25,8 @@ namespace BECore::Tests {
     Vector<uint8_t> StampedContentBytesWithLayout(StringView rootTypeName, uint64_t layout, const T& object) {
         BinarySerializer writer;
         EXPECT_TRUE(writer.BeginObject(BinaryFormat::ContentStampName));
-        writer.Write("root", rootTypeName);
-        writer.Write("layout", layout);
+        writer.WriteAttribute("root", rootTypeName);
+        writer.WriteAttribute("layout", layout);
         writer.EndObject();
         object.Serialize(writer);
         return writer.GetData();

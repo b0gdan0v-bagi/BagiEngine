@@ -57,46 +57,46 @@ namespace BECore::JsonWrite {
 public:                                                                                                                                                                                                \
     /** @brief The class this marker stands in: a derived class with none of its own inherits it, and is told by that */                                                                               \
     using ReflectedClass = ClassName;                                                                                                                                                                  \
-    /** @brief Get the type name as string_view */                                                                                                                                                     \
+                                                                                                                                                                                                       \
     static BECore::StringView GetStaticTypeName();                                                                                                                                                     \
-    /** @brief Get the number of reflected fields */                                                                                                                                                   \
+                                                                                                                                                                                                       \
     static size_t GetStaticFieldCount();                                                                                                                                                               \
-    /** @brief Iterate over all reflected fields (mutable) */                                                                                                                                          \
+                                                                                                                                                                                                       \
     template <typename Func>                                                                                                                                                                           \
-    static constexpr void ForEachFieldStatic(ClassName& obj, Func&& func);                                                                                                                             \
-    /** @brief Iterate over all reflected fields (const) */                                                                                                                                            \
+    [[deprecated("unused by the engine, removed in the next major release")]] static constexpr void ForEachFieldStatic(ClassName& obj, Func&& func);                                                   \
+                                                                                                                                                                                                       \
     template <typename Func>                                                                                                                                                                           \
-    static constexpr void ForEachFieldStatic(const ClassName& obj, Func&& func);                                                                                                                       \
-    /** @brief Get static ClassMeta for this type (defined in generated code) */                                                                                                                       \
+    [[deprecated("unused by the engine, removed in the next major release")]] static constexpr void ForEachFieldStatic(const ClassName& obj, Func&& func);                                             \
+                                                                                                                                                                                                       \
     static const ::BECore::ClassMeta& GetStaticTypeMeta();                                                                                                                                             \
-    /** @brief Get runtime ClassMeta for this instance (virtual -- correct type returned through base pointer) */                                                                                      \
+                                                                                                                                                                                                       \
     virtual const ::BECore::ClassMeta& GetTypeMeta() const {                                                                                                                                           \
         return GetStaticTypeMeta();                                                                                                                                                                    \
     }                                                                                                                                                                                                  \
-    /** @brief Check if this instance is of type T */                                                                                                                                                  \
+                                                                                                                                                                                                       \
     template <typename T>                                                                                                                                                                              \
     bool Is() const {                                                                                                                                                                                  \
         return GetTypeMeta() == T::GetStaticTypeMeta();                                                                                                                                                \
     }                                                                                                                                                                                                  \
-    /** @brief Cast to type T, returns nullptr if type mismatch */                                                                                                                                     \
+                                                                                                                                                                                                       \
     template <typename T>                                                                                                                                                                              \
     T* Cast() {                                                                                                                                                                                        \
         return Is<T>() ? static_cast<T*>(this) : nullptr;                                                                                                                                              \
     }                                                                                                                                                                                                  \
-    /** @brief Cast to type T (const), returns nullptr if type mismatch */                                                                                                                             \
+                                                                                                                                                                                                       \
     template <typename T>                                                                                                                                                                              \
     const T* Cast() const {                                                                                                                                                                            \
         return Is<T>() ? static_cast<const T*>(this) : nullptr;                                                                                                                                        \
     }                                                                                                                                                                                                  \
-    /** @brief Serialize all reflected fields to ISerializer (write/save) */                                                                                                                           \
+                                                                                                                                                                                                       \
     virtual void Serialize(::BECore::ISerializer& s) const;                                                                                                                                            \
-    /** @brief Deserialize all reflected fields from IDeserializer (read/load) */                                                                                                                      \
+                                                                                                                                                                                                       \
     virtual void Deserialize(::BECore::IDeserializer& d);                                                                                                                                              \
     /** @brief Write the reflected fields as one JSON object (keys sorted, as `Serialize` saves them) */                                                                                               \
     virtual void WriteJson(::BECore::JsonWriter& w) const;                                                                                                                                             \
     /** @brief Write the members of this class into the object a JsonWriter has open, merged by key with @p outer, the classes below it (JsonWriteReflect.h) */                                        \
     virtual void WriteJsonMembers(::BECore::JsonWriter& w, ::BECore::JsonWrite::MemberMerge* outer) const;                                                                                             \
-    /** @brief Visit all reflected fields for in-place editing (e.g. ImGui inspector) */                                                                                                               \
+                                                                                                                                                                                                       \
     virtual bool AcceptPropertyVisitor(::BECore::IPropertyVisitor& v);                                                                                                                                 \
                                                                                                                                                                                                        \
 private:                                                                                                                                                                                               \
@@ -112,20 +112,20 @@ public:
 
 #define BE_EVENT(EventName)                                                                                                                                                                            \
 public:                                                                                                                                                                                                \
-    /** @brief Get the event type name as string_view */                                                                                                                                               \
+    /** @brief The functions declared here are defined in the generated .gen.hpp */                                                                                                                    \
     static BECore::StringView GetStaticTypeName();                                                                                                                                                     \
-    /** @brief Get static ClassMeta for this event type (defined in generated code) */                                                                                                                 \
+                                                                                                                                                                                                       \
     static const ::BECore::ClassMeta& GetStaticTypeMeta();                                                                                                                                             \
-    /** @brief Get event type hash for efficient dispatch */                                                                                                                                           \
+                                                                                                                                                                                                       \
     static uint64_t GetStaticTypeHash();                                                                                                                                                               \
-    /** @brief Get the number of reflected fields */                                                                                                                                                   \
+                                                                                                                                                                                                       \
     static size_t GetStaticFieldCount();                                                                                                                                                               \
-    /** @brief Iterate over all reflected fields (const) */                                                                                                                                            \
+                                                                                                                                                                                                       \
     template <typename Func>                                                                                                                                                                           \
-    static constexpr void ForEachFieldStatic(const EventName& obj, Func&& func);                                                                                                                       \
-    /** @brief Serialize all reflected fields to ISerializer (write/save) */                                                                                                                           \
+    [[deprecated("unused by the engine, removed in the next major release")]] static constexpr void ForEachFieldStatic(const EventName& obj, Func&& func);                                             \
+                                                                                                                                                                                                       \
     void Serialize(::BECore::ISerializer& s) const;                                                                                                                                                    \
-    /** @brief Deserialize all reflected fields from IDeserializer (read/load) */                                                                                                                      \
+                                                                                                                                                                                                       \
     void Deserialize(::BECore::IDeserializer& d);                                                                                                                                                      \
     /** @brief Write the reflected fields as one JSON object (keys sorted, as `Serialize` saves them) */                                                                                               \
     void WriteJson(::BECore::JsonWriter& w) const;                                                                                                                                                     \
@@ -142,7 +142,7 @@ public:
 
 /**
  * @brief Marks a method for ReflectionTraits<T>::methods: it is listed in the type's schema and, when `MethodDesc::callable`, found
- * and called by name from outside (`CallMethod`); `InvokeMethod` calls it by name with arguments known at compile time.
+ * and called by name from outside (`CallMethod`).
  *
  * A method nothing outside may call (a lifecycle override the loader calls through its base) is not marked.
  *

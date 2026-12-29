@@ -142,61 +142,61 @@ namespace BECore {
         }
     }
 
-    void JsonStreamSerializer::Write(StringView name, bool value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, bool value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, int8_t value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, int8_t value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, uint8_t value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, uint8_t value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, int16_t value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, int16_t value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, uint16_t value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, uint16_t value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, int32_t value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, int32_t value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, uint32_t value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, uint32_t value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, int64_t value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, int64_t value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, uint64_t value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, uint64_t value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, float value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, float value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, double value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, double value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, StringView value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, StringView value) {
         PutScalar(name, value);
     }
 
-    void JsonStreamSerializer::Write(StringView name, const PoolString& value) {
+    void JsonStreamSerializer::WriteAttribute(StringView name, const PoolString& value) {
         PutScalar(name, value);
     }
 
     void JsonStreamSerializer::WriteNodeLink(StringView name, const SceneNode* node) {
         if (_writesLinks && node != nullptr && IsLive(*node)) {
-            Write(name, node->GetRuntimeId());
+            WriteAttribute(name, node->GetRuntimeId());
         }
     }
 
@@ -227,58 +227,6 @@ namespace BECore {
                 WriteComponent(*_writer, typeName, node->GetRuntimeId());
                 return;
         }
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, bool value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, int8_t value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, uint8_t value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, int16_t value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, uint16_t value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, int32_t value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, uint32_t value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, int64_t value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, uint64_t value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, float value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, double value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, StringView value) {
-        Write(name, value);
-    }
-
-    void JsonStreamSerializer::WriteAttribute(StringView name, const PoolString& value) {
-        Write(name, value);
     }
 
     bool JsonStreamSerializer::BeginObject(StringView name) {

@@ -9,7 +9,7 @@ paths:
 
 ## Overview
 
-`BE_EVENT` is a lightweight reflection macro for event types: static type metadata, field iteration and non-virtual `Serialize` / `Deserialize`, with no virtual dispatch and no vptr of its own. It is independent of `EventBase<T>` (the dispatch side, see `src/Modules/Events/CLAUDE.md`).
+`BE_EVENT` is a lightweight reflection macro for event types: static type metadata and non-virtual `Serialize` / `Deserialize`, with no virtual dispatch and no vptr of its own. It is independent of `EventBase<T>` (the dispatch side, see `src/Modules/Events/CLAUDE.md`).
 
 ## BE_EVENT vs BE_CLASS
 
@@ -21,7 +21,6 @@ paths:
 | **GetTypeMeta() instance** | no | yes (virtual, correct through a base pointer) |
 | **Is\<T\>() / Cast\<T\>()** | no | yes |
 | **Serialize / Deserialize** | yes (non-virtual) | yes (virtual) |
-| **ForEachFieldStatic** | const only | mutable and const |
 | **BE_REFLECT_FIELD** | yes | yes |
 | **BE_FUNCTION**, `AcceptPropertyVisitor` | no | yes |
 | **Use case** | Events | Classes / polymorphic types |
@@ -34,7 +33,7 @@ paths:
 - You need reflection for serialization or logging.
 
 **Use `BE_CLASS` when:**
-- You need `Is<T>()` / `Cast<T>()`, polymorphic inheritance with a factory, mutable field iteration or method reflection.
+- You need `Is<T>()` / `Cast<T>()`, polymorphic inheritance with a factory, or method reflection.
 
 ## Usage Pattern
 
@@ -54,7 +53,6 @@ struct MyEvent {
 | `GetStaticTypeHash()` | `uint64_t` type hash |
 | `GetStaticTypeName()` | `StringView` |
 | `GetStaticFieldCount()` | Number of reflected fields |
-| `ForEachFieldStatic(obj, func)` | Constexpr iteration over fields (const only) |
 | `Serialize(ISerializer&) const` / `Deserialize(IDeserializer&)` | Write / read the reflected fields |
 
 ## Combining with EventBase

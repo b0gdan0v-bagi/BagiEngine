@@ -99,11 +99,6 @@ namespace BECore {
         return false;
     }
 
-    bool CommandLineDeserializer::FindingsFull() const {
-        const size_t recorded = GetDiagnostics() == DiagnosticsMode::Warn ? GetWarnings().size() : _errors.size();
-        return recorded >= ReaderLimits::kMaxRecordedErrors;
-    }
-
     void CommandLineDeserializer::FinishLoad() {
         if (GetDiagnostics() == DiagnosticsMode::Off) {
             return;
