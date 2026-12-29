@@ -22,6 +22,7 @@ namespace BECore {
     class RunStateNotes;
     class Scene;
     class SceneNode;
+    struct ClassMeta;
 
     namespace SceneEvents {
         struct SceneUpdateEvent;
@@ -325,5 +326,8 @@ namespace BECore {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) bool _enabled = true;
         bool _toldDetached = false;  // OnDetached() ran since the last OnAttached()
     };
+
+    /// IComponent::AllowsSeveral() of the class of @p meta, false where no object of it can be made. It makes a new object of the class to ask it
+    [[nodiscard]] bool AllowsSeveral(const ClassMeta& meta);
 
 }  // namespace BECore

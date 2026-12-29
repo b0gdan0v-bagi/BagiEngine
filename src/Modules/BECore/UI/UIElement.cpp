@@ -68,6 +68,10 @@ namespace BECore {
         return nullptr;
     }
 
+    bool UIElement::HoldsComponent(StringView typeName) const {
+        return eastl::any_of(components.begin(), components.end(), [typeName](const IntrusivePtr<UIComponent>& component) { return component && component->GetTypeMeta().typeName == typeName; });
+    }
+
     bool UIElement::HasInSubtree(const UIElement& searched) const {
         if (this == &searched) {
             return true;

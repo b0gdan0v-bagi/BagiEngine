@@ -1,6 +1,7 @@
 #include "SceneEditHistory.h"
 
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditInternal.h>
 #include <BECore/Edit/FieldTextMerge.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditCommands.h>
@@ -20,9 +21,6 @@
 namespace BECore {
 
     namespace {
-
-        /// The serialized name of the node's own field that `SceneNodeLayerCommand` writes
-        constexpr StringView kLayerField = "layer";
 
         /// The serialized name of the field of a canvas element that the elements of the node file pair by
         constexpr StringView kElementNameField = "name";
@@ -63,10 +61,6 @@ namespace BECore {
         /// No file holds a component of the root, so while the scenes are edited it takes none; a Stop takes back what a Play gives it
         bool TakesComponent(Scene& scene, const SceneNode& node) {
             return CoreManager::GetPlaySession().IsEditing() ? IsBelowRoot(scene, node) : IsInScene(scene, node);
-        }
-
-        bool HoldsPart(const UIElement& element, StringView typeName) {
-            return eastl::any_of(element.components.begin(), element.components.end(), [&](const IntrusivePtr<UIComponent>& part) { return part && part->GetTypeMeta().typeName == typeName; });
         }
 
         /// The rect of one canvas element at both ends of a run of steps
@@ -131,11 +125,6 @@ namespace BECore {
                     out.push_back(element);
                 }
             }
-        }
-
-        uint32_t CountOfClass(const SceneNode& node, StringView type) {
-            return static_cast<uint32_t>(
-                eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
         }
 
         /// The record of the removal of a component of a class that allows several, the one of @p identity; @p pending as EditJournal::RemovalOrdinal() takes it
@@ -618,7 +607,7 @@ namespace BECore {
                 if (element != nullptr) {
                     element->ReadAttributeView("type", added);
                 }
-                if (owner != nullptr && HoldsPart(*owner, added)) {
+                if (owner != nullptr && owner->HoldsComponent(added)) {
                     return std::unexpected(PropertyError{PropertyErrorCode::component_exists, "path '{}': the element holds a component of that class already"_format(path)});
                 }
             }
@@ -1142,7 +1131,7 @@ namespace BECore {
         if (size >= ReaderLimits::kMaxArrayElements) {
             return refuse(PropertyErrorCode::out_of_range, "the list is full");
         }
-        if (isPart && HoldsPart(*owner, part)) {
+        if (isPart && owner->HoldsComponent(part)) {
             return refuse(PropertyErrorCode::component_exists, "the element holds a component of that class already");
         }
         return {};

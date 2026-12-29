@@ -215,12 +215,6 @@ namespace BECore {
             return meta;
         }
 
-        /// Asks a new object of the class: the answer is the class's, not the object's
-        bool AllowsSeveral(const ClassMeta& meta) {
-            const IntrusivePtr<IComponent> component = AbstractFactory<IComponent>::GetInstance().Create(meta);
-            return component && component->AllowsSeveral();
-        }
-
         String IdentityOf(JsonView entry) {
             String identity;
             // One without the member is matched by its order

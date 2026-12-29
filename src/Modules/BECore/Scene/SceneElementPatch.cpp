@@ -927,9 +927,10 @@ namespace BECore {
             return removed;
         }
 
-        bool AllowsSeveral(StringView type) {
-            const IntrusivePtr<IComponent> component = AbstractFactory<IComponent>::GetInstance().Create(type);
-            return component && component->AllowsSeveral();
+        /// False for a type this build does not have
+        bool TypeAllowsSeveral(StringView type) {
+            const ClassMeta* const meta = AbstractFactory<IComponent>::GetInstance().FindMeta(type);
+            return meta && AllowsSeveral(*meta);
         }
 
         /// The groups of the patches of a reference that name a component of its node by its identity, each once
@@ -971,7 +972,7 @@ namespace BECore {
             const Vector<String> groups = IdentityGroups(others);
             for (const pugi::xml_node override : ElementsNamed(list, kComponentElementName)) {
                 const char* type = override.attribute(kComponentTypeAttribute.data()).value();
-                if (FindOverride(other.child(kComponentsElementName.data()), type) || !AllowsSeveral(type)) {
+                if (FindOverride(other.child(kComponentsElementName.data()), type) || !TypeAllowsSeveral(type)) {
                     continue;
                 }
                 const auto said = eastl::find_if(others.begin(), others.end(), [&](const PatchEntry& entry) {
@@ -1015,7 +1016,7 @@ namespace BECore {
                     const char* type = override.attribute(kComponentTypeAttribute.data()).value();
                     const pugi::xml_node is = FindOverride(currentList, type);
                     const pugi::xml_node old = FindOverride(baseList, type);
-                    return !FindOverride(targetList, type) && !(is && old && SameText(is, old)) && AllowsSeveral(type);
+                    return !FindOverride(targetList, type) && !(is && old && SameText(is, old)) && TypeAllowsSeveral(type);
                 };
                 const Vector<pugi::xml_node> ours = ElementsNamed(currentList, kComponentElementName);
                 const Vector<pugi::xml_node> theirs = ElementsNamed(baseList, kComponentElementName);
@@ -1036,7 +1037,7 @@ namespace BECore {
             bool dropped = false;
             for (const pugi::xml_node override : ElementsNamed(targetList, kComponentElementName)) {
                 const char* type = override.attribute(kComponentTypeAttribute.data()).value();
-                if (spelledByOverride && !FindOverride(currentList, type) && !FindOverride(baseList, type) && AllowsSeveral(type)) {
+                if (spelledByOverride && !FindOverride(currentList, type) && !FindOverride(baseList, type) && TypeAllowsSeveral(type)) {
                     targetList.remove_child(override);
                     dropped = true;
                 }
