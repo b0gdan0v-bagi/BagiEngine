@@ -327,7 +327,6 @@ namespace BECore {
         RefreshWorkflowRows(workflow);
         _shownWorkflowIndex = view.workflowIndex;
         view.workflowPreview = _form.GetWorkflow();
-        view.knownWorkflow = workflow != nullptr;
         view.unknownWorkflow = view.usesWorkflows && workflow == nullptr;
         view.unknownWorkflowText = view.unknownWorkflow ? Format("The service does not know the workflow '{}'", _form.GetWorkflow()) : String();
         view.hasSettings = !empty && (view.usesWorkflows ? workflow != nullptr : provider != nullptr);

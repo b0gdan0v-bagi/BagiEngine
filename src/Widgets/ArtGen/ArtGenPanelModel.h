@@ -75,7 +75,6 @@ namespace BECore {
         BE_REFLECT_FIELD ArtGenServiceLine line = ArtGenServiceLine::ControlOff;
         BE_REFLECT_FIELD String statusText;
         BE_REFLECT_FIELD PanelTextStyle statusStyle = PanelTextStyle::Warning;
-        BE_REFLECT_FIELD bool controlListening = false;
         /// Start the service turned the control API on and it is still off
         BE_REFLECT_FIELD bool controlFailed = false;
         BE_REFLECT_FIELD bool connected = false;
@@ -248,7 +247,6 @@ namespace BECore {
         /// The form's provider takes a workflow and names one the service does not describe: no Settings
         BE_REFLECT_FIELD bool unknownWorkflow = false;
         BE_REFLECT_FIELD String unknownWorkflowText;
-        BE_REFLECT_FIELD bool knownWorkflow = false;
         /// The service described where the Settings come from: the workflow, or the provider that has none
         BE_REFLECT_FIELD bool hasSettings = false;
         BE_REFLECT_FIELD bool isAudio = false;

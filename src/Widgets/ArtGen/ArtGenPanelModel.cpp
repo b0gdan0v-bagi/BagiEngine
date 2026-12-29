@@ -349,7 +349,6 @@ namespace BECore {
         ArtGenSession& session = GetSession();
         ArtGenServiceView& view = _view.service;
         const ArtGenServiceStatus& status = session.GetServiceStatus();
-        view.controlListening = control.listening;
         view.controlFailed = !control.listening && _bridgeWaitsForControl;
         view.connected = _connected;
         const StringView name(_serviceProvider);
