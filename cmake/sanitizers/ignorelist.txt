@@ -1,6 +1,7 @@
 # Compile-time ignore list of the sanitizer builds (-fsanitize-ignorelist=, cmake/BagiFuzz.cmake): a file is compiled without the named
-# check. It is the only way to silence a finding here: the runtime suppressions of UBSAN_OPTIONS do not apply to a build with
-# -fno-sanitize-recover (its abort handlers ignore them), and that flag is what makes a finding fail a test.
+# check. It is the only way to silence a UBSan finding or an instrumented ASan check: the runtime suppressions of UBSAN_OPTIONS do not
+# apply to a build with -fno-sanitize-recover (its abort handlers ignore them), and that flag is what makes a finding fail a test.
+# Reports of ASan's run-time interceptors out of a library that cannot be rebuilt are in asan.supp.
 # Format: a section [<check>] and under it src:<glob> lines (the glob matches the path as the compiler got it, so it starts with *; on
 # Windows a path can mix both slashes and, through ccache's base_dir, be relative (`..\..\external\SDL_image\src\miniz.h`), so a *
 # stands for every separator).
