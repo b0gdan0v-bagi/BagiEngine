@@ -1,5 +1,6 @@
 #include <BECore/Audio/AudioClip.h>
 #include <BECore/Audio/AudioManager.h>
+#include <Common/MachineProbes.h>
 #include <Common/Printers.h>
 #include <CoreSDL/SDLAudioBackend.h>
 #include <SDL3/SDL.h>
@@ -29,11 +30,12 @@ namespace BECore::Tests {
     class SDLAudioBackendTest : public ::testing::Test {
     protected:
         void SetUp() override {
+            if (!HasDummyAudioDriver()) {
+                GTEST_SKIP() << kNoDummyAudioDriverSkip;
+            }
             backend = New<SDLAudioBackend>();
             backend->SetHeadless(true);
-            if (!backend->Open(kVoices)) {
-                GTEST_SKIP() << "SDL has no dummy audio driver here: " << SDL_GetError();
-            }
+            ASSERT_TRUE(backend->Open(kVoices)) << SDL_GetError();
         }
 
         void TearDown() override {

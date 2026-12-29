@@ -207,6 +207,15 @@
             }
         },
         {
+            "name": "desktop-single-thread",
+            "hidden": true,
+            "description": "A desktop build without worker threads, so that its tests run what the single-thread page does. No Vulkan, so no SDL GPU either",
+            "cacheVariables": {
+                "ENGINE_SINGLE_THREAD": "ON",
+                "ENGINE_WITH_VULKAN": "OFF"
+            }
+        },
+        {
             "name": "host-macos",
             "hidden": true,
             "condition": {
@@ -237,6 +246,11 @@
             "name": "macos-debug",
             "displayName": "macOS Clang Debug",
             "inherits": ["ninja", "host-macos", "clang", "debug"]
+        },
+        {
+            "name": "macos-debug-single-thread",
+            "displayName": "macOS Clang Debug, single thread",
+            "inherits": ["ninja", "host-macos", "clang", "desktop-single-thread", "debug"]
         },
         {
             "name": "macos-release",
@@ -347,6 +361,11 @@
             "name": "windows-clang-debug",
             "displayName": "Windows Clang Ninja Debug",
             "inherits": ["ninja", "host-windows", "windows-toolchain", "clang", "no-module-scan", "debug"]
+        },
+        {
+            "name": "windows-clang-debug-single-thread",
+            "displayName": "Windows Clang Ninja Debug, single thread",
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "clang", "no-module-scan", "desktop-single-thread", "debug"]
         },
         {
             "name": "windows-clang-release",
@@ -494,6 +513,12 @@
             "configurePreset": "macos-debug"
         },
         {
+            "name": "macos-debug-single-thread",
+            "displayName": "macOS Clang Debug, single thread",
+            "inherits": "build-macos",
+            "configurePreset": "macos-debug-single-thread"
+        },
+        {
             "name": "macos-release",
             "displayName": "macOS Clang Release",
             "inherits": "build-macos",
@@ -606,6 +631,12 @@
             "displayName": "Windows Clang Ninja Debug",
             "inherits": "build-windows",
             "configurePreset": "windows-clang-debug"
+        },
+        {
+            "name": "windows-clang-debug-single-thread",
+            "displayName": "Windows Clang Ninja Debug, single thread",
+            "inherits": "build-windows",
+            "configurePreset": "windows-clang-debug-single-thread"
         },
         {
             "name": "windows-clang-release",
@@ -791,6 +822,16 @@
         { "name": "macos-debug-fast", "inherits": ["test-fast", "macos-debug"] },
         { "name": "macos-debug-smoke", "inherits": ["test-smoke", "macos-debug"] },
         { "name": "macos-debug-scenarios", "inherits": ["test-scenarios", "macos-debug"] },
+        {
+            "name": "macos-debug-single-thread",
+            "displayName": "macOS Clang Debug, single thread",
+            "inherits": "test-macos",
+            "configurePreset": "macos-debug-single-thread"
+        },
+        { "name": "macos-debug-single-thread-all", "inherits": ["test-all", "macos-debug-single-thread"] },
+        { "name": "macos-debug-single-thread-fast", "inherits": ["test-fast", "macos-debug-single-thread"] },
+        { "name": "macos-debug-single-thread-smoke", "inherits": ["test-smoke", "macos-debug-single-thread"] },
+        { "name": "macos-debug-single-thread-scenarios", "inherits": ["test-scenarios", "macos-debug-single-thread"] },
         {
             "name": "macos-release",
             "displayName": "macOS Clang Release",
@@ -978,6 +1019,16 @@
         { "name": "windows-clang-debug-fast", "inherits": ["test-fast", "windows-clang-debug"] },
         { "name": "windows-clang-debug-smoke", "inherits": ["test-smoke", "windows-clang-debug"] },
         { "name": "windows-clang-debug-scenarios", "inherits": ["test-scenarios", "windows-clang-debug"] },
+        {
+            "name": "windows-clang-debug-single-thread",
+            "displayName": "Windows Clang Ninja Debug, single thread",
+            "inherits": "test-windows",
+            "configurePreset": "windows-clang-debug-single-thread"
+        },
+        { "name": "windows-clang-debug-single-thread-all", "inherits": ["test-all", "windows-clang-debug-single-thread"] },
+        { "name": "windows-clang-debug-single-thread-fast", "inherits": ["test-fast", "windows-clang-debug-single-thread"] },
+        { "name": "windows-clang-debug-single-thread-smoke", "inherits": ["test-smoke", "windows-clang-debug-single-thread"] },
+        { "name": "windows-clang-debug-single-thread-scenarios", "inherits": ["test-scenarios", "windows-clang-debug-single-thread"] },
         {
             "name": "windows-clang-release",
             "displayName": "Windows Clang Ninja Release",

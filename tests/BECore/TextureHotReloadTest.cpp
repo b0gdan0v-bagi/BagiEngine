@@ -9,6 +9,7 @@
 #include <BECore/Resource/TextureHotReload.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
+#include <Common/MachineProbes.h>
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -67,16 +68,22 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
+            if (!HasDummyVideoDriver()) {
+                GTEST_SKIP() << kNoDummyVideoDriverSkip;
+            }
+            if (!HasSoftwareRenderDriver()) {
+                GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+            }
             _window = New<SDLMainWindow>();
             _window->SetHeadless(true);
             if (!_window->Initialize(kWindowConfig)) {
                 _window.Reset();
-                GTEST_SKIP() << "no headless window: " << SDL_GetError();
+                FAIL() << "no headless window: " << SDL_GetError();
             }
             _renderer = New<SDLRendererBackend>();
             if (!_renderer->Initialize(*_window)) {
                 _renderer.Reset();
-                GTEST_SKIP() << "no software renderer: " << SDL_GetError();
+                FAIL() << "no software renderer: " << SDL_GetError();
             }
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             _manager.RegisterLoader(New<SDLTextureLoader>());

@@ -4,7 +4,7 @@ Loaded when `web_smoke.py` or a test of `tools/web` is worked on; the tools them
 
 ## The runner of the renderers' test pages
 
-`web_gl_tests.py --build <folder>` runs `BagiWebGlTests` or `BagiWebGpuTests`, whichever the folder holds (how they are built and what they hold: `.claude/rules/tests-module.md`, "GPU tests"); its browser, verdicts and exit codes are in its docstring. The program's arguments reach it as `?arg=` of the address, and it tells its end by a console line of `tests/Common/web_test_shell.html`.
+`web_gl_tests.py --build <folder>` runs `BagiWebGlTests` or `BagiWebGpuTests`, whichever the folder holds (how they are built and what they hold: `.claude/rules/tests-module.md`, "GPU tests"); its browser, verdicts and exit codes are in its docstring. The program's arguments reach it as `?arg=` of the address, and it tells its end by a console line of `tests/Common/web_test_shell.html`. `web_pages_check.py` builds a page and runs it for the full run.
 
 ## The streamed folders in a browser
 

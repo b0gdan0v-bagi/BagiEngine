@@ -227,6 +227,18 @@ def test_a_full_run_on_windows_runs_the_profile_preset_too(rig, monkeypatch):
     assert record["presets"] == ["windows-clang-debug-all", "windows-clang-profile-editor-all"] and "profile" not in record
 
 
+def test_a_full_run_on_macos_runs_the_profile_preset_with_the_editor(rig, monkeypatch):
+    monkeypatch.setattr(alltests, "PROFILE_PRESETS", REAL_PROFILE_PRESETS)
+    monkeypatch.setattr(alltests.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(alltests, "DEFAULT_PRESETS", REAL_DEFAULT_PRESETS)
+    declared = {"testPresets": [{"name": "macos-debug-all"}, {"name": "macos-profile-editor-all"}]}
+    (rig.repo / alltests.PRESETS_FILE).write_text(json.dumps(declared), encoding="utf-8")
+    git(rig.repo, "commit", "-q", "-a", "-m", "mac presets")
+    assert rig.run() == alltests.EXIT_GREEN
+    record = rig.results()["results"][git(rig.repo, "rev-parse", "HEAD")]
+    assert record["presets"] == ["macos-debug-all", "macos-profile-editor-all"] and "profile" not in record
+
+
 def test_the_run_leaves_the_background_band_before_its_first_build_step(rig, monkeypatch):
     seen = []
     monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: seen.append((restart, rig.calls("cmake"))))

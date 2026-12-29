@@ -6,7 +6,7 @@
 namespace BECore::Tests {
 
     /// Why an allocation check is skipped: without the tracker the counters stay zero, so the check could not fail
-    inline constexpr const char* kNoAllocTracker = "allocations are counted only with BE_PROFILER_ALLOC (the macos-profile preset); the other checks of the case ran";
+    inline constexpr const char* kNoAllocTracker = "allocations are counted only with BE_PROFILER_ALLOC (a profile preset); the other checks of the case ran";
 
     /**
      * Runs @p body and fails the case when it allocated on the calling thread. Without the tracker the body still runs and

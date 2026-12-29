@@ -208,10 +208,22 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s ${BAGI_ENGINE_DIR}/tools/telemetry/tests -p test_*.py)
     set_tests_properties(BagiTelemetryTool PROPERTIES TIMEOUT 600)
     # the app of that template from nothing, built and tested: a second build of the engine, which takes every core and only
-    # the full run affords; a sanitizer, fuzz, coverage or profiler run would build a plain Debug app all the same
-    if(NOT BE_SANITIZERS AND NOT ENGINE_COVERAGE AND NOT ENGINE_PROFILER)
+    # the full run affords; a sanitizer, fuzz, coverage, profiler or single-thread run would build a plain Debug app all the same
+    if(NOT BE_SANITIZERS AND NOT ENGINE_COVERAGE AND NOT ENGINE_PROFILER AND NOT ENGINE_SINGLE_THREAD)
         add_test(NAME BagiNewAppBuild COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/newapp/tests/build_app_test.py)
         set_tests_properties(BagiNewAppBuild PROPERTIES LABELS extended RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 1800)
+    endif()
+    # the gtest pages of the two renderers of a browser, built with Emscripten and run in a headless Chromium: a web build of its own,
+    # so only the full run affords it, once; 77 without the SDK or the web venv, while a failed cook or build of a page is a failure
+    if(NOT BE_SANITIZERS AND NOT ENGINE_COVERAGE AND NOT ENGINE_PROFILER AND NOT ENGINE_SINGLE_THREAD)
+        foreach(_PAGE_API WebGl WebGpu)
+            string(TOLOWER ${_PAGE_API} _PAGE_API_NAME)
+            add_test(NAME Bagi${_PAGE_API}PageTests
+                COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/web/tests/web_pages_check.py --api ${_PAGE_API_NAME}
+                    --build ${CMAKE_BINARY_DIR} --cmake ${CMAKE_COMMAND})
+            # RUN_SERIAL: the builds take every core; only a hang may end it
+            set_tests_properties(Bagi${_PAGE_API}PageTests PROPERTIES LABELS extended RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 3600)
+        endforeach()
     endif()
     # a quoted include is allowed only for a source file's own header; every other include is <...> from an include root
     add_test(NAME BagiIncludeStyle
