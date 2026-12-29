@@ -56,7 +56,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 **Findings of a config load:** a read through `CreateDeserializer` reports an unknown key, a missing `required` field and a value outside `range` as `LOG_WARNING` `Config 'X': path: message`, so a typo never silently does nothing. `--strict-config` makes them errors, and also what a read would pass over, such as a repeated element (`reflection-module.md`, "Serialization"). A reader that drives the deserializer itself calls `FinishLoad()` before it logs; one that takes keys of the same file beside the reflected struct calls `NoteKnownKey`. Never switch the mode off to silence a config. An app checks its own files with `ExpectConfigFilesClean` (`tests/Common/ConfigFilesCheck.h`).
 
-A list of factory objects (widgets, runtime tests, log sinks, assert handlers) is a reflected holder with one `Vector<IntrusivePtr<Base>>` field read by `MakeFromConfig<Holder>`, not a `type` loop with your own `AbstractFactory` call. The loader skips `enabled="false"` and an element without `type`, reports an unknown `type`, and drops an element whose `Initialize` returns `false`, where the base declares one.
+A list of factory objects (widgets, log sinks, assert handlers) is a reflected holder with one `Vector<IntrusivePtr<Base>>` field read by `MakeFromConfig<Holder>`, not a `type` loop with your own `AbstractFactory` call. The loader skips `enabled="false"` and an element without `type`, reports an unknown `type`, and drops an element whose `Initialize` returns `false`, where the base declares one.
 
 ## Adding a config
 

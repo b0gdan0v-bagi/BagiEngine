@@ -12,7 +12,6 @@
 #include <BECore/Logger/LoggerManager.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Scene/SceneManager.h>
-#include <BECore/Tests/TestList.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <BECore/Widgets/WidgetList.h>
 #include <Common/ConfigFilesCheck.h>
@@ -60,7 +59,6 @@ namespace BECore::Tests {
                 {"EditorConfig", [](IDeserializer& d) { EditorConfig{}.Deserialize(d); }},
                 {"FieldHelpConfig", [](IDeserializer& d) { FieldHelpConfig{}.Deserialize(d); }},
                 {ConfigNames::inputActions.View(), [](IDeserializer& d) { InputActions{}.Deserialize(d); }},
-                {"TestsConfig", [](IDeserializer& d) { New<Tests::TestList>()->Deserialize(d); }},
                 {"RenderQualityConfig", [](IDeserializer& d) { RenderQualitySettings{}.Deserialize(d); }},
                 {"SDLWindowConfig",
                  [](IDeserializer& d) {
