@@ -1,8 +1,7 @@
 #include "HeightMapLoader.h"
 
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ContentRead.h>
 #include <BECore/Terrain/HeightMapResource.h>
 #include <Generated/HeightMapLoader.gen.hpp>
 
@@ -15,14 +14,13 @@ namespace BECore {
     }
 
     IntrusivePtr<IResource> HeightMapLoader::Load(PoolString path) {
-        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
-        if (realPath.Empty()) {
-            LOG_ERROR("HeightMapLoader: cannot open '{}'", path.ToStringView());
-            return HeightMapResource::CreateFailed(path);
-        }
-        auto bytes = ReadFileBytes(realPath, kMaxHeightMapBytes);
+        auto bytes = ReadContentBytes(CoreManager::GetFileSystem(), path.ToStringView(), kMaxHeightMapBytes);
         if (!bytes) {
-            LOG_ERROR("HeightMapLoader: cannot read '{}': {}", path.ToStringView(), bytes.error());
+            if (bytes.error().failure == ContentReadFailure::NotAFile) {
+                LOG_ERROR("HeightMapLoader: cannot open '{}'", path.ToStringView());
+            } else {
+                LOG_ERROR("HeightMapLoader: cannot read '{}': {}", path.ToStringView(), bytes.error().reason);
+            }
             return HeightMapResource::CreateFailed(path);
         }
         return HeightMapResource::Create(path, std::move(*bytes));

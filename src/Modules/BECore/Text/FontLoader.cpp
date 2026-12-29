@@ -1,8 +1,8 @@
 #include "FontLoader.h"
 
 #include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ContentRead.h>
 #include <BECore/Text/Font.h>
 #include <Generated/FontLoader.gen.hpp>
 
@@ -16,14 +16,13 @@ namespace BECore {
 
     IntrusivePtr<IResource> FontLoader::Load(PoolString path) {
         BE_PROFILE_SCOPE("FontLoader::Load");
-        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
-        if (realPath.Empty()) {
-            LOG_ERROR("FontLoader: cannot open '{}'", path.ToStringView());
-            return Font::CreateFromMemory(path, {});
-        }
-        auto bytes = ReadFileBytes(realPath);
+        auto bytes = ReadContentBytes(CoreManager::GetFileSystem(), path.ToStringView(), kDefaultMaxFileBytes);
         if (!bytes) {
-            LOG_ERROR("FontLoader: cannot read '{}': {}", path.ToStringView(), bytes.error());
+            if (bytes.error().failure == ContentReadFailure::NotAFile) {
+                LOG_ERROR("FontLoader: cannot open '{}'", path.ToStringView());
+            } else {
+                LOG_ERROR("FontLoader: cannot read '{}': {}", path.ToStringView(), bytes.error().reason);
+            }
             return Font::CreateFromMemory(path, {});
         }
 

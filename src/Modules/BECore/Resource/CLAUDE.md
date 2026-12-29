@@ -101,6 +101,8 @@ A `SpriteRendererComponent` with `loadInBackground` requests its texture and fil
 
 ## Adding a loader
 
+A loader reads a content file through `ContentRead.h`, which keeps the path inside the content.
+
 A loader whose work runs on any thread derives from `BackgroundResourceLoader` and implements `CanLoad` and `Load`; another derives from `IResourceLoader` and implements `LoadAsync` / `LoadSync` too (`SDL/CoreSDL/SDLTextureLoader.h`). Both declare `BE_CLASS(MyLoader)`. A loader of textures overrides `MakesTextures()`, which keeps a pending load of one reloadable. A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
 
 `LoadAsync` should leave the calling thread (`co_await SwitchToBackground()`, `TaskSystem/Awaitables.h`). A texture loader's does not, because it uploads: `Request` is their background form (`SDL/CoreSDL/ImageLoadJob.h`).

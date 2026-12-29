@@ -1,8 +1,8 @@
 #include "UIWebDocumentLoader.h"
 
 #include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ContentRead.h>
 #include <BECore/UI/UIDocument.h>
 #include <BECore/UI/UIWebCompiler.h>
 #include <Generated/UIWebDocumentLoader.gen.hpp>
@@ -14,11 +14,7 @@ namespace BECore {
         constexpr StringView kHtmlExtension = ".ui.html";
 
         Optional<String> ReadVirtualFile(StringView virtualPath) {
-            const Path resolved = CoreManager::GetFileSystem().ResolveContentPath(virtualPath);
-            if (resolved.Empty()) {
-                return std::nullopt;
-            }
-            auto text = ReadTextFile(resolved);
+            auto text = ReadContentText(CoreManager::GetFileSystem(), virtualPath, kDefaultMaxFileBytes);
             if (!text) {
                 return std::nullopt;
             }

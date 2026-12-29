@@ -1,22 +1,21 @@
 #include "ModelLoader.h"
 
 #include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/ModelResource.h>
+#include <BECore/Resource/ContentRead.h>
 #include <Generated/ModelLoader.gen.hpp>
 
 namespace BECore {
 
     std::expected<IntrusivePtr<ModelResource>, String> ReadModelFile(const FileSystem& fileSystem, PoolString path) {
-        const Path realPath = fileSystem.ResolveContentPath(path.ToStringView());
-        if (realPath.Empty()) {
-            return std::unexpected(String("cannot open the file"));
-        }
-        const auto bytes = ReadFileBytes(realPath);
+        const auto bytes = ReadContentBytes(fileSystem, path.ToStringView(), kDefaultMaxFileBytes);
         if (!bytes) {
-            return std::unexpected("cannot read the file: {}"_format(bytes.error()));
+            if (bytes.error().failure == ContentReadFailure::NotAFile) {
+                return std::unexpected(String("cannot open the file"));
+            }
+            return std::unexpected("cannot read the file: {}"_format(bytes.error().reason));
         }
         auto model = ImportGlb({bytes->data(), bytes->size()});
         if (!model) {

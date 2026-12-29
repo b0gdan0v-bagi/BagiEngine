@@ -1,9 +1,8 @@
 #include "MaterialLoader.h"
 
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
+#include <BECore/Resource/ContentRead.h>
 #include <Generated/MaterialLoader.gen.hpp>
 
 namespace BECore {
@@ -16,13 +15,10 @@ namespace BECore {
     }  // namespace
 
     std::expected<MaterialAsset, Vector<String>> ReadMaterialFile(const FileSystem& fileSystem, StringView virtualPath) {
-        const auto realPath = fileSystem.ResolveContentPath(virtualPath);
-        if (realPath.Empty()) {
-            return std::unexpected(Vector<String>{String("cannot open the file")});
-        }
-        const auto text = ReadTextFile(realPath, kMaxMaterialBytes);
+        const auto text = ReadContentText(fileSystem, virtualPath, kMaxMaterialBytes);
         if (!text) {
-            return std::unexpected(Vector<String>{String(text.error())});
+            const bool notAFile = text.error().failure == ContentReadFailure::NotAFile;
+            return std::unexpected(Vector<String>{notAFile ? String("cannot open the file") : text.error().reason});
         }
         return ReadMaterialAsset(*text);
     }
