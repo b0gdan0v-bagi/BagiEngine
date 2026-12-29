@@ -4,6 +4,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/Projects/Builds/ProjectFetch.h>
 #include <Widgets/Projects/ProjectFingerprintJob.h>
@@ -56,7 +57,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool open = false;
         BE_REFLECT_FIELD Vector<LocalProjectRow> local;
         BE_REFLECT_FIELD bool noLocal = true;
-        /// Why the last click did nothing
+        /// Why the last click did nothing, or why the projects of this computer are not all listed
         BE_REFLECT_FIELD String error;
         BE_REFLECT_FIELD bool hasError = false;
 
@@ -90,10 +91,15 @@ namespace BECore {
         BE_CLASS(ProjectsPanelModel)
     public:
         ProjectsPanelModel();
+        /// One last try of a row that `RetryRecord` still has to write
+        ~ProjectsPanelModel() override;
 
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
         bool RunCommand(StringView id, StringView argument) override;
+
+        /// Records the open project again, once due, where the list of projects did not take it; `Update` calls it
+        void RetryRecord(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
 
         void SetLauncher(ProgramLauncher launcher) {
             _launcher = std::move(launcher);
@@ -147,6 +153,7 @@ namespace BECore {
 
         /// Once per model: records the open project, or opens the dialog where none is
         void Start();
+        void Record(UserFileRetry::Clock::time_point now);
         void Open();
         void CloseDialog();
         /// Reads the library, keeping what is known of the files of a folder whose record stayed
@@ -188,6 +195,9 @@ namespace BECore {
         ProgramLauncher _launcher;
         /// Made at the first use: the user folder of the editor is asked for only then
         Optional<ProjectLibrary> _library;
+        /// The open project, to record it again while `_retry` is pending
+        Path _openProject;
+        UserFileRetry _retry;
         UniquePtr<IBagiCiRunner> _listRunner;
         /// Until the first fetch, which hands it to `_fetch`
         UniquePtr<IBagiCiRunner> _fetchRunner;

@@ -27,6 +27,8 @@ namespace BECore {
         JsonMemberMap extra;
         /// The file is no JSON object; the next write moves it aside (`MoveUserFileAside`) instead of replacing it
         bool broken = false;
+        /// The file could not be read now: the rest holds the defaults and is not what the file holds
+        bool unread = false;
     };
 
     /// Reads the text of `terminal.json`: `launcher` is a key of `GetTerminalLauncherKey`, `chats` a list of `{id, kind, title, slot}` and `nextChatId` a
@@ -53,13 +55,15 @@ namespace BECore {
          * @brief Reads @p file and takes the slots: the lowest free one as its own, and each other free one whose chats still fit in
          * `kMaxTerminalChats`
          *
-         * `chats` of the result are those of the slots held, each id once, and `nextChatId` is above them. An empty @p file gives the defaults. With
-         * no slot left there are no chats, and this editor's are not remembered either. Writes nothing to @p file. Once per object.
+         * `chats` of the result are those of the slots held, each id once and at most `kMaxTerminalChats` (the rest stay in the file), and
+         * `nextChatId` is above them. An empty @p file gives the defaults. With no slot left there are no chats, and this editor's are not remembered
+         * either. A file that cannot be read now gives the defaults with `unread` set. Writes nothing to @p file. Once per object.
          */
         [[nodiscard]] TerminalSettings Open(Path file);
 
         /// Under `<file>.lock`, on the file as it is then: the entries of the slots not held stay, and @p snapshot, under this editor's own slot,
-        /// replaces those of the held ones. @p picked is the launcher chosen here since the last write, none keeps the file's. Nothing with no file
+        /// replaces those of the held ones. The chats of the held slots that `Open` did not give stay, under another id where theirs is taken.
+        /// @p picked is the launcher chosen here since the last write, none keeps the file's. Refused while the file cannot be read. Nothing with no file
         [[nodiscard]] std::expected<void, String> Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked);
 
     private:
@@ -75,6 +79,10 @@ namespace BECore {
         /// Where this editor's chats are written, 0 when every slot was taken
         uint32_t _ownSlot = 0;
         Vector<Slot> _slots;
+        /// Chats of the held slots that were never brought back: every write puts them into the file again
+        Vector<TerminalRestoredChat> _kept;
+        /// `Open` could not read the file and no write has since, so what the held slots have in it is not known yet
+        bool _unread = false;
     };
 
 }  // namespace BECore

@@ -4,6 +4,7 @@
 #include <BECore/Utils/Singleton.h>
 #include <Events/RenderEvents.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/Terminal/TerminalChats.h>
 #include <Widgets/Terminal/TerminalSettings.h>
 
@@ -20,11 +21,12 @@ namespace BECore {
     class TerminalChatsHost : public Singleton<TerminalChatsHost>, public SubscriptionHolder {
     public:
         TerminalChatsHost();
-        ~TerminalChatsHost() override = default;
+        /// One last write of what a refused one left
+        ~TerminalChatsHost() override;
 
         /// Reads @p settingsFile and puts its chats back, not begun; an empty path reads and writes none. Only the first call does anything, so a widget
         /// made again keeps the chats as they are
-        void Open(Path settingsFile);
+        void Open(Path settingsFile, UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
 
         [[nodiscard]] TerminalChats& GetChats() {
             return _chats;
@@ -41,11 +43,12 @@ namespace BECore {
             _pickedLauncher = kind;
         }
 
-        /// Writes the list and the last choice; a failure is one warning, and the list counts as written so it is not tried every frame
-        void Persist();
+        /// Writes the list and the last choice. A refused write, or a file `Open` could not read, is tried again by `Update` until it succeeds
+        /// (`UserFileRetry`)
+        void Persist(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
 
-        /// Updates the chats and writes the file when the list changed
-        void Update();
+        /// Updates the chats and writes the file when the list changed or the next try is due
+        void Update(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
 
         /// While shown, the widget calls `Update` itself, so that a closed chat's window is gone before anything is drawn
         void SetShown(bool shown) {
@@ -63,6 +66,7 @@ namespace BECore {
         /// Chosen since the last write
         Optional<TerminalLauncherKind> _pickedLauncher;
         uint32_t _savedVersion = 0;
+        UserFileRetry _retry;
         TerminalChats _chats;
     };
 
