@@ -19,14 +19,9 @@ namespace BECore::ConfigDeclarations {
             return SameType(*field.type, DescribeType<NamedFormulas>());
         }
 
-        /// What `FieldDesc::save` and `address` of @p field take: the part of @p object that declares the field
-        void* OwnerOf(const TypedRef& object, const FieldRef& field) {
-            return static_cast<char*>(object.object) + field.offset - field.field->offset;
-        }
-
         template <typename T>
         T& ValueOf(const TypedRef& object, const FieldRef& field) {
-            return *static_cast<T*>(field.field->address(OwnerOf(object, field)));
+            return *static_cast<T*>(field.field->address(field.OwnerIn(object.object)));
         }
 
     }  // namespace
@@ -128,7 +123,7 @@ namespace BECore::ConfigDeclarations {
             while (node.remove_child(name.c_str())) {
             }
             XmlSerializer written;
-            field.field->save(OwnerOf(field.field == replaced ? replacement : object, field), written);
+            field.field->save(field.OwnerIn((field.field == replaced ? replacement : object).object), written);
             for (const pugi::xml_node child : written.GetRootNode().children()) {
                 node.append_copy(child);
             }

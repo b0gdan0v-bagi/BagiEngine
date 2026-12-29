@@ -6,11 +6,6 @@ namespace BECore {
 
     namespace {
 
-        /// What `FieldDesc::save` and `address` of @p field take: the part of @p object that declares it
-        void* FieldOwner(const TypedRef& object, const FieldRef& field) {
-            return static_cast<char*>(object.object) + field.offset - field.field->offset;
-        }
-
         /// A field that is written even when it saves as the base's: a load looks for its key, or does not leave the field alone without it
         bool IsAlwaysWritten(const FieldDesc& field) {
             // A load that finds no key empties an Optional, and an accessor of an opaque type may read the scope around its key
@@ -26,9 +21,9 @@ namespace BECore {
                 if (field.save == nullptr) {
                     continue;
                 }
-                void* owner = FieldOwner(object, ref);
+                void* owner = ref.OwnerIn(object.object);
                 if (!IsAlwaysWritten(field)) {
-                    void* baseOwner = FieldOwner(base, ref);
+                    void* baseOwner = ref.OwnerIn(base.object);
                     current.Clear();
                     before.Clear();
                     field.save(owner, current);

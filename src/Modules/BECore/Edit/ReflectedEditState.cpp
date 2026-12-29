@@ -7,24 +7,15 @@
 
 namespace BECore {
 
-    namespace {
-
-        /// What `FieldDesc::save` and `load` of @p field take: the part of @p object that declares the field
-        void* FieldOwner(const TypedRef& object, const FieldRef& field) {
-            return static_cast<char*>(object.object) + field.offset - field.field->offset;
-        }
-
-    }  // namespace
-
     uint64_t HashReflectedField(const TypedRef& object, const FieldRef& field) {
         HashSerializer hash;
-        field.field->save(FieldOwner(object, field), hash);
+        field.field->save(field.OwnerIn(object.object), hash);
         return hash.Hash();
     }
 
     String SaveReflectedField(const TypedRef& object, const FieldRef& field) {
         XmlSerializer saved;
-        field.field->save(FieldOwner(object, field), saved);
+        field.field->save(field.OwnerIn(object.object), saved);
         return saved.SaveToString();
     }
 
@@ -81,7 +72,7 @@ namespace BECore {
             if (ref.field == &field) {
                 XmlDeserializer reader;
                 if (reader.LoadFromString(text)) {
-                    field.load(FieldOwner(object, ref), reader);
+                    field.load(ref.OwnerIn(object.object), reader);
                 }
                 if (reader.HasErrors()) {
                     LogDeserializeErrors("ReflectedEditState", reader);
