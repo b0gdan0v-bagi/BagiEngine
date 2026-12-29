@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/PlatformFileWatchBackend.h>
 #include <BECore/FileSystem/PollingFileWatchBackend.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <Common/AllocCheck.h>
 #include <Common/NativeFileWatch.h>
 #include <Common/TempPath.h>
@@ -58,11 +59,16 @@ namespace BECore::Tests {
             Vector<Path> _posted;
         };
 
+        /// What became of a post a case waited for: Missed is a backend that may not drop, Dropped one that posts but not this path,
+        /// Silent one that posts nothing at all
+        CORE_ENUM(PostVerdict, uint8_t, Posted, Missed, Dropped, Silent)
+
         /// A folder of the test, a backend over it and the clock that drives its Tick; the same cases run on every backend of the platform
         class BackendHarness {
         public:
             explicit BackendHarness(IntrusivePtr<IFileWatchBackend> backend, bool mayDropEvents = false)
-                : _backend(std::move(backend)), _mayDropEvents(mayDropEvents), _dir(TestTempDirectory("fwb").LexicallyNormal()) {
+                : _backend(std::move(backend)), _mayDropEvents(mayDropEvents), _dir(TestTempDirectory("fwb").LexicallyNormal()),
+                  _postWait(mayDropEvents ? std::chrono::milliseconds(kDroppedEventsLimit) : std::chrono::milliseconds(kWaitLimit)) {
                 MakeEmptyDirectory(_dir);
                 _backend->SetSink(&_sink);
             }
@@ -94,9 +100,11 @@ namespace BECore::Tests {
                 SetWriteTime(path, std::chrono::seconds(2 * ++_writes));
             }
 
-            /// Whether the platform may lose events without a word (fseventsd under a storm of file events): a missing post then is no verdict on the backend
-            [[nodiscard]] bool MayDropEvents() const {
-                return _mayDropEvents;
+            /// The limits of AwaitPost, for a case over a fake backend that must not sit out the real ones
+            void SetWaits(std::chrono::milliseconds post, std::chrono::milliseconds probe, int probeWrites) {
+                _postWait = post;
+                _probeWait = probe;
+                _probeWrites = probeWrites;
             }
 
             /// One turn of the clock that Tick polls with
@@ -105,15 +113,18 @@ namespace BECore::Tests {
                 _backend->Tick(_clock);
             }
 
-            /// Pumps until @p path is posted; false when it never is. A platform that drops events is not waited on for the whole limit: its case skips
-            bool WaitForPost(const Path& path) {
-                constexpr std::chrono::milliseconds kDroppedEventsLimit{10000};
-                return WaitUntil(
-                    [this, &path] {
-                        Pump();
-                        return _sink.Has(path);
-                    },
-                    _mayDropEvents ? kDroppedEventsLimit : kWaitLimit);
+            /**
+             * Pumps until @p path is posted. A platform that may lose events without a word (fseventsd under a storm of file events) is
+             * not waited on for the whole limit, and its miss is no verdict until the backend was asked whether it posts anything at all
+             */
+            [[nodiscard]] PostVerdict AwaitPost(const Path& path) {
+                if (PumpUntilPosted(path, _postWait)) {
+                    return PostVerdict::Posted;
+                }
+                if (!_mayDropEvents) {
+                    return PostVerdict::Missed;
+                }
+                return PostsAnything() ? PostVerdict::Dropped : PostVerdict::Silent;
             }
 
             /// Whether @p path stays unposted after a short pause (a negative check can only wait, load only weakens it)
@@ -125,21 +136,67 @@ namespace BECore::Tests {
             }
 
         private:
+            static constexpr std::chrono::seconds kDroppedEventsLimit{10};
+
+            bool PumpUntilPosted(const Path& path, std::chrono::milliseconds limit) {
+                return WaitUntil(
+                    [this, &path] {
+                        Pump();
+                        return _sink.Has(path);
+                    },
+                    limit);
+            }
+
+            /// Writes new files into a fresh watched folder until a post of any of them comes: one write alone may be dropped too
+            bool PostsAnything() {
+                const TestTempFolder folder("fwb_probe");
+                const Path dir = folder.Root().LexicallyNormal();
+                _backend->AddDirectory(dir, false);
+                Vector<Path> written;
+                bool posted = false;
+                for (int i = 0; i < _probeWrites && !posted; ++i) {
+                    written.push_back(dir / Format("probe{}.xml", i));
+                    Write(written.back(), "probe");
+                    posted = WaitUntil(
+                        [this, &written] {
+                            Pump();
+                            for (const Path& file : written) {
+                                if (_sink.Has(file)) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        },
+                        _probeWait);
+                }
+                _backend->RemoveDirectory(dir);
+                return posted;
+            }
+
             IntrusivePtr<IFileWatchBackend> _backend;
             bool _mayDropEvents = false;
             Path _dir;
+            std::chrono::milliseconds _postWait;
+            std::chrono::milliseconds _probeWait{3000};
+            int _probeWrites = 5;
             RecordingSink _sink;
             double _clock = 0.0;
             int _writes = 0;
         };
 
-        /// Skips the case when a post never came on a platform that may drop events (the rescan of FileWatcher is what finds those), fails it otherwise
+        constexpr const char* kDroppedEventsSkip = "the platform delivered no event (fseventsd under a storm of events)";
+
+        /// Skips the case when a living backend dropped the post (the rescan of FileWatcher is what finds those), fails it otherwise
 #define ASSERT_POSTED(harness, path)                                                                                                                                                                   \
     do {                                                                                                                                                                                               \
-        if (!(harness).WaitForPost(path)) {                                                                                                                                                            \
-            if ((harness).MayDropEvents()) {                                                                                                                                                           \
-                GTEST_SKIP() << "the platform delivered no event (fseventsd under a storm of events)";                                                                                                 \
-            }                                                                                                                                                                                          \
+        const PostVerdict verdict = (harness).AwaitPost(path);                                                                                                                                         \
+        if (verdict == PostVerdict::Dropped) {                                                                                                                                                         \
+            GTEST_SKIP() << kDroppedEventsSkip;                                                                                                                                                        \
+        }                                                                                                                                                                                              \
+        if (verdict == PostVerdict::Silent) {                                                                                                                                                          \
+            FAIL() << "the backend posts nothing at all; no post for " << (path).CStr();                                                                                                               \
+        }                                                                                                                                                                                              \
+        if (verdict == PostVerdict::Missed) {                                                                                                                                                          \
             FAIL() << "no post for " << (path).CStr();                                                                                                                                                 \
         }                                                                                                                                                                                              \
     } while (false)
@@ -555,12 +612,12 @@ namespace BECore::Tests {
         H().Backend().AddDirectory(link, false);
         H().Write(H().Dir() / "a.xml", "one");
         const Path linked = link / "a.xml";
-        const bool posted = H().WaitForPost(linked);
+        const PostVerdict verdict = H().AwaitPost(linked);
         RemoveDirectory(link);  // removes the link of a folder as a link, never the folder
-        if (!posted && H().MayDropEvents()) {
-            GTEST_SKIP() << "the platform delivered no event (fseventsd under a storm of events)";
+        if (verdict == PostVerdict::Dropped) {
+            GTEST_SKIP() << kDroppedEventsSkip;
         }
-        EXPECT_TRUE(posted);
+        EXPECT_TRUE(verdict == PostVerdict::Posted) << Format("{}", verdict).c_str();
     }
 
     TEST_F(FileWatchBackendFSEventsTest, TheDirectoryItselfIsNeverPosted) {
@@ -583,6 +640,85 @@ namespace BECore::Tests {
         EXPECT_FALSE(H().Sink().Has(deep));
     }
 #endif
+
+    namespace {
+
+        /// A backend that posts from Tick every file of its directories but the muted one, or nothing when silent, so no verdict over it depends on timing
+        class FakeDroppingBackend : public IFileWatchBackend, private IFileWatchSink {
+        public:
+            explicit FakeDroppingBackend(bool silent) : _silent(silent) {}
+
+            void AddDirectory(const Path& realPath, bool /*recursive*/) override {
+                _directories.push_back(realPath);
+            }
+
+            void RemoveDirectory(const Path& realPath) override {
+                eastl::erase(_directories, realPath);
+            }
+
+            void SetSink(IFileWatchSink* sink) override {
+                _target = sink;
+            }
+
+            void Tick(double /*nowSeconds*/) override {
+                for (const Path& directory : _directories) {
+                    PostTree(*this, directory, false);
+                }
+            }
+
+            void Shutdown() override {
+                _directories.clear();
+            }
+
+            void Mute(const Path& path) {
+                _muted = path.LexicallyNormal();
+            }
+
+        private:
+            void Post(const Path& realPath) override {
+                if (!_silent && _target != nullptr && realPath.LexicallyNormal() != _muted) {
+                    _target->Post(realPath);
+                }
+            }
+
+            Vector<Path> _directories;
+            IFileWatchSink* _target = nullptr;
+            Path _muted;
+            bool _silent = false;
+        };
+
+    }  // namespace
+
+    /// The verdict on a missed post, over a fake of a platform that may drop events: it runs everywhere
+    class FileWatchBackendSilenceTest : public ::testing::Test {
+    protected:
+        /// Watches the folder of a new harness, writes a file into it and waits for its post
+        PostVerdict AwaitFile(const IntrusivePtr<FakeDroppingBackend>& backend, bool muteIt) {
+            constexpr std::chrono::milliseconds kShortWait{20};
+            constexpr int kProbeWrites = 2;
+            BackendHarness harness(backend, true);
+            harness.SetWaits(kShortWait, kShortWait, kProbeWrites);
+            harness.Backend().AddDirectory(harness.Dir(), false);
+            const Path file = harness.Dir() / "a.xml";
+            if (muteIt) {
+                backend->Mute(file);
+            }
+            harness.Write(file, "one");
+            return harness.AwaitPost(file);
+        }
+    };
+
+    TEST_F(FileWatchBackendSilenceTest, ABackendThatPostsNothingIsSilent) {
+        EXPECT_TRUE(AwaitFile(New<FakeDroppingBackend>(true), false) == PostVerdict::Silent);
+    }
+
+    TEST_F(FileWatchBackendSilenceTest, ABackendThatPostsOtherPathsHasDroppedThisOne) {
+        EXPECT_TRUE(AwaitFile(New<FakeDroppingBackend>(false), true) == PostVerdict::Dropped);
+    }
+
+    TEST_F(FileWatchBackendSilenceTest, APostThatComesIsTakenAsPosted) {
+        EXPECT_TRUE(AwaitFile(New<FakeDroppingBackend>(false), false) == PostVerdict::Posted);
+    }
 
     /// What a backend does when its queue overflowed
     class FileWatchPostTreeTest : public ::testing::Test {
