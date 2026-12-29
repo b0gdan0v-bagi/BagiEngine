@@ -143,6 +143,12 @@ namespace BECore {
         SyncView();
     }
 
+    ExportPanelModel::~ExportPanelModel() {
+        if (_uploadChoiceRead) {
+            _uploadChoice.Flush(_view.upload);
+        }
+    }
+
     void ExportPanelModel::Initialize() {
         _slots.Register();
         _progressSource = EditorProgressRegistry::GetInstance().Register([this] { return PollProgress(); });
@@ -198,6 +204,7 @@ namespace BECore {
     }
 
     Optional<EditorProgress> ExportPanelModel::PollProgress() {
+        SyncUploadChoice();
         PollExport();
         if (!_process) {
             return {};
@@ -679,6 +686,12 @@ namespace BECore {
         _view.statusStyle = PanelTextStyle::Error;
     }
 
+    void ExportPanelModel::SyncUploadChoice() {
+        if (_uploadChoiceRead) {
+            _view.upload = _uploadChoice.Store(_view.upload);
+        }
+    }
+
     void ExportPanelModel::SyncView() {
         const bool outputMoved = _log.GetRevision() != _shownRevision;
         if (outputMoved && (_log.GetErrorCount() != _view.errorCount || _log.GetWarningCount() != _view.warningCount)) {
@@ -688,9 +701,7 @@ namespace BECore {
         }
         _shownRevision = _log.GetRevision();
         // The box is written by its control, which tells the model nothing
-        if (_uploadChoiceRead) {
-            _uploadChoice.Store(_view.upload);
-        }
+        SyncUploadChoice();
         // The boxes are written by the controls, which tell the model nothing
         _view.canStart = _state != ExportState::Running && eastl::any_of(eastl::begin(kTargets), eastl::end(kTargets), [this](const ExportTargetKind& kind) { return IsChosen(_view, kind); });
         if (!_viewStale) {

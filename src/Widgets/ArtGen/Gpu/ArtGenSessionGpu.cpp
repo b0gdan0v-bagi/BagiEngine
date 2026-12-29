@@ -99,7 +99,11 @@ namespace BECore {
         }
         BindGpuProject();
         if (_gpu->bound) {
-            _gpu->client.Tick(now);
+            // An order read late becomes the run only while no run is in work, as at BindGpuProject()
+            _gpu->client.Tick(now, !IsRunInWork());
+            if (_gpu->client.TakeRestored()) {
+                ReattachGpuOrder();
+            }
         }
         SyncGpuRun();
         PumpSets();

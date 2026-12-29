@@ -37,6 +37,11 @@ namespace BECore {
             return _model;
         }
 
+        /// Call every frame, also in a paged layout, which draws no dock: what `panels.json` could not give or take is tried again
+        void RetryFile(UserFileRetry::Clock::time_point now) {
+            static_cast<void>(_model.Retry(now));
+        }
+
         /// The model with the panels of the catalogue as they are now, for a reader between two Draws or in a paged layout, which has none
         [[nodiscard]] const PanelShellModel& SyncModel() {
             CollectPanels();

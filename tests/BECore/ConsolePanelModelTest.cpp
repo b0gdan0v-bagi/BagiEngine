@@ -232,6 +232,16 @@ namespace BECore::Tests {
         EXPECT_EQ(View().title, "Console (2 errors, 1 warning)");
     }
 
+    TEST_F(ConsolePanelModelTest, AHistoryReadAfterTheFirstPreferencesEventIsStillTaken) {
+        EditorPreferencesChangedEvent::Emit(EditorPreferencesChangedEvent{});
+
+        EditorPreferencesChangedEvent later;
+        later.consoleHistory = {"step"};
+        EditorPreferencesChangedEvent::Emit(later);
+
+        EXPECT_EQ(_model->GetSession().GetHistory().GetEntries().size(), 1u);
+    }
+
     TEST_F(ConsolePanelModelTest, TheFirstPreferencesEventGivesTheHistoryAndLaterOnesOnlyTheEditor) {
         EditorPreferencesChangedEvent first;
         first.externalEditor = "code -g {file}:{line}";

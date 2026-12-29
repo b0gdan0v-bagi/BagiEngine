@@ -382,9 +382,7 @@ namespace BECore {
     }
 
     void PanelDock::Shutdown() {
-        if (_model.IsChanged()) {
-            _model.Save();
-        }
+        _model.Flush();
     }
 
     ImGuiID PanelDock::GetNodeId(PanelPlace place) const {

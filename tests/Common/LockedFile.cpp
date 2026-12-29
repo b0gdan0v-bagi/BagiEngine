@@ -16,6 +16,10 @@ namespace BECore::Tests {
 
 #if defined(_WIN32)
 
+    void MarkFileOffline(const Path& path) {
+        EXPECT_NE(SetFileAttributesW(NativePath(path).c_str(), FILE_ATTRIBUTE_OFFLINE), 0) << "could not mark " << path.CStr();
+    }
+
     LockedFile::LockedFile(const Path& path) : _path(path) {
         // FILE_FLAG_BACKUP_SEMANTICS opens a folder too
         const HANDLE handle = CreateFileW(NativePath(path).c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);

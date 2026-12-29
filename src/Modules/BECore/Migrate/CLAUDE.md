@@ -14,10 +14,12 @@ Rewrites content files, and the documents a step names, to what the engine reads
 ## The folder run and the command
 
 - **`RunMigration`** (`MigrationRun.h`) prints nothing: it returns its lines and exit code, for the caller to print or log. Every file is processed before one is written, so a `check` run tells whether the whole folder would pass.
-- **A rename** writes the new file and then removes the old one, so a run that stops between leaves both. A target that exists fails the file before anything is written: it may hold what the user wrote since. A backup keeps the old name, `--out` writes the new one.
+- **Documents are written first, then content files, manifests last.** A project is old only while a content file is, so one stamped before a document failed would never be migrated again. In place, a failed document therefore holds every content file that needs a step; `check` still lists them and `--out` writes them.
+- **What cannot be read is not nothing:** a manifest, and an `*.xml` or a folder of a `config` folder, fails the run, `check` too (so a project is not opened on it). In `config` it may hold a document, so it holds the content files as a failed one does. An entry that is neither file nor folder to the OS (`FileKind::Other`: an offline cloud file, a link that leads nowhere) is read by the same names.
+- **A rename** writes the new file and then removes the old one, so a run that stops between leaves both, and the next finishes it: a target with exactly the text it would write is the first half. Any other target that exists, a link or the source itself under another case too, fails the file before anything is written: it may hold what the user wrote since. A backup keeps the old name, `--out` writes the new one.
 - **A user's folder may be in no version control.** A backup writes over nothing, and a file it cannot copy is left. A link to a folder is not entered; a link to a file is replaced by the new file, so what it names, maybe outside the folder, is not written. The new file has the default rights. A backup folder inside the root is marked (`kMigrationBackupMarker`), else the next run would migrate the originals.
 - **`BagiMigrate`** (`tools/migrate/BagiMigrate.cpp`, `MigrationCommand.h` has the arguments): `--out DIR` puts the new texts there and leaves the sources, so that a diff can be made outside the program (`migrate.py --diff`). ctest `BagiMigrateCheck` holds the engine's own content current.
-- Tests `tests/BECore/MigrationRunTest.cpp`.
+- Tests `tests/BECore/MigrationRunTest.cpp`, `MigrationInterruptTest.cpp` (unread files, a stopped run).
 
 ## The engine's steps
 

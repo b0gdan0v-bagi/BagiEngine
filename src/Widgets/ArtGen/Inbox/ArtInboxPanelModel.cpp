@@ -206,7 +206,10 @@ namespace BECore {
         }
         _view.hasRemote = !_view.remote.empty();
         _view.empty = !_view.hasOrders && !_view.hasRemote;
-        _view.notice = server != nullptr ? server->GetNotice() : String();
+        _view.notice = inbox.GetNotice();
+        if (_view.notice.empty() && server != nullptr) {
+            _view.notice = server->GetNotice();
+        }
         _view.hasNotice = !_view.notice.empty();
         RefreshPicked();
     }
