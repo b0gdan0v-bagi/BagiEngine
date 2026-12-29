@@ -182,12 +182,17 @@ namespace BECore {
             copy.LoadFromNode(configRoot);
             const NodeFileLoader loader = MakeFileSystemNodeLoader(files);
             Vector<SceneWriteNote> notes;
-            WriteSceneToConfig(copy.GetRoot().GetPugiNode(), scene, &loader, nullptr, &notes, "Content check");
+            const bool written = WriteSceneToConfig(copy.GetRoot().GetPugiNode(), scene, &loader, nullptr, &notes, "Content check");
+            // SaveSceneToConfig refuses it ahead of the writer
+            if (scene.IsCutByLimit()) {
+                notes.push_back({SceneWriteNoteKind::Refused, nullptr, String("the scene was built without what a size or nesting limit cuts")});
+            }
             for (SceneWriteNote& note : notes) {
                 if (note.kind == SceneWriteNoteKind::KeptReference) {
                     continue;
                 }
-                const ContentSeverity severity = note.kind == SceneWriteNoteKind::NotSaved ? ContentSeverity::Error : ContentSeverity::Warning;
+                const bool refused = note.kind == SceneWriteNoteKind::Refused;
+                const ContentSeverity severity = refused || note.kind == SceneWriteNoteKind::NotSaved ? ContentSeverity::Error : ContentSeverity::Warning;
                 ContentFinding finding;
                 if (note.node != nullptr) {
                     finding = AtNode(PlaceOfLive(*note.node), ContentFindingKind::SaveNote, severity);
@@ -195,10 +200,13 @@ namespace BECore {
                     finding.kind = ContentFindingKind::SaveNote;
                     finding.severity = severity;
                 }
-                finding.message = eastl::move(note.text);
+                finding.message = refused ? Format("the scene is not saved: {}", note.text) : eastl::move(note.text);
                 findings.Add(eastl::move(finding));
             }
-            CheckSavedText(scene, StringView(copy.ToText()), files, cook, reported, findings);
+            // A refused write leaves the copy as the file is, which is nothing a save would write
+            if (written) {
+                CheckSavedText(scene, StringView(copy.ToText()), files, cook, reported, findings);
+            }
         }
 
         /// The checks of @p scene against its file

@@ -601,7 +601,7 @@ namespace BECore {
 
     NodeExpansion ExpandChildReferences(pugi::xml_node node, NodeFileLoaderRef loader, NodeFileChain chain, bool markSource) {
         NodeExpansion result;
-        NodeExpander expander(markSource, chain, {result.errors, result.warnings, result.warnings});
+        NodeExpander expander(markSource, chain, {result.errors, result.warnings, result.warnings, nullptr, &result.unloaded});
         expander.ExpandChildren(node, loader);
         expander.CutToLimit(node, "node file", chain.empty() ? StringView{} : chain.back(), result.errors);
         result.cutByLimit = expander.Cuts() != 0;

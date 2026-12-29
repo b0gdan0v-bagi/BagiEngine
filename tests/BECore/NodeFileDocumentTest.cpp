@@ -11,6 +11,7 @@
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/Widgets/ContentFindings.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -120,6 +121,9 @@ namespace BECore::Tests {
 
         private:
             void PatchRoot(pugi::xml_node /*root*/, StringView /*current*/, StringView /*base*/) override {}
+
+        public:
+            using XmlFileDocument::DryRunSave;
         };
 
         /// Makes the edits of a shape that no leaf write says: the test gives the form
@@ -732,6 +736,48 @@ namespace BECore::Tests {
         WriteBadge();
         EXPECT_TRUE(Save().empty());
         EXPECT_EQ(ReadFile(File()), Replaced(_original, R"(x="5" />)", R"(x="5" y="7" />)"));
+    }
+
+    TEST_F(NodeFileDocumentTest, AReferenceThatDoesNotLoadKeepsItsOverridesThroughAnEditAndASave) {
+        // A file that is not there, one that does not parse and the file itself
+        constexpr const char* kReferences = R"(<node ref="nodes/Gone" name="Mine"><components><component type="RectComponent" width="7"/></components></node>)"
+                                            R"(<node ref="nodes/Torn"><patch-set at-path="components[type=TransformComponent]" x="3"/></node>)"
+                                            R"(<node ref="nodes/Box" name="Again"/>)";
+        WriteFile(_folder / "root" / "config" / "nodes" / "Torn.xml", "<node name=\"Torn\"");
+        _original = Format("<node name=\"Box\" contentVersion=\"{}\">\n\t<children>{}</children>\n</node>\n", kContentVersion, kReferences);
+        WriteFile(File(), _original);
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Write(At("layer"), Number(3)), "");
+        EXPECT_TRUE(Save().empty());
+
+        const String saved = ReadFile(File());
+        for (const char* kept : {R"(<node ref="nodes/Gone" name="Mine">)", R"(width="7")", R"(<node ref="nodes/Torn">)", R"(x="3")", R"(<node ref="nodes/Box" name="Again")"}) {
+            EXPECT_NE(saved.find(kept), String::npos) << "no " << kept << " in " << saved.c_str();
+        }
+    }
+
+    TEST_F(NodeFileDocumentTest, AWholeRewriteThatWouldLoseAReferenceThatDoesNotLoadIsRefused) {
+        _original = Format(R"(<node name="Box" contentVersion="{}"><children><node ref="nodes/Gone"/></children></node>)", kContentVersion);
+        WriteFile(File(), _original);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        auto document = MakeUnique<UnpatchedNodeFileDocument>(_fileSystem, "nodes/Box"_intern);
+        UnpatchedNodeFileDocument& unpatched = *document;
+        _document = std::move(document);
+        ASSERT_EQ(Write(At("layer"), Number(3)), "");
+
+        ContentFindings findings;
+        ASSERT_TRUE(unpatched.DryRunSave(findings).has_value());
+        const auto saved = _document->Save();
+
+        ASSERT_FALSE(saved.has_value());
+        EXPECT_EQ(saved.error().code, "save_failed");
+        for (const char* named : {"nodes/Box", "nodes/Gone"}) {
+            EXPECT_NE(saved.error().message.find(named), String::npos) << saved.error().message.c_str();
+        }
+        EXPECT_EQ(findings.GetErrorCount(), 1u);
+        EXPECT_EQ(ReadFile(File()), _original);
+        EXPECT_TRUE(_document->HasUnsavedEdits());
     }
 
     TEST_F(NodeFileDocumentTest, AWriteThatNoOverrideOfTheNestedReferenceCanSayIsRefused) {

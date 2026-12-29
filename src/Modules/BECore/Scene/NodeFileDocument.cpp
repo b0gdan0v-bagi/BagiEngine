@@ -421,6 +421,11 @@ namespace BECore {
         }
         _dropped = std::move(nested.errors);
         _cutByLimit = nested.cutByLimit;
+        _lostByRewrite.clear();
+        const auto written = eastl::find_if(nested.unloaded.begin(), nested.unloaded.end(), [](const UnloadedReference& reference) { return reference.inText; });
+        if (written != nested.unloaded.end()) {
+            _lostByRewrite = Format("node reference '{}' did not load, and a whole rewrite of the node would remove it: {}", written->ref, written->reason);
+        }
         return read;
     }
 
@@ -452,6 +457,9 @@ namespace BECore {
     }
 
     Optional<String> NodeFileDocument::RewriteRoot(pugi::xml_node root, StringView form) {
+        if (!_lostByRewrite.empty()) {
+            return {};
+        }
         pugi::xml_document parsed;
         ParseForm(parsed, form);
         pugi::xml_node parent = root.parent();
@@ -462,6 +470,10 @@ namespace BECore {
         }
         parent.remove_child(root);
         return String(kRewrittenNote);
+    }
+
+    String NodeFileDocument::DescribeRewriteRefusal() const {
+        return _lostByRewrite;
     }
 
     String NodeFileDocument::TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& /*loaded*/) {

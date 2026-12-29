@@ -85,6 +85,33 @@ namespace BECore::Tests {
         EXPECT_NE(message.find("a save keeps the line"), String::npos) << message.c_str();
     }
 
+    TEST_F(ContentValidateSceneTest, ASaveThatCannotKeepAReferenceIsAnErrorAndItsUnchangedCopyIsNotCompared) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Holder"><children><node ref="nodes/Gone"/></children></node>)"));
+        _active->GetRootNode().RemoveChild(FindNodeBelow(_active->GetRootNode(), "Holder"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        ASSERT_EQ(BriefsOf(answer), (Vector<String>{"Error Dropped Holder||", "Error SaveNote ||"}));
+        const String message = MessageOf(answer, "Error SaveNote ||");
+        EXPECT_NE(message.find("nodes/Gone"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("not saved"), String::npos) << message.c_str();
+    }
+
+    TEST_F(ContentValidateSceneTest, ASceneThatWasBuiltWithoutWhatALimitCutsIsAnErrorOfTheSave) {
+        // Each file nests the next one, past what a load follows
+        for (size_t i = 0; i <= kMaxNodeNestingDepth; ++i) {
+            Write(Format("config/nodes/Deep{}.xml", i).c_str(), Format(R"(<node name="Deep" contentVersion="{}"><children><node ref="nodes/Deep{}"/></children></node>)", kContentVersion, i + 1));
+        }
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Deep0"/>)"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        const bool reported = eastl::any_of(answer.findings.begin(), answer.findings.end(), [](const ContentFinding& finding) {
+            return finding.kind == ContentFindingKind::SaveNote && finding.severity == ContentSeverity::Error && finding.message.find("not saved") != String::npos;
+        });
+        EXPECT_TRUE(reported);
+    }
+
     TEST_F(ContentValidateSceneTest, APatchOfAReferenceThatFindsNoTargetIsAWarningAtItsNode) {
         WriteNodeFile("Hero", R"(<component type="TransformComponent"/>)");
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Hero"><patch-remove at-path="components[type=RectComponent]"/></node>)"));

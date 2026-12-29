@@ -169,7 +169,7 @@ namespace BECore {
         bool cutByLimit = false;   // something is missing from the result for a limit (an error says what)
         Vector<String> cutScenes;  // the names of the scenes ExpandNodeReferences cut something from
 
-        Vector<UnloadedReference> unloaded;  // of ExpandNodeReferences, one per reference it dropped, but for the nested ones a limit cut
+        Vector<UnloadedReference> unloaded;  // one per reference that was dropped, but for the nested ones a limit cut
 
         bool Ok() const {
             return errors.empty();
