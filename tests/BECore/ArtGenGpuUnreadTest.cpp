@@ -206,7 +206,8 @@ namespace BECore::Tests {
         const Path older = Path(Format("{}.bad", Orders().View()));
         const Path next = Path(Format("{}.bad.2", Orders().View()));
         WriteFile(older, "older");
-        WriteFile(Orders(), kBrokenOrders);
+        // As the editor writes it: the file put aside is renamed, so it keeps these rights
+        ASSERT_TRUE(WritePrivateFile(Orders().View(), kBrokenOrders).has_value());
 
         Start();
 
