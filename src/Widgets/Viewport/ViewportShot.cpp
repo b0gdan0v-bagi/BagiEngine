@@ -137,8 +137,7 @@ namespace BECore {
         if (!position && !hasNode) {
             return shot.hideUI ? Optional<ViewportShot>(std::move(shot)) : Optional<ViewportShot>();
         }
-        SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr) {
             return std::unexpected(MakeControlError(SceneControlErrors::kNoScene, "there is no active scene"));
         }

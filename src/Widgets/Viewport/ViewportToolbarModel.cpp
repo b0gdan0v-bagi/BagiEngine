@@ -4,7 +4,6 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <Generated/ViewportToolbarModel.gen.hpp>
 #include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -203,8 +202,7 @@ namespace BECore {
     }
 
     void ViewportToolbarModel::Sync() {
-        const SceneManager* scenes = CoreManager::FindSceneManager();
-        const Scene* scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        const Scene* scene = CoreManager::FindActiveScene();
         ReadView(scene);
         ReadCanvasRows();
         if (_forcedView && !GetForcedView(scene)) {

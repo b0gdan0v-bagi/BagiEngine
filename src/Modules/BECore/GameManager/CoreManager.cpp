@@ -159,6 +159,11 @@ namespace BECore {
         return TaskManager::GetInstance();
     }
 
+    Scene* CoreManager::FindActiveScene() {
+        const SceneManager* const scenes = FindSceneManager();
+        return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+    }
+
     void CoreManager::OnApplicationPreInit(PassKey<Application>) {
         BE_PROFILE_SCOPE("CoreManager::OnApplicationPreInit");
         InitializeCoreServices();

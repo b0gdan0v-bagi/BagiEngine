@@ -229,8 +229,7 @@ namespace BECore {
         // A drag in progress gives the nodes their start values back, so the scene is not left half moved
         _pointer.Abandon(CoreManager::GetInputMap());
         DropEditorInput();
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        if (Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr; scene != nullptr && _boardPreviews) {
+        if (Scene* const scene = CoreManager::FindActiveScene(); scene != nullptr && _boardPreviews) {
             SyncBoardPreviews(*scene, false);
         }
         // The target's destructor waits for the GPU and gives back its ImGui texture. It needs the device and the ImGui context
@@ -345,8 +344,7 @@ namespace BECore {
     }
 
     void ViewportWidget::DropEditorInput() {
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         AbortEditDrags(scene);
         _cameraInput.Cancel();
         _touchCamera.Reset();

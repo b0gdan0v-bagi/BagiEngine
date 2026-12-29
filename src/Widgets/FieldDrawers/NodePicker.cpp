@@ -2,7 +2,6 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
@@ -153,8 +152,7 @@ namespace BECore {
         }
 
         const SceneNode* ActiveSceneRoot() {
-            const SceneManager* const scenes = CoreManager::FindSceneManager();
-            Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+            Scene* const scene = CoreManager::FindActiveScene();
             return scene != nullptr ? &scene->GetRootNode() : nullptr;
         }
 
