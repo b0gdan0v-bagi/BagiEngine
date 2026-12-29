@@ -165,4 +165,44 @@ namespace BECore::Tests {
         EXPECT_EQ(Utf8::QuotableText("abcd", 3), "abc...");
     }
 
+    TEST(Utf8Test, OneLineTextMakesABlankOfEveryCharacterThatBreaksALine) {
+        EXPECT_EQ(Utf8::OneLineText(StringView("a\0b\tc\r\nd", 8)), "a b c  d");
+        // DEL, the first and the last C1, the line and the paragraph separator
+        EXPECT_EQ(Utf8::OneLineText("a\x7F"
+                                    "b\xC2\x80"
+                                    "c\xC2\x9F"
+                                    "d\xE2\x80\xA8"
+                                    "e\xE2\x80\xA9"
+                                    "f"),
+                  "a b c d e f");
+        EXPECT_EQ(Utf8::OneLineText("\xC2\xA0\xC3\xA9"), "\xC2\xA0\xC3\xA9");
+        EXPECT_EQ(Utf8::OneLineText(" padded\n"), " padded ");
+    }
+
+    TEST(Utf8Test, OneLineTextReplacesAMalformedByte) {
+        EXPECT_EQ(Utf8::OneLineText("a\xFF"
+                                    "b"),
+                  "a\xEF\xBF\xBD"
+                  "b");
+    }
+
+    TEST(Utf8Test, OneLineTextIsCutBetweenCharacters) {
+        EXPECT_EQ(Utf8::OneLineText("ab\xC3\xA9"
+                                    "c",
+                                    3),
+                  "ab");
+        EXPECT_EQ(Utf8::OneLineText("ab\xC3\xA9"
+                                    "c",
+                                    4),
+                  "ab\xC3\xA9");
+        // The replacement is longer than the byte it stands for, and the limit holds on the result
+        EXPECT_EQ(Utf8::OneLineText("ab\xFF", 4), "ab");
+    }
+
+    TEST(Utf8Test, AppendOneLineKeepsWhatTheTextAlreadyHolds) {
+        String out = "keep\n";
+        Utf8::AppendOneLine(out, "one\ntwo", 5);
+        EXPECT_EQ(out, "keep\none t");
+    }
+
 }  // namespace BECore::Tests

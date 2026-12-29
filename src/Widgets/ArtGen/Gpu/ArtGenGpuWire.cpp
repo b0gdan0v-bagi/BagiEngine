@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/Todo/TodoStoreJson.h>
@@ -36,14 +37,9 @@ namespace BECore {
             return String(CutTodoText(text, limit));
         }
 
-        /// ReadCut() for a text a person reads: one line, a control character a blank
+        /// ReadCut() for a text a person reads: one line, trimmed
         String ReadNote(JsonView object) {
-            String note = ReadCut(object, "note", kMaxArtGenGpuNoteBytes);
-            for (char& symbol : note) {
-                if (static_cast<unsigned char>(symbol) < ' ' || symbol == '\x7F') {
-                    symbol = ' ';
-                }
-            }
+            const String note = Utf8::OneLineText(ReadCut(object, "note", kMaxArtGenGpuNoteBytes), kMaxArtGenGpuNoteBytes);
             return String(AsciiText::Trim(note, " "));
         }
 

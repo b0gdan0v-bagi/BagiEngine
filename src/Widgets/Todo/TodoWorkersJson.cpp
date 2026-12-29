@@ -99,7 +99,7 @@ namespace BECore {
                 }
                 String id;
                 if (item.IsString() && item.ReadText(id) && !id.empty()) {
-                    worker.queue.push_back(OneLineTodoText(id, kMaxTodoLabelBytes));
+                    worker.queue.push_back(Utf8::OneLineText(id, kMaxTodoLabelBytes));
                 }
             }
         }

@@ -74,14 +74,10 @@ namespace BECore {
         return out;
     }
 
-    /// @p text cut at a character within @p limit bytes, each control character (C0, DEL) a blank, so a line stays one line. Trimming is the
-    /// caller's
-    [[nodiscard]] String OneLineTodoText(StringView text, size_t limit);
-
     /// A string member read into @p out, cut at a character; a missing key or another type leaves @p out as it was
     void ReadTodoString(JsonView object, StringView key, String& out, size_t limit = kMaxTodoLabelBytes);
 
-    /// `ReadTodoString` for a text shown on one line: its control characters are blanks (OneLineTodoText)
+    /// `ReadTodoString` for a text shown on one line: it is one line (Utf8::OneLineText)
     void ReadTodoLine(JsonView object, StringView key, String& out, size_t limit = kMaxTodoLabelBytes);
 
     /// The values of some environment variables and of the home ones, copied when made, so the lookup can hand out views

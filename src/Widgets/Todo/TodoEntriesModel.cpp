@@ -325,7 +325,7 @@ namespace BECore {
                 _view.history[i].text = event.text;
             }
         } else if (mine && session.GetEventsState() == TodoEventsState::Failed) {
-            _view.historyText = Format("The history is not available: {}", OneLineTodoText(session.GetEventsText(), kMaxTodoRefusalBytes));
+            _view.historyText = Format("The history is not available: {}", Utf8::OneLineText(session.GetEventsText(), kMaxTodoRefusalBytes));
         } else if (!_selectedId.empty() && session.GetState() != TodoState::NoSignIn) {
             _view.historyText = String(kLoadingHistory);
         }

@@ -41,4 +41,11 @@ namespace BECore::Utf8 {
     /// character replaced with one `?`, `...` appended when something was cut (so the result may be longer than @p maxBytes)
     [[nodiscard]] String QuotableText(StringView text, size_t maxBytes);
 
+    /// Appends another program's text to @p out as one line: each C0, DEL, C1, U+2028 and U+2029 becomes one blank, a malformed byte
+    /// kReplacement. At most @p maxBytes are appended, cut between characters. Nothing is trimmed, and @p text must not view @p out
+    void AppendOneLine(String& out, StringView text, size_t maxBytes = String::npos);
+
+    /// AppendOneLine() into a string of its own
+    [[nodiscard]] String OneLineText(StringView text, size_t maxBytes = String::npos);
+
 }  // namespace BECore::Utf8

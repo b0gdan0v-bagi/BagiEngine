@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Generated/ProjectsPanelModel.gen.hpp>
@@ -35,12 +36,6 @@ namespace BECore {
         constexpr std::chrono::milliseconds kPollPeriod{200};
         /// Of `YYYY-MM-DDTHH:MM`, which starts the time a build names
         constexpr float kPercent = 100.0f;
-
-        String OnOneLine(StringView text) {
-            String line(text);
-            std::replace_if(line.begin(), line.end(), [](char symbol) { return symbol == '\n' || symbol == '\r' || symbol == '\t'; }, ' ');
-            return line;
-        }
 
         /// What a row of this computer says about its side; nothing where nothing is known
         StringView SideMark(ProjectSide side, bool listed) {
@@ -371,9 +366,9 @@ namespace BECore {
             BuildProjectRow& row = _view.builds.emplace_back();
             row.project = build.project;
             row.madeAt = MinuteOfTimestamp(build.madeAt);
-            row.machine = OnOneLine(build.machine);
-            row.note = OnOneLine(build.note);
-            row.engineVersion = OnOneLine(build.engineVersion);
+            row.machine = Utf8::OneLineText(build.machine);
+            row.note = Utf8::OneLineText(build.note);
+            row.engineVersion = Utf8::OneLineText(build.engineVersion);
         }
         ReadLocal();
         ShowSides();

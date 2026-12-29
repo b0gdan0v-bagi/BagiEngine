@@ -37,7 +37,7 @@ namespace BECore {
 
         /// The person's name as the store gave it: control characters as blanks, cut at a character, trimmed; "unknown" when nothing is left
         String CleanName(StringView raw) {
-            const String name = OneLineTodoText(raw, kMaxTodoLabelBytes);
+            const String name = Utf8::OneLineText(raw, kMaxTodoLabelBytes);
             const StringView trimmed = TrimTodoText(name);
             return trimmed.empty() ? String(kTodoSignInUnknownName) : String(trimmed);
         }

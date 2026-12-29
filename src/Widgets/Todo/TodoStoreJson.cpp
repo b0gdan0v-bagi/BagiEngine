@@ -193,7 +193,7 @@ namespace BECore {
                     }
                 }
             }
-            return OneLineTodoText(text, kMaxTodoEventTextBytes);
+            return Utf8::OneLineText(text, kMaxTodoEventTextBytes);
         }
 
         Optional<TodoEvent> ReadEvent(JsonView row) {
@@ -208,7 +208,7 @@ namespace BECore {
             String at;
             ReadTodoString(row, "at", at);
             constexpr size_t kSecondsEnd = 19;
-            event.time = OneLineTodoText(at, kSecondsEnd);
+            event.time = Utf8::OneLineText(at, kSecondsEnd);
             ReadTodoLine(row, "actor", event.actor);
             event.text = DescribeEventData(row);
             return event;
@@ -311,7 +311,7 @@ namespace BECore {
                 }
             }
         }
-        return String(TrimTodoText(OneLineTodoText(line, kMaxTodoRefusalBytes)));
+        return String(TrimTodoText(Utf8::OneLineText(line, kMaxTodoRefusalBytes)));
     }
 
     void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal, StringView store, bool sent) {
