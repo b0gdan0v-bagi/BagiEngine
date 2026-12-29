@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Model/ModelResource.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
@@ -993,25 +994,22 @@ namespace BECore {
                     problems.Add(ContentSeverity::Error, "pieces", Format("piece {}, '{}': {}", i, piece.node.ToStringView(), reason));
                 }
             }
-            if (piece.radius < 0.0f) {
-                problems.Add(ContentSeverity::Error, "pieces", Format("piece {} has a negative radius", i));
+            if (!IsFiniteAndNotNegative(piece.radius)) {
+                problems.Add(ContentSeverity::Error, "pieces", Format("the radius of piece {} must be a number from 0 up", i));
             }
             if (FindOpenedBelow(node, piece) != nullptr) {
                 problems.Add(ContentSeverity::Warning, "pieces", Format("piece {}, '{}', is opened: the scene keeps it in memory, and streaming does not drop it", i, piece.node.ToStringView()));
             }
         }
 
-        const auto checkNotNegative = [&problems](StringView field, float distance) {
-            if (distance < 0.0f) {
-                problems.Add(ContentSeverity::Error, field, Format("{} is negative", field));
-            }
-        };
-        checkNotNegative("loadDistance", _loadDistance);
-        checkNotNegative("unloadMargin", _unloadMargin);
-        checkNotNegative("pathAhead", _pathAhead);
-        checkNotNegative("pathBehind", _pathBehind);
-        checkNotNegative("budgetMB", _budgetMB);
-        checkNotNegative("nodesPerFrame", static_cast<float>(_nodesPerFrame));
+        problems.RequireNotNegative(_loadDistance, "loadDistance", "loadDistance");
+        problems.RequireNotNegative(_unloadMargin, "unloadMargin", "unloadMargin");
+        problems.RequireNotNegative(_pathAhead, "pathAhead", "pathAhead");
+        problems.RequireNotNegative(_pathBehind, "pathBehind", "pathBehind");
+        problems.RequireNotNegative(_budgetMB, "budgetMB", "budgetMB");
+        if (_nodesPerFrame < 0) {
+            problems.Add(ContentSeverity::Error, "nodesPerFrame", "nodesPerFrame is negative");
+        }
 
         for (const SceneNode* above = &node; above != nullptr; above = above->GetParent()) {
             if (above->FindTransform() != nullptr) {

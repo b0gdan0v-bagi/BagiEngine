@@ -984,6 +984,10 @@ namespace BECore::Tests {
         EXPECT_EQ(hidden.light.intensity, DirectionalLight{}.intensity);
         EXPECT_EQ(hidden.ambient.intensity, Ambient{}.intensity);
 
+        Node("Sun").SetVisible(true);
+        Node("Sun").RemoveComponent("DirectionalLightComponent"_intern);
+        EXPECT_EQ(System().FindLights().light.intensity, DirectionalLight{}.intensity) << "a removed light is forgotten";
+
         const Lights3D none = GetScene("Blind").FindSystem<SceneSpatialSystem>()->FindLights();
         EXPECT_EQ(none.light.direction, DirectionalLight{}.direction);
         EXPECT_FALSE(none.light.shadow.has_value());

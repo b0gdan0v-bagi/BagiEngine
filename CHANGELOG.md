@@ -11,6 +11,20 @@ Entry: `asan-luau-gc-heap-shrink`. Bump: patch.
 - The engine turns on Luau's own fix `LuauGcHeapShrinkFix`: after a collection that shrank the heap, the collector no longer takes the difference for a huge allocation rate, an undefined conversion that could start its next cycle too early.
 - The sanitizer builds check `lgc.cpp` of Luau again: its two lines left the ignore list.
 
+## 1.95.1 - 2026-12-29 - 3D components check their numbers alike, and infinity is refused
+
+Entry: `spatial-component-helpers`. Bump: patch.
+
+### Added
+
+- `ComponentProblems::RequireNotNegative()` and `RequirePositive()`: the error of a component's number that is out of range or not finite.
+- `IsFiniteAndPositive()` and `FiniteOrZero()` in `BECore/Math/NumberUtils.h`.
+
+### Changed
+
+- `content_validate` also reports an infinite `range` of a lamp, an infinite time of an animator's event, and an infinite or NaN distance, budget or piece radius of `WorldStreamingComponent`. The messages of these fields read alike: "... must be a number from 0 up" or "... above 0".
+- `ItemZoneComponent::FiniteOrZero()` is deprecated. Adapt: call `BECore::FiniteOrZero()`, with the namespace inside a class derived from it.
+
 ## 1.95.0 - 2026-12-29 - The application starts through one function
 
 Entry: `app-start-one-fabric`. Bump: minor.
@@ -24,6 +38,15 @@ Entry: `app-start-one-fabric`. Bump: minor.
 
 - `ApplicationFabric`, `IApplicationFabric` and `SDL3ApplicationFabric` are deprecated: use `CreateSdlApplication`. A fabric that an app registers itself still starts, with a warning at compile time, until the next major release.
 - `ApplicationMainAccess` and `EventsProviderManager::UnregisterProvider` are deprecated without a replacement: the engine does not use them.
+
+## 1.94.2 - 2026-12-29 - Generate and Export: the large classes are split by duty
+
+Entry: `artgen-structure`. Bump: patch.
+
+### Changed
+
+- No change of what a person or an agent sees. Inside `src/Widgets/`: the order of "My GPU machine" is `ArtGenGpuRun`, the control methods and the service reports of `ArtGenSession` have files of their own, the view structs of the Generate panel are in `ArtGenPanelViews.h`, and what the Export window uploads is `ExportUploadPhase`.
+- The art panels share one picture tile and one wave row, and view fields that no slot bound are gone.
 
 ## 1.94.1 - 2026-12-29 - The smoke tests pass under AddressSanitizer on macOS
 
@@ -46,6 +69,16 @@ Entry: `resource-loader-shell`. Bump: minor.
 ### Changed
 
 - The engine's own loaders and resources are built on them; what loads, the limits and the messages stay as they were.
+
+## 1.93.1 - 2026-12-29 - The editor checks the fonts of a project before it reads them
+
+Entry: `editor-fonts-unchecked`. Bump: patch.
+
+### Changed
+
+- A font of the project's `assets/fonts/` that takes the place of an editor font (Inter, Inter SemiBold, Lucide, JetBrains Mono) passes `CheckFontData()`. A damaged one gives way to the engine's file of the same name with one warning in the Console, and the editor starts.
+- ImGui's own font parser is guarded against files that pass the check and still name glyphs, boxes or line heights it cannot take: a glyph wider or higher than 4 em is not drawn in the editor.
+- `asset_import` and the import of the Files panel refuse a damaged font with the reason (`unsupported_asset`); before, four magic bytes were enough.
 
 ## 1.93.0 - 2026-12-29 - The room server builds for Linux again, and a hidden window makes no sound
 
@@ -75,6 +108,17 @@ Entry: `save-replaces-good-save`. Bump: patch.
 ### Changed
 
 - `SaveGameService::Save()` answers `SaveErrorKind::WriteFailed` for a state past a limit of the reader (a list over 65536 elements, too deep a nesting, a name over 4096 bytes), and the save written before stays. Before, it wrote a file that no load could read.
+
+## 1.92.16 - 2026-12-29 - The file watch reports a folder moved into the content with its files
+
+Entry: `file-watch`. Bump: patch.
+
+### Changed
+
+- Windows and macOS: a folder with files moved, renamed or unpacked into watched content is reported file by file, as on Linux, so new configs, materials, shaders and models in it are hot-loaded without a rescan or a restart.
+- Linux: after a burst that overflowed the kernel's queue, folders made during it are watched too.
+- macOS: lost events reported for a folder above the watched one are no longer ignored.
+- Windows: adding a watch no longer waits while a big folder is walked.
 
 ## 1.92.15 - 2026-12-29 - Agents may throw away a waiting todo entry again
 

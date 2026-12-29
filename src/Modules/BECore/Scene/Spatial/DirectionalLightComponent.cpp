@@ -1,6 +1,6 @@
 #include "DirectionalLightComponent.h"
 
-#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <Generated/DirectionalLightComponent.gen.hpp>
@@ -14,17 +14,11 @@ namespace BECore {
     }  // namespace
 
     void DirectionalLightComponent::OnAttached() {
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddLight(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddLight(*this, {}); });
     }
 
     void DirectionalLightComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveLight(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveLight(*this, {}); });
     }
 
     DirectionalLight DirectionalLightComponent::MakeLight() const {

@@ -3,7 +3,7 @@
 #include <BECore/File/File.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
-#include <Widgets/ArtGen/Gpu/ArtGenSessionGpu.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuRun.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
 
 namespace BECore {

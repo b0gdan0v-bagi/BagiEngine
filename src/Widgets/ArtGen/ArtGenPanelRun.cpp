@@ -24,15 +24,6 @@ namespace BECore {
 
     }  // namespace
 
-    int32_t ArtGenPanelModel::ModeIndexOf(StringView mode) {
-        for (size_t i = 0; i < kArtGenReferenceModes.size(); ++i) {
-            if (kArtGenReferenceModes[i].mode == mode) {
-                return static_cast<int32_t>(i);
-            }
-        }
-        return -1;
-    }
-
     void ArtGenPanelModel::InitRunRows() {
         for (const ArtGenReferenceModeRow& mode : kArtGenReferenceModes) {
             _view.ref.modes.emplace_back().label = String(mode.mode);
@@ -98,14 +89,9 @@ namespace BECore {
             return;
         }
         const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(slot->mode));
-        const float shownWeight = static_cast<float>(slot->weight.value_or(row.defaultWeight));
-        const bool modeMoved = view.modeIndex != ModeIndexOf(StringView(slot->mode)) && view.modeIndex >= 0 && static_cast<size_t>(view.modeIndex) < kArtGenReferenceModes.size();
-        if (modeMoved) {
-            session.SetReferenceSlot(ArtGenReferenceWithMode(*slot, kArtGenReferenceModes[view.modeIndex].mode));
-        } else if (view.weight != shownWeight) {
-            ArtGenReference changed = *slot;
-            changed.weight = static_cast<double>(std::clamp(view.weight, row.minWeight, row.maxWeight));
-            session.SetReferenceSlot(std::move(changed));
+        const ArtGenReferenceControls shown{ArtGenReferenceModeIndexOf(StringView(slot->mode)), static_cast<float>(slot->weight.value_or(row.defaultWeight))};
+        if (Optional<ArtGenReference> changed = ArtGenReferenceWithEdit(*slot, {view.modeIndex, view.weight}, shown)) {
+            session.SetReferenceSlot(std::move(*changed));
         }
     }
 
@@ -124,14 +110,10 @@ namespace BECore {
             view.weight = 0.0f;
             return;
         }
-        const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(slot->mode));
         char more[kMoreSize];
         FormatArtGenReferenceMore(*slot, more, sizeof(more));
         view.name = Format("{}{}", ArtGenReferenceFileName(StringView(slot->image)), static_cast<const char*>(more));
-        view.mode = slot->mode;
-        view.modeIndex = ModeIndexOf(StringView(slot->mode));
-        view.modeTip = String(row.tip);
-        view.weight = static_cast<float>(slot->weight.value_or(row.defaultWeight));
+        ShowArtGenReference(*slot, view);
     }
 
     void ArtGenPanelModel::RunRun(StringView argument) {

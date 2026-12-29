@@ -108,6 +108,111 @@ namespace BECore {
             size_t count = 0;
         };
 
+        /// The sizes of the children as their specs give them, before flex and stretch, into @p sizes, one per child
+        void MeasureChildren(Span<const UIRectSpec> children, bool vertical, const Rect& content, float mainExtent, float crossExtent, ArenaVector<ChildSize>& sizes) {
+            for (size_t i = 0; i < children.size(); ++i) {
+                const UIRectSpec& spec = children[i];
+                ChildSize& size = sizes[i];
+                const UILength mainLength = vertical ? spec.height : spec.width;
+                const UILength crossLength = vertical ? spec.width : spec.height;
+                size.minMain = vertical ? spec.minHeight : spec.minWidth;
+                size.maxMain = vertical ? spec.maxHeight : spec.maxWidth;
+                size.minCross = vertical ? spec.minWidth : spec.minHeight;
+                size.maxCross = vertical ? spec.maxWidth : spec.maxHeight;
+                size.flex = std::max(Bound(spec.flex), 0.0f);
+                size.main = ClampExtent(ResolveLength(mainLength, mainExtent), mainExtent, size.minMain, size.maxMain);
+                size.cross = ClampExtent(ResolveLength(crossLength, crossExtent), crossExtent, size.minCross, size.maxCross);
+
+                // A fixed child with an aspect ratio and one side given gets the other (a flex child and a child with both or none are as their spec says)
+                const float ratio = Bound(spec.aspectRatio);
+                if (ratio > 0.0f && size.flex <= 0.0f && IsGiven(spec.width) != IsGiven(spec.height)) {
+                    if (IsGiven(spec.width)) {
+                        const float width = vertical ? size.cross : size.main;
+                        const float height = ClampExtent(width / ratio, content.h, spec.minHeight, spec.maxHeight);
+                        (vertical ? size.main : size.cross) = height;
+                    } else {
+                        const float height = vertical ? size.main : size.cross;
+                        const float width = ClampExtent(height * ratio, content.w, spec.minWidth, spec.maxWidth);
+                        (vertical ? size.cross : size.main) = width;
+                    }
+                }
+            }
+        }
+
+        /// One line, or as many as the main axis needs when the stack wraps
+        void BreakLines(const ArenaVector<ChildSize>& sizes, const UIStackSpec& stack, float mainExtent, ArenaVector<Line>& lines) {
+            lines.push_back({0, 0});
+            float lineMain = 0.0f;
+            for (size_t i = 0; i < sizes.size(); ++i) {
+                Line& line = lines.back();
+                const float needed = line.count == 0 ? sizes[i].main : lineMain + stack.spacing + sizes[i].main;
+                if (stack.wrap && line.count > 0 && needed > mainExtent + kEpsilon) {
+                    lines.push_back({i, 0});
+                    lineMain = 0.0f;
+                }
+                Line& target = lines.back();
+                lineMain = target.count == 0 ? sizes[i].main : lineMain + stack.spacing + sizes[i].main;
+                ++target.count;
+            }
+        }
+
+        /// The flex children of @p line share what is left of it
+        void ShareFreeMain(const Line& line, float spacing, float mainExtent, ArenaVector<ChildSize>& sizes) {
+            float fixedMain = spacing * static_cast<float>(line.count - 1);
+            float totalFlex = 0.0f;
+            for (size_t i = line.first; i < line.first + line.count; ++i) {
+                if (sizes[i].flex > 0.0f) {
+                    totalFlex += sizes[i].flex;
+                } else {
+                    fixedMain += sizes[i].main;
+                }
+            }
+            if (totalFlex > 0.0f) {
+                const float freeMain = std::max(mainExtent - fixedMain, 0.0f);
+                for (size_t i = line.first; i < line.first + line.count; ++i) {
+                    if (sizes[i].flex > 0.0f) {
+                        sizes[i].main = ClampExtent(freeMain * sizes[i].flex / totalFlex, mainExtent, sizes[i].minMain, sizes[i].maxMain);
+                    }
+                }
+            }
+        }
+
+        /// The extent of @p line across the stack. Without wrap it is the whole content; a wrapped line is as wide as its widest child
+        float LineCross(const Line& line, const ArenaVector<ChildSize>& sizes, bool wrap, float crossExtent) {
+            float lineCross = crossExtent;
+            if (wrap) {
+                lineCross = 0.0f;
+                for (size_t i = line.first; i < line.first + line.count; ++i) {
+                    lineCross = std::max(lineCross, sizes[i].cross);
+                }
+            }
+            return lineCross;
+        }
+
+        /// Writes the rects of the children of @p line, which starts @p crossCursor across the content and is @p lineCross wide there
+        void PlaceLine(const Line& line, const ArenaVector<ChildSize>& sizes, const UIStackSpec& stack, const Rect& content, float crossCursor, float lineCross, Span<Rect> rects) {
+            const bool vertical = stack.direction == UIStackDirection::Vertical;
+            const float crossExtent = vertical ? content.w : content.h;
+            float mainCursor = 0.0f;
+            for (size_t i = line.first; i < line.first + line.count; ++i) {
+                float cross = sizes[i].cross;
+                if (stack.crossAlign == UIStackAlign::Stretch) {
+                    cross = ClampExtent(lineCross, crossExtent, sizes[i].minCross, sizes[i].maxCross);
+                }
+                float crossOffset = 0.0f;
+                if (stack.crossAlign == UIStackAlign::Center) {
+                    crossOffset = (lineCross - cross) * 0.5f;
+                } else if (stack.crossAlign == UIStackAlign::End) {
+                    crossOffset = lineCross - cross;
+                }
+
+                const float main = sizes[i].main;
+                rects[i] = Bound(vertical ? Rect{content.x + crossCursor + crossOffset, content.y + mainCursor, cross, main}
+                                          : Rect{content.x + mainCursor, content.y + crossCursor + crossOffset, main, cross});
+                mainCursor += main + stack.spacing;
+            }
+        }
+
     }  // namespace
 
     Rect UILayout::Inset(const Rect& rect, const UIEdges& edges) {
@@ -174,101 +279,18 @@ namespace BECore {
         const float mainExtent = vertical ? content.h : content.w;
         const float crossExtent = vertical ? content.w : content.h;
 
-        // The sizes of the children as their specs give them, before flex and stretch
         ArenaVector<ChildSize> sizes(children.size());
-        for (size_t i = 0; i < children.size(); ++i) {
-            const UIRectSpec& spec = children[i];
-            ChildSize& size = sizes[i];
-            const UILength mainLength = vertical ? spec.height : spec.width;
-            const UILength crossLength = vertical ? spec.width : spec.height;
-            size.minMain = vertical ? spec.minHeight : spec.minWidth;
-            size.maxMain = vertical ? spec.maxHeight : spec.maxWidth;
-            size.minCross = vertical ? spec.minWidth : spec.minHeight;
-            size.maxCross = vertical ? spec.maxWidth : spec.maxHeight;
-            size.flex = std::max(Bound(spec.flex), 0.0f);
-            size.main = ClampExtent(ResolveLength(mainLength, mainExtent), mainExtent, size.minMain, size.maxMain);
-            size.cross = ClampExtent(ResolveLength(crossLength, crossExtent), crossExtent, size.minCross, size.maxCross);
+        MeasureChildren(children, vertical, content, mainExtent, crossExtent, sizes);
 
-            // A fixed child with an aspect ratio and one side given gets the other (a flex child and a child with both or none are as their spec says)
-            const float ratio = Bound(spec.aspectRatio);
-            if (ratio > 0.0f && size.flex <= 0.0f && IsGiven(spec.width) != IsGiven(spec.height)) {
-                if (IsGiven(spec.width)) {
-                    const float width = vertical ? size.cross : size.main;
-                    const float height = ClampExtent(width / ratio, content.h, spec.minHeight, spec.maxHeight);
-                    (vertical ? size.main : size.cross) = height;
-                } else {
-                    const float height = vertical ? size.main : size.cross;
-                    const float width = ClampExtent(height * ratio, content.w, spec.minWidth, spec.maxWidth);
-                    (vertical ? size.cross : size.main) = width;
-                }
-            }
-        }
-
-        // Lines: one, or as many as the main axis needs when the stack wraps
         ArenaVector<Line> lines;
         lines.reserve(stack.wrap ? children.size() : 1);
-        lines.push_back({0, 0});
-        float lineMain = 0.0f;
-        for (size_t i = 0; i < sizes.size(); ++i) {
-            Line& line = lines.back();
-            const float needed = line.count == 0 ? sizes[i].main : lineMain + stack.spacing + sizes[i].main;
-            if (stack.wrap && line.count > 0 && needed > mainExtent + kEpsilon) {
-                lines.push_back({i, 0});
-                lineMain = 0.0f;
-            }
-            Line& target = lines.back();
-            lineMain = target.count == 0 ? sizes[i].main : lineMain + stack.spacing + sizes[i].main;
-            ++target.count;
-        }
+        BreakLines(sizes, stack, mainExtent, lines);
 
         float crossCursor = 0.0f;
         for (const Line& line : lines) {
-            // Flex children share what is left of the line
-            float fixedMain = stack.spacing * static_cast<float>(line.count - 1);
-            float totalFlex = 0.0f;
-            for (size_t i = line.first; i < line.first + line.count; ++i) {
-                if (sizes[i].flex > 0.0f) {
-                    totalFlex += sizes[i].flex;
-                } else {
-                    fixedMain += sizes[i].main;
-                }
-            }
-            if (totalFlex > 0.0f) {
-                const float freeMain = std::max(mainExtent - fixedMain, 0.0f);
-                for (size_t i = line.first; i < line.first + line.count; ++i) {
-                    if (sizes[i].flex > 0.0f) {
-                        sizes[i].main = ClampExtent(freeMain * sizes[i].flex / totalFlex, mainExtent, sizes[i].minMain, sizes[i].maxMain);
-                    }
-                }
-            }
-
-            // Without wrap the line is the whole content on the cross axis; a wrapped line is as wide as its widest child
-            float lineCross = crossExtent;
-            if (stack.wrap) {
-                lineCross = 0.0f;
-                for (size_t i = line.first; i < line.first + line.count; ++i) {
-                    lineCross = std::max(lineCross, sizes[i].cross);
-                }
-            }
-
-            float mainCursor = 0.0f;
-            for (size_t i = line.first; i < line.first + line.count; ++i) {
-                float cross = sizes[i].cross;
-                if (stack.crossAlign == UIStackAlign::Stretch) {
-                    cross = ClampExtent(lineCross, crossExtent, sizes[i].minCross, sizes[i].maxCross);
-                }
-                float crossOffset = 0.0f;
-                if (stack.crossAlign == UIStackAlign::Center) {
-                    crossOffset = (lineCross - cross) * 0.5f;
-                } else if (stack.crossAlign == UIStackAlign::End) {
-                    crossOffset = lineCross - cross;
-                }
-
-                const float main = sizes[i].main;
-                rects[i] = Bound(vertical ? Rect{content.x + crossCursor + crossOffset, content.y + mainCursor, cross, main}
-                                          : Rect{content.x + mainCursor, content.y + crossCursor + crossOffset, main, cross});
-                mainCursor += main + stack.spacing;
-            }
+            ShareFreeMain(line, stack.spacing, mainExtent, sizes);
+            const float lineCross = LineCross(line, sizes, stack.wrap, crossExtent);
+            PlaceLine(line, sizes, stack, content, crossCursor, lineCross, rects);
             crossCursor += lineCross + stack.spacing;
         }
     }

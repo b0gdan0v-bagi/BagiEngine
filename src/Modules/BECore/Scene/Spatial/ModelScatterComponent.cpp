@@ -1,14 +1,13 @@
 #include "ModelScatterComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Model/ModelCheckCommand.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
-#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Generated/ModelScatterComponent.gen.hpp>
-#include <cmath>
 
 namespace BECore {
 
@@ -23,17 +22,11 @@ namespace BECore {
 
     void ModelScatterComponent::OnAttached() {
         Rebuild();
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddScatter(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddScatter(*this, {}); });
     }
 
     void ModelScatterComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveScatter(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveScatter(*this, {}); });
     }
 
     void ModelScatterComponent::CollectAssets(Vector<PoolString>& assets) const {
@@ -104,7 +97,7 @@ namespace BECore {
         if (!_places.empty() && !_densityMap.Empty()) {
             problems.Add(ContentSeverity::Warning, "densityMap", "there is a list of places, so the density map is not read");
         }
-        if (!(_drawDistance >= 0.0f) || !std::isfinite(_drawDistance)) {
+        if (!IsFiniteAndNotNegative(_drawDistance)) {
             problems.Add(ContentSeverity::Warning, "drawDistance", "the draw distance is negative or not a number, so there is no limit");
         }
         for (const IntrusivePtr<ModelResource>& resource : _resources) {

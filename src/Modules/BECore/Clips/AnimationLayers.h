@@ -59,12 +59,8 @@ namespace BECore {
      */
     template <typename TLayer>
     void ReportAnimationProblems(ComponentProblems& problems, float speed, float fade, const Vector<TLayer>& layers, Vector<PoolString> TLayer::* parts, StringView part) {
-        if (!IsFiniteAndNotNegative(speed)) {
-            problems.Add(ContentSeverity::Error, "speed", "the speed must be a number from 0 up");
-        }
-        if (!IsFiniteAndNotNegative(fade)) {
-            problems.Add(ContentSeverity::Error, "fade", "the fade must be a number from 0 up");
-        }
+        problems.RequireNotNegative(speed, "speed", "the speed");
+        problems.RequireNotNegative(fade, "fade", "the fade");
         for (size_t i = 0; i < layers.size(); ++i) {
             const TLayer& layer = layers[i];
             if (layer.name.Empty()) {

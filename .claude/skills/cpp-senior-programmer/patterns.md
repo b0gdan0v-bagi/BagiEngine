@@ -85,10 +85,10 @@ The site names the lock in the profiler's lock waits (`Profiler/CLAUDE.md` "Lock
 
 ## A lookup by outside text
 
-`src/Modules/BECore/UI/UIControl.cpp`.
+`src/Modules/BECore/UI/UIControlInput.cpp`.
 
 ```cpp
-const auto name = PoolString::Find(StringView(nameText->c_str(), nameText->size()));
+const auto name = PoolString::Find(StringView(nameText.c_str(), nameText.size()));
 ```
 
 `Find` never adds to the pool; an unknown name is a miss that allocates nothing.

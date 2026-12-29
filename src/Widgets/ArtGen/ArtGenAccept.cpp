@@ -16,6 +16,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Widgets/ArtGen/ArtGenAcceptFrame.h>
 #include <Widgets/ArtGen/ArtGenAtlasAccept.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -197,54 +198,6 @@ namespace BECore {
             return std::all_of(part.begin(), part.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'; });
         }
 
-        void ReloadSourcesUnder(SceneNode& node, PoolString clip, uint32_t& count) {
-            if (auto source = node.GetComponent<AudioSourceComponent>()) {
-                if (source->_clip == clip) {
-                    source->ReloadClip();
-                    ++count;
-                }
-            }
-            for (const auto& child : node.GetChildren()) {
-                ReloadSourcesUnder(*child, clip, count);
-            }
-        }
-
-        bool IsSameRect(const Rect& a, const Rect& b) {
-            return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
-        }
-
-        bool IsSamePackRecord(const Optional<AtlasPackRecord>& a, const Optional<AtlasPackRecord>& b) {
-            if (a.has_value() != b.has_value()) {
-                return false;
-            }
-            return !a.has_value() || (a->padding == b->padding && a->sizeMode == b->sizeMode && a->maxSide == b->maxSide);
-        }
-
-        bool IsSameAtlasLink(const Optional<SpriteAtlasLink>& a, const Optional<SpriteAtlasLink>& b) {
-            if (a.has_value() != b.has_value()) {
-                return false;
-            }
-            if (!a.has_value()) {
-                return true;
-            }
-            if (a->name != b->name || a->source.has_value() != b->source.has_value() || !IsSamePackRecord(a->pack, b->pack)) {
-                return false;
-            }
-            return !a->source.has_value() || (a->source->texturePath == b->source->texturePath && IsSameRect(a->source->rect, b->source->rect));
-        }
-
-        void ReloadUnder(SceneNode& node, PoolString sprite, PoolString texturePath, uint32_t& count) {
-            if (auto renderer = node.GetComponent<SpriteRendererComponent>()) {
-                if ((!sprite.Empty() && renderer->_spriteId == sprite) || (!texturePath.Empty() && renderer->_texturePath == texturePath)) {
-                    renderer->ReloadTexture();
-                    ++count;
-                }
-            }
-            for (const auto& child : node.GetChildren()) {
-                ReloadUnder(*child, sprite, texturePath, count);
-            }
-        }
-
     }  // namespace
 
     std::expected<void, String> CheckFileCase(const Path& media, const Path& record) {
@@ -312,7 +265,7 @@ namespace BECore {
     }
 
     bool IsSameSpriteEntry(const SpriteEntry& a, const SpriteEntry& b) {
-        return a.name == b.name && a.texturePath == b.texturePath && IsSameRect(a.srcRect, b.srcRect) && IsSameAtlasLink(a.atlas, b.atlas);
+        return a == b;
     }
 
     String ArtGenGameFile(StringView name, StringView kind) {
@@ -470,49 +423,31 @@ namespace BECore {
     }
 
     uint32_t ReloadAudioSourcesUsing(SceneNode& root, PoolString clip) {
-        uint32_t count = 0;
-        ReloadSourcesUnder(root, clip, count);
-        return count;
+        return ReloadComponentsUnder<AudioSourceComponent>(root, [clip](AudioSourceComponent& source) {
+            if (source._clip != clip) {
+                return false;
+            }
+            source.ReloadClip();
+            return true;
+        });
     }
 
     std::expected<ArtGenAcceptAnswer, ControlError> AcceptSoundForControl(const ArtGenVariant& variant, const ArtGenSoundTarget& target, const ArtGenSoundSettings& settings, SceneNode* node) {
-        auto fail = [](const String& message) { return std::unexpected(ControlError{String("artgen_accept_failed"), message}); };
-        const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
-        if (assetsDir.Empty()) {
-            return fail(String("the app has no assets folder"));
-        }
-        if (node != nullptr && !node->GetComponent<AudioSourceComponent>()) {
-            return fail(Format("'{}' has no AudioSourceComponent", node->GetName().ToStringView()));
-        }
-        auto written = WriteSoundIntoAssets(Path(variant.path), Path(variant.provenancePath), assetsDir, target, settings);
-        if (!written) {
-            return fail(written.error());
-        }
-        NoteProjectFileWritten(CoreManager::GetFileSystem(), written->wavFile);
-        // The old sound of this path may be cached: drop it, so a play by path and every source of the scene read the new file
-        const PoolString clip = PoolString::Intern(written->clipPath);
-        CoreManager::GetResourceManager().Evict(written->clipPath);
-        uint32_t reloaded = 0;
-        if (Scene* scene = CoreManager::GetSceneManager().GetActiveScene()) {
-            reloaded = ReloadAudioSourcesUsing(scene->GetRootNode(), clip);
-        }
-        ArtGenAcceptAnswer reply;
-        reply.clip = written->clipPath;
-        reply.wav = String(written->wavFile.View());
-        reply.sampleRate = written->format.sampleRate;
-        reply.channels = written->format.channels;
-        reply.seconds = written->seconds;
-        reply.peakDb = static_cast<double>(written->peakDb);
-        reply.reloadedSources = reloaded;
-        if (node != nullptr) {
-            auto source = node->GetComponent<AudioSourceComponent>();
-            WriteArtGenStep(*source, "Use {} on {}"_format(clip.CStr(), node->GetName().CStr()), [&source, clip] {
-                source->_clip = clip;
-                source->ReloadClip();
-            });
-            reply.usedOn = String(node->GetName().ToStringView());
-        }
-        return reply;
+        const ArtGenPlayer<AudioSourceComponent> player{"AudioSourceComponent", &AudioSourceComponent::_clip, &AudioSourceComponent::ReloadClip, &ReloadAudioSourcesUsing,
+                                                        &ArtGenAcceptAnswer::reloadedSources};
+        return AcceptForPlayer<AudioSourceComponent>(player, node, [&](const Path& assetsDir, ArtGenAcceptAnswer& reply) -> std::expected<ArtGenAcceptedFile, String> {
+            auto written = WriteSoundIntoAssets(Path(variant.path), Path(variant.provenancePath), assetsDir, target, settings);
+            if (!written) {
+                return std::unexpected(std::move(written.error()));
+            }
+            reply.clip = written->clipPath;
+            reply.wav = String(written->wavFile.View());
+            reply.sampleRate = written->format.sampleRate;
+            reply.channels = written->format.channels;
+            reply.seconds = written->seconds;
+            reply.peakDb = static_cast<double>(written->peakDb);
+            return ArtGenAcceptedFile{written->clipPath, written->wavFile};
+        });
     }
 
     namespace {
@@ -683,9 +618,13 @@ namespace BECore {
     }
 
     uint32_t ReloadSpritesUsing(SceneNode& root, PoolString sprite, PoolString texturePath) {
-        uint32_t count = 0;
-        ReloadUnder(root, sprite, texturePath, count);
-        return count;
+        return ReloadComponentsUnder<SpriteRendererComponent>(root, [sprite, texturePath](SpriteRendererComponent& renderer) {
+            if ((sprite.Empty() || renderer._spriteId != sprite) && (texturePath.Empty() || renderer._texturePath != texturePath)) {
+                return false;
+            }
+            renderer.ReloadTexture();
+            return true;
+        });
     }
 
     SpriteEntry AcceptedSpriteEntry(const TextureLibrary& library, PoolString sprite, PoolString texturePath, uint32_t width, uint32_t height) {
@@ -923,11 +862,7 @@ namespace BECore {
             accepted.reloadedSprites = ReloadSpritesUsing(scene->GetRootNode(), name, texturePath);
             if (accepted.repacked) {
                 // The accepted sprite is reloaded above; its neighbours moved in the atlas too
-                for (const PoolString member : accepted.repacked->changed) {
-                    if (member != name) {
-                        accepted.reloadedSprites += ReloadSpritesUsing(scene->GetRootNode(), member, PoolString{});
-                    }
-                }
+                accepted.reloadedSprites += ReloadSpritesMovedBy(scene->GetRootNode(), *accepted.repacked, name);
             }
         }
         return accepted;

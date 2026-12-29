@@ -8,13 +8,12 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Spatial/ScatterPlacement.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <cstdint>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /// A model of more triangles than this and with no level of detail is costly in a field
     inline constexpr size_t kHeavyScatterTriangles = 5000;
@@ -120,7 +119,7 @@ namespace BECore {
 
         Vector<IntrusivePtr<ModelResource>> _resources;
         Inputs _inputs;
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        SpatialRegistration _registration;
         uint32_t _revision = 0;
     };
 

@@ -3,14 +3,13 @@
 #include <BECore/Math/NumberUtils.h>
 #include <EASTL/algorithm.h>
 #include <Generated/ItemZoneComponent.gen.hpp>
-#include <cmath>
 
 namespace BECore {
 
     namespace {
 
         float SideOf(float side) {
-            return std::isfinite(side) && side > 0.0f ? side : 0.0f;
+            return IsFiniteAndPositive(side) ? side : 0.0f;
         }
 
         float ScaleToSlot(float slot, float item) {
@@ -54,7 +53,7 @@ namespace BECore {
     }
 
     float ItemZoneComponent::FiniteOrZero(float value) {
-        return FiniteOr(value, 0.0f);
+        return BECore::FiniteOrZero(value);
     }
 
     Vec2 ItemZoneComponent::ResolveSlotSize(Vec2 itemSize) const {
@@ -63,7 +62,7 @@ namespace BECore {
     }
 
     Vec2 ItemZoneComponent::GetGap() const {
-        return {FiniteOrZero(_gapX), FiniteOrZero(_gapY)};
+        return {BECore::FiniteOrZero(_gapX), BECore::FiniteOrZero(_gapY)};
     }
 
     ItemPlacement ItemZoneComponent::MakePlacement(const ItemSlotQuery& query, const Vec3& centre) const {

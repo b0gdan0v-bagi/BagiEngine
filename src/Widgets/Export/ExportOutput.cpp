@@ -137,6 +137,14 @@ namespace BECore {
         return output;
     }
 
+    bool IsExportShaderSource(StringView path) {
+        return eastl::find(eastl::begin(kExportShaderSources), eastl::end(kExportShaderSources), PathExtension(path)) != eastl::end(kExportShaderSources);
+    }
+
+    std::unexpected<String> UnreadableExportContent(const Path& file) {
+        return std::unexpected(Format("'{}' cannot be read: is it a link that leads nowhere?", file.View()));
+    }
+
     String EscapeMarkup(StringView text) {
         String escaped;
         for (const char byte : text) {

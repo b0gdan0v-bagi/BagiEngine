@@ -30,6 +30,11 @@ namespace BECore {
             _problems.push_back({severity, String(field), String(message)});
         }
 
+        /// An error of @p field unless @p value is finite and not negative; @p what names the number at the start of the message
+        void RequireNotNegative(float value, StringView field, StringView what);
+        /// As RequireNotNegative(), for a number that has to be above 0
+        void RequirePositive(float value, StringView field, StringView what);
+
         [[nodiscard]] const Vector<ComponentProblem>& GetAll() const {
             return _problems;
         }

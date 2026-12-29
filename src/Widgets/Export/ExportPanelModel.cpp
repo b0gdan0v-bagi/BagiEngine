@@ -6,10 +6,8 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
-#include <BECore/Utils/EngineVersion.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
@@ -20,7 +18,6 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/EngineTools.h>
-#include <Widgets/Export/Device/ExportDeviceRun.h>
 #include <Widgets/Export/ExportAndroid.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportScenes.h>
@@ -33,10 +30,7 @@ namespace BECore {
 
         constexpr StringView kLogName = "export.log";
         constexpr StringView kServeLogName = "export-serve.log";
-        constexpr StringView kUploadLogName = "export-upload.log";
-        constexpr StringView kDeviceLogName = "export-device.log";
         constexpr StringView kDeviceListLogName = "export-device-list.log";
-        constexpr StringView kDeviceScreenshotName = "export-device.png";
         constexpr StringView kRunningDeviceText = "Running on the device";
         constexpr StringView kCancellingDeviceText = "Cancelling the run on the device";
         constexpr StringView kUploadChoiceName = "export.json";
@@ -46,8 +40,6 @@ namespace BECore {
         constexpr StringView kCancellingUploadText = "Cancelling the upload";
         constexpr StringView kWebSchemes[] = {"https://", "http://"};
         constexpr StringView kBlanks = " \t";
-        constexpr StringView kStaleReason = "the project's files were saved after the package was made";
-        constexpr StringView kStaleUploadText = "Not uploaded: the project's files were saved after the package was made. Export again, or send it anyway";
 
         /// A target the Export window can make. A new platform is one row, one field of the view and one check box of the asset
         struct ExportTargetKind {
@@ -199,8 +191,8 @@ namespace BECore {
             Finish(*code);
         } else {
             _log.Read();
-            if (_send.IsRunning()) {
-                _send.ReadProgress(_log);
+            if (_upload.Send().IsRunning()) {
+                _upload.Send().ReadProgress(_log);
             }
         }
     }
@@ -213,8 +205,8 @@ namespace BECore {
         if (_deviceRun) {
             return EditorProgress{_cancelRequested ? kCancellingDeviceText : kRunningDeviceText, {}};
         }
-        if (_send.IsRunning()) {
-            return EditorProgress{_cancelRequested ? kCancellingUploadText : kUploadingProgressText, _send.GetFraction()};
+        if (_upload.Send().IsRunning()) {
+            return EditorProgress{_cancelRequested ? kCancellingUploadText : kUploadingProgressText, _upload.Send().GetFraction()};
         }
         // The script's output has no reliable total, so there is no fraction
         return EditorProgress{_cancelRequested ? kCancellingProgressText : kExportingProgressText, {}};
@@ -272,16 +264,15 @@ namespace BECore {
         _runNoted = false;
         _view.resultFolder.clear();
         _view.pageUrl.clear();
-        _uploadError.clear();
-        _sendAlone = false;
+        _upload.BeginRun();
         _deviceRun = false;
         Release();
         _log.Follow({});
         RefreshFromEditor();
         // Taken before the first process, so a save during the run counts
-        _stamp = _view.offersUpload ? ReadExportInputStamp(Files().GetProjectFolder()) : ExportInputStamp{};
+        const ExportInputStamp stamp = _view.offersUpload ? ReadExportInputStamp(Files().GetProjectFolder()) : ExportInputStamp{};
         // Chosen at the start: what runs is not changed by the box afterwards
-        _sendWanted = _view.offersUpload && _view.upload;
+        _upload.NoteRunStart(stamp, _view.offersUpload && _view.upload);
         CheckAssets();
         _targets.clear();
         _current = 0;
@@ -332,154 +323,6 @@ namespace BECore {
             }
         }
         FinishTargets();
-    }
-
-    void ExportPanelModel::FinishTargets() {
-        if (_sendWanted && !_cancelRequested) {
-            if (Vector<size_t> targets = FindPackages({}); !targets.empty()) {
-                if (IsStale()) {
-                    _uploadError = String(kStaleReason);
-                    Hold(std::move(targets));
-                } else if (StartSend(std::move(targets))) {
-                    return;
-                }
-            }
-        }
-        EndRun();
-    }
-
-    Vector<size_t> ExportPanelModel::FindPackages(StringView platform) const {
-        Vector<size_t> found;
-        for (size_t i = 0; i < _targets.size(); ++i) {
-            const ExportTargetRun& target = _targets[i];
-            if (target.state == ExportTargetState::Succeeded && !target.folder.empty() && (platform.empty() || platform == EnumUtils<ExportPlatform>::ToString(target.platform))) {
-                found.push_back(i);
-            }
-        }
-        return found;
-    }
-
-    bool ExportPanelModel::IsStale() const {
-        return ReadExportInputStamp(Files().GetProjectFolder()) != _stamp;
-    }
-
-    void ExportPanelModel::Hold(Vector<size_t> targets) {
-        LOG_WARNING("Export: {}", kStaleUploadText);
-        _held = std::move(targets);
-        _view.uploadHeld = true;
-        _view.staleUpload = String(kStaleUploadText);
-        _viewStale = true;
-    }
-
-    void ExportPanelModel::Release() {
-        _held.clear();
-        _view.uploadHeld = false;
-        _view.staleUpload.clear();
-        _viewStale = true;
-    }
-
-    void ExportPanelModel::Upload(StringView platform) {
-        if (_process) {
-            return;
-        }
-        RefreshOffers();
-        if (!_view.offersUpload) {
-            ShowProblem("Not uploaded: it takes bagi-ci on this computer and an open project");
-            return;
-        }
-        Vector<size_t> targets = FindPackages(platform);
-        if (targets.empty()) {
-            ShowProblem(Format("No {}{}package to upload", platform, platform.empty() ? "" : " "));
-            return;
-        }
-        Release();
-        if (IsStale()) {
-            Hold(std::move(targets));
-        } else {
-            SendAlone(std::move(targets));
-        }
-    }
-
-    void ExportPanelModel::UploadHeld() {
-        RefreshOffers();
-        if (_process || _held.empty() || !_view.offersUpload) {
-            return;
-        }
-        Vector<size_t> targets = std::move(_held);
-        Release();
-        SendAlone(std::move(targets));
-    }
-
-    void ExportPanelModel::SendAlone(Vector<size_t> targets) {
-        _cancelRequested = false;
-        _runNoted = false;
-        _sendAlone = true;
-        _deviceRun = false;
-        _sentNew = false;
-        _uploadError.clear();
-        _view.pageUrl.clear();
-        // The job of a send has the send's lines only; the export's stay in its file
-        _log.Follow({});
-        SetState(ExportState::Running);
-        if (!StartSend(std::move(targets))) {
-            EndSendAlone();
-        }
-    }
-
-    void ExportPanelModel::EndSendAlone() {
-        _reason = _uploadError.empty() ? String() : Format("Upload failed: {}", _uploadError);
-        SetState(_uploadError.empty() ? ExportState::Succeeded : _cancelRequested ? ExportState::Cancelled : ExportState::Failed);
-    }
-
-    bool ExportPanelModel::StartSend(Vector<size_t> targets) {
-        Vector<String> folders;
-        for (const size_t target : targets) {
-            folders.push_back(_targets[target].folder);
-        }
-        _log.Add("== Uploading to builds");
-        auto logPath = ExportLogPath();
-        if (logPath) {
-            logPath = FollowNewLog(String((Path(*logPath).Parent() / kUploadLogName).View()));
-        }
-        // Without a name the tool finds one of its own, or says why it cannot
-        const auto manifest = ReadProjectManifest(Files().GetProjectFolder());
-        const StringView name = manifest ? StringView(manifest->_name) : StringView();
-        const Vector<String> arguments = BuildExportUploadLaunch(UploadTool(), name, kEngineVersion, {folders.data(), folders.size()});
-        auto launched = logPath ? Adopt(Launcher().StartUpload({arguments.data(), arguments.size()}, *logPath)) : std::expected<void, String>(std::unexpected(logPath.error()));
-        _viewStale = true;
-        if (!launched) {
-            _uploadError = std::move(launched.error());
-            LOG_WARNING("Export: could not upload: {}", _uploadError);
-            for (const size_t target : targets) {
-                _targets[target].upload = ExportUploadStatus::Failed;
-                _targets[target].uploadError = _uploadError;
-            }
-            return false;
-        }
-        _send.Begin(std::move(targets), _log);
-        return true;
-    }
-
-    void ExportPanelModel::FinishSend(int exitCode) {
-        const ExportSendOutcome outcome = _send.ReadOutcome(exitCode, _process->GetReport(), _log);
-        _process.reset();
-        for (size_t i = 0; i < outcome.builds.size(); ++i) {
-            ExportTargetRun& target = _targets[_send.GetTargets()[i]];
-            target.upload = outcome.builds[i].status;
-            target.uploadError = outcome.builds[i].error;
-            _sentNew = _sentNew || outcome.builds[i].status == ExportUploadStatus::Sent;
-        }
-        _send.Clear();
-        _uploadError = outcome.error;
-        _view.pageUrl = outcome.page;
-        if (!_uploadError.empty()) {
-            LOG_WARNING("Export: upload failed: {}", _uploadError);
-        }
-        if (_sendAlone) {
-            EndSendAlone();
-        } else {
-            EndRun();
-        }
     }
 
     std::expected<void, String> ExportPanelModel::Launch(ExportPlatform platform) {
@@ -592,7 +435,7 @@ namespace BECore {
             FinishDeviceRun(exitCode);
             return;
         }
-        if (_send.IsRunning()) {
+        if (_upload.Send().IsRunning()) {
             FinishSend(exitCode);
             return;
         }
@@ -640,12 +483,12 @@ namespace BECore {
             }
             unsent = unsent || (target.state == ExportTargetState::Succeeded && (!target.upload || *target.upload == ExportUploadStatus::Failed));
         }
-        if (!_uploadError.empty()) {
+        if (!_upload.GetError().empty()) {
             failed = true;
-            _reason += Format("{}{}: {}", _reason.empty() ? "" : ". ", _held.empty() ? "Upload failed" : "Not uploaded", _uploadError);
+            _reason += Format("{}{}: {}", _reason.empty() ? "" : ". ", _upload.HasHeld() ? "Not uploaded" : "Upload failed", _upload.GetError());
         }
         // A cancel that came too late for every target still keeps the packages from being sent
-        cancelled = cancelled || (_cancelRequested && _sendWanted && unsent);
+        cancelled = cancelled || (_cancelRequested && _upload.IsWanted() && unsent);
         SetState(cancelled ? ExportState::Cancelled : failed ? ExportState::Failed : ExportState::Succeeded);
     }
 
@@ -665,97 +508,12 @@ namespace BECore {
         _viewStale = true;
     }
 
-    std::expected<const ExportTargetRun*, String> ExportPanelModel::FindApk() const {
-        for (const ExportTargetRun& target : _targets) {
-            if (target.platform != ExportPlatform::Android || target.state != ExportTargetState::Succeeded || target.folder.empty()) {
-                continue;
-            }
-            if (!target.app) {
-                return std::unexpected(Format("The APK cannot be run: {}", target.appProblem));
-            }
-            return &target;
-        }
-        return std::unexpected(String("No APK yet: tick Android and export first"));
-    }
-
     std::expected<String, String> ExportPanelModel::BesideLog(StringView name) const {
         const auto exportLog = ExportLogPath();
         if (!exportLog) {
             return std::unexpected(exportLog.error());
         }
         return String((Path(*exportLog).Parent() / name).View());
-    }
-
-    void ExportPanelModel::RunOnDevice(StringView serial) {
-        if (_process) {
-            return;
-        }
-        const Optional<String>& adb = GetExportAdb();
-        if (!adb) {
-            ShowProblem(String(kExportNoAdbReason));
-            return;
-        }
-        const auto apk = FindApk();
-        if (!apk) {
-            ShowProblem(apk.error());
-            return;
-        }
-        const ExportTargetRun& target = **apk;
-        const auto logPath = BesideLog(kDeviceLogName);
-        const auto screenshot = BesideLog(kDeviceScreenshotName);
-        if (!logPath || !screenshot) {
-            ShowProblem(Format("Not run: {}", logPath ? screenshot.error() : logPath.error()));
-            return;
-        }
-        ExportDeviceRunRequest request;
-        request.adb = *adb;
-        request.serial.assign(serial.data(), serial.size());
-        request.apk = String((Path(target.folder) / target.app->apk).View());
-        request.package = target.app->package;
-        request.screenshot = *screenshot;
-
-        _cancelRequested = false;
-        _runNoted = false;
-        _sendAlone = false;
-        _deviceRun = true;
-        _device.BeginRun(request.screenshot);
-        // The job of a run on a device has its lines only; the export's stay in its file
-        _log.Follow({});
-        SetState(ExportState::Running);
-        const auto followed = FollowNewLog(*logPath);
-        const auto launched = followed ? Adopt(Launcher().StartDeviceRun(request, *followed)) : std::expected<void, String>(std::unexpected(followed.error()));
-        if (!launched) {
-            _reason = Format("Run on device failed: {}", launched.error());
-            LOG_WARNING("Export: {}", _reason);
-            SetState(ExportState::Failed);
-        }
-    }
-
-    void ExportPanelModel::FinishDeviceRun(int exitCode) {
-        _device.EndRun(_process->GetReport());
-        _process.reset();
-        _reason.clear();
-        if (exitCode == 0) {
-            SetState(ExportState::Succeeded);
-        } else if (exitCode == kExportExitCancelled) {
-            SetState(ExportState::Cancelled);
-        } else {
-            const String why = !_device.GetError().empty() ? _device.GetError() : !_log.GetFailure().empty() ? String(_log.GetFailure()) : Format("it ended with exit code {}", exitCode);
-            _reason = Format("Run on device failed: {}", why);
-            SetState(ExportState::Failed);
-        }
-    }
-
-    void ExportPanelModel::OpenScreenshot() {
-        if (_device.GetScreenshot().empty()) {
-            ShowProblem("There is no picture of a run on a device");
-            return;
-        }
-        if (const auto opened = _folderOpener(FileUrlOf(_device.GetScreenshot())); !opened) {
-            ShowProblem(Format("Could not open the picture: {}", opened.error()));
-        } else {
-            _viewStale = true;
-        }
     }
 
     const ExportTargetRun* ExportPanelModel::FindResult(StringView platform, bool runnable) const {
@@ -960,7 +718,7 @@ namespace BECore {
                     _view.status = "Cancelling...";
                 } else if (_deviceRun) {
                     _view.status = "Running on the device...";
-                } else if (_send.IsRunning()) {
+                } else if (_upload.Send().IsRunning()) {
                     _view.status = "Uploading to builds...";
                 } else if (several && _current < _targets.size()) {
                     _view.status = Format("Exporting {} ({} of {})...", LabelOf(_targets[_current].platform), _current + 1, _targets.size());
@@ -972,8 +730,8 @@ namespace BECore {
             case ExportState::Succeeded:
                 if (_deviceRun) {
                     _view.status = Format("Ran on {}", _device.GetModel().empty() ? String("the device") : _device.GetModel());
-                } else if (_sendAlone) {
-                    _view.status = _sentNew ? "Uploaded to builds" : "Already in builds";
+                } else if (_upload.IsAlone()) {
+                    _view.status = _upload.HasSentNew() ? "Uploaded to builds" : "Already in builds";
                 } else if (several) {
                     _view.status = Format("All {} exports succeeded{}", _targets.size(), SentText(_targets));
                 } else if (_targets.front().platform == ExportPlatform::Android && !_targets.front().upload) {
@@ -984,12 +742,12 @@ namespace BECore {
                 _view.statusStyle = PanelTextStyle::Success;
                 break;
             case ExportState::Failed:
-                if (_deviceRun || _sendAlone) {
+                if (_deviceRun || _upload.IsAlone()) {
                     _view.status = _reason;
                 } else if (several) {
                     const auto succeeded = eastl::count_if(_targets.begin(), _targets.end(), [](const ExportTargetRun& target) { return target.state == ExportTargetState::Succeeded; });
-                    _view.status = Format("{} of {} exports succeeded. {}{}", succeeded, _targets.size(), _reason, _uploadError.empty() ? SentText(_targets) : StringView());
-                } else if (!_uploadError.empty()) {
+                    _view.status = Format("{} of {} exports succeeded. {}{}", succeeded, _targets.size(), _reason, _upload.GetError().empty() ? SentText(_targets) : StringView());
+                } else if (!_upload.GetError().empty()) {
                     _view.status = Format("Export succeeded. {}", _reason);
                 } else {
                     _view.status = Format("Export failed: {}", _reason);
@@ -1034,7 +792,7 @@ namespace BECore {
                     break;
                 case ExportTargetState::Succeeded:
                     row.style = PanelTextStyle::Success;
-                    if (_send.Holds(i)) {
+                    if (_upload.Send().Holds(i)) {
                         row.status = "Uploading...";
                         row.style = PanelTextStyle::Normal;
                     } else if (!target.upload) {
@@ -1056,51 +814,6 @@ namespace BECore {
                     break;
             }
         }
-    }
-
-    void ExportPanelModel::SyncDeviceView() {
-        if (!_view.offersAndroid) {
-            return;
-        }
-        const bool hasAdb = GetExportAdb().has_value();
-        const auto apk = FindApk();
-        const bool idle = _state != ExportState::Running;
-        const Vector<ExportAdbDevice>& devices = _device.GetDevices();
-        _view.devices.resize(devices.size());
-        bool ready = false;
-        for (size_t i = 0; i < devices.size(); ++i) {
-            const ExportAdbDevice& device = devices[i];
-            ExportDeviceRow& row = _view.devices[i];
-            row.serial = device.serial;
-            row.model = device.model;
-            const bool usable = device.state == ExportAdbState::Device;
-            ready = ready || usable;
-            const StringView advice = ExportAdbStateAdvice(device.state);
-            row.state = advice.empty() ? String(ExportAdbStateWord(device.state)) : Format("{}: {}", ExportAdbStateWord(device.state), advice);
-            row.canRun = usable && idle && apk.has_value() && hasAdb;
-        }
-        _view.hasDevices = !devices.empty();
-        _view.canRefreshDevices = hasAdb && !_device.IsListing();
-        String note;
-        if (!hasAdb) {
-            note = kExportNoAdbReason;
-        } else if (_device.IsListing()) {
-            note = "Looking for devices...";
-        } else if (!_device.GetListProblem().empty()) {
-            note = _device.GetListProblem();
-        } else if (!apk) {
-            note = apk.error();
-        } else if (!_device.IsListed()) {
-            note = "Press Refresh to look for devices";
-        } else if (!ready) {
-            note = "No device is ready: the State column says what to do";
-        }
-        _view.deviceNote = std::move(note);
-        _view.hasDeviceNote = !_view.deviceNote.empty();
-        _view.deviceSummary = _device.GetSummary();
-        _view.hasDeviceSummary = !_view.deviceSummary.empty();
-        // A run that is going has removed the picture of the one before
-        _view.hasDeviceScreenshot = idle && !_device.GetScreenshot().empty();
     }
 
     void ExportPanelModel::SyncServerView() {

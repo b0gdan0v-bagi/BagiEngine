@@ -45,8 +45,6 @@ namespace BECore {
 
         BE_REFLECT_FIELD Vector<HotkeyRow> hotkeyRows;
         BE_REFLECT_FIELD bool rebindOpen = false;
-        /// The title of the command being rebound
-        BE_REFLECT_FIELD String rebindTitle;
         /// What the Capturing stage asks of the user
         BE_REFLECT_FIELD String rebindText;
         BE_REFLECT_FIELD String refusal;

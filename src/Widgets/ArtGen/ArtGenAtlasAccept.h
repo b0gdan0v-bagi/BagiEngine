@@ -44,14 +44,11 @@ namespace BECore {
                                                                                 StringView group);
 
     /**
-     * @brief Packs group @p group with the settings it was last packed with (`PackSettingsOf`; the defaults for a new group) and saves
-     * the library again when the pack moved a member.
+     * @brief Packs group @p group (RepackGroupAndSave, which has the order and what a failure leaves).
      *
-     * The order is `AcceptIntoLibrary`'s: `WriteAtlas` first (on its error the library and the old atlas file are as they were), then
-     * the save; when that save fails the members go back to what the library held before the pack (the atlas file is already replaced,
-     * and the error says so). The returned `AcceptStored` has `saved` set when this call saved and `repacked` set to the atlas written.
      * A group with no member is an error. @p pngForMessage names the file the accept wrote, for the error texts (empty: none, as when the
-     * group is packed on its own); each error says that the sprites are in the game and that Pack under TextureLibrary.xml in Files finishes it.
+     * group is packed on its own); the error of a failed pack or save says that the sprites are in the game and that Pack under
+     * TextureLibrary.xml in Files finishes it.
      */
     std::expected<AcceptStored, String> PackGroupAfterAccept(TextureLibrary& library, StringView group, const AtlasIo& io, FunctionRef<bool()> save, StringView pngForMessage);
 
@@ -72,10 +69,13 @@ namespace BECore {
      */
     void AddAtlasKeysToReply(ArtGenAcceptAnswer& reply, StringView group, const Optional<AtlasWritten>& repacked);
 
+    /// Reloads every sprite under @p root that names a member the pack of @p written moved, but @p skipped; returns how many
+    uint32_t ReloadSpritesMovedBy(SceneNode& root, const AtlasWritten& written, PoolString skipped);
+
     /**
-     * @brief Packs group @p group of the game's library (`PackGroupAfterAccept`, which has the order and what a failure leaves), drops the
-     * atlas file from the resource cache and reloads every `SpriteRendererComponent` of the active scene that names a member the pack moved.
-     * The editor's way to pack once after the rows of a set. It saves through `SaveGameLibraryForAccept` and tells an open batch that an
+     * @brief Packs group @p group of the game's library (`PackGroupAfterAccept`), drops the atlas file from the resource cache and
+     * reloads every `SpriteRendererComponent` of the active scene that names a member the pack moved. The editor's way to pack once after the
+     * rows of a set. It saves through `SaveGameLibraryForAccept` and tells an open batch that an
      * atlas file was rewritten (`NoteAtlasRewrittenForAccept`), so with a batch open it never writes `TextureLibrary.xml` itself.
      *
      * Answers the atlas written; a failure is `artgen_accept_failed` with the reason.

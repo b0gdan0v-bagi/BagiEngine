@@ -37,32 +37,17 @@ namespace BECore {
 
     class IDeserializer;
 
-    // Full-screen DockSpace host that provides the unified editor layout, with the main toolbar at the top, the rail of panel tabs on the left and
-    // the status bar at the bottom (children of the host, so the dock layout and imgui.ini do not know them). The editor's toasts are drawn by it too, and it drives the
-    // flashes of what the control API touched (TouchHighlights), which the panels read.
-    // Must be registered after ImGuiWidget and the `Bar` assets it draws (`MainToolbarPanel`, `MainMenuPanel`: their models update before
-    // this widget draws them) and before the other editor windows, so they dock into this space.
+    // Full-screen DockSpace host of the editor: the main toolbar, the rail of panel tabs, the status bar, the toasts and the flashes of what the control API
+    // touched (TouchHighlights). It owns the per-user editor state (EditorSettings, LayoutStore, the places of the panels in PanelDock), runs the layout,
+    // mode and quit commands of EditorCommandIds and turns the chords of the hotkey map into EditorCommandEvent.
     //
-    // In a paged layout (EditorLayoutKind.h) it draws no toolbar, rail, dock space or status bar, and the windows are placed by PhoneWindowPlacement.h. Phone: one
-    // page at a time under its bar; it tells PhoneLayoutModel in every frame which panels are open, so a panel that was opened becomes the page.
+    // Must be registered after ImGuiWidget and the `Bar` assets it draws (`MainToolbarPanel`, `MainMenuPanel`: their models update before this widget draws
+    // them) and before the other editor windows, so they dock into this space. The destructor leaves Play mode neither frozen nor slowed.
     //
-    // With an edit layer (a browser, a phone) it also shows, once per page load or start, what of the changes made here is kept (EditorHost.h) and asks before `editLayer.discard` drops them; in
-    // a browser it runs `editLayer.export` (a toast with the page's answer). `help.getEditor` is its too: one widget answers, where the menu has a model per bar and the page would open once per
-    // model.
+    // The engine is the single truth of play: the play model is copied from it every frame. It is the IEditorLayoutHost of the editor (registered in
+    // Initialize, for its lifetime), and a NotifyPreferencesChanged is applied and announced in the next Update.
     //
-    // It answers Android's Back (AppLifecycle, DecideEditorBack): the popup on top is closed, unsaved edits are asked about before the app quits.
-    //
-    // Every way a person leaves (its commands `file.quit`, `file.restart` and `mode.toggle`, the lifecycle's leave guard and Back) asks Save / Discard / Cancel
-    // while something is unsaved (EditorLeaveQuestion).
-    //
-    // It also owns the per-user editor state (EditorSettings, LayoutStore, the places of the panels in PanelDock) and runs the commands it is in charge of
-    // (EditorCommandEvent): quit, switch mode, apply a workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the search
-    // (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The toolbar's
-    // buttons are the asset `MainToolbarPanel` and the menus its button opens the asset `MainMenuPanel`, both drawn through `PanelBarsRegistry` (`MainToolbar`); the `play.*` commands change the
-    // engine (`EditorPlayCommands.h`), which is the single truth: the play model is copied from it every frame.
-    //
-    // It is the IEditorLayoutHost of the editor (registered in Initialize, for its lifetime): the models of the panel assets reach the
-    // settings and the layouts through it. A NotifyPreferencesChanged is applied and announced in the next Update.
+    // The paged layouts, leaving with unsaved edits, Android's Back, the browser's edit layer and Get the editor: CLAUDE.md here.
     class EditorLayoutWidget : public IWidget, public IEditorLayoutHost {
         BE_CLASS(EditorLayoutWidget)
     public:

@@ -2,6 +2,7 @@
 
 #include <BECore/Board/ItemBoardComponent.h>
 #include <BECore/Board/ItemZoneComponent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <Events/SceneEvents.h>
@@ -19,7 +20,7 @@ namespace BECore::Tests {
         ItemPlacement PlaceSlot(const ItemSlotQuery& query) const override {
             const ItemSlotQuery slotQuery = Sanitized(query);
             const float x = static_cast<float>(slotQuery.index) * (ResolveSlotSize(slotQuery.itemSize).x + _spread);
-            ItemPlacement placement = MakePlacement(slotQuery, {x, -x * FiniteOrZero(_rise), 0.0f});
+            ItemPlacement placement = MakePlacement(slotQuery, {x, -x * BECore::FiniteOrZero(_rise), 0.0f});
             placement.order = slotQuery.count - 1 - slotQuery.index;
             return placement;
         }

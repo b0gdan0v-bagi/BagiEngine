@@ -8,17 +8,11 @@
 namespace BECore {
 
     void PointerTarget3DComponent::OnTargetRegistered() {
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddTarget(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddTarget(*this, {}); });
     }
 
     void PointerTarget3DComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveTarget(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveTarget(*this, {}); });
         OnTargetDetached();
     }
 
@@ -27,7 +21,8 @@ namespace BECore {
     }
 
     bool PointerTarget3DComponent::ContainsOutputPoint(float outputX, float outputY) const {
-        return _system != nullptr && _system->FindTargetAt({outputX, outputY}) == this;
+        SceneSpatialSystem* const system = _registration.GetSystem();
+        return system != nullptr && system->FindTargetAt({outputX, outputY}) == this;
     }
 
 }  // namespace BECore
