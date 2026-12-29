@@ -37,15 +37,16 @@ namespace BECore::Tests {
         constexpr StringView kGuardedText =
             "<root locked=\"1\"><part shown=\"1\" fixed=\"2\" secret=\"3\"/><parts><item shown=\"9\" fixed=\"8\" secret=\"7\"/></parts><marks><item value=\"3\"/></marks></root>";
 
-        /// Values that read the context and the named formulas of their own document; `three` folds into a constant, which the file alone still spells by name
+        /// Values that read the context and the named formulas of their own document; `three` folds into a constant, which the file alone still spells by name.
+        /// No formula reads the context, so a change of its levels is for the values alone to refuse
         constexpr StringView kTutorialText = R"(<Tutorials>
   <context view="TutorialTestView"/>
-  <formulas><formula name="Claimed" expr="view.melds > 0"/><formula name="three" expr="3"/></formulas>
+  <formulas><formula name="three" expr="3"/></formulas>
   <tutorials>
     <tutorial id="first">
       <steps>
         <step id="one" confirm="true" text="t.one"><when from="view.canPung"/><done expr="view.melds > 0"/></step>
-        <step id="two" confirm="true" text="t.two"><done expr="Claimed"/><args><arg name="n"><integer expr="three"/></arg></args></step>
+        <step id="two" confirm="true" text="t.two"><done expr="view.discards > 0"/><args><arg name="n"><integer expr="three"/></arg></args></step>
       </steps>
     </tutorial>
   </tutorials>
@@ -666,6 +667,83 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Read(tutorial, "tutorials"), held);
         EXPECT_EQ(tutorial.GetHistory().GetStepCount(), 2u);
+    }
+
+    TEST_F(ConfigDocumentAccessTest, ADeclarationThatAValueNoLongerFitsIsRefusedAndTheStepsStayUsable) {
+        ConfigDocumentSession tutorial(_manager, kTutorialConfig, _probes);
+        ASSERT_EQ(Set(tutorial, "tutorials[0].steps[0].text", Text("t.new")), "ok");
+        const String held = Read(tutorial, "");
+        const String context = Read(tutorial, "context");
+
+        EXPECT_EQ(Put(tutorial, "context", R"({"v":"TutorialTestView"})"), "invalid_params");
+        EXPECT_EQ(Put(tutorial, "context", "{}"), "invalid_params");
+        // The file spells `three` by name, though the object holds the constant it folded into
+        EXPECT_EQ(Put(tutorial, "formulas", "{}"), "invalid_params");
+
+        EXPECT_EQ(tutorial.GetHistory().GetStepCount(), 1u);
+        EXPECT_TRUE(tutorial.HasUnsavedEdits());
+        EXPECT_EQ(Read(tutorial, ""), held);
+        StepBack(tutorial);
+        EXPECT_EQ(Get(tutorial, "tutorials[0].steps[0].text"), "\"t.one\"");
+        EXPECT_EQ(tutorial.Redo([](StringView) {}), EditResult::Applied);
+        EXPECT_EQ(Put(tutorial, "context", context), "same");
+        ASSERT_TRUE(tutorial.Save());
+        ASSERT_TRUE(_manager.ReloadConfig(kTutorialConfig));
+        ConfigDocumentSession again(_manager, kTutorialConfig, _probes);
+        ASSERT_NE(again.GetDocument(), nullptr) << again.GetTextModeNote().c_str();
+    }
+
+    TEST_F(ConfigDocumentAccessTest, AFormulaThatAValueNamesIsNotDropped) {
+        String text = Replaced(String(kTutorialText), "<formulas>", R"(<formulas><formula name="Claimed" expr="view.melds > 0"/>)");
+        text = Replaced(text, R"(<done expr="view.discards > 0"/>)", R"(<done expr="Claimed"/>)");
+        WriteFile(FileOf(kTutorialConfig), text);
+        ASSERT_TRUE(_manager.ReloadConfig(kTutorialConfig));
+        ConfigDocumentSession tutorial(_manager, kTutorialConfig, _probes);
+        ASSERT_NE(tutorial.GetDocument(), nullptr) << tutorial.GetTextModeNote().c_str();
+
+        EXPECT_EQ(Put(tutorial, "formulas", R"({"three":"3"})"), "invalid_params");
+        EXPECT_EQ(tutorial.GetHistory().GetStepCount(), 0u);
+        EXPECT_FALSE(tutorial.HasUnsavedEdits());
+    }
+
+    TEST_F(ConfigDocumentAccessTest, AValueOfAListElementRefusesADeclarationWhetherTheFileHasItYetOrNot) {
+        ConfigDocumentSession linked(_manager, kContextConfig, _probes);
+        ASSERT_NE(linked.GetDocument(), nullptr) << linked.GetTextModeNote().c_str();
+
+        EXPECT_EQ(Put(linked, "context", R"({"v":"ProbeDocumentStats"})"), "invalid_params");
+        EXPECT_EQ(Put(linked, "context", "{}"), "invalid_params");
+        EXPECT_EQ(linked.GetHistory().GetStepCount(), 0u);
+        EXPECT_FALSE(linked.HasUnsavedEdits());
+
+        // An element that is not saved yet has no node of its own
+        ASSERT_EQ(Remove(linked, "items", 0), "0/0");
+        ASSERT_EQ(Insert(linked, "items", {}, {}, R"({"type":"ProbeDocumentReader","amount":{"from":"hero.speed"}})"), "0/1");
+
+        EXPECT_EQ(Put(linked, "context", R"({"v":"ProbeDocumentStats"})"), "invalid_params");
+        EXPECT_EQ(linked.GetHistory().GetStepCount(), 2u);
+    }
+
+    TEST_F(ConfigDocumentAccessTest, ALevelIsRenamedByAddingMovingAndRemoving) {
+        ConfigDocumentSession tutorial(_manager, kTutorialConfig, _probes);
+        const String first = Read(tutorial, "");
+        String renamed = Read(tutorial, "tutorials");
+        renamed = Replaced(renamed, "view.canPung", "v.canPung");
+        renamed = Replaced(renamed, "view.melds", "v.melds");
+        renamed = Replaced(renamed, "view.discards", "v.discards");
+
+        EXPECT_EQ(Put(tutorial, "context", R"({"view":"TutorialTestView","v":"TutorialTestView"})"), "changed");
+        EXPECT_EQ(Put(tutorial, "tutorials", renamed), "changed");
+        EXPECT_EQ(Put(tutorial, "context", R"({"v":"TutorialTestView"})"), "changed") << "the file spells the old level until the save, which patches it";
+
+        ASSERT_TRUE(tutorial.Save());
+        StepBack(tutorial);
+        StepBack(tutorial);
+        StepBack(tutorial);
+        EXPECT_EQ(Read(tutorial, ""), first);
+        ASSERT_TRUE(_manager.ReloadConfig(kTutorialConfig));
+        ConfigDocumentSession again(_manager, kTutorialConfig, _probes);
+        EXPECT_EQ(Read(again, "context"), R"({"v":"TutorialTestView"})") << again.GetTextModeNote().c_str();
+        EXPECT_EQ(Read(again, "tutorials"), renamed);
     }
 
     TEST_F(ConfigDocumentAccessTest, ATextConfigTakesNoPutAndNoListEdit) {

@@ -154,6 +154,12 @@ namespace BECore {
             object.base = std::move(current);
         }
 
+        /// Brings @p node, a copy of the node of @p object, to what `Apply` would leave there; the object and its node stay
+        void PatchCopy(const ReflectedConfigDocument::Object& object, pugi::xml_node node) {
+            const UniquePtr<XmlSerializer> current = Written(object);
+            XmlFieldDiff::PatchChangedFields(current->GetRootNode(), object.base->GetRootNode(), node);
+        }
+
         bool HasElement(pugi::xml_node list) {
             return static_cast<bool>(list.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; }));
         }
@@ -323,12 +329,41 @@ namespace BECore {
         if (!_root) {
             return {};
         }
-        // With the declarations the object holds: an edit may have changed them since the DOM was written, and a value is read under those
-        pugi::xml_document held;
-        const pugi::xml_node node = held.append_copy(_root->node);
-        ConfigDeclarations::WriteInto(TypedRef{_root->object.Get(), _root->type}, node);
-        Object root{node, _root->type, _makeRoot(), nullptr, {}};
-        return LoadRoot(root, _lists);
+        // Those the object holds, not the DOM's: an edit may have changed them since the DOM was written
+        return ConfigDeclarations::Declare(RefOf(*_root));
+    }
+
+    std::expected<void, String> ReflectedConfigDocument::CheckValues(const FieldDesc& declaration, const TypedRef& replacement) const {
+        if (!_root) {
+            return {};
+        }
+        // One scope and the root first, as in `Open`: the read of the root declares what the values after it read
+        const ValueLinkScope scope(_stem);
+        // The DOM patched, not the objects written anew: a field that was not edited keeps its spelling in the file, and an `expr` that folded into a constant still names
+        // its formula there
+        pugi::xml_document saved;
+        const pugi::xml_node rootNode = saved.append_copy(_root->node);
+        PatchCopy(*_root, rootNode);
+        ConfigDeclarations::WriteInto(RefOf(*_root), rootNode, &declaration, replacement);
+        Object root{rootNode, _root->type, _makeRoot(), nullptr, {}};
+        if (auto loaded = LoadRoot(root, _lists); !loaded) {
+            return loaded;
+        }
+        for (const List& list : _lists) {
+            const String elementName(list.elementName);
+            for (size_t i = 0; i < list.elements.size(); ++i) {
+                const Element& element = list.elements[i];
+                pugi::xml_document copy;
+                const pugi::xml_node node = element.node ? copy.append_copy(element.node) : copy.append_child(elementName.c_str());
+                SetAttribute(node, kTypeAttribute, element.type->Name());
+                PatchCopy(element, node);
+                Object read{node, element.type, TypeRegistry::GetInstance().Create(*element.type), nullptr, {}};
+                if (const auto loaded = Load(read, node); !loaded) {
+                    return std::unexpected(Format("{}[{}] ({}): {}", list.name, i, element.type->Name(), loaded.error()));
+                }
+            }
+        }
+        return {};
     }
 
     void ReflectedConfigDocument::SetHistory(CommandHistory* history) {
@@ -530,7 +565,7 @@ namespace BECore {
     bool ReflectedConfigDocument::ApplyEdit(const ConfigEditCommand& command, EditSide side) {
         const ValueLinkScope scope(_stem);
         if (const auto declared = DeclareContext(); !declared) {
-            LOG_WARNING("[ReflectedConfigDocument] The root of '{}' cannot be read again: {}", _stem, declared.error());
+            LOG_WARNING("[ReflectedConfigDocument] The declarations of '{}' cannot be declared: {}", _stem, declared.error());
             return false;
         }
         bool applied = false;
@@ -561,7 +596,7 @@ namespace BECore {
     bool ReflectedConfigDocument::LoadField(const Object& object, const FieldDesc& field, const String& text) {
         const ValueLinkScope scope(_stem);
         if (const auto declared = DeclareContext(); !declared) {
-            LOG_WARNING("[ReflectedConfigDocument] The root of '{}' cannot be read again: {}", _stem, declared.error());
+            LOG_WARNING("[ReflectedConfigDocument] The declarations of '{}' cannot be declared: {}", _stem, declared.error());
             return false;
         }
         // A scope of its own: a `<context>` that is the field declares into it

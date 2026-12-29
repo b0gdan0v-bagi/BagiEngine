@@ -5,6 +5,7 @@
 #include <BECore/Values/Context.h>
 #include <BECore/Values/Formulas/NamedFormulas.h>
 #include <BECore/Values/Programs/ExprChecker.h>
+#include <BECore/Values/ValueLinkScope.h>
 
 namespace BECore::ConfigDeclarations {
 
@@ -99,7 +100,26 @@ namespace BECore::ConfigDeclarations {
         return {};
     }
 
-    void WriteInto(const TypedRef& object, pugi::xml_node node) {
+    std::expected<void, String> Declare(const TypedRef& object) {
+        for (const FieldRef& field : TypeRegistry::GetInstance().AllFields(*object.type)) {
+            std::expected<void, String> declared;
+            if (IsContext(*field.field)) {
+                if (const ContextDecl& context = ValueOf<ContextDecl>(object, field); context.Size() != 0) {
+                    declared = ValueLinkScope::Declare(context);
+                }
+            } else if (IsFormulas(*field.field)) {
+                if (const NamedFormulas& formulas = ValueOf<NamedFormulas>(object, field); !formulas.Entries().empty()) {
+                    declared = ValueLinkScope::DeclareFormulas(formulas);
+                }
+            }
+            if (!declared) {
+                return declared;
+            }
+        }
+        return {};
+    }
+
+    void WriteInto(const TypedRef& object, pugi::xml_node node, const FieldDesc* replaced, const TypedRef& replacement) {
         for (const FieldRef& field : TypeRegistry::GetInstance().AllFields(*object.type)) {
             if (!IsDeclaration(*field.field)) {
                 continue;
@@ -108,7 +128,7 @@ namespace BECore::ConfigDeclarations {
             while (node.remove_child(name.c_str())) {
             }
             XmlSerializer written;
-            field.field->save(OwnerOf(object, field), written);
+            field.field->save(OwnerOf(field.field == replaced ? replacement : object, field), written);
             for (const pugi::xml_node child : written.GetRootNode().children()) {
                 node.append_copy(child);
             }

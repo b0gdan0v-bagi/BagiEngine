@@ -160,6 +160,14 @@ namespace BECore {
          */
         [[nodiscard]] std::expected<void, String> ReadField(const TypedRef& object, const FieldRef& field, IDeserializer& data) const;
 
+        /**
+         * @brief Whether the document can still be read once its declaration @p declaration is what @p replacement, another object of the root's type, holds
+         *
+         * Reads what a save would then write, as `Open` reads a file, every element of every list included; the held objects and the DOM stay as they are. The error
+         * names the object and the value that no longer reads.
+         */
+        [[nodiscard]] std::expected<void, String> CheckValues(const FieldDesc& declaration, const TypedRef& replacement) const;
+
         /// Records the edit and compares every object with its load again: after an edit, not once a frame (it serializes them all)
         void NoteChange();
 
@@ -179,7 +187,7 @@ namespace BECore {
         /// `LoadElement`, and for an element of @p list that has no node (inserted or brought back, not saved since) what an empty one of @p type loads as
         static std::expected<Element, String> LoadElementOrEmpty(const List& list, pugi::xml_node node, const TypeInfo& type);
 
-        /// Gives the open `ValueLinkScope` the `<context>` and `<formulas>` the document holds now, by reading the root again
+        /// Gives the open `ValueLinkScope` the `<context>` and `<formulas>` the document holds now, reading no value
         [[nodiscard]] std::expected<void, String> DeclareContext() const;
 
         /// Pushes what changed since the last capture as one step; nothing without a history

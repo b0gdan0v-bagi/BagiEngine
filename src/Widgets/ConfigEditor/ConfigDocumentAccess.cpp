@@ -253,6 +253,9 @@ namespace BECore {
                 if (read) {
                     read = ConfigDeclarations::Check(target.Ref(), *field, fresh);
                 }
+                if (read && !target.element) {
+                    read = document.CheckValues(*field->field, fresh);
+                }
                 if (!read) {
                     return RefuseParams(Format("{}.{}: {}", LabelOf(target), name, read.error()));
                 }
