@@ -60,6 +60,15 @@ namespace BECore::Tests {
         constexpr const char* kDot = R"(<node name="Dot"><components><component type="TransformComponent" x="1"/></components></node>)";
         constexpr const char* kStar = R"(<node name="Star"/>)";
 
+        /// @p levels nodes one inside another, with @p inside below the deepest
+        String NodeChain(size_t levels, StringView inside = {}) {
+            String chain(inside);
+            for (size_t level = 0; level < levels; ++level) {
+                chain = Format(R"(<node name="Link"><children>{}</children></node>)", chain);
+            }
+            return chain;
+        }
+
         constexpr const char* kPanelChildren = R"(<node ref="nodes/Leaf" name="Inner"><components><component type="TransformComponent" y="2"/></components></node>)";
 
         constexpr float kBadgeX = 10.0f;
@@ -247,6 +256,21 @@ namespace BECore::Tests {
             EXPECT_TRUE(Node("Three").GetComponent<ClickableComponent>());
             EXPECT_NE(FindNodeBelow(Node("Three"), "Star"), nullptr);
             EXPECT_EQ(Child("Three", "Added").GetSourceRef(), "nodes/Leaf"_intern);
+        }
+
+        TEST_F(NodeFileSyncTest, AnInstanceTheNewFilesWouldComposePastTheDepthLimitKeepsItsValues) {
+            const SceneNode* const panel = &Node("Panel");
+            // Each file is within the limit of its own, the two composed are not
+            WriteNodeFile("Panel", "", R"(<component type="TransformComponent"/>)", NodeChain(100, R"(<node ref="nodes/Leaf"/>)"));
+            WriteNodeFile("Leaf", "", R"(<component type="TransformComponent"/>)", NodeChain(40));
+
+            Vector<String> kept;
+            _sync.Apply(&kept);
+
+            EXPECT_EQ(&Node("Panel"), panel);
+            EXPECT_TRUE(Has("Inner"));
+            ASSERT_EQ(kept.size(), 1u);
+            EXPECT_NE(kept.front().find("size or nesting limit"), String::npos) << kept.front().c_str();
         }
 
         TEST_F(NodeFileSyncTest, ANestedFileReachesTheInstancesThatHoldIt) {

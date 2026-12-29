@@ -599,7 +599,10 @@ namespace BECore {
 
         auto node = DeserializeNode(expanded.document_element(), Format("{} instance of {}", _name.CStr(), ref));
         node->_generated = true;
-        InsertNode(node, target, index);
+        // The caller may make the node authored, and a save must not write what the cut left out as removed
+        if (InsertNode(node, target, index) && nested.cutByLimit) {
+            _cutByLimit = true;
+        }
         return node;
     }
 

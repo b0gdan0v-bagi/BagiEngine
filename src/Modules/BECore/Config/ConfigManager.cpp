@@ -25,10 +25,13 @@ namespace BECore {
 
     namespace {
 
-        /// The document of @p text, or nothing when it does not parse
-        IntrusivePtr<XmlDocument> ParseConfigText(StringView text) {
+        /// The document of @p text, or nothing when it does not load; @p failure, when given, then says why
+        IntrusivePtr<XmlDocument> ParseConfigText(StringView text, String* failure = nullptr) {
             auto doc = BECore::New<XmlDocument>();
             if (!doc->LoadFromString(text)) {
+                if (failure != nullptr) {
+                    *failure = doc->GetRefusal().empty() ? String("the file does not parse") : Format("the file is refused: {}", doc->GetRefusal());
+                }
                 return {};
             }
             return doc;
@@ -61,6 +64,14 @@ namespace BECore {
             }
             use(StringView{*text});
             return true;
+        }
+
+        /// Why WithConfigText gave no text of the file at @p path
+        String DescribeUnreadable(const Path& path) {
+            if (const Optional<FileInfo> info = GetFileInfo(path.View()); info && info->size > ReaderLimits::kMaxXmlDocumentBytes) {
+                return Format("the file is refused: it is over the {} bytes of an XML document", ReaderLimits::kMaxXmlDocumentBytes);
+            }
+            return String("the file is gone or unreadable");
         }
 
         /// How the file at @p path stands against a document that reflects the text of @p knownHash
@@ -423,12 +434,13 @@ namespace BECore {
     bool ConfigManager::SaveConfigText(PoolString name, StringView text) {
         BE_PROFILE_SCOPE("ConfigManager::SaveConfigText");
         ASSERT(_initialized.load(std::memory_order_acquire));
-        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text);
+        String failure;
+        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text, &failure);
         {
             LockGuard lock(_writeMutex);
             auto it = _configs.find(name);
             if (it == _configs.end() || it->second.binary || !doc) {
-                const StringView reason = it == _configs.end() ? "is not found" : it->second.binary ? "is a binary file" : "would not parse";
+                const String reason = it == _configs.end() ? String("is not found") : it->second.binary ? String("is a binary file") : Format("would not load ({})", failure);
                 LOG_ERROR("[ConfigManager] SaveConfigText: config '{}' {}, nothing is written", name.ToStringView(), reason);
                 return false;
             }
@@ -453,9 +465,10 @@ namespace BECore {
     bool ConfigManager::CreateConfig(PoolString name, StringView text) {
         BE_PROFILE_SCOPE("ConfigManager::CreateConfig");
         ASSERT(_initialized.load(std::memory_order_acquire));
-        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text);
+        String failure;
+        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text, &failure);
         if (!doc) {
-            LOG_ERROR("[ConfigManager] CreateConfig: the text of config '{}' does not parse, nothing is written", name.ToStringView());
+            LOG_ERROR("[ConfigManager] CreateConfig: the text of config '{}' does not load ({}), nothing is written", name.ToStringView(), failure);
             return false;
         }
         const FileSystem& fileSystem = GetFileSystem();
@@ -483,10 +496,11 @@ namespace BECore {
     bool ConfigManager::CreateContentDocument(const ContentRoot& root, size_t typeIndex, StringView id, StringView text) {
         BE_PROFILE_SCOPE("ConfigManager::CreateContentDocument");
         ASSERT(_initialized.load(std::memory_order_acquire));
-        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text);
+        String failure;
+        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text, &failure);
         const String name = Format("{}/{}/{}", root.name, root.types[typeIndex].folder, id);
         if (!doc) {
-            LOG_ERROR("[ConfigManager] CreateContentDocument: the text of '{}' does not parse, nothing is written", name);
+            LOG_ERROR("[ConfigManager] CreateContentDocument: the text of '{}' does not load ({}), nothing is written", name, failure);
             return false;
         }
         const FileSystem& fileSystem = GetFileSystem();
@@ -567,21 +581,23 @@ namespace BECore {
         uint64_t hash = 0;
         bool unchanged = false;
         IntrusivePtr<XmlDocument> newDoc;
+        String parseFailure;
         const bool read = WithConfigText(filePath, [&](StringView text) {
             hash = HashFileText(text);
             unchanged = skipIfSame && hash == knownHash;
             if (!unchanged) {
-                newDoc = ParseConfigText(text);
+                newDoc = ParseConfigText(text, &parseFailure);
             }
         });
         if (!read) {
+            const String unreadable = DescribeUnreadable(filePath);
             if (failure != nullptr) {
-                *failure = Format("the file is gone or unreadable, the loaded '{}' is kept", name.ToStringView());
+                *failure = Format("{}, the loaded '{}' is kept", unreadable, name.ToStringView());
             }
             if (skipIfSame) {
-                LOG_DEBUG("[ConfigManager] Config '{}': {} is gone or unreadable, keeping the loaded document", name.ToStringView(), filePath.View());
+                LOG_DEBUG("[ConfigManager] Config '{}': {}: {}, keeping the loaded document", name.ToStringView(), filePath.View(), unreadable);
             } else {
-                LOG_ERROR("[ConfigManager] ReloadConfig: failed to reload '{}' from {}", name.ToStringView(), filePath.View());
+                LOG_ERROR("[ConfigManager] ReloadConfig: failed to reload '{}' from {}: {}", name.ToStringView(), filePath.View(), unreadable);
             }
             return false;
         }
@@ -591,9 +607,9 @@ namespace BECore {
 
         if (!newDoc) {
             if (failure != nullptr) {
-                *failure = Format("the file does not parse, the old '{}' is kept", name.ToStringView());
+                *failure = Format("{}, the old '{}' is kept", parseFailure, name.ToStringView());
             }
-            LOG_ERROR("[ConfigManager] ReloadConfig: failed to reload '{}' from {}", name.ToStringView(), filePath.View());
+            LOG_ERROR("[ConfigManager] ReloadConfig: failed to reload '{}' from {}: {}", name.ToStringView(), filePath.View(), parseFailure);
             return false;
         }
 
@@ -873,12 +889,13 @@ namespace BECore {
             entry.content = eastl::move(*content);
             entry.binary = true;
         } else {
-            WithConfigText(document.realPath, [&entry](StringView text) {
-                entry.doc = ParseConfigText(text);
+            String failure;
+            const bool read = WithConfigText(document.realPath, [&entry, &failure](StringView text) {
+                entry.doc = ParseConfigText(text, &failure);
                 entry.fileHash = HashFileText(text);
             });
             if (!entry.doc) {
-                LOG_ERROR("[ConfigManager] Failed to load content document: {} from {}", name.ToStringView(), document.realPath.View());
+                LOG_ERROR("[ConfigManager] Failed to load content document: {} from {}: {}", name.ToStringView(), document.realPath.View(), read ? failure : DescribeUnreadable(document.realPath));
                 return false;
             }
         }
@@ -911,12 +928,13 @@ namespace BECore {
             entry.content = eastl::move(*content);
             entry.binary = true;
         } else {
-            const bool read = WithConfigText(path, [&entry](StringView text) {
-                entry.doc = ParseConfigText(text);
+            String failure;
+            const bool read = WithConfigText(path, [&entry, &failure](StringView text) {
+                entry.doc = ParseConfigText(text, &failure);
                 entry.fileHash = HashFileText(text);
             });
             if (!entry.doc) {
-                return std::unexpected(String(read ? "the file does not parse" : "the file is gone or unreadable"));
+                return std::unexpected(read ? failure : DescribeUnreadable(path));
             }
         }
 

@@ -67,8 +67,13 @@ namespace BECore {
         // Expanded here first: the reason reaches the caller, and InstantiateNode has nothing left to refuse
         pugi::xml_document expanded;
         String error;
-        if (!ExpandNodeReference(reference.document_element(), loader, true, expanded, error)) {
+        NestedNodeFindings nested;
+        if (!ExpandNodeReference(reference.document_element(), loader, true, expanded, error, nullptr, &nested)) {
             return std::unexpected(Format("'{}': {}", ref, error));
+        }
+        // An instance of it would lack what was cut, and the scene would take no save from then on
+        if (nested.cutByLimit) {
+            return std::unexpected(Format("'{}': {}", ref, nested.errors.front()));
         }
         const IntrusivePtr<SceneNode> node = scene.InstantiateNode(reference.document_element(), loader, parent);
         if (!node) {

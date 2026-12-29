@@ -35,6 +35,15 @@ namespace BECore::Tests {
         constexpr Vec2 kAt{300.0f, 200.0f};
         constexpr Vec2 kPicture{64.0f, 32.0f};
 
+        /// A node file's text of @p levels nodes one inside another, with @p inside below the deepest
+        String NodeChain(size_t levels, StringView inside = {}) {
+            String chain(inside);
+            for (size_t level = 0; level < levels; ++level) {
+                chain = Format(R"(<node name="Link"><children>{}</children></node>)", chain);
+            }
+            return chain;
+        }
+
         SceneAssetDrop DropOf(AssetKind kind, PoolString path) {
             return SceneAssetDrop{kind, path, kAt, kind == AssetKind::Texture ? kPicture : Vec2{}};
         }
@@ -214,6 +223,18 @@ namespace BECore::Tests {
         ASSERT_TRUE(added) << added.error().c_str();
         EXPECT_FALSE((*added)->IsGenerated());
         EXPECT_FALSE((*added)->GetComponent<TransformComponent>());
+    }
+
+    TEST_F(SceneAssetDropTest, ANodeFileThatComposesPastTheDepthLimitIsNotPlaced) {
+        WriteFile(_dir / "nodes" / "Outer.xml", NodeChain(100, R"(<node ref="nodes/Inner"/>)"));
+        WriteFile(_dir / "nodes" / "Inner.xml", NodeChain(40));
+
+        const auto added = Add(DropOf(AssetKind::Node, "config/nodes/Outer.xml"_intern));
+
+        ASSERT_FALSE(added);
+        EXPECT_NE(added.error().find("nodes/Inner"), String::npos) << added.error().c_str();
+        EXPECT_EQ(NodeCount(), 0u);
+        EXPECT_FALSE(Main(_manager).IsCutByLimit());
     }
 
     TEST_F(SceneAssetDropTest, ADropThatCannotBeANodeAddsNothingAndSaysWhy) {

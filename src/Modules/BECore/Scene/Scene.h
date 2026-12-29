@@ -200,6 +200,20 @@ namespace BECore {
         }
 
         /**
+         * @brief Whether the scene was built without content that a size or nesting limit cut, at its load or at an InstantiateNode()
+         *
+         * A save refuses such a scene: it would write what is missing as removed, also once the files are fixed. Never saved; a
+         * SceneStateSnapshot carries it, so a reload takes the mark of what it read and a Stop puts back the one of the Play.
+         */
+        bool IsCutByLimit() const {
+            return _cutByLimit;
+        }
+
+        void SetCutByLimit(bool cut) {
+            _cutByLimit = cut;
+        }
+
+        /**
          * @brief A tool's override of the pick: nullopt picks by the output as always, -1 forces the default view, `i` forces the variant `i`.
          *
          * An index out of range is the same as nullopt. It is not saved and not reflected: a tool (the editor viewport) sets it right before
@@ -555,6 +569,7 @@ namespace BECore {
         SceneUpdateList _simulationUpdaters;
         Vector<SystemEntry> _systems;  // in the order they were made
         String _sourceElement;         // see GetSourceElement(); never saved
+        bool _cutByLimit = false;      // see IsCutByLimit()
         uint64_t _moveCount = 0;
         bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of what hides a node
     };

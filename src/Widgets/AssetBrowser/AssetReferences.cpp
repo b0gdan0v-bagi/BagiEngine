@@ -1,5 +1,6 @@
 #include "AssetReferences.h"
 
+#include <BECore/Config/XmlDepth.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -711,7 +712,8 @@ namespace BECore {
                 text.remove_prefix(kUtf8ByteOrderMark.size());
             }
             pugi::xml_document document;
-            const bool parsed = static_cast<bool>(document.load_buffer(text.data(), text.size(), pugi::parse_default, pugi::encoding_utf8));
+            // The walk below recurses over the elements: a file the engine refuses for its depth is one that was not read
+            const bool parsed = document.load_buffer(text.data(), text.size(), pugi::parse_default, pugi::encoding_utf8) && !FindTooDeepElement(document);
             const pugi::xml_node root = document.document_element();
             const AssetKind kind = AssetKindOfConfigXml(file, parsed ? StringView(root.name()) : StringView());
             if (kind != AssetKind::Scene && kind != AssetKind::Node) {

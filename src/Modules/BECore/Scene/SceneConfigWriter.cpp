@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
+#include <BECore/Config/XmlDepth.h>
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -34,6 +35,9 @@ namespace BECore {
         constexpr StringView kChangedConfigReason = "SceneConfig changed on disk since it was read";
         constexpr StringView kGoneConfigReason = "SceneConfig was deleted or moved on disk: save again to write it anew";
         constexpr StringView kChangedSceneReason = "the scene changed on disk since it was loaded";
+        constexpr StringView kCutSceneReason = "the scene in the file holds content past a size or nesting limit, which a save would drop: the log says what";
+        constexpr StringView kTooDeepSceneReason = "the scene would be nested deeper than a content file may be";
+        constexpr StringView kLoadedCutReason = "the scene was built without content past a size or nesting limit, which a save would drop: load the scene again";
 
         /// The reason of a refusal of ConfigManager::CheckSave
         StringView RefusalReason(ConfigDiskState state) {
@@ -181,6 +185,25 @@ namespace BECore {
             return XmlFieldDiff::CompactText(AppendLoadedScene(result, sceneEl, loader, what)) == XmlFieldDiff::CompactText(current);
         }
 
+        /// Whether a load of @p sceneEl, the `<scene>` of the file, drops something for a size or depth limit. The errors of the load are then logged
+        bool LoadsCutByLimit(pugi::xml_node sceneEl, NodeFileLoaderRef nodeFiles) {
+            if (!sceneEl) {
+                return false;
+            }
+            // At the depth it has in the file
+            pugi::xml_document document;
+            pugi::xml_node root = document.append_child("SceneManager");
+            root.append_child(kScenesElement).append_copy(sceneEl);
+            const NodeExpansion expansion = ExpandNodeReferences(root, nodeFiles);
+            if (!expansion.cutByLimit) {
+                return false;
+            }
+            for (const String& error : expansion.errors) {
+                LOG_ERROR("Scene save: {}", error);
+            }
+            return true;
+        }
+
         /// Appends the text of @p collected to @p notes and the notes themselves to @p details, where each is given
         void HandOutNotes(Vector<SceneWriteNote>& collected, Vector<String>* notes, Vector<SceneWriteNote>* details) {
             for (SceneWriteNote& note : collected) {
@@ -305,6 +328,15 @@ namespace BECore {
             }
         }
         const StringView name = scene.GetName().ToStringView();
+        // What a limit cut at the load is not in the scene, and the writer would take that for a removal
+        if (LoadsCutByLimit(FindSceneElement(root.GetPugiNode(), name), nodeFiles)) {
+            return std::unexpected(kCutSceneReason);
+        }
+        // The files may load whole by now: what the scene was built without is still not in it
+        if (scene.IsCutByLimit()) {
+            LOG_ERROR("Scene save: scene '{}' is not written: {}", scene.GetName().CStr(), kLoadedCutReason);
+            return std::unexpected(kLoadedCutReason);
+        }
         pugi::xml_document kept;
         const pugi::xml_node before = kept.append_copy(FindSceneElement(root.GetPugiNode(), name));
         Vector<String> notes;
@@ -320,15 +352,23 @@ namespace BECore {
             LOG_WARNING("Scene save: scene '{}': {}", scene.GetName().CStr(), note);
         }
         const pugi::xml_node element = FindSceneElement(root.GetPugiNode(), name);
+        // Back to what the file holds, or the next save would take the patch for a change on disk
+        const auto putBack = [&element, &before]() {
+            if (before) {
+                element.parent().insert_copy_before(before, element);
+            }
+            RemoveSubtree(element);
+        };
+        if (FindTooDeepElement(root.GetPugiNode())) {
+            putBack();
+            LOG_ERROR("Scene save: scene '{}' is not written: it would be nested deeper than {} elements", scene.GetName().CStr(), ReaderLimits::kMaxXmlNesting);
+            return std::unexpected(kTooDeepSceneReason);
+        }
         // Taken before the save: a listener of its event may read the config again
         String source = XmlFieldDiff::CompactText(element);
         const bool overwrite = mode == SceneSaveMode::Overwrite;
         if (!(overwrite ? configs.SaveConfigOverDisk(ConfigNames::scene) : configs.SaveConfig(ConfigNames::scene))) {
-            // Back to what the file holds, or the next save would take the patch for a change on disk
-            if (before) {
-                element.parent().insert_copy_before(before, element);
-            }
-            element.parent().remove_child(element);
+            putBack();
             return std::unexpected(kSceneWriteFailedReason);
         }
         scene.SetSourceElement(std::move(source));

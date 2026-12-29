@@ -16,7 +16,7 @@ namespace BECore {
 
     /**
      * @brief What every loaded scene held at one moment, to bring them all back to it: the authored top-level nodes as data (NodeSnapshot), the origin their
-     * positions are counted from and the name of the active scene
+     * positions are counted from, whether a limit cut it (Scene::IsCutByLimit()) and the name of the active scene
      *
      * What comes back and what does not: `CLAUDE.md` of this folder, "Play session".
      */
@@ -59,8 +59,9 @@ namespace BECore {
 
         struct KeptScene {
             PoolString name;
-            uint64_t root = 0;  ///< the runtime id of the root node, which a restore leaves in place
-            Vec3d origin;       ///< Scene::GetOrigin()
+            uint64_t root = 0;        ///< the runtime id of the root node, which a restore leaves in place
+            Vec3d origin;             ///< Scene::GetOrigin()
+            bool cutByLimit = false;  ///< Scene::IsCutByLimit(), which belongs to what the nodes hold
             Vector<KeptNode> nodes;
         };
 
