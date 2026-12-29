@@ -15,17 +15,17 @@ namespace BECore::Tests {
     namespace {
 
         // A cached config whose root other tests read; the fixture adds the document's elements to it and takes them away again
-        constexpr StringView kConfig = "TestsConfig";
-        constexpr StringView kConfigPrefix = "Config 'TestsConfig'";
+        constexpr StringView kConfig = "AssertHandlersConfig";
+        constexpr StringView kConfigPrefix = "Config 'AssertHandlersConfig'";
         // The element of that config that `ValueConfigDocument` does not know: the one finding of a clean document
-        constexpr StringView kForeignElement = "'tests'";
+        constexpr StringView kForeignElement = "'handlers'";
 
         constexpr StringView kContext = R"(<context caster="ValueUnitStats" cast="ValueCastInfo"/>)";
         constexpr StringView kLinkedValues = R"(<damage from="caster.attack"/><power from="cast.power"/><aim x="1" y="2" z="3"/>)";
 
     }  // namespace
 
-    /// A document is put into the cached config `TestsConfig` for the test, as ConfigDiagnosticsTest does with its stray keys
+    /// A document is put into the cached config `AssertHandlersConfig` for the test, as ConfigDiagnosticsTest does with its stray keys
     class ValueConfigTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -121,7 +121,7 @@ namespace BECore::Tests {
         LogEvent::Flush();
 
         EXPECT_EQ(recorder.Count(LogLevel::Error, {kConfigPrefix}), 1U);
-        const auto* error = recorder.Find(LogLevel::Error, {kConfigPrefix, "No context is declared", "caster.attack", "(document 'TestsConfig')"});
+        const auto* error = recorder.Find(LogLevel::Error, {kConfigPrefix, "No context is declared", "caster.attack", "(document 'AssertHandlersConfig')"});
         EXPECT_NE(error, nullptr);
         EXPECT_FALSE(document->damage.IsSlot());
         EXPECT_FALSE(document->power.IsSlot());  // the literal after it was read

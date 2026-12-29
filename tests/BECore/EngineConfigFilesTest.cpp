@@ -46,12 +46,16 @@ namespace BECore::Tests {
                     }};
         }
 
+        ConfigReader AssertHandlersReader() {
+            return {ConfigNames::assertHandlers.View(), [](IDeserializer& d) { New<AssertHandlerManager>()->Deserialize(d); }};
+        }
+
         /// The reader of every config the engine ships
         Vector<ConfigReader> EngineReaders() {
             return {
                 ApplicationConfigReader(),
                 {ConfigNames::logger.View(), [](IDeserializer& d) { New<LoggerManager>()->Deserialize(d); }},
-                {ConfigNames::assertHandlers.View(), [](IDeserializer& d) { New<AssertHandlerManager>()->Deserialize(d); }},
+                AssertHandlersReader(),
                 {"AudioConfig", [](IDeserializer& d) { AudioSettings{}.Deserialize(d); }},
                 {"EditorConfig", [](IDeserializer& d) { EditorConfig{}.Deserialize(d); }},
                 {"FieldHelpConfig", [](IDeserializer& d) { FieldHelpConfig{}.Deserialize(d); }},
@@ -182,11 +186,11 @@ namespace BECore::Tests {
     TEST_F(EngineConfigFilesTest, TheFinderNamesEveryKindOfProblem) {
         const Path dir = SeededFolder();
         WriteFile(dir / "ApplicationConfig.xml", "<root type=\"A\" rendrer=\"Vulkan\"/>");
-        WriteFile(dir / "TestsConfig.xml", "<root><tests><test type=\"EngineSmokeTest\"/></tests></root>");
+        WriteFile(dir / "AssertHandlersConfig.xml", "<root><handlers><handler type=\"LogHandler\"/></handlers></root>");
         WriteFile(dir / "Extra.xml", "<root/>");
         WriteFile(dir / "Hand.xml", "<root/>");
 
-        const Vector<ConfigReader> readers{ApplicationConfigReader(), {"TestsConfig", [](IDeserializer& d) { New<Tests::TestList>()->Deserialize(d); }}, {"Ghost", [](IDeserializer&) {}}};
+        const Vector<ConfigReader> readers{ApplicationConfigReader(), AssertHandlersReader(), {"Ghost", [](IDeserializer&) {}}};
         const Vector<HandReadConfig> byHand{{"Hand", "by hand"}, {"AlsoGhost", "by hand"}};
         const Vector<String> messages = FindConfigFindings(dir, readers, byHand);
         RemoveDirectory(dir);
@@ -241,17 +245,17 @@ namespace BECore::Tests {
     TEST_F(EngineConfigFilesTest, TheFinderNamesTheLayoutFaultsWithTheirLine) {
         const Path dir = SeededFolder();
         WriteFile(dir / "ApplicationConfig.xml", "<root type=\"A\"/>\n<extra/>\n");
-        WriteFile(dir / "TestsConfig.xml", "<root>\n  <tests/>\n  <tests/>\n</root>\nleft over\n");
+        WriteFile(dir / "AssertHandlersConfig.xml", "<root>\n  <handlers/>\n  <handlers/>\n</root>\nleft over\n");
         WriteFile(dir / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"><scenes/><scenes/></SceneManager>", kContentVersion).c_str());
 
-        const Vector<ConfigReader> readers{ApplicationConfigReader(), {"TestsConfig", [](IDeserializer& d) { New<Tests::TestList>()->Deserialize(d); }}, SceneConfigReader()};
+        const Vector<ConfigReader> readers{ApplicationConfigReader(), AssertHandlersReader(), SceneConfigReader()};
         const Vector<String> messages = FindConfigFindings(dir, readers, {});
         RemoveDirectory(dir);
 
         const auto has = [&](StringView text) { return std::ranges::any_of(messages, [&](const String& message) { return StringView(message) == text; }); };
         EXPECT_TRUE(has("ApplicationConfig.xml: More than one root element: 'extra' (line 2)")) << ::testing::PrintToString(messages);
-        EXPECT_TRUE(has("TestsConfig.xml: tests: Repeated element 'tests' (line 3)")) << ::testing::PrintToString(messages);
-        EXPECT_TRUE(has("TestsConfig.xml: Text outside the root element (line 5)")) << ::testing::PrintToString(messages);
+        EXPECT_TRUE(has("AssertHandlersConfig.xml: handlers: Repeated element 'handlers' (line 3)")) << ::testing::PrintToString(messages);
+        EXPECT_TRUE(has("AssertHandlersConfig.xml: Text outside the root element (line 5)")) << ::testing::PrintToString(messages);
         // The expanded copy of a scene has no lines
         EXPECT_TRUE(has("SceneConfig.xml: scenes: Repeated element 'scenes'")) << ::testing::PrintToString(messages);
         EXPECT_EQ(messages.size(), 4u) << ::testing::PrintToString(messages);
