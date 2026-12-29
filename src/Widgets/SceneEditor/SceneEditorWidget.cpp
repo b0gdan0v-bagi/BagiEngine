@@ -59,7 +59,6 @@
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorDocuments.h>
 #include <Widgets/SceneEditor/SceneEditorSplit.h>
-#include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
 #include <Widgets/SceneEditor/WorldPieceEdit.h>
 #include <Widgets/Viewport/ViewportDragScene.h>
@@ -193,7 +192,6 @@ namespace BECore {
         Subscribe<NodeTransformEditEvent, &SceneEditorWidget::OnTransformEdit>(this);
         Subscribe<ColliderEditEvent, &SceneEditorWidget::OnColliderEdit>(this);
         Subscribe<RopeEditEvent, &SceneEditorWidget::OnRopeEdit>(this);
-        Subscribe<SceneEditedEvent, &SceneEditorWidget::OnSceneEdited>(this);
         Subscribe<SceneEvents::SceneNodeEditedEvent, &SceneEditorWidget::OnNodeEdited>(this);
         Subscribe<SceneEvents::SceneSavedEvent, &SceneEditorWidget::OnSceneSaved>(this);
         Subscribe<SceneEvents::SceneStructureEditedEvent, &SceneEditorWidget::OnSceneStructureEdited>(this);
@@ -1103,13 +1101,6 @@ namespace BECore {
         }
     }
 
-    void SceneEditorWidget::OnSceneEdited(const SceneEditedEvent& event) {
-        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
-        if (scene != nullptr && event.scene == scene) {
-            History().MarkChangedOutside(*scene);
-        }
-    }
-
     void SceneEditorWidget::OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event) {
         Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
         if (scene == nullptr || event.scene != scene) {
@@ -1158,7 +1149,6 @@ namespace BECore {
                 }
                 break;
             case UIRectDragPhase::Change:
-                UIRectEditEvent::Emit(event.scene, event.node, event.element, event.before, event.after);
                 if (selected) {
                     _inexactUIElement = event.exact ? IntrusivePtr<UIElement>() : _selectedUIElement;
                 }
@@ -1454,11 +1444,9 @@ namespace BECore {
 
             if (_selectedUIElement) {
                 if (SectionHeader("Rect", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    const UIRectSpec before = _selectedUIElement->style.rect;
                     changed = InspectUIRect(canvas, *_selectedUIElement, _inexactUIElement);
                     if (changed) {
                         _uiFileSession.Note(_selectedUIElement);
-                        UIRectEditEvent::Emit(_lastScene, _hierarchy.selected, _selectedUIElement.Get(), before, _selectedUIElement->style.rect);
                     }
                 }
             } else {

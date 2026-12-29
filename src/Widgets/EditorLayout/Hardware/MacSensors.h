@@ -5,7 +5,6 @@
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
-// Compiled only on macOS and never built in the loop that wrote it (Hardware/CLAUDE.md, "macOS")
 #ifdef PLATFORM_MACOS
 
 namespace BECore {

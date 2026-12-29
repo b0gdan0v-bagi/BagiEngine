@@ -249,7 +249,6 @@ namespace BECore {
 
         /// The bytes that are read: the caller's memory after LoadFromView(), _owned after the owning loads, null when nothing is loaded
         const uint8_t* _data = nullptr;
-        size_t _size = 0;
         /// Backs _data only for LoadFromBuffer() and LoadFromFile(); a default move keeps _data valid because the heap block moves with it
         Vector<uint8_t> _owned;
         /// Set by Validate(): some scope of the stream holds a name twice in one kind of entry (see FindEntry)
