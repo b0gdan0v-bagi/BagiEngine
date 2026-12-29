@@ -1,5 +1,12 @@
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Logger/LogEvent.h>
+#include <BECore/Text/FontCheck.h>
+#include <Common/DamagedFont.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <cmath>
@@ -14,6 +21,33 @@ namespace BECore::Tests {
         /// The order of the sources of the UI font: Inter first, Lucide merged after it
         constexpr unsigned int kTextSourceIdx = 0;
         constexpr unsigned int kIconSourceIdx = 1;
+
+        /// The four files of the editor, in the order of ImGuiFontBuffers
+        Array<const char*, 4> FontPaths() {
+            const ImGuiFontPaths paths;
+            return {paths.ui, paths.heading, paths.icons, paths.mono};
+        }
+
+        /// Writes a damaged copy of every font of the engine at the same path below @p root
+        void WriteDamagedFonts(const Path& root) {
+            for (const char* path : FontPaths()) {
+                const Vector<uint8_t> bytes = DamageFont(ReadFileBytes(Path(BagiContentRoots::kEngine) / path));
+                WriteFile(root / path, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+            }
+        }
+
+        /// The bytes of the engine's file as the loader gets them: the check may rewrite what it accepts
+        Vector<uint8_t> CheckedEngineFont(const char* path) {
+            Vector<uint8_t> bytes = ReadFileBytes(Path(BagiContentRoots::kEngine) / path);
+            EXPECT_TRUE(CheckFontData(Span<uint8_t>(bytes.data(), bytes.size())).has_value()) << path;
+            return bytes;
+        }
+
+        /// The file name that a log line about @p path holds
+        StringView FileName(const char* path) {
+            const StringView text(path);
+            return text.substr(text.find_last_of('/') + 1);
+        }
 
         /// A context of its own, with no backend: the atlas takes the fonts and nothing rasterizes them
         class ImGuiFontsTest : public ::testing::Test {
@@ -180,6 +214,55 @@ namespace BECore::Tests {
 
         EXPECT_NE(fonts.ui, nullptr);
         EXPECT_EQ(fonts.mono, nullptr);
+    }
+
+    TEST_F(ImGuiFontsTest, ARefusedFontOfAProjectGivesWayToTheEngineFileWithOneWarning) {
+        const TestTempFolder project("imguifonts_project");
+        WriteDamagedFonts(project.Root());
+        FileSystem files;
+        files.AddContentRoot(Path(BagiContentRoots::kEngine));
+        files.AddContentRoot(project.Root());
+        files.Initialize();
+        const LogRecorder log;
+
+        const ImGuiFonts fonts = LoadImGuiFonts(ImGui::GetIO(), buffers, files);
+        LogEvent::Flush();
+
+        const Array<const Vector<uint8_t>*, 4> loaded = {&buffers.ui, &buffers.heading, &buffers.icons, &buffers.mono};
+        const Array<const char*, 4> paths = FontPaths();
+        for (size_t i = 0; i < paths.size(); ++i) {
+            EXPECT_TRUE(*loaded[i] == CheckedEngineFont(paths[i])) << paths[i] << " is not the engine's file";
+            EXPECT_EQ(log.Count(LogLevel::Warning, {"ImGuiFonts", FileName(paths[i]), "units per em"}), 1u) << paths[i];
+        }
+        EXPECT_EQ(log.Count(LogLevel::Error, {"ImGuiFonts"}), 0u);
+        ASSERT_NE(fonts.ui, nullptr);
+        ASSERT_NE(fonts.heading, nullptr);
+        EXPECT_NE(fonts.mono, nullptr);
+        EXPECT_EQ(fonts.ui->Sources.Size, 2);
+    }
+
+    TEST_F(ImGuiFontsTest, WithNoSoundFileOfAFontItIsLeftOutAndTheBuiltInFontStands) {
+        const TestTempFolder engine("imguifonts_engine");
+        const TestTempFolder project("imguifonts_project");
+        WriteDamagedFonts(engine.Root());
+        WriteDamagedFonts(project.Root());
+        FileSystem files;
+        files.AddContentRoot(engine.Root());
+        files.AddContentRoot(project.Root());
+        files.Initialize();
+        const LogRecorder log;
+
+        const ImGuiFonts fonts = LoadImGuiFonts(ImGui::GetIO(), buffers, files);
+        LogEvent::Flush();
+
+        EXPECT_EQ(fonts.ui, nullptr);
+        EXPECT_EQ(fonts.heading, nullptr);
+        EXPECT_EQ(fonts.mono, nullptr);
+        EXPECT_TRUE(buffers.ui.empty() && buffers.heading.empty() && buffers.icons.empty() && buffers.mono.empty());
+        EXPECT_EQ(ImGui::GetIO().Fonts->Fonts.Size, 1) << "the built-in font";
+        for (const char* path : FontPaths()) {
+            EXPECT_EQ(log.Count(LogLevel::Error, {"ImGuiFonts", FileName(path)}), 1u) << path;
+        }
     }
 
     TEST_F(ImGuiFontsTest, TheMonoScopeDoesNothingWithoutAFont) {

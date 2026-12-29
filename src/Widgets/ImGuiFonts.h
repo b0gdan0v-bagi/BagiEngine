@@ -8,6 +8,8 @@ struct ImGuiIO;
 
 namespace BECore {
 
+    class FileSystem;
+
     /// Sizes in ImGui units before the global scales (style.FontScaleMain and FontScaleDpi): what PushFont(font, size) takes
     inline constexpr float kUiFontSize = 14.0f;
     inline constexpr float kMonoFontSize = 13.0f;
@@ -46,8 +48,12 @@ namespace BECore {
     /// what is left, and it goes into style.FontScaleDpi. A value that is zero, negative or not a number gives 1.
     float FontScaleFor(float displayScale, float pixelDensity);
 
-    /// Adds Inter + Lucide (the default font), Inter SemiBold + Lucide and JetBrains Mono to the atlas of the current ImGui context. A file that cannot
-    /// be read is logged once and its font is left out; the buffers are filled for the files that were read. Without Inter the default font is ImGui's own.
+    /// Adds Inter + Lucide (the default font), Inter SemiBold + Lucide and JetBrains Mono to the atlas of the current ImGui context. ImGui gets only a
+    /// buffer that CheckFontData() accepted. A file of a project that is refused or cannot be read gives way to the engine's file of the same name (the
+    /// lowest layer of the `assets` mount) with a warning; a font with no sound file is logged and left out. Without Inter the default font is ImGui's own.
+    ImGuiFonts LoadImGuiFonts(ImGuiIO& io, ImGuiFontBuffers& buffers, const FileSystem& files, const ImGuiFontPaths& paths = {});
+
+    /// LoadImGuiFonts() over the file system of CoreManager
     ImGuiFonts LoadImGuiFonts(ImGuiIO& io, ImGuiFontBuffers& buffers, const ImGuiFontPaths& paths = {});
 
     /// The fonts of the live ImGui context (set by ImGuiWidget, empty without one), so a panel can ask for the mono font
