@@ -27,11 +27,15 @@ namespace BECore::ConfigDeclarations {
     /**
      * @brief Whether the formulas would check against the context, as a read of the file does, once @p field of @p object is that of @p replacement
      *
-     * An edit that fails this would give a document whose values cannot be read again, and a file that no longer opens.
+     * An edit that fails this would give a file that no longer opens. It covers the formulas against the context alone; whether the document's values are still read under
+     * them is for the document to say (`ReflectedConfigDocument::CheckValues`).
      */
     [[nodiscard]] std::expected<void, String> Check(const TypedRef& object, const FieldRef& field, const TypedRef& replacement);
 
-    /// Replaces the declaration elements of @p node, the element of @p object, by what the object holds
-    void WriteInto(const TypedRef& object, pugi::xml_node node);
+    /// Gives the innermost `ValueLinkScope` what @p object declares. An empty context or set is not declared: a save writes nothing for it, so a read declares nothing
+    [[nodiscard]] std::expected<void, String> Declare(const TypedRef& object);
+
+    /// Replaces the declaration elements of @p node, the element of @p object, by what the object holds; the field @p replaced, when given, by what @p replacement holds in it
+    void WriteInto(const TypedRef& object, pugi::xml_node node, const FieldDesc* replaced = nullptr, const TypedRef& replacement = {});
 
 }  // namespace BECore::ConfigDeclarations
