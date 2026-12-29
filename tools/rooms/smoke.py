@@ -42,6 +42,7 @@ And `trace`: the server (and the probe) started with `--trace=FILE`. A build wit
 listens (exit 1 for the server, 2 for the probe, the profiler's message); a build with it writes, after SIGTERM, a trace that parses, names the
 `Main` and `Room hub` threads (`Client poll` on `Main` for the probe), holds the zone `Room message` and has every zone closed.
 The process is ended with SIGTERM and has to exit 0 in time (on Windows it is terminated, and its exit code is not checked).
+A terminated server writes no trace, so on Windows the trace of the server is not checked, only that of the probe.
 
 The judge is the rule of tests/BECore/Rooms/WireJudge.h, ported: change both together (tools/rooms/CLAUDE.md).
 No time limit of a wait tells a passing run from a failing one: it only ends a hung one.
@@ -957,7 +958,9 @@ def scenario_trace(exe: Path, probe: Path | None) -> None:
                 # Flags are read before the probe connects: no server is needed for its refusal
                 check_refused(*run_probe_with_trace(probe, 1, probe_trace), PROBE_EXIT_USAGE, "probe")
             return
-        check_trace(server_trace, "server", TRACE_SERVER_THREADS, TRACE_SERVER_ZONE)
+        # Windows ends the server without a signal it could write the trace on
+        if sys.platform != "win32":
+            check_trace(server_trace, "server", TRACE_SERVER_THREADS, TRACE_SERVER_ZONE)
         if probe_result is not None:
             probe_code, probe_output = probe_result
             check(probe_code == 0, f"the probe with --trace exited with {probe_code}\n--- probe output ---\n{probe_output}")
