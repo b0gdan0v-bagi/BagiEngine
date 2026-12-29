@@ -127,6 +127,10 @@ namespace BECore {
         return _gpu ? &_gpu->pictures : nullptr;
     }
 
+    const ArtGenGpuRun* ArtGenSession::GetGpuRun() const {
+        return _gpu.get();
+    }
+
     StringView ArtGenSession::GetGpuAddress() const {
         return _gpu ? StringView(_gpu->url) : StringView();
     }

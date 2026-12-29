@@ -90,6 +90,360 @@ namespace BECore {
             return answer;
         }
 
+        /// An error has no `unsaved` member: a call that failed halfway says it in the message
+        void AppendUnsaved(const ArtGenSession& session, ControlError& error, StringView name) {
+            if (const Optional<String> unsaved = session.UnsavedOf(name)) {
+                error.message = Format("{}; manifest.json is not written: {}", error.message, *unsaved);
+            }
+        }
+
+        std::expected<ArtGenSetupQueuedAnswer, ControlError> HandleSetup(ArtGenSession& session, JsonView params) {
+            const auto name = GetParamString(params, "action");
+            if (!name) {
+                return std::unexpected(InvalidParams("'action' must be a string"));
+            }
+            if (*name == "cancel") {
+                if (!session.IsSetupBusy()) {
+                    return std::unexpected(ControlError{String(kNoSetupCode), String("no setup action in work")});
+                }
+                session.CancelSetup();
+                return ArtGenSetupQueuedAnswer{};
+            }
+            const auto action = EnumUtils<ArtGenSetupAction>::Cast(StringView(name->data(), name->size()));
+            if (!action || *action == ArtGenSetupAction::None) {
+                return std::unexpected(InvalidParams("'action' must be Plan, Install, Start, Stop or cancel"));
+            }
+            auto id = session.RequestSetup(*action);
+            if (!id) {
+                return std::unexpected(ControlError{String(kBusyCode), id.error()});
+            }
+            ArtGenSetupQueuedAnswer reply;
+            reply.id = *id;
+            reply.serviceConnected = session.IsServiceConnected();
+            return reply;
+        }
+
+        std::expected<ArtGenSavedAnswer, ControlError> HandleSavePreset(ArtGenSession& session, JsonView params) {
+            const auto name = GetParamString(params, "name");
+            const Optional<JsonView> preset = FindParam(params, "preset");
+            if (!name || !preset) {
+                return std::unexpected(InvalidParams("'name' (string) and 'preset' (object) are required"));
+            }
+            auto saved = session.SavePreset(*name, SortedTextOf(*preset));
+            if (!saved) {
+                return std::unexpected(InvalidParams(saved.error()));
+            }
+            ArtGenSavedAnswer reply;
+            reply.path = *saved;
+            return reply;
+        }
+
+        /// `artgen_cancel` with `job` or `set`: the one job, or the whole set
+        std::expected<ArtGenCancelAnswer, ControlError> CancelFromParams(ArtGenSession& session, JsonView params) {
+            if (IsGiven(params, "job") && !GetParamString(params, "job")) {
+                return std::unexpected(InvalidParams("'job' must be a string"));
+            }
+            if (IsGiven(params, "set") && !GetParamString(params, "set")) {
+                return std::unexpected(InvalidParams("'set' must be a string"));
+            }
+            if (IsGiven(params, "all") && !GetParamBool(params, "all")) {
+                return std::unexpected(InvalidParams("'all' must be a boolean"));
+            }
+            const bool all = GetParamBool(params, "all").value_or(false);
+            const Optional<String> job = IsGiven(params, "job") ? GetParamString(params, "job") : Optional<String>();
+            Optional<String> setName = IsGiven(params, "set") ? GetParamString(params, "set") : Optional<String>();
+
+            if (job) {
+                if (all) {
+                    return std::unexpected(InvalidParams("'job' and 'all' cannot be combined"));
+                }
+                if (!setName) {
+                    // The set of a job named alone: the one that has such a job to cancel
+                    for (const ArtGenSet& candidate : session.GetSets()) {
+                        const auto found = std::find_if(candidate.jobs.begin(), candidate.jobs.end(), [&](const ArtGenSetJob& other) {
+                            return other.name == *job && (other.state == ArtGenSetJobState::Pending || other.state == ArtGenSetJobState::Running);
+                        });
+                        if (found == candidate.jobs.end()) {
+                            continue;
+                        }
+                        if (setName) {
+                            return std::unexpected(InvalidParams(Format("several sets have a job '{}' in work; name the set", *job)));
+                        }
+                        setName = candidate.name;
+                    }
+                    if (!setName) {
+                        return std::unexpected(MakeError(kNoSetCode, Format("no job '{}' is in work in any set", *job)));
+                    }
+                }
+                if (session.CancelJob(*setName, *job) == ArtGenSetEdit::NoSet) {
+                    return std::unexpected(MakeError(kNoSetCode, Format("no job '{}' in a set named '{}'", *job, *setName)));
+                }
+                ArtGenCancelAnswer reply;
+                reply.job = *job;
+                reply.set = *setName;
+                reply.state = String(EnumUtils<ArtGenSetJobState>::ToString(FindJob(*session.FindSet(*setName), *job)->state));
+                reply.unsaved = session.UnsavedOf(*setName);
+                return reply;
+            }
+            if (setName && all) {
+                if (session.CancelSet(*setName) == ArtGenSetEdit::NoSet) {
+                    return std::unexpected(MakeError(kNoSetCode, Format("no set named '{}'", *setName)));
+                }
+                ArtGenCancelAnswer reply;
+                reply.set = *setName;
+                reply.state = String(StateNameOf(*session.FindSet(*setName)));
+                reply.unsaved = session.UnsavedOf(*setName);
+                return reply;
+            }
+            return std::unexpected(InvalidParams("cancel a job with 'job' (and 'set' when two sets have it), or a whole set with 'set' and 'all': true"));
+        }
+
+        std::expected<ArtGenCancelAnswer, ControlError> HandleCancel(ArtGenSession& session, JsonView params) {
+            if (IsGiven(params, "job") || IsGiven(params, "set") || IsGiven(params, "all")) {
+                return CancelFromParams(session, params);
+            }
+            if (!session.IsRunInWork()) {
+                return std::unexpected(MakeError(kNoRunCode, String("no run in work")));
+            }
+            session.Cancel();
+            return ArtGenCancelAnswer{};
+        }
+
+        std::expected<ArtGenRetryAnswer, ControlError> HandleRetry(ArtGenSession& session, JsonView params) {
+            const auto set = GetParamString(params, "set");
+            if (!set) {
+                return std::unexpected(InvalidParams("'set' (string) is required"));
+            }
+            if (IsGiven(params, "job") && !GetParamString(params, "job")) {
+                return std::unexpected(InvalidParams("'job' must be a string"));
+            }
+            const String job = IsGiven(params, "job") ? *GetParamString(params, "job") : String();
+            const ArtGenSet* known = session.FindSet(*set);
+            const int32_t pendingBefore = known != nullptr ? CountJobs(*known, ArtGenSetJobState::Pending) : 0;
+            if (session.RetryJobs(*set, StringView(job)) == ArtGenSetEdit::NoSet) {
+                return std::unexpected(MakeError(kNoSetCode, job.empty() ? Format("no set named '{}'", *set) : Format("no job '{}' in a set named '{}'", job, *set)));
+            }
+            ArtGenRetryAnswer reply;
+            reply.set = *set;
+            reply.retried = CountJobs(*known, ArtGenSetJobState::Pending) - pendingBefore;
+            reply.unsaved = session.UnsavedOf(*set);
+            return reply;
+        }
+
+        std::expected<ArtGenKeepAnswer, ControlError> HandleKeep(ArtGenSession& session, JsonView params) {
+            const auto set = GetParamString(params, "set");
+            if (!set) {
+                return std::unexpected(InvalidParams("'set' (string) is required"));
+            }
+            if (IsGiven(params, "job") && !GetParamString(params, "job")) {
+                return std::unexpected(InvalidParams("'job' must be a string"));
+            }
+            const String job = IsGiven(params, "job") ? *GetParamString(params, "job") : String();
+            auto answer = session.KeepSet(*set, StringView(job));
+            if (!answer) {
+                AppendUnsaved(session, answer.error(), *set);
+            }
+            return answer;
+        }
+
+        std::expected<ArtGenMoreAnswer, ControlError> HandleMore(ArtGenSession& session, JsonView params) {
+            const auto set = GetParamString(params, "set");
+            if (!set) {
+                return std::unexpected(InvalidParams("'set' (string) is required"));
+            }
+            int32_t count = 1;
+            if (IsGiven(params, "count")) {
+                const auto given = GetParamInt(params, "count");
+                if (!given) {
+                    return std::unexpected(InvalidParams("'count' must be an integer"));
+                }
+                // Out of the range of int32_t is out of the allowed range too: MoreVariants says so
+                count = *given > kArtGenSetMaxCount || *given < 0 ? 0 : static_cast<int32_t>(*given);
+            }
+            Optional<int64_t> seed;
+            if (IsGiven(params, "seed")) {
+                seed = GetParamInt(params, "seed");
+                if (!seed) {
+                    return std::unexpected(InvalidParams("'seed' must be an integer"));
+                }
+            }
+            Vector<String> jobs;
+            if (IsGiven(params, "jobs")) {
+                const JsonView list = *FindParam(params, "jobs");
+                if (!list.IsArray()) {
+                    return std::unexpected(InvalidParams("'jobs' must be a list of job names"));
+                }
+                for (const JsonView item : list.Items()) {
+                    const Optional<String> name = AsString(item);
+                    if (!name) {
+                        return std::unexpected(InvalidParams("'jobs' must be a list of job names"));
+                    }
+                    jobs.push_back(*name);
+                }
+                if (jobs.empty()) {
+                    return std::unexpected(InvalidParams("'jobs' is empty: name the rows or leave it out"));
+                }
+            }
+            return session.MoreVariants(*set, count, seed, jobs);
+        }
+
+        std::expected<ArtGenAcceptSetAnswer, ControlError> HandleAcceptSet(ArtGenSession& session, JsonView params) {
+            const auto set = GetParamString(params, "set");
+            if (!set) {
+                return std::unexpected(InvalidParams("'set' (string) is required"));
+            }
+            auto answer = session.AcceptSet(*set);
+            if (!answer) {
+                AppendUnsaved(session, answer.error(), *set);
+            }
+            return answer;
+        }
+
+        Vector<ArtGenSetSummaryAnswer> BuildSetSummaries(const ArtGenSession& session) {
+            Vector<ArtGenSetSummaryAnswer> sets;
+            for (const ArtGenSet& set : session.GetSets()) {
+                ArtGenSetSummaryAnswer item;
+                item.jobs.pending = CountJobs(set, ArtGenSetJobState::Pending);
+                item.jobs.running = CountJobs(set, ArtGenSetJobState::Running);
+                item.jobs.done = CountJobs(set, ArtGenSetJobState::Done);
+                item.jobs.failed = CountJobs(set, ArtGenSetJobState::Failed);
+                item.jobs.cancelled = CountJobs(set, ArtGenSetJobState::Cancelled);
+                item.name = set.name;
+                item.preset = set.preset;
+                item.kind = set.kind;
+                item.count = set.count;
+                item.seed = set.seed;
+                item.state = String(StateNameOf(set));
+                item.picked = PickedCount(set);
+                item.accepted = AcceptedCount(set);
+                item.live = CountLive(set);
+                item.kept = CountKept(set);
+                if (set.reference) {
+                    item.reference = MakeArtGenReferenceAnswer(*set.reference);
+                }
+                if (!set.atlas.empty()) {
+                    item.atlas = set.atlas;
+                }
+                if (set.target == ArtGenTarget::Gpu) {
+                    item.target = String(kArtGenGpuProvider);
+                }
+                if (!set.unsaved.empty()) {
+                    item.unsaved = set.unsaved;
+                }
+                sets.push_back(std::move(item));
+            }
+            return sets;
+        }
+
+        ArtGenStateAnswer BuildState(const ArtGenSession& session) {
+            const ArtGenServiceStatus& status = session.GetServiceStatus();
+            const ArtGenRun& lastRun = session.GetRun();
+            const ArtGenSetup& lastSetup = session.GetSetup();
+            ArtGenStateAnswer state;
+            ArtGenServiceAnswer& service = state.service;
+            service.connected = session.IsServiceConnected();
+            service.polls = session.PollCount();
+            service.state = status.state;
+            service.reason = status.reason;
+            service.generator = status.generator;
+            service.startedHere = status.startedHere;
+            for (const auto& preset : status.presets) {
+                ArtGenPresetRowAnswer row;
+                row.name = preset.name;
+                row.title = preset.title;
+                row.source = preset.source;
+                row.kind = preset.kind;
+                row.provider = preset.provider;
+                if (preset.price) {
+                    row.price.emplace().perImage = *preset.price;
+                }
+                if (!preset.error.empty()) {
+                    row.error = preset.error;
+                }
+                service.presets.push_back(std::move(row));
+            }
+            for (const auto& provider : status.providers) {
+                service.providers.push_back(MakeArtGenProviderAnswer(provider));
+            }
+            for (const auto& workflow : status.workflows) {
+                ArtGenWorkflowRowAnswer row;
+                row.name = workflow.name;
+                row.source = workflow.source;
+                row.kind = workflow.kind;
+                if (!workflow.error.empty()) {
+                    row.error = workflow.error;
+                }
+                service.workflows.push_back(std::move(row));
+            }
+
+            ArtGenRunAnswer& run = state.run;
+            run.id = lastRun.id;
+            run.state = String(EnumUtils<ArtGenRunState>::ToString(lastRun.state));
+            run.preset = lastRun.preset;
+            run.draft = !lastRun.presetData.empty();
+            run.subject = lastRun.subject;
+            run.count = lastRun.count;
+            run.seed = lastRun.seed;
+            if (lastRun.reference) {
+                run.reference = MakeArtGenReferenceAnswer(*lastRun.reference);
+            }
+            run.image = lastRun.image;
+            run.maxCost = lastRun.maxCost;
+            if (lastRun.cost) {
+                run.cost = MakeCostAnswer(*lastRun.cost);
+            }
+            run.step = lastRun.step;
+            run.steps = lastRun.steps;
+            run.error = lastRun.error;
+            run.cancelRequested = lastRun.cancelRequested;
+            if (lastRun.target == ArtGenTarget::Gpu) {
+                run.target = String(kArtGenGpuProvider);
+                run.ahead = lastRun.ahead;
+                run.percent = lastRun.percent;
+                if (!lastRun.note.empty()) {
+                    run.note = lastRun.note;
+                }
+            }
+            for (const auto& variant : lastRun.variants) {
+                ArtGenVariantAnswer item;
+                item.seed = variant.seed;
+                item.path = variant.path;
+                item.provenance = variant.provenancePath;
+                item.kind = variant.kind;
+                run.variants.push_back(std::move(item));
+            }
+
+            ArtGenSetupAnswer& setup = state.setup;
+            setup.id = lastSetup.id;
+            setup.action = String(EnumUtils<ArtGenSetupAction>::ToString(lastSetup.action));
+            setup.state = String(EnumUtils<ArtGenSetupState>::ToString(lastSetup.state));
+            setup.platform = lastSetup.platform;
+            setup.root = lastSetup.root;
+            setup.downloadBytes = lastSetup.downloadBytes;
+            for (const auto& step : lastSetup.plan) {
+                ArtGenSetupStepAnswer item;
+                item.what = step.what;
+                item.state = step.state;
+                item.size = step.size;
+                item.licence = step.licence;
+                setup.plan.push_back(std::move(item));
+            }
+            setup.current = lastSetup.current;
+            setup.done = lastSetup.done;
+            setup.total = lastSetup.total;
+            setup.log = lastSetup.log;
+            setup.error = lastSetup.error;
+            setup.cancelRequested = lastSetup.cancelRequested;
+
+            state.sets = BuildSetSummaries(session);
+            state.appRoot = session.GetAppRoot();
+            if (const ArtGenGpuRun* gpu = session.GetGpuRun()) {
+                gpu->AddState(state);
+                state.target = String(session.GetTarget() == ArtGenTarget::Gpu ? kArtGenGpuProvider : kArtGenDefaultProvider);
+            }
+            return state;
+        }
+
     }  // namespace
 
     std::expected<ArtGenQueuedAnswer, ControlError> ArtGenSession::HandleGenerate(JsonView params) {
@@ -246,164 +600,6 @@ namespace BECore {
         return accept([&] { return Accept(*seed, *sprite, useOnSelected, &settings, &atlas); });
     }
 
-    std::expected<ArtGenSetupQueuedAnswer, ControlError> ArtGenSession::HandleSetup(JsonView params) {
-        const auto name = GetParamString(params, "action");
-        if (!name) {
-            return std::unexpected(InvalidParams("'action' must be a string"));
-        }
-        if (*name == "cancel") {
-            if (!IsSetupBusy()) {
-                return std::unexpected(ControlError{String(kNoSetupCode), String("no setup action in work")});
-            }
-            CancelSetup();
-            return ArtGenSetupQueuedAnswer{};
-        }
-        const auto action = EnumUtils<ArtGenSetupAction>::Cast(StringView(name->data(), name->size()));
-        if (!action || *action == ArtGenSetupAction::None) {
-            return std::unexpected(InvalidParams("'action' must be Plan, Install, Start, Stop or cancel"));
-        }
-        auto id = RequestSetup(*action);
-        if (!id) {
-            return std::unexpected(ControlError{String(kBusyCode), id.error()});
-        }
-        ArtGenSetupQueuedAnswer reply;
-        reply.id = *id;
-        reply.serviceConnected = IsServiceConnected();
-        return reply;
-    }
-
-    std::expected<ArtGenSavedAnswer, ControlError> ArtGenSession::HandleSavePreset(JsonView params) {
-        const auto name = GetParamString(params, "name");
-        const Optional<JsonView> preset = FindParam(params, "preset");
-        if (!name || !preset) {
-            return std::unexpected(InvalidParams("'name' (string) and 'preset' (object) are required"));
-        }
-        auto saved = SavePreset(*name, SortedTextOf(*preset));
-        if (!saved) {
-            return std::unexpected(InvalidParams(saved.error()));
-        }
-        ArtGenSavedAnswer reply;
-        reply.path = *saved;
-        return reply;
-    }
-
-    std::expected<ArtGenCancelAnswer, ControlError> ArtGenSession::HandleCancel(JsonView params) {
-        if (IsGiven(params, "job") || IsGiven(params, "set") || IsGiven(params, "all")) {
-            return CancelFromParams(params);
-        }
-        if (!IsRunInWork()) {
-            return std::unexpected(MakeError(kNoRunCode, String("no run in work")));
-        }
-        Cancel();
-        return ArtGenCancelAnswer{};
-    }
-
-    ArtGenStateAnswer ArtGenSession::BuildState() const {
-        ArtGenStateAnswer state;
-        ArtGenServiceAnswer& service = state.service;
-        service.connected = IsServiceConnected();
-        service.polls = _pollCount;
-        service.state = _status.state;
-        service.reason = _status.reason;
-        service.generator = _status.generator;
-        service.startedHere = _status.startedHere;
-        for (const auto& preset : _status.presets) {
-            ArtGenPresetRowAnswer row;
-            row.name = preset.name;
-            row.title = preset.title;
-            row.source = preset.source;
-            row.kind = preset.kind;
-            row.provider = preset.provider;
-            if (preset.price) {
-                row.price.emplace().perImage = *preset.price;
-            }
-            if (!preset.error.empty()) {
-                row.error = preset.error;
-            }
-            service.presets.push_back(std::move(row));
-        }
-        for (const auto& provider : _status.providers) {
-            service.providers.push_back(MakeArtGenProviderAnswer(provider));
-        }
-        for (const auto& workflow : _status.workflows) {
-            ArtGenWorkflowRowAnswer row;
-            row.name = workflow.name;
-            row.source = workflow.source;
-            row.kind = workflow.kind;
-            if (!workflow.error.empty()) {
-                row.error = workflow.error;
-            }
-            service.workflows.push_back(std::move(row));
-        }
-
-        ArtGenRunAnswer& run = state.run;
-        run.id = _run.id;
-        run.state = String(EnumUtils<ArtGenRunState>::ToString(_run.state));
-        run.preset = _run.preset;
-        run.draft = !_run.presetData.empty();
-        run.subject = _run.subject;
-        run.count = _run.count;
-        run.seed = _run.seed;
-        if (_run.reference) {
-            run.reference = MakeArtGenReferenceAnswer(*_run.reference);
-        }
-        run.image = _run.image;
-        run.maxCost = _run.maxCost;
-        if (_run.cost) {
-            run.cost = MakeCostAnswer(*_run.cost);
-        }
-        run.step = _run.step;
-        run.steps = _run.steps;
-        run.error = _run.error;
-        run.cancelRequested = _run.cancelRequested;
-        if (_run.target == ArtGenTarget::Gpu) {
-            run.target = String(kArtGenGpuProvider);
-            run.ahead = _run.ahead;
-            run.percent = _run.percent;
-            if (!_run.note.empty()) {
-                run.note = _run.note;
-            }
-        }
-        for (const auto& variant : _run.variants) {
-            ArtGenVariantAnswer item;
-            item.seed = variant.seed;
-            item.path = variant.path;
-            item.provenance = variant.provenancePath;
-            item.kind = variant.kind;
-            run.variants.push_back(std::move(item));
-        }
-
-        ArtGenSetupAnswer& setup = state.setup;
-        setup.id = _setup.id;
-        setup.action = String(EnumUtils<ArtGenSetupAction>::ToString(_setup.action));
-        setup.state = String(EnumUtils<ArtGenSetupState>::ToString(_setup.state));
-        setup.platform = _setup.platform;
-        setup.root = _setup.root;
-        setup.downloadBytes = _setup.downloadBytes;
-        for (const auto& step : _setup.plan) {
-            ArtGenSetupStepAnswer item;
-            item.what = step.what;
-            item.state = step.state;
-            item.size = step.size;
-            item.licence = step.licence;
-            setup.plan.push_back(std::move(item));
-        }
-        setup.current = _setup.current;
-        setup.done = _setup.done;
-        setup.total = _setup.total;
-        setup.log = _setup.log;
-        setup.error = _setup.error;
-        setup.cancelRequested = _setup.cancelRequested;
-
-        state.sets = BuildSetSummaries();
-        state.appRoot = _appRoot;
-        if (_gpu) {
-            _gpu->AddState(state);
-            state.target = String(GetTarget() == ArtGenTarget::Gpu ? kArtGenGpuProvider : kArtGenDefaultProvider);
-        }
-        return state;
-    }
-
     std::expected<ArtGenEnqueueAnswer, ControlError> ArtGenSession::HandleEnqueue(JsonView params) {
         ArtGenSetRequest request;
         const Optional<JsonView> preset = FindParam(params, "preset");
@@ -531,197 +727,6 @@ namespace BECore {
         return reply;
     }
 
-    std::expected<ArtGenRetryAnswer, ControlError> ArtGenSession::HandleRetry(JsonView params) {
-        const auto set = GetParamString(params, "set");
-        if (!set) {
-            return std::unexpected(InvalidParams("'set' (string) is required"));
-        }
-        if (IsGiven(params, "job") && !GetParamString(params, "job")) {
-            return std::unexpected(InvalidParams("'job' must be a string"));
-        }
-        const String job = IsGiven(params, "job") ? *GetParamString(params, "job") : String();
-        const ArtGenSet* known = FindSet(*set);
-        const int32_t pendingBefore = known != nullptr ? CountJobs(*known, ArtGenSetJobState::Pending) : 0;
-        if (RetryJobs(*set, StringView(job)) == ArtGenSetEdit::NoSet) {
-            return std::unexpected(MakeError(kNoSetCode, job.empty() ? Format("no set named '{}'", *set) : Format("no job '{}' in a set named '{}'", job, *set)));
-        }
-        ArtGenRetryAnswer reply;
-        reply.set = *set;
-        reply.retried = CountJobs(*known, ArtGenSetJobState::Pending) - pendingBefore;
-        reply.unsaved = UnsavedOf(*set);
-        return reply;
-    }
-
-    std::expected<ArtGenCancelAnswer, ControlError> ArtGenSession::CancelFromParams(JsonView params) {
-        if (IsGiven(params, "job") && !GetParamString(params, "job")) {
-            return std::unexpected(InvalidParams("'job' must be a string"));
-        }
-        if (IsGiven(params, "set") && !GetParamString(params, "set")) {
-            return std::unexpected(InvalidParams("'set' must be a string"));
-        }
-        if (IsGiven(params, "all") && !GetParamBool(params, "all")) {
-            return std::unexpected(InvalidParams("'all' must be a boolean"));
-        }
-        const bool all = GetParamBool(params, "all").value_or(false);
-        const Optional<String> job = IsGiven(params, "job") ? GetParamString(params, "job") : Optional<String>();
-        Optional<String> setName = IsGiven(params, "set") ? GetParamString(params, "set") : Optional<String>();
-
-        if (job) {
-            if (all) {
-                return std::unexpected(InvalidParams("'job' and 'all' cannot be combined"));
-            }
-            if (!setName) {
-                // The set of a job named alone: the one that has such a job to cancel
-                for (const ArtGenSet& candidate : _sets) {
-                    const auto found = std::find_if(candidate.jobs.begin(), candidate.jobs.end(), [&](const ArtGenSetJob& other) {
-                        return other.name == *job && (other.state == ArtGenSetJobState::Pending || other.state == ArtGenSetJobState::Running);
-                    });
-                    if (found == candidate.jobs.end()) {
-                        continue;
-                    }
-                    if (setName) {
-                        return std::unexpected(InvalidParams(Format("several sets have a job '{}' in work; name the set", *job)));
-                    }
-                    setName = candidate.name;
-                }
-                if (!setName) {
-                    return std::unexpected(MakeError(kNoSetCode, Format("no job '{}' is in work in any set", *job)));
-                }
-            }
-            if (CancelJob(*setName, *job) == ArtGenSetEdit::NoSet) {
-                return std::unexpected(MakeError(kNoSetCode, Format("no job '{}' in a set named '{}'", *job, *setName)));
-            }
-            ArtGenCancelAnswer reply;
-            reply.job = *job;
-            reply.set = *setName;
-            reply.state = String(EnumUtils<ArtGenSetJobState>::ToString(FindJob(*MutableSet(*setName), *job)->state));
-            reply.unsaved = UnsavedOf(*setName);
-            return reply;
-        }
-        if (setName && all) {
-            if (CancelSet(*setName) == ArtGenSetEdit::NoSet) {
-                return std::unexpected(MakeError(kNoSetCode, Format("no set named '{}'", *setName)));
-            }
-            ArtGenCancelAnswer reply;
-            reply.set = *setName;
-            reply.state = String(StateNameOf(*FindSet(*setName)));
-            reply.unsaved = UnsavedOf(*setName);
-            return reply;
-        }
-        return std::unexpected(InvalidParams("cancel a job with 'job' (and 'set' when two sets have it), or a whole set with 'set' and 'all': true"));
-    }
-
-    std::expected<ArtGenKeepAnswer, ControlError> ArtGenSession::HandleKeep(JsonView params) {
-        const auto set = GetParamString(params, "set");
-        if (!set) {
-            return std::unexpected(InvalidParams("'set' (string) is required"));
-        }
-        if (IsGiven(params, "job") && !GetParamString(params, "job")) {
-            return std::unexpected(InvalidParams("'job' must be a string"));
-        }
-        const String job = IsGiven(params, "job") ? *GetParamString(params, "job") : String();
-        auto answer = KeepSet(*set, StringView(job));
-        if (!answer) {
-            AppendUnsaved(answer.error(), *set);
-        }
-        return answer;
-    }
-
-    std::expected<ArtGenMoreAnswer, ControlError> ArtGenSession::HandleMore(JsonView params) {
-        const auto set = GetParamString(params, "set");
-        if (!set) {
-            return std::unexpected(InvalidParams("'set' (string) is required"));
-        }
-        int32_t count = 1;
-        if (IsGiven(params, "count")) {
-            const auto given = GetParamInt(params, "count");
-            if (!given) {
-                return std::unexpected(InvalidParams("'count' must be an integer"));
-            }
-            // Out of the range of int32_t is out of the allowed range too: MoreVariants says so
-            count = *given > kArtGenSetMaxCount || *given < 0 ? 0 : static_cast<int32_t>(*given);
-        }
-        Optional<int64_t> seed;
-        if (IsGiven(params, "seed")) {
-            seed = GetParamInt(params, "seed");
-            if (!seed) {
-                return std::unexpected(InvalidParams("'seed' must be an integer"));
-            }
-        }
-        Vector<String> jobs;
-        if (IsGiven(params, "jobs")) {
-            const JsonView list = *FindParam(params, "jobs");
-            if (!list.IsArray()) {
-                return std::unexpected(InvalidParams("'jobs' must be a list of job names"));
-            }
-            for (const JsonView item : list.Items()) {
-                const Optional<String> name = AsString(item);
-                if (!name) {
-                    return std::unexpected(InvalidParams("'jobs' must be a list of job names"));
-                }
-                jobs.push_back(*name);
-            }
-            if (jobs.empty()) {
-                return std::unexpected(InvalidParams("'jobs' is empty: name the rows or leave it out"));
-            }
-        }
-        return MoreVariants(*set, count, seed, jobs);
-    }
-
-    std::expected<ArtGenAcceptSetAnswer, ControlError> ArtGenSession::HandleAcceptSet(JsonView params) {
-        const auto set = GetParamString(params, "set");
-        if (!set) {
-            return std::unexpected(InvalidParams("'set' (string) is required"));
-        }
-        auto answer = AcceptSet(*set);
-        if (!answer) {
-            AppendUnsaved(answer.error(), *set);
-        }
-        return answer;
-    }
-
-    Vector<ArtGenSetSummaryAnswer> ArtGenSession::BuildSetSummaries() const {
-        Vector<ArtGenSetSummaryAnswer> sets;
-        for (const ArtGenSet& set : _sets) {
-            ArtGenSetSummaryAnswer item;
-            item.jobs.pending = CountJobs(set, ArtGenSetJobState::Pending);
-            item.jobs.running = CountJobs(set, ArtGenSetJobState::Running);
-            item.jobs.done = CountJobs(set, ArtGenSetJobState::Done);
-            item.jobs.failed = CountJobs(set, ArtGenSetJobState::Failed);
-            item.jobs.cancelled = CountJobs(set, ArtGenSetJobState::Cancelled);
-            item.name = set.name;
-            item.preset = set.preset;
-            item.kind = set.kind;
-            item.count = set.count;
-            item.seed = set.seed;
-            item.state = String(StateNameOf(set));
-            item.picked = PickedCount(set);
-            item.accepted = AcceptedCount(set);
-            item.live = CountLive(set);
-            item.kept = CountKept(set);
-            if (set.reference) {
-                item.reference = MakeArtGenReferenceAnswer(*set.reference);
-            }
-            if (!set.atlas.empty()) {
-                item.atlas = set.atlas;
-            }
-            if (set.target == ArtGenTarget::Gpu) {
-                item.target = String(kArtGenGpuProvider);
-            }
-            if (!set.unsaved.empty()) {
-                item.unsaved = set.unsaved;
-            }
-            sets.push_back(std::move(item));
-        }
-        return sets;
-    }
-
-    void ArtGenSession::AppendUnsaved(ControlError& error, StringView name) const {
-        if (const Optional<String> unsaved = UnsavedOf(name)) {
-            error.message = Format("{}; manifest.json is not written: {}", error.message, *unsaved);
-        }
-    }
-
     void ArtGenSession::RegisterControl(ControlService& service) {
         if (_registeredOn == &service) {
             return;
@@ -733,11 +738,11 @@ namespace BECore {
         Register<&ArtGenSession::HandleDone>(service, *this, "artgen_done");
         Register<&ArtGenSession::HandleSpendReport>(service, *this, "artgen_spend_report");
         Register<&ArtGenSession::HandleGenerate>(service, *this, "artgen_generate");
-        Register<&ArtGenSession::HandleCancel>(service, *this, "artgen_cancel");
+        Register<&HandleCancel>(service, *this, "artgen_cancel");
         Register<&ArtGenSession::HandleAccept>(service, *this, "artgen_accept");
         Register<&ArtGenSession::HandleSetupReport>(service, *this, "artgen_setup_report");
-        Register<&ArtGenSession::HandleSetup>(service, *this, "artgen_setup");
-        service.RegisterHandler("artgen_state", [this](ControlCall& call) { call.ReplyObject(BuildState()); });
+        Register<&HandleSetup>(service, *this, "artgen_setup");
+        service.RegisterHandler("artgen_state", [this](ControlCall& call) { call.ReplyObject(BuildState(*this)); });
         RegisterSetControl(service);
         RegisterInboxControl(service);
         RegisterSourcesControl(service);
@@ -789,7 +794,7 @@ namespace BECore {
             "artgen_state", ControlMethodInfo{"The art generation service and My GPU machine as the editor sees them, the current run with its images, and a summary of each set", {}, /*quiet=*/true});
         service.DescribeMethod("artgen_setup", ControlMethodInfo{"Asks the art generation service to plan, install, start or stop its generator (the panel's Set up / Start / Stop)",
                                                                  {ControlParamInfo{"action", "string", true, "Plan, Install, Start, Stop, or cancel (an install in work)"}}});
-        Register<&ArtGenSession::HandleSavePreset>(service, *this, "artgen_save_preset");
+        Register<&HandleSavePreset>(service, *this, "artgen_save_preset");
         service.DescribeMethod("artgen_save_preset", ControlMethodInfo{"Writes a style preset of the app (artgen/presets/<name>.json), as the panel's Save does",
                                                                        {ControlParamInfo{"name", "string", true, "1 to 64 of A-Z a-z 0-9 _ -"},
                                                                         ControlParamInfo{"preset", "object", true, "the preset (tools/artgen/CLAUDE.md, \"Presets\")"}}});
@@ -809,10 +814,10 @@ namespace BECore {
         Register<&ArtGenSession::HandleEnqueue>(service, *this, "artgen_enqueue");
         Register<&ArtGenSession::HandleSet>(service, *this, "artgen_set");
         Register<&ArtGenSession::HandlePick>(service, *this, "artgen_pick");
-        Register<&ArtGenSession::HandleRetry>(service, *this, "artgen_retry");
-        Register<&ArtGenSession::HandleAcceptSet>(service, *this, "artgen_accept_set");
-        Register<&ArtGenSession::HandleKeep>(service, *this, "artgen_keep");
-        Register<&ArtGenSession::HandleMore>(service, *this, "artgen_more");
+        Register<&HandleRetry>(service, *this, "artgen_retry");
+        Register<&HandleAcceptSet>(service, *this, "artgen_accept_set");
+        Register<&HandleKeep>(service, *this, "artgen_keep");
+        Register<&HandleMore>(service, *this, "artgen_more");
 
         service.DescribeMethod(
             "artgen_enqueue",

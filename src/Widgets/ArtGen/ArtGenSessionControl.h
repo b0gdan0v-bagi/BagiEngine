@@ -11,6 +11,7 @@
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <expected>
+#include <functional>
 #include <type_traits>
 
 namespace BECore::ArtGenControl {
@@ -73,12 +74,12 @@ namespace BECore::ArtGenControl {
         return std::unexpected(String("'provider' must be \"gpu\" or \"comfyui\""));
     }
 
-    /// Wraps a handler of the session as a control method: a value is the reply, an error the failure. A handler answers the compact text of a
+    /// Wraps a handler of the session, a member or a free function over it, as a control method: a value is the reply, an error the failure. A handler answers the compact text of a
     /// document written by hand (a `String`, src/Widgets/ArtGen/CLAUDE.md, "The contract") or a reflected struct of ArtGenAnswers.h, which writes itself
     template <auto Method>
     void Register(ControlService& service, ArtGenSession& session, StringView name) {
         service.RegisterHandler(name, [&session](ControlCall& call) {
-            auto result = (session.*Method)(call.Params());
+            auto result = std::invoke(Method, session, call.Params());
             if (result) {
                 if constexpr (std::is_same_v<std::remove_cvref_t<decltype(*result)>, String>) {
                     call.Reply([&text = *result](JsonWriter& writer) { writer.Raw(text); });

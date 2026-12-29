@@ -325,6 +325,8 @@ namespace BECore {
         }
         /// The client of "My GPU machine" (link, machine, order); null before EnableGpu()
         [[nodiscard]] const ArtGenGpuClient* GetGpuClient() const;
+        /// The sign-in, the client and the order of "My GPU machine"; null before EnableGpu()
+        [[nodiscard]] const ArtGenGpuRun* GetGpuRun() const;
         /// What the session's orders remember of their pictures; null before EnableGpu()
         [[nodiscard]] const ArtGenOrderPictureCache* GetGpuPictureCache() const;
         /// The address signed in to; empty while signed out
@@ -519,6 +521,8 @@ namespace BECore {
         [[nodiscard]] const Vector<ArtGenSet>& GetSets() const {
             return _sets;
         }
+        /// The `unsaved` member of an answer about the set @p name: why its manifest is not written; none when it is, or there is no such set
+        [[nodiscard]] Optional<String> UnsavedOf(StringView name) const;
         /// Grows on every change the panel shows (a poll that changed the status, a step, an image, the end)
         [[nodiscard]] uint64_t Version() const {
             return _version;
@@ -529,19 +533,17 @@ namespace BECore {
 
         /// The handlers, public for the tests: each takes the params of the call and answers like the method. `HandlePoll` and `HandleSet` answer the
         /// compact text of the reply, written by hand: `request.preset` of the poll is a preset's name or an inline draft (two types under one key,
-        /// the draft's text in the middle), and `artgen_set` is the manifest (`WriteArtGenSet`) with `state`
+        /// the draft's text in the middle), and `artgen_set` is the manifest (`WriteArtGenSet`) with `state`. The methods that need only the
+        /// session's public interface are free functions of ArtGenSessionMethods.cpp
         std::expected<String, ControlError> HandlePoll(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleProgress(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleImage(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleDone(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleSpendReport(JsonView params);
         std::expected<ArtGenQueuedAnswer, ControlError> HandleGenerate(JsonView params);
-        std::expected<ArtGenCancelAnswer, ControlError> HandleCancel(JsonView params);
         std::expected<ArtGenAcceptAnswer, ControlError> HandleAccept(JsonView params);
         std::expected<ArtInboxAnswer, ControlError> HandleInbox(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleSetupReport(JsonView params);
-        std::expected<ArtGenSetupQueuedAnswer, ControlError> HandleSetup(JsonView params);
-        std::expected<ArtGenSavedAnswer, ControlError> HandleSavePreset(JsonView params);
         /// `<app root>/artgen/presets/<name>.json`; empty without an app root
         [[nodiscard]] Path PresetFile(StringView name) const;
         /// The app preset that is @p name in other letters; none when one is named exactly @p name
@@ -549,11 +551,6 @@ namespace BECore {
         std::expected<ArtGenEnqueueAnswer, ControlError> HandleEnqueue(JsonView params);
         std::expected<String, ControlError> HandleSet(JsonView params);
         std::expected<ArtGenPickAnswer, ControlError> HandlePick(JsonView params);
-        std::expected<ArtGenRetryAnswer, ControlError> HandleRetry(JsonView params);
-        std::expected<ArtGenAcceptSetAnswer, ControlError> HandleAcceptSet(JsonView params);
-        std::expected<ArtGenKeepAnswer, ControlError> HandleKeep(JsonView params);
-        std::expected<ArtGenMoreAnswer, ControlError> HandleMore(JsonView params);
-        [[nodiscard]] ArtGenStateAnswer BuildState() const;
         std::expected<ArtGenSourcesAnswer, ControlError> HandleSources(JsonView params);
         /// Where art can be made, as `artgen_sources` and the panel Art Sources show it (Sources/CLAUDE.md)
         [[nodiscard]] ArtGenSourcesAnswer BuildSources() const;
@@ -616,10 +613,6 @@ namespace BECore {
         [[nodiscard]] bool IsAnotherFileInApp(const ArtGenSet& set, const ArtGenSetJob& job) const;
         /// Writes the manifest. A failure is kept in `set.unsaved`, which RetryUnsavedSets() works off
         void SaveSet(ArtGenSet& set);
-        /// The `unsaved` member of an answer about the set @p name: why its manifest is not written; none when it is, or there is no such set
-        [[nodiscard]] Optional<String> UnsavedOf(StringView name) const;
-        /// An error has no `unsaved` member: a call that failed halfway says it in the message
-        void AppendUnsaved(ControlError& error, StringView name) const;
         /// The row's pick is @p seed now, so the inbox shows and sends no other
         void NoteInboxPick(StringView set, StringView job, int64_t seed);
         /// The document of a preset: a draft's @p presetData, else the text of the saved one by @p preset (empty when unknown)
@@ -650,11 +643,8 @@ namespace BECore {
         void EndSetJob(StringView cancelReason);
         void RecordSetImage(const ArtGenVariant& variant);
         void QueueSet(StringView name);
-        /// The methods of the sets (ArtGenSessionSets.cpp): the handlers and their descriptions
+        /// The methods of the sets (ArtGenSessionMethods.cpp): the handlers and their descriptions
         void RegisterSetControl(ControlService& service);
-        /// `artgen_cancel` with `job` or `set`: the one job, or the whole set
-        std::expected<ArtGenCancelAnswer, ControlError> CancelFromParams(JsonView params);
-        [[nodiscard]] Vector<ArtGenSetSummaryAnswer> BuildSetSummaries() const;
 
         Clock _clock;
         Acceptor _acceptor = nullptr;
