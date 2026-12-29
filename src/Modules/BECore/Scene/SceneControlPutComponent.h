@@ -26,6 +26,8 @@ namespace BECore {
         ComponentEdit edit;
         /// Of a canvas, to apply after the edit. No list lies below another, so none moves what another one's path names
         Vector<ElementListPut> lists;
+        /// The given entry as a load made it, not initialized: what a field of the edit holds afterwards
+        IntrusivePtr<IComponent> wanted;
     };
 
     /**

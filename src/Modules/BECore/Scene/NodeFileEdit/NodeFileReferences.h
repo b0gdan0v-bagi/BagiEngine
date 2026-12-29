@@ -5,6 +5,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <expected>
 
 // The references that an edit of the tree would take from their node: New Node File (ReplaceNodeByNodeFile) and a move
@@ -21,6 +22,15 @@ namespace BECore {
         String field;                        ///< the property path below the component, `targets[2]`
         PoolString text;                     ///< as written ahead of the edit
         SceneNode* target = nullptr;         ///< what it has to name; for a replacement, after MapToInstance() in the instance
+
+        /// The name of the reflected field that the property path @p path is, or is below
+        [[nodiscard]] static StringView ReflectedFieldOf(StringView path) {
+            return path.substr(0, path.find_first_of(".["));
+        }
+
+        [[nodiscard]] StringView GetReflectedField() const {
+            return ReflectedFieldOf({field.data(), field.size()});
+        }
     };
 
     /**
@@ -37,9 +47,32 @@ namespace BECore {
     /**
      * @brief Writes each reference anew to name its target, ids given to the instance included, as edits of the group open on @p history
      *
+     * A text is found by its component, the reflected field and what it says, not by its place: the edit may have shifted the elements of a list.
+     *
      * @return False, with no field written, when a target cannot be named; the group is then to be taken back
      */
     [[nodiscard]] bool RewriteReferences(SceneEditHistory& history, Scene& scene, const Vector<FollowedReference>& references);
+
+    /// One move of an edit, with the arguments of Scene::MoveNode
+    struct PlannedMove {
+        SceneNode* node = nullptr;
+        /// In the scene, the root when null. For a parent the edit has yet to make: the nearest node above it that is there, which has the same id scope
+        SceneNode* newParent = nullptr;
+        size_t index = 0;
+    };
+
+    /**
+     * @brief The references of @p scene that @p moves, made in their order, would leave naming another node or none
+     *
+     * @param isDropped True for a reference that the edit takes out or writes over, which is then not looked at
+     * @return Those for RewriteReferences() once the nodes have moved, or why the first that cannot be written anew cannot. Changes nothing: the nodes
+     * are moved to be asked, and put back
+     */
+    [[nodiscard]] std::expected<Vector<FollowedReference>, String> CollectReferencesBrokenByMoves(Scene& scene, Span<const PlannedMove> moves, NodeFileLoaderRef loader,
+                                                                                                  FunctionRef<bool(const FollowedReference&)> isDropped);
+
+    /// Whether @p component, in a scene or not, holds the text of @p reference in the reflected field that has it
+    [[nodiscard]] bool HoldsReference(IComponent& component, const FollowedReference& reference);
 
     /**
      * @brief SceneEditHistory::MoveNode that keeps every reference of the scene on its node: an id is looked up in the scopes of where the holder and
