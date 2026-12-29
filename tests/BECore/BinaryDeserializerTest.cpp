@@ -310,9 +310,9 @@ namespace BECore::Tests {
                 BinaryFormat::EntryView entry;
                 bool parsed = false;
                 if (doc.pooled) {
-                    parsed = BinaryFormat::ParseEntryV3(doc.bytes.data(), position, range.end, doc.table, doc.pool.size(), entry);
+                    parsed = BinaryFormat::ParseTabledEntry(doc.bytes.data(), position, range.end, doc.table, doc.pool.size(), entry);
                 } else if (doc.tabled) {
-                    parsed = BinaryFormat::ParseEntryV2(doc.bytes.data(), position, range.end, doc.table, entry);
+                    parsed = BinaryFormat::ParseTabledEntry(doc.bytes.data(), position, range.end, doc.table, doc.table.count, entry);
                 } else {
                     parsed = BinaryFormat::ParseEntry(doc.bytes.data(), position, range.end, entry);
                 }
@@ -1111,7 +1111,7 @@ namespace BECore::Tests {
         size_t poolEntry = tableEnd;
         for (size_t i = 0; i < 2; ++i) {
             BinaryFormat::EntryView skipped;
-            ASSERT_TRUE(BinaryFormat::ParseEntryV2(good.data(), poolEntry, good.size(), table, skipped));
+            ASSERT_TRUE(BinaryFormat::ParseTabledEntry(good.data(), poolEntry, good.size(), table, table.count, skipped));
             poolEntry = skipped.end;
         }
         Vector<uint8_t> stringOutOfRange = good;

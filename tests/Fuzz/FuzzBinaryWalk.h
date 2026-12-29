@@ -94,9 +94,9 @@ namespace BECore::Fuzz::BinaryWalk {
                 BinaryFormat::EntryView entry;
                 bool parsed = false;
                 if (_pool != nullptr) {
-                    parsed = BinaryFormat::ParseEntryV3(_data, position, end, *_table, _pool->size(), entry);
+                    parsed = BinaryFormat::ParseTabledEntry(_data, position, end, *_table, _pool->size(), entry);
                 } else if (_table != nullptr) {
-                    parsed = BinaryFormat::ParseEntryV2(_data, position, end, *_table, entry);
+                    parsed = BinaryFormat::ParseTabledEntry(_data, position, end, *_table, _table->count, entry);
                 } else {
                     parsed = BinaryFormat::ParseEntry(_data, position, end, entry);
                 }

@@ -59,9 +59,10 @@ namespace BECore {
 
         bool ParseEntryOf(const ValidateState& state, size_t position, size_t end, BinaryFormat::EntryView& entry) {
             if (state.pooled) {
-                return BinaryFormat::ParseEntryV3(state.data, position, end, *state.table, state.poolCount, entry);
+                return BinaryFormat::ParseTabledEntry(state.data, position, end, *state.table, state.poolCount, entry);
             }
-            return state.table != nullptr ? BinaryFormat::ParseEntryV2(state.data, position, end, *state.table, entry) : BinaryFormat::ParseEntry(state.data, position, end, entry);
+            return state.table != nullptr ? BinaryFormat::ParseTabledEntry(state.data, position, end, *state.table, state.table->count, entry)
+                                          : BinaryFormat::ParseEntry(state.data, position, end, entry);
         }
 
         void MarkPooled(ValidateState& state, uint32_t stringIndex) {
@@ -367,9 +368,9 @@ namespace BECore {
 
     bool BinaryDeserializer::ParseAt(size_t position, size_t scopeEnd, BinaryFormat::EntryView& outEntry) const {
         if (_version == BinaryFormat::PooledVersion) {
-            return BinaryFormat::ParseEntryV3(_data, position, scopeEnd, _table, _pool.count, outEntry);
+            return BinaryFormat::ParseTabledEntry(_data, position, scopeEnd, _table, _pool.count, outEntry);
         }
-        return _tabled ? BinaryFormat::ParseEntryV2(_data, position, scopeEnd, _table, outEntry) : BinaryFormat::ParseEntry(_data, position, scopeEnd, outEntry);
+        return _tabled ? BinaryFormat::ParseTabledEntry(_data, position, scopeEnd, _table, _table.count, outEntry) : BinaryFormat::ParseEntry(_data, position, scopeEnd, outEntry);
     }
 
     bool BinaryDeserializer::FindEntry(StringView name, TagPredicate accepts, bool moveCursor, BinaryFormat::EntryView& outEntry) const {

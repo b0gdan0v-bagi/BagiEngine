@@ -10,6 +10,7 @@
 #include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/SerializationTraits.h>
+#include <BECore/Reflection/ShapeTraits.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <EASTL/algorithm.h>
@@ -42,20 +43,7 @@ namespace BECore {
     namespace Detail {
 
         template <typename Ptr>
-        struct IntrusivePtrPointeeType {};
-
-        template <typename T>
-        struct IntrusivePtrPointeeType<IntrusivePtr<T>> {
-            using type = T;
-        };
-
-        template <typename Ptr>
-        concept IsIntrusivePtr = requires {
-            typename IntrusivePtrPointeeType<Ptr>::type;
-        };
-
-        template <typename Ptr>
-        concept HasInnerFactory = IsIntrusivePtr<Ptr> && HasFactory<typename IntrusivePtrPointeeType<Ptr>::type>;
+        concept HasInnerFactory = IsPointerType<Ptr> && HasFactory<typename PointerTraits<Ptr>::Pointee>;
 
         template <typename T>
         concept HasInitialize = requires(T & t) {
@@ -103,15 +91,6 @@ namespace BECore {
         // =================================================================
 
         namespace Detail {
-
-            template <typename T>
-            struct IsVariantType : std::false_type {};
-
-            template <typename... Ts>
-            struct IsVariantType<std::variant<Ts...>> : std::true_type {};
-
-            template <typename T>
-            concept IsVariant = IsVariantType<T>::value;
 
             inline constexpr StringView kVariantIndexKey = "index";
             inline constexpr StringView kVariantValueKey = "value";
@@ -223,15 +202,15 @@ namespace BECore {
 
             template <typename T>
             void SaveElement(ISerializer& s, const T& item) {
-                if constexpr (IsVariant<T>) {
+                if constexpr (::BECore::Detail::IsVariantType<T>) {
                     SaveVariantBody(s, item);
                 } else if constexpr (IsObjectReference<T>) {
                     s.WriteAttribute("value", item.GetText());
                 } else if constexpr (::BECore::Detail::IsLink<T>) {
                     SaveLink(s, item, "value");
-                } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
+                } else if constexpr (::BECore::Detail::IsPointerType<T>) {
                     if (item) {
-                        using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
+                        using Pointee = typename ::BECore::Detail::PointerTraits<T>::Pointee;
                         if constexpr (HasFactory<Pointee>) {
                             s.WriteAttribute("type", item->GetTypeMeta().typeName);
                         } else if constexpr (requires { item->GetTypeMeta(); }) {
@@ -292,7 +271,7 @@ namespace BECore {
              */
             template <typename T>
             void LoadElement(IDeserializer& d, T& item) {
-                if constexpr (IsVariant<T>) {
+                if constexpr (::BECore::Detail::IsVariantType<T>) {
                     LoadVariantBody(d, item);
                 } else if constexpr (IsObjectReference<T>) {
                     PoolString text;
@@ -301,8 +280,8 @@ namespace BECore {
                     }
                 } else if constexpr (::BECore::Detail::IsLink<T>) {
                     LoadLink(d, item, "value");
-                } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
-                    using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
+                } else if constexpr (::BECore::Detail::IsPointerType<T>) {
+                    using Pointee = typename ::BECore::Detail::PointerTraits<T>::Pointee;
                     if (!item) {
                         // A view into the reader, used before the element is read: no copy of a long type name per element
                         StringView typeStr;
@@ -409,7 +388,7 @@ namespace BECore {
             /// Resizable lists write no element for a null pointer: an empty element would load as a new object
             template <typename T>
             bool IsNullPointer([[maybe_unused]] const T& item) {
-                if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
+                if constexpr (::BECore::Detail::IsPointerType<T>) {
                     return !item;
                 } else if constexpr (::BECore::Detail::IsLink<T>) {
                     return item == nullptr;
@@ -421,7 +400,7 @@ namespace BECore {
             template <typename Container>
             void SaveVectorLike(ISerializer& s, const Container& vec, eastl::string_view key) {
                 size_t count = vec.size();
-                if constexpr (::BECore::Detail::IsIntrusivePtr<typename Container::value_type> || ::BECore::Detail::IsLink<typename Container::value_type>) {
+                if constexpr (::BECore::Detail::IsPointerType<typename Container::value_type> || ::BECore::Detail::IsLink<typename Container::value_type>) {
                     count -= static_cast<size_t>(eastl::count_if(vec.begin(), vec.end(), [](const auto& item) { return IsNullPointer(item); }));
                 }
                 if (s.BeginArray(key, kGenericElementName, count)) {
@@ -473,7 +452,7 @@ namespace BECore {
             template <typename Container>
             void SaveVectorLikeFactory(ISerializer& s, const Container& vec, eastl::string_view key) {
                 using Ptr = typename Container::value_type;
-                using Base = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+                using Base = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
                 using Traits = FactoryTraits<Base>;
 
                 size_t count = vec.size();
@@ -492,7 +471,7 @@ namespace BECore {
             template <typename Container>
             bool LoadVectorLikeFactory(IDeserializer& d, Container& vec, eastl::string_view key) {
                 using Ptr = typename Container::value_type;
-                using Base = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+                using Base = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
                 using Traits = FactoryTraits<Base>;
 
                 size_t count = 0;
@@ -794,7 +773,7 @@ namespace BECore {
         // =================================================================
 
         template <typename T>
-        struct DataAccessor<T, std::enable_if_t<!std::is_arithmetic_v<T> && !std::is_enum_v<T> && !::BECore::Detail::IsIntrusivePtr<T> && ::BECore::Detail::HasSerialize<T, ISerializer> &&
+        struct DataAccessor<T, std::enable_if_t<!std::is_arithmetic_v<T> && !std::is_enum_v<T> && !::BECore::Detail::IsPointerType<T> && ::BECore::Detail::HasSerialize<T, ISerializer> &&
                                                 ::BECore::Detail::HasDeserialize<T, IDeserializer>>> {
             /// Marks the generic accessor of a shape: what it writes is what the value holds, so a diff may walk into it (Reflection/Diff/ValueAccess.h).
             /// Of an object it also says that a load reads into the value as it is, so a writer may leave members out
@@ -830,8 +809,8 @@ namespace BECore {
         // =================================================================
 
         template <typename Ptr>
-        struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::IsIntrusivePtr<Ptr> && !::BECore::Detail::HasInnerFactory<Ptr>>> {
-            using T = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+        struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::IsPointerType<Ptr> && !::BECore::Detail::HasInnerFactory<Ptr>>> {
+            using T = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
 
             static constexpr bool kWalkable = true;
 
@@ -873,7 +852,7 @@ namespace BECore {
 
         template <typename Ptr>
         struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
-            using T = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+            using T = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
 
             static constexpr bool kWalkable = true;
 
@@ -1340,18 +1319,6 @@ namespace BECore {
                 }
             }
 
-            template <typename T>
-            struct IsOptionalType : std::false_type {};
-
-            template <typename T>
-            struct IsOptionalType<std::optional<T>> : std::true_type {};
-
-            template <typename T>
-            struct IsPairType : std::false_type {};
-
-            template <typename A, typename B>
-            struct IsPairType<eastl::pair<A, B>> : std::true_type {};  //-NoStd: the specialization names the type it matches
-
             /// A map: its mapped values are checked, the keys are not
             template <typename T>
             concept IsRangeMap = requires(const T& map) {
@@ -1405,13 +1372,13 @@ namespace BECore {
                             d.ReportFinding(path, message);
                         }
                     }
-                } else if constexpr (IsVariant<T>) {
+                } else if constexpr (::BECore::Detail::IsVariantType<T>) {
                     const RangeSite alternative{&site, kVariantValueKey};
                     std::visit([&](const auto& active) { CheckRange(d, active, alternative, attributes); }, value);
-                } else if constexpr (IsPairType<T>::value) {
+                } else if constexpr (::BECore::Detail::IsPairType<T>) {
                     CheckRange(d, value.first, RangeSite{&site, "first"}, attributes);
                     CheckRange(d, value.second, RangeSite{&site, "second"}, attributes);
-                } else if constexpr (IsOptionalType<T>::value) {
+                } else if constexpr (::BECore::Detail::IsOptionalType<T>) {
                     if (value.has_value()) {
                         CheckRange(d, *value, site, attributes);
                     }

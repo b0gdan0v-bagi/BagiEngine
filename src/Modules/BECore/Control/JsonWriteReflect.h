@@ -178,7 +178,7 @@ namespace BECore::JsonWrite {
         /// `type` merged into the sorted keys, as `DataAccessor` writes it. A pointee with no writer of its own is bridged.
         template <typename Ptr>
         void SavePointer(JsonWriter& w, StringView keyLiteral, StringView key, const Ptr& ptr) {
-            using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+            using Pointee = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
             if constexpr (::BECore::Detail::HasInnerFactory<Ptr> && HasWriteJsonMembers<Pointee>) {
                 if (ptr) {
                     static constexpr StringView kTypeKey = "type";
@@ -340,7 +340,7 @@ namespace BECore::JsonWrite {
             } else {
                 saveBridged();
             }
-        } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
+        } else if constexpr (::BECore::Detail::IsPointerType<T>) {
             Detail::SavePointer(w, keyLiteral, key, value);
         } else if constexpr (::BECore::Detail::IsPairType<T>) {
             Detail::SavePair(w, keyLiteral, value);

@@ -8,6 +8,7 @@
 #include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Reflection/ShapeTraits.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -215,63 +216,11 @@ namespace BECore {
         };
 
         template <typename T>
-        struct OptionalTraits {
-            static constexpr bool kMatch = false;
-        };
-
-        template <typename T>
-        struct OptionalTraits<Optional<T>> {
-            static constexpr bool kMatch = true;
-            using Value = T;
-        };
-
-        template <typename T>
-        struct PairTraits {
-            static constexpr bool kMatch = false;
-        };
-
-        template <typename A, typename B>
-        struct PairTraits<Pair<A, B>> {
-            static constexpr bool kMatch = true;
-            using First = A;
-            using Second = B;
-        };
-
-        template <typename T>
-        struct VariantTraits {
-            static constexpr bool kMatch = false;
-        };
-
-        template <typename... Ts>
-        struct VariantTraits<Variant<Ts...>> {
-            static constexpr bool kMatch = true;
-        };
-
-        template <typename T>
-        struct PointerTraits {
-            static constexpr bool kMatch = false;
-        };
-
-        template <typename T>
-        struct PointerTraits<IntrusivePtr<T>> {
-            static constexpr bool kMatch = true;
-            using Pointee = T;
-        };
-
-        template <typename T>
         concept IsTextType = TextTraits<T>::kMatch;
         template <typename T>
         concept IsListType = ListTraits<T>::kMatch;
         template <typename T>
         concept IsMapType = MapTraits<T>::kMatch;
-        template <typename T>
-        concept IsOptionalType = OptionalTraits<T>::kMatch;
-        template <typename T>
-        concept IsPairType = PairTraits<T>::kMatch;
-        template <typename T>
-        concept IsVariantType = VariantTraits<T>::kMatch;
-        template <typename T>
-        concept IsPointerType = PointerTraits<T>::kMatch;
 
         /// A type with a `Serialize` / `Deserialize` pair that is not a pointer: a reflected class, or any other type that writes itself
         template <typename T>

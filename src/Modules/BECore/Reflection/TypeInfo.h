@@ -643,7 +643,7 @@ namespace BECore {
         template <typename V>
         void LoadArgument(IDeserializer& args, StringView name, V& value) {
             if (!args.HasKey(name)) {
-                if constexpr (!Ser::Detail::IsOptionalType<V>::value) {
+                if constexpr (!::BECore::Detail::IsOptionalType<V>) {
                     args.ReportError(name, "Argument is missing");
                 }
                 return;
