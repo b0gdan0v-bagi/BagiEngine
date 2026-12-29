@@ -78,10 +78,8 @@ namespace BECore {
             if (sounds > 0 || music) {
                 Add(rows, "sounds and music", Format("a load stops what plays: sounds {}, music {}", sounds, music ? 1 : 0));
             }
-            if (const TaskScheduler* scheduler = CoreManager::GetTaskManager().GetScheduler()) {
-                if (const size_t delayed = scheduler->GetDelayedTaskCount(); delayed > 0) {
-                    Add(rows, "delayed tasks", Format("by design: {} wait, and those whose owner a load leaves alive keep running", delayed));
-                }
+            if (const size_t delayed = CoreManager::GetTaskManager().GetScheduler()->GetDelayedTaskCount(); delayed > 0) {
+                Add(rows, "delayed tasks", Format("by design: {} wait, and those whose owner a load leaves alive keep running", delayed));
             }
             for (const Standing& row : kStandingUnsaved) {
                 Add(rows, row.what, String(row.why.data(), row.why.size()));

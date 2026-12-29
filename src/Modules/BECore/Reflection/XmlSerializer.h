@@ -112,9 +112,7 @@ namespace BECore {
         Vector<pugi::xml_node> _nodeStack;
 
         struct ArrayContext {
-            pugi::xml_node parentNode;
             String elementName;
-            size_t currentIndex = 0;
         };
         Vector<ArrayContext> _arrayStack;
         bool _cutText = false;

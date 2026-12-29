@@ -3,8 +3,8 @@
 #include <Widgets/EditorLayout/Hardware/MacMapping.h>
 #include <Widgets/EditorLayout/Hardware/MacSensors.h>
 
-// Not compiled in the loop that wrote it (no Mac), and what it relies on (private IOHID symbols, the layout of the SMC's struct) is
-// from memory of open-source readers: every call is checked and a failure is a missing temperature (Hardware/CLAUDE.md, "macOS").
+// The IOHID symbols and the layout of the SMC's struct are no public API: every call is checked and a failure is a missing
+// temperature (Hardware/CLAUDE.md, "macOS").
 #ifdef PLATFORM_MACOS
 
 #include <SDL3/SDL_loadso.h>
@@ -39,7 +39,7 @@ namespace BECore {
         constexpr int64_t kHidEventTypeTemperature = 15;
         /// The field of an IOHID event is its type in the upper 16 bits (IOHIDEventFieldBase)
         constexpr int32_t kHidTemperatureField = 15 << 16;
-        /// A Mac has a few dozen temperature services; the rest would not fit the fixed array and is left out
+        /// Services past this many samples do not fit the fixed array and are left out of a reading (Hardware/CLAUDE.md, "Temperatures")
         constexpr size_t kMaxSensorSamples = 64;
 
         template <typename TFunction>

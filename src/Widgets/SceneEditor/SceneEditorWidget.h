@@ -137,7 +137,7 @@ namespace BECore {
         /**
          * @brief The "UI elements" section of a node with a canvas: the element tree and the rect inspector of the selected element
          *
-         * Edits the authored `style.rect` of the element, live, and sends UIRectEditEvent for each changed frame; undo takes it back with the rest of what the
+         * Edits the authored `style.rect` of the element, live; undo takes it back with the rest of what the
          * canvas's card changed. Save writes the rect into the node file the node is an instance of when nothing else in the scene uses that file
          * (UINodeFileSession); otherwise, and for a node written in the scene file, the edit is saved in the scene file (an instance: as an `<elements>`
          * override). A `.ui.xml` is never edited. A drag of the element in the viewport (UIRectDragEvent) is noted for Save the same way, at its Commit (OnUIRectDrag).
@@ -281,7 +281,6 @@ namespace BECore {
         void OnColliderEdit(const ColliderEditEvent& event);
         /// The same for a drag of the handle of a rope's pin
         void OnRopeEdit(const RopeEditEvent& event);
-        void OnSceneEdited(const SceneEditedEvent& event);
         /// A field a control client wrote is unsaved like one the inspector edits, unless Save leaves its node out
         void OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event);
         /// A control client saved the active scene, so nothing of it is unsaved, unless canvas edits still wait to go into their node files, which only this Save writes
@@ -308,7 +307,7 @@ namespace BECore {
         /// Answers the Add Node dialog: the new node is revealed and becomes the selection, when the scene is the active one
         void OnNodeAdded(const SceneNodeAddedEvent& event);
 
-        /// Answers a drag of a canvas element in the viewport: the canvas is captured at Begin, a Change is a UIRectEditEvent like the inspector's and tells whether the layout
+        /// Answers a drag of a canvas element in the viewport: the canvas is captured at Begin, a Change tells whether the layout
         /// kept the spec exact, a Commit records the drag as one step and notes the element for the Save, a Cancel records nothing and forgets the inexact mark
         void OnUIRectDrag(const UIRectDragEvent& event);
 

@@ -63,7 +63,6 @@ namespace BECore {
     private:
         struct CacheEntry;
         struct ThreadCaches;
-        struct Registry;
 
         static ThreadCaches* Caches();
         static void SpillEntry(CacheEntry& entry);

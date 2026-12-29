@@ -61,10 +61,6 @@ namespace BECore {
         return SetFolder(appRoot, set) / kArtGenManifestFile;
     }
 
-    Path JobFolder(const Path& appRoot, StringView set, StringView job) {
-        return SetFolder(appRoot, set) / job;
-    }
-
     String OutDirOf(StringView set, StringView job) {
         return Format("{}/{}", set, job);
     }

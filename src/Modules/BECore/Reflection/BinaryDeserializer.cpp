@@ -174,7 +174,6 @@ namespace BECore {
 
     void BinaryDeserializer::ResetState() {
         _data = nullptr;
-        _size = 0;
         _hasDuplicateNames = false;
         _version = 0;
         _tabled = false;
@@ -270,7 +269,6 @@ namespace BECore {
 
     void BinaryDeserializer::Open(const uint8_t* data, size_t size, Checked&& checked) {
         _data = data;
-        _size = size;
         _hasDuplicateNames = checked.hasDuplicateNames;
         _version = checked.version;
         _tabled = checked.version != BinaryFormat::LegacyVersion;

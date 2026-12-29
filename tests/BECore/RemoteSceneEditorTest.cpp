@@ -16,6 +16,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
@@ -291,7 +292,7 @@ namespace BECore::Tests {
 
     TEST_F(RemoteSceneEditorTest, AttachedTheLocalSceneIsNeitherSelectedNorExtendedNorSavedAndDetachGivesItBack) {
         SelectLocalNode();
-        SceneEditedEvent::Emit(&LocalScene());
+        SceneEvents::SceneNodeEditedEvent::Emit(&LocalScene(), &LocalNode());
         ASSERT_TRUE(_editor->GetInspected().hasSelection);
         ASSERT_TRUE(_editor->GetInspected().dirty);
         ASSERT_EQ(_events.selected, 1u);

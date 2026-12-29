@@ -66,7 +66,7 @@ namespace BECore {
     };
 
     template <typename T>
-    class PoolMap : public Map<PoolString, T, eastl::less<PoolString>> {
+    class [[deprecated("use UnorderedPoolMap, or Map<PoolString, T> for a sorted order")]] PoolMap : public Map<PoolString, T, eastl::less<PoolString>> {
     public:
         using Base = Map<PoolString, T, eastl::less<PoolString>>;
         using Base::Base;

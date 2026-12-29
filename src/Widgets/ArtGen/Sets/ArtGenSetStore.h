@@ -15,7 +15,6 @@ namespace BECore {
 
     [[nodiscard]] Path SetFolder(const Path& appRoot, StringView set);
     [[nodiscard]] Path ManifestPath(const Path& appRoot, StringView set);
-    [[nodiscard]] Path JobFolder(const Path& appRoot, StringView set, StringView job);
 
     /// The `outDir` of a request on the wire: `<set>/<job>`, under `artgen/out/`
     [[nodiscard]] String OutDirOf(StringView set, StringView job);

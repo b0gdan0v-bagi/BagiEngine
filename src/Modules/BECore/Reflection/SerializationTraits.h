@@ -33,13 +33,13 @@ namespace BECore {
 
     template <typename T, typename = void>
     struct DefaultMaker {
-        static constexpr bool HasMakeDefault = false;
+        [[deprecated("unused by the engine, removed in the next major release")]] static constexpr bool HasMakeDefault = false;
         static void MakeDefault(T&) {}
     };
 
     template <typename T>
     struct DefaultMaker<T, std::enable_if_t<std::is_arithmetic_v<T>>> {
-        static constexpr bool HasMakeDefault = true;
+        [[deprecated("unused by the engine, removed in the next major release")]] static constexpr bool HasMakeDefault = true;
         static void MakeDefault(T& v) {
             v = T{};
         }
@@ -47,7 +47,7 @@ namespace BECore {
 
     template <typename T>
     struct DefaultMaker<T, std::enable_if_t<std::is_enum_v<T>>> {
-        static constexpr bool HasMakeDefault = true;
+        [[deprecated("unused by the engine, removed in the next major release")]] static constexpr bool HasMakeDefault = true;
         static void MakeDefault(T& v) {
             v = T{};
         }
@@ -59,7 +59,7 @@ namespace BECore {
         std::enable_if_t < !std::is_arithmetic_v<T> && !std::is_enum_v<T> && requires(T & t) {
         t.clear();
     } >> {
-        static constexpr bool HasMakeDefault = true;
+        [[deprecated("unused by the engine, removed in the next major release")]] static constexpr bool HasMakeDefault = true;
         static void MakeDefault(T & v) {
             v.clear();
         }
@@ -67,7 +67,7 @@ namespace BECore {
 
     template <>
     struct DefaultMaker<PoolString> {
-        static constexpr bool HasMakeDefault = true;
+        [[deprecated("unused by the engine, removed in the next major release")]] static constexpr bool HasMakeDefault = true;
         static void MakeDefault(PoolString& v) {
             v = PoolString{};
         }
@@ -75,7 +75,7 @@ namespace BECore {
 
     template <typename T>
     struct DefaultMaker<IntrusivePtr<T>> {
-        static constexpr bool HasMakeDefault = true;
+        [[deprecated("unused by the engine, removed in the next major release")]] static constexpr bool HasMakeDefault = true;
         static void MakeDefault(IntrusivePtr<T>& v) {
             v.Reset();
         }
@@ -83,7 +83,7 @@ namespace BECore {
 
     template <typename T>
     struct DefaultMaker<std::optional<T>> {
-        static constexpr bool HasMakeDefault = true;
+        [[deprecated("unused by the engine, removed in the next major release")]] static constexpr bool HasMakeDefault = true;
         static void MakeDefault(std::optional<T>& v) {
             v = std::nullopt;
         }
@@ -91,7 +91,7 @@ namespace BECore {
 
     template <typename T, size_t N>
     struct DefaultMaker<eastl::array<T, N>> {
-        static constexpr bool HasMakeDefault = DefaultMaker<T>::HasMakeDefault;
+        [[deprecated("unused by the engine, removed in the next major release")]] static constexpr bool HasMakeDefault = DefaultMaker<T>::HasMakeDefault;
         static void MakeDefault(eastl::array<T, N>& arr) {
             for (auto& v : arr) {
                 DefaultMaker<T>::MakeDefault(v);

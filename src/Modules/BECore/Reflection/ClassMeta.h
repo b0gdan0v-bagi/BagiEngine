@@ -89,7 +89,7 @@ namespace BECore {
      * of a `BE_CLASS` carries them.
      */
     template <typename T>
-    requires HasReflection<T> consteval ClassMeta GetClassMeta() {
+    requires HasReflection<T> [[deprecated("use T::GetStaticTypeMeta()")]] consteval ClassMeta GetClassMeta() {
         constexpr auto name = ReflectionTraits<T>::name;
         return ClassMeta{StringUtils::GetHash(name), name};
     }

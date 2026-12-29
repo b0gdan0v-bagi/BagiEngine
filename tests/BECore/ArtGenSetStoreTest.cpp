@@ -64,7 +64,6 @@ namespace BECore::Tests {
     TEST_F(ArtGenSetStoreTest, PathsAndOutDir) {
         EXPECT_EQ(SetFolder(_root, "s"), Path(_root / "artgen" / "out" / "s"));
         EXPECT_EQ(ManifestPath(_root, "s"), Path(_root / "artgen" / "out" / "s" / "manifest.json"));
-        EXPECT_EQ(JobFolder(_root, "s", "j"), Path(_root / "artgen" / "out" / "s" / "j"));
         EXPECT_EQ(OutDirOf("s", "j"), "s/j");
     }
 
