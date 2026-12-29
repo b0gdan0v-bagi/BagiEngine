@@ -38,8 +38,21 @@ namespace BECore {
         constexpr StringView kDataPrefix = "data-";
         // What makes a component or a state of an element, so it is lost on what makes no element
         constexpr const char* kElementOnlyAttributes[] = {"data-badge", "data-counter", "data-state", "data-open", "data-close"};
+        // Attributes that change nothing a browser draws or say what the engine does anyway, so nothing is said of them; `data-*` is not here, its names are checked
+        constexpr StringView kSilentAttributes[] = {"id", "class", "style", "hidden", "role", "lang", "xmlns"};
+        constexpr StringView kAccessibilityPrefix = "aria-";
         // Properties whose zero or `none` is what an inline element has anyway
         constexpr StringView kResettableProperties[] = {"margin", "padding", "border", "border-width", "background"};
+
+        bool IsDataAttribute(StringView name) {
+            return name.substr(0, kDataPrefix.size()) == kDataPrefix;
+        }
+
+        bool IsSilentByDesign(const UIHtmlAttribute& attribute) {
+            const StringView name = attribute.name;
+            // `alt=""` says there is no alternative text
+            return IsKeyOf(kSilentAttributes, name) || name.substr(0, kAccessibilityPrefix.size()) == kAccessibilityPrefix || (name == "alt" && attribute.value.empty());
+        }
 
         /// A kind whose caption is its text (a toggle's is the text of its caption child)
         bool IsTextKind(WebKind kind) {
@@ -618,7 +631,7 @@ namespace BECore {
                     }
                     if (IsTransparentTag(html.tag)) {
                         ReportUnreadComponent(html);
-                        ReportDataOfTransparent(html);
+                        ReportAttributesOfTransparent(html);
                         if (ScrollAxisOf(Resolve(base[child]))) {
                             _report.AddOnce(kHtmlSource, html.line, Format("overflow does not apply to <{}>, which makes no element: put it on a <div>", html.tag.c_str()));
                         }
@@ -751,8 +764,8 @@ namespace BECore {
                     // Badges, counters and window buttons are reported with those of anything else that makes no element
                     const bool read = std::any_of(std::begin(kSeriesOnlyAttributes), std::end(kSeriesOnlyAttributes), is) || name == "data-badge" || name == "data-counter" ||
                                       std::any_of(std::begin(kWindowButtonAttributes), std::end(kWindowButtonAttributes), is);
-                    if (!read && (name == "title" || name.substr(0, 5) == "data-")) {
-                        report(Format("{} does not apply to a series of data-widget=\"chart\"", attribute.name.c_str()));
+                    if (!read && !IsSilentByDesign(attribute)) {
+                        report(Format("{} does not apply to a series of data-widget=\"chart\"", UIText::Excerpt(name).c_str()));
                     }
                 }
                 if (html.HasAttribute("hidden") || style.displayNone || style.visibilityHidden) {
@@ -868,10 +881,12 @@ namespace BECore {
                 }
             }
 
-            /// Nothing reads a `data-*` of `<html>` or `<body>`; those of kElementOnlyAttributes are ReportUnreadComponent's
-            void ReportDataOfTransparent(const UIHtmlNode& html) {
+            /// `<html>` and `<body>` read their styles only; the attributes of kElementOnlyAttributes are ReportUnreadComponent's
+            void ReportAttributesOfTransparent(const UIHtmlNode& html) {
                 for (const UIHtmlAttribute& attribute : html.attributes) {
-                    if (StringView(attribute.name).substr(0, kDataPrefix.size()) == kDataPrefix && !IsElementOnly(attribute.name)) {
+                    // `hidden` is silent on an element, which it hides; here there is none
+                    const bool unread = IsDataAttribute(attribute.name) ? !IsElementOnly(attribute.name) : attribute.name == "hidden" || !IsSilentByDesign(attribute);
+                    if (unread) {
                         _report.AddOnce(kHtmlSource, html.line, Format("{} on <{}> is left out: nothing reads it there", UIText::Excerpt(attribute.name).c_str(), html.tag.c_str()));
                     }
                 }
@@ -896,7 +911,8 @@ namespace BECore {
                     }
                     for (const UIHtmlAttribute& attribute : html.attributes) {
                         const StringView name = attribute.name;
-                        const bool lost = name == "id" || name == "hidden" || name == "title" || (name.substr(0, kDataPrefix.size()) == kDataPrefix && !IsElementOnly(name));
+                        // An `id` and `hidden` do something on an element, and this is none
+                        const bool lost = name == "id" || name == "hidden" || (IsDataAttribute(name) ? !IsElementOnly(name) : !IsSilentByDesign(attribute));
                         if (lost) {
                             report(Format("{} on a <{}> inside the text of a <{}> is left out: it makes no element", UIText::Excerpt(name).c_str(), html.tag.c_str(), owner));
                         }
@@ -1010,7 +1026,7 @@ namespace BECore {
                 const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 const bool widget = IsWidgetKind(kind);
                 for (const UIHtmlAttribute& attribute : html.attributes) {
-                    if (StringView(attribute.name).substr(0, kDataPrefix.size()) == kDataPrefix && !IsKeyOf(kDataAttributes, attribute.name)) {
+                    if (IsDataAttribute(attribute.name) && !IsKeyOf(kDataAttributes, attribute.name)) {
                         report(Format("{} is not supported: nothing reads it", UIText::Excerpt(attribute.name).c_str()));
                     }
                 }
@@ -1025,6 +1041,9 @@ namespace BECore {
                 if (!widget && kind != WebKind::Input && html.HasAttribute("data-bind")) {
                     report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\" or \"tree\"");
                 }
+                if (kind == WebKind::Windows && html.HasAttribute("data-bind")) {
+                    report("data-bind does not apply to data-widget=\"windows\": a window is opened by its id");
+                }
                 if (kind == WebKind::Pages && !html.HasAttribute("data-bind")) {
                     report("data-widget=\"pages\" needs data-bind: without it only its first page is ever shown");
                 }
@@ -1037,6 +1056,7 @@ namespace BECore {
                 if (html.HasAttribute("data-action") && kind != WebKind::Button && kind != WebKind::Toggle && kind != WebKind::Slider && kind != WebKind::Input && !row) {
                     report("data-action only applies to a <button>, an <input>, the row template of a table or an element with data-widget=\"toggle\" or \"slider\"");
                 }
+                CheckUnreadAttributes(html, kind, role);
                 CheckIconAttributes(html, kind);
                 CheckInputAttributes(html, kind);
                 CheckComponentAttributes(html, kind);
@@ -1074,6 +1094,45 @@ namespace BECore {
                 }
                 if ((kind == WebKind::Slider || kind == WebKind::Progress) && !IsEmptyContent(htmlIndex)) {
                     report("a slider or progress bar shows no content: what is inside it is left out");
+                }
+            }
+
+            /// An attribute that is no `data-*` and that an element of this kind does not read. `title`, `placeholder`, `maxlength` and what an input or a widget cannot honour have
+            /// messages of their own
+            void CheckUnreadAttributes(const UIHtmlNode& html, WebKind kind, TableRole role) {
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                const bool row = IsClickableRow(role, kind);
+                const bool control = kind == WebKind::Button || kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Input;
+                for (const UIHtmlAttribute& attribute : html.attributes) {
+                    const StringView name = attribute.name;
+                    if (IsDataAttribute(name) || IsSilentByDesign(attribute) || name == "title" || name == "placeholder" || name == "maxlength") {
+                        continue;
+                    }
+                    if (kind == WebKind::Input && IsOneOf(name, {"value", "type", "readonly", "pattern"})) {
+                        continue;
+                    }
+                    if ((name == "src" && kind == WebKind::Image) || (name == "action" && (control || row))) {
+                        continue;
+                    }
+                    if (name == "disabled") {
+                        if (control || kind == WebKind::Segmented || kind == WebKind::Progress || kind == WebKind::Chart) {
+                            continue;
+                        }
+                        if (row) {
+                            if (!html.HasAttribute("data-action") && !html.HasAttribute("action")) {
+                                report("disabled on the row template of a table needs data-action: without it the row takes no input");
+                            }
+                            continue;
+                        }
+                    }
+                    if (kind == WebKind::Button && name == "type" && AsciiText::EqualsIgnoreCase(attribute.value, "button")) {
+                        continue;
+                    }
+                    if (kind == WebKind::Button && name == "value") {
+                        report("value is not read on a <button>: use data-value");
+                        continue;
+                    }
+                    report(Format("{} is not supported on a <{}>: nothing reads it", UIText::Excerpt(name).c_str(), html.tag.c_str()));
                 }
             }
 

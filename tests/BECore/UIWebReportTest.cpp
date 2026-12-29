@@ -219,6 +219,23 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(UIWebReportTest, AnAttributeNothingReadsIsReportedAndOneForSelectorsOrAccessibilityIsNot) {
+        const auto quiet = Compile(R"(<html lang="en"><body><img src="Coin" alt="" role="presentation"><button type="button" aria-label="Go">Go</button></body></html>)");
+        EXPECT_FALSE(quiet->report.HasIssues()) << quiet->report.issues[0].message.c_str();
+
+        const auto loud = Compile("<body onload=\"x\">\n<div clas=\"a\">\n<p>a <a href=\"x\">b</a></p></div>\n<div data-widget=\"chart\">\n<div data-series=\"s\" colour=\"red\"></div></div></body>");
+        const Pair<const char*, uint32_t> expected[] = {{"onload", 1}, {"clas", 2}, {"href", 3}, {"colour", 5}};
+        EXPECT_EQ(loud->report.issues.size(), eastl::size(expected));
+        for (const auto& [name, line] : expected) {
+            EXPECT_EQ(loud->IssuesMentioning(name), 1u) << name;
+            for (const UIWebIssue& issue : loud->report.issues) {
+                if (issue.message.find(name) != String::npos) {
+                    EXPECT_EQ(issue.line, line) << issue.message.c_str();
+                }
+            }
+        }
+    }
+
     TEST_F(UIWebReportTest, TheLookForAnOwnStyleSpendsTheWorkOfTheCompile) {
         String rule = "* {";
         for (size_t i = 0; i < 250; ++i) {

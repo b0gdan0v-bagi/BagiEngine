@@ -237,7 +237,6 @@ namespace BECore::Tests {
         // Real silent drops of the compiler. A row that starts to change the XML or to be reported fails the test: remove it then
         constexpr const char* kRuleNotRead = "a rule's declaration that the element does not read is not reported, the base rule's is";
         constexpr const char* kToggleRow = "the row of a toggle overwrites the layout the style asks for";
-        constexpr const char* kUnreadAttribute = "an HTML attribute nothing reads is not reported, a data-* one is";
         constexpr Silence kKnownGaps[] = {
             {"margin", kEveryKind & ~kWindows, kRules, kRuleNotRead},
             {"-be-shape", kEveryKind & ~(kToggle | kSlider | kProgress), kRules, kRuleNotRead},
@@ -282,28 +281,6 @@ namespace BECore::Tests {
             {"font-family", kChart, kAnywhere, "a chart draws its texts in the default font"},
             {"font-weight", kChart, kAnywhere, "a chart draws its texts in the default font"},
             {"line-height", kInput, kAnywhere, "a text field has one line, and unlike an alignment this is not reported"},
-            {"data-bind", kWindows, kPlain, "a window layer takes no variable, and the attribute is not reported"},
-            {"disabled", kGroup | kPanel | kText | kImg | kPages | kList | kTree | kTable | kWindows | kScroll, kPlain, kUnreadAttribute},
-            {"value", kEveryKind & ~kInput, kPlain, kUnreadAttribute},
-            {"type", kEveryKind & ~kInput, kPlain, kUnreadAttribute},
-            {"src", kEveryKind & ~kImg, kPlain, kUnreadAttribute},
-            {"action", kEveryKind & ~(kButton | kInput | kToggle | kSlider), kPlain, kUnreadAttribute},
-            {"alt", kEveryKind, kPlain, kUnreadAttribute},
-            {"name", kEveryKind, kPlain, kUnreadAttribute},
-            {"idx", kEveryKind, kPlain, kUnreadAttribute},
-            {"classx", kEveryKind, kPlain, kUnreadAttribute},
-            {"stylex", kEveryKind, kPlain, kUnreadAttribute},
-            {"titlex", kEveryKind, kPlain, kUnreadAttribute},
-            {"hiddenx", kEveryKind, kPlain, kUnreadAttribute},
-            {"disabledx", kEveryKind, kPlain, kUnreadAttribute},
-            {"placeholderx", kEveryKind, kPlain, kUnreadAttribute},
-            {"maxlengthx", kEveryKind, kPlain, kUnreadAttribute},
-            {"valuex", kEveryKind, kPlain, kUnreadAttribute},
-            {"typex", kEveryKind, kPlain, kUnreadAttribute},
-            {"altx", kEveryKind, kPlain, kUnreadAttribute},
-            {"srcx", kEveryKind, kPlain, kUnreadAttribute},
-            {"actionx", kEveryKind, kPlain, kUnreadAttribute},
-            {"namex", kEveryKind, kPlain, kUnreadAttribute},
         };
 
         constexpr const char* kChildren[] = {
