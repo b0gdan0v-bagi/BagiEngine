@@ -8,7 +8,6 @@
 #include <expected>
 
 namespace BECore {
-    class IRendererHolder;
 
     class IMainWindow : public RefCounted {
     public:

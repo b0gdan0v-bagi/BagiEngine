@@ -491,14 +491,7 @@ namespace BECore::UIWebDetail {
                  }
                  return true;
              }},
-            {"background-color",
-             [](Resolved& r, StringView v) {
-                 const auto color = UIWebText::ParseColor(v);
-                 if (color) {
-                     r.background = *color;
-                 }
-                 return color.has_value();
-             }},
+            {"background-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.background); }},
             {"background-image",
              [](Resolved& r, StringView v) {
                  // The image layers are replaced as a whole, as in CSS: a url, a linear-gradient or both (the sprite is drawn over the gradient), `none` for neither
@@ -572,14 +565,7 @@ namespace BECore::UIWebDetail {
                  }
                  return width.has_value();
              }},
-            {"border-color",
-             [](Resolved& r, StringView v) {
-                 const auto color = UIWebText::ParseColor(v);
-                 if (color) {
-                     r.borderColor = *color;
-                 }
-                 return color.has_value();
-             }},
+            {"border-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.borderColor); }},
             {"border-style",
              [](Resolved& r, StringView v) {
                  const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
@@ -715,14 +701,7 @@ namespace BECore::UIWebDetail {
                  r.transitionInput = lower == "allow";
                  return true;
              }},
-            {"color",
-             [](Resolved& r, StringView v) {
-                 const auto color = UIWebText::ParseColor(v);
-                 if (color) {
-                     r.textColor = *color;
-                 }
-                 return color.has_value();
-             }},
+            {"color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.textColor); }},
             {"font-size",
              [](Resolved& r, StringView v) {
                  const auto pixels = UIWebText::ParsePixels(v);
@@ -885,14 +864,7 @@ namespace BECore::UIWebDetail {
                  r.minFontSize = *pixels;
                  return true;
              }},
-            {"-be-highlight",
-             [](Resolved& r, StringView v) {
-                 const auto color = UIWebText::ParseColor(v);
-                 if (color) {
-                     r.highlight = *color;
-                 }
-                 return color.has_value();
-             }},
+            {"-be-highlight", [](Resolved& r, StringView v) { return ParseColorInto(v, r.highlight); }},
             {"-be-shape",
              [](Resolved& r, StringView v) {
                  const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(v));
@@ -902,38 +874,10 @@ namespace BECore::UIWebDetail {
                  r.partShape = lower == "round" ? UIPartShape::Round : UIPartShape::Square;
                  return true;
              }},
-            {"-be-track-color",
-             [](Resolved& r, StringView v) {
-                 const auto color = UIWebText::ParseColor(v);
-                 if (color) {
-                     r.trackColor = *color;
-                 }
-                 return color.has_value();
-             }},
-            {"-be-fill-color",
-             [](Resolved& r, StringView v) {
-                 const auto color = UIWebText::ParseColor(v);
-                 if (color) {
-                     r.fillColor = *color;
-                 }
-                 return color.has_value();
-             }},
-            {"-be-thumb-color",
-             [](Resolved& r, StringView v) {
-                 const auto color = UIWebText::ParseColor(v);
-                 if (color) {
-                     r.thumbColor = *color;
-                 }
-                 return color.has_value();
-             }},
-            {"-be-icon-color",
-             [](Resolved& r, StringView v) {
-                 const auto color = UIWebText::ParseColor(v);
-                 if (color) {
-                     r.iconColor = *color;
-                 }
-                 return color.has_value();
-             }},
+            {"-be-track-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.trackColor); }},
+            {"-be-fill-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.fillColor); }},
+            {"-be-thumb-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.thumbColor); }},
+            {"-be-icon-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.iconColor); }},
             {"-be-badge-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.badgeColor); }},
             {"-be-dim-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.dimColor); }},
             {"caret-color",

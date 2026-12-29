@@ -58,19 +58,19 @@ namespace BECore {
          * @brief Every visible interactive element with a rect of a canvas that has a layout, in output pixels.
          *
          * Walks like UILayoutValidator (a hidden element skips its subtree, the children of a closed popup are not walked). `tooSmall` is its touch rule: the smaller side as the user sees it (times
-         * the canvas scale, divided by @p pixelDensity) under @p minTouchSize. The returning form allocates; @p marks of the other is cleared first and keeps its capacity.
+         * the canvas scale, divided by @p pixelDensity) under @p minTouchSize. @p marks is cleared first and keeps its capacity.
          */
         static void TouchTargets(const UICanvasLayout& canvas, float minTouchSize, float pixelDensity, Vector<TouchMark>& marks);
-        [[nodiscard]] static Vector<TouchMark> TouchTargets(const UICanvasLayout& canvas, float minTouchSize, float pixelDensity);
+        [[deprecated("use the overload that fills a list")]] [[nodiscard]] static Vector<TouchMark> TouchTargets(const UICanvasLayout& canvas, float minTouchSize, float pixelDensity);
 
         /**
          * @brief Every region published for a canvas that has a layout (`UICanvasLayout::regions`), in output pixels, in the order of publishing.
          *
-         * The rects follow the canvas transform like CanvasBounds: a region partly outside the canvas is not clipped, a zero-sized one gives a zero-sized rect. The returning form allocates;
-         * @p marks of the other is cleared first and keeps its capacity.
+         * The rects follow the canvas transform like CanvasBounds: a region partly outside the canvas is not clipped, a zero-sized one gives a zero-sized rect. @p marks is cleared first and
+         * keeps its capacity.
          */
         static void RegionMarks(const UICanvasLayout& canvas, Vector<RegionMark>& marks);
-        [[nodiscard]] static Vector<RegionMark> RegionMarks(const UICanvasLayout& canvas);
+        [[deprecated("use the overload that fills a list")]] [[nodiscard]] static Vector<RegionMark> RegionMarks(const UICanvasLayout& canvas);
 
         /**
          * @brief Every visible element with a non-empty rect of a canvas that has a layout, in draw order, in output pixels. The canvas root is not listed.
@@ -78,7 +78,7 @@ namespace BECore {
          * The same walk as TouchTargets(): a hidden element skips its subtree, the children of a closed popup are not walked. @p marks is cleared first and keeps its capacity.
          */
         static void ElementMarks(const UICanvasLayout& canvas, Vector<ElementMark>& marks);
-        [[nodiscard]] static Vector<ElementMark> ElementMarks(const UICanvasLayout& canvas);
+        [[deprecated("use the overload that fills a list")]] [[nodiscard]] static Vector<ElementMark> ElementMarks(const UICanvasLayout& canvas);
 
         /**
          * @brief The anchors of @p element in output pixels, or none when it has none to show.
@@ -103,7 +103,7 @@ namespace BECore {
          * @p marks is cleared first and keeps its capacity.
          */
         static void FindingMarks(const UICanvasLayout& canvas, Span<const UILayoutIssue> issues, Vector<FindingMark>& marks);
-        [[nodiscard]] static Vector<FindingMark> FindingMarks(const UICanvasLayout& canvas, Span<const UILayoutIssue> issues);
+        [[deprecated("use the overload that fills a list")]] [[nodiscard]] static Vector<FindingMark> FindingMarks(const UICanvasLayout& canvas, Span<const UILayoutIssue> issues);
 
         /**
          * @brief The one-line text of a finding for a list row: `<kind>: <element>[ / <other>] (<w> x <h>)`, the size in canvas units, e.g. `TouchTargetTooSmall: Button (48 x 24)`.

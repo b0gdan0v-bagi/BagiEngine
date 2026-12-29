@@ -3,8 +3,8 @@
 #include <Widgets/EditorLayout/Hardware/MacMapping.h>
 #include <Widgets/EditorLayout/Hardware/MacReaders.h>
 
-// Not compiled in the loop that wrote it (no Mac): it only copies numbers out of the IORegistry into MacGpuStats; what they mean is
-// decided by MapMacGpu, which is tested everywhere (Hardware/CLAUDE.md, "macOS").
+// Only copies numbers out of the IORegistry into MacGpuStats; what they mean is decided by MapMacGpu, which is tested everywhere
+// (Hardware/CLAUDE.md, "macOS").
 #ifdef PLATFORM_MACOS
 
 #include <sys/sysctl.h>

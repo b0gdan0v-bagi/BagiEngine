@@ -55,18 +55,6 @@ namespace BECore {
     };
 
     /**
-     * @brief Something other than the scene editor changed the scene outside the edit history, so no step takes the change back: the scene editor marks it unsaved
-     *
-     * SceneEditorWidget acts only when @c scene is the active scene. Emitted, not enqueued.
-     */
-    struct SceneEditedEvent : public EventBase<SceneEditedEvent> {
-        const Scene* scene = nullptr;
-
-        SceneEditedEvent() = default;
-        explicit SceneEditedEvent(const Scene* s) : scene(s) {}
-    };
-
-    /**
      * @brief Asks the scene editor to select a node and one element of its canvas, so the "UI elements" section shows it
      *
      * Answered like SelectSceneNodeRequestEvent (only for a node alive in the tree of the active scene, which becomes the selection and is revealed). The element is looked up in the canvas of

@@ -763,7 +763,6 @@ namespace BECore {
         }
 
         ArrayContext ctx;
-        ctx.parentNode = node;
         ctx.cursor = first;
         ctx.elementName = filter.empty() ? StringView() : StringView(first.name());
         ctx.count = elementCount;

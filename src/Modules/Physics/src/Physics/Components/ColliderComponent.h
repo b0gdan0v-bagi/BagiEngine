@@ -67,7 +67,7 @@ namespace BECore {
         BE_CPP_ONLY("a script reads the field restitution") [[nodiscard]] float GetRestitution() const {
             return _restitution;
         }
-        /// True for a shape that pushes nothing and nothing pushes; a 3D world makes no shape of one yet, and warns
+        /// True for a shape that pushes nothing and nothing pushes; both worlds report what enters and leaves it
         BE_CPP_ONLY("a script reads the field sensor") [[nodiscard]] bool IsSensor() const {
             return _sensor;
         }

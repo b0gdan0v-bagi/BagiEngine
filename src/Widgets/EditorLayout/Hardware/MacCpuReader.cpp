@@ -1,8 +1,7 @@
 #include <Widgets/EditorLayout/Hardware/CpuLoad.h>
 #include <Widgets/EditorLayout/Hardware/MacReaders.h>
 
-// Not compiled in the loop that wrote it (no Mac): host_statistics ticks into the tested CpuLoadTracker (Hardware/CLAUDE.md,
-// "macOS").
+// Only hands the host_statistics ticks to CpuLoadTracker, which decides and is tested everywhere (Hardware/CLAUDE.md, "macOS").
 #ifdef PLATFORM_MACOS
 
 #include <mach/mach.h>

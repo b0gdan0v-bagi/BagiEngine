@@ -281,7 +281,6 @@ namespace BECore {
         const XmlLineIndex* _borrowedLines = nullptr;
 
         struct ArrayContext {
-            pugi::xml_node parentNode;
             pugi::xml_node cursor;   // the next element to hand out; empty after the last
             StringView elementName;  // empty: any name; else the DOM's text of the first element, since BeginArray's argument may be a temporary
             size_t index = 0;

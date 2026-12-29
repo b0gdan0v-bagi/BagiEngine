@@ -156,6 +156,30 @@ namespace BECore::Tests {
             return context;
         }
 
+        Vector<TouchMark> TouchTargetsOf(const UICanvasLayout& canvas, float minTouchSize, float pixelDensity) {
+            Vector<TouchMark> marks;
+            UIPreviewOverlay::TouchTargets(canvas, minTouchSize, pixelDensity, marks);
+            return marks;
+        }
+
+        Vector<RegionMark> RegionMarksOf(const UICanvasLayout& canvas) {
+            Vector<RegionMark> marks;
+            UIPreviewOverlay::RegionMarks(canvas, marks);
+            return marks;
+        }
+
+        Vector<ElementMark> ElementMarksOf(const UICanvasLayout& canvas) {
+            Vector<ElementMark> marks;
+            UIPreviewOverlay::ElementMarks(canvas, marks);
+            return marks;
+        }
+
+        Vector<FindingMark> FindingMarksOf(const UICanvasLayout& canvas, Span<const UILayoutIssue> issues) {
+            Vector<FindingMark> marks;
+            UIPreviewOverlay::FindingMarks(canvas, issues, marks);
+            return marks;
+        }
+
     }  // namespace
 
     TEST(UIPreviewOverlayTest, TheViewInAWiderOutputIsCenteredWithBarsOnTheSides) {
@@ -181,7 +205,7 @@ namespace BECore::Tests {
         AddBox(*canvas.root, "Big", 10.0f, 100.0f, 100.0f, 32.0f, true);
         canvas.Update(Output(1000.0f, 500.0f));
 
-        const auto marks = UIPreviewOverlay::TouchTargets(canvas, 32.0f, 1.0f);
+        const auto marks = TouchTargetsOf(canvas, 32.0f, 1.0f);
 
         ASSERT_EQ(marks.size(), 2u);
         ASSERT_NE(Find(marks, "Small"_intern), nullptr);
@@ -196,8 +220,8 @@ namespace BECore::Tests {
         AddBox(*canvas.root, "Button", 10.0f, 10.0f, 60.0f, 40.0f, true);
         canvas.Update(Output(1000.0f, 500.0f));
 
-        EXPECT_FALSE(UIPreviewOverlay::TouchTargets(canvas, 32.0f, 1.0f)[0].tooSmall);
-        EXPECT_TRUE(UIPreviewOverlay::TouchTargets(canvas, 32.0f, 2.0f)[0].tooSmall);
+        EXPECT_FALSE(TouchTargetsOf(canvas, 32.0f, 1.0f)[0].tooSmall);
+        EXPECT_TRUE(TouchTargetsOf(canvas, 32.0f, 2.0f)[0].tooSmall);
     }
 
     TEST(UIPreviewOverlayTest, ElementsThatAreNotInteractiveOrAreHiddenGiveNoMark) {
@@ -211,7 +235,7 @@ namespace BECore::Tests {
         AddBox(*canvas.root, "Shown", 300.0f, 10.0f, 100.0f, 50.0f, true);
         canvas.Update(Output(1000.0f, 500.0f));
 
-        const auto marks = UIPreviewOverlay::TouchTargets(canvas, 32.0f, 1.0f);
+        const auto marks = TouchTargetsOf(canvas, 32.0f, 1.0f);
 
         ASSERT_EQ(marks.size(), 1u);
         EXPECT_EQ(marks[0].name, "Shown"_intern);
@@ -226,10 +250,10 @@ namespace BECore::Tests {
         canvas.Update(Output(1000.0f, 500.0f));
         option->rect = {10.0f, 10.0f, 100.0f, 40.0f};  // as an open popup would place it
 
-        EXPECT_TRUE(UIPreviewOverlay::TouchTargets(canvas, 32.0f, 1.0f).empty());
+        EXPECT_TRUE(TouchTargetsOf(canvas, 32.0f, 1.0f).empty());
 
         popup->open = true;
-        const auto marks = UIPreviewOverlay::TouchTargets(canvas, 32.0f, 1.0f);
+        const auto marks = TouchTargetsOf(canvas, 32.0f, 1.0f);
         ASSERT_EQ(marks.size(), 1u);
         EXPECT_EQ(marks[0].name, "Option"_intern);
     }
@@ -243,7 +267,7 @@ namespace BECore::Tests {
         context.sceneViewHeight = 300.0f;
         canvas.Update(context);
 
-        const auto marks = UIPreviewOverlay::TouchTargets(canvas, 32.0f, 1.0f);
+        const auto marks = TouchTargetsOf(canvas, 32.0f, 1.0f);
 
         ASSERT_EQ(marks.size(), 1u);
         ExpectRect(marks[0].rect, {10.0f, 160.0f, 100.0f, 50.0f});  // the view is 150 below the top of the output
@@ -256,7 +280,7 @@ namespace BECore::Tests {
         const float scale = canvas.GetResolved().scale;
         ASSERT_NE(scale, 1.0f);
 
-        const auto marks = UIPreviewOverlay::TouchTargets(canvas, 32.0f, 1.0f);
+        const auto marks = TouchTargetsOf(canvas, 32.0f, 1.0f);
 
         ASSERT_EQ(marks.size(), 1u);
         ExpectRect(marks[0].rect, {20.0f * scale, 30.0f * scale, 200.0f * scale, 80.0f * scale});
@@ -281,7 +305,7 @@ namespace BECore::Tests {
 
                 UILayoutValidatorOptions options;
                 const auto issues = canvas.Validate(options);
-                const auto marks = UIPreviewOverlay::TouchTargets(canvas, options.minTouchSize, options.pixelDensity);
+                const auto marks = TouchTargetsOf(canvas, options.minTouchSize, options.pixelDensity);
 
                 size_t tooSmall = 0;
                 for (const TouchMark& mark : marks) {
@@ -306,7 +330,7 @@ namespace BECore::Tests {
         UICanvasLayout canvas = MakeCanvas();
         AddBox(*canvas.root, "Button", 10.0f, 10.0f, 100.0f, 50.0f, true);
 
-        EXPECT_TRUE(UIPreviewOverlay::TouchTargets(canvas, 32.0f, 1.0f).empty());
+        EXPECT_TRUE(TouchTargetsOf(canvas, 32.0f, 1.0f).empty());
     }
 
     TEST(UIPreviewOverlayTest, TheBoundsOfACanvasWithASafeAreaAreInOutputPixels) {
@@ -337,7 +361,7 @@ namespace BECore::Tests {
         canvas.regions.Set("Board"_intern, {0.0f, 100.0f, 400.0f, 300.0f});
         canvas.Update(Output(400.0f, 600.0f));
 
-        const auto marks = UIPreviewOverlay::RegionMarks(canvas);
+        const auto marks = RegionMarksOf(canvas);
         ASSERT_EQ(marks.size(), 2u);
         EXPECT_EQ(marks[0].name, "Hand"_intern);
         ExpectRect(marks[0].rect, {10.0f, 20.0f, 300.0f, 80.0f});
@@ -354,7 +378,7 @@ namespace BECore::Tests {
         context.sceneViewHeight = 300.0f;
         canvas.Update(context);
 
-        const auto marks = UIPreviewOverlay::RegionMarks(canvas);
+        const auto marks = RegionMarksOf(canvas);
         ASSERT_EQ(marks.size(), 1u);
         ExpectRect(marks[0].rect, ViewTransform::Fit(400.0f, 300.0f, 400.0f, 600.0f).ToOutput(40.0f, 30.0f, 200.0f, 100.0f));
         // The fit puts the view in the middle of a taller output, so the region is below the top of the image
@@ -364,11 +388,11 @@ namespace BECore::Tests {
     TEST(UIPreviewOverlayTest, ACanvasWithNoLayoutOrNoRegionsGivesNoRegionMarks) {
         UICanvasLayout canvas = MakeCanvas();
         canvas.regions.Set("Hand"_intern, {10.0f, 20.0f, 300.0f, 80.0f});
-        EXPECT_TRUE(UIPreviewOverlay::RegionMarks(canvas).empty());
+        EXPECT_TRUE(RegionMarksOf(canvas).empty());
 
         UICanvasLayout empty = MakeCanvas();
         empty.Update(Output(400.0f, 600.0f));
-        EXPECT_TRUE(UIPreviewOverlay::RegionMarks(empty).empty());
+        EXPECT_TRUE(RegionMarksOf(empty).empty());
     }
 
     TEST(UIPreviewOverlayTest, AZeroSizedRegionAndOneOutsideTheCanvasAreKept) {
@@ -377,7 +401,7 @@ namespace BECore::Tests {
         canvas.regions.Set("Spill"_intern, {-30.0f, 500.0f, 200.0f, 300.0f});
         canvas.Update(Output(400.0f, 600.0f));
 
-        const auto marks = UIPreviewOverlay::RegionMarks(canvas);
+        const auto marks = RegionMarksOf(canvas);
         ASSERT_EQ(marks.size(), 2u);
         ExpectRect(marks[0].rect, {50.0f, 60.0f, 0.0f, 0.0f});
         ExpectRect(marks[1].rect, {-30.0f, 500.0f, 200.0f, 300.0f});
@@ -389,11 +413,13 @@ namespace BECore::Tests {
         canvas.regions.Set("Hand"_intern, {0.0f, 0.0f, 100.0f, 50.0f});
         canvas.Update(Output(400.0f, 600.0f));
 
-        const auto marks = UIPreviewOverlay::RegionMarks(canvas);
+        const auto marks = RegionMarksOf(canvas);
         ASSERT_EQ(marks.size(), 1u);
         ExpectRect(marks[0].rect, {0.0f, 0.0f, 100.0f, 50.0f});
     }
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(UIPreviewOverlayTest, TheOutFormOfTouchTargetsEqualsTheReturningFormClearsTheListAndKeepsItsCapacity) {
         UICanvasLayout canvas = MakeCanvas();
         AddBox(*canvas.root, "Small", 10.0f, 10.0f, 100.0f, 20.0f, true);
@@ -419,7 +445,10 @@ namespace BECore::Tests {
         UIPreviewOverlay::TouchTargets(noLayout, 32.0f, 1.0f, marks);
         EXPECT_TRUE(marks.empty());
     }
+#pragma GCC diagnostic pop
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(UIPreviewOverlayTest, TheOutFormOfRegionMarksEqualsTheReturningFormClearsTheListAndKeepsItsCapacity) {
         UICanvasLayout canvas = MakeCanvas();
         canvas.regions.Set("Hand"_intern, {10.0f, 20.0f, 300.0f, 80.0f});
@@ -444,6 +473,7 @@ namespace BECore::Tests {
         UIPreviewOverlay::RegionMarks(noLayout, marks);
         EXPECT_TRUE(marks.empty());
     }
+#pragma GCC diagnostic pop
 
     TEST(UIPreviewOverlayTest, ElementMarksAreTheRectsOfTheVisibleElementsThroughTheTransformOnTheWholeMatrix) {
         MarksFixture fixture;
@@ -451,7 +481,7 @@ namespace BECore::Tests {
             SCOPED_TRACE(matrixCase.label.c_str());
             fixture.Update(matrixCase.context);
 
-            const auto marks = UIPreviewOverlay::ElementMarks(fixture.canvas);
+            const auto marks = ElementMarksOf(fixture.canvas);
 
             // Draw order: the tree in order, the root left out, the hidden subtree and the closed popup's child skipped
             ASSERT_EQ(marks.size(), 5u);
@@ -473,7 +503,7 @@ namespace BECore::Tests {
         fixture.Update(Output(1000.0f, 600.0f));
         fixture.popup->open = true;
 
-        const auto marks = UIPreviewOverlay::ElementMarks(fixture.canvas);
+        const auto marks = ElementMarksOf(fixture.canvas);
 
         ASSERT_EQ(marks.size(), 6u);
         const ElementMark* option = FindMark(marks, "Option");
@@ -486,7 +516,7 @@ namespace BECore::Tests {
         UICanvasLayout canvas = MakeCanvas();
         AddBox(*canvas.root, "Empty", 10.0f, 10.0f, 0.0f, 20.0f);
         AddBox(*canvas.root, "Shown", 10.0f, 40.0f, 30.0f, 20.0f);
-        EXPECT_TRUE(UIPreviewOverlay::ElementMarks(canvas).empty());  // no layout yet
+        EXPECT_TRUE(ElementMarksOf(canvas).empty());  // no layout yet
         canvas.Update(Output(1000.0f, 500.0f));
 
         Vector<ElementMark> marks;
@@ -645,7 +675,7 @@ namespace BECore::Tests {
             const auto issues = fixture.canvas.Validate({});
             ASSERT_GE(issues.size(), 5u);
 
-            const auto marks = UIPreviewOverlay::FindingMarks(fixture.canvas, issues);
+            const auto marks = FindingMarksOf(fixture.canvas, issues);
 
             ASSERT_EQ(marks.size(), issues.size());
             for (size_t i = 0; i < issues.size(); ++i) {
@@ -665,7 +695,7 @@ namespace BECore::Tests {
         fixture.canvas.Update(fixture.context);
         const auto issues = fixture.canvas.Validate({});
 
-        const auto marks = UIPreviewOverlay::FindingMarks(fixture.canvas, issues);
+        const auto marks = FindingMarksOf(fixture.canvas, issues);
 
         const auto out = std::find_if(marks.begin(), marks.end(), [](const FindingMark& mark) { return mark.kind == UILayoutIssueKind::OutsideCanvas; });
         ASSERT_NE(out, marks.end());
