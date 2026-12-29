@@ -32,7 +32,7 @@ namespace BECore {
     struct ArtInboxFound;
     class ArtInboxServer;
     class TodoSecret;
-    struct ArtGenSessionGpu;
+    struct ArtGenGpuRun;
     class ArtGenOrderPictureCache;
     struct ArtGenSoundTarget;
 
@@ -598,8 +598,6 @@ namespace BECore {
         void EndLostActions(StringView instance, Optional<int64_t> heldRun, Optional<int64_t> heldSetup);
         /// Takes what moved in the order into the run, ends the run with it
         void SyncGpuRun();
-        void TakeGpuVariant(const ArtGenVariant& variant);
-        void RefreshGpuRow();
         /// With no service connected, the form lists the presets and workflows of the files (ArtGenGpuCatalog)
         void ReadGpuCatalog();
         /// What a control call or a queued job left for TickGpu() is done in the next frame
@@ -692,7 +690,7 @@ namespace BECore {
         uint64_t _pollCount = 0;
         uint64_t _version = 0;
         ControlService* _registeredOn = nullptr;  // also where an accept reports the node it wrote
-        UniquePtr<ArtGenSessionGpu> _gpu;         // none before EnableGpu()
+        UniquePtr<ArtGenGpuRun> _gpu;             // none before EnableGpu()
         Optional<ArtGenTarget> _chosenTarget;
         bool _localService = true;
         Optional<std::chrono::steady_clock::time_point> _manifestRetry;

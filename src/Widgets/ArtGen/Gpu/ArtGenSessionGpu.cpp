@@ -125,19 +125,199 @@ namespace BECore {
 
     }  // namespace
 
-    void AddArtGenGpuState(const ArtGenSessionGpu& gpu, ArtGenStateAnswer& state) {
-        state.service.providers.push_back(MakeArtGenProviderAnswer(gpu.row));
+    ArtGenGpuRun::ArtGenGpuRun(UniquePtr<IArtGenGpuTransport> transport, const Path& user, Path engine)
+        : client(std::move(transport), user), userDirectory(user), engineFolder(std::move(engine)), row(MakeRow()) {}
+
+    std::expected<void, String> ArtGenGpuRun::SignIn(StringView address, const TodoSecret& token) {
+        auto checked = CheckArtGenGpuAddress(address);
+        if (!checked) {
+            return std::unexpected(checked.error());
+        }
+        ArtGenGpuLogin login;
+        login.url = std::move(*checked);
+        login.token = token;
+        if (auto old = ReadArtGenGpuLogin(userDirectory); old && *old) {
+            login.extra = std::move((*old)->extra);
+        }
+        if (auto written = WriteArtGenGpuLogin(userDirectory, login); !written) {
+            return std::unexpected(written.error());
+        }
+        url = login.url;
+        loginNotice.clear();
+        client.SetLogin(std::move(login));
+        return {};
+    }
+
+    std::expected<void, String> ArtGenGpuRun::SignOut() {
+        if (auto removed = DeleteArtGenGpuLogin(userDirectory); !removed) {
+            return std::unexpected(removed.error());
+        }
+        url.clear();
+        loginNotice.clear();
+        client.SetLogin({});
+        return {};
+    }
+
+    std::expected<void, String> ArtGenGpuRun::Submit(StringView appRoot, const ArtGenRun& run, bool more) {
+        if (url.empty()) {
+            return std::unexpected(String(kSignIn));
+        }
+        ArtGenOrderRequest request;
+        request.appRoot = Path(appRoot);
+        request.engineRoot = engineFolder;
+        request.app = ArtGenOrderAppName(request.appRoot);
+        request.preset = run.preset;
+        request.draft = run.presetData;
+        ArtGenOrderItem item;
+        item.text = run.subject;
+        // A named object is how an order carries the sketch of a job
+        if (!run.setName.empty() && GetFileInfo((request.appRoot / kSketches / Format("{}.png", run.jobName)).View())) {
+            item.name = run.jobName;
+        }
+        request.items.push_back(std::move(item));
+        request.seed = run.seed;
+        request.reference = run.reference;
+        request.pictureCache = &pictures;
+        auto order = WriteArtGenOrder(request);
+        if (!order) {
+            return std::unexpected(order.error());
+        }
+        ArtGenGpuAsk ask;
+        ask.app = request.app;
+        ask.preset = run.presetData.empty() ? run.preset : ArtGenOrderPresetName(StringView(run.preset));
+        ask.count = run.count;
+        ask.order = std::move(*order);
+        ask.context = ContextOf(run, more);
+        if (auto submitted = client.Submit(std::move(ask)); !submitted) {
+            return std::unexpected(submitted.error());
+        }
+        _taken = 0;
+        _copyError.clear();
+        return {};
+    }
+
+    void ArtGenGpuRun::RefreshRow() {
+        const ArtGenGpuLink link = client.GetLink();
+        if (url.empty()) {
+            row.state = String(kArtGenGpuSignedOut);
+            row.reason = loginNotice.empty() ? String(kSignIn) : loginNotice;
+        } else if (link == ArtGenGpuLink::SignIn) {
+            row.state = String(kArtGenGpuSignedOut);
+            row.reason = String(kSignInAgain);
+        } else if (link == ArtGenGpuLink::NoOrders) {
+            row.state = String(kArtGenGpuNoOrders);
+            row.reason = String(kNoOrdersReason);
+        } else {
+            row.state = String(kGeneratorReady);
+            row.reason = client.GetMachine() == ArtGenGpuMachine::Offline ? String(kArtGenGpuMachineOff) : String();
+        }
+    }
+
+    bool ArtGenGpuRun::Poll() {
+        const uint32_t version = client.GetVersion();
+        if (_seenVersion == version) {
+            return false;
+        }
+        _seenVersion = version;
+        RefreshRow();
+        return true;
+    }
+
+    bool ArtGenGpuRun::Follow(ArtGenRun& run, const Path& appRoot, FunctionRef<void(ArtGenVariant)> add) {
+        const ArtGenGpuOrderView& order = client.GetOrder();
+        run.ahead = order.ahead;
+        run.percent = order.percent;
+        run.cancelRequested = order.cancelRequested;
+        if (url.empty()) {
+            run.note = String(kWaitsForSignIn);
+        } else {
+            run.note = client.GetNotice().empty() ? order.note : client.GetNotice();
+        }
+        for (; _taken < order.variants.size(); ++_taken) {
+            ArtGenVariant variant = order.variants[_taken];
+            if (!run.setName.empty()) {
+                auto copy = CopyIntoJob(variant, appRoot, StringView(run.setName), StringView(run.jobName));
+                if (!copy) {
+                    LOG_WARNING("ArtGen GPU: a file of the set '{}' is not taken: {}", run.setName, copy.error());
+                    _copyError = std::move(copy.error());
+                    continue;
+                }
+                variant = std::move(*copy);
+            }
+            add(std::move(variant));
+        }
+        switch (order.phase) {
+            case ArtGenGpuPhase::Sending:
+            case ArtGenGpuPhase::Queued:
+                run.state = ArtGenRunState::Queued;
+                return false;
+            case ArtGenGpuPhase::Running:
+            case ArtGenGpuPhase::Fetching:
+                run.state = ArtGenRunState::Running;
+                return false;
+            case ArtGenGpuPhase::Done:
+                run.state = ArtGenRunState::Done;
+                if (!run.setName.empty() && run.variants.empty() && !_copyError.empty()) {
+                    run.state = ArtGenRunState::Failed;
+                }
+                run.error = run.state == ArtGenRunState::Failed ? _copyError : order.error;
+                break;
+            case ArtGenGpuPhase::Canceled:
+                run.state = ArtGenRunState::Cancelled;
+                run.error = order.error;
+                break;
+            case ArtGenGpuPhase::None:
+            case ArtGenGpuPhase::Failed:
+                run.state = ArtGenRunState::Failed;
+                run.error = order.error;
+                break;
+        }
+        run.note.clear();
+        run.ahead.reset();
+        run.percent.reset();
+        return true;
+    }
+
+    Optional<ArtGenGpuFound> ArtGenGpuRun::FindOrder(bool idle) {
+        const ArtGenGpuOrderView& order = client.GetOrder();
+        const bool open = IsOpen(order.phase);
+        // The pictures of the last order are shown again while nothing else is; those of a set's job are in its manifest
+        if (!open && !(order.phase == ArtGenGpuPhase::Done && idle && !order.variants.empty())) {
+            return {};
+        }
+        ArtGenGpuFound found;
+        found.open = open;
+        found.run = RunOfContext(StringView(order.context), found.more);
+        if (!open && !found.run.setName.empty()) {
+            return {};
+        }
+        _taken = 0;
+        _copyError.clear();
+        _seenVersion.reset();
+        return found;
+    }
+
+    void ArtGenGpuRun::TakeAll(FunctionRef<void(ArtGenVariant)> add) {
+        const ArtGenGpuOrderView& order = client.GetOrder();
+        for (const ArtGenVariant& variant : order.variants) {
+            add(variant);
+        }
+        _taken = order.variants.size();
+    }
+
+    void ArtGenGpuRun::AddState(ArtGenStateAnswer& state) const {
+        state.service.providers.push_back(MakeArtGenProviderAnswer(row));
 
         ArtGenGpuStateAnswer& answer = state.gpu.emplace();
-        answer.machine = String(EnumUtils<ArtGenGpuMachine>::ToString(gpu.client.GetMachine()));
-        answer.machineNote = gpu.client.GetMachineNote();
-        answer.notice = gpu.client.GetNotice().empty() ? gpu.client.GetStoreNotice() : gpu.client.GetNotice();
-        answer.reason = gpu.row.reason;
-        answer.state = gpu.row.state;
-        if (!gpu.url.empty()) {
-            answer.url = gpu.url;
+        answer.machine = String(EnumUtils<ArtGenGpuMachine>::ToString(client.GetMachine()));
+        answer.machineNote = client.GetMachineNote();
+        answer.notice = client.GetNotice().empty() ? client.GetStoreNotice() : client.GetNotice();
+        answer.reason = row.reason;
+        answer.state = row.state;
+        if (!url.empty()) {
+            answer.url = url;
         }
-        const ArtGenGpuOrderView& order = gpu.client.GetOrder();
+        const ArtGenGpuOrderView& order = client.GetOrder();
         if (order.phase == ArtGenGpuPhase::None) {
             return;
         }
@@ -156,8 +336,7 @@ namespace BECore {
         if (_gpu) {
             return;
         }
-        _gpu = MakeUnique<ArtGenSessionGpu>(std::move(transport), userDirectory, std::move(engineFolder));
-        _gpu->row = MakeRow();
+        _gpu = MakeUnique<ArtGenGpuRun>(std::move(transport), userDirectory, std::move(engineFolder));
         if (auto kept = ReadArtGenTarget(userDirectory); !kept) {
             LOG_WARNING("ArtGen: {}", kept.error());
         } else if (*kept && !_chosenTarget && (**kept == ArtGenTarget::Gpu || _localService)) {
@@ -170,7 +349,7 @@ namespace BECore {
             _gpu->url = (*login)->url;
             _gpu->client.SetLogin(std::move(*login));
         }
-        RefreshGpuRow();
+        _gpu->RefreshRow();
         ReadGpuCatalog();
         BindGpuProject();
         ++_version;
@@ -208,22 +387,9 @@ namespace BECore {
         if (!_gpu) {
             return std::unexpected(String("My GPU machine is not available here"));
         }
-        auto address = CheckArtGenGpuAddress(url);
-        if (!address) {
-            return std::unexpected(address.error());
+        if (auto signedIn = _gpu->SignIn(url, token); !signedIn) {
+            return std::unexpected(signedIn.error());
         }
-        ArtGenGpuLogin login;
-        login.url = std::move(*address);
-        login.token = token;
-        if (auto old = ReadArtGenGpuLogin(_gpu->userDirectory); old && *old) {
-            login.extra = std::move((*old)->extra);
-        }
-        if (auto written = WriteArtGenGpuLogin(_gpu->userDirectory, login); !written) {
-            return std::unexpected(written.error());
-        }
-        _gpu->url = login.url;
-        _gpu->loginNotice.clear();
-        _gpu->client.SetLogin(std::move(login));
         SyncGpuRun();
         AskGpuFrame();
         return {};
@@ -233,12 +399,9 @@ namespace BECore {
         if (!_gpu) {
             return std::unexpected(String("My GPU machine is not available here"));
         }
-        if (auto removed = DeleteArtGenGpuLogin(_gpu->userDirectory); !removed) {
-            return std::unexpected(removed.error());
+        if (auto signedOut = _gpu->SignOut(); !signedOut) {
+            return std::unexpected(signedOut.error());
         }
-        _gpu->url.clear();
-        _gpu->loginNotice.clear();
-        _gpu->client.SetLogin({});
         SyncGpuRun();
         return {};
     }
@@ -308,28 +471,17 @@ namespace BECore {
     }
 
     void ArtGenSession::ReattachGpuOrder() {
-        const ArtGenGpuOrderView& order = _gpu->client.GetOrder();
-        const bool open = IsOpen(order.phase);
-        // The pictures of the last order are shown again while nothing else is; those of a set's job are in its manifest
-        if (!open && !(order.phase == ArtGenGpuPhase::Done && _run.state == ArtGenRunState::Idle && !order.variants.empty())) {
+        Optional<ArtGenGpuFound> found = _gpu->FindOrder(_run.state == ArtGenRunState::Idle);
+        if (!found) {
             return;
         }
-        bool more = false;
-        ArtGenRun run = RunOfContext(StringView(order.context), more);
-        if (!open && !run.setName.empty()) {
-            return;
-        }
+        const bool more = found->more;
+        ArtGenRun run = std::move(found->run);
         run.id = _nextId++;
-        _gpu->taken = 0;
-        _gpu->copyError.clear();
-        _gpu->seenVersion.reset();
-        if (!open) {
+        if (!found->open) {
             run.state = ArtGenRunState::Done;
             _run = std::move(run);
-            for (const ArtGenVariant& variant : order.variants) {
-                AddRunVariant(variant);
-            }
-            _gpu->taken = order.variants.size();
+            _gpu->TakeAll([this](ArtGenVariant variant) { AddRunVariant(std::move(variant)); });
             ++_version;
             return;
         }
@@ -363,40 +515,9 @@ namespace BECore {
     }
 
     std::expected<void, String> ArtGenSession::SubmitGpuRun(const ArtGenRun& run, bool more) {
-        if (_gpu->url.empty()) {
-            return std::unexpected(String(kSignIn));
-        }
-        ArtGenOrderRequest request;
-        request.appRoot = Path(StringView(_appRoot));
-        request.engineRoot = _gpu->engineFolder;
-        request.app = ArtGenOrderAppName(request.appRoot);
-        request.preset = run.preset;
-        request.draft = run.presetData;
-        ArtGenOrderItem item;
-        item.text = run.subject;
-        // A named object is how an order carries the sketch of a job
-        if (!run.setName.empty() && GetFileInfo((request.appRoot / kSketches / Format("{}.png", run.jobName)).View())) {
-            item.name = run.jobName;
-        }
-        request.items.push_back(std::move(item));
-        request.seed = run.seed;
-        request.reference = run.reference;
-        request.pictureCache = &_gpu->pictures;
-        auto order = WriteArtGenOrder(request);
-        if (!order) {
-            return std::unexpected(order.error());
-        }
-        ArtGenGpuAsk ask;
-        ask.app = request.app;
-        ask.preset = run.presetData.empty() ? run.preset : ArtGenOrderPresetName(StringView(run.preset));
-        ask.count = run.count;
-        ask.order = std::move(*order);
-        ask.context = ContextOf(run, more);
-        if (auto submitted = _gpu->client.Submit(std::move(ask)); !submitted) {
+        if (auto submitted = _gpu->Submit(StringView(_appRoot), run, more); !submitted) {
             return std::unexpected(submitted.error());
         }
-        _gpu->taken = 0;
-        _gpu->copyError.clear();
         AskGpuFrame();
         return {};
     }
@@ -415,95 +536,18 @@ namespace BECore {
         ++_version;
     }
 
-    void ArtGenSession::RefreshGpuRow() {
-        ArtGenProvider& row = _gpu->row;
-        const ArtGenGpuLink link = _gpu->client.GetLink();
-        if (_gpu->url.empty()) {
-            row.state = String(kArtGenGpuSignedOut);
-            row.reason = _gpu->loginNotice.empty() ? String(kSignIn) : _gpu->loginNotice;
-        } else if (link == ArtGenGpuLink::SignIn) {
-            row.state = String(kArtGenGpuSignedOut);
-            row.reason = String(kSignInAgain);
-        } else if (link == ArtGenGpuLink::NoOrders) {
-            row.state = String(kArtGenGpuNoOrders);
-            row.reason = String(kNoOrdersReason);
-        } else {
-            row.state = String(kGeneratorReady);
-            row.reason = _gpu->client.GetMachine() == ArtGenGpuMachine::Offline ? String(kArtGenGpuMachineOff) : String();
-        }
-    }
-
-    void ArtGenSession::TakeGpuVariant(const ArtGenVariant& variant) {
-        ArtGenVariant taken = variant;
-        if (!_run.setName.empty()) {
-            auto copy = CopyIntoJob(variant, Path(StringView(_appRoot)), StringView(_run.setName), StringView(_run.jobName));
-            if (!copy) {
-                LOG_WARNING("ArtGen GPU: a file of the set '{}' is not taken: {}", _run.setName, copy.error());
-                _gpu->copyError = std::move(copy.error());
-                return;
-            }
-            taken = std::move(*copy);
-        }
-        AddRunVariant(std::move(taken));
-    }
-
     void ArtGenSession::SyncGpuRun() {
-        if (!_gpu) {
+        if (!_gpu || !_gpu->Poll()) {
             return;
         }
-        const uint32_t version = _gpu->client.GetVersion();
-        if (_gpu->seenVersion == version) {
-            return;
-        }
-        _gpu->seenVersion = version;
-        RefreshGpuRow();
         ++_version;
         if (!_gpu->bound || _run.target != ArtGenTarget::Gpu || !IsRunInWork()) {
             return;
         }
-        const ArtGenGpuOrderView& order = _gpu->client.GetOrder();
-        _run.ahead = order.ahead;
-        _run.percent = order.percent;
-        _run.cancelRequested = order.cancelRequested;
-        if (_gpu->url.empty()) {
-            _run.note = String(kWaitsForSignIn);
-        } else {
-            _run.note = _gpu->client.GetNotice().empty() ? order.note : _gpu->client.GetNotice();
+        if (_gpu->Follow(_run, Path(StringView(_appRoot)), [this](ArtGenVariant variant) { AddRunVariant(std::move(variant)); })) {
+            EndSetJob("cancelled");
+            PumpSets();
         }
-        for (; _gpu->taken < order.variants.size(); ++_gpu->taken) {
-            TakeGpuVariant(order.variants[_gpu->taken]);
-        }
-        switch (order.phase) {
-            case ArtGenGpuPhase::Sending:
-            case ArtGenGpuPhase::Queued:
-                _run.state = ArtGenRunState::Queued;
-                return;
-            case ArtGenGpuPhase::Running:
-            case ArtGenGpuPhase::Fetching:
-                _run.state = ArtGenRunState::Running;
-                return;
-            case ArtGenGpuPhase::Done:
-                _run.state = ArtGenRunState::Done;
-                if (!_run.setName.empty() && _run.variants.empty() && !_gpu->copyError.empty()) {
-                    _run.state = ArtGenRunState::Failed;
-                }
-                _run.error = _run.state == ArtGenRunState::Failed ? _gpu->copyError : order.error;
-                break;
-            case ArtGenGpuPhase::Canceled:
-                _run.state = ArtGenRunState::Cancelled;
-                _run.error = order.error;
-                break;
-            case ArtGenGpuPhase::None:
-            case ArtGenGpuPhase::Failed:
-                _run.state = ArtGenRunState::Failed;
-                _run.error = order.error;
-                break;
-        }
-        _run.note.clear();
-        _run.ahead.reset();
-        _run.percent.reset();
-        EndSetJob("cancelled");
-        PumpSets();
     }
 
 }  // namespace BECore

@@ -1439,7 +1439,7 @@ namespace BECore {
         state.sets = BuildSetSummaries();
         state.appRoot = _appRoot;
         if (_gpu) {
-            AddArtGenGpuState(*_gpu, state);
+            _gpu->AddState(state);
             state.target = String(GetTarget() == ArtGenTarget::Gpu ? kArtGenGpuProvider : kArtGenDefaultProvider);
         }
         return state;
