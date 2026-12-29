@@ -99,14 +99,6 @@ namespace BECore::Tests::GpuBackend {
         return true;
     }
 
-    bool RefusesImpossibleSizes() {
-        return true;
-    }
-
-    bool SurvivesWhatOutlivesDestroy() {
-        return true;
-    }
-
     StringView UnknownShaderReason() {
         return "no GlslEs program";
     }
