@@ -26,6 +26,8 @@ namespace BECore::Tests {
         using Kind = RoomClientEventKind;
 
         constexpr std::chrono::milliseconds kShortLimit{30'000};
+        // For a test none of whose clients is meant to get through the handshake: the server cuts them this soon
+        constexpr std::chrono::milliseconds kDoomedHandshakeTimeout{300};
         constexpr int kCardsPlayedInAHand = DemoCardGame::kTotalPlays;
 
         /// What the test wants to know of the transports a client made, and a hand on the connection to cut it
@@ -412,7 +414,9 @@ namespace BECore::Tests {
         if (!IsTlsSupported()) {
             GTEST_SKIP() << "no TLS backend in this build: WssIsRefusedAtOnceWithoutATlsBackendAndTheMessageNamesTheBrowserBuild covers wss://";
         }
-        ASSERT_NO_FATAL_FAILURE(StartServer());
+        RoomServerSettings settings = MakeServerSettings();
+        settings.handshakeTimeout = kDoomedHandshakeTimeout;
+        ASSERT_NO_FATAL_FAILURE(StartServer(std::move(settings)));
         Player& player = AddPlayer();
         // The address is accepted (there is a backend); the plain server does not speak TLS, so the handshake fails
         ASSERT_TRUE(player.client->Host(Format("wss://127.0.0.1:{}", port), "cards", "P0").has_value());

@@ -41,6 +41,9 @@ namespace BECore {
         /// What one connection may hold in its send queue before it is dropped: the messages of a room are small
         size_t maxOutboxBytes = 1024 * 1024;
 
+        /// How long a client has to complete the handshake after it connected, on the real clock, not `clock`
+        std::chrono::milliseconds handshakeTimeout = kDefaultHandshakeTimeout;
+
         /// The limits of the hub (a message over `hub.maxMessageBytes` is closed with 1009 by the transport, before it is buffered)
         RoomHubSettings hub;
 

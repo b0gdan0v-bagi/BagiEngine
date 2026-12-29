@@ -24,6 +24,8 @@ namespace BECore::Tests {
         constexpr int kGuessers = 6;
         constexpr int kGuessesPerSocket = 5;
         constexpr int kAddressBudget = 8;
+        // The real clients of the table handshake under the same deadline, on a loaded machine too
+        constexpr std::chrono::milliseconds kSilentSocketsHandshakeTimeout{1000};
 
         RoomServerSettings MakeSettings() {
             RoomServerSettings settings;
@@ -190,6 +192,7 @@ namespace BECore::Tests {
     TEST_F(RoomServerHostileTest, SocketsThatNeverHandshakeAreAllCutWhileATablePlaysOn) {
         RoomServerSettings settings = MakeSettings();
         settings.maxConnectionsPerAddress = kSilentSockets + kHumansAtFullTable + 8;
+        settings.handshakeTimeout = kSilentSocketsHandshakeTimeout;
         const uint16_t port = StartServer(std::move(settings));
         Clients table;
         ASSERT_NO_FATAL_FAILURE(OpenTable(port, "cards", kHumansAtFullTable, table));

@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <RemoteControl/HttpResponse.h>
+#include <chrono>
 #include <cstddef>
 #include <expected>
 
@@ -12,6 +13,9 @@ namespace BECore {
 
     /// Longest request header the server reads while waiting for the end of the handshake
     inline constexpr size_t kMaxHandshakeBytes = 8 * 1024;
+
+    /// How long a server gives a client to complete the handshake unless its settings say otherwise
+    inline constexpr std::chrono::milliseconds kDefaultHandshakeTimeout{5000};
 
     /// Why a handshake is refused: the HTTP status to answer with and a line for the person who sees it
     struct HandshakeError {
