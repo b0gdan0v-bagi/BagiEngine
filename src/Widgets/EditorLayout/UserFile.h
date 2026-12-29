@@ -3,6 +3,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -43,5 +44,39 @@ namespace BECore {
 
     /// Renames the broken @p file to FindFreeBadPath() and returns that name. On an error, a sentence, the file stays where it is
     [[nodiscard]] std::expected<Path, String> MoveUserFileAside(const Path& file);
+
+    /**
+     * @brief When the owner of user files tries again what it could not read or write, and what the person is told of it
+     *
+     * A trouble starts at a try that fails and ends at Succeed. The person gets one toast for it, however many tries fail. The owner makes the tries
+     * itself, at the time points it passes in, and calls Update in every frame it lives.
+     */
+    class UserFileRetry {
+    public:
+        using Clock = std::chrono::steady_clock;
+        /// Between a failed try and the next one
+        static constexpr Clock::duration kWait = std::chrono::seconds(2);
+
+        /// A try at @p now to read or write the file named @p fileName failed; the toast of a trouble names that of its first try
+        void Fail(StringView fileName, Clock::time_point now);
+        /// Nothing is left to read or write; a toast not raised yet is dropped
+        void Succeed();
+
+        [[nodiscard]] bool IsPending() const {
+            return _pending;
+        }
+        [[nodiscard]] bool IsDue(Clock::time_point now) const {
+            return _pending && now >= _next;
+        }
+
+        /// Raises the toast of a new trouble and asks for the frame of the next try. The toast waits for this call, since a file read while the editor
+        /// starts is read before the toasts listen
+        void Update();
+
+    private:
+        String _untold;  // the file name of a toast not raised yet
+        Clock::time_point _next;
+        bool _pending = false;
+    };
 
 }  // namespace BECore

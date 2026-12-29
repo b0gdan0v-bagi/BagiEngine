@@ -240,6 +240,10 @@ namespace BECore {
         _base = FormatBaseText(own);
     }
 
+    bool EditorSharedFile::IsChanged(const JsonMemberMap& own) const {
+        return FormatBaseText(own) != _base;
+    }
+
     std::expected<void, String> EditorSharedFile::Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue) {
         const std::expected<EditorFileLock, String> lock = EditorFileLock::Acquire(Path(Format("{}{}", path.View(), kLockFileSuffix)));
         if (!lock) {

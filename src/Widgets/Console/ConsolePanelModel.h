@@ -111,7 +111,7 @@ namespace BECore {
         ConsoleSlots _slots{*this};
         LogHistory* _history = nullptr;
         String _externalEditor;
-        bool _historyLoaded = false;  // the stored history is taken once, so a later preference change does not reset a walk
+        bool _historyLoaded = false;  // the stored history is taken once it has a command, so a later preference change does not reset a walk
         bool _titleBuilt = false;
         uint32_t _labelCounts[4] = {};
         uint32_t _titleErrors = 0;

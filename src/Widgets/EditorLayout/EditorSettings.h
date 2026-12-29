@@ -7,6 +7,7 @@
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorUserFile.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <cstdint>
 
@@ -96,9 +97,13 @@ namespace BECore {
      *
      * Load never throws, asserts or writes. A missing file gives the defaults silently. A file that does not parse, or a value of the wrong type, gives the default
      * for that field and one warning; the file stays until the user changes something, and a save over a file that does not parse first moves it to a
-     * free `.bad` name. A save over a file that cannot be read now is refused, and one not read at Load is merged onto (UserFileState). Unknown keys are kept and written back, so the file of a newer
+     * free `.bad` name. Unknown keys are kept and written back, so the file of a newer
      * build survives. `hotkeys.json` holds only the commands whose chord differs from the command table (`""`: unbound), so a changed default reaches users who never rebound; an entry of an unknown
      * command is kept, not applied, and one with a bad chord, for a fixed command or in conflict is dropped with a warning.
+     *
+     * A file that cannot be read now (UserFileState) is never replaced: a save is refused. Such a refused save, and a file not read at Load, stay pending, and
+     * Retry, which the owner calls every frame, tries them again: a change made meanwhile is put on what the file holds, and a file not read at Load is then
+     * read into this instance.
      *
      * Every running editor saves the same two files (EditorSharedFile): over a file another one changed, a save puts only what this instance changed since its last
      * one (each preference, member of `viewportPreview` and hotkey binding on its own; added or moved items of the two lists). The values here stay this
@@ -112,10 +117,17 @@ namespace BECore {
         explicit EditorSettings(Path directory);
 
         /// Reads both files (see above)
-        void Load();
+        void Load(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
 
-        bool SavePreferences();
-        bool SaveHotkeys();
+        bool SavePreferences(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
+        bool SaveHotkeys(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
+
+        /// Call every frame: tries again what is pending once due (see above) and tells the person of it once. True when a file not read before was read
+        /// into this instance now, so whoever shows the values takes them again
+        [[nodiscard]] bool Retry(UserFileRetry::Clock::time_point now);
+
+        /// One last try before the editor closes; what cannot be written is lost with a log line
+        void Flush();
 
         /// True once after a Load that read the layout `"chat"` of an older build (read as Auto, no warning); the caller saves the preferences. Not a
         /// preference: it is never written back
@@ -143,12 +155,28 @@ namespace BECore {
         }
 
     private:
-        void LoadPreferences();
-        void LoadHotkeys();
+        /// One of the two files and what is left to do with it
+        struct StoredFile {
+            StringView name;
+            EditorSharedFile shared;
+            bool unread = false;   // not read since Load, so this instance lacks what it holds
+            bool refused = false;  // the last save of it was refused, so it lacks what this instance holds
+        };
+
+        /// Reads the file into this instance; one that cannot be read leaves the values as they are
+        UserFileState ReadPreferences();
+        UserFileState ReadHotkeys();
+        void ResetPreferences();
+        void ResetHotkeys();
         /// The content of each file as this state builds it
         [[nodiscard]] JsonMemberMap BuildPreferences() const;
         [[nodiscard]] JsonMemberMap BuildHotkeys() const;
-        bool Save(StringView name, EditorSharedFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules);
+        [[nodiscard]] JsonMemberMap Build(const StoredFile& file) const;
+        bool Save(StoredFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules, UserFileRetry::Clock::time_point now);
+        /// The pending work of one file; true when it was read into this instance
+        bool RetryFile(StoredFile& file, UserFileRetry::Clock::time_point now);
+        /// Ends the trouble once neither file has anything pending
+        void SettleRetry();
 
         Path _directory;
         EditorPreferences _preferences;
@@ -160,8 +188,9 @@ namespace BECore {
         JsonMemberMap _extraViewportPreview;  // members of the "viewportPreview" object that this build does not read
         JsonMemberMap _extraHotkeys;
         JsonMemberMap _unknownBindings;
-        EditorSharedFile _preferencesFile;
-        EditorSharedFile _hotkeysFile;
+        StoredFile _preferencesFile{kPreferencesFileName, {}};
+        StoredFile _hotkeysFile{kHotkeysFileName, {}};
+        UserFileRetry _retry;
         bool _legacyChatLayout = false;
     };
 

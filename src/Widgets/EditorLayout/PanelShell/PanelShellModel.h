@@ -8,6 +8,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <Widgets/EditorLayout/EditorUserFile.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +50,9 @@ namespace BECore {
      * is moved to a free `.bad` name by the first Save, the text the first Save replaces is kept in `panels.json.bak`, Load never writes. Without a folder (an empty path)
      * the model works in memory.
      *
+     * A file that cannot be read now is never replaced (UserFileState), and Load of one is no first start. That read, and a refused Save, stay pending until
+     * Retry succeeds with them.
+     *
      * Every running editor saves the same file (EditorSharedFile): over a file another one changed, Save puts only what this model changed, per panel and
      * member. An open flag that is only what the screen first showed of a panel is no change.
      */
@@ -57,7 +61,7 @@ namespace BECore {
         explicit PanelShellModel(Path userDirectory);
 
         /// Reads the file, before any other call. False when nothing was read (no folder, no file, an unreadable one)
-        [[nodiscard]] bool Load();
+        [[nodiscard]] bool Load(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
 
         /// No preset, reset or loaded layout has set this user's panels, so the start layout of a first start is still to be applied. A Save keeps it, so a run
         /// with no dock (a paged layout) does not use the first start up
@@ -65,8 +69,15 @@ namespace BECore {
             return _startDue;
         }
 
-        /// False when nothing was written: no folder, or a failed write (logged)
-        bool Save();
+        /// False when nothing was written: no folder, or a failed write (logged), which Retry tries again
+        bool Save(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
+
+        /// Call every frame: tries again what is pending once due and tells the person of it once. True when a file Load could not read was taken now,
+        /// which the next Note follows (FollowStored)
+        [[nodiscard]] bool Retry(UserFileRetry::Clock::time_point now);
+
+        /// One last Save of what is unwritten, before the editor closes; a change that cannot be written is lost with a log line
+        void Flush();
 
         /// ImGui's @p layoutText followed by the section of a saved layout that holds what `panels.json` holds and which tabs are in front; ImGui skips a
         /// section it has no handler for
@@ -221,6 +232,10 @@ namespace BECore {
         [[nodiscard]] JsonMemberMap BuildContent(bool chosenOnly) const;
         /// Puts those members into the model; @p fromLayout: a mentioned panel forgets what the content leaves out
         void ReadContent(JsonView content, bool fromLayout);
+        /// The content of the file as it was read, which is the base of the next Save
+        void TakeFile(JsonView content);
+        /// The pending work; true when the file was taken into the model
+        bool RetryFile(UserFileRetry::Clock::time_point now);
 
         [[nodiscard]] static PanelPlace PlaceOf(const Record& record);
         [[nodiscard]] uint32_t PinOf(const Record& record) const;
@@ -244,6 +259,9 @@ namespace BECore {
 
         Path _directory;
         EditorSharedFile _file;
+        UserFileRetry _retry;
+        bool _unread = false;   // not read since Load, so the model lacks what the file holds
+        bool _refused = false;  // the last Save was refused, so the file lacks what the model holds
         Vector<Record> _records;
         Vector<PoolString> _order;  // the open panels, the one opened last at the end
         Vector<PoolString> _rail;

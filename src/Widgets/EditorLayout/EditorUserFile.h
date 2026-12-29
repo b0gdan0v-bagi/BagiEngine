@@ -68,6 +68,9 @@ namespace BECore {
         /// What the owner's state builds right after its load, not the file's text: a value it clamped or dropped is no change of its own
         void SetBase(const JsonMemberMap& own);
 
+        /// Whether @p own, the owner's state now, differs from the last base: there is something to save
+        [[nodiscard]] bool IsChanged(const JsonMemberMap& own) const;
+
         /**
          * @brief Writes under `<path>.lock`, on the file as it is then
          *

@@ -1,6 +1,9 @@
 #include "UserFile.h"
 
 #include <BECore/File/File.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Time/FrameDemand.h>
+#include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore {
 
@@ -90,6 +93,30 @@ namespace BECore {
             return std::unexpected(Format("'{}' could not be put aside, so it is left as it is: {}", file.View(), moved.error()));
         }
         return target;
+    }
+
+    void UserFileRetry::Fail(StringView fileName, Clock::time_point now) {
+        if (!_pending) {
+            _untold = fileName;
+            _pending = true;
+        }
+        _next = now + kWait;
+    }
+
+    void UserFileRetry::Succeed() {
+        _untold.clear();
+        _pending = false;
+    }
+
+    void UserFileRetry::Update() {
+        if (!_pending) {
+            return;
+        }
+        if (!_untold.empty()) {
+            EditorToastEvent::Emit(ToastLevel::Warning, Format("{} cannot be read or saved now; what you change is kept and the editor tries again", _untold));
+            _untold.clear();
+        }
+        CoreManager::GetFrameDemand().WakeAt(_next);
     }
 
 }  // namespace BECore
