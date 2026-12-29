@@ -1,6 +1,7 @@
 #include "NodeFileReplace.h"
 
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
@@ -10,20 +11,6 @@
 #include <BECore/Scene/SceneNodeInstance.h>
 
 namespace BECore {
-
-    namespace {
-
-        size_t IndexAmongSiblings(const SceneNode& node) {
-            const SceneNode::ChildList& siblings = node.GetParent()->GetChildren();
-            for (size_t index = 0; index < siblings.size(); ++index) {
-                if (siblings[index].Get() == &node) {
-                    return index;
-                }
-            }
-            return siblings.size();
-        }
-
-    }  // namespace
 
     std::expected<SceneNode*, String> ReplaceNodeByNodeFile(SceneEditHistory& history, Scene& scene, SceneNode& node, PoolString ref, const FileSystem& fileSystem, NodeFileLoaderRef loader) {
         if (history.GetOpenGroup() != nullptr) {
@@ -58,7 +45,7 @@ namespace BECore {
         // Keeps the node alive past RemoveNode: the refusal below still names it
         const IntrusivePtr<SceneNode> old(&node);
         SceneNode* const parent = node.GetParent();
-        const size_t index = IndexAmongSiblings(node);
+        const size_t index = PlaceOf(node).index;
 
         pugi::xml_document reference;
         reference.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(validRef->CStr());

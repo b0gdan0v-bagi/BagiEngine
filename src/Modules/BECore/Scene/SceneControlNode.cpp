@@ -12,15 +12,6 @@ namespace BECore {
 
         constexpr StringView kParentParam = "parent";
 
-        /// The segments of the path of @p node: 0 for the root
-        size_t DepthOf(const SceneNode& node) {
-            size_t depth = 0;
-            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
-                ++depth;
-            }
-            return depth;
-        }
-
         SceneNode* FindBelow(SceneNode& root, uint64_t id) {
             for (const auto& child : root.GetChildren()) {
                 if (SceneNode* const found = FindNodeByRuntimeId(*child, id)) {
@@ -111,7 +102,7 @@ namespace BECore {
     }
 
     std::expected<void, ControlError> RequireDepth(const SceneNode& parent, size_t height) {
-        if (DepthOf(parent) + height > SceneNodePathLimits::kMaxSegments) {
+        if (parent.GetDepth() + height > SceneNodePathLimits::kMaxSegments) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("the tree would be deeper than the {} levels a path names", SceneNodePathLimits::kMaxSegments)));
         }
         return {};

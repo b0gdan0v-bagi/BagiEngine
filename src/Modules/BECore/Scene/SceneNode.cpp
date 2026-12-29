@@ -40,6 +40,13 @@ namespace BECore {
         return nullptr;
     }
 
+    void CollectRuntimeIds(const SceneNode& root, Vector<uint64_t>& out) {
+        out.push_back(root.GetRuntimeId());
+        for (const auto& child : root.GetChildren()) {
+            CollectRuntimeIds(*child, out);
+        }
+    }
+
     size_t CountSubtreeNodes(const SceneNode& root) {
         size_t count = 1;
         for (const auto& child : root.GetChildren()) {
@@ -97,6 +104,14 @@ namespace BECore {
             }
         }
         return false;
+    }
+
+    size_t SceneNode::GetDepth() const {
+        size_t depth = 0;
+        for (const SceneNode* node = _parent; node != nullptr; node = node->_parent) {
+            ++depth;
+        }
+        return depth;
     }
 
     const SceneNode::ChildList& SceneNode::GetChildren() const {

@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -388,13 +389,6 @@ namespace BECore {
             ReportAndReply(call, service, *named->node);
         }
 
-        /// The place of @p node among the children of its parent
-        size_t SiblingPlaceOf(const SceneNode& node) {
-            const auto& siblings = node.GetParent()->GetChildren();
-            const auto found = eastl::find_if(siblings.begin(), siblings.end(), [&node](const IntrusivePtr<SceneNode>& child) { return child.Get() == &node; });
-            return static_cast<size_t>(found - siblings.begin());
-        }
-
         /// Moves @p copy by @p offset from where its transform is, as an edit
         void Displace(Scene& scene, SceneEditHistory& history, SceneNode& copy, const Vec3& offset) {
             TransformComponent& transform = *copy.GetComponent<TransformComponent>();
@@ -416,7 +410,7 @@ namespace BECore {
                     break;
                 }
                 // A duplicate stands right after its original, ahead of the copies made before it
-                history.MoveNode(scene, *copy, original.GetParent(), SiblingPlaceOf(original) + i);
+                history.MoveNode(scene, *copy, original.GetParent(), PlaceOf(original).index + i);
                 if (name) {
                     history.RenameNode(scene, *copy, *name);
                 }

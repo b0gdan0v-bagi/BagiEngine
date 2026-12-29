@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/ScratchArena.h>
@@ -28,20 +29,6 @@ namespace BECore::HierarchyModel {
             return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
         }
 
-        size_t IndexAmongSiblings(const SceneNode& node) {
-            const SceneNode* parent = node.GetParent();
-            if (!parent) {
-                return 0;
-            }
-            const auto& siblings = parent->GetChildren();
-            for (size_t i = 0; i < siblings.size(); ++i) {
-                if (siblings[i].Get() == &node) {
-                    return i;
-                }
-            }
-            return siblings.size();
-        }
-
         // The index of a drop among the children of its new parent, counted after the dragged node left its old place
         size_t DropIndex(const SceneNode& dragged, const SceneNode& target, DropPlace place) {
             if (place == DropPlace::Into) {
@@ -49,8 +36,8 @@ namespace BECore::HierarchyModel {
                 // Inside its own parent the node leaves the list first, so the end is one earlier
                 return &target == dragged.GetParent() ? count - 1 : count;
             }
-            size_t index = IndexAmongSiblings(target) + (place == DropPlace::After ? 1 : 0);
-            if (target.GetParent() == dragged.GetParent() && IndexAmongSiblings(dragged) < index) {
+            size_t index = PlaceOf(target).index + (place == DropPlace::After ? 1 : 0);
+            if (target.GetParent() == dragged.GetParent() && PlaceOf(dragged).index < index) {
                 --index;
             }
             return index;
@@ -256,7 +243,7 @@ namespace BECore::HierarchyModel {
 
         // The node stays where it is: a drop on the neighbour that already touches it, or at the end of the parent it already ends
         if (newParent == dragged.GetParent()) {
-            return DropIndex(dragged, target, place) != IndexAmongSiblings(dragged);
+            return DropIndex(dragged, target, place) != PlaceOf(dragged).index;
         }
         return true;
     }

@@ -75,6 +75,9 @@ namespace BECore {
 
         SceneNode* GetParent() const;
 
+        /// How many nodes are above this one: 0 for a node without a parent
+        [[nodiscard]] size_t GetDepth() const;
+
         /// The scene whose tree holds this node: null for a node of no scene, once the scene died, and in a subtree RemoveChild() took out, whose scene may be gone
         [[nodiscard]] Scene* TryGetScene() const;
 
@@ -338,6 +341,9 @@ namespace BECore {
 
     /// The node with the id @p id (SceneNode::GetRuntimeId()) among @p root and its descendants, or null. A walk of the tree that allocates nothing
     [[nodiscard]] SceneNode* FindNodeByRuntimeId(SceneNode& root, uint64_t id);
+
+    /// Appends to @p out the runtime ids of @p root and its descendants, each before its children
+    void CollectRuntimeIds(const SceneNode& root, Vector<uint64_t>& out);
 
     /// How many nodes @p root and its descendants are
     [[nodiscard]] size_t CountSubtreeNodes(const SceneNode& root);
