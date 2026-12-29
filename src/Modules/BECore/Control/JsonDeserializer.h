@@ -1,8 +1,8 @@
 #pragma once
 
 #include <BECore/Control/JsonView.h>
-#include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/LinearArena.h>
+#include <BECore/Reflection/AskedNames.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 
@@ -150,9 +150,8 @@ namespace BECore {
             /// Whether the keys asked here are recorded: a scope opened while the diagnostics were off has no complete list
             bool tracking = false;
             bool checked = false;
-            /// The keys asked here, views into the deserializer's arena. Empty until the first key: a list made with the default
-            /// allocator would bind to the thread's scratch arena, so it is made with the arena's allocator when it is needed
-            Optional<ArenaVector<StringView>> asked;
+            /// The keys asked here, in the deserializer's arena; empty until the first key
+            Optional<AskedNames> asked;
             /// The arena as it was when the scope opened, to give the scope's names back at its end; empty when the arena did not exist
             /// yet, which also means no outer scope holds a name
             Optional<LinearArena::Mark> mark;
@@ -204,7 +203,6 @@ namespace BECore {
         /// Checks the innermost scope, pops it and gives its names back
         void CloseScope();
         void CheckScope(Scope& scope);
-        bool FindingsFull() const;
 
         mutable Vector<Scope> _scopes;
         mutable UniquePtr<LinearArena> _namesArena;

@@ -132,7 +132,6 @@ namespace BECore {
         Optional<CommandLineArgument> Lookup(StringView key);
 
         bool IsAsked(StringView flag) const;
-        bool FindingsFull() const;
 
         template <typename T>
         bool ReadFlag(StringView key, T& outValue);

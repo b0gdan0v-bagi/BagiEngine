@@ -463,6 +463,9 @@ namespace BECore {
             return true;
         }
 
+        /// Whether the list the findings go to (the warnings under `Warn`, else the errors) holds all it records, so a check may stop looking
+        bool FindingsFull() const;
+
         /**
          * @brief Whether a text of @p length bytes may become a PoolString; when not, reports the limit and the length under @p key
          *

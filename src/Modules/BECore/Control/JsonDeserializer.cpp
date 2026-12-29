@@ -18,24 +18,6 @@ namespace BECore {
         constexpr StringView kNodeForm = "a node id";
         constexpr StringView kComponentForm = R"({"node": id, "component": "TypeName"})";
 
-        /// Each scope keeps a few names, and the arena is rewound with every scope: a small chunk is enough
-        constexpr size_t kNamesArenaChunkBytes = 4 * 1024;
-
-        /// The names a scope usually collects, reserved at once because an arena vector leaves its old blocks behind when it grows
-        constexpr size_t kExpectedAskedNames = 16;
-
-        bool Contains(const Optional<ArenaVector<StringView>>& names, StringView name) {
-            if (!names) {
-                return false;
-            }
-            for (const StringView known : *names) {
-                if (known == name) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
     }  // namespace
 
     JsonDeserializer::JsonDeserializer() {
@@ -88,7 +70,7 @@ namespace BECore {
 
     LinearArena& JsonDeserializer::GetNamesArena() const {
         if (!_namesArena) {
-            _namesArena = MakeUnique<LinearArena>("JsonDeserializer", kNamesArenaChunkBytes);
+            _namesArena = MakeUnique<LinearArena>("JsonDeserializer", kAskedNamesArenaChunkBytes);
         }
         return *_namesArena;
     }
@@ -123,18 +105,10 @@ namespace BECore {
         if (GetDiagnostics() == DiagnosticsMode::Off || !scope.tracking || scope.kind == ScopeKind::Array) {
             return;
         }
-        if (Contains(scope.asked, name)) {
-            return;
-        }
-        LinearArena& arena = GetNamesArena();
         if (!scope.asked) {
-            scope.asked.emplace(ArenaAllocator(arena));
-            scope.asked->reserve(kExpectedAskedNames);
+            scope.asked.emplace(GetNamesArena());
         }
-        // The caller's name may be a temporary
-        char* const text = arena.Allocate<char>(name.size());
-        std::memcpy(text, name.data(), name.size());
-        scope.asked->push_back(StringView(text, name.size()));
+        scope.asked->Add(name);
     }
 
     Optional<JsonView> JsonDeserializer::FindForRead(StringView name) {
@@ -606,11 +580,6 @@ namespace BECore {
         }
     }
 
-    bool JsonDeserializer::FindingsFull() const {
-        const Vector<DeserializeError>& list = GetDiagnostics() == DiagnosticsMode::Warn ? GetWarnings() : GetErrors();
-        return list.size() >= ReaderLimits::kMaxRecordedErrors;
-    }
-
     void JsonDeserializer::CheckScope(Scope& scope) {
         if (scope.checked) {
             return;
@@ -632,10 +601,10 @@ namespace BECore {
                 member.key.ReadText(_decoded);
                 name = StringView(_decoded);
             }
-            if (Contains(scope.asked, name)) {
+            if (scope.asked && scope.asked->Contains(name)) {
                 continue;
             }
-            const String hint = scope.asked ? MakeDidYouMeanHint(name, {&*scope.asked}) : String();
+            const String hint = scope.asked ? MakeDidYouMeanHint(name, {&scope.asked->View()}) : String();
             ReportFinding(CutText(name, ReaderLimits::kMaxQuotedValueBytes), Format("Unknown key '{}'{}", Utf8::QuotableText(name, ReaderLimits::kMaxQuotedValueBytes), hint));
         }
     }
