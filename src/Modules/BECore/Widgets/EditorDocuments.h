@@ -4,6 +4,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Utils/RegistrationToken.h>
 #include <cstdint>
 
 namespace BECore {
@@ -45,34 +46,7 @@ namespace BECore {
         Vector<EditorDocumentState> held;      ///< what it never writes: no saver, or dirty in two sources
     };
 
-    class EditorDocuments;
-
-    /**
-     * @brief Keeps one source of an EditorDocuments registered: the source is removed when the handle is destroyed or Reset().
-     *
-     * It must not outlive the EditorDocuments (CoreManager's one outlives every widget). Main thread only.
-     */
-    class EditorDocumentsHandle {
-    public:
-        EditorDocumentsHandle() = default;
-        ~EditorDocumentsHandle();
-
-        EditorDocumentsHandle(const EditorDocumentsHandle&) = delete;
-        EditorDocumentsHandle& operator=(const EditorDocumentsHandle&) = delete;
-        EditorDocumentsHandle(EditorDocumentsHandle&& other) noexcept;
-        EditorDocumentsHandle& operator=(EditorDocumentsHandle&& other) noexcept;
-
-        /// Removes the source now
-        void Reset();
-
-    private:
-        friend class EditorDocuments;
-
-        EditorDocumentsHandle(EditorDocuments* owner, uint64_t token) : _owner(owner), _token(token) {}
-
-        EditorDocuments* _owner = nullptr;
-        uint64_t _token = 0;
-    };
+    class EditorDocumentsHandle;
 
     /**
      * @brief The documents the editor panels have open, for the control method `editor_state` and for a save of everything unsaved.
@@ -140,6 +114,16 @@ namespace BECore {
         Vector<Entry> _sources;
         Vector<String> _lost;
         uint64_t _nextToken = 1;
+    };
+
+    /**
+     * @brief Keeps one source of an EditorDocuments registered: the source is removed when the handle is destroyed or Reset().
+     *
+     * It must not outlive the EditorDocuments (CoreManager's one outlives every widget). Main thread only.
+     */
+    class EditorDocumentsHandle : public RegistrationToken<EditorDocuments, &EditorDocuments::Remove> {
+    public:
+        using RegistrationToken::RegistrationToken;
     };
 
 }  // namespace BECore

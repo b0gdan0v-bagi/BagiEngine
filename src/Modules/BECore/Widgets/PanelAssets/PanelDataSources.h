@@ -3,12 +3,10 @@
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Utils/NamedRegistry.h>
 #include <BECore/Utils/Singleton.h>
-#include <cstdint>
 
 namespace BECore {
-
-    class PanelDataSources;
 
     /// Gives the object of a source as it is now (empty when it has none): called at every read, so an object that appears or dies is found again
     using PanelSourceProvider = MoveOnlyFunction<TypedRef()>;
@@ -19,30 +17,13 @@ namespace BECore {
      * Move-only. It must not outlive the registry it came from. A name registered again replaces the provider and invalidates the older
      * handle of that name: destroying the older handle later removes nothing.
      */
-    class PanelSourceHandle {
+    class PanelSourceHandle : public NamedRegistry<PanelSourceProvider>::Handle {
+    private:
+        using Token = NamedRegistry<PanelSourceProvider>::Handle;
+
     public:
         PanelSourceHandle() = default;
-        ~PanelSourceHandle();
-
-        PanelSourceHandle(const PanelSourceHandle&) = delete;
-        PanelSourceHandle& operator=(const PanelSourceHandle&) = delete;
-        PanelSourceHandle(PanelSourceHandle&& other) noexcept;
-        PanelSourceHandle& operator=(PanelSourceHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle or one that a later registration replaced)
-        void Reset();
-
-        [[nodiscard]] explicit operator bool() const {
-            return _owner != nullptr;
-        }
-
-    private:
-        friend class PanelDataSources;
-        PanelSourceHandle(PanelDataSources& owner, String name, uint64_t token) : _owner(&owner), _name(std::move(name)), _token(token) {}
-
-        PanelDataSources* _owner = nullptr;
-        String _name;
-        uint64_t _token = 0;
+        explicit PanelSourceHandle(Token&& token) noexcept : Token(std::move(token)) {}
     };
 
     /**
@@ -70,18 +51,7 @@ namespace BECore {
         void SetParent(const PanelDataSources* parent);
 
     private:
-        friend class PanelSourceHandle;
-
-        struct Entry {
-            PanelSourceProvider provider;
-            uint64_t token = 0;
-        };
-
-        void Unregister(StringView name, uint64_t token);
-
-        Map<String, Entry> _sources;
-        uint64_t _nextToken = 1;
-        const PanelDataSources* _parent = nullptr;
+        NamedRegistry<PanelSourceProvider> _sources{"PanelDataSources"};
     };
 
 }  // namespace BECore
