@@ -25,7 +25,7 @@ Paths are from the engine root (`engine/` in an app).
 | An event, a subscription | `src/Modules/Events/CLAUDE.md` | `src/Application/Application.cpp` (`Subscribe`), `src/Modules/BECore/Scene/Components/ClickableComponent.cpp` (`SubscribeInScene`) |
 | A component | `src/Modules/BECore/Scene/CLAUDE.md` "Adding a component", "Gotchas" | `src/Modules/BECore/Scene/Components/ClickableComponent.cpp`; one that rebuilds from a model: [patterns.md](patterns.md) "Rebuild only when the key moved" |
 | Reflection (`BE_CLASS`, `BE_REFLECT_FIELD`, `BE_EVENT`) | `.claude/rules/reflection-module.md`, `src/Modules/BECore/Reflection/CLAUDE.md` | the component above |
-| A background job, a coroutine | `src/Modules/TaskSystem/CLAUDE.md` "Best Practices" | `src/Modules/BECore/Text/FontLoader.cpp` (`Task<>`, `co_await SwitchToBackground`) |
+| A background job, a coroutine | `src/Modules/TaskSystem/CLAUDE.md` "Best Practices" | `src/Modules/BECore/Resource/BackgroundResourceLoader.cpp` (`Task<>`, `co_await SwitchToBackground`) |
 | Locks and threads | `src/Modules/BECore/Threading/CLAUDE.md` | `src/Modules/BECore/PoolString/PoolString.cpp` (`SharedMutex` + `BE_LOCK_SITE`) |
 | Text out of numbers | `src/Modules/BECore/Format/CLAUDE.md` | `src/Widgets/EditorLayout/StatusBar.cpp` (a fixed buffer, formatted on a change) |
 | A recoverable error | `CLAUDE.md` DO (`std::expected`) | `src/Modules/BECore/Save/SaveGame.cpp` (`Load`) |
