@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonViewOps.h>
@@ -158,6 +159,19 @@ namespace BECore {
     ControlError UnreadValueError(StringView place, const IDeserializer& reader) {
         const DeserializeError& first = reader.GetErrors().front();
         return MakeControlError(ControlErrors::kInvalidParams, Format("{}: the value does not read: {}: {}", place, first.path, first.errorMessage));
+    }
+
+    std::expected<void, ControlError> ReadClientField(const FieldDesc& field, void* owner, JsonView value, StringView place) {
+        const String wrapped = Format(R"({{"{}":{}}})", field.name, value.Raw());
+        JsonDeserializer reader;
+        SetUpClientReader(reader);
+        reader.Load(StringView(wrapped));
+        field.load(owner, reader);
+        reader.FinishLoad();
+        if (reader.HasErrors()) {
+            return std::unexpected(UnreadValueError(place, reader));
+        }
+        return {};
     }
 
 }  // namespace BECore

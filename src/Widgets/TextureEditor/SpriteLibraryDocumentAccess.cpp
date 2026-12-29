@@ -119,13 +119,12 @@ namespace BECore {
                 return RefuseInvalidParams(Format("{} is an object, as doc_get shows it", what));
             }
             JsonDeserializer reader;
-            reader.SetDiagnostics(DiagnosticsMode::Error);
+            SetUpClientReader(reader);
             reader.Load(value);
             read(reader);
             reader.FinishLoad();
             if (reader.HasErrors()) {
-                const DeserializeError& first = reader.GetErrors().front();
-                return RefuseInvalidParams(Format("the value does not read as {}: {}: {}", what, first.path, first.errorMessage));
+                return std::unexpected(UnreadValueError(what, reader));
             }
             return {};
         }
@@ -145,17 +144,7 @@ namespace BECore {
                 if (field.name != name || field.load == nullptr) {
                     continue;
                 }
-                const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
-                JsonDeserializer reader;
-                reader.SetDiagnostics(DiagnosticsMode::Error);
-                reader.Load(StringView(wrapped));
-                field.load(&entry, reader);
-                reader.FinishLoad();
-                if (reader.HasErrors()) {
-                    const DeserializeError& first = reader.GetErrors().front();
-                    return RefuseInvalidParams(Format("the value does not read as '{}': {}: {}", name, first.path, first.errorMessage));
-                }
-                return {};
+                return ReadClientField(field, &entry, value, name);
             }
             return RefuseProperty(PropertyErrorCode::not_found, Format("a sprite has no readable field '{}'", name));
         }

@@ -255,14 +255,13 @@ namespace BECore {
             } else {
                 const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
                 JsonDeserializer reader;
-                reader.SetDiagnostics(DiagnosticsMode::Error);
+                SetUpClientReader(reader);
                 reader.Load(StringView(wrapped));
                 if (const auto read = document.ReadField(fresh, *field, reader); !read) {
                     return RefuseInvalidParams(Format("{}.{}: {}", LabelOf(target), name, read.error()));
                 }
                 if (reader.HasErrors()) {
-                    const DeserializeError& first = reader.GetErrors().front();
-                    return RefuseInvalidParams(Format("{}.{}: the value does not read: {}: {}", LabelOf(target), name, first.path, first.errorMessage));
+                    return std::unexpected(UnreadValueError(Format("{}.{}", LabelOf(target), name), reader));
                 }
             }
             if (const auto writable = RequireWritable(*field->field, target.Ref(), fresh, LabelOf(target)); !writable) {
@@ -361,7 +360,7 @@ namespace BECore {
             const size_t position = at.value_or(size);
             JsonDeserializer reader;
             if (element) {
-                reader.SetDiagnostics(DiagnosticsMode::Error);
+                SetUpClientReader(reader);
                 reader.Load(*element);
             }
             history.Seal();

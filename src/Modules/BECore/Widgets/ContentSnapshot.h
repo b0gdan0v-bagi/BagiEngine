@@ -43,4 +43,12 @@ namespace BECore {
     /// The `invalid_params` of the first finding of @p reader, which must hold one; @p place names what was read
     [[nodiscard]] ControlError UnreadValueError(StringView place, const IDeserializer& reader);
 
+    /**
+     * @brief Reads @p value of a client into @p field of the object at @p owner with the field's own reader
+     *
+     * A value the reader cannot take as it stands is the UnreadValueError() of @p place, and the object may then hold a part of it: read into one
+     * that can be dropped. Angles are not turned into degrees: a document holds a value as a file does.
+     */
+    [[nodiscard]] std::expected<void, ControlError> ReadClientField(const FieldDesc& field, void* owner, JsonView value, StringView place);
+
 }  // namespace BECore
