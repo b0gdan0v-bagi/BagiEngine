@@ -16,9 +16,9 @@ namespace BECore {
      * Each thread writes into a buffer of its own without a lock: events go into chunks (std::malloc, so recording never enters the
      * global operator new it may be counting), and the count of finished events is published with a release store. A buffer is
      * registered once under a mutex and freed only with the recorder, so a thread may end at any time. A thread that records more
-     * than kMaxEventsPerThread events loses the rest (GetDroppedCount). Writing the trace from the main thread while other threads
-     * record is safe: it reads the published part of every buffer, and zones still open at that moment are closed at their thread's
-     * last event, so the output is always balanced.
+     * than kMaxEventsPerThread events in one session loses the rest of them (GetDroppedCount). Writing the trace from the main
+     * thread while other threads record is safe: it reads the published part of every buffer, and zones still open at that moment
+     * are closed at their thread's last event, so the output is always balanced.
      */
     class ChromeTraceBackend : public IProfilerBackend {
     public:
@@ -44,7 +44,8 @@ namespace BECore {
         void Counter(const char* name, double value) override;
         void SetThreadName(const char* name) override;
 
-        /// Events recorded before this moment are left out of the trace (a session that starts now). Time 0 of the trace is this moment
+        /// Starts a session: events recorded before this moment are left out of the trace and a thread's buffer is used from its start
+        /// again. Time 0 of the trace is this moment
         void MarkTraceStart();
 
         /// The trace as JSON text (main thread; other threads may go on recording)
@@ -60,11 +61,14 @@ namespace BECore {
         struct Event;
         struct ThreadBuffer;
 
+        /// The calling thread's buffer, emptied if a session started since its last event; nullptr as ThreadBufferRegistry::GetThreadBuffer
+        [[nodiscard]] ThreadBuffer* GetSessionBuffer();
         /// Appends the whole trace to @p out; @p checkpoint is called with @p out between two events, where the caller may write it out and clear it
         void WriteEvents(String& out, FunctionRef<void(String&)> checkpoint) const;
         void Record(uint8_t type, const void* data, uint64_t a, uint64_t b, uint64_t ticks);
 
         std::atomic<uint64_t> _startTicks;
+        std::atomic<uint32_t> _session{0};  // moved only under the registry mutex, so it stands still while the trace is written
         std::atomic<uint64_t> _dropped{0};
         ThreadBufferRegistry<ThreadBuffer, kMaxThreadBuffers> _threads;
     };

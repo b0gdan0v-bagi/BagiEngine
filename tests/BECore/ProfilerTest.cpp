@@ -253,6 +253,57 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.GetDroppedCount(), kExtra);
     }
 
+    TEST(ChromeTraceBackendTest, ANewSessionRecordsOnAThreadWhoseBufferWasFull) {
+        ChromeTraceBackend recorder;
+        for (uint32_t i = 0; i < ChromeTraceBackend::kMaxEventsPerThread; ++i) {
+            recorder.FrameMark();
+        }
+        recorder.MarkTraceStart();
+        // RecordZone first: it asks for room before it records, so it has its own way to see the emptied buffer
+        const uint64_t now = ProfilerClock::Now();
+        recorder.RecordZone(kOuterSite, now, now);
+        recorder.EndZone(recorder.BeginZone(kInnerSite), kInnerSite, {});
+
+        const TraceDoc events = ParseEvents(recorder.WriteJson());
+        ExpectBalanced(events);
+        EXPECT_EQ(CountPhase(events, "B"), 2u);
+        EXPECT_EQ(CountPhase(events, "i"), 0u);
+        EXPECT_EQ(recorder.GetDroppedCount(), 0u);
+    }
+
+    TEST(ChromeTraceBackendTest, SessionsStartWhileThreadsRecordAndTheTraceStaysBalanced) {
+        constexpr int kThreads = 4;
+        constexpr int kZonesPerThread = 2000;
+        ChromeTraceBackend recorder;
+        std::atomic<int> started{0};
+        std::atomic<int> finished{0};
+        Vector<std::thread> threads;
+        for (int t = 0; t < kThreads; ++t) {
+            threads.emplace_back([&recorder, &started, &finished] {
+                started.fetch_add(1);
+                for (int i = 0; i < kZonesPerThread; ++i) {
+                    const uint64_t outer = recorder.BeginZone(kOuterSite);
+                    recorder.EndZone(recorder.BeginZone(kInnerSite), kInnerSite, {});
+                    recorder.EndZone(outer, kOuterSite, {});
+                }
+                finished.fetch_add(1);
+            });
+        }
+        while (started.load() < kThreads) {
+            std::this_thread::yield();
+        }
+        do {
+            recorder.MarkTraceStart();
+            ExpectBalanced(ParseEvents(recorder.WriteJson()));
+        } while (finished.load() < kThreads);
+        for (std::thread& thread : threads) {
+            thread.join();
+        }
+
+        recorder.MarkTraceStart();
+        EXPECT_EQ(CountPhase(ParseEvents(recorder.WriteJson()), "B"), 0u);
+    }
+
     TEST(ChromeTraceBackendTest, WriteFileReportsAnUnwritablePath) {
         ChromeTraceBackend recorder;
         const Path missing = TestTempDirectory("profiler") / "no-such-folder" / "trace.json";

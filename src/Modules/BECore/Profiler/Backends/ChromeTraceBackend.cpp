@@ -42,9 +42,9 @@ namespace BECore {
     };
 
     struct ChromeTraceBackend::ThreadBuffer : ThreadBufferBase {
-        std::atomic<uint32_t> count{0};       // events [0, count) are complete; written by the owner only
-        std::atomic<uint32_t> startIndex{0};  // the first event of the trace (MarkTraceStart)
-        Event* chunks[kMaxChunks]{};          // chunk k is set by the owner before count passes k * kChunkEvents
+        std::atomic<uint32_t> count{0};    // events [0, count) of `session` are complete; written by the owner only
+        std::atomic<uint32_t> session{0};  // written by the owner only
+        Event* chunks[kMaxChunks]{};       // chunk k is set by the owner before count passes k * kChunkEvents
 
         /// Chunks are taken as events come
         static bool AllocateStorage() {
@@ -62,8 +62,23 @@ namespace BECore {
 
     ChromeTraceBackend::~ChromeTraceBackend() = default;
 
-    void ChromeTraceBackend::Record(uint8_t type, const void* data, uint64_t a, uint64_t b, uint64_t ticks) {
+    ChromeTraceBackend::ThreadBuffer* ChromeTraceBackend::GetSessionBuffer() {
         ThreadBuffer* buffer = _threads.GetThreadBuffer();
+        if (buffer == nullptr) {
+            return nullptr;
+        }
+        // Acquire: what WriteEvents read of the chunks happens before the next MarkTraceStart, so before the owner writes over them
+        const uint32_t session = _session.load(std::memory_order_acquire);
+        if (buffer->session.load(std::memory_order_relaxed) != session) {
+            buffer->count.store(0, std::memory_order_relaxed);
+            // Release: a reader that sees this session does not see the count of an earlier one
+            buffer->session.store(session, std::memory_order_release);
+        }
+        return buffer;
+    }
+
+    void ChromeTraceBackend::Record(uint8_t type, const void* data, uint64_t a, uint64_t b, uint64_t ticks) {
+        ThreadBuffer* buffer = GetSessionBuffer();
         if (buffer == nullptr) {
             _dropped.fetch_add(1, std::memory_order_relaxed);
             return;
@@ -98,7 +113,7 @@ namespace BECore {
     void ChromeTraceBackend::RecordZone(const ProfileSite& site, uint64_t beginTicks, uint64_t endTicks) {
         // The thread was blocked between the two ticks, so nothing of its own lies between them and the pair nests. A full buffer drops
         // the pair as a whole: a lone E would close an outer zone early
-        ThreadBuffer* buffer = _threads.GetThreadBuffer();
+        ThreadBuffer* buffer = GetSessionBuffer();
         if (buffer == nullptr || buffer->count.load(std::memory_order_relaxed) + 2 > kMaxEventsPerThread) {
             _dropped.fetch_add(2, std::memory_order_relaxed);
             return;
@@ -120,14 +135,11 @@ namespace BECore {
     }
 
     void ChromeTraceBackend::MarkTraceStart() {
-        // By index, not by time stamp: the clock ticks coarser than events follow each other. A buffer registered later holds only later events
+        // By session number, not by time stamp: the clock ticks coarser than events follow each other. No buffer is touched here:
+        // each one is emptied by its owner, which records without a lock
         std::lock_guard lock(_threads.GetMutex());  //-NoStd: profiler lock (Threading/CLAUDE.md)
         _startTicks.store(ProfilerClock::Now(), std::memory_order_relaxed);
-        const uint32_t count = _threads.GetCount();
-        for (uint32_t i = 0; i < count; ++i) {
-            ThreadBuffer& buffer = _threads[i];
-            buffer.startIndex.store(buffer.count.load(std::memory_order_acquire), std::memory_order_relaxed);
-        }
+        _session.fetch_add(1, std::memory_order_release);
     }
 
     uint64_t ChromeTraceBackend::GetDroppedCount() const {
@@ -136,10 +148,11 @@ namespace BECore {
 
     void ChromeTraceBackend::WriteEvents(String& out, FunctionRef<void(String&)> checkpoint) const {
         constexpr int kPid = 1;
+        std::lock_guard lock(_threads.GetMutex());  //-NoStd: profiler lock (Threading/CLAUDE.md), against MarkTraceStart and a buffer being registered
         const uint64_t start = _startTicks.load(std::memory_order_relaxed);
+        const uint32_t session = _session.load(std::memory_order_relaxed);
         const auto timestamp = [start](uint64_t ticks) { return ticks > start ? ProfilerClock::ToNanoseconds(ticks - start) / ProfilerClock::kNanosecondsPerMicrosecond : 0.0; };
 
-        std::lock_guard lock(_threads.GetMutex());  //-NoStd: profiler lock (Threading/CLAUDE.md), against MarkTraceStart and a buffer being registered
         out.append("{\"traceEvents\":[");
         bool first = true;
         // The previous event is complete when the next one begins, so this is where the caller may take `out` away
@@ -166,8 +179,10 @@ namespace BECore {
 
             open.clear();
             double lastTs = 0.0;
-            const uint32_t count = buffer.count.load(std::memory_order_acquire);
-            for (uint32_t index = buffer.startIndex.load(std::memory_order_relaxed); index < count; ++index) {
+            // A buffer of an earlier session holds nothing of this one, and its owner may be writing over it right now
+            const bool inSession = buffer.session.load(std::memory_order_acquire) == session;
+            const uint32_t count = inSession ? buffer.count.load(std::memory_order_acquire) : 0;
+            for (uint32_t index = 0; index < count; ++index) {
                 const Event& event = buffer.chunks[index / kChunkEvents][index % kChunkEvents];
                 const double ts = timestamp(event.ticks);
                 lastTs = ts;
