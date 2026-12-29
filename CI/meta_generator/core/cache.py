@@ -9,7 +9,7 @@ import json
 import hashlib
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional
 
 from .models import FileMetadata, ClassData, EnumData, ParseWarning, EditorCommandData
 
@@ -194,31 +194,6 @@ class MetadataCache:
         
         return outdated
     
-    def get_all_files(self, source_dirs: List[Path], extensions: List[str] = None) -> List[Path]:
-        """
-        Get all source files from directories.
-        
-        Args:
-            source_dirs: Directories to scan
-            extensions: File extensions to include
-            
-        Returns:
-            List of all matching file paths
-        """
-        if extensions is None:
-            extensions = ['.h', '.hpp', '.hxx']
-        
-        all_files: List[Path] = []
-        
-        for source_dir in source_dirs:
-            if not source_dir.exists():
-                continue
-            
-            for ext in extensions:
-                all_files.extend(source_dir.rglob(f'*{ext}'))
-        
-        return all_files
-    
     def get_all_classes(self) -> List[ClassData]:
         """
         Get all classes from all cached files.
@@ -243,36 +218,6 @@ class MetadataCache:
             enums.extend(file_meta.enums)
         return enums
     
-    def get_classes_by_file(self, path: Path) -> List[ClassData]:
-        """
-        Get classes from a specific file.
-        
-        Args:
-            path: Path to source file
-            
-        Returns:
-            List of ClassData objects from that file
-        """
-        path_str = str(path.resolve())
-        if path_str in self.files:
-            return self.files[path_str].classes
-        return []
-    
-    def get_enums_by_file(self, path: Path) -> List[EnumData]:
-        """
-        Get enums from a specific file.
-        
-        Args:
-            path: Path to source file
-            
-        Returns:
-            List of EnumData objects from that file
-        """
-        path_str = str(path.resolve())
-        if path_str in self.files:
-            return self.files[path_str].enums
-        return []
-    
     def get_file_data(self, file_path: Path) -> tuple:
         """
         Return (classes, enums) for a file from cache.
@@ -293,46 +238,6 @@ class MetadataCache:
         """BE_EDITOR_COMMAND markers of a cached file; empty when it is not cached."""
         meta = self.files.get(str(path.resolve()))
         return meta.commands if meta else []
-
-    def find_factory_bases(self) -> List[ClassData]:
-        """
-        Find all classes marked as factory bases.
-        
-        Returns:
-            List of ClassData objects with is_factory_base=True
-        """
-        return [cls for cls in self.get_all_classes() if cls.is_factory_base]
-    
-    def find_derived_classes(self, base_class_name: str) -> List[ClassData]:
-        """
-        Find all classes that inherit from a specific base class.
-        
-        Args:
-            base_class_name: Name of the base class
-            
-        Returns:
-            List of ClassData objects that inherit from the base
-        """
-        return [cls for cls in self.get_all_classes() 
-                if cls.parent_class == base_class_name]
-    
-    def cleanup_deleted_files(self, existing_files: Set[Path]) -> int:
-        """
-        Remove cache entries for files that no longer exist.
-        
-        Args:
-            existing_files: Set of currently existing file paths
-            
-        Returns:
-            Number of entries removed
-        """
-        existing_strs = {str(p.resolve()) for p in existing_files}
-        to_remove = [path for path in self.files.keys() if path not in existing_strs]
-        
-        for path in to_remove:
-            del self.files[path]
-        
-        return len(to_remove)
     
     def get_statistics(self) -> Dict[str, int]:
         """

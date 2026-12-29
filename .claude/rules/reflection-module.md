@@ -186,7 +186,7 @@ if (deserializer.LoadFromFile("save.bin") && deserializer.BeginObject("Player"))
 
 ## Factory Generation (FACTORY_BASE)
 
-`BE_CLASS(Name, FACTORY_BASE)` on a base class generates `Generated/EnumXxx.gen.hpp` (type enum named after the base, `FactoryTraits<Base>` with the XML element name) and an `AbstractFactory<Base>` that derived classes register with from their own `.gen.hpp`. Include the derived class's `.gen.hpp` in its `.cpp`, and keep the library linked with `WHOLE_ARCHIVE` so the registration is not dropped.
+`BE_CLASS(Name, FACTORY_BASE)` on a base class gets no file of its own. Each derived class registers in `AbstractFactory<Base>` from its own `.gen.hpp`, and the `.gen.hpp` of a header with a factory field of the base (below) defines the type enum, named after the base, and `FactoryTraits<Base>` with the XML element name. Include the derived class's `.gen.hpp` in its `.cpp`, and keep the library linked with `WHOLE_ARCHIVE` so the registration is not dropped.
 
 Current bases: `ILogSink`, `IWidget`, `IAssertHandler`, `IRenderer`, `ITexture`, `IResource`, `IResourceLoader`, `IApplicationFabric`, `IComponent`, `SceneNode`, `Scene`, `IApp` (`grep -rn FACTORY_BASE src`).
 

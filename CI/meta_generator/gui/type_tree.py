@@ -5,7 +5,7 @@ Displays all reflected classes and enums in a hierarchical tree view.
 """
 
 from pathlib import Path
-from typing import List, Optional, Any
+from typing import List, Any
 
 from PyQt6.QtWidgets import QTreeWidget, QTreeWidgetItem
 from PyQt6.QtCore import pyqtSignal, Qt
@@ -159,17 +159,3 @@ class TypeTreeWidget(QTreeWidget):
         if data:
             item_type, item_data = data
             self.item_selected.emit(item_type, item_data)
-    
-    def find_class(self, class_name: str) -> Optional[ClassData]:
-        """Find a class by name."""
-        for cls in self._classes:
-            if cls.name == class_name:
-                return cls
-        return None
-    
-    def find_enum(self, enum_name: str) -> Optional[EnumData]:
-        """Find an enum by name."""
-        for enum in self._enums:
-            if enum.name == enum_name:
-                return enum
-        return None
