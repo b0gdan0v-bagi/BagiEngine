@@ -164,7 +164,7 @@ namespace BECore {
     /**
      * @brief Decides whether @p request may be imported and where it would land, reading the source and writing nothing
      *
-     * Reads the source whole to judge it (a picture, a sound, a model and a height map are read by the engine's own reader, a font begins with its magic bytes).
+     * Reads the source whole to judge it (a picture, a sound, a model and a height map are read by the engine's own reader, a font passes `CheckFontData()`).
      * @p library is the one a `sprite` entry would join (null: none).
      */
     [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library);
