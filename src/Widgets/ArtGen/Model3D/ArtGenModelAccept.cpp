@@ -126,6 +126,9 @@ namespace BECore {
         written.modelFile = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, kArtGenModelExtension);
         written.provenanceFile = ProvenanceFileOf(written.modelFile);
         written.counts = CountModel(*model);
+        if (auto spelled = CheckFileCase(written.modelFile, written.provenanceFile); !spelled) {
+            return std::unexpected(spelled.error());
+        }
 
         const Path folder = written.modelFile.Parent();
         if (const auto made = CreateDirectories(folder); !made) {
@@ -151,6 +154,9 @@ namespace BECore {
 
         record->SetWith("accepted", [&](JsonWriter& writer) { WriteAccepted(writer, sourceFile, written); });
         if (auto result = WriteArtGenProvenance(written.provenanceFile, *record); !result) {
+            return std::unexpected(result.error());
+        }
+        if (auto result = RemoveLegacyProvenance(written.modelFile); !result) {
             return std::unexpected(result.error());
         }
         return written;

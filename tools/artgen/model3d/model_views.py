@@ -99,7 +99,7 @@ def _discard(path):
 
 def _provenance(model, tell):
     """The object of the `.artgen.json` beside the model, empty when there is none to take."""
-    path = model.source.with_name(model.source.stem + artgen_service.PROVENANCE_SUFFIX)
+    path = artgen_service.record_beside(model.source)
     if not path.is_file():
         return {}
     try:

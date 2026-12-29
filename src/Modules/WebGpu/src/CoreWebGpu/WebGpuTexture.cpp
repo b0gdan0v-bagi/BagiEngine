@@ -124,19 +124,8 @@ namespace BECore {
 
     bool WebGpuTexture::TakeContent(ITexture& fresh) {
         auto* other = dynamic_cast<WebGpuTexture*>(&fresh);
-        if (!other || !other->_image || !other->_image->GetOwner()) {
+        if (!other || !TradeGpuContent(_image, other->_image)) {
             return false;
-        }
-        // A failed texture owns no image: it gets an empty one of the same owner to trade, and @p fresh ends up failed
-        const bool failed = !_image;
-        if (failed) {
-            _image.emplace(*other->_image->GetOwner(), WebGpuImage{});
-        }
-        if (!_image->SwapImages(*other->_image)) {
-            return false;
-        }
-        if (failed) {
-            other->_image.reset();
         }
         std::swap(_width, other->_width);
         std::swap(_height, other->_height);

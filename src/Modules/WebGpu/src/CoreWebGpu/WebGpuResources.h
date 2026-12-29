@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Renderer/Gpu/GpuOwned.h>
 #include <BECore/Types/Types.h>
 #include <CoreWebGpu/WebGpuObjects.h>
 #include <cstdint>
@@ -19,50 +20,20 @@ namespace BECore {
     /// A 2D texture of @p levels levels and its view. The caller has checked the sides and that the device takes @p format
     [[nodiscard]] WebGpuImage CreateWebGpuImage(WGPUDevice device, WGPUTextureFormat format, uint32_t width, uint32_t height, uint32_t levels, WGPUTextureUsage usage);
 
-    /**
-     * The image a resource owns, for as long as it lives: a member of the resource, whose destructor releases it. When the owner is destroyed
-     * first, it releases it, the handles are null from then on and the destructor does nothing.
-     */
-    class WebGpuOwnedImage {
+    /// The image a resource owns, in a member of it. Releasing it releases the image (WebGpuResources)
+    class WebGpuOwnedImage final : public GpuOwned<WebGpuImage, WebGpuResources> {
     public:
-        WebGpuOwnedImage(WebGpuResources& resources, WebGpuImage image);
-        ~WebGpuOwnedImage();
-
-        // The owner keeps the address
-        WebGpuOwnedImage(const WebGpuOwnedImage&) = delete;
-        WebGpuOwnedImage& operator=(const WebGpuOwnedImage&) = delete;
+        using GpuOwned::GpuOwned;
 
         [[nodiscard]] WGPUTexture GetTexture() const {
-            return _image.texture.get();
+            return Get().texture.get();
         }
         [[nodiscard]] WGPUTextureView GetView() const {
-            return _image.view.get();
+            return Get().view.get();
         }
         [[nodiscard]] uint64_t GetSerial() const {
-            return _image.serial;
+            return Get().serial;
         }
-        /// False for a resource of another backend, and of an earlier start of the same one
-        [[nodiscard]] bool IsOwnedBy(const WebGpuResources& resources) const {
-            return _resources == &resources;
-        }
-        /// The owner, null once it let go
-        [[nodiscard]] WebGpuResources* GetOwner() const {
-            return _resources;
-        }
-        /// Exchanges the images with @p other of the same owner. False, nothing changed, otherwise
-        [[nodiscard]] bool SwapImages(WebGpuOwnedImage& other) {
-            if (!_resources || _resources != other._resources) {
-                return false;
-            }
-            std::swap(_image, other._image);
-            return true;
-        }
-
-    private:
-        friend class WebGpuResources;
-
-        WebGpuResources* _resources = nullptr;
-        WebGpuImage _image;
     };
 
     /**
@@ -97,11 +68,13 @@ namespace BECore {
         }
 
     private:
-        friend class WebGpuOwnedImage;
+        using Owned = GpuOwned<WebGpuImage, WebGpuResources>;
+        friend Owned;
 
-        void Release(WebGpuOwnedImage& owner);
+        void Adopt(Owned& owned);
+        void Release(Owned& owned);
 
-        Vector<WebGpuOwnedImage*> _owners;
+        GpuOwnedList<Owned> _owners;
         Vector<WebGpuTexturePtr> _retired;
         bool _recording = false;
     };

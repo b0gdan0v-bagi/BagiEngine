@@ -1,6 +1,7 @@
 #include "SdlGpuImGuiPipeline.h"
 
 #include <BECore/Renderer/Shader/BackendShaderIds.h>
+#include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
 #include <imgui.h>
 
@@ -31,13 +32,7 @@ namespace BECore {
 
             SDL_GPUColorTargetDescription color{};
             color.format = format;
-            color.blend_state.enable_blend = true;
-            color.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
-            color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
-            color.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-            color.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-            color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-            color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+            color.blend_state = MakeSdlGpuBlendState(BlendMode::Alpha);
 
             SDL_GPUGraphicsPipelineCreateInfo info{};
             info.vertex_shader = &vertex;

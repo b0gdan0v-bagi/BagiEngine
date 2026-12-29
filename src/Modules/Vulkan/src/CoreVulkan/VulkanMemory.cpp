@@ -1,6 +1,8 @@
 #include "VulkanMemory.h"
 
+#include <BECore/Logger/LogEvent.h>
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanResult.h>
 
 namespace BECore {
 
@@ -33,6 +35,67 @@ namespace BECore {
             return {};
         }
         return result;
+    }
+
+    VulkanImageMemory CreateImageWithMemory(const VulkanDevice& device, VkFormat format, VkExtent2D extent, uint32_t levels, VkImageUsageFlags usage) {
+        const VkDevice vkDevice = device.GetDevice();
+
+        VkImageCreateInfo imageInfo{};
+        imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        imageInfo.imageType = VK_IMAGE_TYPE_2D;
+        imageInfo.format = format;
+        imageInfo.extent = {extent.width, extent.height, 1};
+        imageInfo.mipLevels = levels;
+        imageInfo.arrayLayers = 1;
+        imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+        imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+        imageInfo.usage = usage;
+        imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+        VulkanImageMemory result;
+        if (!VulkanSucceeded(vkCreateImage(vkDevice, &imageInfo, nullptr, &result.image), "vkCreateImage")) {
+            return {};
+        }
+
+        VkMemoryRequirements requirements{};
+        vkGetImageMemoryRequirements(vkDevice, result.image, &requirements);
+
+        VkMemoryAllocateInfo allocInfo{};
+        allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+        allocInfo.allocationSize = requirements.size;
+        allocInfo.memoryTypeIndex = device.FindMemoryType(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
+        bool bound = false;
+        if (allocInfo.memoryTypeIndex == UINT32_MAX) {
+            LOG_ERROR("Vulkan: no device-local memory type takes the image");
+        } else {
+            bound = VulkanSucceeded(vkAllocateMemory(vkDevice, &allocInfo, nullptr, &result.memory), "vkAllocateMemory") &&
+                    VulkanSucceeded(vkBindImageMemory(vkDevice, result.image, result.memory, 0), "vkBindImageMemory");
+        }
+        if (!bound) {
+            vkDestroyImage(vkDevice, result.image, nullptr);
+            vkFreeMemory(vkDevice, result.memory, nullptr);
+            return {};
+        }
+        return result;
+    }
+
+    VkImageView CreateImageView2D(VkDevice device, VkImage image, VkFormat format, VkImageAspectFlags aspect, uint32_t levels) {
+        VkImageViewCreateInfo viewInfo{};
+        viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        viewInfo.image = image;
+        viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        viewInfo.format = format;
+        viewInfo.subresourceRange.aspectMask = aspect;
+        viewInfo.subresourceRange.levelCount = levels;
+        viewInfo.subresourceRange.layerCount = 1;
+
+        VkImageView view = VK_NULL_HANDLE;
+        if (!VulkanSucceeded(vkCreateImageView(device, &viewInfo, nullptr, &view), "vkCreateImageView")) {
+            return VK_NULL_HANDLE;
+        }
+        return view;
     }
 
     VulkanBufferMemory CreateStagingBuffer(const VulkanDevice& device, Span<const std::byte> content, Span<const std::byte> appended, VkDeviceSize size) {

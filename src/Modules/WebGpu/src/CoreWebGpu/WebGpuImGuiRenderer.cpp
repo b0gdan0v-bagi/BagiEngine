@@ -1,28 +1,19 @@
 #include "WebGpuImGuiRenderer.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Shader/BackendShaderIds.h>
+#include <CoreSDL/ImGuiDrawData.h>
 #include <imgui.h>
 
 namespace BECore {
 
     namespace {
 
-        // The block of ImGui.slang
-        struct ImGuiConstants {
-            ImVec2 scale;
-            ImVec2 translation;
-        };
-
-        // The vertex locations of ImGui.slang
-        constexpr uint32_t kPositionLocation = 0;
-        constexpr uint32_t kUvLocation = 1;
-        constexpr uint32_t kColorLocation = 2;
         // No ring offset has to be a multiple of more for a vertex or an index
         constexpr uint32_t kGeometryAlignment = 4;
         constexpr const char* kBackendName = "imgui_impl_bagi_webgpu";
-        constexpr ImGuiBackendFlags kBackendFlags = ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
         constexpr WGPUIndexFormat kIndexFormat = sizeof(ImDrawIdx) == sizeof(uint16_t) ? WGPUIndexFormat_Uint16 : WGPUIndexFormat_Uint32;
         constexpr uint32_t kTexelBytes = 4;
 
@@ -38,9 +29,9 @@ namespace BECore {
             PipelineDesc desc;
             desc.shader = BackendShaderIds::imGui;
             desc.vertexLayout.stride = sizeof(ImDrawVert);
-            desc.vertexLayout.AddAttribute(kPositionLocation, VertexFormat::Float2, offsetof(ImDrawVert, pos));
-            desc.vertexLayout.AddAttribute(kUvLocation, VertexFormat::Float2, offsetof(ImDrawVert, uv));
-            desc.vertexLayout.AddAttribute(kColorLocation, VertexFormat::Unorm8x4, offsetof(ImDrawVert, col));
+            desc.vertexLayout.AddAttribute(kImGuiPositionLocation, VertexFormat::Float2, offsetof(ImDrawVert, pos));
+            desc.vertexLayout.AddAttribute(kImGuiUvLocation, VertexFormat::Float2, offsetof(ImDrawVert, uv));
+            desc.vertexLayout.AddAttribute(kImGuiColorLocation, VertexFormat::Unorm8x4, offsetof(ImDrawVert, col));
             desc.blend = BlendMode::Alpha;
             desc.frameConstantsSize = sizeof(ImGuiConstants);
             desc.debugName = BackendShaderIds::imGui;
@@ -65,12 +56,7 @@ namespace BECore {
         _constants.Initialize(device, limits.minUniformBufferOffsetAlignment, limits.maxBufferSize);
         _geometry.Initialize(device, kGeometryAlignment, limits.maxBufferSize);
 
-        ImGuiIO& io = ImGui::GetIO();
-        io.BackendRendererName = kBackendName;
-        io.BackendFlags |= kBackendFlags;
-        ImGuiPlatformIO& platformIo = ImGui::GetPlatformIO();
-        platformIo.Renderer_TextureMaxWidth = static_cast<int>(limits.maxTextureDimension2D);
-        platformIo.Renderer_TextureMaxHeight = static_cast<int>(limits.maxTextureDimension2D);
+        StartImGuiBackend(kBackendName, limits.maxTextureDimension2D);
         return true;
     }
 
@@ -92,10 +78,7 @@ namespace BECore {
         _device = nullptr;
         _resources = nullptr;
 
-        ImGuiIO& io = ImGui::GetIO();
-        io.BackendRendererName = nullptr;
-        io.BackendFlags &= ~kBackendFlags;
-        ImGui::GetPlatformIO().ClearRendererHandlers();
+        StopImGuiBackend();
     }
 
     void WebGpuImGuiRenderer::BeginFrame() {
@@ -184,10 +167,8 @@ namespace BECore {
             return;
         }
 
-        ImGuiConstants constants;
-        constants.scale = ImVec2(2.0f / drawData.DisplaySize.x, 2.0f / drawData.DisplaySize.y);
-        constants.translation = ImVec2(-1.0f - drawData.DisplayPos.x * constants.scale.x, -1.0f - drawData.DisplayPos.y * constants.scale.y);
-        const Optional<WebGpuRingRange> constantsRange = _constants.Add({reinterpret_cast<const std::byte*>(&constants), sizeof(constants)});
+        const ImGuiConstants constants = MakeImGuiConstants(drawData);
+        const Optional<WebGpuRingRange> constantsRange = _constants.Add(ByteSpanOf(constants));
         const WGPURenderPipeline pipeline = _pipeline->GetHandle(_device, _bindings, 0);
         if (!constantsRange || pipeline == nullptr) {
             return;  // logged
@@ -203,8 +184,8 @@ namespace BECore {
         WGPUTextureView boundView = nullptr;
 
         for (const ImDrawList* list : drawData.CmdLists) {
-            const Span<const std::byte> vertexBytes(reinterpret_cast<const std::byte*>(list->VtxBuffer.Data), static_cast<size_t>(list->VtxBuffer.size_in_bytes()));
-            const Span<const std::byte> indexBytes(reinterpret_cast<const std::byte*>(list->IdxBuffer.Data), static_cast<size_t>(list->IdxBuffer.size_in_bytes()));
+            const Span<const std::byte> vertexBytes = AsByteSpan(Span<const ImDrawVert>(list->VtxBuffer.Data, static_cast<size_t>(list->VtxBuffer.Size)));
+            const Span<const std::byte> indexBytes = AsByteSpan(Span<const ImDrawIdx>(list->IdxBuffer.Data, static_cast<size_t>(list->IdxBuffer.Size)));
             if (vertexBytes.empty() || indexBytes.empty()) {
                 continue;
             }
@@ -230,12 +211,7 @@ namespace BECore {
                     }
                     continue;
                 }
-                // The clip rect in pixels of the target, whose row 0 is ImGui's top
-                const float left = (command.ClipRect.x - drawData.DisplayPos.x) * drawData.FramebufferScale.x;
-                const float top = (command.ClipRect.y - drawData.DisplayPos.y) * drawData.FramebufferScale.y;
-                const float right = (command.ClipRect.z - drawData.DisplayPos.x) * drawData.FramebufferScale.x;
-                const float bottom = (command.ClipRect.w - drawData.DisplayPos.y) * drawData.FramebufferScale.y;
-                const Optional<GpuPixelRect> scissor = ScissorInTarget(Rect{left, top, right - left, bottom - top}, width, height);
+                const Optional<GpuPixelRect> scissor = ImGuiScissor(drawData, command, width, height);
                 if (!scissor) {
                     continue;
                 }

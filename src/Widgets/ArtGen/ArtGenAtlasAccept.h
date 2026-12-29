@@ -37,7 +37,8 @@ namespace BECore {
      * - a packed member of another group: an error that names the sprite and both groups. A packed sprite cannot change group without an
      *   Unpack (the person's action under TextureLibrary.xml in Files), and nothing is changed.
      *
-     * A @p group that fails `IsValidSpriteName` (it is also the atlas file's name) is an error. Pure: the library is only read.
+     * A @p group that fails `IsValidSpriteName` (it is also the atlas file's name) is an error, and so is one that differs only in case from
+     * another group. Pure: the library is only read.
      */
     [[nodiscard]] std::expected<SpriteEntry, String> AcceptedSpriteEntryInGroup(const TextureLibrary& library, PoolString sprite, PoolString texturePath, uint32_t width, uint32_t height,
                                                                                 StringView group);

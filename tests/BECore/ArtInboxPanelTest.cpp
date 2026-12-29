@@ -13,6 +13,7 @@
 #include <Common/ArtGenGpuAnswers.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/EvictProbe.h>
 #include <Common/FakeArtGenGpuServer.h>
 #include <Common/Printers.h>
 #include <Common/ScopedContentMount.h>
@@ -377,6 +378,44 @@ namespace BECore::Tests {
         TickFrames();
 
         EXPECT_EQ(Looks(server), before + 1);
+    }
+
+    TEST_F(ArtInboxPanelTest, APictureWrittenAgainUnderAShownPathIsLoadedAgain) {
+        RegisterEvictProbeLoader();
+        ArtGenSet set;
+        set.name = "pieces";
+        set.preset = "wood";
+        ArtGenSetJob job;
+        job.name = "pawn";
+        job.subject = "pawn";
+        job.state = ArtGenSetJobState::Done;
+        job.variants.push_back(ArtGenSetVariant{1, String("pawn/pawn_1.evictprobe"), String(), String("image")});
+        set.jobs.push_back(std::move(job));
+        ASSERT_TRUE(WriteManifest(Game(), set).has_value());
+        MakeDirectory(Game() / kArtGenOutFolder / "pieces/pawn");
+        SetBytes("pieces/pawn/pawn_1.evictprobe", "bytes");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("pawn"));
+        const auto shown = [this] {
+            for (int frame = 0; frame < kSettleFrames; ++frame) {
+                CoreManager::GetResourceManager().Update();
+                Frame();
+            }
+            const Vector<ArtInboxTile>& tiles = ArtInboxPanelTestModel::instance->GetTiles();
+            // Held by the caller, so a later load cannot take its address
+            return tiles.size() == 1 ? IntrusivePtr<ITexture>(tiles[0].texture.Get()) : IntrusivePtr<ITexture>();
+        };
+        const IntrusivePtr<ITexture> first = shown();
+        ASSERT_TRUE(first);
+
+        _session.GetInbox().Rescan();
+        EXPECT_EQ(shown().Get(), first.Get()) << "the same file keeps the texture";
+
+        SetBytes("pieces/pawn/pawn_1.evictprobe", "other bytes");
+        _session.GetInbox().Rescan();
+        const IntrusivePtr<ITexture> second = shown();
+        ASSERT_TRUE(second);
+        EXPECT_NE(second.Get(), first.Get());
     }
 
     TEST_F(ArtInboxPanelTest, ASteadyFrameAllocatesNothing) {

@@ -2,6 +2,8 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/IResource.h>
@@ -15,11 +17,13 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Model3D/ArtGenModelAccept.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteTextureCache.h>
 #include <gtest/gtest.h>
@@ -36,6 +40,13 @@ namespace BECore::Tests {
                 bytes[20 + i] = static_cast<uint8_t>(height >> (24 - 8 * i));
             }
             WriteFile(file, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        }
+
+        /// A short tone as a WAV: a generated sound
+        void WriteTone(const Path& file) {
+            const auto wav = EncodeWav(Vector<float>(2000, 0.25f), AudioFormat{22050, 1}, WavSampleFormat::Pcm16);
+            ASSERT_TRUE(wav.has_value());
+            WriteFile(file, StringView(reinterpret_cast<const char*>(wav->data()), wav->size()));
         }
 
         /// What the tests about the copy and not about the picture use: the PNGs they write are only a header
@@ -722,6 +733,23 @@ namespace BECore::Tests {
         EXPECT_NE(accepted.error().find("'AcceptCaseProbe'"), String::npos) << accepted.error().c_str();
     }
 
+    TEST(ArtGenNewPictureTest, AFileOtherSpritesDrawIsRefusedAndTheSpritesAreNamed) {
+        TextureLibrary library;
+        library.AddOrUpdate(LibraryEntry("hero", "assets/artgen/hero.png", Rect(0, 0, 4, 4)));
+        EXPECT_EQ(Require(ArtGenPictureFile(library, "hero")), "assets/artgen/hero.png") << "its own file alone";
+
+        library.AddOrUpdate(GroupedEntry("rook", "assets/atlases/ui.png", Rect(0, 0, 4, 4), "ui", false, "assets/artgen/hero.png"));
+        for (const char* name : {"one", "two", "three", "four"}) {
+            library.AddOrUpdate(LibraryEntry(name, "assets/artgen/hero.png", Rect(0, 0, 2, 2)));
+        }
+
+        const auto own = ArtGenPictureFile(library, "hero");
+
+        ASSERT_FALSE(own.has_value());
+        EXPECT_NE(own.error().find("'rook', 'one', 'two' and 2 more"), String::npos) << own.error().c_str();
+        EXPECT_NE(own.error().find("another name"), String::npos) << own.error().c_str();
+    }
+
     TEST(ArtGenSpriteNameTest, OnlyPlainNamesAreSpriteNames) {
         EXPECT_TRUE(IsValidSpriteName("white_knight"));
         EXPECT_TRUE(IsValidSpriteName("Gem-Red-2"));
@@ -749,7 +777,7 @@ namespace BECore::Tests {
         EXPECT_EQ(copied->width, 1024u);
         EXPECT_EQ(copied->height, 768u);
         EXPECT_TRUE(PathExists(folder / "assets" / "artgen" / "white_queen.png"));
-        EXPECT_EQ(ReadFile(folder / "assets" / "artgen" / "white_queen.artgen.json"), "{\"seed\": 7}");
+        EXPECT_EQ(ReadFile(folder / "assets" / "artgen" / "white_queen.png.artgen.json"), "{\"seed\": 7}");
     }
 
     TEST_F(ArtGenAcceptTest, ASecondAcceptOfTheSameNameReplacesTheFiles) {
@@ -761,7 +789,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(copied.has_value());
         EXPECT_EQ(copied->width, 512u);
         EXPECT_EQ(Require(ReadPngSize(folder / "assets" / "artgen" / "queen.png")).first, 512u);
-        EXPECT_EQ(ReadFile(folder / "assets" / "artgen" / "queen.artgen.json"), "{\"seed\": 8}");
+        EXPECT_EQ(ReadFile(folder / "assets" / "artgen" / "queen.png.artgen.json"), "{\"seed\": 8}");
     }
 
     TEST_F(ArtGenAcceptTest, ABadNameOrANonPngIsRefusedAndWritesNothing) {
@@ -783,7 +811,7 @@ namespace BECore::Tests {
         ASSERT_FALSE(refused.has_value());
         EXPECT_NE(refused.error().find("'Hero.png'"), String::npos) << refused.error().c_str();
         EXPECT_EQ(Require(ReadPngSize(assets / "artgen" / "Hero.png")).first, 1024u);
-        EXPECT_EQ(ReadFile(assets / "artgen" / "Hero.artgen.json"), "{\"seed\": 7}");
+        EXPECT_EQ(ReadFile(assets / "artgen" / "Hero.png.artgen.json"), "{\"seed\": 7}");
         EXPECT_TRUE(CopyVariantIntoAssets(other, provenance, assets, "Hero", kIdentity).has_value());
     }
 
@@ -820,13 +848,13 @@ namespace BECore::Tests {
     }
 
     TEST_F(ArtGenAcceptTest, TheProvenanceFileIsBesideTheMediaFile) {
-        EXPECT_EQ(ProvenanceFileOf("assets/artgen/queen.png"), Path("assets/artgen/queen.artgen.json"));
-        EXPECT_EQ(ProvenanceFileOf("assets/sounds/move.wav"), Path("assets/sounds/move.artgen.json"));
+        EXPECT_EQ(ProvenanceFileOf("assets/artgen/queen.png"), Path("assets/artgen/queen.png.artgen.json"));
+        EXPECT_EQ(ProvenanceFileOf("assets/sounds/move.wav"), Path("assets/sounds/move.wav.artgen.json"));
     }
 
-    TEST_F(ArtGenAcceptTest, OnlyTheLastExtensionOfTheMediaFileIsReplacedByTheProvenanceOne) {
-        EXPECT_EQ(ProvenanceFileOf("x/a.b.png"), Path("x/a.b.artgen.json"));
-        EXPECT_EQ(ProvenanceFileOf("a.png"), Path("a.artgen.json"));
+    TEST_F(ArtGenAcceptTest, TheProvenanceNameKeepsTheWholeNameOfTheMediaFile) {
+        EXPECT_EQ(ProvenanceFileOf("x/a.b.png"), Path("x/a.b.png.artgen.json"));
+        EXPECT_EQ(ProvenanceFileOf("a.png"), Path("a.png.artgen.json"));
     }
 
     TEST_F(ArtGenAcceptTest, AFileShorterThanThePngHeaderHasNoSize) {
@@ -857,7 +885,7 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenAcceptTest, AnIdentityAcceptWithNoProvenanceRemovesTheOldRecordOfTheName) {
         ASSERT_TRUE(CopyVariantIntoAssets(png, provenance, folder / "assets", "queen", kIdentity).has_value());
-        const auto old = folder / "assets" / "artgen" / "queen.artgen.json";
+        const auto old = folder / "assets" / "artgen" / "queen.png.artgen.json";
         ASSERT_TRUE(PathExists(old));
 
         const auto copied = CopyVariantIntoAssets(png, folder / "out" / "none.artgen.json", folder / "assets", "queen", kIdentity);
@@ -1083,6 +1111,91 @@ namespace BECore::Tests {
             EXPECT_TRUE(Require(IsSameArtGenGeneration(copied->provenanceFile, provenance)));
         }
         EXPECT_FALSE(IsSameArtGenGeneration(assets / "artgen" / "none.artgen.json", provenance).has_value());
+    }
+
+    TEST_F(ArtGenAcceptTest, APictureASoundAndAModelOfOneNameKeepARecordEach) {
+        const Path assets = folder / "assets";
+        const Path sound = folder / "out" / "jump.wav";
+        ASSERT_NO_FATAL_FAILURE(WriteTone(sound));
+        const Path model = folder / "out" / "jump.glb";
+        WriteFile(model, MakeTriangleModelBytes(1));
+        ArtGenSoundTarget target;
+        target.name = "jump";
+
+        ASSERT_TRUE(CopyVariantIntoAssets(png, provenance, assets, "jump", kIdentity).has_value());
+        WriteFile(provenance, R"({"seed": 8})");
+        ASSERT_TRUE(WriteSoundIntoAssets(sound, provenance, assets, target, ArtGenSoundSettings{}).has_value());
+        WriteFile(provenance, R"({"seed": 9})");
+        ASSERT_TRUE(WriteModelIntoAssets(model, provenance, assets, "jump").has_value());
+
+        const auto seedOf = [&assets](const char* file) { return IntOf(JsonDoc(StringView(ReadFile(assets / "artgen" / file))).Root(), "seed").value_or(-1); };
+        EXPECT_EQ(seedOf("jump.png.artgen.json"), 7);
+        EXPECT_EQ(seedOf("jump.wav.artgen.json"), 8);
+        EXPECT_EQ(seedOf("jump.glb.artgen.json"), 9);
+    }
+
+    TEST_F(ArtGenAcceptTest, ALegacyRecordOfAPictureOutlivesASoundAndAModelOfItsName) {
+        const Path assets = folder / "assets";
+        const Path sound = folder / "out" / "jump.wav";
+        ASSERT_NO_FATAL_FAILURE(WriteTone(sound));
+        const Path model = folder / "out" / "jump.glb";
+        WriteFile(model, MakeTriangleModelBytes(1));
+        ArtGenSoundTarget target;
+        target.name = "jump";
+        MakeDirectory(assets / "artgen");
+        const Path legacy = assets / "artgen" / "jump.artgen.json";
+
+        // Named by its `accepted`, and by nothing but the kind a record without one is of
+        for (const char* record : {R"({"accepted": {"sprite": "jump"}, "seed": 1})", R"({"seed": 1})"}) {
+            SCOPED_TRACE(record);
+            WriteFile(legacy, record);
+            ASSERT_TRUE(WriteSoundIntoAssets(sound, provenance, assets, target, ArtGenSoundSettings{}).has_value());
+            ASSERT_TRUE(WriteModelIntoAssets(model, provenance, assets, "jump").has_value());
+            EXPECT_EQ(ReadFile(legacy), record);
+        }
+    }
+
+    TEST_F(ArtGenAcceptTest, AnAcceptOfTheSameFileTakesItsLegacyRecordAway) {
+        const Path assets = folder / "assets";
+        const Path sound = folder / "out" / "jump.wav";
+        ASSERT_NO_FATAL_FAILURE(WriteTone(sound));
+        const Path model = folder / "out" / "jump.glb";
+        WriteFile(model, MakeTriangleModelBytes(1));
+        const Path real = folder / "out" / "real.png";
+        ASSERT_NO_FATAL_FAILURE(WriteRealPng(real, 64, 64, {10, 10, 20, 20}));
+        ArtGenSoundTarget target;
+        target.name = "jump";
+        MakeDirectory(assets / "artgen");
+        const Path legacy = assets / "artgen" / "jump.artgen.json";
+
+        WriteFile(legacy, R"({"accepted": {"sprite": "Jump"}})");
+        ASSERT_TRUE(CopyVariantIntoAssets(png, provenance, assets, "jump", kIdentity).has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "identity";
+        WriteFile(legacy, R"({"kind": "image"})");
+        ASSERT_TRUE(CopyVariantIntoAssets(real, provenance, assets, "jump", ArtGenImagePlan{}).has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "processed";
+        WriteFile(legacy, R"({"accepted": {"clip": "assets/artgen/JUMP.wav"}})");
+        ASSERT_TRUE(WriteSoundIntoAssets(sound, provenance, assets, target, ArtGenSoundSettings{}).has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "sound";
+        WriteFile(legacy, R"({"accepted": {"model": "assets/artgen/jump.glb"}})");
+        ASSERT_TRUE(WriteModelIntoAssets(model, provenance, assets, "jump").has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "model";
+    }
+
+    TEST_F(ArtGenAcceptTest, AnIdentityAcceptWithNoRecordLeavesALegacyRecordThatIsNotThePictures) {
+        const Path assets = folder / "assets";
+        MakeDirectory(assets / "artgen");
+        const Path legacy = assets / "artgen" / "jump.artgen.json";
+
+        for (const char* record : {R"({"accepted": {"clip": "assets/artgen/jump.wav"}})", R"({"accepted": {"sprite": "other"}})", R"({"kind": "model"})", "not a record"}) {
+            SCOPED_TRACE(record);
+            WriteFile(legacy, record);
+            ASSERT_TRUE(CopyVariantIntoAssets(png, Path(), assets, "jump", kIdentity).has_value());
+            EXPECT_EQ(ReadFile(legacy), record);
+        }
+        WriteFile(legacy, R"({"seed": 3})");
+        ASSERT_TRUE(CopyVariantIntoAssets(png, Path(), assets, "jump", kIdentity).has_value());
+        EXPECT_FALSE(PathExists(legacy)) << "the picture's own record says nothing of this variant";
     }
 
     namespace {
@@ -1435,6 +1548,129 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsValidSpriteName(StringView(SuggestedArtGenSpriteName("", String(300, 'x')))));
     }
 
+    /// The editor's accept over a temporary app: its assets and its config folder, so neither the engine's pictures nor its TextureLibrary.xml is
+    /// written. The sprites a case names with `Track` leave the engine's library with it
+    class ArtGenAcceptVariantTest : public ArtGenAcceptTest {
+    protected:
+        void SetUp() override {
+            EngineEnvironment::EnsureCoreServices();
+            ArtGenAcceptTest::SetUp();
+            MakeDirectory(folder / "config");
+            layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets);
+            CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+            ASSERT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, folder / "assets"));
+            config.emplace(folder / "config");
+            scenes = New<SceneManager>();
+            EngineEnvironment::UseSceneManager(scenes);
+            variant.path = String(png.View());
+            variant.provenancePath = String(provenance.View());
+        }
+
+        void TearDown() override {
+            for (const PoolString name : tracked) {
+                Library().Remove(name);
+            }
+            EngineEnvironment::UseSceneManager({});
+            scenes.Reset();
+            config.reset();
+            CoreManager::GetFileSystem().Unmount(MountPoints::assets);
+            for (const Path& layer : layers) {
+                EXPECT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, layer));
+            }
+            ArtGenAcceptTest::TearDown();
+        }
+
+        static TextureLibrary& Library() {
+            return CoreManager::GetTextureLibrary();
+        }
+
+        PoolString Track(const char* name) {
+            const PoolString id = PoolString::Intern(name);
+            tracked.push_back(id);
+            return id;
+        }
+
+        std::expected<ArtGenAccepted, String> Accept(const char* sprite, uint32_t side) {
+            Track(sprite);
+            WritePngHeader(png, side, side);
+            return AcceptVariant(variant, sprite, kIdentity);
+        }
+
+        [[nodiscard]] Path Written(const char* file) const {
+            return folder / "assets" / "artgen" / file;
+        }
+
+        ArtGenVariant variant;
+        Vector<PoolString> tracked;
+        Vector<Path> layers;
+        Optional<ScopedShippedConfig> config;
+        IntrusivePtr<SceneManager> scenes;
+    };
+
+    TEST_F(ArtGenAcceptVariantTest, AnAcceptUnderTheOldNameOfARenamedSpriteLeavesItsPicture) {
+        ASSERT_TRUE(Accept("guard_hero", 4).has_value());
+        ASSERT_TRUE(Library().Rename(Track("guard_hero"), Track("guard_villain")));
+        const Vector<uint8_t> bytes = ReadFileBytes(Written("guard_hero.png"));
+
+        const auto refused = Accept("guard_hero", 8);
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'guard_villain'"), String::npos) << refused.error().c_str();
+        EXPECT_EQ(ReadFileBytes(Written("guard_hero.png")), bytes);
+        EXPECT_EQ(Library().GetSprite("guard_hero"_intern), nullptr);
+    }
+
+    TEST_F(ArtGenAcceptVariantTest, ASheetItsSlicesDrawIsNotAcceptedAgain) {
+        ASSERT_TRUE(Accept("guard_sheet", 8).has_value());
+        SpriteEntry slice = LibraryEntry("guard_slice", "assets/artgen/guard_sheet.png", Rect(0, 0, 4, 4));
+        Track("guard_slice");
+        Library().AddOrUpdate(slice);
+        const Vector<uint8_t> bytes = ReadFileBytes(Written("guard_sheet.png"));
+
+        const auto refused = Accept("guard_sheet", 4);
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().find("'guard_slice'"), String::npos) << refused.error().c_str();
+        EXPECT_EQ(ReadFileBytes(Written("guard_sheet.png")), bytes);
+    }
+
+    TEST_F(ArtGenAcceptVariantTest, ASpriteRenamedInCaseOnlyTakesANewPictureInTheFileItHas) {
+        ASSERT_TRUE(Accept("guard_knight", 4).has_value());
+        ASSERT_TRUE(Library().Rename(Track("guard_knight"), Track("Guard_Knight")));
+
+        const auto accepted = Accept("Guard_Knight", 8);
+
+        ASSERT_TRUE(accepted.has_value()) << accepted.error().c_str();
+        EXPECT_EQ(accepted->copied.texturePath, "assets/artgen/guard_knight.png");
+        EXPECT_EQ(Require(Library().GetSprite("Guard_Knight"_intern)).texturePath, "assets/artgen/guard_knight.png"_intern);
+        EXPECT_EQ(Require(ReadPngSize(Written("guard_knight.png"))).first, 8u);
+        EXPECT_FALSE(FindFileOfOtherCase(Written("guard_knight.png")).has_value()) << "one file, in its spelling";
+
+        SpriteEntry other = LibraryEntry("guard_shield", "assets/artgen/guard_knight.png", Rect(0, 0, 4, 4));
+        Track("guard_shield");
+        Library().AddOrUpdate(other);
+        EXPECT_FALSE(Accept("Guard_Knight", 4).has_value());
+    }
+
+    TEST_F(ArtGenAcceptVariantTest, KeepAndTheInstalledCheckReadALegacyRecordOfAFileInOtherLetters) {
+        MakeDirectory(Written(""));
+        WriteFile(Written("hero.png"), "x");
+        WriteFile(Written("hero.wav"), "x");
+        const Path legacy = Written("hero.artgen.json");
+        WriteFile(legacy, R"({"accepted": {"sprite": "hero"}, "seed": 7})");
+
+        // The row was accepted as `Hero` over `hero.png`
+        EXPECT_EQ(IsInstalledForControl("image", "Hero", provenance.View()), Optional<bool>(true));
+        ASSERT_TRUE(KeepForControl("image", "Hero", 7, "2026-11-17T10:00:00Z").has_value());
+        const String kept = ReadFile(legacy);
+        EXPECT_NE(kept.find("\"kept\""), String::npos) << kept.c_str();
+        EXPECT_FALSE(PathExists(Written("hero.png.artgen.json")));
+
+        EXPECT_FALSE(IsInstalledForControl("audio", "hero", provenance.View()).has_value()) << "the record is the picture's";
+        EXPECT_FALSE(KeepForControl("audio", "hero", 7, "2026-11-17T11:00:00Z").has_value());
+        EXPECT_EQ(ReadFile(legacy), kept);
+    }
+
     class ArtGenDropPlanTest : public ::testing::Test {
     protected:
         void SetUp() override {
@@ -1465,6 +1701,17 @@ namespace BECore::Tests {
 
         EXPECT_EQ(plan.mode, ArtGenDropMode::New);
         EXPECT_EQ(plan.sprite, "Queen_2");
+    }
+
+    TEST_F(ArtGenDropPlanTest, ANameWhosePictureASpriteDrawsOrTheAppHasGetsASuffix) {
+        library.AddOrUpdate(LibraryEntry("villain", "assets/artgen/Hero.png", Rect(0, 0, 4, 4)));
+        const TestTempFolder pictures("artgen_drop_pictures");
+        WriteFile(pictures.Root() / "Rook.png", "x");
+        WriteFile(pictures.Root() / "rook_2.png", "x");
+
+        EXPECT_EQ(PlanArtGenDrop(Image("hero"), "", library, pictures.Root()).sprite, "hero_2");
+        EXPECT_EQ(PlanArtGenDrop(Image("rook"), "", library, pictures.Root()).sprite, "rook_3");
+        EXPECT_EQ(PlanArtGenDrop(Image("rook"), "", library).sprite, "rook") << "with no folder the disk is not looked at";
     }
 
     TEST_F(ArtGenDropPlanTest, ATakenNameOfTheLongestLengthStaysAValidName) {

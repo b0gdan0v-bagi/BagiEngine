@@ -16,45 +16,32 @@ namespace BECore {
         return image;
     }
 
-    WebGpuOwnedImage::WebGpuOwnedImage(WebGpuResources& resources, WebGpuImage image) : _resources(&resources), _image(std::move(image)) {
-        resources._owners.push_back(this);
-    }
-
-    WebGpuOwnedImage::~WebGpuOwnedImage() {
-        if (_resources) {
-            _resources->Release(*this);
-        }
-    }
-
     WebGpuResources::~WebGpuResources() {
         Destroy();
     }
 
     void WebGpuResources::Destroy() {
-        for (WebGpuOwnedImage* owner : _owners) {
-            owner->_image = {};
-            owner->_resources = nullptr;
-        }
-        _owners.clear();
+        // Emptying an image releases it
+        _owners.ReleaseAll([](WebGpuImage&) {});
         EndRecording();
     }
 
     uint64_t WebGpuResources::FindSerial(WGPUTextureView view) const {
-        const auto found = std::find_if(_owners.begin(), _owners.end(), [view](const WebGpuOwnedImage* owner) { return owner->GetView() == view; });
-        return found != _owners.end() ? (*found)->GetSerial() : 0;
+        const Owned* found = _owners.FindIf([view](const WebGpuImage& image) { return image.view.get() == view; });
+        return found != nullptr ? found->Get().serial : 0;
     }
 
-    void WebGpuResources::Release(WebGpuOwnedImage& owner) {
-        owner._image.view.reset();
-        if (_recording && owner._image.texture) {
-            _retired.push_back(std::move(owner._image.texture));
-        }
-        owner._image = {};
-        owner._resources = nullptr;
-        const auto found = std::find(_owners.begin(), _owners.end(), &owner);
-        if (found != _owners.end()) {
-            _owners.erase_unsorted(found);
-        }
+    void WebGpuResources::Adopt(Owned& owned) {
+        _owners.Add(owned);
+    }
+
+    void WebGpuResources::Release(Owned& owned) {
+        _owners.Release(owned, [this](WebGpuImage& image) {
+            image.view.reset();
+            if (_recording && image.texture) {
+                _retired.push_back(std::move(image.texture));
+            }
+        });
     }
 
 }  // namespace BECore

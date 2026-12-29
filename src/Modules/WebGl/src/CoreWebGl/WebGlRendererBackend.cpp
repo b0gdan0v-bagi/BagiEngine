@@ -42,8 +42,16 @@ namespace BECore {
         constexpr GLsizei kPresentVertexCount = 3;
         // The check of a lost context: after this many presented frames the backend loses its context as Android does
         constexpr StringView kLoseContextFlag = "--webgl-lose-context";
-        // The colour of a target bound without a Clear() before it, linear
-        const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
+        constexpr StringView kContextLost = "the GL context is lost";
+
+        // Only a page's GL can say so: on Android a lost context comes as SDL's device reset
+        bool IsPageContextLost() {
+#ifdef __EMSCRIPTEN__
+            return emscripten_is_webgl_context_lost(emscripten_webgl_get_current_context());
+#else
+            return false;
+#endif
+        }
 
         // One triangle that covers the canvas. The canvas, like an Android window, has its row 0 at the bottom, the back buffer at the top of the picture
         constexpr StringView kPresentVertexSource = R"glsl(#version 300 es
@@ -282,8 +290,7 @@ void main() {
             _gpuDevice->Destroy();
             _gpuDevice = {};
         }
-        _boundTarget = {};
-        _capture.target = {};
+        _output.ReleaseTargets();
         if (_context) {
             _frameTimer.Destroy();
             _objects.Destroy();
@@ -307,23 +314,35 @@ void main() {
         _width = 0;
         _height = 0;
         _inFrame = false;
-        _targetClearColor.reset();
         _maxTextureSide = 0;
         _floatTargets = false;
         _backBufferWritten = false;
-        _loggedBoundAtPresent = false;
-        _loggedDrawInGpuPass = false;
         _contextLost = false;
         _loseContextAtFrame = 0;
         _presentedFrames = 0;
 
+        // Last: a pending capture is answered, and its callback may call the renderer
+        _output.Reset();
+    }
+
+    bool WebGlRendererBackend::NoteContextLoss() {
+        if (_contextLost) {
+            return true;
+        }
+        if (!_context || !IsPageContextLost()) {
+            return false;
+        }
+        _contextLost = true;
+        LOG_WARNING("WebGlRendererBackend: the browser took the WebGL context, so nothing is drawn any more");
         // Last: the callback may call the renderer
-        _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));
+        _output.LoseDevice(kContextLost);
+        return true;
     }
 
     void WebGlRendererBackend::BeginFrame(const Color& clearColor) {
         Flush();  // quads of the frame before never land in this one
-        if (!_context || _contextLost) {
+        // Before the back buffer follows the window: a lost context makes none
+        if (!_context || NoteContextLoss()) {
             return;
         }
         if (!_inFrame) {
@@ -339,8 +358,7 @@ void main() {
             }
             _frameTimer.Begin();
         }
-        _frameClearColor = ColorToLinear(clearColor);
-        _frameClear = clearColor;
+        _output.SetFrameColor(clearColor);
     }
 
     bool WebGlRendererBackend::FollowWindow() {
@@ -362,12 +380,11 @@ void main() {
 
     void WebGlRendererBackend::Clear(const Color& color) {
         Flush();
-        _targetClearColor = ColorToLinear(color);
-        _pendingClear = color;
+        _output.SetClearColor(color);
     }
 
     Color WebGlRendererBackend::GetOutputClearColor() const {
-        return _boundTarget ? _boundClear : _frameClear;
+        return _output.GetOutputColor();
     }
 
     void WebGlRendererBackend::Present() {
@@ -376,11 +393,7 @@ void main() {
         if (_gpuDevice) {
             _gpuDevice->ClosePassAtPresent();
         }
-        if (_boundTarget) {
-            if (!_loggedBoundAtPresent) {
-                _loggedBoundAtPresent = true;
-                LOG_ERROR("WebGlRendererBackend: Present() found a render target still bound (SetRenderTarget() without UnsetRenderTarget()), it is unbound");
-            }
+        if (_output.IsTargetLeftBound()) {
             UnsetRenderTarget();
         }
         if (!_inFrame) {
@@ -389,10 +402,10 @@ void main() {
         _inFrame = false;
         EndDrawPass();
         if (!_backBufferWritten) {
-            ClearWebGlColor(_backBufferFramebuffer, _frameClearColor);
+            ClearWebGlColor(_backBufferFramebuffer, ColorToLinear(_output.GetFrameColor()));
         }
         Optional<CaptureResult> captured;
-        if (_capture.callback) {
+        if (_output.GetCapture().callback) {
             captured = ReadCapture();
         }
         if (_window) {
@@ -407,7 +420,7 @@ void main() {
         }
         // Last: the callback may call the renderer
         if (captured) {
-            _capture.Answer(std::move(*captured));
+            _output.GetCapture().Answer(std::move(*captured));
         }
     }
 
@@ -454,7 +467,8 @@ void main() {
         // A listener may let go of a texture the batch still names
         DiscardBatch();
         EndDrawPass();
-        _boundTarget = {};
+        // Not ReleaseTargets(): a pending capture keeps its target, which a new context gives storage again
+        _output.UnbindTarget(false);
         _inFrame = false;
 
         // SDL made a context of its default attributes current. With no context current, every delete below reaches none: a name of the
@@ -490,9 +504,13 @@ void main() {
             _objects.DisownEmpty();
             _contextLost = true;
             LOG_ERROR("WebGlRendererBackend: the system took the GL context and no new one can be set up, so nothing is drawn any more");
+            // Last: the callback may call the renderer
+            _output.LoseDevice(kContextLost);
             return;
         }
-        _contextLost = false;  // a reset that failed before this one left it set
+        // A reset that failed before this one left both
+        _contextLost = false;
+        _output.RestoreDevice();
         SetSwapInterval();
         const RemadeCounts remade = RemakeResources();
         _objects.DisownEmpty();
@@ -553,48 +571,30 @@ void main() {
     }
 
     void WebGlRendererBackend::RequestCapture(CaptureCallback callback) {
-        if (!_context) {
-            if (callback) {
-                callback(std::unexpected(String("the WebGL backend is not started")));
-            }
-            return;
-        }
-        _capture.Replace(std::move(callback), {});
+        NoteContextLoss();
+        _output.RequestCapture(std::move(callback), _context ? StringView() : StringView("the WebGL backend is not started"));
     }
 
     void WebGlRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
+        NoteContextLoss();
         const auto* webGlTarget = dynamic_cast<const WebGlRenderTarget*>(target.Get());
         // IsOwnedBy() also refuses a target of an earlier start, whose GL objects are gone
         if (!_context || !webGlTarget || !webGlTarget->IsOwnedBy(_objects)) {
-            if (callback) {
-                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
-            }
-            return;
+            target = {};
         }
-        if (webGlTarget->GetColorFormat() != ColorFormat::Output) {
-            // The read-back is of four bytes a pixel
-            if (callback) {
-                callback(std::unexpected(String("the capture reads a target of CreateRenderTarget(), not one of another colour format")));
-            }
-            return;
-        }
-        _capture.Replace(std::move(callback), std::move(target));
+        _output.RequestTargetCapture(std::move(target), std::move(callback));
     }
 
-    CaptureResult WebGlRendererBackend::ReadCapture() const {
+    CaptureResult WebGlRendererBackend::ReadCapture() {
         BE_PROFILE_SCOPE("WebGl::ReadCapture");
-        if (_contextLost) {
-            return std::unexpected(String("the GL context is lost"));
+        // Taken in the middle of this frame, after BeginFrame() looked
+        if (IsPageContextLost()) {
+            return std::unexpected(String(kContextLost));
         }
-#ifdef __EMSCRIPTEN__
-        if (emscripten_is_webgl_context_lost(emscripten_webgl_get_current_context())) {
-            return std::unexpected(String("the WebGL context is lost"));
-        }
-#endif
-        const auto* target = static_cast<const WebGlRenderTarget*>(_capture.target.Get());
+        const auto* target = static_cast<const WebGlRenderTarget*>(_output.GetCapture().target.Get());
         // A context made anew after the request has emptied the target, or has refused it and left it without GL objects
         if (target && (!target->IsOwnedBy(_objects) || !target->IsWritten())) {
-            return std::unexpected(String("nothing has drawn into the render target"));
+            return std::unexpected(String(GpuOutputState::kUnwrittenTarget));
         }
         PixelBuffer image;
         image.width = target ? target->GetWidth() : _width;
@@ -682,41 +682,21 @@ void main() {
     void WebGlRendererBackend::SetRenderTarget(IRenderTarget* target) {
         BE_PROFILE_SCOPE("WebGl::SetRenderTarget");
         Flush();
-        // The colour of a Clear() is for this binding even when it is dropped: it must not wait for a later one of another target
-        const Vec4 clearColor = _targetClearColor.value_or(kOpaqueBlack);
-        _targetClearColor.reset();
-        _boundClear = _pendingClear;
-        _pendingClear = Color{0, 0, 0, 255};
-        if (!_inFrame) {
-            return;
-        }
-        if (_gpuDevice->IsPassOpen()) {
-            LOG_ERROR("WebGlRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
-            return;
-        }
         auto* webGlTarget = dynamic_cast<WebGlRenderTarget*>(target);
-        if (webGlTarget == nullptr || !webGlTarget->IsOwnedBy(_objects)) {
-            LOG_ERROR("WebGlRendererBackend: SetRenderTarget() got no render target of this backend");
-            return;
-        }
-        if (webGlTarget->GetColorFormat() != ColorFormat::Output) {
-            // The 2D pipelines are made for the back buffer's format, and a pass of another one cannot draw them
-            LOG_ERROR("WebGlRendererBackend: SetRenderTarget() takes a target of CreateRenderTarget(), not one of another colour format; the call does nothing");
+        const bool live = webGlTarget != nullptr && webGlTarget->IsOwnedBy(_objects);
+        const Optional<Color> clearColor = _output.BindTarget(live ? webGlTarget : nullptr, _inFrame, _gpuDevice && _gpuDevice->IsPassOpen());
+        if (!clearColor) {
             return;
         }
         EndDrawPass();
-        _boundTarget = IntrusivePtr<WebGlRenderTarget>(webGlTarget);
-        ClearWebGlColor(webGlTarget->GetGlFramebuffer(), clearColor);
+        ClearWebGlColor(webGlTarget->GetGlFramebuffer(), ColorToLinear(*clearColor));
         webGlTarget->MarkWritten();
     }
 
     void WebGlRendererBackend::UnsetRenderTarget() {
         Flush();
-        if (_boundTarget && _gpuDevice && _gpuDevice->IsPassOpen()) {
-            LOG_ERROR("WebGlRendererBackend: UnsetRenderTarget() inside a pass of the GPU device (end the pass first); the target is unbound");
-        }
         EndDrawPass();
-        _boundTarget = {};
+        _output.UnbindTarget(_gpuDevice && _gpuDevice->IsPassOpen());
     }
 
     String WebGlRendererBackend::GetNoGpuDeviceReason() const {
@@ -724,7 +704,7 @@ void main() {
     }
 
     std::expected<WebGlColorTarget, StringView> WebGlRendererBackend::FindColorTarget(const PassDesc& desc) const {
-        WebGlRenderTarget* renderTarget = _boundTarget.Get();
+        WebGlRenderTarget* renderTarget = GetBoundTarget();
         if (desc.target) {
             renderTarget = dynamic_cast<WebGlRenderTarget*>(desc.target);
             if (renderTarget == nullptr || !renderTarget->IsOwnedBy(_objects)) {
@@ -744,7 +724,7 @@ void main() {
         if (desc.colorLoadOp == PassLoadOp::Load && !written) {
             target.loadOp = PassLoadOp::Clear;
             if (!renderTarget) {
-                target.clearColor = _frameClearColor;
+                target.clearColor = ColorToLinear(_output.GetFrameColor());
             }
         }
         return target;
@@ -755,10 +735,7 @@ void main() {
             return false;
         }
         if (_gpuDevice->IsPassOpen()) {
-            if (!_loggedDrawInGpuPass) {
-                _loggedDrawInGpuPass = true;
-                LOG_ERROR("WebGlRendererBackend: a 2D draw inside a pass of the GPU device is dropped (end the pass first)");
-            }
+            _output.ReportDrawInGpuPass();
             return false;
         }
         if (_drawTarget) {

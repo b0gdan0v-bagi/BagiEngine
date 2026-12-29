@@ -239,7 +239,6 @@ namespace BECore::Tests {
                 EXPECT_NE(target->GetImGuiTextureId(), nullptr);
             }
 
-            // The output has no size before the first pass (IRenderer::GetOutputWidth())
             CaptureFrame(renderer, kBackground, [] {});
             // Between frames nothing is bound
             renderer.SetRenderTarget(target.Get());

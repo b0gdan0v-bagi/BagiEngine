@@ -223,6 +223,8 @@ namespace BECore {
                     const Optional<Record> record = recordPath.Empty() ? Optional<Record>() : ReadRecord(recordPath);
                     ArtInboxVariant variant{entry.seed, String(file.View()), record ? String(recordPath.View()) : String(), entry.kind,
                                             record && !record->date.empty() ? record->date : DateOfFile(*info)};
+                    variant.fileSize = info->size;
+                    variant.fileTimeNs = info->modifyTimeNs;
                     ArtInboxOrder& order = collector.Add(StringView(folder), StringView(set.preset), StringView(job.subject), std::move(variant), record);
                     order.set = set.name;
                     order.job = job.name;
@@ -296,6 +298,8 @@ namespace BECore {
             }
             ArtInboxVariant variant{record->seed, String(file.View()), String(recordPath.View()), String(ArtGenGpuKindOfFile(file.View()).value_or(kKindImage)),
                                     record->date.empty() ? DateOfFile(*info) : record->date};
+            variant.fileSize = info->size;
+            variant.fileTimeNs = info->modifyTimeNs;
             if (!serverId.empty()) {
                 variant.serverId = String(serverId);
                 variant.serverFile = String(file.Filename().View());

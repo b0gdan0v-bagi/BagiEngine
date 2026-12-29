@@ -34,6 +34,8 @@ A set is **active** while a job is `Pending` or `Running` (`IsActive`); a failed
 - `target` is written only for a set whose jobs run on "My GPU machine" (`../Gpu/CLAUDE.md`, "In the session"), so the key is additive too; a value this editor does not know is an error.
 - Reading is checked: a wrong type, a bad or duplicate job name, an unknown job state, a `pick` that is not a seed of the job's variants or another `manifest` number is an error that says where, never an abort; unknown keys are ignored, so a later writer of the same format can add keys; of two equal keys the first is read, a UTF-8 BOM is skipped; a job without `more` reads as none.
 
+**Unsaved.** A write that fails keeps its reason in `ArtGenSet::unsaved` (never in the file); the action itself has happened and answers success. While it is set the answers about the set (`artgen_pick`, `artgen_accept_set`, `artgen_keep`, `artgen_retry`, `artgen_more`, `artgen_cancel` of a job or set, `artgen_set`, a choice of `artgen_inbox` and the sets of `artgen_state`) carry `unsaved: "<reason>"`, a failed `artgen_accept_set` or `artgen_keep` appends it to its message, and the Set tab and the Art Inbox say it. `RetryUnsavedSets` writes it again every `kArtGenManifestRetry`, from the panel model's frame; `SetAppRoot` tries once before it drops the sets. `EnqueueSet` alone fails instead.
+
 ## On disk
 
 `<app root>/artgen/out/<set>/<job>/<job>_<seed>.<ext>` (+ `.artgen.json`) and `<set>/manifest.json`. The folder is git-ignored in an app and kept for review; nothing deletes a set.

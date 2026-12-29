@@ -1,7 +1,7 @@
 #pragma once
 
-#include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/Gpu/GpuOutputState.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -32,7 +32,8 @@ namespace BECore {
      * canvas. A frame is BeginFrame() .. Present(): one command encoder, submitted by Present(). The passes of GetGpuDevice() and the 2D
      * draws are recorded into it in the order they are made. Main thread only.
      *
-     * In a window it serves RenderEvents::ImGui*Event, with ImGui drawn into the back buffer.
+     * In a window it serves RenderEvents::ImGui*Event, with ImGui drawn into the back buffer. The rules of the target, clear and capture calls
+     * are GpuOutputState's.
      *
      * A page without a device fails the start before the canvas is touched, so that a fallback renderer can still take it. A device the
      * browser takes later ends the frames until another start: nothing more is recorded, every capture answers an error, and in a window the
@@ -90,13 +91,13 @@ namespace BECore {
         void UnsetRenderTarget() override;
         /// The colour of BeginFrame() for the back buffer; for a target bound by SetRenderTarget() the colour of the Clear() before it
         [[nodiscard]] Color GetOutputClearColor() const override {
-            return _boundTarget ? _boundClear : _frameClear;
+            return _output.GetOutputColor();
         }
         float GetOutputWidth() const override {
-            return static_cast<float>(_boundTarget ? _boundTarget->GetWidth() : _width);
+            return static_cast<float>(_output.GetTarget() ? _output.GetTarget()->GetWidth() : _width);
         }
         float GetOutputHeight() const override {
-            return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
+            return static_cast<float>(_output.GetTarget() ? _output.GetTarget()->GetHeight() : _height);
         }
         /// Null before a start and after Destroy()
         [[nodiscard]] bool MeasuresGpuTime() const override {
@@ -166,19 +167,20 @@ namespace BECore {
         [[nodiscard]] bool EnsureDrawPass();
         void EndDrawPass();
         // True once the browser has taken the device; the first call that finds it answers the captures and tells the page
-        [[nodiscard]] bool NoteDeviceLoss();
-        // Answers @p callback and returns true when the device is lost
-        [[nodiscard]] bool RefuseCaptureOfLostDevice(CaptureCallback& callback);
+        bool NoteDeviceLoss();
         // The callbacks of the captures a frame took, which the browser now answers into nothing
         [[nodiscard]] Vector<CaptureCallback> TakeReadbackCallbacks();
-        // Answers @p taken and the request no frame has served with @p error. A callback may call the renderer, so this comes last
-        void AnswerCaptures(Vector<CaptureCallback>& taken, StringView error);
+        // Answers @p taken with @p error. A callback may call the renderer, so this comes last
+        static void AnswerCaptures(Vector<CaptureCallback>& taken, StringView error);
         // The RenderEvents::ImGui*Event (WebGpuRendererBackendImGui.cpp)
         void OnImGuiInit();
         void OnImGuiNewFrame();
         void OnImGuiRender();
         void ShutdownImGui();
         [[nodiscard]] std::expected<WebGpuColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
+        [[nodiscard]] WebGpuRenderTarget* GetBoundTarget() const {
+            return static_cast<WebGpuRenderTarget*>(_output.GetTarget());
+        }
         void MarkWritten(WebGpuRenderTarget* renderTarget) {
             if (renderTarget) {
                 renderTarget->MarkWritten();
@@ -208,8 +210,6 @@ namespace BECore {
         WebGpuRenderPassPtr _drawPass;
         // No batch has been recorded into _drawPass, so the painter and the device know nothing of it
         bool _painterNeedsNewPass = false;
-        // Bound by SetRenderTarget(), null for the back buffer
-        IntrusivePtr<WebGpuRenderTarget> _boundTarget;
         // The window of Initialize(), null for an offscreen start
         SDL_Window* _window = nullptr;
         uint32_t _width = 0;
@@ -218,27 +218,14 @@ namespace BECore {
         uint32_t _maxTextureSide = 0;
         // By TextureBlockFormat: what the device samples
         Array<bool, EnumUtils<TextureBlockFormat>::Count()> _blockFormats{};
-        // The colour of BeginFrame(), linear: the back buffer encodes on write
-        Vec4 _frameClearColor;
-        // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
-        Optional<Vec4> _targetClearColor;
-        // The colours as the engine gave them, for GetOutputClearColor(): of BeginFrame(), of the Clear() the bound target was bound with, and of
-        // a Clear() no SetRenderTarget() has taken yet
-        Color _frameClear{0, 0, 0, 255};
-        Color _boundClear{0, 0, 0, 255};
-        Color _pendingClear{0, 0, 0, 255};
-        bool _loggedBoundAtPresent = false;
-        bool _loggedDrawInGpuPass = false;
-        bool _loggedSetTargetInGpuPass = false;
-        bool _loggedUnsetTargetInGpuPass = false;
         // Something of this frame has drawn into the back buffer; Present() clears one that nothing has
         bool _backBufferWritten = false;
         // Between BeginFrame() and Present()
         bool _inFrame = false;
         // NoteDeviceLoss() has found the device gone
         bool _deviceLost = false;
-        // The capture request not yet served by a frame; its target is a WebGpuRenderTarget of this start
-        PendingCapture _capture;
+        // Its targets are WebGpuRenderTargets of this start
+        GpuOutputState _output{"WebGpuRendererBackend"};
         // The captures a frame took and the browser has not answered
         Vector<IntrusivePtr<WebGpuReadback>> _readbacks;
     };

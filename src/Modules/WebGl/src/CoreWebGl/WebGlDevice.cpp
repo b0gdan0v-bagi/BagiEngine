@@ -1,6 +1,7 @@
 #include "WebGlDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <CoreWebGl/WebGlRendererBackend.h>
 #include <CoreWebGl/WebGlShaderTable.h>
 #include <CoreWebGl/WebGlStorage.h>
@@ -378,7 +379,7 @@ namespace BECore {
         if (!_recorder.RequirePass("SetFrameGeometry") || !_recorder.AcceptsFrameGeometry(vertices.size(), indices.size())) {
             return;
         }
-        const Span<const std::byte> indexBytes{reinterpret_cast<const std::byte*>(indices.data()), indices.size_bytes()};
+        const Span<const std::byte> indexBytes = AsByteSpan(indices);
         const Optional<WebGlFrameGeometry::Range> range = _frameGeometry.Add(vertices, indexBytes);
         _bound.heldVertices = {};
         _bound.heldIndices = {};

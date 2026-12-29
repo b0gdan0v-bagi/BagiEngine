@@ -127,6 +127,14 @@ def test_the_sidecar_is_the_models_provenance_with_the_facts_of_the_file(tmp_pat
     assert list(sidecar_of(tmp_path / "out" / "lamp.artgen.json")) == ["modelFile"]
 
 
+def test_the_record_an_accept_wrote_goes_before_one_of_the_stem(tmp_path, blender):
+    source = write_models(tmp_path / "in", "cup.glb")
+    (source / "cup.glb.artgen.json").write_text('{"subject": "of the model"}', encoding="utf-8")
+    (source / "cup.artgen.json").write_text('{"subject": "of a picture"}', encoding="utf-8")
+    make(source, tmp_path / "out", blender.program)
+    assert sidecar_of(tmp_path / "out" / "cup.artgen.json")["subject"] == "of the model"
+
+
 @pytest.mark.parametrize("text", ["{broken", "[1, 2]"])
 def test_a_provenance_that_is_no_object_is_said_and_left_out(tmp_path, blender, text):
     source = write_models(tmp_path / "in", "cup.glb")

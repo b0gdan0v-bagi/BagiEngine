@@ -2,6 +2,7 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
+#include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanResult.h>
 
 namespace BECore {
@@ -51,55 +52,16 @@ namespace BECore {
         bool MakeTargetHandles(const VulkanDevice& vulkanDevice, VulkanTexturePipeline& texturePipeline, VkFormat format, uint32_t width, uint32_t height, VulkanGpuHandles& handles) {
             const VkDevice device = vulkanDevice.GetDevice();
 
-            VkImageCreateInfo imgInfo{};
-            imgInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-            imgInfo.imageType = VK_IMAGE_TYPE_2D;
-            imgInfo.format = format;
-            imgInfo.extent = {width, height, 1};
-            imgInfo.mipLevels = 1;
-            imgInfo.arrayLayers = 1;
-            imgInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-            imgInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
             // A transfer source, so that its pixels can be copied out
-            imgInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-            imgInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            imgInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            if (vkCreateImage(device, &imgInfo, nullptr, &handles.image) != VK_SUCCESS) {
-                LOG_ERROR("VulkanRenderTarget: vkCreateImage failed");
-                return false;
+            constexpr VkImageUsageFlags kUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            const VulkanImageMemory made = CreateImageWithMemory(vulkanDevice, format, {width, height}, 1, kUsage);
+            handles.image = made.image;
+            handles.memory = made.memory;
+            if (handles.image != VK_NULL_HANDLE) {
+                handles.imageView = CreateImageView2D(device, handles.image, format, VK_IMAGE_ASPECT_COLOR_BIT, 1);
             }
-
-            VkMemoryRequirements memReqs{};
-            vkGetImageMemoryRequirements(device, handles.image, &memReqs);
-
-            VkMemoryAllocateInfo allocInfo{};
-            allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-            allocInfo.allocationSize = memReqs.size;
-            allocInfo.memoryTypeIndex = vulkanDevice.FindMemoryType(memReqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-            if (allocInfo.memoryTypeIndex == UINT32_MAX) {
-                LOG_ERROR("VulkanRenderTarget: no suitable memory type");
-                return false;
-            }
-            if (vkAllocateMemory(device, &allocInfo, nullptr, &handles.memory) != VK_SUCCESS) {
-                LOG_ERROR("VulkanRenderTarget: vkAllocateMemory failed");
-                return false;
-            }
-            if (!VulkanSucceeded(vkBindImageMemory(device, handles.image, handles.memory, 0), "vkBindImageMemory")) {
-                return false;
-            }
-
-            VkImageViewCreateInfo viewInfo{};
-            viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            viewInfo.image = handles.image;
-            viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            viewInfo.format = format;
-            viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            viewInfo.subresourceRange.baseMipLevel = 0;
-            viewInfo.subresourceRange.levelCount = 1;
-            viewInfo.subresourceRange.baseArrayLayer = 0;
-            viewInfo.subresourceRange.layerCount = 1;
-            if (vkCreateImageView(device, &viewInfo, nullptr, &handles.imageView) != VK_SUCCESS) {
-                LOG_ERROR("VulkanRenderTarget: vkCreateImageView failed");
+            if (handles.imageView == VK_NULL_HANDLE) {
+                LOG_ERROR("VulkanRenderTarget: the image of {} x {} could not be made", width, height);
                 return false;
             }
 

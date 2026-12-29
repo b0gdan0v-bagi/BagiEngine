@@ -255,7 +255,7 @@ namespace BECore::Tests {
         const auto written = WriteSoundIntoAssets(Fixture("mono-24bit.flac"), _provenance, _root / "assets", target, settings);
         ASSERT_TRUE(written.has_value()) << written.error().c_str();
         EXPECT_EQ(written->wavFile, Path(_root / "assets" / "sounds" / "move.wav"));
-        EXPECT_TRUE(PathExists(_root / "assets" / "sounds" / "move.artgen.json"));
+        EXPECT_TRUE(PathExists(_root / "assets" / "sounds" / "move.wav.artgen.json"));
 
         const auto decoded = DecodeWav(ReadFileBytes(written->wavFile));
         ASSERT_TRUE(decoded.has_value()) << decoded.error().c_str();
@@ -270,7 +270,7 @@ namespace BECore::Tests {
         const auto written = WriteSoundIntoAssets(Fixture("mono-24bit.flac"), _provenance, assets, target, ArtGenSoundSettings{});
         ASSERT_TRUE(written.has_value()) << written.error().c_str();
         EXPECT_EQ(written->wavFile, assets / "sounds" / "move.wav");
-        EXPECT_EQ(written->provenanceFile, assets / "sounds" / "move.artgen.json");
+        EXPECT_EQ(written->provenanceFile, assets / "sounds" / "move.wav.artgen.json");
         EXPECT_TRUE(GetFileInfo(written->wavFile).has_value());
         EXPECT_TRUE(ReadTextFile(written->provenanceFile.View()).has_value());
         EXPECT_FALSE(PathExists(Path(Format("{}.tmp", written->wavFile.View()))));

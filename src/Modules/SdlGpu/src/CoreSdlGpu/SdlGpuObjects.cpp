@@ -17,16 +17,6 @@ namespace BECore {
         *this = {};
     }
 
-    SdlGpuOwnedHandles::SdlGpuOwnedHandles(SdlGpuObjects& objects, const SdlGpuHandles& handles) : _objects(&objects), _handles(handles) {
-        objects.Adopt(*this);
-    }
-
-    SdlGpuOwnedHandles::~SdlGpuOwnedHandles() {
-        if (_objects) {
-            _objects->Release(*this);
-        }
-    }
-
     SdlGpuObjects::~SdlGpuObjects() {
         Destroy();
     }
@@ -37,26 +27,17 @@ namespace BECore {
     }
 
     void SdlGpuObjects::Destroy() {
-        for (SdlGpuOwnedHandles* owner : _owners) {
-            owner->_handles.Release(*_device);
-            owner->_objects = nullptr;
-        }
-        _owners.clear();
+        _owners.ReleaseAll([this](SdlGpuHandles& handles) { handles.Release(*_device); });
         _device = nullptr;
     }
 
-    void SdlGpuObjects::Adopt(SdlGpuOwnedHandles& owner) {
+    void SdlGpuObjects::Adopt(SdlGpuOwnedHandles& owned) {
         ASSERT(_device != nullptr);
-        _owners.push_back(&owner);
+        _owners.Add(owned);
     }
 
-    void SdlGpuObjects::Release(SdlGpuOwnedHandles& owner) {
-        owner._handles.Release(*_device);
-        owner._objects = nullptr;
-        const auto found = std::find(_owners.begin(), _owners.end(), &owner);
-        if (found != _owners.end()) {
-            _owners.erase_unsorted(found);
-        }
+    void SdlGpuObjects::Release(SdlGpuOwnedHandles& owned) {
+        _owners.Release(owned, [this](SdlGpuHandles& handles) { handles.Release(*_device); });
     }
 
 }  // namespace BECore

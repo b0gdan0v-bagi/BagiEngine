@@ -50,6 +50,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<String> job;
         BE_REFLECT_FIELD Optional<String> set;
         BE_REFLECT_FIELD Optional<String> state;
+        BE_REFLECT_FIELD Optional<String> unsaved;
     };
 
     /// The reference picture of a run or a set: the same keys and values as `WriteArtGenReference` writes into a preset or a manifest file (a test holds them equal);
@@ -164,6 +165,7 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<ArtGenAcceptedRow> accepted;
         BE_REFLECT_FIELD Optional<ArtGenAtlasAnswer> atlas;
         BE_REFLECT_FIELD String set;
+        BE_REFLECT_FIELD Optional<String> unsaved;
     };
 
     /// `artgen_pick`: `switched` is the acceptor's answer when the pick switched a live row in the game
@@ -174,6 +176,7 @@ namespace BECore {
         BE_REFLECT_FIELD int64_t pick = 0;
         BE_REFLECT_FIELD String set;
         BE_REFLECT_FIELD Optional<ArtGenAcceptAnswer> switched;
+        BE_REFLECT_FIELD Optional<String> unsaved;
     };
 
     /// `artgen_enqueue`: the set that was queued, its jobs in order and the first seed they share
@@ -203,6 +206,7 @@ namespace BECore {
         BE_REFLECT_FIELD int64_t seed = 0;
         BE_REFLECT_FIELD String set;
         BE_REFLECT_FIELD Vector<ArtGenMoreSkippedAnswer> skipped;
+        BE_REFLECT_FIELD Optional<String> unsaved;
     };
 
     /// `artgen_retry`: how many jobs went back to pending
@@ -211,6 +215,7 @@ namespace BECore {
 
         BE_REFLECT_FIELD int32_t retried = 0;
         BE_REFLECT_FIELD String set;
+        BE_REFLECT_FIELD Optional<String> unsaved;
     };
 
     /// A row `artgen_keep` of a whole set left alone because another set accepted its name later
@@ -228,6 +233,7 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<String> kept;
         BE_REFLECT_FIELD Optional<Vector<ArtGenKeepReplacedAnswer>> replaced;
         BE_REFLECT_FIELD String set;
+        BE_REFLECT_FIELD Optional<String> unsaved;
     };
 
     /// What one file of a paid provider or preset is expected to cost at most, USD
@@ -469,6 +475,7 @@ namespace BECore {
         BE_REFLECT_FIELD int64_t seed = 0;
         BE_REFLECT_FIELD String state;
         BE_REFLECT_FIELD Optional<String> target;
+        BE_REFLECT_FIELD Optional<String> unsaved;
     };
 
     /// `artgen_state`: the art generation service as the editor sees it, the run in work, the setup action and a summary of each set

@@ -106,7 +106,7 @@ namespace BECore {
         _saidUnbindInGpuPass = false;
         _saidBoundAtPresent = false;
         // Last: the callback may call the renderer
-        _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));
+        _capture.Answer(std::unexpected(String(kDestroyed)));
     }
 
     void GpuOutputState::SayOnce(bool& said, StringView what) const {

@@ -254,7 +254,8 @@ namespace BECore {
         const ArtInbox& inbox = GetSession().GetInbox();
         bool same = _tiles.size() == order.variants.size();
         for (size_t i = 0; same && i < _tiles.size(); ++i) {
-            same = _tiles[i].path == order.variants[i].path;
+            const ArtInboxVariant& variant = order.variants[i];
+            same = _tiles[i].path == variant.path && _tiles[i].fileSize == variant.fileSize && _tiles[i].fileTimeNs == variant.fileTimeNs;
         }
         if (!same) {
             StopSound();
@@ -264,6 +265,8 @@ namespace BECore {
                 ArtInboxTile& tile = _tiles.emplace_back();
                 tile.seed = variant.seed;
                 tile.path = variant.path;
+                tile.fileSize = variant.fileSize;
+                tile.fileTimeNs = variant.fileTimeNs;
                 tile.kind = variant.kind;
                 if (variant.kind == kKindImage) {
                     tile.texture = resources.Load<ITexture>(StringView(variant.path));
@@ -320,8 +323,17 @@ namespace BECore {
         if (_selected.empty()) {
             return;
         }
-        const auto done = GetSession().SetInboxChoice(StringView(_selected), seed, choice);
-        SetMessage(done ? String() : done.error().message, !done);
+        ArtGenSession& session = GetSession();
+        const auto done = session.SetInboxChoice(StringView(_selected), seed, choice);
+        String message = done ? String() : done.error().message;
+        bool failed = !done;
+        if (const ArtInboxOrder* order = session.GetInbox().Find(StringView(_selected)); done && order != nullptr) {
+            if (const ArtGenSet* set = session.FindSet(StringView(order->set)); set != nullptr && !set->unsaved.empty()) {
+                message = Format("manifest.json is not written: {}; trying again", set->unsaved);
+                failed = true;
+            }
+        }
+        SetMessage(std::move(message), failed);
         _stale = true;
     }
 

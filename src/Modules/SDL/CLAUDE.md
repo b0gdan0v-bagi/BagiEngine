@@ -11,6 +11,7 @@ The web (Emscripten) has no Vulkan: its window config and renderer come from the
 - **`SDL3ApplicationFabric`** creates the window from the config file that `path` names (an empty `path` is a logged error), the renderer that `renderer` names and the events provider. The renderer is `SDLRendererBackend` when `renderer` is empty or the run is headless; `options.backend` overrides the name. `fallbackRenderer` draws when the named one fails to start or no backend registers its name (a warning; without a usable fallback, a logged error and no start), never in a headless run or for `--backend`. The window is made first, so its flags follow the renderer the config names (`SDLUtils::WindowBackendFor`); one that fails with the Vulkan flag is made again without it (not for `--backend=vulkan`).
 - **`SDLFrameWaiter`** is the main loop's `IFrameWaiter` (`BECore/Time/CLAUDE.md`, "The loop"), attached by `SDLEventsProvider`. It flushes the poll sentinel an SDL wait leaves, at which the next `SDL_PollEvent` loop would stop before the input.
 - **`ImageFile.h`** decodes to straight RGBA (`DecodePngOrJpegImage()` for a model's picture). **A side limit holds before a decoder allocates**, so `ReadImageFile` takes only the formats whose sides it can read first. **PNG goes through `stb_image`, as Apple's SDL_image premultiplies alpha.**
+- **`TextureLoading.h`** is the shared part of the backends' texture loaders (the choice by active renderer, the block format asked, the answer of a failed load); a backend keeps a registered loader class with its upload.
 - **`SDLWindowConfig`:** the editor's mirror of it and why it has no cooker: `BECore/Cook/CLAUDE.md`, "Editable configs".
 
 **Rules:** forward declare SDL types in headers. Only `SDLEventsProvider` polls SDL events; engine-facing code uses `IRenderer` / `ITexture`, never raw SDL handles.
@@ -86,3 +87,5 @@ The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and 
 ## ImGui + SDL3
 
 The backends are driven by events, not called from widgets: each renderer backend calls its ImGui backends in the handlers of the `ImGui*Event`s of `RenderEvents`, which `ImGuiWidget` emits, so widget code stays backend-agnostic. The renderer that starts the SDL3 platform backend shuts it down too, after its own; the widget does it, with a warning, for one that does not.
+
+The backends ImGui ships no renderer for (WebGL, WebGPU) write their own, and share through `CoreSDL/ImGuiDrawData.h` what has to stay the same in both: the constants of `ImGui.slang`, what they tell the context, and the scissor of a command (`ImGuiScissor`: every pixel the clip touches, as `ScissorInTarget()` cuts any scissor).

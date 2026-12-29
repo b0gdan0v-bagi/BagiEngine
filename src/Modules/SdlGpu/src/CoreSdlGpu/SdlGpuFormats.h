@@ -32,6 +32,34 @@ namespace BECore {
         return std::nullopt;
     }
 
+    /// The blending of @p blend, as the Vulkan backend's: the alpha is the "over" operator for Alpha and stays the target's for Add and
+    /// Multiply
+    [[nodiscard]] inline SDL_GPUColorTargetBlendState MakeSdlGpuBlendState(BlendMode blend) {
+        SDL_GPUColorTargetBlendState state{};
+        state.enable_blend = true;
+        state.color_blend_op = SDL_GPU_BLENDOP_ADD;
+        state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        switch (blend) {
+            case BlendMode::Alpha:
+                state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+                state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+                state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+                state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+                break;
+            case BlendMode::Add:
+                state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+                state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+                break;
+            case BlendMode::Multiply:
+                state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_DST_COLOR;
+                state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+                break;
+        }
+        return state;
+    }
+
     /// DepthFormat::Depth32Float
     inline constexpr SDL_GPUTextureFormat kSdlGpuDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 
