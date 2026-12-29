@@ -72,9 +72,6 @@ namespace BECore::Tests {
     }
 
     TEST(BE_GPU_SUITE(PassTest), ATargetCallInsideAPassIsSaidOnce) {
-        if (!GpuBackend::SaysATargetCallInsideAPassOnce()) {
-            GTEST_SKIP() << "a defect of the backend: it logs the call every time";
-        }
         GpuBackend::ForEach(kWidth, kHeight, [](IRenderer& backend) { ExpectATargetCallInsideAPassToBeSaidOnce(backend); });
     }
 

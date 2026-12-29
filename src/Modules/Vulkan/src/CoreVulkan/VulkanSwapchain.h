@@ -47,7 +47,6 @@ namespace BECore {
         /// signaled, so the frame must go on.
         VkResult AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore, uint32_t& outImageIndex);
 
-        /// Present the rendered image
         VkResult Present(VulkanDevice& device, VkSemaphore renderFinishedSemaphore, uint32_t imageIndex);
 
         VkSwapchainKHR GetSwapchain() const {

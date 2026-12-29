@@ -23,16 +23,6 @@ namespace BECore {
         *this = {};
     }
 
-    VulkanOwnedHandles::VulkanOwnedHandles(VulkanRetireQueue& queue, const VulkanGpuHandles& handles) : _queue(&queue), _handles(handles) {
-        queue.Adopt(*this);
-    }
-
-    VulkanOwnedHandles::~VulkanOwnedHandles() {
-        if (_queue != nullptr) {
-            _queue->Release(*this);
-        }
-    }
-
     VulkanRetireQueue::~VulkanRetireQueue() {
         Destroy();
     }
@@ -60,11 +50,7 @@ namespace BECore {
         for (Vector<VulkanGpuHandles>& pending : _pending) {
             DestroyPending(pending);
         }
-        for (VulkanOwnedHandles* owner : _owners) {
-            owner->_handles.Destroy(_device);
-            owner->_queue = nullptr;
-        }
-        _owners.clear();
+        _owners.ReleaseAll([this](VulkanGpuHandles& handles) { handles.Destroy(_device); });
         _pending.clear();
         _device = VK_NULL_HANDLE;
     }
@@ -77,16 +63,13 @@ namespace BECore {
         return count;
     }
 
-    void VulkanRetireQueue::Adopt(VulkanOwnedHandles& owner) {
+    void VulkanRetireQueue::Adopt(VulkanOwnedHandles& owned) {
         ASSERT(_device != VK_NULL_HANDLE);
-        _owners.push_back(&owner);
+        _owners.Add(owned);
     }
 
-    void VulkanRetireQueue::Release(VulkanOwnedHandles& owner) {
-        const auto found = std::find(_owners.begin(), _owners.end(), &owner);
-        ASSERT(found != _owners.end());
-        _owners.erase_unsorted(found);
-        _pending[_newestSlot].push_back(owner._handles);
+    void VulkanRetireQueue::Release(VulkanOwnedHandles& owned) {
+        _owners.Release(owned, [this](const VulkanGpuHandles& handles) { _pending[_newestSlot].push_back(handles); });
     }
 
     void VulkanRetireQueue::DestroyFinished(Vector<VulkanGpuHandles>& pending) {

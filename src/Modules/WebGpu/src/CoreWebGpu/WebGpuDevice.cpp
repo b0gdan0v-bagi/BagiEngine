@@ -1,6 +1,7 @@
 #include "WebGpuDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <CoreWebGpu/WebGpuRendererBackend.h>
 
 namespace BECore {
@@ -321,7 +322,7 @@ namespace BECore {
         if (!_recorder.RequirePass("SetFrameGeometry") || !_recorder.AcceptsFrameGeometry(vertices.size(), indices.size())) {
             return;
         }
-        const Span<const std::byte> indexBytes{reinterpret_cast<const std::byte*>(indices.data()), indices.size_bytes()};
+        const Span<const std::byte> indexBytes = AsByteSpan(indices);
         const Optional<WebGpuRingRange> vertexRange = _geometry.Add(vertices);
         const Optional<WebGpuRingRange> indexRange = _geometry.Add(indexBytes);
         _bound.heldVertices = {};

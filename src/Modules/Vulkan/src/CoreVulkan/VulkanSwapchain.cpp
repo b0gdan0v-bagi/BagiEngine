@@ -4,6 +4,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanResult.h>
 #include <optional>
 
@@ -226,24 +227,8 @@ namespace BECore {
     bool VulkanSwapchain::CreateImageViews(VulkanDevice& device, Chain& chain) const {
         chain.imageViews.assign(chain.images.size(), VK_NULL_HANDLE);
         for (size_t i = 0; i < chain.images.size(); ++i) {
-            VkImageViewCreateInfo viewInfo{};
-            viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            viewInfo.image = chain.images[i];
-            viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            viewInfo.format = chain.format;
-
-            viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
-            viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-            viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
-            viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
-
-            viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            viewInfo.subresourceRange.baseMipLevel = 0;
-            viewInfo.subresourceRange.levelCount = 1;
-            viewInfo.subresourceRange.baseArrayLayer = 0;
-            viewInfo.subresourceRange.layerCount = 1;
-
-            if (vkCreateImageView(device.GetDevice(), &viewInfo, nullptr, &chain.imageViews[i]) != VK_SUCCESS) {
+            chain.imageViews[i] = CreateImageView2D(device.GetDevice(), chain.images[i], chain.format, VK_IMAGE_ASPECT_COLOR_BIT, 1);
+            if (chain.imageViews[i] == VK_NULL_HANDLE) {
                 return false;
             }
         }

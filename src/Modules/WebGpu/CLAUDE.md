@@ -46,11 +46,11 @@ The pixels of the back buffer are copied into a buffer in the frame that takes t
 
 ## Resources
 
-- **Release:** a resource holds its texture and view in a `WebGpuOwnedImage`; the backend's `WebGpuResources` releases those of the live resources at `Destroy()` (the device is the page's and outlives the backend, so nothing else would), from then on the handles are null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused.
+- **Release:** a resource holds its texture and view in a `WebGpuOwnedImage` (a `GpuOwned` of `BECore/Renderer/Gpu/`, which holds the rules of ownership); the backend's `WebGpuResources` releases those of the live resources at `Destroy()` (the device is the page's and outlives the backend, so nothing else would), from then on the handles are null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused.
 - **Destroyed in the frame that used it:** a submit that names a destroyed texture fails whole, so while the frame's encoder is open the texture of a released resource is kept until the submit. Whatever records commands elsewhere than in that encoder has to keep the same rule.
 - **Checked before the API:** the device reports a bad call later, as an error of the page that fails the test run, so sizes, pixels and formats are refused by the backend first. A block texture needs sides of whole blocks (the cooker leaves any other picture RGBA8) and a format whose feature the page asked the device for (`SamplesBlockFormat()`).
 - **Textures** are `RGBA8UnormSrgb` (`RGBA8Unorm` for a data texture) with the levels of `MipChain`, `RGBA16Float` with the levels as given, or the blocks of a cooked file. A texture's native handle, like a target's ImGui id, is its `WGPUTextureView`; the sampler is no part of the texture.
-- **Targets** keep the contract of `../SdlGpu/CLAUDE.md`, "Targets": `SetRenderTarget()` clears at once with the colour of the last `Clear()`, else opaque black, and does nothing between frames. A float target is a `CreateColorTarget()` one: no `SetRenderTarget()` target (dropped, logged: the 2D pipelines are the back buffer's format) and no ImGui id. Every WebGPU device draws into `RGBA16Float`, so there is no format to ask about.
+- **Targets** keep the contract of `../SdlGpu/CLAUDE.md`, "Targets": `SetRenderTarget()` clears at once with the colour of the last `Clear()`, else opaque black, and does nothing between frames. A float target is a `CreateColorTarget()` one: no `SetRenderTarget()` target (dropped, logged: the 2D pipelines are the back buffer's format) and no ImGui id. Every WebGPU device draws into `RGBA16Float`, so there is no format to ask about. The rules of the target, clear and capture calls are `GpuOutputState`'s (`BECore/Renderer/Gpu/`), as on the other GPU backends.
 - **Files:** `WebGpuTextureLoader` serves image files while this backend is the active renderer; a file it cannot make a texture of gives a failed one, which nothing draws or counts.
 
 ## `WebGpuDevice`
@@ -69,7 +69,7 @@ The `IGpuDevice` of the backend, from its start to `Destroy()`, with the whole c
 
 ## ImGui
 
-In a window the backend serves `RenderEvents::ImGui*Event` as the WebGL one does, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGpuImGuiRenderer`), since no ImGui backend is vendored for WebGPU. It records into the back buffer's pass with the pipeline of `ImGui.slang`, its own rings and bind groups.
+In a window the backend serves `RenderEvents::ImGui*Event` as the WebGL one does, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGpuImGuiRenderer`), since no ImGui backend is vendored for WebGPU. It records into the back buffer's pass with the pipeline of `ImGui.slang`, its own rings and bind groups. What it does alike with the WebGL one is in `../SDL/CLAUDE.md`, "ImGui + SDL3".
 
 - **Textures:** ImGui asks for them as it goes; they are `RGBA8Unorm`, whose texels are taken as they are. What `ImGui::Image` shows is the `WGPUTextureView` of an engine texture or target.
 - **A released texture** still named by a draw list: a submit that names a destroyed texture fails whole, so a command draws only a view that a live image of `WebGpuResources` has (compared by address, never dereferenced), else nothing.

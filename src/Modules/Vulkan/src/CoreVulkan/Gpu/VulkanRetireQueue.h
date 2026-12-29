@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Renderer/Gpu/GpuOwned.h>
 #include <BECore/Types/Containers.h>
 #include <cstddef>
 #include <cstdint>
@@ -30,31 +31,9 @@ namespace BECore {
         void Destroy(VkDevice device);
     };
 
-    /**
-     * The handles a resource owns, for as long as it lives: a member of the resource. Its destructor hands them to the queue, which destroys them
-     * once no frame can use them. When the queue is destroyed first, it destroys them at once, Get() answers null handles from then on and the
-     * destructor does nothing.
-     */
-    class VulkanOwnedHandles {
-    public:
-        /// @p queue is initialized
-        VulkanOwnedHandles(VulkanRetireQueue& queue, const VulkanGpuHandles& handles);
-        ~VulkanOwnedHandles();
-
-        // The queue keeps the address
-        VulkanOwnedHandles(const VulkanOwnedHandles&) = delete;
-        VulkanOwnedHandles& operator=(const VulkanOwnedHandles&) = delete;
-
-        [[nodiscard]] const VulkanGpuHandles& Get() const {
-            return _handles;
-        }
-
-    private:
-        friend class VulkanRetireQueue;
-
-        VulkanRetireQueue* _queue = nullptr;
-        VulkanGpuHandles _handles;
-    };
+    /// What a resource owns, in a member of it. Releasing it hands the handles to the queue, which destroys them once no frame can use
+    /// them; a queue that is destroyed first destroys them at once
+    using VulkanOwnedHandles = GpuOwned<VulkanGpuHandles, VulkanRetireQueue>;
 
     /**
      * Destroys released GPU objects when it is safe: an object released while a frame is recorded, or after it was submitted, may be used by
@@ -85,17 +64,17 @@ namespace BECore {
         [[nodiscard]] size_t GetPendingCount() const;
 
     private:
-        friend class VulkanOwnedHandles;
+        friend VulkanOwnedHandles;
 
-        void Adopt(VulkanOwnedHandles& owner);
-        void Release(VulkanOwnedHandles& owner);
+        void Adopt(VulkanOwnedHandles& owned);
+        void Release(VulkanOwnedHandles& owned);
         void DestroyFinished(Vector<VulkanGpuHandles>& pending);
         void DestroyPending(Vector<VulkanGpuHandles>& pending);
 
         VkDevice _device = VK_NULL_HANDLE;
         // The released objects by the slot of the newest frame that may use them
         Vector<Vector<VulkanGpuHandles>> _pending;
-        Vector<VulkanOwnedHandles*> _owners;
+        GpuOwnedList<VulkanOwnedHandles> _owners;
         uint32_t _newestSlot = 0;
     };
 

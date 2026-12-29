@@ -126,6 +126,16 @@ namespace BECore::Tests::GpuTargetContract {
         ExpectPixel(ofSecond, 12, 4, kOrange);
     }
 
+    /// Takes a renderer that has started and drawn no frame, and destroys it
+    inline void ExpectTheOutputToHaveASizeFromTheStartToDestroy(IRenderer& renderer) {
+        EXPECT_EQ(renderer.GetOutputWidth(), static_cast<float>(kWidth));
+        EXPECT_EQ(renderer.GetOutputHeight(), static_cast<float>(kHeight));
+
+        renderer.Destroy();
+        EXPECT_EQ(renderer.GetOutputWidth(), 0.0f);
+        EXPECT_EQ(renderer.GetOutputHeight(), 0.0f);
+    }
+
     /// Destroys @p renderer: an empty callback is also safe for a request the renderer refuses
     inline void ExpectAnEmptyCallbackToDropThePendingRequest(IRenderer& renderer) {
         Optional<CaptureResult> pending;
