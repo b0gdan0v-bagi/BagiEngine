@@ -266,30 +266,18 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        /// A string member that may be absent; a member of another type is the caller's mistake
-        std::expected<Optional<String>, ControlError> ReadOptionalString(JsonView params, StringView key) {
-            if (!FindParam(params, key)) {
-                return Optional<String>();
-            }
-            Optional<String> text = GetParamString(params, key);
-            if (!text) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a string", key)));
-            }
-            return text;
-        }
-
         void HandleList(ControlCall& call, const CommandSource& source) {
-            const std::expected<Optional<String>, ControlError> group = ReadOptionalString(call.Params(), "group");
+            const std::expected<Optional<String>, ControlError> group = ReadOptionalParam<String>(call.Params(), "group");
             if (!group) {
                 call.Fail(group.error());
                 return;
             }
-            const std::expected<Optional<String>, ControlError> query = ReadOptionalString(call.Params(), "query");
+            const std::expected<Optional<String>, ControlError> query = ReadOptionalParam<String>(call.Params(), "query");
             if (!query) {
                 call.Fail(query.error());
                 return;
             }
-            const std::expected<Optional<String>, ControlError> id = ReadOptionalString(call.Params(), "id");
+            const std::expected<Optional<String>, ControlError> id = ReadOptionalParam<String>(call.Params(), "id");
             if (!id) {
                 call.Fail(id.error());
                 return;
@@ -478,9 +466,9 @@ namespace BECore {
                 call.Fail(argument.error());
                 return;
             }
-            const Optional<bool> discard = GetParamBool(call.Params(), "discard");
-            if (!discard && FindParam(call.Params(), "discard")) {
-                call.Fail(ControlErrors::kInvalidParams, "'discard' has to be a boolean");
+            const std::expected<Optional<bool>, ControlError> discard = ReadOptionalParam<bool>(call.Params(), "discard");
+            if (!discard) {
+                call.Fail(discard.error());
                 return;
             }
             const EditorCommand* const row = FindRow(source.provider(), *id);
@@ -498,7 +486,7 @@ namespace BECore {
                 return;
             }
             const EditorEndingRow* const ending = FindEndingRow(rowId, argument->value_or(String()));
-            if (ending == nullptr && discard.value_or(false)) {
+            if (ending == nullptr && discard->value_or(false)) {
                 call.Fail(ControlErrors::kInvalidParams, Format("'{}' does not end the editor: it takes no 'discard'", rowId));
                 return;
             }
@@ -518,7 +506,7 @@ namespace BECore {
                                          : Format("'{}' is a button of the panel '{}', which is closed: run '{}' to open it, then '{}' again", rowId, closed->GetPanelTitle(), opener, rowId));
                 return;
             }
-            if (ending != nullptr && !discard.value_or(false)) {
+            if (ending != nullptr && !discard->value_or(false)) {
                 if (const Optional<String> problem = FindUnsavedProblem(rowId, source)) {
                     call.Fail(EditorCommandControlErrors::kUnsavedChanges, *problem);
                     return;
@@ -599,7 +587,7 @@ namespace BECore {
                 call.Fail(EditorControlErrors::kNotEditor, Format("in the Play run mode only '{}' runs: it returns to the editor", toggle));
                 return;
             }
-            if (FindParam(call.Params(), "argument") || FindParam(call.Params(), "discard")) {
+            if (FindParam(call.Params(), "argument") || FindGivenParam(call.Params(), "discard")) {
                 call.Fail(ControlErrors::kInvalidParams, Format("in the Play run mode '{}' takes its 'id' alone", toggle));
                 return;
             }

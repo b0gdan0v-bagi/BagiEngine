@@ -241,11 +241,11 @@ namespace BECore {
             if (!choice) {
                 return std::unexpected(InvalidParams("'choice' must be \"chosen\", \"rejected\" or \"none\""));
             }
-            const Optional<int64_t> seed = GetParamInt(params, "seed");
-            if (IsGiven(params, "seed") && !seed) {
-                return std::unexpected(InvalidParams("'seed' must be an integer"));
+            const std::expected<Optional<int64_t>, ControlError> seed = ReadOptionalParam<int64_t>(params, "seed");
+            if (!seed) {
+                return std::unexpected(seed.error());
             }
-            if (const auto done = SetInboxChoice(StringView(*id), seed, *choice); !done) {
+            if (const auto done = SetInboxChoice(StringView(*id), *seed, *choice); !done) {
                 return std::unexpected(done.error());
             }
             if (const ArtInboxOrder* chosen = inbox.Find(StringView(*id)); chosen != nullptr) {
