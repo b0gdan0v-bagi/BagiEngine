@@ -510,13 +510,18 @@ function(be_link_engine TARGET_NAME)
     # The main thread's stack of macOS and Linux (8 MB) on Windows too, whose default is 1 MB: a script's re-entry into C++ is bounded by
     # Luau's count of nested C calls, which an unoptimised Debug frame of cl outgrows long before that count, and ends as a crash, not
     # as the script's "stack overflow" error. AddressSanitizer's redzones make those frames several times larger again, so its build
-    # reserves more; not without need, because it clears the shadow of a thread's whole reserve at every thread
+    # reserves more; not without need, because on Windows it clears the shadow of a thread's whole reserve at every thread. Apple
+    # clang's instrumented frames are larger than the Windows ones, so macOS takes its own size; only the linker sets it there
+    # (ulimit -s does not help)
     if(WIN32)
         set(BE_STACK_BYTES 8388608)
         if("address" IN_LIST BE_SANITIZERS)
             set(BE_STACK_BYTES 33554432)
         endif()
         target_link_options(${TARGET_NAME} PRIVATE "LINKER:/STACK:${BE_STACK_BYTES}")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND "address" IN_LIST BE_SANITIZERS)
+        # ld reads the size as hexadecimal
+        target_link_options(${TARGET_NAME} PRIVATE "LINKER:-stack_size,0x8000000")
     endif()
 
     # ScriptComponent registers in a static initializer as well: every game can name it in a scene file
