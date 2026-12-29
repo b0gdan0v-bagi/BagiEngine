@@ -74,7 +74,7 @@
     <item component="ColliderComponent" field="offset" text="Where the shape sits, in scene units from the centre of the node's box, before the scale of the node." />
     <item component="ColliderComponent" field="reportContacts" text="Sends the collider a PhysicsContactEvent about its touches and hits." />
     <item component="ColliderComponent" field="restitution" text="Bounce, no unit: 0 does not bounce, 1 bounces back at the speed it came. A 3D body has one, that of its first collider." />
-    <item component="ColliderComponent" field="sensor" text="Detects shapes that enter it, and neither pushes nor is pushed. A 3D world makes no sensor shape yet." />
+    <item component="ColliderComponent" field="sensor" text="Detects shapes that enter it, and neither pushes nor is pushed." />
     <item component="DecalComponent" field="angleFadeEnd" text="Degrees between the surface normal and the +Y of the box from which the decal is gone, so it does not smear down the sides of what it lies on." />
     <item component="DecalComponent" field="angleFadeStart" text="Degrees between the surface normal and the +Y of the box up to which the decal is whole; it fades out from here to Angle Fade End." />
     <item component="DecalComponent" field="drawDistance" text="Metres from the camera beyond which the decal is not drawn. 0: no limit." />
