@@ -1031,6 +1031,9 @@ namespace BECore::Tests {
         }
     }
 
+// Pins the deprecated form until it is removed
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(BinaryDeserializerTest, ANameThatIsNotInTheTableIsNotFound) {
         for (const uint16_t version : kTabledVersions) {
             SCOPED_TRACE(Format("version {}", version).c_str());
@@ -1046,6 +1049,14 @@ namespace BECore::Tests {
             EXPECT_EQ(LastError(reader), "Element not found");
             EXPECT_EQ(value, 5);
 
+            // An object of the name is no value
+            reader.ClearErrors();
+            EXPECT_FALSE(reader.ReadAttribute("o", value));
+            EXPECT_FALSE(reader.HasErrors());
+            EXPECT_FALSE(reader.Read("o", value));
+            EXPECT_EQ(LastError(reader), "Element not found");
+            EXPECT_EQ(value, 5);
+
             // In the table, but not in this scope
             reader.ClearErrors();
             ASSERT_TRUE(reader.BeginObject("o"));
@@ -1056,6 +1067,7 @@ namespace BECore::Tests {
             EXPECT_EQ(value, 2);
         }
     }
+#pragma GCC diagnostic pop
 
     TEST(BinaryDeserializerTest, ACorruptStringTableIsRefusedAndNothingIsReadable) {
         const Vector<BinaryStreams::Entry> tree = {Number("a", 1), BinaryStreams::Object("o", {Number("bb", 2)}), Pooled("c", "bb")};

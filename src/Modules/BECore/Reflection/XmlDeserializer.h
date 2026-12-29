@@ -68,19 +68,19 @@ namespace BECore {
          */
         bool LoadFromXmlNode(const XmlNode& node, const XmlLineIndex* lines = nullptr);
 
-        bool Read(StringView name, bool& outValue) override;
-        bool Read(StringView name, int8_t& outValue) override;
-        bool Read(StringView name, uint8_t& outValue) override;
-        bool Read(StringView name, int16_t& outValue) override;
-        bool Read(StringView name, uint16_t& outValue) override;
-        bool Read(StringView name, int32_t& outValue) override;
-        bool Read(StringView name, uint32_t& outValue) override;
-        bool Read(StringView name, int64_t& outValue) override;
-        bool Read(StringView name, uint64_t& outValue) override;
-        bool Read(StringView name, float& outValue) override;
-        bool Read(StringView name, double& outValue) override;
-        bool Read(StringView name, String& outValue) override;
-        bool Read(StringView name, PoolString& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, bool& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, int8_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, uint8_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, int16_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, uint16_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, int32_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, uint32_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, int64_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, uint64_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, float& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, double& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, String& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, PoolString& outValue) override;
 
         bool ReadAttribute(StringView name, bool& outValue) override;
         bool ReadAttribute(StringView name, int8_t& outValue) override;

@@ -228,6 +228,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(reader.HasKey("flag"));
     }
 
+// Pins the deprecated form until it is removed
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    TEST(JsonDeserializerTest, TheDeprecatedReadOfAMissingKeyIsNoError) {
+        const String document = R"({"present":7})";
+        JsonDeserializer reader;
+        ASSERT_TRUE(reader.Load(document));
+
+        int32_t value = 5;
+        EXPECT_FALSE(reader.Read("missing", value));
+        EXPECT_FALSE(reader.HasErrors());
+        EXPECT_EQ(value, 5);
+        EXPECT_TRUE(reader.Read("present", value));
+        EXPECT_EQ(value, 7);
+    }
+#pragma GCC diagnostic pop
+
     // -------------------------------------------------------------------------
     // Strict values
     // -------------------------------------------------------------------------

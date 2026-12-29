@@ -49,6 +49,9 @@ namespace BECore {
     /**
      * @brief Interface for deserialization (reading data)
      *
+     * A value is read with ReadAttribute. The deprecated `Read` is a second form that only an XML document tells apart, as the text of a
+     * child element: by default it is ReadAttribute behind FindsElement, so a reader with one form of a value overrides only those.
+     *
      * Path tracking is maintained automatically when subclasses call
      * PushPathSegment / PushPathArrayIndex / PopPathSegment in their
      * BeginObject / EndObject / BeginArray / EndArray / BeginArrayElement /
@@ -58,28 +61,45 @@ namespace BECore {
     public:
         virtual ~IDeserializer() = default;
 
-        // =================================================================
-        // Primitive types deserialization (from child elements)
-        // =================================================================
-
-        virtual bool Read(StringView name, bool& outValue) = 0;
-        virtual bool Read(StringView name, int8_t& outValue) = 0;
-        virtual bool Read(StringView name, uint8_t& outValue) = 0;
-        virtual bool Read(StringView name, int16_t& outValue) = 0;
-        virtual bool Read(StringView name, uint16_t& outValue) = 0;
-        virtual bool Read(StringView name, int32_t& outValue) = 0;
-        virtual bool Read(StringView name, uint32_t& outValue) = 0;
-        virtual bool Read(StringView name, int64_t& outValue) = 0;
-        virtual bool Read(StringView name, uint64_t& outValue) = 0;
-        virtual bool Read(StringView name, float& outValue) = 0;
-        virtual bool Read(StringView name, double& outValue) = 0;
-
-        // =================================================================
-        // String types deserialization (from child elements)
-        // =================================================================
-
-        virtual bool Read(StringView name, String& outValue) = 0;
-        virtual bool Read(StringView name, PoolString& outValue) = 0;
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, bool& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, int8_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, uint8_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, int16_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, uint16_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, int32_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, uint32_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, int64_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, uint64_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, float& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, double& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, String& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, PoolString& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
 
         // =================================================================
         // Attribute deserialization (from XML attributes, inline for binary)
@@ -433,6 +453,15 @@ namespace BECore {
         IDeserializer& operator=(const IDeserializer&) = default;
         IDeserializer(IDeserializer&&) = default;
         IDeserializer& operator=(IDeserializer&&) = default;
+
+        /**
+         * @brief Whether the deprecated `Read` of @p name goes on to read; on false it reads nothing and answers false
+         *
+         * True by default, which leaves a missing key to ReadAttribute. A reader whose `Read` reports a missing element does it here.
+         */
+        virtual bool FindsElement(StringView /*name*/) {
+            return true;
+        }
 
         /**
          * @brief Whether a text of @p length bytes may become a PoolString; when not, reports the limit and the length under @p key

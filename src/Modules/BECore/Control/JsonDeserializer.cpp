@@ -486,58 +486,6 @@ namespace BECore {
         return ReadPoolString(name, outValue);
     }
 
-    bool JsonDeserializer::Read(StringView name, bool& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, int8_t& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, uint8_t& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, int16_t& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, uint16_t& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, int32_t& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, uint32_t& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, int64_t& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, uint64_t& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, float& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, double& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, String& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
-    bool JsonDeserializer::Read(StringView name, PoolString& outValue) {
-        return ReadAttribute(name, outValue);
-    }
-
     // =============================================================================
     // Scopes
     // =============================================================================

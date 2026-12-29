@@ -86,7 +86,7 @@ namespace BECore::BinaryFormat {
         inline constexpr uint8_t PoolString = 15;  ///< Versions 2 and 3: a u32 index into the string table or the pool section
     }  // namespace Tag
 
-    /// Bool..Double, String and PoolString: entries read by Read() / ReadAttribute().
+    /// Bool..Double, String and PoolString: entries read by ReadAttribute().
     constexpr bool IsScalarTag(uint8_t tag) {
         return (tag >= Tag::Bool && tag <= Tag::String) || tag == Tag::PoolString;
     }

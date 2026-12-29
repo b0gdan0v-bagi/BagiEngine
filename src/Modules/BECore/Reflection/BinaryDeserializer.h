@@ -34,10 +34,10 @@ namespace BECore {
      * The whole buffer is validated when it is loaded (header, the tables, sizes, tags, indices, nesting), so reading from
      * a truncated or corrupt buffer fails in the Load*() call and never reads out of bounds afterwards.
      * Strings are interned only when asked for: names and String values never, a PoolString value on the first Read of one
-     * (see Read(StringView, PoolString&)), so a file that is only peeked at grows no pool.
-     * Errors follow XmlDeserializer: Read() reports a missing entry, ReadAttribute() and BeginObject()
-     * stay silent (the field may be optional). A type mismatch is reported by both, because the data
-     * is there but is not what the reader expects.
+     * (see ReadAttribute(StringView, PoolString&)), so a file that is only peeked at grows no pool.
+     * Errors follow XmlDeserializer: ReadAttribute() and BeginObject() stay silent on a missing entry
+     * (the field may be optional), the deprecated Read() reports it. A type mismatch is reported by
+     * both, because the data is there but is not what the reader expects.
      */
     class BinaryDeserializer : public IDeserializer {
     public:
@@ -57,7 +57,7 @@ namespace BECore {
          * @brief Load and validate a buffer written by BinarySerializer, borrowing it (nothing is copied)
          *
          * The memory must stay alive and unchanged until the next Load*(), a failed load or the destruction of
-         * the reader: the reader does not check it, and Read(String) / Read(PoolString) copy out of it only when asked.
+         * the reader: the reader does not check it, and a read of a text copies out of it only when asked.
          * Bytes that point into this reader's own storage are not supported. A moved reader keeps the view.
          * Refused like LoadFromBuffer().
          *
@@ -103,36 +103,9 @@ namespace BECore {
         bool LoadFromFile(const Path& path);
 
         // =================================================================
-        // IDeserializer interface - Read methods
+        // IDeserializer interface
         // =================================================================
 
-        bool Read(StringView name, bool& outValue) override;
-        bool Read(StringView name, int8_t& outValue) override;
-        bool Read(StringView name, uint8_t& outValue) override;
-        bool Read(StringView name, int16_t& outValue) override;
-        bool Read(StringView name, uint16_t& outValue) override;
-        bool Read(StringView name, int32_t& outValue) override;
-        bool Read(StringView name, uint32_t& outValue) override;
-        bool Read(StringView name, int64_t& outValue) override;
-        bool Read(StringView name, uint64_t& outValue) override;
-        bool Read(StringView name, float& outValue) override;
-        bool Read(StringView name, double& outValue) override;
-        /// Takes a String or a PoolString entry (a field that changes between the two keeps loading)
-        bool Read(StringView name, String& outValue) override;
-
-        /**
-         * @brief Takes a String or a PoolString entry
-         *
-         * In content mode (LoadFromContent) the value is `content.strings[index]`: no intern happens. Otherwise the
-         * first call after a load of version 2 or 3 interns, in one PoolString::InternBatch, every distinct text that a
-         * PoolString entry of the file refers to (version 3: every entry of the pool section, hashed here, never trusted from
-         * the file); later calls take the result. A text over ReaderLimits::kMaxPoolStringBytes
-         * is not in the batch and is the error of AcceptPoolStringLength. A String entry (and any entry of version 1) is
-         * interned when it is read, one text at a time.
-         */
-        bool Read(StringView name, PoolString& outValue) override;
-
-        // Binary has no attributes: these read the same entries as Read(), but a missing entry is not an error
         bool ReadAttribute(StringView name, bool& outValue) override;
         bool ReadAttribute(StringView name, int8_t& outValue) override;
         bool ReadAttribute(StringView name, uint8_t& outValue) override;
@@ -144,7 +117,19 @@ namespace BECore {
         bool ReadAttribute(StringView name, uint64_t& outValue) override;
         bool ReadAttribute(StringView name, float& outValue) override;
         bool ReadAttribute(StringView name, double& outValue) override;
+        /// Takes a String or a PoolString entry (a field that changes between the two keeps loading)
         bool ReadAttribute(StringView name, String& outValue) override;
+
+        /**
+         * @brief Takes a String or a PoolString entry
+         *
+         * In content mode (LoadFromContent) the value is `content.strings[index]`: no intern happens. Otherwise the
+         * first call after a load of version 2 or 3 interns, in one PoolString::InternBatch, every distinct text that a
+         * PoolString entry of the file refers to (version 3: every entry of the pool section, hashed here, never trusted from
+         * the file); later calls take the result. A text over ReaderLimits::kMaxPoolStringBytes
+         * is not in the batch and is the error of AcceptPoolStringLength. A String entry (and any entry of version 1) is
+         * interned when it is read, one text at a time.
+         */
         bool ReadAttribute(StringView name, PoolString& outValue) override;
 
         bool BeginObject(StringView name) override;
@@ -164,6 +149,7 @@ namespace BECore {
 
     protected:
         void AddError(StringView path, StringView message, int32_t line) override;
+        bool FindsElement(StringView name) override;
 
     private:
         friend struct Tests::BinaryDeserializerAccess;  // reads _hasDuplicateNames: the fast lookup is a test subject
@@ -216,14 +202,14 @@ namespace BECore {
         /// Parse the entry at @p position of the open stream (either version); false only on a stream that was not validated
         bool ParseAt(size_t position, size_t scopeEnd, BinaryFormat::EntryView& outEntry) const;
 
-        /// Find a scalar entry of any type. Reports "Element not found" only if @p reportMissing.
-        bool FindScalarEntry(StringView name, bool reportMissing, BinaryFormat::EntryView& outEntry);
+        /// Find a scalar entry of any type
+        bool FindScalarEntry(StringView name, BinaryFormat::EntryView& outEntry);
 
         /// Find a scalar entry and check its tag. Reports "Type mismatch" for another one.
-        bool FindScalar(StringView name, uint8_t expectedTag, bool reportMissing, BinaryFormat::EntryView& outEntry);
+        bool FindScalar(StringView name, uint8_t expectedTag, BinaryFormat::EntryView& outEntry);
 
         /// Find a String or PoolString entry and give its text (inline, or from the string table or the pool section)
-        bool FindText(StringView name, bool reportMissing, BinaryFormat::EntryView& outEntry, StringView& outText);
+        bool FindText(StringView name, BinaryFormat::EntryView& outEntry, StringView& outText);
 
         /// Interns the strings of the file that PoolString entries refer to, once per load
         void InternTableStrings();
@@ -234,10 +220,8 @@ namespace BECore {
         /// Version 3: the text of entry @p index of the pool section, a view over the stream; @p index must be below the section's count
         StringView PoolEntryText(size_t index);
 
-        bool ReadPoolString(StringView name, bool reportMissing, PoolString& outValue);
-
         template <typename T>
-        bool ReadScalar(StringView name, T& outValue, bool reportMissing);
+        bool ReadScalar(StringView name, T& outValue);
 
         /// The checks of every load, on bytes that are not kept yet. Records the error and returns false on a refusal.
         bool Validate(const uint8_t* data, size_t size, Checked& outChecked, const BinaryContent* content = nullptr);

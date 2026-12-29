@@ -450,18 +450,21 @@ namespace BECore {
         return FindEntry(name, [](uint8_t) { return true; }, false, entry);
     }
 
-    bool BinaryDeserializer::FindScalarEntry(StringView name, bool reportMissing, BinaryFormat::EntryView& outEntry) {
-        if (!FindEntry(name, &BinaryFormat::IsScalarTag, true, outEntry)) {
-            if (reportMissing) {
-                ReportError(name, "Element not found");
-            }
+    bool BinaryDeserializer::FindsElement(StringView name) {
+        BinaryFormat::EntryView entry;
+        if (!FindEntry(name, &BinaryFormat::IsScalarTag, false, entry)) {
+            ReportError(name, "Element not found");
             return false;
         }
         return true;
     }
 
-    bool BinaryDeserializer::FindScalar(StringView name, uint8_t expectedTag, bool reportMissing, BinaryFormat::EntryView& outEntry) {
-        if (!FindScalarEntry(name, reportMissing, outEntry)) {
+    bool BinaryDeserializer::FindScalarEntry(StringView name, BinaryFormat::EntryView& outEntry) {
+        return FindEntry(name, &BinaryFormat::IsScalarTag, true, outEntry);
+    }
+
+    bool BinaryDeserializer::FindScalar(StringView name, uint8_t expectedTag, BinaryFormat::EntryView& outEntry) {
+        if (!FindScalarEntry(name, outEntry)) {
             return false;
         }
         if (outEntry.tag != expectedTag) {
@@ -471,8 +474,8 @@ namespace BECore {
         return true;
     }
 
-    bool BinaryDeserializer::FindText(StringView name, bool reportMissing, BinaryFormat::EntryView& outEntry, StringView& outText) {
-        if (!FindScalarEntry(name, reportMissing, outEntry)) {
+    bool BinaryDeserializer::FindText(StringView name, BinaryFormat::EntryView& outEntry, StringView& outText) {
+        if (!FindScalarEntry(name, outEntry)) {
             return false;
         }
         if (!BinaryFormat::IsTextTag(outEntry.tag)) {
@@ -564,9 +567,9 @@ namespace BECore {
     // =============================================================================
 
     template <typename T>
-    bool BinaryDeserializer::ReadScalar(StringView name, T& outValue, bool reportMissing) {
+    bool BinaryDeserializer::ReadScalar(StringView name, T& outValue) {
         BinaryFormat::EntryView entry;
-        if (!FindScalar(name, BinaryFormat::TagFor<T>(), reportMissing, entry)) {
+        if (!FindScalar(name, BinaryFormat::TagFor<T>(), entry)) {
             return false;
         }
 
@@ -579,64 +582,64 @@ namespace BECore {
         return true;
     }
 
-    bool BinaryDeserializer::Read(StringView name, bool& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, bool& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, int8_t& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, int8_t& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, uint8_t& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, uint8_t& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, int16_t& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, int16_t& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, uint16_t& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, uint16_t& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, int32_t& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, int32_t& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, uint32_t& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, uint32_t& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, int64_t& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, int64_t& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, uint64_t& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, uint64_t& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, float& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, float& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, double& outValue) {
-        return ReadScalar(name, outValue, true);
+    bool BinaryDeserializer::ReadAttribute(StringView name, double& outValue) {
+        return ReadScalar(name, outValue);
     }
 
-    bool BinaryDeserializer::Read(StringView name, String& outValue) {
+    bool BinaryDeserializer::ReadAttribute(StringView name, String& outValue) {
         BinaryFormat::EntryView entry;
         StringView text;
-        if (!FindText(name, true, entry, text)) {
+        if (!FindText(name, entry, text)) {
             return false;
         }
         outValue.assign(text.data(), text.size());
         return true;
     }
 
-    bool BinaryDeserializer::ReadPoolString(StringView name, bool reportMissing, PoolString& outValue) {
+    bool BinaryDeserializer::ReadAttribute(StringView name, PoolString& outValue) {
         BinaryFormat::EntryView entry;
         StringView text;
-        if (!FindText(name, reportMissing, entry, text)) {
+        if (!FindText(name, entry, text)) {
             return false;
         }
         if (!AcceptPoolStringLength(name, text.size())) {
@@ -664,72 +667,6 @@ namespace BECore {
         }
         outValue = PoolString::Intern(text);
         return true;
-    }
-
-    bool BinaryDeserializer::Read(StringView name, PoolString& outValue) {
-        return ReadPoolString(name, true, outValue);
-    }
-
-    // =============================================================================
-    // ReadAttribute methods (a missing entry is not an error: the field may be optional)
-    // =============================================================================
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, bool& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, int8_t& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, uint8_t& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, int16_t& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, uint16_t& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, int32_t& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, uint32_t& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, int64_t& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, uint64_t& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, float& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, double& outValue) {
-        return ReadScalar(name, outValue, false);
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, String& outValue) {
-        BinaryFormat::EntryView entry;
-        StringView text;
-        if (!FindText(name, false, entry, text)) {
-            return false;
-        }
-        outValue.assign(text.data(), text.size());
-        return true;
-    }
-
-    bool BinaryDeserializer::ReadAttribute(StringView name, PoolString& outValue) {
-        return ReadPoolString(name, false, outValue);
     }
 
     // =============================================================================

@@ -89,20 +89,6 @@ namespace BECore {
             _expectedForm = form;
         }
 
-        bool Read(StringView name, bool& outValue) override;
-        bool Read(StringView name, int8_t& outValue) override;
-        bool Read(StringView name, uint8_t& outValue) override;
-        bool Read(StringView name, int16_t& outValue) override;
-        bool Read(StringView name, uint16_t& outValue) override;
-        bool Read(StringView name, int32_t& outValue) override;
-        bool Read(StringView name, uint32_t& outValue) override;
-        bool Read(StringView name, int64_t& outValue) override;
-        bool Read(StringView name, uint64_t& outValue) override;
-        bool Read(StringView name, float& outValue) override;
-        bool Read(StringView name, double& outValue) override;
-        bool Read(StringView name, String& outValue) override;
-        bool Read(StringView name, PoolString& outValue) override;
-
         bool ReadAttribute(StringView name, bool& outValue) override;
         bool ReadAttribute(StringView name, int8_t& outValue) override;
         bool ReadAttribute(StringView name, uint8_t& outValue) override;
@@ -132,7 +118,7 @@ namespace BECore {
         }
 
         /// With diagnostics on, an object scope that ends holding a key nothing asked for reports "Unknown key 'x'", with "did you mean 'y'?"
-        /// when a key asked in that scope is near. Asked is what counts, not read: Read, ReadAttribute, BeginObject, BeginArray, HasKey and
+        /// when a key asked in that scope is near. Asked is what counts, not read: ReadAttribute, BeginObject, BeginArray, HasKey and
         /// NoteKnownKey name a key, so a value that fails to read is no unknown key. A scope is checked once, when it ends or, for the root,
         /// at FinishLoad; an array scope has no members of its own. Set the mode before the load.
         bool HasKey(StringView name) const override;

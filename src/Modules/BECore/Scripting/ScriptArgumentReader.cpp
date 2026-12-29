@@ -46,7 +46,7 @@ namespace BECore {
 
     }  // namespace
 
-    bool ScriptArgumentReader::Read(StringView name, String& outValue) {
+    bool ScriptArgumentReader::ReadAttribute(StringView name, String& outValue) {
         const HeldValues held(_values);
         const ScriptValue value = Find(name);
         if (std::holds_alternative<std::monostate>(value)) {
@@ -64,7 +64,7 @@ namespace BECore {
         return true;
     }
 
-    bool ScriptArgumentReader::Read(StringView name, PoolString& outValue) {
+    bool ScriptArgumentReader::ReadAttribute(StringView name, PoolString& outValue) {
         const HeldValues held(_values);
         const ScriptValue value = Find(name);
         if (std::holds_alternative<std::monostate>(value)) {
