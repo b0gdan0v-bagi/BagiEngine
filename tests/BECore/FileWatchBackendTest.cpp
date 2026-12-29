@@ -1,3 +1,4 @@
+#include <BECore/FileSystem/FileWatchRecovery.h>
 #include <BECore/FileSystem/IFileWatchBackend.h>
 #include <BECore/FileSystem/PlatformFileWatchBackend.h>
 #include <BECore/FileSystem/PollingFileWatchBackend.h>
@@ -635,6 +636,152 @@ namespace BECore::Tests {
         PostTree(_sink, Dir() / "missing", true);
 
         EXPECT_EQ(_sink.Count(), 0u);
+    }
+
+    /// Folders as inotify sees them, and the watches over them: a folder keeps its identity when it is moved, and the descriptor goes
+    /// with the identity, so watching it again gives the same one
+    class FileWatchRecoveryTest : public ::testing::Test {
+    protected:
+        void Make(const Path& folder) {
+            _folders.push_back(Folder{folder, ++_made});
+        }
+
+        void Move(const Path& from, const Path& to) {
+            for (Folder& folder : _folders) {
+                if (folder.path.IsUnder(from)) {
+                    const Path below = folder.path.Relative(from);
+                    folder.path = below.Empty() ? to : to / below;
+                }
+            }
+        }
+
+        void Remove(const Path& top) {
+            for (size_t i = _folders.size(); i-- > 0;) {
+                if (_folders[i].path.IsUnder(top)) {
+                    _folders.erase(_folders.begin() + static_cast<ptrdiff_t>(i));
+                }
+            }
+        }
+
+        void Watch(const Path& root, bool recursive) {
+            for (const Folder& folder : _folders) {
+                if (recursive ? folder.path.IsUnder(root) : folder.path == root) {
+                    _watched.push_back(FileWatchDescriptor{folder.identity, folder.path, root, recursive});
+                }
+            }
+        }
+
+        /// The released descriptors, sorted
+        Vector<int> Rewatch() {
+            Vector<int> released = RewatchRecursiveRoots(_watched, [this](const Path& root) { Watch(root, true); });
+            eastl::sort(released.begin(), released.end());
+            return released;
+        }
+
+        int Identity(const Path& path) const {
+            for (const Folder& folder : _folders) {
+                if (folder.path == path) {
+                    return folder.identity;
+                }
+            }
+            return 0;
+        }
+
+        /// How many entries of @p root watch the folder @p path, with the descriptor @p wd
+        size_t CountWatches(const Path& root, const Path& path, int wd) const {
+            size_t count = 0;
+            for (const FileWatchDescriptor& entry : _watched) {
+                count += entry.root == root && entry.dir == path && entry.wd == wd ? 1 : 0;
+            }
+            return count;
+        }
+
+        struct Folder {
+            Path path;
+            int identity = 0;
+        };
+
+        Vector<Folder> _folders;
+        Vector<FileWatchDescriptor> _watched;
+        int _made = 0;
+    };
+
+    TEST_F(FileWatchRecoveryTest, AFolderMadeDuringTheLossIsWatched) {
+        Make("/w");
+        Watch("/w", true);
+        Make("/w/new");
+
+        EXPECT_TRUE(Rewatch().empty());
+
+        EXPECT_EQ(CountWatches("/w", "/w/new", Identity("/w/new")), 1u);
+        EXPECT_EQ(_watched.size(), 2u);
+    }
+
+    TEST_F(FileWatchRecoveryTest, AFolderMovedWithinTheTreeKeepsItsDescriptorUnderTheNewPath) {
+        Make("/w");
+        Make("/w/before");
+        Watch("/w", true);
+        const int moved = Identity("/w/before");
+        Move("/w/before", "/w/after");
+
+        EXPECT_TRUE(Rewatch().empty());
+
+        EXPECT_EQ(CountWatches("/w", "/w/after", moved), 1u);
+        EXPECT_EQ(CountWatches("/w", "/w/before", moved), 0u);
+    }
+
+    TEST_F(FileWatchRecoveryTest, TheDescriptorsOfFoldersMovedAwayOrRemovedAreReleased) {
+        Make("/w");
+        Make("/w/moved");
+        Make("/w/removed");
+        Watch("/w", true);
+        const int moved = Identity("/w/moved");
+        const int removed = Identity("/w/removed");
+        Move("/w/moved", "/elsewhere");
+        Remove("/w/removed");
+
+        EXPECT_EQ(Rewatch(), (Vector<int>{moved, removed}));
+        EXPECT_EQ(_watched.size(), 1u);
+    }
+
+    TEST_F(FileWatchRecoveryTest, ADescriptorAnotherRootHoldsIsNotReleased) {
+        Make("/a");
+        Make("/a/single");
+        Make("/a/crossing");
+        Make("/b");
+        Watch("/a/single", false);
+        Watch("/a", true);
+        Watch("/b", true);
+        const int single = Identity("/a/single");
+        const int crossing = Identity("/a/crossing");
+        Move("/a/single", "/elsewhere");
+        Move("/a/crossing", "/b/crossing");
+
+        EXPECT_TRUE(Rewatch().empty());
+
+        EXPECT_EQ(CountWatches("/a/single", "/a/single", single), 1u);
+        EXPECT_EQ(CountWatches("/b", "/b/crossing", crossing), 1u);
+    }
+
+    TEST_F(FileWatchRecoveryTest, ANonRecursiveRootIsNotWalkedAgain) {
+        Make("/w");
+        Watch("/w", false);
+        Make("/w/new");
+
+        EXPECT_TRUE(Rewatch().empty());
+
+        EXPECT_EQ(_watched.size(), 1u);
+    }
+
+    TEST_F(FileWatchRecoveryTest, ALossIsPostedFromTheWatchedFolderDownToWhatTheEventNames) {
+        const Path root = "/a/b";
+        EXPECT_EQ(FindLostSubtree(root, "/a/b/c"), Path("/a/b/c"));
+        EXPECT_EQ(FindLostSubtree(root, "/a/b"), root);
+        EXPECT_EQ(FindLostSubtree(root, "/a/b/"), root);
+        EXPECT_EQ(FindLostSubtree(root, "/a"), root);
+        EXPECT_EQ(FindLostSubtree(root, "/"), root);
+        EXPECT_TRUE(FindLostSubtree(root, "/a/bc").Empty());
+        EXPECT_TRUE(FindLostSubtree(root, "/x/y").Empty());
     }
 
     /// The polling backend alone: its clock is a parameter, so these cases never sleep or wait

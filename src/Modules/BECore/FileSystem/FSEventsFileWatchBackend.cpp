@@ -1,6 +1,7 @@
 #if defined(__APPLE__)
 
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/FileWatchRecovery.h>
 #include <BECore/FileSystem/IFileWatchBackend.h>
 #include <BECore/FileSystem/PlatformFileWatchBackend.h>
 #include <CoreServices/CoreServices.h>
@@ -206,12 +207,14 @@ namespace BECore {
                     const Path path = Path(StringView(paths[i])).LexicallyNormal();
                     const bool lostEvents = (flags[i] & kLostEventsFlags) != 0;
                     for (const Watch& watch : snapshot.watches) {
-                        if (!path.IsUnder(watch.real)) {
+                        if (lostEvents) {
+                            // The events of this subtree are gone: everything in it may have changed. It may be named by a folder above the watched one
+                            if (const Path lost = FindLostSubtree(watch.real, path); !lost.Empty()) {
+                                PostSubtree(*snapshot.sink, watch, lost);
+                            }
                             continue;
                         }
-                        if (lostEvents) {
-                            // The events of this subtree are gone: everything in it may have changed
-                            PostSubtree(*snapshot.sink, watch, path);
+                        if (!path.IsUnder(watch.real)) {
                             continue;
                         }
                         // The directory itself changes whenever something in it does and says nothing the event of the file did not
