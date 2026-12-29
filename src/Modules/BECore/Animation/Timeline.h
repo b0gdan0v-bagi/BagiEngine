@@ -116,12 +116,12 @@ namespace BECore {
         }
 
         /**
-         * @brief Applies the state of the timeline at @p time seconds since its start (the rules are in the class comment).
+         * @brief Applies the state of the timeline at @p time seconds since its start (the rules: `Animation/CLAUDE.md`).
          *
          * @p time must never go back between two calls; `Reset()` starts over. A negative @p time counts as zero, NaN is ignored (so is a
          * time that is not finite, for an endless timeline), and a call after the timeline is finished does nothing. A @p time that spans
-         * several iterations crosses every one of them: each ends with its exact final values and its callbacks (up to the class comment's
-         * "Cost").
+         * several iterations crosses every one of them: each ends with its exact final values and its callbacks (up to the
+         * bound of one call: rule 13 there).
          */
         void Evaluate(float time);
 
