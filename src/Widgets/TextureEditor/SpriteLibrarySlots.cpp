@@ -1,6 +1,7 @@
 #include "SpriteLibrarySlots.h"
 
 #include <BECore/Resource/TextureLibrary.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
@@ -105,7 +106,7 @@ namespace BECore {
         const ImVec2 imageMax(_imageOrigin.x + displayWidth, _imageOrigin.y + displayHeight);
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        const ImTextureID textureId = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
+        const ImTextureID textureId = ToImTextureId(*texture);
         drawList->AddImage(textureId, _imageOrigin, imageMax, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f));
         if (!packed && _model.GetView().slice.open) {
             _model.GetSlicePanel().DrawOverlay(drawList, entry->texturePath, _imageOrigin, _imageScaleX, _imageScaleY);

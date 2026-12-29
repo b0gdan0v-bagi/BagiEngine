@@ -23,6 +23,7 @@
 #include <Generated/ViewportWidget.gen.hpp>
 #include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -642,7 +643,7 @@ namespace BECore {
                                            bool imageHovered) {
         ImDrawList* const drawList = ImGui::GetWindowDrawList();
         drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
-        drawList->AddImage(reinterpret_cast<ImTextureID>(_renderTarget->GetImGuiTextureId()), frame.origin, frame.end);
+        drawList->AddImage(ToImTextureId(*_renderTarget), frame.origin, frame.end);
         drawList->PopClipRect();
 
         DrawGrid(frame);

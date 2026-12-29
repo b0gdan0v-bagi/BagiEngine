@@ -9,6 +9,7 @@
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/AssetInspector/PreviewPicture.h>
 #include <Widgets/AssetInspector/TerrainFilesControl.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
@@ -164,7 +165,7 @@ namespace BECore {
         if (fit.w <= 0.0f) {
             return;
         }
-        ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(_picture->GetNativeHandle())), ImVec2(fit.w, fit.h));
+        ImGui::Image(ToImTextureId(*_picture), ImVec2(fit.w, fit.h));
     }
 
     void HeightMapAssetInspector::Draw() {

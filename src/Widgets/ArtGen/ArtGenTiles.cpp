@@ -1,6 +1,7 @@
 #include "ArtGenTiles.h"
 
 #include <Widgets/ArtGen/Inbox/ArtInboxWaveform.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
 
@@ -34,7 +35,7 @@ namespace BECore {
             drawList->AddRectFilled(origin, corner, ImGui::GetColorU32(palette.frameBg));
             return false;
         }
-        const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
+        const auto id = ToImTextureId(*texture);
         DrawArtGenChecker(drawList, origin, size, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg));
         drawList->AddImage(id, origin, corner);
         return true;

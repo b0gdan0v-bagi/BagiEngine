@@ -1,6 +1,7 @@
 #include "SpriteAtlasPreviewPanel.h"
 
 #include <Generated/SpriteAtlasPreviewPanel.gen.hpp>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanel.h>
@@ -172,7 +173,7 @@ namespace BECore {
             const ITexture* texture = textures.Get(item.imagePath);
             if (texture != nullptr) {
                 const ThumbnailUv uv = ComputeThumbnailUv(item.imageRect, texture->GetWidth(), texture->GetHeight());
-                const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
+                const auto id = ToImTextureId(*texture);
                 drawList->AddImage(id, min, max, ImVec2(uv.u0, uv.v0), ImVec2(uv.u1, uv.v1));
             } else {
                 drawList->AddRectFilled(min, max, ImGui::GetColorU32(palette.accentMuted));

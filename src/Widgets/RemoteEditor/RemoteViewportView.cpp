@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/ScenePickControl.h>
 #include <CoreSDL/SDLScreenshot.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
@@ -144,7 +145,7 @@ namespace BECore {
                 session.RequestPick(point->x, point->y);
             }
         }
-        const ImTextureID textureId = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(_texture->GetNativeHandle()));
+        const ImTextureID textureId = ToImTextureId(*_texture);
         const ImU32 tint = session.GetState() == RemoteSessionState::Attached ? IM_COL32_WHITE : kStaleTint;
         ImGui::GetWindowDrawList()->AddImage(textureId, min, max, {0.0f, 0.0f}, {1.0f, 1.0f}, tint);
     }

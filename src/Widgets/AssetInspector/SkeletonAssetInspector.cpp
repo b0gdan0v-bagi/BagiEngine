@@ -7,6 +7,7 @@
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/AssetInspector/ClipPlayback.h>
 #include <Widgets/AssetInspector/PreviewPicture.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -128,7 +129,7 @@ namespace BECore {
         }
         const ImVec2 corner = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(fit.w, fit.h));
-        ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(target->GetImGuiTextureId())), corner, ImVec2(corner.x + fit.w, corner.y + fit.h));
+        ImGui::GetWindowDrawList()->AddImage(ToImTextureId(*target), corner, ImVec2(corner.x + fit.w, corner.y + fit.h));
     }
 
 }  // namespace BECore

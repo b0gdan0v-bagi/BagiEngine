@@ -14,6 +14,7 @@
 #include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/AssetInspector/PictureUsers.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -179,7 +180,7 @@ namespace BECore {
         ImDrawList* const drawList = ImGui::GetWindowDrawList();
         const ImGuiPalette& palette = GetImGuiPalette();
         DrawCheckerRect(drawList, min, max, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg), em * kCheckerCellEm);
-        drawList->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture.GetNativeHandle())), min, max);
+        drawList->AddImage(ToImTextureId(texture), min, max);
     }
 
     void TextureAssetInspector::DrawSceneUsers() {

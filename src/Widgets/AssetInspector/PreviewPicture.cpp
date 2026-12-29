@@ -1,6 +1,7 @@
 #include "PreviewPicture.h"
 
 #include <BECore/Renderer/IRenderTarget.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -36,7 +37,7 @@ namespace BECore {
             const ImVec2 delta = ImGui::GetIO().MouseDelta;
             turn = {-delta.x * kRadiansPerPixel, delta.y * kRadiansPerPixel};
         }
-        ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(target.GetImGuiTextureId())), corner, ImVec2(corner.x + fit.w, corner.y + fit.h));
+        ImGui::GetWindowDrawList()->AddImage(ToImTextureId(target), corner, ImVec2(corner.x + fit.w, corner.y + fit.h));
         return turn;
     }
 
