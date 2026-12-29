@@ -3,8 +3,6 @@
 
 #if defined(SDL_PLATFORM_WINDOWS)
 
-#include <BECore/File/Path.h>
-#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/WindowsProcessText.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -127,8 +125,7 @@ namespace BECore::Detail {
 
     std::expected<UniquePtr<IChildPipes>, String> SpawnChild(const Vector<String>& arguments, const String& workingDirectory, const Vector<String>& environment) {
         const String& program = arguments.front();
-        const StringView extension = PathExtension(program);
-        if (AsciiText::EqualsIgnoreCase(extension, ".bat") || AsciiText::EqualsIgnoreCase(extension, ".cmd")) {
+        if (WindowsProcessText::IsBatchFile(program)) {
             // Windows runs these through cmd.exe, whose rules would read an argument as a command
             return std::unexpected(Format("cannot run {}: a batch file needs a shell; name the program it starts", program));
         }

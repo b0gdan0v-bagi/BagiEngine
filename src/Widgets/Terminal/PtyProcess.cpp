@@ -2,7 +2,6 @@
 
 #include <BECore/Utils/ChildProcess.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 
 #if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
@@ -95,39 +94,6 @@ namespace BECore {
             return size;
         }
 
-        Optional<StringView> VariableValue(StringView entry, StringView name) {
-            if (entry.size() <= name.size() || entry[name.size()] != '=' || entry.substr(0, name.size()) != name) {
-                return std::nullopt;
-            }
-            return entry.substr(name.size() + 1);
-        }
-
-        /// `NAME=value` entries of this process's environment without those @p removedPrefixes start, with @p added over them
-        std::expected<Vector<String>, String> BuildEnvironment(const Vector<Pair<String, String>>& added, const Vector<String>& removedPrefixes) {
-            SDL_Environment* own = SDL_CreateEnvironment(true);
-            char** variables = own != nullptr ? SDL_GetEnvironmentVariables(own) : nullptr;
-            if (variables == nullptr) {
-                const String error = Format("cannot read the environment: {}", SDL_GetError());
-                SDL_DestroyEnvironment(own);
-                return std::unexpected(error);
-            }
-            Vector<String> environment;
-            for (char** entry = variables; *entry != nullptr; ++entry) {
-                const StringView text(*entry);
-                const bool replaced = std::any_of(added.begin(), added.end(), [text](const Pair<String, String>& variable) { return VariableValue(text, variable.first).has_value(); });
-                const bool removed = std::any_of(removedPrefixes.begin(), removedPrefixes.end(), [text](const String& prefix) { return text.starts_with(StringView(prefix)); });
-                if (!replaced && !removed) {
-                    environment.emplace_back(text);
-                }
-            }
-            SDL_free(variables);
-            SDL_DestroyEnvironment(own);
-            for (const Pair<String, String>& variable : added) {
-                environment.push_back(Format("{}={}", variable.first, variable.second));
-            }
-            return environment;
-        }
-
         Vector<char*> Pointers(const Vector<String>& texts) {
             Vector<char*> pointers;
             pointers.reserve(texts.size() + 1);
@@ -218,7 +184,7 @@ namespace BECore {
         if (!options.workingDirectory.empty() && !IsDirectory(options.workingDirectory)) {
             return std::unexpected(Format("cannot run {}: {} is not a folder", options.arguments.front(), options.workingDirectory));
         }
-        const auto environment = BuildEnvironment(options.environment, options.removedVariablePrefixes);
+        const auto environment = ChildEnvironment({.removedPrefixes = options.removedVariablePrefixes, .added = options.environment});
         if (!environment) {
             return std::unexpected(environment.error());
         }

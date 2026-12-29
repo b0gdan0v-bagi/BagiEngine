@@ -4,10 +4,8 @@
 #if defined(SDL_PLATFORM_WINDOWS)
 
 #include <BECore/File/Path.h>
-#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/WindowsProcessText.h>
-#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 
@@ -107,36 +105,6 @@ namespace BECore {
             return size;
         }
 
-        bool IsVariable(StringView entry, StringView name) {
-            return entry.size() > name.size() && entry[name.size()] == '=' && AsciiText::EqualsIgnoreCase(entry.substr(0, name.size()), name);
-        }
-
-        /// `NAME=value` entries of this process's environment without those @p removedPrefixes start, with @p added over them
-        std::expected<Vector<String>, String> BuildEnvironment(const Vector<Pair<String, String>>& added, const Vector<String>& removedPrefixes) {
-            SDL_Environment* own = SDL_CreateEnvironment(true);
-            char** variables = own != nullptr ? SDL_GetEnvironmentVariables(own) : nullptr;
-            if (variables == nullptr) {
-                const String error = Format("cannot read the environment: {}", SDL_GetError());
-                SDL_DestroyEnvironment(own);
-                return std::unexpected(error);
-            }
-            Vector<String> environment;
-            for (char** entry = variables; *entry != nullptr; ++entry) {
-                const StringView text(*entry);
-                const bool replaced = std::any_of(added.begin(), added.end(), [text](const Pair<String, String>& variable) { return IsVariable(text, variable.first); });
-                const bool removed = std::any_of(removedPrefixes.begin(), removedPrefixes.end(), [text](const String& prefix) { return AsciiText::StartsWithIgnoreCase(text, prefix); });
-                if (!replaced && !removed) {
-                    environment.emplace_back(text);
-                }
-            }
-            SDL_free(variables);
-            SDL_DestroyEnvironment(own);
-            for (const Pair<String, String>& variable : added) {
-                environment.push_back(Format("{}={}", variable.first, variable.second));
-            }
-            return environment;
-        }
-
         /// @p path as the system spells it: absolute, with backslashes, without the trailing dots and blanks that Windows ignores in a name
         Optional<Vector<wchar_t>> FullPath(StringView path) {
             const Vector<wchar_t> wide = WindowsProcessText::Wide(path);
@@ -168,13 +136,7 @@ namespace BECore {
             } else {
                 return std::unexpected(Format("cannot run {}: no such program", name));
             }
-            // `x.cmd.` and `x.cmd ` name the file `x.cmd`
-            StringView spelled(path);
-            while (!spelled.empty() && (spelled.back() == '.' || spelled.back() == ' ')) {
-                spelled.remove_suffix(1);
-            }
-            const StringView extension = PathExtension(spelled);
-            if (AsciiText::EqualsIgnoreCase(extension, ".bat") || AsciiText::EqualsIgnoreCase(extension, ".cmd")) {
+            if (WindowsProcessText::IsBatchFile(path)) {
                 // Windows runs these through cmd.exe, whose rules would read an argument as a command
                 return std::unexpected(Format("cannot run {}: a batch file needs a shell; name the program it starts", path));
             }
@@ -238,7 +200,7 @@ namespace BECore {
                 return std::unexpected(Format("cannot run {}: {} is not a folder", name, options.workingDirectory));
             }
         }
-        const auto environment = BuildEnvironment(options.environment, options.removedVariablePrefixes);
+        const auto environment = ChildEnvironment({.removedPrefixes = options.removedVariablePrefixes, .added = options.environment});
         if (!environment) {
             return std::unexpected(environment.error());
         }

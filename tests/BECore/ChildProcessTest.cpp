@@ -1,6 +1,8 @@
 #include <BECore/File/File.h>
 #include <BECore/File/Path.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/WindowsProcessText.h>
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -251,6 +253,59 @@ namespace BECore::Tests {
         EXPECT_EQ(FindProgramIn(runnable, {}), Optional<String>(runnable));
         EXPECT_FALSE(FindProgramIn(folder.PathOf("plain/agent"), search).has_value());
         EXPECT_FALSE(FindProgramIn("bagi-no-such-tool-0xC0FFEE", search).has_value());
+    }
+#endif
+
+    TEST(ChildProcessTest, EnvironmentDropsAddsAndExtendsThePath) {
+        SDL_setenv_unsafe("BAGI_ENV_REMOVED", "1", 1);
+        SDL_setenv_unsafe("BAGI_ENV_PREFIX_ONE", "1", 1);
+        SDL_setenv_unsafe("BAGI_ENV_REPLACED", "old", 1);
+        const Vector<String> removedNames = {"BAGI_ENV_REMOVED"};
+        const Vector<String> removedPrefixes = {"BAGI_ENV_PREFIX_"};
+        const Vector<Pair<String, String>> added = {{String("BAGI_ENV_REPLACED"), String("new")}};
+        const auto environment = ChildEnvironment({.removedNames = removedNames, .removedPrefixes = removedPrefixes, .added = added, .pathFolder = "bagi-program-folder"});
+        const Vector<String> pathRemoved = {"PATH"};
+        const auto withoutPath = ChildEnvironment({.removedNames = pathRemoved, .pathFolder = "bagi-program-folder"});
+        SDL_unsetenv_unsafe("BAGI_ENV_REMOVED");
+        SDL_unsetenv_unsafe("BAGI_ENV_PREFIX_ONE");
+        SDL_unsetenv_unsafe("BAGI_ENV_REPLACED");
+        ASSERT_TRUE(environment.has_value()) << environment.error().c_str();
+        ASSERT_TRUE(withoutPath.has_value()) << withoutPath.error().c_str();
+
+        uint32_t replaced = 0;
+        uint32_t extended = 0;
+        for (const String& entry : *environment) {
+            EXPECT_EQ(entry.find("BAGI_ENV_REMOVED="), String::npos);
+            EXPECT_EQ(entry.find("BAGI_ENV_PREFIX_"), String::npos);
+            replaced += entry.find("BAGI_ENV_REPLACED=") == 0;
+            extended += AsciiText::StartsWithIgnoreCase(entry, "PATH=") && AsciiText::EndsWithIgnoreCase(entry, "bagi-program-folder");
+        }
+        EXPECT_EQ(replaced, 1u);
+        EXPECT_EQ(extended, 1u);
+        ASSERT_FALSE(environment->empty());
+        EXPECT_EQ(environment->back(), "BAGI_ENV_REPLACED=new");
+        EXPECT_NE(std::find(withoutPath->begin(), withoutPath->end(), String("PATH=bagi-program-folder")), withoutPath->end());
+    }
+
+    TEST(ChildProcessTest, BatchFileIsKnownByTheNameWindowsReads) {
+        for (const StringView name : {"x.cmd", "x.BAT", "x.cmd.", "x.cmd ", "x.bat. .", "C:/a folder/x.Cmd"}) {
+            EXPECT_TRUE(WindowsProcessText::IsBatchFile(name)) << String(name).c_str();
+        }
+        for (const StringView name : {"x.cmd.exe", "cmd", "x.cmdx", "x.cmd/tool.exe", ""}) {
+            EXPECT_FALSE(WindowsProcessText::IsBatchFile(name)) << String(name).c_str();
+        }
+    }
+
+#if defined(SDL_PLATFORM_WINDOWS)
+    TEST(ChildProcessTest, BatchFileSpelledWithATrailingDotIsRefused) {
+        TestTempFolder folder("ChildProcessTest");
+        String batch = folder.Write("x.cmd", "@echo off\r\n");
+        std::replace(batch.begin(), batch.end(), '/', '\\');
+        batch.push_back('.');
+
+        const auto started = ChildProcess::Start(Command({batch}));
+        ASSERT_FALSE(started.has_value());
+        EXPECT_NE(started.error().find("a batch file needs a shell"), String::npos) << started.error().c_str();
     }
 #endif
 
