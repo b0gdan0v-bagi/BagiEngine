@@ -74,14 +74,6 @@ namespace BECore::Tests::GpuBackend {
         return false;
     }
 
-    bool RefusesImpossibleSizes() {
-        return false;
-    }
-
-    bool SurvivesWhatOutlivesDestroy() {
-        return false;
-    }
-
     StringView UnknownShaderReason() {
         return "no such shader";
     }
