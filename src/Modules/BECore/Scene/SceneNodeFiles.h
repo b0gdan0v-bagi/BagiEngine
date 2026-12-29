@@ -186,7 +186,8 @@ namespace BECore {
     /**
      * @brief The reference of the node file at the virtual path @p path (`config/nodes/X.xml` gives `nodes/X`)
      *
-     * Empty for a path that is no `.xml` (ASCII case ignored) under kNodeFilesMountPoint. A view into @p path, not checked by IsValidNodeRef.
+     * Empty for a path that is no `.xml` (ASCII case ignored) or does not literally start with kNodeFilesMountPoint and `/`: `.` and `..` are not
+     * folded, because the reference is cut out of the text as it is. A view into @p path, not checked by IsValidNodeRef.
      */
     [[nodiscard]] StringView NodeRefOfPath(StringView path);
 

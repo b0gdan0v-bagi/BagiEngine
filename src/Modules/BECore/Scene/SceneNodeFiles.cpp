@@ -569,7 +569,8 @@ namespace BECore {
 
     StringView NodeRefOfPath(StringView path) {
         const size_t start = kNodeFilesMountPoint.size() + 1;
-        if (!PathIsUnder(path, kNodeFilesMountPoint) || path.size() <= start + kNodeFileExtension.size() || !AsciiText::EndsWithIgnoreCase(path, kNodeFileExtension)) {
+        if (path.size() <= start + kNodeFileExtension.size() || !path.starts_with(kNodeFilesMountPoint) || path[kNodeFilesMountPoint.size()] != '/' ||
+            !AsciiText::EndsWithIgnoreCase(path, kNodeFileExtension)) {
             return {};
         }
         return path.substr(start, path.size() - start - kNodeFileExtension.size());

@@ -47,7 +47,7 @@ namespace BECore {
      * @brief Reads @p value of a client into @p field of the object at @p owner with the field's own reader
      *
      * A value the reader cannot take as it stands is the UnreadValueError() of @p place, and the object may then hold a part of it: read into one
-     * that can be dropped. Angles are not turned into degrees: a document holds a value as a file does.
+     * that can be dropped. A `Quat` is not taken as a turn in degrees: a document holds a value as a file does.
      */
     [[nodiscard]] std::expected<void, ControlError> ReadClientField(const FieldDesc& field, void* owner, JsonView value, StringView place);
 
