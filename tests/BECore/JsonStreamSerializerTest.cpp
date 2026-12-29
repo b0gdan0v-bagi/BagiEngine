@@ -240,6 +240,26 @@ namespace BECore::Tests {
         EXPECT_EQ(text, R"({"a":1,"o":{"x":1},"b":3})");
     }
 
+// Pins the deprecated form until it is removed
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    TEST(JsonStreamSerializerTest, TheDeprecatedWriteMakesTheSameMembersAsWriteAttribute) {
+        const String text = StreamText([](auto& serializer) {
+            serializer.Write("n", int32_t{7});
+            serializer.Write("s", "literal");
+            serializer.Write("p", "pool"_intern);
+            size_t count = 1;
+            ASSERT_TRUE(serializer.BeginArray("a", "item", count));
+            ASSERT_TRUE(serializer.BeginArrayElement());
+            serializer.Write("value", 1.5f);
+            serializer.EndArrayElement();
+            serializer.EndArray();
+        });
+
+        EXPECT_EQ(text, R"({"n":7,"s":"literal","p":"pool","a":[1.5]})");
+    }
+#pragma GCC diagnostic pop
+
     TEST(JsonStreamSerializerTest, AHeldBackValueIsReplacedByALaterOne) {
         const String text = StreamText([](auto& serializer) {
             size_t count = 1;

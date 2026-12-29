@@ -72,6 +72,9 @@ namespace BECore {
     /**
      * @brief Interface for serialization (writing data).
      *
+     * A value is written with WriteAttribute. The deprecated `Write` is a second form that XML documents and stored hashes still tell
+     * apart: by default it writes what WriteAttribute does, so a serializer with one form of a value overrides only that.
+     *
      * @example
      * XmlSerializer serializer;
      * serializer.BeginObject("player");
@@ -84,28 +87,45 @@ namespace BECore {
     public:
         virtual ~ISerializer() = default;
 
-        // =================================================================
-        // Primitive types serialization (as child elements)
-        // =================================================================
-
-        virtual void Write(StringView name, bool value) = 0;
-        virtual void Write(StringView name, int8_t value) = 0;
-        virtual void Write(StringView name, uint8_t value) = 0;
-        virtual void Write(StringView name, int16_t value) = 0;
-        virtual void Write(StringView name, uint16_t value) = 0;
-        virtual void Write(StringView name, int32_t value) = 0;
-        virtual void Write(StringView name, uint32_t value) = 0;
-        virtual void Write(StringView name, int64_t value) = 0;
-        virtual void Write(StringView name, uint64_t value) = 0;
-        virtual void Write(StringView name, float value) = 0;
-        virtual void Write(StringView name, double value) = 0;
-
-        // =================================================================
-        // String types serialization (as child elements)
-        // =================================================================
-
-        virtual void Write(StringView name, StringView value) = 0;
-        virtual void Write(StringView name, const PoolString& value) = 0;
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, bool value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, int8_t value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, uint8_t value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, int16_t value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, uint16_t value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, int32_t value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, uint32_t value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, int64_t value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, uint64_t value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, float value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, double value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, StringView value) {
+            WriteAttribute(name, value);
+        }
+        [[deprecated("use WriteAttribute")]] virtual void Write(StringView name, const PoolString& value) {
+            WriteAttribute(name, value);
+        }
 
         // =================================================================
         // Attribute serialization (for XML attributes, inline for binary)
@@ -137,7 +157,7 @@ namespace BECore {
         // A derived serializer brings them in with `using`, or its own overloads hide them.
         // =================================================================
 
-        void Write(StringView name, const char* value) {
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, const char* value) {
             Write(name, StringView(value != nullptr ? value : ""));
         }
         void WriteAttribute(StringView name, const char* value) {

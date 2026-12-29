@@ -24,12 +24,12 @@ namespace BECore {
 
     }  // namespace
 
-    void ScriptResultWriter::Write(StringView /*name*/, StringView value) {
+    void ScriptResultWriter::WriteAttribute(StringView /*name*/, StringView value) {
         _scratch.assign(value.data(), value.size());
         _value.emplace<StringView>(_scratch.data(), _scratch.size());
     }
 
-    void ScriptResultWriter::Write(StringView /*name*/, const PoolString& value) {
+    void ScriptResultWriter::WriteAttribute(StringView /*name*/, const PoolString& value) {
         _value.emplace<StringView>(value.ToStringView());
     }
 

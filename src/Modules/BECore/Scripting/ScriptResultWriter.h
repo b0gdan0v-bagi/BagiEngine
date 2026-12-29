@@ -30,42 +30,6 @@ namespace BECore {
             return _value;
         }
 
-        void Write(StringView name, bool value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, int8_t value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, uint8_t value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, int16_t value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, uint16_t value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, int32_t value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, uint32_t value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, int64_t value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, uint64_t value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, float value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, double value) override {
-            Store(name, value);
-        }
-        void Write(StringView name, StringView value) override;
-        void Write(StringView name, const PoolString& value) override;
-
         void WriteAttribute(StringView name, bool value) override {
             Store(name, value);
         }
@@ -99,12 +63,8 @@ namespace BECore {
         void WriteAttribute(StringView name, double value) override {
             Store(name, value);
         }
-        void WriteAttribute(StringView name, StringView value) override {
-            Write(name, value);
-        }
-        void WriteAttribute(StringView name, const PoolString& value) override {
-            Write(name, value);
-        }
+        void WriteAttribute(StringView name, StringView value) override;
+        void WriteAttribute(StringView name, const PoolString& value) override;
 
         void WriteNodeLink(StringView name, const SceneNode* node) override;
         void WriteComponentLink(StringView name, const IComponent* component) override;

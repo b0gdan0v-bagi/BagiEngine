@@ -19,6 +19,25 @@ namespace BECore::Tests {
         constexpr size_t kCountedElements = 200;
         constexpr uint64_t kBufferGrowthBlocks = 16;
 
+        /// One value of each type a serializer takes, a `const char*` among them
+        template <typename Put>
+        void PutEveryType(Put&& put) {
+            put("bool", true);
+            put("i8", int8_t{-8});
+            put("u8", uint8_t{8});
+            put("i16", int16_t{-16});
+            put("u16", uint16_t{16});
+            put("i32", int32_t{-32});
+            put("u32", uint32_t{32});
+            put("i64", int64_t{-64});
+            put("u64", uint64_t{64});
+            put("float", 1.5f);
+            put("double", 2.5);
+            put("string", StringView("text"));
+            put("chars", "literal");
+            put("pooled", "pool"_intern);
+        }
+
         struct ParsedTable {
             BinaryFormat::StringTable table;
             Vector<String> texts;
@@ -189,19 +208,19 @@ namespace BECore::Tests {
         EXPECT_EQ(text, tooLong);
     }
 
-    TEST(BinarySerializerTest, WriteAndWriteAttributeMakeTheSameEntries) {
+// Pins the deprecated form until it is removed
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    TEST(BinarySerializerTest, TheDeprecatedWriteMakesTheSameEntriesAsWriteAttribute) {
         BinarySerializer written;
-        written.Write("n", int32_t{7});
-        written.Write("s", StringView("text"));
-        written.Write("p", "pool"_intern);
+        PutEveryType([&written](StringView name, auto value) { written.Write(name, value); });
 
         BinarySerializer attributes;
-        attributes.WriteAttribute("n", int32_t{7});
-        attributes.WriteAttribute("s", StringView("text"));
-        attributes.WriteAttribute("p", "pool"_intern);
+        PutEveryType([&attributes](StringView name, auto value) { attributes.WriteAttribute(name, value); });
 
         EXPECT_EQ(written.GetData(), attributes.GetData());
     }
+#pragma GCC diagnostic pop
 
     TEST(BinarySerializerTest, EntriesHoldTheSortedIndicesNotTheOrderOfFirstUse) {
         BinarySerializer writer;

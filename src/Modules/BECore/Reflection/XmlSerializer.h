@@ -43,19 +43,19 @@ namespace BECore {
         using ISerializer::Write;
         using ISerializer::WriteAttribute;
 
-        void Write(StringView name, bool value) override;
-        void Write(StringView name, int8_t value) override;
-        void Write(StringView name, uint8_t value) override;
-        void Write(StringView name, int16_t value) override;
-        void Write(StringView name, uint16_t value) override;
-        void Write(StringView name, int32_t value) override;
-        void Write(StringView name, uint32_t value) override;
-        void Write(StringView name, int64_t value) override;
-        void Write(StringView name, uint64_t value) override;
-        void Write(StringView name, float value) override;
-        void Write(StringView name, double value) override;
-        void Write(StringView name, StringView value) override;
-        void Write(StringView name, const PoolString& value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, bool value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, int8_t value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, uint8_t value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, int16_t value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, uint16_t value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, int32_t value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, uint32_t value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, int64_t value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, uint64_t value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, float value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, double value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, StringView value) override;
+        [[deprecated("use WriteAttribute")]] void Write(StringView name, const PoolString& value) override;
 
         // Attribute serialization (primitives stored as XML attributes)
         void WriteAttribute(StringView name, bool value) override;
