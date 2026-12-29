@@ -1,6 +1,7 @@
 #if defined(__linux__)
 
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/FileWatchRecovery.h>
 #include <BECore/FileSystem/IFileWatchBackend.h>
 #include <BECore/FileSystem/PlatformFileWatchBackend.h>
 #include <cerrno>
@@ -18,14 +19,6 @@ namespace BECore {
 
         /// Room for a burst of events read in one call; what does not fit stays in the kernel queue for the next read
         constexpr size_t kEventBufferBytes = 16 * 1024;
-
-        /// One inotify watch: the directory it is on, and the directory the facade added (the root of its tree)
-        struct Watched {
-            int wd = -1;
-            Path dir;
-            Path root;
-            bool recursive = false;
-        };
 
         /**
          * One inotify descriptor and one reader thread for every watched directory. inotify is not recursive, so a recursive directory
@@ -111,7 +104,7 @@ namespace BECore {
             }
 
             [[nodiscard]] bool HasWatch(int wd) const {
-                for (const Watched& watched : _watched) {
+                for (const FileWatchDescriptor& watched : _watched) {
                     if (watched.wd == wd) {
                         return true;
                     }
@@ -127,7 +120,7 @@ namespace BECore {
                     LOG_WARNING("File watch: cannot watch '{}': {}", dir.View(), std::strerror(errno));
                     return;
                 }
-                _watched.push_back(Watched{wd, dir, root, recursive});
+                _watched.push_back(FileWatchDescriptor{wd, dir, root, recursive});
                 if (!recursive) {
                     return;
                 }
@@ -152,14 +145,18 @@ namespace BECore {
                 }
             }
 
-            /// With _mutex held. A watch added here is pushed to _watched, so entries are copied before they are used
-            void HandleEvent(const inotify_event& event) {
+            /// With _mutex held. A watch added here is pushed to _watched, so entries are copied before they are used. @p lost takes
+            /// the roots to post whole once the lock is released
+            void HandleEvent(const inotify_event& event, Vector<FileWatchDescriptor>& lost) {
                 if ((event.mask & IN_Q_OVERFLOW) != 0) {
-                    // Events were lost: everything below every watched root may have changed
-                    for (const Watched& watched : _watched) {
-                        if (watched.dir == watched.root && _sink != nullptr) {
-                            PostTree(*_sink, watched.root, watched.recursive);
+                    // Events were lost: everything below every watched root may have changed, and the watches may not match the folders
+                    for (const FileWatchDescriptor& watched : _watched) {
+                        if (watched.dir == watched.root) {
+                            lost.push_back(watched);
                         }
+                    }
+                    for (const int wd : RewatchRecursiveRoots(_watched, [this](const Path& root) { AddTree(root, root, true); })) {
+                        inotify_rm_watch(_inotifyFd, wd);
                     }
                     return;
                 }
@@ -220,11 +217,22 @@ namespace BECore {
                     if (bytes <= 0) {
                         return;
                     }
-                    LockGuard lock(_mutex);
-                    for (ssize_t offset = 0; offset < bytes;) {
-                        const inotify_event* event = reinterpret_cast<const inotify_event*>(buffer + offset);
-                        HandleEvent(*event);
-                        offset += static_cast<ssize_t>(sizeof(inotify_event) + event->len);
+                    Vector<FileWatchDescriptor> lost;
+                    IFileWatchSink* sink = nullptr;
+                    {
+                        LockGuard lock(_mutex);
+                        for (ssize_t offset = 0; offset < bytes;) {
+                            const inotify_event* event = reinterpret_cast<const inotify_event*>(buffer + offset);
+                            HandleEvent(*event, lost);
+                            offset += static_cast<ssize_t>(sizeof(inotify_event) + event->len);
+                        }
+                        sink = _sink;
+                    }
+                    // The watches are made before the files are posted, so no change between the two is missed
+                    if (sink != nullptr) {
+                        for (const FileWatchDescriptor& entry : lost) {
+                            PostTree(*sink, entry.root, entry.recursive);
+                        }
                     }
                 }
             }
@@ -252,7 +260,7 @@ namespace BECore {
 
             Mutex _mutex{BE_LOCK_SITE("Inotify file watch")};
             IFileWatchSink* _sink = nullptr;
-            Vector<Watched> _watched;
+            Vector<FileWatchDescriptor> _watched;
             int _inotifyFd = -1;
             int _stopFd = -1;
             Thread _thread;

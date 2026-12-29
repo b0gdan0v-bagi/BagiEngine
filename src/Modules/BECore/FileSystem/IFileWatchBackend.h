@@ -27,7 +27,11 @@ namespace BECore {
     public:
         ~IFileWatchBackend() override = default;
 
-        /// Starts reporting changes of @p realPath (an existing directory, absolute and normalised). Called once per directory until RemoveDirectory
+        /**
+         * Starts reporting changes of @p realPath (an existing directory, absolute and normalised). Called once per directory until
+         * RemoveDirectory. In a recursive directory a folder that appears is reported with everything below it; one that is moved or
+         * renamed away may be reported as itself alone.
+         */
         virtual void AddDirectory(const Path& realPath, bool recursive) = 0;
 
         /// Stops reporting @p realPath; what was posted already stays posted
@@ -50,15 +54,23 @@ namespace BECore {
     };
 
     /**
-     * For a backend whose queue overflowed (events were lost): posts every entry below @p dir, so the facade learns of what may have changed.
-     * The facade routes files, not folders, so posting the folder itself would tell it nothing. Errors end the walk quietly: a folder
-     * that vanished is a change the backend reports anyway.
+     * For a backend that has to report a whole folder (its queue overflowed, or the folder appeared): posts every entry below @p dir,
+     * so the facade learns of what may have changed. The facade routes files, not folders, so posting the folder itself would tell it
+     * nothing. @p keepGoing is asked before each entry; false ends the walk. Errors end the walk quietly: a folder that vanished is a
+     * change the backend reports anyway.
      */
-    inline void PostTree(IFileWatchSink& sink, const Path& dir, bool recursive) {
+    inline void PostTree(IFileWatchSink& sink, const Path& dir, bool recursive, FunctionRef<bool()> keepGoing) {
         static_cast<void>(WalkDirectory(dir.View(), recursive ? WalkMode::Tree : WalkMode::Folder, [&](StringView relative, FileKind /*kind*/) {
+            if (!keepGoing()) {
+                return false;
+            }
             sink.Post(dir / relative);
             return true;
         }));
+    }
+
+    inline void PostTree(IFileWatchSink& sink, const Path& dir, bool recursive) {
+        PostTree(sink, dir, recursive, [] { return true; });
     }
 
 }  // namespace BECore
