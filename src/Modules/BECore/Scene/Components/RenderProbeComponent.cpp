@@ -125,7 +125,7 @@ namespace BECore {
     }  // namespace
 
     void RenderProbeComponent::OnAttached() {
-        // The renderer is set before any scene loads (ApplicationFabric::Create), and OnDraw only reads state. Without a
+        // The renderer is set before any scene loads (CreateSdlApplication), and OnDraw only reads state. Without a
         // renderer at the attach the cells are drawn without the texture
         if (const auto& renderer = CoreManager::GetRenderer()) {
             _gradient = MakeGradient(*renderer);

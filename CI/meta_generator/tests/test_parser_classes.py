@@ -118,14 +118,27 @@ def test_alignas_is_not_recognised_and_warns(parse):
     assert kinds_and_lines(warnings) == [("class", 2)]
 
 
-def test_attribute_before_the_name_is_not_recognised_and_warns(parse):
+def test_attribute_before_the_name_is_reflected(parse):
     classes, warnings = parse("""
         class [[nodiscard]] Foo {
             BE_CLASS(Foo)
         };
     """)
-    assert classes == []
-    assert kinds_and_lines(warnings) == [("class", 2)]
+    assert only(classes).name == "Foo"
+    assert warnings == []
+
+
+def test_deprecated_class_keeps_its_base_and_fields(parse):
+    classes, warnings = parse("""
+        class [[deprecated("use X")]] Foo : public Bar {
+            BE_CLASS(Foo)
+            BE_REFLECT_FIELD int value;
+        };
+    """)
+    foo = only(classes)
+    assert (foo.name, foo.parent_class) == ("Foo", "Bar")
+    assert [f.name for f in foo.fields] == ["value"]
+    assert warnings == []
 
 
 def test_class_template_is_reflected_by_its_name(parse):

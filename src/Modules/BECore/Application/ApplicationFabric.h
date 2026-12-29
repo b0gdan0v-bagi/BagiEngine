@@ -7,7 +7,7 @@ namespace BECore {
 
     struct ApplicationConfig;
 
-    class ApplicationFabric : public Singleton<ApplicationFabric> {
+    class [[deprecated("use CreateSdlApplication")]] ApplicationFabric : public Singleton<ApplicationFabric> {
     public:
         /// Creates the IApplicationFabric named by `config._type` and lets it start the window, the renderer and the events.
         /// An empty or unknown type is logged and gives false.
