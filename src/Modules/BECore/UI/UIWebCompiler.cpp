@@ -23,7 +23,13 @@ namespace BECore {
         constexpr StringView kWidgetAttribute = "data-widget";
         constexpr char kLineBreakMarker = '\x01';  // a `<br>` while the text of a label is gathered; the white space of the source is never this
 
-        constexpr StringView kColumnSizeKeys[] = {"width", "flex", "minWidth", "maxWidth"};  // of the header cell, and of no cell of a row
+        // The sizes that are of the header cell and of no cell of a row: the attribute, and the properties that give it
+        struct ColumnSize {
+            StringView key;
+            StringView property;
+            StringView other;
+        };
+        constexpr ColumnSize kColumnSizes[] = {{"width", "width", ""}, {"flex", "flex", "flex-grow"}, {"minWidth", "min-width", ""}, {"maxWidth", "max-width", ""}};
         // The children of a chart are its series: what they are made from, and the key among the attributes of the chart's node under which the colour of each is (so a variant
         // or a state that changes it is reported as any other change)
         constexpr const char* kSeriesOnlyAttributes[] = {kSeriesAttribute, "data-label", "data-mode", "data-width"};
@@ -38,8 +44,21 @@ namespace BECore {
         constexpr StringView kDataPrefix = "data-";
         // What makes a component or a state of an element, so it is lost on what makes no element
         constexpr const char* kElementOnlyAttributes[] = {"data-badge", "data-counter", "data-state", "data-open", "data-close"};
+        // Attributes that change nothing a browser draws or say what the engine does anyway, so nothing is said of them; `data-*` is not here, its names are checked
+        constexpr StringView kSilentAttributes[] = {"id", "class", "style", "hidden", "role", "lang", "xmlns"};
+        constexpr StringView kAccessibilityPrefix = "aria-";
         // Properties whose zero or `none` is what an inline element has anyway
         constexpr StringView kResettableProperties[] = {"margin", "padding", "border", "border-width", "background"};
+
+        bool IsDataAttribute(StringView name) {
+            return name.substr(0, kDataPrefix.size()) == kDataPrefix;
+        }
+
+        bool IsSilentByDesign(const UIHtmlAttribute& attribute) {
+            const StringView name = attribute.name;
+            // `alt=""` says there is no alternative text
+            return IsKeyOf(kSilentAttributes, name) || name.substr(0, kAccessibilityPrefix.size()) == kAccessibilityPrefix || (name == "alt" && attribute.value.empty());
+        }
 
         /// A kind whose caption is its text (a toggle's is the text of its caption child)
         bool IsTextKind(WebKind kind) {
@@ -188,7 +207,7 @@ namespace BECore {
                 _baseAttrs.reserve(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
                     _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, &_report));
-                    ReportUnshown(static_cast<int>(i), base);
+                    ReportUnshown(static_cast<int>(i), base, &_report);
                 }
                 ApplyStates(-1, nullptr, _baseAttrs);
 
@@ -250,10 +269,6 @@ namespace BECore {
                 UICssParser::ParseInto(_sheet, *css, Format("css:{}", href->c_str()), 1, _report);
             }
 
-            [[nodiscard]] StringView SourceOf(const UICssDeclaration& declaration) const {
-                return declaration.sourceId == UICssDeclaration::kHtmlSource ? kHtmlSource : StringView(_sheet.sources[declaration.sourceId]);
-            }
-
             /// Every declaration is looked at once, whether or not an element matches it, so a typo does not stay silent
             void CheckDeclarations() {
                 for (const UICssRule& rule : _sheet.rules) {
@@ -274,7 +289,7 @@ namespace BECore {
                 const ApplyResult result = ApplyDeclaration(scratch, declaration);
                 if (result == ApplyResult::Applied && !scratch.note.empty()) {
                     // Understood, with a caveat: the value counts and the declaration is still reported once
-                    if (_report.AddOnce(SourceOf(declaration), declaration.line,
+                    if (_report.AddOnce(SourceOf(_sheet, declaration), declaration.line,
                                         Format("'{}: {}': {}", UIText::Excerpt(declaration.property).c_str(), UIText::Excerpt(declaration.value).c_str(), scratch.note.c_str()))) {
                         ++_report.declarationsUnsupported;
                     }
@@ -282,7 +297,7 @@ namespace BECore {
                 if (result == ApplyResult::Applied && declaration.property == "box-shadow") {
                     const auto shadows = UIWebText::ParseBoxShadows(declaration.value);
                     if (shadows && shadows->count > UIWebText::kMaxShadowLayers &&
-                        _report.AddOnce(SourceOf(declaration), declaration.line,
+                        _report.AddOnce(SourceOf(_sheet, declaration), declaration.line,
                                         Format("box-shadow holds at most {} layers (the shadow and the glow of a box): the rest is left out", UIWebText::kMaxShadowLayers))) {
                         ++_report.declarationsUnsupported;
                     }
@@ -295,7 +310,7 @@ namespace BECore {
                                        : hasVar                               ? Format("'{}: {}': var() is read only as var(--name) of a theme token, with no fallback value, where a color is read",
                                                                                        UIText::Excerpt(declaration.property).c_str(), UIText::Excerpt(declaration.value).c_str())
                                                 : Format("'{}: {}' is not understood or not supported", UIText::Excerpt(declaration.property).c_str(), UIText::Excerpt(declaration.value).c_str());
-                if (_report.AddOnce(SourceOf(declaration), declaration.line, message)) {
+                if (_report.AddOnce(SourceOf(_sheet, declaration), declaration.line, message)) {
                     ++_report.declarationsUnsupported;
                 }
             }
@@ -480,27 +495,55 @@ namespace BECore {
 
             // ---- what an element cannot show ----
 
+            [[nodiscard]] CssNotes NotesOn(int html, const Vector<DeclarationList>& styles, UIWebReport* report) const {
+                return {report, _sheet, styles[html], _document.nodes[html].tag};
+            }
+
             /// What @p styles say of node @p index that nothing draws or reads; called for every set of styles the node is built from
-            void ReportUnshown(int index, const Vector<DeclarationList>& styles) {
+            void ReportUnshown(int index, const Vector<DeclarationList>& styles, UIWebReport* report) {
                 const WebNode& node = _nodes[index];
                 const Resolved r = Resolve(styles[node.html]);
+                const CssNotes notes = NotesOn(node.html, styles, report);
                 if (node.kind != WebKind::Panel) {
                     if (!r.sprite.empty()) {
-                        ReportUndrawn("background-image", node);
+                        ReportUndrawn({"background-image", "background"}, "background-image", node, notes);
                     }
                     if (r.slice) {
-                        ReportUndrawn("border-image-slice", node);
+                        ReportUndrawn({"border-image-slice"}, "border-image-slice", node, notes);
                     }
                 }
-                if (!IsTextKind(node.kind) && node.kind != WebKind::Input && (!r.verticalAlign.empty() || !r.textOverflow.empty() || r.textFit.value_or(false) || r.minFontSize)) {
-                    Note(&_report, Format("vertical-align, text-overflow, -be-text-fit and -be-min-font-size apply to an element with text: a <{}> has none", _document.nodes[node.html].tag.c_str()));
+                const bool raised = !r.verticalAlign.empty();
+                const bool elided = !r.textOverflow.empty();
+                const bool fitted = r.textFit.value_or(false);
+                if (!IsTextKind(node.kind) && node.kind != WebKind::Input && (raised || elided || fitted || r.minFontSize)) {
+                    notes.AddEach({raised ? "vertical-align" : "", elided ? "text-overflow" : "", fitted ? "-be-text-fit" : "", r.minFontSize ? "-be-min-font-size" : ""},
+                                  Format("vertical-align, text-overflow, -be-text-fit and -be-min-font-size apply to an element with text: a <{}> has none", _document.nodes[node.html].tag.c_str()));
+                }
+                for (const int series : node.series) {
+                    ReportSeriesStyle(series, styles, report);
                 }
                 if (_document.nodes[node.html].HasAttribute("hidden")) {
                     ReportShownWhileHidden(_baseStyles[node.html], styles[node.html]);
                 }
             }
 
-            void ReportUndrawn(const char* property, const WebNode& node) {
+            /// What the styles of a series of a chart say and it cannot show: of its box it takes one colour
+            void ReportSeriesStyle(int html, const Vector<DeclarationList>& styles, UIWebReport* report) const {
+                const Resolved style = Resolve(styles[html]);
+                const CssNotes notes = NotesOn(html, styles, report);
+                if (style.displayNone || style.visibilityHidden) {
+                    notes.AddEach({style.displayNone ? "display" : "", style.visibilityHidden ? "visibility" : ""}, "a series of data-widget=\"chart\" cannot be hidden: it is drawn");
+                }
+                if (style.gradient || !style.sprite.empty()) {
+                    notes.Add({"background", "background-image"}, "a series of data-widget=\"chart\" takes one colour as its background: a gradient or a picture is left out");
+                }
+                if (style.axisColor || style.gridColor || style.lowColor || style.highColor) {
+                    notes.AddEach({style.axisColor ? "-be-axis-color" : "", style.gridColor ? "-be-grid-color" : "", style.lowColor ? "-be-low-color" : "", style.highColor ? "-be-high-color" : ""},
+                                  "-be-axis-color, -be-grid-color, -be-low-color and -be-high-color apply to the element with data-widget=\"chart\", not to its series");
+                }
+            }
+
+            void ReportUndrawn(std::initializer_list<StringView> properties, const char* what, const WebNode& node, const CssNotes& notes) const {
                 const char* tag = _document.nodes[node.html].tag.c_str();
                 String drawer;
                 const char* advice = "put it on a <div> around it";
@@ -517,7 +560,49 @@ namespace BECore {
                 } else {
                     drawer = Format("a <{}>", tag);
                 }
-                Note(&_report, Format("{} is not drawn by {}: {}", property, drawer.c_str(), advice));
+                notes.Add(properties, Format("{} is not drawn by {}: {}", what, drawer.c_str(), advice));
+            }
+
+            /// Whether the declaration of @p property in effect for the HTML node is its own and not only what the parent hands down. A node that matches the same rule as its
+            /// parent has it twice
+            [[nodiscard]] bool IsOwn(int html, StringView property, const Vector<DeclarationList>& styles) const {
+                const DeclarationList& list = styles[html];
+                const UICssDeclaration* winner = WinnerOf(list, {property});
+                const DeclarationList& above = styles[_document.nodes[html].parent];
+                return winner != nullptr && (eastl::find(above.begin(), above.end(), winner) == above.end() || eastl::count(list.begin(), list.end(), winner) > 1);
+            }
+
+            /// The text properties a widget draws nothing by. Inherited ones are no wish of this element (a font set on the body), so only its own are reported
+            void ReportIgnoredText(const WebNode& node, const Resolved& r, const Vector<DeclarationList>& styles, const CssNotes& notes) const {
+                const auto note = [&](StringView property, StringView reason) {
+                    if (IsOwn(node.html, property, styles)) {
+                        notes.Add({property}, reason);
+                    }
+                };
+                if (node.kind == WebKind::Segmented && !r.textAlign.empty() && r.textAlign != "Center") {
+                    note("text-align", "text-align does not apply to data-widget=\"segmented\": a segment centres its text");
+                }
+                if (node.kind == WebKind::Chart) {
+                    constexpr StringView kDefaultFontOnly = "a chart draws its texts in the default font";
+                    if (!r.fontFamily.empty() || !r.fontPath.empty()) {
+                        note("font-family", kDefaultFontOnly);
+                    }
+                    if (r.fontWeight && *r.fontWeight != kFontWeightNormal) {
+                        note("font-weight", kDefaultFontOnly);
+                    }
+                }
+                if (node.kind == WebKind::Input && (r.lineHeightPixels || r.lineHeightRatio.value_or(1.0f) != 1.0f)) {
+                    note("line-height", "line-height does not apply to an <input>: it has one line");
+                }
+            }
+
+            /// The row of a toggle is a stack of its own, so each property of the style's stack is left out
+            static void ReportToggleStack(const Resolved& r, const CssNotes& notes) {
+                const bool spaced = r.gap && *r.gap != 0.0f;
+                const bool padded = r.padding && !(*r.padding == UIEdges{});
+                notes.AddEach({"display", r.flexDirection.empty() ? "" : "flex-direction", spaced ? "gap" : "", spaced ? "row-gap" : "", spaced ? "column-gap" : "", padded ? "padding" : "",
+                               r.wrapChildren.value_or(false) ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"},
+                              "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out");
             }
 
             /// `hidden` wins over the styles; only a rule that comes and goes reads as meant to show the element
@@ -526,7 +611,7 @@ namespace BECore {
                     const String value = AsciiText::ToLowerString(declaration->value);
                     const bool shows = (declaration->property == "display" && value != "none") || (declaration->property == "visibility" && value == "visible");
                     if (shows && eastl::find(base.begin(), base.end(), declaration) == base.end()) {
-                        _report.AddOnce(SourceOf(*declaration), declaration->line,
+                        _report.AddOnce(SourceOf(_sheet, *declaration), declaration->line,
                                         Format("'{}: {}' does not show an element with the hidden attribute: hidden wins", declaration->property.c_str(), UIText::Excerpt(value).c_str()));
                     }
                 }
@@ -618,7 +703,7 @@ namespace BECore {
                     }
                     if (IsTransparentTag(html.tag)) {
                         ReportUnreadComponent(html);
-                        ReportDataOfTransparent(html);
+                        ReportAttributesOfTransparent(html);
                         if (ScrollAxisOf(Resolve(base[child]))) {
                             _report.AddOnce(kHtmlSource, html.line, Format("overflow does not apply to <{}>, which makes no element: put it on a <div>", html.tag.c_str()));
                         }
@@ -699,7 +784,7 @@ namespace BECore {
             }
 
             /// The series of a chart are its children with `data-series`, in order; whatever else is inside it is reported and left out
-            [[nodiscard]] Vector<int> GatherSeries(int htmlIndex, const Vector<DeclarationList>& base) {
+            [[nodiscard]] Vector<int> GatherSeries(int htmlIndex) {
                 Vector<int> series;
                 for (const int child : _document.nodes[htmlIndex].children) {
                     const UIHtmlNode& html = _document.nodes[child];
@@ -719,7 +804,7 @@ namespace BECore {
                     } else if (data->empty()) {
                         report("data-series needs the name of a series: the element is left out");
                     } else {
-                        CheckSeries(child, Resolve(base[child]));
+                        CheckSeries(child);
                         series.push_back(child);
                     }
                 }
@@ -729,8 +814,8 @@ namespace BECore {
                 return series;
             }
 
-            /// What a series cannot say or show; @p style is what its declarations come to
-            void CheckSeries(int htmlIndex, const Resolved& style) {
+            /// What the markup of a series cannot say or show; its styles are ReportSeriesStyle's
+            void CheckSeries(int htmlIndex) {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
                 const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 if (!IsContainerTag(html.tag) && !IsLabelTag(html.tag)) {
@@ -751,18 +836,12 @@ namespace BECore {
                     // Badges, counters and window buttons are reported with those of anything else that makes no element
                     const bool read = std::any_of(std::begin(kSeriesOnlyAttributes), std::end(kSeriesOnlyAttributes), is) || name == "data-badge" || name == "data-counter" ||
                                       std::any_of(std::begin(kWindowButtonAttributes), std::end(kWindowButtonAttributes), is);
-                    if (!read && (name == "title" || name.substr(0, 5) == "data-")) {
-                        report(Format("{} does not apply to a series of data-widget=\"chart\"", attribute.name.c_str()));
+                    if (!read && !IsSilentByDesign(attribute)) {
+                        report(Format("{} does not apply to a series of data-widget=\"chart\"", UIText::Excerpt(name).c_str()));
                     }
                 }
-                if (html.HasAttribute("hidden") || style.displayNone || style.visibilityHidden) {
-                    Note(&_report, "a series of data-widget=\"chart\" cannot be hidden: it is drawn");
-                }
-                if (style.gradient || !style.sprite.empty()) {
-                    Note(&_report, "a series of data-widget=\"chart\" takes one colour as its background: a gradient or a picture is left out");
-                }
-                if (style.axisColor || style.gridColor || style.lowColor || style.highColor) {
-                    Note(&_report, "-be-axis-color, -be-grid-color, -be-low-color and -be-high-color apply to the element with data-widget=\"chart\", not to its series");
+                if (html.HasAttribute("hidden")) {
+                    report("a series of data-widget=\"chart\" cannot be hidden: it is drawn");
                 }
             }
 
@@ -868,10 +947,12 @@ namespace BECore {
                 }
             }
 
-            /// Nothing reads a `data-*` of `<html>` or `<body>`; those of kElementOnlyAttributes are ReportUnreadComponent's
-            void ReportDataOfTransparent(const UIHtmlNode& html) {
+            /// `<html>` and `<body>` read their styles only; the attributes of kElementOnlyAttributes are ReportUnreadComponent's
+            void ReportAttributesOfTransparent(const UIHtmlNode& html) {
                 for (const UIHtmlAttribute& attribute : html.attributes) {
-                    if (StringView(attribute.name).substr(0, kDataPrefix.size()) == kDataPrefix && !IsElementOnly(attribute.name)) {
+                    // `hidden` is silent on an element, which it hides; here there is none
+                    const bool unread = IsDataAttribute(attribute.name) ? !IsElementOnly(attribute.name) : attribute.name == "hidden" || !IsSilentByDesign(attribute);
+                    if (unread) {
                         _report.AddOnce(kHtmlSource, html.line, Format("{} on <{}> is left out: nothing reads it there", UIText::Excerpt(attribute.name).c_str(), html.tag.c_str()));
                     }
                 }
@@ -896,7 +977,8 @@ namespace BECore {
                     }
                     for (const UIHtmlAttribute& attribute : html.attributes) {
                         const StringView name = attribute.name;
-                        const bool lost = name == "id" || name == "hidden" || name == "title" || (name.substr(0, kDataPrefix.size()) == kDataPrefix && !IsElementOnly(name));
+                        // An `id` and `hidden` do something on an element, and this is none
+                        const bool lost = name == "id" || name == "hidden" || (IsDataAttribute(name) ? !IsElementOnly(name) : !IsSilentByDesign(attribute));
                         if (lost) {
                             report(Format("{} on a <{}> inside the text of a <{}> is left out: it makes no element", UIText::Excerpt(name).c_str(), html.tag.c_str(), owner));
                         }
@@ -1010,7 +1092,7 @@ namespace BECore {
                 const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 const bool widget = IsWidgetKind(kind);
                 for (const UIHtmlAttribute& attribute : html.attributes) {
-                    if (StringView(attribute.name).substr(0, kDataPrefix.size()) == kDataPrefix && !IsKeyOf(kDataAttributes, attribute.name)) {
+                    if (IsDataAttribute(attribute.name) && !IsKeyOf(kDataAttributes, attribute.name)) {
                         report(Format("{} is not supported: nothing reads it", UIText::Excerpt(attribute.name).c_str()));
                     }
                 }
@@ -1025,6 +1107,9 @@ namespace BECore {
                 if (!widget && kind != WebKind::Input && html.HasAttribute("data-bind")) {
                     report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\" or \"tree\"");
                 }
+                if (kind == WebKind::Windows && html.HasAttribute("data-bind")) {
+                    report("data-bind does not apply to data-widget=\"windows\": a window is opened by its id");
+                }
                 if (kind == WebKind::Pages && !html.HasAttribute("data-bind")) {
                     report("data-widget=\"pages\" needs data-bind: without it only its first page is ever shown");
                 }
@@ -1037,6 +1122,7 @@ namespace BECore {
                 if (html.HasAttribute("data-action") && kind != WebKind::Button && kind != WebKind::Toggle && kind != WebKind::Slider && kind != WebKind::Input && !row) {
                     report("data-action only applies to a <button>, an <input>, the row template of a table or an element with data-widget=\"toggle\" or \"slider\"");
                 }
+                CheckUnreadAttributes(html, kind, role);
                 CheckIconAttributes(html, kind);
                 CheckInputAttributes(html, kind);
                 CheckComponentAttributes(html, kind);
@@ -1074,6 +1160,45 @@ namespace BECore {
                 }
                 if ((kind == WebKind::Slider || kind == WebKind::Progress) && !IsEmptyContent(htmlIndex)) {
                     report("a slider or progress bar shows no content: what is inside it is left out");
+                }
+            }
+
+            /// An attribute that is no `data-*` and that an element of this kind does not read. `title`, `placeholder`, `maxlength` and what an input or a widget cannot honour have
+            /// messages of their own
+            void CheckUnreadAttributes(const UIHtmlNode& html, WebKind kind, TableRole role) {
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                const bool row = IsClickableRow(role, kind);
+                const bool control = kind == WebKind::Button || kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Input;
+                for (const UIHtmlAttribute& attribute : html.attributes) {
+                    const StringView name = attribute.name;
+                    if (IsDataAttribute(name) || IsSilentByDesign(attribute) || name == "title" || name == "placeholder" || name == "maxlength") {
+                        continue;
+                    }
+                    if (kind == WebKind::Input && IsOneOf(name, {"value", "type", "readonly", "pattern"})) {
+                        continue;
+                    }
+                    if ((name == "src" && kind == WebKind::Image) || (name == "action" && (control || row))) {
+                        continue;
+                    }
+                    if (name == "disabled") {
+                        if (control || kind == WebKind::Segmented || kind == WebKind::Progress || kind == WebKind::Chart) {
+                            continue;
+                        }
+                        if (row) {
+                            if (!html.HasAttribute("data-action") && !html.HasAttribute("action")) {
+                                report("disabled on the row template of a table needs data-action: without it the row takes no input");
+                            }
+                            continue;
+                        }
+                    }
+                    if (kind == WebKind::Button && name == "type" && AsciiText::EqualsIgnoreCase(attribute.value, "button")) {
+                        continue;
+                    }
+                    if (kind == WebKind::Button && name == "value") {
+                        report("value is not read on a <button>: use data-value");
+                        continue;
+                    }
+                    report(Format("{} is not supported on a <{}>: nothing reads it", UIText::Excerpt(name).c_str(), html.tag.c_str()));
                 }
             }
 
@@ -1213,7 +1338,7 @@ namespace BECore {
                 }
 
                 if (node.kind == WebKind::Chart) {
-                    node.series = GatherSeries(htmlIndex, base);
+                    node.series = GatherSeries(htmlIndex);
                 }
 
                 const int index = static_cast<int>(_nodes.size());
@@ -1284,12 +1409,13 @@ namespace BECore {
 
             // ---- the attributes ----
 
-            /// The attributes of node @p index when @p styles are in effect. @p report is null when the same node is built again for a variant or a state
+            /// The attributes of node @p index when @p styles are in effect. @p report is null when the cascade was cut short: what it left out says nothing of the styles
             [[nodiscard]] Attrs BuildAttrs(int index, const Vector<DeclarationList>& styles, UIWebReport* report) const {
                 const WebNode& node = _nodes[index];
                 const UIHtmlNode& html = _document.nodes[node.html];
                 Resolved r = Resolve(styles[node.html]);
                 Attrs attrs;
+                const CssNotes notes = NotesOn(node.html, styles, report);
                 // A layer of windows fills its parent unless the style places or sizes it
                 if (node.kind == WebKind::Windows && r.anchor.empty() && !r.left && !r.top && !r.right && !r.bottom && !r.width && !r.height) {
                     r.anchor = "Stretch";
@@ -1302,13 +1428,13 @@ namespace BECore {
                     attrs.Set("layout", "Stack");
                 }
 
-                AddPosition(attrs, r, report);
+                AddPosition(attrs, r, notes);
                 AddSize(attrs, r, node.kind);
-
-                if (r.flexGrow && *r.flexGrow != 0.0f) {
-                    attrs.Set("flex", Number(*r.flexGrow));
+                AddStack(attrs, r, notes);
+                if (node.kind == WebKind::Toggle && r.flex) {
+                    ReportToggleStack(r, notes);
                 }
-                AddStack(attrs, r, report);
+                ReportIgnoredText(node, r, styles, notes);
 
                 if ((IsTextKind(node.kind) || node.kind == WebKind::Input || node.kind == WebKind::Chart) && r.fontSize) {
                     attrs.Set("fontSize", Number(*r.fontSize));
@@ -1320,8 +1446,8 @@ namespace BECore {
                 } else if (hasFill) {
                     attrs.Set("color", UIText::FormatColorRef(*r.background));
                 }
-                AddBox(attrs, r, node.kind, report);
-                AddTransition(attrs, r, report);
+                AddBox(attrs, r, node.kind, notes);
+                AddTransition(attrs, r, notes);
                 // A panel takes clicks by itself; any other element does when it is a visible plate, and `pointer-events` decides when it is said.
                 // A button, a toggle, a slider and an input are interactive already, which is hit-testable, and a progress bar takes no input at all, so they are left alone
                 const bool defaultBlocks = node.kind == WebKind::Panel || node.kind == WebKind::Scroll || node.kind == WebKind::List || node.kind == WebKind::Table || node.kind == WebKind::Tree;
@@ -1332,10 +1458,14 @@ namespace BECore {
                     attrs.Set("blocksInput", blocks ? "true" : "false");
                 }
                 if (r.pointerEvents && (node.kind == WebKind::Toggle || node.kind == WebKind::Slider || node.kind == WebKind::Progress)) {
-                    Note(report, "pointer-events does not apply to a toggle, slider or progress bar: a toggle and a slider take input and a progress bar never does");
+                    notes.Add({"pointer-events"}, "pointer-events does not apply to a toggle, slider or progress bar: a toggle and a slider take input and a progress bar never does");
                 }
                 if (r.pointerEvents && node.kind == WebKind::Input) {
-                    Note(report, "pointer-events does not apply to an <input>: it takes input");
+                    notes.Add({"pointer-events"}, "pointer-events does not apply to an <input>: it takes input");
+                }
+
+                if (r.pointerEvents && !*r.pointerEvents && node.kind == WebKind::Button) {
+                    notes.Add({"pointer-events"}, "pointer-events: none does not apply to a <button>: it takes input");
                 }
 
                 switch (node.kind) {
@@ -1349,11 +1479,11 @@ namespace BECore {
                         if (const String* src = html.FindAttribute("src")) {
                             attrs.Set("sprite", *src);
                         }
-                        AddImageFit(attrs, r, report);
+                        AddImageFit(attrs, r, notes);
                         break;
                     case WebKind::Label:
                     case WebKind::Button:
-                        AddText(attrs, r, node, html, report);
+                        AddText(attrs, r, node, html, notes);
                         break;
                     case WebKind::Segmented:
                         AddBind(attrs, html);
@@ -1364,18 +1494,18 @@ namespace BECore {
                         break;
                     case WebKind::List:
                         AddBind(attrs, html);
-                        DropListStack(attrs, report);
+                        DropListStack(attrs, notes);
                         break;
                     case WebKind::Table:
                         AddBind(attrs, html);
                         AddAttribute(attrs, html, "data-sort", "sortBind");
                         AddAttribute(attrs, html, "data-sort-action", "sortAction");
                         AddAttribute(attrs, html, "data-select", "selectionBind");
-                        DropTableStack(attrs, report);
+                        DropTableStack(attrs, notes);
                         break;
                     case WebKind::Tree:
                         AddBind(attrs, html);
-                        AddTree(attrs, r, html, report);
+                        AddTree(attrs, r, html, notes);
                         break;
                     case WebKind::Windows:
                         AddNumber(attrs, html, "data-dim-time", "dimFade", 0.0f);
@@ -1384,7 +1514,7 @@ namespace BECore {
                         }
                         break;
                     case WebKind::Toggle:
-                        AddText(attrs, r, node, html, report);
+                        AddText(attrs, r, node, html, notes);
                         AddBind(attrs, html);
                         AddAction(attrs, html);
                         if (const String* on = html.FindAttribute("data-on")) {
@@ -1411,29 +1541,29 @@ namespace BECore {
                     case WebKind::Input:
                         AddBind(attrs, html);
                         AddAction(attrs, html);
-                        AddField(attrs, r, html, report);
+                        AddField(attrs, r, html, notes);
                         AddDisabled(attrs, html);
                         break;
                     case WebKind::Chart:
-                        AddChart(attrs, r, html, report);
+                        AddChart(attrs, r, html, notes);
                         AddSeriesColors(attrs, node, styles);
                         break;
                     case WebKind::Scroll:
                     case WebKind::Group:
                         break;
                 }
-                AddTablePart(index, styles, attrs, report);
-                AddScroll(attrs, r, node.kind, html.tag, report);
-                AddWidgetColors(attrs, r, node.kind, report);
-                AddFieldColors(attrs, r, node.kind, report);
-                AddChartColors(attrs, r, node.kind, report);
-                AddBadge(attrs, r, html, report);
+                AddTablePart(index, styles, attrs, notes);
+                AddScroll(attrs, r, node.kind, html.tag, notes);
+                AddWidgetColors(attrs, r, node.kind, notes);
+                AddFieldColors(attrs, r, node.kind, notes);
+                AddChartColors(attrs, r, node.kind, notes);
+                AddBadge(attrs, r, html, notes);
                 AddWindowButton(attrs, html, node.kind);
                 if (IsTextKind(node.kind)) {
                     AddCounter(attrs, html);
                 }
                 if (node.kind == WebKind::Toggle) {
-                    AddDerivedSwitchColors(attrs, r, report);
+                    AddDerivedSwitchColors(attrs, r, notes);
                 }
                 AddStatesBinding(attrs, node.html);
                 if (node.kind == WebKind::Button && attrs.Find("icon") != nullptr) {
@@ -1464,7 +1594,7 @@ namespace BECore {
             }
 
             /// What the place of an element in a table adds to it or takes from it
-            void AddTablePart(int index, const Vector<DeclarationList>& styles, Attrs& attrs, UIWebReport* report) const {
+            void AddTablePart(int index, const Vector<DeclarationList>& styles, Attrs& attrs, const CssNotes& notes) const {
                 const WebNode& node = _nodes[index];
                 const UIHtmlNode& html = _document.nodes[node.html];
                 if (node.role == TableRole::HeaderCell) {
@@ -1476,7 +1606,7 @@ namespace BECore {
                     return;
                 }
                 if (node.role == TableRole::RowCell) {
-                    DropCellSize(index, attrs, report);
+                    DropCellSize(index, styles, attrs, notes);
                     return;
                 }
                 if (node.role != TableRole::Header && node.role != TableRole::Row) {
@@ -1484,14 +1614,14 @@ namespace BECore {
                 }
                 // The `direction` of a stack is written for a sideways one only: without it the style asks for a column
                 if (attrs.Find("layout") != nullptr && attrs.Find("direction") == nullptr) {
-                    Note(report, "flex-direction: column does not apply to the header row or the row template of a table: their elements are its columns");
+                    notes.Add({"flex-direction"}, "flex-direction: column does not apply to the header row or the row template of a table: their elements are its columns");
                 }
-                DropTableStack(attrs, report);
+                DropTableStack(attrs, notes);
                 if (node.role == TableRole::Row) {
                     const int header = _nodes[node.parent].children.front();
                     const String* gap = attrs.Find("spacing");
                     if (gap != nullptr && Resolve(styles[_nodes[header].html]).gap.value_or(0.0f) != Resolve(styles[node.html]).gap.value_or(0.0f)) {
-                        Note(report, "gap on the row template of a table is left out: the gap between columns is the header row's");
+                        notes.Add({"gap", "row-gap", "column-gap"}, "gap on the row template of a table is left out: the gap between columns is the header row's");
                     }
                     attrs.Remove("spacing");
                     if (IsClickableRow(node.role, node.kind)) {
@@ -1500,22 +1630,25 @@ namespace BECore {
                 }
             }
 
-            /// A cell of a row is as wide as its column, so the sizes of its style say nothing; ones that differ from the header cell's are reported
-            void DropCellSize(int index, Attrs& attrs, UIWebReport* report) const {
+            /// A cell of a row is as wide as its column, so the sizes of its style say nothing; ones that differ from what the header cell has under the same styles are reported
+            void DropCellSize(int index, const Vector<DeclarationList>& styles, Attrs& attrs, const CssNotes& notes) const {
                 const WebNode& row = _nodes[_nodes[index].parent];
                 const Vector<int>& columns = _nodes[_nodes[row.parent].children.front()].children;
                 const size_t column = static_cast<size_t>(std::find(row.children.begin(), row.children.end(), index) - row.children.begin());
-                for (const StringView key : kColumnSizeKeys) {
-                    const String* own = attrs.Find(key);
+                Attrs header;
+                if (column < columns.size()) {
+                    const WebNode& cell = _nodes[columns[column]];
+                    AddSize(header, Resolve(styles[cell.html]), cell.kind);
+                }
+                for (const ColumnSize& size : kColumnSizes) {
+                    const String* own = attrs.Find(size.key);
                     if (own == nullptr) {
                         continue;
                     }
-                    // `report` is set for the base attributes only, and the header cells are built before the rows
-                    const String* header = report != nullptr && column < columns.size() ? _baseAttrs[columns[column]].Find(key) : nullptr;
-                    if (report != nullptr && (header == nullptr || *header != *own)) {
-                        Note(report, "width, flex, min-width and max-width of a column are its header cell's: those of a cell of the row template are left out");
+                    if (const String* ofHeader = header.Find(size.key); ofHeader == nullptr || *ofHeader != *own) {
+                        notes.Add({size.property, size.other}, "width, flex, min-width and max-width of a column are its header cell's: those of a cell of the row template are left out");
                     }
-                    attrs.Remove(key);
+                    attrs.Remove(size.key);
                 }
             }
 
@@ -1574,9 +1707,10 @@ namespace BECore {
                 const auto styles = Cascade(media, CascadeState::None, states);
                 Vector<Attrs> actual;
                 actual.reserve(_nodes.size());
+                UIWebReport* const report = CascadeSpent() ? nullptr : &_report;
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    actual.push_back(BuildAttrs(static_cast<int>(i), styles, nullptr));
-                    ReportUnshown(static_cast<int>(i), styles);
+                    actual.push_back(BuildAttrs(static_cast<int>(i), styles, report));
+                    ReportUnshown(static_cast<int>(i), styles, report);
                 }
                 const bool repaints = ChangesFill(media, states);
                 if (repaints) {
@@ -1767,7 +1901,7 @@ namespace BECore {
                     names += name;
                 }
                 const UICssDeclaration& first = input.states->rule->declarations.front();
-                _report.AddOnce(SourceOf(first), first.line, Format("a rule of the state '{}' changes '{}': {}", UIText::Excerpt(names).c_str(), String(key).c_str(), kVariantCan));
+                _report.AddOnce(SourceOf(_sheet, first), first.line, Format("a rule of the state '{}' changes '{}': {}", UIText::Excerpt(names).c_str(), String(key).c_str(), kVariantCan));
             }
 
             /// `:hover`, `:active`, `:disabled` and `:checked` of a button become its hoverColor, pressedColor, disabledColor and selectedColor; of an input the first three.
@@ -1788,8 +1922,9 @@ namespace BECore {
                     const bool whole = !CascadeSpent();
                     for (size_t i = 0; i < _nodes.size(); ++i) {
                         const int index = static_cast<int>(i);
-                        ReportUnshown(index, styles);
-                        const Attrs stateAttrs = BuildAttrs(index, styles, nullptr);
+                        UIWebReport* const report = whole ? &_report : nullptr;
+                        ReportUnshown(index, styles, report);
+                        const Attrs stateAttrs = BuildAttrs(index, styles, report);
                         Attrs& plain = attrs[i];
                         const WebKind kind = _nodes[i].kind;
                         // The pressable parts of a table show their states as a button does: `:checked` is the sorted column and the chosen row
