@@ -47,6 +47,7 @@ namespace BECore {
     class UICanvasComponent;
     struct FieldHelpSavedEvent;
     struct SceneEditAppliedEvent;
+    struct SceneEditApplyingEvent;
 
     namespace ConfigEvents {
         struct ConfigChangedEvent;
@@ -169,6 +170,7 @@ namespace BECore {
          *
          * The window is not brought to the front. After a change of the tree no kept pointer of a node or an element is used again.
          */
+        void OnSceneEditApplying(const SceneEditApplyingEvent& event);
         void OnSceneEditApplied(const SceneEditAppliedEvent& event);
 
         /**

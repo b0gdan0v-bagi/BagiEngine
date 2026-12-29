@@ -726,6 +726,12 @@ namespace BECore {
         return true;
     }
 
+    void SceneEditHistory::SuspendEdit(Scene& scene, SceneEditCapture& capture) {
+        if (capture._scene == _scene) {
+            WriteBack(scene, capture);
+        }
+    }
+
     void SceneEditHistory::RebaseEdit(Scene& scene, SceneEditCapture& capture) {
         Bind(scene);
         if (capture._scene != _scene) {
@@ -739,21 +745,25 @@ namespace BECore {
 
     void SceneEditHistory::CancelEdit(Scene& scene, SceneEditCapture& capture) {
         if (capture._rebased) {
-            SceneEditEffect effect;
-            for (const SceneEditCapture::Target& target : capture._targets) {
-                IComponent& component = *target.component;
-                const SceneNode* const node = component.TryGetNode();
-                if (node == nullptr || !IsInScene(scene, *node)) {
-                    continue;
-                }
-                if (ComponentEdit edit = target.state.Diff(component); !edit.fields.empty()) {
-                    ComponentEditCommand command(AddressOf(component), eastl::move(edit));
-                    // False only for a component that is gone, which was just looked at
-                    static_cast<void>(ApplySceneEditCommand(scene, command, EditSide::Before, effect));
-                }
-            }
+            WriteBack(scene, capture);
         }
         capture.Release();
+    }
+
+    void SceneEditHistory::WriteBack(Scene& scene, const SceneEditCapture& capture) {
+        SceneEditEffect effect;
+        for (const SceneEditCapture::Target& target : capture._targets) {
+            IComponent& component = *target.component;
+            const SceneNode* const node = component.TryGetNode();
+            if (node == nullptr || !IsInScene(scene, *node)) {
+                continue;
+            }
+            if (ComponentEdit edit = target.state.Diff(component); !edit.fields.empty()) {
+                ComponentEditCommand command(AddressOf(component), eastl::move(edit));
+                // False only for a component that is gone, which was just looked at
+                static_cast<void>(ApplySceneEditCommand(scene, command, EditSide::Before, effect));
+            }
+        }
     }
 
     EditResult SceneEditHistory::Undo(Scene& scene) {
@@ -768,7 +778,8 @@ namespace BECore {
 
     EditResult SceneEditHistory::JumpTo(Scene& scene, size_t position) {
         Bind(scene);
-        if (_group) {
+        // Told apart here, so that no SceneEditApplyingEvent is sent for steps that are not there
+        if (_group || position == _steps.GetPosition() || position > _steps.GetStepCount()) {
             return EditResult::NothingToDo;
         }
         return ApplySteps(scene, [&](CommandHistory::ApplyCommand apply) { return _steps.JumpTo(position, apply); });
@@ -776,6 +787,7 @@ namespace BECore {
 
     EditResult SceneEditHistory::ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run) {
         SceneEditEffect effect;
+        SceneEditApplyingEvent::Emit(&scene);
         DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
         drawn.Observe(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
         // A step puts its nodes back one at a time, and they may name each other

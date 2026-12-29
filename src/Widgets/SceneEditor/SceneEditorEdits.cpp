@@ -37,8 +37,8 @@ namespace BECore {
         const bool isLoaded = eastl::any_of(loaded.begin(), loaded.end(), [this](const IntrusivePtr<Scene>& scene) { return scene.Get() == _stepScene; });
         const CommandHistory& steps = History().GetSteps();
         const size_t position = steps.GetPosition();
-        // Anything recorded on top of it since, or a history that already holds another scene's steps, leaves it as it is
-        if (isLoaded && position != 0 && position == steps.GetStepCount() && steps.GetStep(position - 1).serial == _step) {
+        // Anything recorded on top of it since, or a history that already holds another scene's steps, leaves it as it is, and so does a save: the file holds it
+        if (isLoaded && position != 0 && position == steps.GetStepCount() && !steps.IsAtSavedPoint() && steps.GetStep(position - 1).serial == _step) {
             History().Undo(*_stepScene);
         }
         _step = 0;

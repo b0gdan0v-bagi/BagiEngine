@@ -42,6 +42,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 - **Components of a class that allows several** (`IComponent::AllowsSeveral()`) are added beside the others, and each is removed (`RemoveComponent` by the component) and moved (`MoveComponent`) alone.
 - **A list element** insert or removal is one step. In a canvas's element tree the step holds saved data and brings back a new object; any other list is a change of the field that holds it.
 - **Unsaved** (`IsDirty`): away from the saved point, a group holding a command, or `MarkChangedOutside` (a write that is no step) since the last `MarkSaved`. Ask and save a scene by name (`IsDirty(scene)`, `MarkSaved(scene)`); `IsDirty()` is for whoever leaves or reloads everything. A deleted scene needs `Forget`, or no save ever clears its mark.
+- **An edit open under an undo, a redo or a rollback** (a drag) takes its writes back at `SceneEditApplyingEvent` (`SuspendEdit`) and captures anew at `SceneEditAppliedEvent` (`RebaseEdit`): only so are its half-made values told from what the steps wrote.
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, hence `CollectUnsavedRects`.
 
 ## What a draw writes

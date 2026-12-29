@@ -62,6 +62,7 @@
 #include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
 #include <Widgets/SceneEditor/WorldPieceEdit.h>
+#include <Widgets/Viewport/ViewportDragScene.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -86,14 +87,17 @@ namespace BECore {
             return RemoteSessionRegistry::GetInstance().GetRemote();
         }
 
-        Scene* FindActiveScene() {
-            SceneManager* const sceneManager = CoreManager::FindSceneManager();
-            return sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
-        }
-
         /// What holds the unsaved mark of the local scene and the steps back to its saved state
         SceneEditHistory& History() {
             return CoreManager::GetSceneEditHistory();
+        }
+
+        /// The drag may be of a scene that was left by a switch, which still gets back what a step wrote under it
+        void CancelDragEdit(const Scene* dragged, SceneEditCapture& capture) {
+            if (Scene* const scene = FindDragScene(FindActiveScene(), dragged)) {
+                History().CancelEdit(*scene, capture);
+            }
+            capture.Release();
         }
 
         /// The serialized field of a canvas that an edit of an element's rect writes
@@ -196,6 +200,7 @@ namespace BECore {
         Subscribe<SceneNodeAddedEvent, &SceneEditorWidget::OnNodeAdded>(this);
         Subscribe<SceneNodeFileMadeEvent, &SceneEditorWidget::OnNodeFileMade>(this);
         Subscribe<UIRectDragEvent, &SceneEditorWidget::OnUIRectDrag>(this);
+        Subscribe<SceneEditApplyingEvent, &SceneEditorWidget::OnSceneEditApplying>(this);
         Subscribe<SceneEditAppliedEvent, &SceneEditorWidget::OnSceneEditApplied>(this);
         Subscribe<ScenesCapturedEvent, &SceneEditorWidget::OnScenesCaptured>(this);
         Subscribe<ScenesWillRestoreEvent, &SceneEditorWidget::OnScenesWillRestore>(this);
@@ -457,6 +462,17 @@ namespace BECore {
         }
     }
 
+    void SceneEditorWidget::OnSceneEditApplying(const SceneEditApplyingEvent& event) {
+        Scene* const scene = FindActiveScene();
+        if (scene == nullptr || event.scene != scene || FindRemote() != nullptr) {
+            return;
+        }
+        // A client's undo may come under a drag of the viewport, which has written values that no step holds
+        for (SceneEditCapture* const capture : {&_gizmoCapture, &_rectCapture, &_colliderCapture, &_ropeCapture}) {
+            History().SuspendEdit(*scene, *capture);
+        }
+    }
+
     void SceneEditorWidget::OnSceneEditApplied(const SceneEditAppliedEvent& event) {
         Scene* const scene = FindActiveScene();
         if (scene == nullptr || event.scene != scene) {
@@ -470,7 +486,7 @@ namespace BECore {
             return;
         }
 
-        // A client's undo may come under a drag of the viewport, whose step must not bring back the value the undo took
+        // The step of a drag under which this came must not bring back the values the undo took
         for (SceneEditCapture* const capture : {&_gizmoCapture, &_rectCapture, &_colliderCapture, &_ropeCapture}) {
             History().RebaseEdit(*scene, *capture);
         }
@@ -1032,10 +1048,7 @@ namespace BECore {
                 _gizmoCapture.Release();
                 break;
             case NodeTransformEditPhase::Cancel:
-                if (local) {
-                    History().CancelEdit(*scene, _gizmoCapture);
-                }
-                _gizmoCapture.Release();
+                CancelDragEdit(event.scene, _gizmoCapture);
                 break;
         }
     }
@@ -1060,10 +1073,7 @@ namespace BECore {
                 _colliderCapture.Release();
                 break;
             case ColliderEditPhase::Cancel:
-                if (local) {
-                    History().CancelEdit(*scene, _colliderCapture);
-                }
-                _colliderCapture.Release();
+                CancelDragEdit(event.scene, _colliderCapture);
                 break;
         }
     }
@@ -1088,10 +1098,7 @@ namespace BECore {
                 _ropeCapture.Release();
                 break;
             case RopeEditPhase::Cancel:
-                if (local) {
-                    History().CancelEdit(*scene, _ropeCapture);
-                }
-                _ropeCapture.Release();
+                CancelDragEdit(event.scene, _ropeCapture);
                 break;
         }
     }
@@ -1133,7 +1140,8 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnUIRectDrag(const UIRectDragEvent& event) {
-        if (FindRemote() != nullptr) {
+        // A Cancel is taken all the same: the drag has written its start values back here
+        if (FindRemote() != nullptr && event.phase != UIRectDragPhase::Cancel) {
             _rectCapture.Release();
             return;
         }
@@ -1167,10 +1175,7 @@ namespace BECore {
                 _rectCapture.Release();
                 break;
             case UIRectDragPhase::Cancel:
-                if (scene != nullptr && scene == event.scene) {
-                    History().CancelEdit(*scene, _rectCapture);
-                }
-                _rectCapture.Release();
+                CancelDragEdit(event.scene, _rectCapture);
                 if (selected) {
                     _inexactUIElement = nullptr;
                 }

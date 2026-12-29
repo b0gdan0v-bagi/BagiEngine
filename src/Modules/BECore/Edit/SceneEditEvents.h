@@ -8,6 +8,17 @@ namespace BECore {
     class Scene;
 
     /**
+     * @brief SceneEditHistory is about to undo or redo steps in `scene`: whoever holds an edit open on it takes its writes back, so the steps meet what they
+     * were recorded over (`SceneEditHistory::SuspendEdit`). SceneEditAppliedEvent follows
+     */
+    struct SceneEditApplyingEvent : public EventBase<SceneEditApplyingEvent> {
+        Scene* scene = nullptr;
+
+        SceneEditApplyingEvent() = default;
+        explicit SceneEditApplyingEvent(Scene* s) : scene(s) {}
+    };
+
+    /**
      * @brief SceneEditHistory undid or redid steps in `scene`, which holds the result
      *
      * Once per call of `Undo`, `Redo` or `JumpTo` that had something to do, after the last step. The edits the history makes when they are first done send

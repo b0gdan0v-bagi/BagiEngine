@@ -25,7 +25,9 @@ namespace BECore::Tests {
     namespace {
 
         CORE_ENUM(GestureKind, uint8_t, NodeGizmo, Element, ColliderHandle, RopePin, NumberDrag, TypedValue)
-        CORE_ENUM(Interruption, uint8_t, FocusLost, Tab, Closed, NodeRemoved, SceneSwitch, Play, Stop, ClientUndo, ClientUndoThenTab)
+        // An undo of a client takes back a step of the number the gesture changes, or, Elsewhere, one of another node
+        CORE_ENUM(Interruption, uint8_t, FocusLost, Tab, Closed, NodeRemoved, SceneSwitch, Play, Stop, ClientUndo, ClientUndoThenTab, ClientUndoThenSwitch, ClientUndoElsewhere,
+                  ClientUndoElsewhereThenTab)
         /// Which of the two the property allows the cell gives
         CORE_ENUM(Kept, uint8_t, Nothing, OneStep)
 
@@ -47,22 +49,34 @@ namespace BECore::Tests {
             {GestureKind::NodeGizmo, Interruption::Stop, Kept::Nothing},
             {GestureKind::NodeGizmo, Interruption::ClientUndo, Kept::OneStep},
             {GestureKind::NodeGizmo, Interruption::ClientUndoThenTab, Kept::Nothing},
+            {GestureKind::NodeGizmo, Interruption::ClientUndoThenSwitch, Kept::Nothing},
+            {GestureKind::NodeGizmo, Interruption::ClientUndoElsewhere, Kept::OneStep},
+            {GestureKind::NodeGizmo, Interruption::ClientUndoElsewhereThenTab, Kept::Nothing},
             {GestureKind::Element, Interruption::Tab, Kept::Nothing},
             {GestureKind::Element, Interruption::Closed, Kept::Nothing},
             {GestureKind::Element, Interruption::Stop, Kept::Nothing},
             {GestureKind::Element, Interruption::ClientUndo, Kept::OneStep},
             {GestureKind::Element, Interruption::ClientUndoThenTab, Kept::Nothing},
+            {GestureKind::Element, Interruption::ClientUndoThenSwitch, Kept::Nothing},
+            {GestureKind::Element, Interruption::ClientUndoElsewhere, Kept::OneStep},
+            {GestureKind::Element, Interruption::ClientUndoElsewhereThenTab, Kept::Nothing},
             {GestureKind::ColliderHandle, Interruption::Tab, Kept::Nothing},
             {GestureKind::ColliderHandle, Interruption::Closed, Kept::Nothing},
             {GestureKind::ColliderHandle, Interruption::Stop, Kept::Nothing},
             {GestureKind::ColliderHandle, Interruption::ClientUndo, Kept::OneStep},
             {GestureKind::ColliderHandle, Interruption::ClientUndoThenTab, Kept::Nothing},
+            {GestureKind::ColliderHandle, Interruption::ClientUndoThenSwitch, Kept::Nothing},
+            {GestureKind::ColliderHandle, Interruption::ClientUndoElsewhere, Kept::OneStep},
+            {GestureKind::ColliderHandle, Interruption::ClientUndoElsewhereThenTab, Kept::Nothing},
             {GestureKind::RopePin, Interruption::Tab, Kept::Nothing},
             {GestureKind::RopePin, Interruption::Closed, Kept::Nothing},
             {GestureKind::RopePin, Interruption::Play, Kept::Nothing},
             {GestureKind::RopePin, Interruption::Stop, Kept::Nothing},
             {GestureKind::RopePin, Interruption::ClientUndo, Kept::OneStep},
             {GestureKind::RopePin, Interruption::ClientUndoThenTab, Kept::Nothing},
+            {GestureKind::RopePin, Interruption::ClientUndoThenSwitch, Kept::Nothing},
+            {GestureKind::RopePin, Interruption::ClientUndoElsewhere, Kept::OneStep},
+            {GestureKind::RopePin, Interruption::ClientUndoElsewhereThenTab, Kept::Nothing},
             // A field of the inspector is still held over a Stop and goes on in the restored scene, where a drag of the viewport is dropped
             {GestureKind::NumberDrag, Interruption::FocusLost, Kept::OneStep},
             {GestureKind::NumberDrag, Interruption::Tab, Kept::OneStep},
@@ -388,6 +402,12 @@ namespace BECore::Tests {
                 ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
             }
 
+            void UndoByClient() {
+                const size_t before = Position();
+                ClientCall("undo", "{}");
+                ASSERT_EQ(Position(), before - 1);
+            }
+
             void Interrupt(GestureKind gesture, Interruption interruption) {
                 const char* const name = IsOfInspector(gesture) ? kSceneEditorWindowName : kViewport;
                 const ImGuiWindow* const window = ImGui::FindWindowByName(name);
@@ -428,18 +448,29 @@ namespace BECore::Tests {
                     case Interruption::Stop:
                         Stop();
                         break;
-                    case Interruption::ClientUndo: {
-                        const size_t before = Position();
-                        ClientCall("undo", "{}");
-                        ASSERT_EQ(Position(), before - 1);
+                    case Interruption::ClientUndo:
+                        ASSERT_NO_FATAL_FAILURE(UndoByClient());
                         // Ahead of the frames, in which a gesture that still holds its value may write it again
                         _baseline = SceneText();
                         _steps = Position();
                         Frames(3);
                         break;
-                    }
+                    case Interruption::ClientUndoElsewhere:
+                        // The baseline stays the text of before: the undo takes back the one step that changed it
+                        ASSERT_NO_FATAL_FAILURE(UndoByClient());
+                        _steps = Position();
+                        Frames(3);
+                        break;
                     case Interruption::ClientUndoThenTab:
                         ASSERT_NO_FATAL_FAILURE(Interrupt(gesture, Interruption::ClientUndo));
+                        ASSERT_NO_FATAL_FAILURE(Interrupt(gesture, Interruption::Tab));
+                        break;
+                    case Interruption::ClientUndoThenSwitch:
+                        ASSERT_NO_FATAL_FAILURE(Interrupt(gesture, Interruption::ClientUndo));
+                        ASSERT_NO_FATAL_FAILURE(Interrupt(gesture, Interruption::SceneSwitch));
+                        break;
+                    case Interruption::ClientUndoElsewhereThenTab:
+                        ASSERT_NO_FATAL_FAILURE(Interrupt(gesture, Interruption::ClientUndoElsewhere));
                         ASSERT_NO_FATAL_FAILURE(Interrupt(gesture, Interruption::Tab));
                         break;
                 }
@@ -464,13 +495,19 @@ namespace BECore::Tests {
             const Cell cell = GetParam();
             const String pristine = SceneText();
             const String other = OtherText();
-            const bool undoneByClient = cell.interruption == Interruption::ClientUndo || cell.interruption == Interruption::ClientUndoThenTab;
+            const bool undoneByClient =
+                cell.interruption == Interruption::ClientUndo || cell.interruption == Interruption::ClientUndoThenTab || cell.interruption == Interruption::ClientUndoThenSwitch;
+            const bool elsewhere = cell.interruption == Interruption::ClientUndoElsewhere || cell.interruption == Interruption::ClientUndoElsewhereThenTab;
             ASSERT_NO_FATAL_FAILURE(Prepare(cell.gesture));
             if (undoneByClient) {
                 // The step before the gesture is one of the very number it changes
                 ASSERT_NO_FATAL_FAILURE(Begin(cell.gesture, "55"));
                 Finish(cell.gesture);
                 ASSERT_EQ(Position(), 1u);
+            }
+            if (elsewhere) {
+                ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_main, *Node("Locked"), 3));
+                ASSERT_NE(SceneText(), pristine);
             }
             if (cell.interruption == Interruption::Stop) {
                 ASSERT_NO_FATAL_FAILURE(Play());
@@ -505,6 +542,20 @@ namespace BECore::Tests {
             EXPECT_EQ(SceneText(), pristine);
             EXPECT_FALSE(IsDirty());
             EXPECT_EQ(OtherText(), other);
+        }
+
+        class GestureInterruptionSavedTest : public GestureInterruptionTest {};
+
+        // A save while the field is held writes what it holds, so the switch has nothing of the gesture left to take back
+        TEST_F(GestureInterruptionSavedTest, ASwitchOfSceneKeepsWhatWasSavedUnderAHeldField) {
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::TypedValue));
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::TypedValue, "77"));
+            const String saved = SceneText();
+            CoreManager::GetSceneEditHistory().MarkSaved(*_main);
+            ASSERT_NO_FATAL_FAILURE(Interrupt(GestureKind::TypedValue, Interruption::SceneSwitch));
+            Finish(GestureKind::TypedValue);
+            EXPECT_EQ(SceneText(), saved);
+            EXPECT_FALSE(IsDirty());
         }
 
         INSTANTIATE_TEST_SUITE_P(Cells, GestureInterruptionTest, ::testing::ValuesIn(kCells), [](const ::testing::TestParamInfo<Cell>& info) {

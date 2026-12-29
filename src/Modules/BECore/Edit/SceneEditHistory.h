@@ -143,8 +143,12 @@ namespace BECore {
          */
         bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
 
-        /// For an edit open while a step is undone or redone under it: takes the components of @p capture as they are now, so that CommitEdit() records
-        /// what changes from here on. Nothing when no edit of @p scene is open on it
+        /// For an edit open while a step is about to be undone or redone under it (SceneEditApplyingEvent): the components of @p capture get back what it
+        /// took, so that nothing the edit has written so far passes for a value of the steps. Nothing when no edit of @p scene is open on it
+        void SuspendEdit(Scene& scene, SceneEditCapture& capture);
+
+        /// The other half, after the steps: takes the components as they are now, so that CommitEdit() records what changes from here on. Without a
+        /// SuspendEdit() ahead of the steps it would take over what the edit has written too
         void RebaseEdit(Scene& scene, SceneEditCapture& capture);
 
         /// Closes an edit whose editor has put back the values it began from. After a RebaseEdit() those are older than the step applied under the edit,
@@ -337,6 +341,8 @@ namespace BECore {
         void TakeBackKeys(const Optional<EditStep>& step);
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
         bool EndWholeGroup();
+        /// Writes into the components of @p capture that are still in @p scene every field that differs from what it took
+        void WriteBack(Scene& scene, const SceneEditCapture& capture);
         /// Runs @p run over the steps with the apply function of a scene edit, and announces what it did; the common part of JumpTo and RollbackGroup
         EditResult ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run);
         /// Makes Version() answer more than @p previous, whichever steps are held now
