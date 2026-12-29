@@ -1,4 +1,5 @@
 #include <BECore/Utils/ChildProcessPipes.h>
+#include <BECore/Utils/PosixProcess.h>
 #include <SDL3/SDL_platform_defines.h>
 
 #if !defined(SDL_PLATFORM_WINDOWS)
@@ -34,6 +35,8 @@ namespace BECore::Detail {
 
     namespace {
 
+        using PosixProcess::Descriptor;
+
         constexpr size_t kReadChunkBytes = 16 * 1024;
         /// Chunks of one output taken in one call, so a program that writes without a pause does not keep the reader inside
         constexpr uint32_t kMaxChunksPerRead = 64;
@@ -41,37 +44,6 @@ namespace BECore::Detail {
         constexpr int kWriteEnd = 1;
         /// The exit code when the end of the program could not be read
         constexpr int kLostExitCode = -1;
-#if !defined(SDL_PLATFORM_APPLE)
-        /// Descriptors looked at for one the program must not inherit
-        constexpr int kScannedDescriptors = 1024;
-#endif
-
-        class Descriptor {
-        public:
-            Descriptor() = default;
-            Descriptor(const Descriptor&) = delete;
-            Descriptor& operator=(const Descriptor&) = delete;
-            ~Descriptor() {
-                Close();
-            }
-
-            void Reset(int descriptor) {
-                Close();
-                _descriptor = descriptor;
-            }
-            void Close() {
-                if (_descriptor >= 0) {
-                    ::close(_descriptor);
-                    _descriptor = -1;
-                }
-            }
-            [[nodiscard]] int Get() const {
-                return _descriptor;
-            }
-
-        private:
-            int _descriptor = -1;
-        };
 
         /// Both ends close in any other program this process starts, which would else keep the pipe open past the child
         bool OpenPipe(Descriptor& readEnd, Descriptor& writeEnd) {
@@ -157,17 +129,6 @@ namespace BECore::Detail {
 #endif
         }
 
-        Vector<char*> Pointers(const Vector<String>& texts) {
-            Vector<char*> pointers;
-            pointers.reserve(texts.size() + 1);
-            for (const String& text : texts) {
-                // posix_spawn reads the strings and never writes them
-                pointers.push_back(const_cast<char*>(text.c_str()));
-            }
-            pointers.push_back(nullptr);
-            return pointers;
-        }
-
     }  // namespace
 
     std::expected<UniquePtr<IChildPipes>, String> SpawnChild(const Vector<String>& arguments, const String& workingDirectory, const Vector<String>& environment) {
@@ -189,10 +150,8 @@ namespace BECore::Detail {
         // Only the three set below reach the program: it holds no socket or file of the editor open
         flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
 #else
-        for (int descriptor = STDERR_FILENO + 1; descriptor < kScannedDescriptors; ++descriptor) {
-            if (const int set = ::fcntl(descriptor, F_GETFD); set >= 0 && (set & FD_CLOEXEC) == 0) {
-                posix_spawn_file_actions_addclose(&actions, descriptor);
-            }
+        for (const int descriptor : PosixProcess::InheritableDescriptors()) {
+            posix_spawn_file_actions_addclose(&actions, descriptor);
         }
 #endif
         posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
@@ -215,8 +174,8 @@ namespace BECore::Detail {
         posix_spawnattr_setpgroup(&attributes, 0);
         posix_spawnattr_setflags(&attributes, flags);
 
-        const Vector<char*> argumentPointers = Pointers(arguments);
-        const Vector<char*> environmentPointers = Pointers(environment);
+        const Vector<char*> argumentPointers = PosixProcess::ArgumentPointers(arguments);
+        const Vector<char*> environmentPointers = PosixProcess::ArgumentPointers(environment);
         const int error = posix_spawnp(&pipes->process, program.c_str(), &actions, &attributes, argumentPointers.data(), environmentPointers.data());
         posix_spawn_file_actions_destroy(&actions);
         posix_spawnattr_destroy(&attributes);

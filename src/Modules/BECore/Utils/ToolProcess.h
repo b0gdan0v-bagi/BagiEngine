@@ -50,6 +50,13 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, String> StartDetachedProgram(Span<const String> argv);
 
+    /**
+     * @brief Hands @p url (a web page, a `file://` folder or file) to what the system opens it with. The caller has decided that it may be opened.
+     *
+     * The error is the text of SDL alone, for the caller's sentence. It needs no processes, so it works on the web and on a phone too.
+     */
+    [[nodiscard]] std::expected<void, String> OpenWithSystem(StringView url);
+
     struct EnvironmentVariable {
         String name;
         String value;

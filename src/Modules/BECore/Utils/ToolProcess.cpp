@@ -2,8 +2,9 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Utils/ChildProcess.h>
-#include <BECore/Utils/ScopeGuard.h>
+#include <BECore/Utils/WindowsProcess.h>
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_stdinc.h>
@@ -79,41 +80,11 @@ namespace BECore {
         // the apps, a test started by a background task) gets a console window of its own, which flashes on the desktop for every shader probe.
         // Windows therefore has its own start, with the same contract: no shell, no standard input, both outputs polled, the same limits
 
-        constexpr DWORD kNoInheritFlags = 0;
         constexpr UINT kStoppedExitCode = 1;
-
-        /// A handle closed with its owner
-        class OwnedHandle {
-        public:
-            OwnedHandle() = default;
-            explicit OwnedHandle(HANDLE handle) : _handle(handle) {}
-            OwnedHandle(const OwnedHandle&) = delete;
-            OwnedHandle& operator=(const OwnedHandle&) = delete;
-            ~OwnedHandle() {
-                Reset();
-            }
-
-            HANDLE Get() const {
-                return _handle;
-            }
-            HANDLE* Out() {
-                Reset();
-                return &_handle;
-            }
-            void Reset() {
-                if (_handle != nullptr && _handle != INVALID_HANDLE_VALUE) {
-                    CloseHandle(_handle);
-                }
-                _handle = nullptr;
-            }
-
-        private:
-            HANDLE _handle = nullptr;
-        };
 
         /// The read end of one output of the tool
         struct HandlePipe {
-            OwnedHandle read;
+            WindowsProcess::Handle read;
             bool open = true;
             String text;
         };
@@ -192,35 +163,25 @@ namespace BECore {
             }
             Vector<wchar_t> commandLine = Widen(line);
 
-            SECURITY_ATTRIBUTES inherit{};
-            inherit.nLength = sizeof(inherit);
-            inherit.bInheritHandle = TRUE;
             HandlePipe output;
             HandlePipe errors;
-            OwnedHandle outputWrite;
-            OwnedHandle errorsWrite;
-            if (CreatePipe(output.read.Out(), outputWrite.Out(), &inherit, 0) == FALSE || CreatePipe(errors.read.Out(), errorsWrite.Out(), &inherit, 0) == FALSE) {
+            WindowsProcess::Handle outputWrite;
+            WindowsProcess::Handle errorsWrite;
+            if (!WindowsProcess::OpenInheritedPipe(output.read, outputWrite) || !WindowsProcess::OpenInheritedPipe(errors.read, errorsWrite)) {
                 return std::unexpected(Format("could not start {}: no pipe (Windows error {})", program, GetLastError()));
             }
-            SetHandleInformation(output.read.Get(), HANDLE_FLAG_INHERIT, kNoInheritFlags);
-            SetHandleInformation(errors.read.Get(), HANDLE_FLAG_INHERIT, kNoInheritFlags);
-            OwnedHandle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr));
-            if (input.Get() == INVALID_HANDLE_VALUE) {
+            SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+            WindowsProcess::Handle input;
+            input.Reset(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr));
+            if (input.Get() == nullptr) {
                 return std::unexpected(Format("could not start {}: no NUL input (Windows error {})", program, GetLastError()));
             }
 
             // Only these three handles reach the tool: a pipe of another tool started by another thread at the same moment would otherwise
             // be inherited too and stay open as long as this tool runs
             HANDLE inherited[] = {input.Get(), outputWrite.Get(), errorsWrite.Get()};
-            SIZE_T attributeBytes = 0;
-            InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes);
-            Vector<char> attributeBuffer(attributeBytes);
-            auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeBuffer.data());
-            if (InitializeProcThreadAttributeList(attributes, 1, 0, &attributeBytes) == FALSE) {
-                return std::unexpected(Format("could not start {}: Windows error {}", program, GetLastError()));
-            }
-            const ScopeGuard attributesGuard([attributes] { DeleteProcThreadAttributeList(attributes); });
-            if (UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr, nullptr) == FALSE) {
+            WindowsProcess::AttributeList attributes;
+            if (!attributes.Set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited))) {
                 return std::unexpected(Format("could not start {}: Windows error {}", program, GetLastError()));
             }
 
@@ -230,19 +191,20 @@ namespace BECore {
             startup.StartupInfo.hStdInput = input.Get();
             startup.StartupInfo.hStdOutput = outputWrite.Get();
             startup.StartupInfo.hStdError = errorsWrite.Get();
-            startup.lpAttributeList = attributes;
+            startup.lpAttributeList = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.Get());
 
             PROCESS_INFORMATION started{};
             const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
             if (CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, flags, nullptr, nullptr, &startup.StartupInfo, &started) == FALSE) {
                 return std::unexpected(Format("could not start {}: Windows error {}", program, GetLastError()));
             }
-            const OwnedHandle process(started.hProcess);
+            WindowsProcess::Handle process;
+            process.Reset(started.hProcess);
             CloseHandle(started.hThread);
             // The tool holds its own copies: ours closed, the pipes break when the tool (and whatever it started with them) ends
-            outputWrite.Reset();
-            errorsWrite.Reset();
-            input.Reset();
+            outputWrite.Close();
+            errorsWrite.Close();
+            input.Close();
 
             const uint64_t start = SDL_GetTicks();
             while (true) {
@@ -368,6 +330,14 @@ namespace BECore {
         SDL_DestroyProcess(process);
         return ToolResult{exitCode, std::move(output.text), std::move(errors.text)};
 #endif
+    }
+
+    std::expected<void, String> OpenWithSystem(StringView url) {
+        const String text(url.data(), url.size());
+        if (!SDL_OpenURL(text.c_str())) {
+            return std::unexpected(String(SDL_GetError()));
+        }
+        return {};
     }
 
     std::expected<void, String> StartDetachedProgram(Span<const String> argv) {

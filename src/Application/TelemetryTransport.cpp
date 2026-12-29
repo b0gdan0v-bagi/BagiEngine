@@ -12,8 +12,6 @@ namespace BECore {
 
         constexpr const char* kThreadName = "Telemetry";
         constexpr uint32_t kThreadOrder = 245;  // after the other network threads
-        // Between two aborts of one post at the end
-        constexpr std::chrono::milliseconds kAbortRepeat{100};
 
 #if BE_WITH_REMOTE_CONTROL
         // Long enough for the largest attachment over a slow link: a post that times out is sent from its start again
@@ -56,69 +54,21 @@ namespace BECore {
         return Format("{}/{}/{}", url, piece.stream, piece.index);
     }
 
-    ThreadedTelemetryTransport::ThreadedTelemetryTransport(PostFunction post, AbortFunction abort) : _post(std::move(post)), _abort(std::move(abort)) {}
+    ThreadedTelemetryTransport::ThreadedTelemetryTransport(PostFunction post, AbortFunction abort)
+        : _worker(BE_LOCK_SITE("Telemetry transport"), kThreadName, kThreadOrder, std::move(post), {}, std::move(abort)) {}
 
-    ThreadedTelemetryTransport::~ThreadedTelemetryTransport() {
-        {
-            UniqueLock lock(_mutex);
-            _stop = true;
-            _pending.reset();
-            _cancel.store(true);
-            // An abort stops nothing while the post has no connection yet, so one is not enough
-            while (_abort && _posting) {
-                _abort();
-                _idle.wait_for(lock, kAbortRepeat, [this] { return !_posting; });
-            }
-        }
-        _wake.notify_all();
-        if (_worker.joinable()) {
-            _worker.join();
-        }
-    }
+    ThreadedTelemetryTransport::~ThreadedTelemetryTransport() = default;
 
     void ThreadedTelemetryTransport::Start(const TelemetryPiece& piece) {
-        if (!_worker.joinable()) {
-            _worker = Thread(kThreadName, kThreadOrder, [this] { WorkerMain(); });
-        }
-        {
-            LockGuard lock(_mutex);
-            _pending = piece;
-            _result = TelemetryPostResult::Pending;
-            _cancel.store(true);  // the post before this one is given up
-            // Under the lock the worker cannot take the new piece, so this cannot hit its post
-            if (_posting && _abort) {
-                _abort();
-            }
-        }
-        _wake.notify_one();
+        _result = TelemetryPostResult::Pending;
+        _worker.Replace(piece);
     }
 
     TelemetryPostResult ThreadedTelemetryTransport::Poll() {
-        LockGuard lock(_mutex);
-        return _result;
-    }
-
-    void ThreadedTelemetryTransport::WorkerMain() {
-        UniqueLock lock(_mutex);
-        while (true) {
-            _wake.wait(lock, [this] { return _stop || _pending.has_value(); });
-            if (_stop) {
-                return;
-            }
-            const TelemetryPiece piece = std::move(*_pending);
-            _pending.reset();
-            _cancel.store(false);
-            _posting = true;
-            lock.unlock();
-            const TelemetryPostResult result = _post(piece, _cancel);
-            lock.lock();
-            _posting = false;
-            _idle.notify_all();
-            // With another piece waiting, this answer is of a post that was given up
-            if (!_pending) {
-                _result = result;
-            }
+        if (const Optional<TelemetryPostResult> reply = _worker.TakeReply()) {
+            _result = *reply;
         }
+        return _result;
     }
 
     void PageTelemetryTransport::Start(const TelemetryPiece& piece) {

@@ -27,7 +27,6 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/WindowTitle.h>
-#include <BECore/Mcp/McpTable.h>
 #include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/FrameStats/FrameReport.h>
@@ -57,16 +56,11 @@
 #include <Physics/PhysicsSimulationControl.h>
 #include <Physics/PhysicsWalkControl.h>
 #include <TaskSystem/TaskManager.h>
-#if BE_WITH_REMOTE_CONTROL
-#include <RemoteControl/McpServer.h>
-#include <RemoteControl/WebSocketServer.h>
-#endif
 #if BE_WITH_EDITOR
 #include <Widgets/EditorLayout/AppUpdate/AppUpdater.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 #include <Widgets/Export/ExportLaunch.h>
-#include <Widgets/McpConnect/McpConnectHost.h>
 #include <Widgets/Terminal/TerminalChatsHost.h>
 #endif
 
@@ -91,18 +85,6 @@ namespace BECore {
         constexpr bool kIsWeb = true;
 #else
         constexpr bool kIsWeb = false;
-#endif
-
-#if BE_WITH_REMOTE_CONTROL
-        /// How long an answer of the control API has to leave before the server is stopped
-        constexpr std::chrono::milliseconds kControlFlushLimit{2'000};
-#endif
-
-#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        /// In the editor's folder of the person: what the MCP clients post with
-        constexpr StringView kMcpTokenFile = "mcp-token";
-        /// Under the editor's folder: the journal of the MCP calls
-        constexpr StringView kMcpJournalFolder = "journal";
 #endif
 
         /// Applies `--content-overlay=<dir>` to the FileSystem (it must run before the FileSystem initializes); false, with the reason in the log,
@@ -155,6 +137,17 @@ namespace BECore {
         }
     }  // namespace
 
+    struct Application::StartSettings {
+        ApplicationConfigLoad load;  // the file as read, with what was wrong with it
+        ControlSettings control;
+        ApplicationConfig config;              // the file's, with the run mode and the pacing of this run
+        RunMode resolvedMode = RunMode::Play;  // the mode that runs in this build
+        bool manualClock = false;
+#if BE_CONTROL_LINK
+        Optional<ControlLinkSettings> pageLink;
+#endif
+    };
+
     Application::Application() = default;
     Application::~Application() = default;
 
@@ -173,7 +166,7 @@ namespace BECore {
         }
         // Here, before anything can start a process that would inherit the secrets
         if (const Optional<String> handover = TakeEnvironmentVariable(kMcpHandoverVariable.data())) {
-            _handover = ReadMcpHandoverText(*handover);
+            _servers.SetHandover(ReadMcpHandoverText(*handover));
         }
     }
 
@@ -207,6 +200,41 @@ namespace BECore {
 
     bool Application::Start() {
         // First: a trace covers the start-up, and a profiler flag that cannot be honoured stops the start before anything is built
+        if (!StartProfiler()) {
+            return false;
+        }
+
+        // True before the subscriptions: a QuitEvent during the start turns it off, and Start() answers with it
+        _startedAt = std::chrono::steady_clock::now();
+        _isRunning = true;
+        SubscribeToEvents();
+
+        if (!StartCoreServices()) {
+            return false;
+        }
+
+        // Before the window exists: a flag that cannot be read should not cost a window and a loaded scene
+        StartSettings settings;
+        if (!ReadStartSettings(settings)) {
+            return false;
+        }
+        // Before the app and the first frame: the app opens the telemetry channel, and the loop reads the clock from the start
+        ApplyStartSettings(settings);
+
+        if (!OpenWindow(settings)) {
+            return false;
+        }
+        StartScenesAndApps(settings);
+
+        // Last, so that the methods of the app layer are registered before the first client can ask for them
+        if (!OpenToClients(settings)) {
+            return false;
+        }
+
+        return _isRunning;
+    }
+
+    bool Application::StartProfiler() {
         BE_PROFILE_THREAD_ORDER("Main", 0);
         const auto profilerSettings = ResolveProfilerSettings(_arguments);
         if (!profilerSettings) {
@@ -221,9 +249,10 @@ namespace BECore {
             // The web smoke waits for this line before it opens the overlay
             LOG_INFO("Profiler: stats build (zones in the frame ring while the overlay is open; Ctrl+Shift+P)");
         }
+        return true;
+    }
 
-        _startedAt = std::chrono::steady_clock::now();
-        _isRunning = true;
+    void Application::SubscribeToEvents() {
         Subscribe<ApplicationEvents::QuitEvent, &Application::StopApplication>(this);
         Subscribe<ApplicationEvents::EndEditorRequestEvent, &Application::OnEndEditorRequest>(this);
 #if BE_WITH_EDITOR
@@ -233,19 +262,16 @@ namespace BECore {
             LOG_INFO("Run mode: no Ctrl+Shift+E or Ctrl+Shift+P in this package");
         }
 #endif
-#if BE_WITH_REMOTE_CONTROL
-        Subscribe<ApplicationEvents::StartControlServerRequestEvent, &Application::OnStartControlServerRequest>(this);
-#endif
-#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Application::OnStartMcpServerRequest>(this);
-        Subscribe<ApplicationEvents::StopMcpServerRequestEvent, &Application::OnStopMcpServerRequest>(this);
-#endif
+        _servers.SubscribeToRequests();
+    }
 
+    bool Application::StartCoreServices() {
+        // The overlay first: the FileSystem takes it before it initializes
         if (!ApplyContentOverlayFlag()) {
             return false;
         }
 
-        _coreStarted = true;
+        _coreStarted = true;  // before the call: from here on a failed start takes the whole shutdown
         CoreManager::GetInstance().OnApplicationPreInit({});
 
         LOG_INFO("App started");
@@ -255,17 +281,20 @@ namespace BECore {
 #else
         _frameReport = ReadArgumentFrameReport();
 #endif
+        return true;
+    }
 
-        // Before the window exists: a flag that cannot be read should not cost a window and a loaded scene
-        const ApplicationConfigLoad load = LoadApplicationConfig();
-        const auto controlSettings = ResolveControlSettings(_arguments, load);
+    bool Application::ReadStartSettings(StartSettings& settings) const {
+        settings.load = LoadApplicationConfig();
+        const ApplicationConfigLoad& load = settings.load;
+        auto controlSettings = ResolveControlSettings(_arguments, load);
         if (!controlSettings) {
             LOG_ERROR("Control API: {}", controlSettings.error().message);
             return false;
         }
 
         // The sockets may be missing from the build, or the app may not have declared the server (a release build of a game)
-        if (!BE_WITH_REMOTE_CONTROL || !_controlServerAllowed) {
+        if (!BE_WITH_REMOTE_CONTROL || !_servers.IsAllowed()) {
             if (controlSettings->enabled) {
                 LOG_ERROR("Control API: not available in this build");
                 return false;
@@ -287,69 +316,78 @@ namespace BECore {
             LOG_ERROR("Frame pacing: {}", requestedPacing.error());
             return false;
         }
-        ApplicationConfig config = load.config;
-        config._mode = *requestedMode;
-        config._framePacing._mode = *requestedPacing;
-        CoreManager::GetFrameDemand().Configure(MakeFramePacingParams(config._framePacing));
-        if (config._framePacing._mode == FramePacingMode::OnDemand) {
+        settings.control = std::move(*controlSettings);
+        settings.config = load.config;
+        settings.config._mode = *requestedMode;
+        settings.config._framePacing._mode = *requestedPacing;
+        // Resolved without the warning: the widgets resolve and warn once
+        settings.resolvedMode = kEditorBuilt ? *requestedMode : RunMode::Play;
+        return true;
+    }
+
+    void Application::ApplyStartSettings(StartSettings& settings) {
+        const ControlSettings& control = settings.control;
+        CoreManager::GetFrameDemand().Configure(MakeFramePacingParams(settings.config._framePacing));
+        if (settings.config._framePacing._mode == FramePacingMode::OnDemand) {
             LOG_INFO("Frame pacing: on demand");
         }
 
-        // The control fields stopped the start-up above; what is left is every other field (`mode`, `type`, `renderer`, `path`)
-        LogDeserializeErrors("ApplicationConfig", load.errors, load.warnings);
-        LogDeserializeErrors("Command line", {}, controlSettings->warnings);
+        // The control fields stopped the start-up already; what is left is every other field (`mode`, `type`, `renderer`, `path`)
+        LogDeserializeErrors("ApplicationConfig", settings.load.errors, settings.load.warnings);
+        LogDeserializeErrors("Command line", {}, control.warnings);
 
-        if (load.config._taskFrameBudgetMs >= 0.0) {
-            CoreManager::GetTaskManager().SetFrameBudget(std::chrono::duration_cast<TaskManager::Duration>(std::chrono::duration<double, std::milli>(load.config._taskFrameBudgetMs)));
+        if (settings.config._taskFrameBudgetMs >= 0.0) {
+            CoreManager::GetTaskManager().SetFrameBudget(std::chrono::duration_cast<TaskManager::Duration>(std::chrono::duration<double, std::milli>(settings.config._taskFrameBudgetMs)));
         }
 
-        bool manualClock = controlSettings->manualClock;
+        settings.manualClock = control.manualClock;
 #if BE_CONTROL_LINK
         // A page has an address instead of a command line: `controlClock=manual` is its --manual-clock
-        Optional<ControlLinkSettings> pageLink = ReadPageControlLinkSettings();
-        manualClock = manualClock || (pageLink && pageLink->manualClock);
+        settings.pageLink = ReadPageControlLinkSettings();
+        settings.manualClock = settings.manualClock || (settings.pageLink && settings.pageLink->manualClock);
 #endif
 
-        // A run that a tool drives is no session of a player. Before the app, which opens the channel
-        CoreManager::GetTelemetry().SetSuppressed(controlSettings->headless || manualClock || !controlSettings->replayPath.empty());
+        // A run that a tool drives is no session of a player
+        CoreManager::GetTelemetry().SetSuppressed(control.headless || settings.manualClock || !control.replayPath.empty());
         CoreManager::GetTelemetry().SetHost(MakeUnique<TelemetryHost>());
         CoreManager::GetTelemetry().SetTransport(MakeTelemetryTransport(_telemetryUrl, _telemetryKey));
 
-        // Before the first frame: the loop reads it from the start
-        CoreManager::GetControlService().SetManualClock(manualClock);
-        if (manualClock) {
+        CoreManager::GetControlService().SetManualClock(settings.manualClock);
+        if (settings.manualClock) {
             CoreManager::GetPause().SetPaused(true);  // a manual clock is a pause that only `step` advances
         }
 
-        _headless = controlSettings->headless;
-        _skipSteppedPictures = controlSettings->headless && !controlSettings->drawSteps;
-        _controlFromStart = controlSettings->enabled;
-        _idleExit = ControlIdleExit(std::chrono::seconds(controlSettings->idleExitSeconds));
-        _clearColor = config._clearColor;
+        _headless = control.headless;
+        _servers.SetHeadless(control.headless);
+        _skipSteppedPictures = control.headless && !control.drawSteps;
+        _controlFromStart = control.enabled;
+        _idleExit = ControlIdleExit(std::chrono::seconds(control.idleExitSeconds));
+        _clearColor = settings.config._clearColor;
+    }
 
+    bool Application::OpenWindow(const StartSettings& settings) {
         ApplicationOptions options;
-        options.headless = controlSettings->headless;
-        options.windowSize = controlSettings->windowSize;
-        options.density = controlSettings->density;
-        options.backend = controlSettings->backend;
-        options.hiddenWindow = controlSettings->hiddenWindow;
-        if (!ApplicationFabric::GetInstance().Create(config, options)) {
-            return false;
-        }
+        options.headless = settings.control.headless;
+        options.windowSize = settings.control.windowSize;
+        options.density = settings.control.density;
+        options.backend = settings.control.backend;
+        options.hiddenWindow = settings.control.hiddenWindow;
+        return ApplicationFabric::GetInstance().Create(settings.config, options);
+    }
 
-        // Resolved without the warning: the widgets resolve and warn once. After the config is final and before the widgets, so what they create can watch
-        const RunMode resolvedMode = kEditorBuilt ? config._mode : RunMode::Play;
-        const bool watchFiles = ShouldWatchFiles(config._fileWatch, resolvedMode, kAssertsOn, kIsWeb);
+    void Application::StartScenesAndApps(const StartSettings& settings) {
+        // Before the widgets, so that what they create can watch
+        const bool watchFiles = ShouldWatchFiles(settings.config._fileWatch, settings.resolvedMode, kAssertsOn, kIsWeb);
         CoreManager::GetInstance().StartFileWatching({}, watchFiles);
         LOG_INFO("File watching: {}", watchFiles ? "on" : "off");
 
-        const bool sessionRun = !controlSettings->replayPath.empty() || CoreManager::GetCommandLine().Find(kRecordArgument).has_value();
+        const bool sessionRun = !settings.control.replayPath.empty() || CoreManager::GetCommandLine().Find(kRecordArgument).has_value();
         PlaceScriptStore(sessionRun);  // before the scenes load: their scripts may ask at once
         if (CoreManager::GetCommandLine().HasFlag(kTestValuesFlag)) {
             CoreManager::GetScriptStore().KeepToTestSide();
         }
 
-        CoreManager::GetInstance().OnApplicationInit({}, config._mode);
+        CoreManager::GetInstance().OnApplicationInit({}, settings.config._mode);
 
         // A program with the editor starts with its scenes edited. The Play mode plays them without being asked, a replay or a recording needs the app too
         if constexpr (kEditorBuilt) {
@@ -369,39 +407,39 @@ namespace BECore {
         // After OnApplicationInit: the app reads its configs and registers control methods.
         AppManager::GetInstance().Initialize();
         UpdateWindowTitle();
+    }
 
-        // Last, so that the methods of the app layer are registered before the first client can ask for them
+    bool Application::OpenToClients(StartSettings& settings) {
 #if BE_WITH_REMOTE_CONTROL
-        if (controlSettings->enabled && !StartControlServer(controlSettings->port)) {
+        if (settings.control.enabled && !_servers.StartControlServer(settings.control.port)) {
             return false;
         }
-        if (controlSettings->mcp) {
-            if (resolvedMode != RunMode::Editor) {
+        if (settings.control.mcp) {
+            if (settings.resolvedMode != RunMode::Editor) {
                 LOG_WARNING("MCP: not started, the Play run mode has no editor to serve");
             }
 #if BE_WITH_EDITOR
-            else if (!StartMcpServer(controlSettings->mcpPort)) {
+            else if (!_servers.StartMcpServer(settings.control.mcpPort)) {
                 return false;
             }
 #endif
         }
 #if BE_WITH_EDITOR
-        else if (resolvedMode == RunMode::Editor) {
-            AutostartMcp();
+        else if (settings.resolvedMode == RunMode::Editor) {
+            _servers.AutostartMcp();
         }
 #endif
 #endif
 #if BE_CONTROL_LINK
-        if (pageLink) {
-            _controlLink = StartPageControlLink(CoreManager::GetControlService(), std::move(*pageLink));
+        if (settings.pageLink) {
+            _controlLink = StartPageControlLink(CoreManager::GetControlService(), std::move(*settings.pageLink));
         }
 #endif
 
-        if (!controlSettings->replayPath.empty()) {
-            PostReplay(controlSettings->replayPath, controlSettings->replayExit);
+        if (!settings.control.replayPath.empty()) {
+            PostReplay(settings.control.replayPath, settings.control.replayExit);
         }
-
-        return _isRunning;
+        return true;
     }
 
     void Application::PostReplay(const String& path, bool quitWhenDone) {
@@ -450,12 +488,8 @@ namespace BECore {
         }
 #endif
 
-#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
         // Before every kind of iteration, idle ones too: a terminal agent is a program beside this one, and its edit group ends here, once it has gone quiet
-        if (_mcpServer) {
-            _mcpServer->CommitIdleGroups(std::chrono::steady_clock::now());
-        }
-#endif
+        _servers.CommitIdleGroups();
 
         PlayPause& pause = CoreManager::GetPause();
         Time& time = CoreManager::GetTime();
@@ -594,13 +628,8 @@ namespace BECore {
     }
 
     void Application::PublishControlStatus() {
-        ControlService& control = CoreManager::GetControlService();
-#if BE_WITH_REMOTE_CONTROL
-        if (_controlServer) {
-            control.SetServerStatus({_controlServer->IsRunning(), _controlServer->GetPort(), _controlServer->GetClientCount()});
-        }
-#endif
-        if (_idleExit.Update(control, std::chrono::steady_clock::now())) {
+        _servers.PublishStatus();
+        if (_idleExit.Update(CoreManager::GetControlService(), std::chrono::steady_clock::now())) {
             LOG_INFO("Control API: no use for {} s, quitting ({}=0 keeps the app)", _idleExit.GetLimit().count(), ControlArguments::kIdleExit);
             ApplicationEvents::QuitEvent::Emit();
         }
@@ -628,124 +657,8 @@ namespace BECore {
     }
 #endif
 
-#if BE_WITH_REMOTE_CONTROL
-    bool Application::StartControlServer(uint16_t port) {
-        _controlServer = MakeUnique<WebSocketServer>(CoreManager::GetControlService());
-        const auto started = _controlServer->Start(port);
-        if (!started) {
-            LOG_ERROR("Control API: {}", started.error().message);
-            _controlServer.reset();
-            return false;
-        }
-        return true;
-    }
-
-    void Application::OnStartControlServerRequest() {
-        if (_controlServer || _headless) {
-            return;
-        }
-        if (!_controlServerAllowed) {
-            LOG_WARNING("Control API: not available in this build");
-            return;
-        }
-        // The default port first, so a client that knows it (an agent, the MCP server) finds the editor; another process may hold it
-        if (StartControlServer(kDefaultControlPort) || StartControlServer(0)) {
-            LOG_INFO("Control API: started on request on port {}", _controlServer->GetPort());
-            PublishControlStatus();
-        }
-    }
-#endif
-
-#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-    bool Application::StartMcpServer(Optional<uint16_t> port) {
-        auto table = McpTable::LoadEngine(CoreManager::GetFileSystem());
-        if (!table) {
-            LOG_ERROR("MCP: {}", table.error());
-            return false;
-        }
-        const Path folder = EditorUserDirectory();
-        McpServerSettings settings;
-        settings.token = LoadOrCreateMcpToken(folder.Empty() ? Path() : folder / kMcpTokenFile, _handover ? StringView(_handover->token) : StringView());
-        if (!folder.Empty()) {
-            settings.journal.folder = String((folder / kMcpJournalFolder).View());
-        }
-        auto server = MakeUnique<McpServer>(CoreManager::GetControlService(), std::move(*table), std::move(settings));
-        if (_handover) {
-            server->RestoreClients(*_handover);  // before the port is open, so that the first request of such a client is admitted
-        }
-
-        auto started = server->Start(port.value_or(kDefaultMcpPort));
-        if (!started && !port) {
-            started = server->Start(0);  // another program, or another editor, holds the default one
-        }
-        if (!started) {
-            LOG_ERROR("MCP: {}", started.error().message);
-            return false;
-        }
-        _mcpServer = std::move(server);
-        _handover.reset();  // a server started after a Stop MCP admits none of them
-        McpConnectHost::GetInstance().SetServer(_mcpServer.get());
-        CoreManager::GetControlService().SetMcpStatus({.listening = true, .port = *started});
-        LOG_INFO("MCP: listening on http://127.0.0.1:{}/mcp", *started);
-        return true;
-    }
-
-    void Application::OnStartMcpServerRequest() {
-        if (_mcpServer) {
-            return;
-        }
-        if (CoreManager::GetWidgetManager().GetMode() != RunMode::Editor) {
-            LOG_WARNING("MCP: not started, the Play run mode has no editor to serve");
-            return;
-        }
-        StartMcpServer(std::nullopt);
-    }
-
-    void Application::StopMcpServer() {
-        if (!_mcpServer) {
-            return;
-        }
-        McpConnectHost::GetInstance().SetServer(nullptr);
-        _mcpServer.reset();
-        CoreManager::GetControlService().SetMcpStatus({});
-    }
-
-    void Application::OnStopMcpServerRequest() {
-        if (!_mcpServer) {
-            return;
-        }
-        StopMcpServer();
-        LOG_INFO("MCP: stopped");
-    }
-
-    void Application::AutostartMcp() {
-        const Path folder = EditorUserDirectory();
-        if (folder.Empty()) {
-            return;
-        }
-        EditorSettings settings(folder);
-        settings.Load();
-        if (settings.GetPreferences().autostartMcp) {
-            // A failure to listen is in the log already: the editor is no worse off without the server
-            StartMcpServer(std::nullopt);
-        }
-    }
-#endif
-
     void Application::Cleanup() {
-#if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        // Its connections wait for the main thread: it stops before ControlService::Shutdown (OnApplicationDeinit)
-        StopMcpServer();
-#endif
-#if BE_WITH_REMOTE_CONTROL
-        // The transport stops before ControlService::Shutdown (OnApplicationDeinit), as Control/CLAUDE.md asks
-        if (_controlServer) {
-            _controlServer->Flush(kControlFlushLimit);  // the call that asked to quit has its answer queued
-            _controlServer->Stop();
-            _controlServer.reset();
-            CoreManager::GetControlService().SetServerStatus({});
-        }
-#endif
+        _servers.Stop();
 #if BE_CONTROL_LINK
         _controlLink.reset();  // as the server, before ControlService::Shutdown
 #endif
@@ -816,44 +729,15 @@ namespace BECore {
             relaunch.projectFolder = String(projectFolder.data(), projectFolder.size());
         }
         Vector<EnvironmentVariable> environment;
-#if BE_WITH_REMOTE_CONTROL
-        if (_controlServer) {
-            if (_controlFromStart) {
-                relaunch.controlPort = _controlServer->GetPort();
-            }
-            _controlServer->Flush(kControlFlushLimit);
-        }
-        const uint16_t controlPort = _controlServer ? _controlServer->GetPort() : uint16_t{0};
-        if (_mcpServer) {
-            relaunch.mcpPort = _mcpServer->GetPort();
-            environment.push_back({String(kMcpHandoverVariable.data(), kMcpHandoverVariable.size()), MakeMcpHandoverText(_mcpServer->ExportHandover())});
-        }
-        // Stopped before the new program binds the ports. The objects stay: a start that fails takes them up again, with their tokens
-        if (_controlServer) {
-            _controlServer->Stop();
-        }
-        if (_mcpServer) {
-            _mcpServer->Stop();
-        }
-#endif
+        _servers.SuspendForRelaunch(_controlFromStart, relaunch, environment);
         Vector<String> command{*program};
         for (String& argument : MakeRelaunchArguments({_arguments.data(), _arguments.size()}, relaunch)) {
             command.push_back(std::move(argument));
         }
         const auto started = StartDetachedProgramWith({command.data(), command.size()}, {environment.data(), environment.size()});
-#if BE_WITH_REMOTE_CONTROL
         if (!started) {
-            if (_controlServer && !_controlServer->Start(controlPort)) {
-                LOG_ERROR("Control API: not listening on port {} again", controlPort);
-                _controlServer.reset();
-                CoreManager::GetControlService().SetServerStatus({});
-            }
-            if (_mcpServer && !_mcpServer->Start(*relaunch.mcpPort)) {
-                LOG_ERROR("MCP: not listening on port {} again", *relaunch.mcpPort);
-                StopMcpServer();
-            }
+            _servers.ResumeAfterFailedRelaunch();
         }
-#endif
         return started;
 #else
         static_cast<void>(projectFolder);

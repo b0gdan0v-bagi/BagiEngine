@@ -4,6 +4,7 @@
 #include <BECore/File/TextReader.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/ProcessAnswer.h>
 #include <SDL3/SDL_timer.h>
 
 namespace BECore {
@@ -71,9 +72,7 @@ namespace BECore {
                 SDL_Delay(kPollMs);
             }
             answer.httpStatus = StringUtils::ParseNumber<int>(AsciiText::TrimWhitespace(status)).value_or(0);
-            String error = (*process)->GetErrorTail();
-            std::replace(error.begin(), error.end(), '\n', ' ');
-            answer.error = String(AsciiText::TrimWhitespace(error));
+            answer.error = ErrorTailLine((*process)->GetErrorTail());
             return answer;
         }
 

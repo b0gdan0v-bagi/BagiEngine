@@ -4,10 +4,9 @@
 #if defined(SDL_PLATFORM_WINDOWS)
 
 #include <BECore/File/Path.h>
-#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/WindowsProcess.h>
 #include <BECore/Utils/WindowsProcessText.h>
-#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 
@@ -23,6 +22,8 @@
 namespace BECore {
 
     namespace {
+
+        using WindowsProcess::Handle;
 
         constexpr size_t kReadChunkBytes = 16 * 1024;
         /// The most one write to the input pipe takes: the piece is copied out of the queue, which `Write` may move meanwhile
@@ -53,33 +54,6 @@ namespace BECore {
             return (flags & kIgnoresCtrlCFlag) != 0;
         }
 
-        class Handle {
-        public:
-            Handle() = default;
-            Handle(const Handle&) = delete;
-            Handle& operator=(const Handle&) = delete;
-            ~Handle() {
-                Close();
-            }
-
-            void Reset(HANDLE handle) {
-                Close();
-                _handle = handle == INVALID_HANDLE_VALUE ? nullptr : handle;
-            }
-            void Close() {
-                if (_handle != nullptr) {
-                    CloseHandle(_handle);
-                    _handle = nullptr;
-                }
-            }
-            [[nodiscard]] HANDLE Get() const {
-                return _handle;
-            }
-
-        private:
-            HANDLE _handle = nullptr;
-        };
-
         String LastErrorText() {
             return Format("error {}", static_cast<uint32_t>(GetLastError()));
         }
@@ -105,36 +79,6 @@ namespace BECore {
             size.X = static_cast<SHORT>(std::clamp<uint16_t>(cols, 1, kMaxConsoleSide));
             size.Y = static_cast<SHORT>(std::clamp<uint16_t>(rows, 1, kMaxConsoleSide));
             return size;
-        }
-
-        bool IsVariable(StringView entry, StringView name) {
-            return entry.size() > name.size() && entry[name.size()] == '=' && AsciiText::EqualsIgnoreCase(entry.substr(0, name.size()), name);
-        }
-
-        /// `NAME=value` entries of this process's environment without those @p removedPrefixes start, with @p added over them
-        std::expected<Vector<String>, String> BuildEnvironment(const Vector<Pair<String, String>>& added, const Vector<String>& removedPrefixes) {
-            SDL_Environment* own = SDL_CreateEnvironment(true);
-            char** variables = own != nullptr ? SDL_GetEnvironmentVariables(own) : nullptr;
-            if (variables == nullptr) {
-                const String error = Format("cannot read the environment: {}", SDL_GetError());
-                SDL_DestroyEnvironment(own);
-                return std::unexpected(error);
-            }
-            Vector<String> environment;
-            for (char** entry = variables; *entry != nullptr; ++entry) {
-                const StringView text(*entry);
-                const bool replaced = std::any_of(added.begin(), added.end(), [text](const Pair<String, String>& variable) { return IsVariable(text, variable.first); });
-                const bool removed = std::any_of(removedPrefixes.begin(), removedPrefixes.end(), [text](const String& prefix) { return AsciiText::StartsWithIgnoreCase(text, prefix); });
-                if (!replaced && !removed) {
-                    environment.emplace_back(text);
-                }
-            }
-            SDL_free(variables);
-            SDL_DestroyEnvironment(own);
-            for (const Pair<String, String>& variable : added) {
-                environment.push_back(Format("{}={}", variable.first, variable.second));
-            }
-            return environment;
         }
 
         /// @p path as the system spells it: absolute, with backslashes, without the trailing dots and blanks that Windows ignores in a name
@@ -168,13 +112,7 @@ namespace BECore {
             } else {
                 return std::unexpected(Format("cannot run {}: no such program", name));
             }
-            // `x.cmd.` and `x.cmd ` name the file `x.cmd`
-            StringView spelled(path);
-            while (!spelled.empty() && (spelled.back() == '.' || spelled.back() == ' ')) {
-                spelled.remove_suffix(1);
-            }
-            const StringView extension = PathExtension(spelled);
-            if (AsciiText::EqualsIgnoreCase(extension, ".bat") || AsciiText::EqualsIgnoreCase(extension, ".cmd")) {
+            if (WindowsProcessText::IsBatchFile(path)) {
                 // Windows runs these through cmd.exe, whose rules would read an argument as a command
                 return std::unexpected(Format("cannot run {}: a batch file needs a shell; name the program it starts", path));
             }
@@ -238,7 +176,7 @@ namespace BECore {
                 return std::unexpected(Format("cannot run {}: {} is not a folder", name, options.workingDirectory));
             }
         }
-        const auto environment = BuildEnvironment(options.environment, options.removedVariablePrefixes);
+        const auto environment = ChildEnvironment({.removedPrefixes = options.removedVariablePrefixes, .added = options.environment});
         if (!environment) {
             return std::unexpected(environment.error());
         }
@@ -263,19 +201,15 @@ namespace BECore {
         consoleInput.Close();
         consoleOutput.Close();
 
-        SIZE_T attributeBytes = 0;
-        InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes);
-        Vector<uint8_t> attributeStorage(attributeBytes);
-        auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeStorage.data());
-        if (!InitializeProcThreadAttributeList(attributes, 1, 0, &attributeBytes) ||
-            !UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, console->console, sizeof(console->console), nullptr, nullptr)) {
+        WindowsProcess::AttributeList attributes;
+        if (!attributes.Set(PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, console->console, sizeof(console->console))) {
             return std::unexpected(Format("could not start {}: {}", name, LastErrorText()));
         }
         STARTUPINFOEXW startup{};
         startup.StartupInfo.cb = sizeof(startup);
         // No standard handles of this process: redirected ones (under a test runner, a launcher) would take the program's output past the console
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        startup.lpAttributeList = attributes;
+        startup.lpAttributeList = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.Get());
 
         String commandLine;
         for (const String& argument : options.arguments) {
@@ -300,7 +234,6 @@ namespace BECore {
         if (ignoredCtrlC) {
             SetConsoleCtrlHandler(nullptr, TRUE);
         }
-        DeleteProcThreadAttributeList(attributes);
         if (!started) {
             return std::unexpected(Format("could not start {}: error {}", name, static_cast<uint32_t>(error)));
         }

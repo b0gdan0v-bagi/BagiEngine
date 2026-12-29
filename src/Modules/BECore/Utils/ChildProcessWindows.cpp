@@ -3,8 +3,7 @@
 
 #if defined(SDL_PLATFORM_WINDOWS)
 
-#include <BECore/File/Path.h>
-#include <BECore/Utils/AsciiText.h>
+#include <BECore/Utils/WindowsProcess.h>
 #include <BECore/Utils/WindowsProcessText.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -19,51 +18,13 @@ namespace BECore::Detail {
 
     namespace {
 
+        using WindowsProcess::Handle;
+
         constexpr DWORD kReadChunkBytes = 16 * 1024;
         /// Chunks of one output taken in one call, so a program that writes without a pause does not keep the reader inside
         constexpr uint32_t kMaxChunksPerRead = 64;
         constexpr UINT kKilledExitCode = 1;
         constexpr size_t kMaxUtf8BytesPerUnit = 3;
-
-        class Handle {
-        public:
-            Handle() = default;
-            Handle(const Handle&) = delete;
-            Handle& operator=(const Handle&) = delete;
-            ~Handle() {
-                Close();
-            }
-
-            void Reset(HANDLE handle) {
-                Close();
-                _handle = handle == INVALID_HANDLE_VALUE ? nullptr : handle;
-            }
-            void Close() {
-                if (_handle != nullptr) {
-                    CloseHandle(_handle);
-                    _handle = nullptr;
-                }
-            }
-            [[nodiscard]] HANDLE Get() const {
-                return _handle;
-            }
-
-        private:
-            HANDLE _handle = nullptr;
-        };
-
-        bool OpenPipe(Handle& readEnd, Handle& writeEnd) {
-            SECURITY_ATTRIBUTES inherited{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-            HANDLE read = nullptr;
-            HANDLE write = nullptr;
-            if (!CreatePipe(&read, &write, &inherited, 0)) {
-                return false;
-            }
-            SetHandleInformation(read, HANDLE_FLAG_INHERIT, 0);
-            readEnd.Reset(read);
-            writeEnd.Reset(write);
-            return true;
-        }
 
         void Drain(Handle& pipe, String& text) {
             char chunk[kReadChunkBytes];
@@ -127,8 +88,7 @@ namespace BECore::Detail {
 
     std::expected<UniquePtr<IChildPipes>, String> SpawnChild(const Vector<String>& arguments, const String& workingDirectory, const Vector<String>& environment) {
         const String& program = arguments.front();
-        const StringView extension = PathExtension(program);
-        if (AsciiText::EqualsIgnoreCase(extension, ".bat") || AsciiText::EqualsIgnoreCase(extension, ".cmd")) {
+        if (WindowsProcessText::IsBatchFile(program)) {
             // Windows runs these through cmd.exe, whose rules would read an argument as a command
             return std::unexpected(Format("cannot run {}: a batch file needs a shell; name the program it starts", program));
         }
@@ -140,7 +100,7 @@ namespace BECore::Detail {
         SECURITY_ATTRIBUTES inherited{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
         input.Reset(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherited, OPEN_EXISTING, 0, nullptr));
         pipes->job.Reset(CreateJobObjectW(nullptr, nullptr));
-        if (input.Get() == nullptr || pipes->job.Get() == nullptr || !OpenPipe(pipes->output, outputEnd) || !OpenPipe(pipes->errors, errorEnd)) {
+        if (input.Get() == nullptr || pipes->job.Get() == nullptr || !WindowsProcess::OpenInheritedPipe(pipes->output, outputEnd) || !WindowsProcess::OpenInheritedPipe(pipes->errors, errorEnd)) {
             return std::unexpected(Format("could not start {}: error {}", program, static_cast<uint32_t>(GetLastError())));
         }
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -157,12 +117,8 @@ namespace BECore::Detail {
 
         // The list keeps every other inheritable handle of this process out of the program
         HANDLE handles[] = {input.Get(), outputEnd.Get(), errorEnd.Get()};
-        SIZE_T attributeBytes = 0;
-        InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes);
-        Vector<uint8_t> attributeStorage(attributeBytes);
-        auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeStorage.data());
-        if (!InitializeProcThreadAttributeList(attributes, 1, 0, &attributeBytes) ||
-            !UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles), nullptr, nullptr)) {
+        WindowsProcess::AttributeList attributes;
+        if (!attributes.Set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles))) {
             return std::unexpected(Format("could not start {}: error {}", program, static_cast<uint32_t>(GetLastError())));
         }
         STARTUPINFOEXW startup{};
@@ -171,13 +127,12 @@ namespace BECore::Detail {
         startup.StartupInfo.hStdInput = input.Get();
         startup.StartupInfo.hStdOutput = outputEnd.Get();
         startup.StartupInfo.hStdError = errorEnd.Get();
-        startup.lpAttributeList = attributes;
+        startup.lpAttributeList = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.Get());
 
         PROCESS_INFORMATION information{};
         const BOOL started = CreateProcessW(nullptr, wideCommandLine.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
                                             block.data(), workingDirectory.empty() ? nullptr : folder.data(), &startup.StartupInfo, &information);
         const DWORD error = started ? ERROR_SUCCESS : GetLastError();
-        DeleteProcThreadAttributeList(attributes);
         if (!started) {
             return std::unexpected(Format("could not start {}: error {}", program, static_cast<uint32_t>(error)));
         }

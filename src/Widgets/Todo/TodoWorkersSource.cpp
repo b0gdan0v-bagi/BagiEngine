@@ -2,12 +2,11 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Time/FrameWake.h>
-#include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/EngineTools.h>
+#include <BECore/Utils/ProcessAnswer.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/Todo/TodoText.h>
-#include <chrono>
 
 namespace BECore {
 
@@ -41,7 +40,7 @@ namespace BECore {
                 if (!_available) {
                     return std::unexpected(String("there is no worker.py beside this engine"));
                 }
-                if (_process) {
+                if (_answer.IsRunning()) {
                     return std::unexpected(String("the workers are being read already"));
                 }
                 ChildProcessOptions options;
@@ -49,87 +48,44 @@ namespace BECore {
                 options.workingDirectory = _launch.workingDirectory;
                 options.killGraceMs = kTodoWorkersKillGraceMs;
                 options.onActivity = [] { WakeMainLoop(); };
-                auto process = ChildProcess::Start(std::move(options));
-                if (!process) {
-                    return std::unexpected(std::move(process.error()));
-                }
-                _process = std::move(*process);
-                _text.clear();
-                _tooLong = false;
-                _timedOut = false;
-                _startedAt = std::chrono::steady_clock::now();
-                return {};
+                return _answer.Start(std::move(options), _launch.maxAnswerBytes, _launch.timeoutSeconds);
             }
 
             Optional<std::expected<String, String>> TakeAnswer() override {
-                if (!_process) {
+                Optional<std::expected<String, ProcessAnswerError>> answer = _answer.Take();
+                if (!answer) {
                     return std::nullopt;
                 }
-                const Optional<int> exitCode = _process->Poll(_lines);
-                for (const String& line : _lines) {
-                    Append(line);
+                if (answer->has_value()) {
+                    return std::expected<String, String>(std::move(**answer));
                 }
-                if (!exitCode) {
-                    EndIfLate();
-                    return std::nullopt;
-                }
-                std::expected<String, String> answer = std::move(_text);
-                if (_timedOut) {
-                    answer = std::unexpected(Format("the command did not end in {} seconds", _launch.timeoutSeconds));
-                } else if (_tooLong) {
-                    answer = std::unexpected(Format("the answer is over {} bytes", _launch.maxAnswerBytes));
-                } else if (*exitCode != 0) {
-                    answer = std::unexpected(Format("the command ended with {}: {}", *exitCode, LastErrorLine(_process->GetErrorTail())));
-                }
-                _process.reset();
-                return answer;
+                return std::expected<String, String>(std::unexpected(Sentence(answer->error())));
             }
 
             void Cancel() override {
-                if (_process) {
-                    _process->Terminate();
-                    _process.reset();
-                }
+                _answer.Cancel();
             }
 
             [[nodiscard]] bool IsRunning() const override {
-                return _process != nullptr;
+                return _answer.IsRunning();
             }
 
         private:
-            /// The lines are joined by a line end, with none after the last
-            void Append(const String& line) {
-                if (_tooLong) {
-                    return;
+            [[nodiscard]] String Sentence(const ProcessAnswerError& error) const {
+                switch (error.fault) {
+                    case ProcessAnswerFault::TimedOut:
+                        return Format("the command did not end in {} seconds", _launch.timeoutSeconds);
+                    case ProcessAnswerFault::TooLong:
+                        return Format("the answer is over {} bytes", _launch.maxAnswerBytes);
+                    case ProcessAnswerFault::ExitCode:
+                        break;
                 }
-                if (_text.size() + line.size() + 1 > _launch.maxAnswerBytes) {
-                    _tooLong = true;
-                    _text.clear();
-                    _process->Terminate();
-                    return;
-                }
-                if (!_text.empty()) {
-                    _text.push_back('\n');
-                }
-                _text.append(line);
-            }
-
-            void EndIfLate() {
-                const auto limit = std::chrono::seconds(_launch.timeoutSeconds);
-                if (!_timedOut && std::chrono::steady_clock::now() - _startedAt >= limit) {
-                    _timedOut = true;
-                    _process->Terminate();
-                }
+                return Format("the command ended with {}: {}", error.exitCode, LastErrorLine(error.errorTail));
             }
 
             TodoWorkersLaunch _launch;
             bool _available = false;
-            UniquePtr<ChildProcess> _process;
-            Vector<String> _lines;
-            String _text;
-            bool _tooLong = false;
-            bool _timedOut = false;
-            std::chrono::steady_clock::time_point _startedAt;
+            ProcessAnswer _answer;
         };
 
         bool HasGit(StringView folder) {

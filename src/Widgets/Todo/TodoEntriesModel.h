@@ -148,7 +148,7 @@ namespace BECore {
         /// The signal file of the todo tools instead of the one `ResolveTodoChangedPath` finds; before Initialize
         void SetChangedFile(Path file);
 
-        /// Opens a web page; returns a sentence when it could not, empty when it did. The default is `SDL_OpenURL`
+        /// Opens a web page; returns a sentence when it could not, empty when it did. The default is `OpenTodoUrl`
         using UrlOpener = String (*)(StringView url);
         void SetUrlOpener(UrlOpener opener);
 

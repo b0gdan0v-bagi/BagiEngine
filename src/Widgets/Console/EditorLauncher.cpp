@@ -2,8 +2,6 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Utils/ToolProcess.h>
-#include <SDL3/SDL_error.h>
-#include <SDL3/SDL_misc.h>
 #include <Widgets/Console/ConsoleText.h>
 
 namespace BECore {
@@ -141,9 +139,8 @@ namespace BECore {
             }
             return true;
         }
-        const String url = FileUrlOf(fileView);
-        if (!SDL_OpenURL(url.c_str())) {
-            error = SDL_GetError();
+        if (auto opened = OpenWithSystem(FileUrlOf(fileView)); !opened) {
+            error = std::move(opened.error());
             return false;
         }
         return true;
