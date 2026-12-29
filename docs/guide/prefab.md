@@ -481,6 +481,8 @@ You do not have to write the file first. Build the node in the scene, then right
 
 On **OK** the editor writes `config/nodes/<name>.xml` at once, into your content overlay or project folder when one is set, else into the top layer of `config`, with the node and everything below it, and puts an instance of that file where the node was. The instance is selected, and from then on it is an ordinary instance: change the file and it follows, change it in the scene and the change is an override.
 
+References follow the node. A field elsewhere in the scene that names the node or a node below it, such as the focus of a camera, is written anew to name the new instance, which gets an `instanceId` for that: `door` becomes `1a2b3c4d`, and `handle` becomes `1a2b3c4d/handle`. **Undo** takes these back with the rest. When such a field cannot be written (its node is locked or was made at run time, or the text comes from another node file), nothing is replaced and no file is written, and the message names the node that holds the field.
+
 The replacement is one step of the undo history. **Undo** gives you the original node back, with its children. The file stays on disk: the history holds changes to the scene, not files, and another scene may already use the file. Delete it yourself if you do not want it.
 
 Some nodes cannot become a file, and the menu item says why: the root of the scene, a node the engine made at run time, a locked node, and a node that is an instance or lies inside one. An instance already has a file: change that file with **Apply to prefab**. A node whose children the file could not say as written is refused too, instead of being saved as something else.
