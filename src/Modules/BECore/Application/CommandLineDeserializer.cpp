@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/StrictText.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -15,10 +16,6 @@ namespace BECore {
 
         bool IsUpperCase(char c) {
             return c >= 'A' && c <= 'Z';
-        }
-
-        char ToLowerCase(char c) {
-            return static_cast<char>(c - 'A' + 'a');
         }
 
     }  // namespace
@@ -39,7 +36,7 @@ namespace BECore {
             }
         }
         for (const char c : key) {
-            const bool fits = IsUpperCase(c) ? append(kWordSeparator) && append(ToLowerCase(c)) : append(c);
+            const bool fits = IsUpperCase(c) ? append(kWordSeparator) && append(AsciiText::ToLower(c)) : append(c);
             if (!fits) {
                 return {};
             }

@@ -6,6 +6,7 @@
 #include <BECore/Migrate/MigrationFile.h>
 #include <BECore/Migrate/MigrationRegistry.h>
 #include <BECore/Migrate/XmlTextParser.h>
+#include <BECore/Text/Utf8.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -99,7 +100,7 @@ namespace BECore::Migrate {
         StringView SniffRootName(StringView text) {
             constexpr StringView kBlanks = " \t\r\n\f\v";
             constexpr StringView kNameEnd = " \t\r\n\f\v/>";
-            size_t at = text.starts_with(kByteOrderMark) ? kByteOrderMark.size() : 0;
+            size_t at = text.size() - Utf8::WithoutByteOrderMark(text).size();
             while (at < text.size()) {
                 const StringView rest = text.substr(at);
                 size_t past = StringView::npos;

@@ -1,5 +1,6 @@
 #include "XmlTextPatch.h"
 
+#include <BECore/Text/Utf8.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
@@ -12,7 +13,6 @@ namespace BECore {
         constexpr StringView kNameExtraCharacters = "-.";
         constexpr StringView kCommentOpen = "<!--";
         constexpr StringView kCommentClose = "-->";
-        constexpr StringView kUtf8ByteOrderMark = "\xEF\xBB\xBF";
 
         bool IsBlank(char c) {
             return c == ' ' || c == '\t';
@@ -386,7 +386,7 @@ namespace BECore {
 
         /// Where the line of @p pos starts; a byte order mark is before the first line, not part of it
         size_t LineStart(StringView text, size_t pos) {
-            const size_t first = text.starts_with(kUtf8ByteOrderMark) ? kUtf8ByteOrderMark.size() : 0;
+            const size_t first = text.size() - Utf8::WithoutByteOrderMark(text).size();
             while (pos > first && !IsLineBreak(text[pos - 1])) {
                 --pos;
             }

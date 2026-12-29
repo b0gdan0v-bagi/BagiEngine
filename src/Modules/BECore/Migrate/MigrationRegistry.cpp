@@ -7,17 +7,13 @@ namespace BECore::Migrate {
 
     namespace {
 
-        bool IsNameCharacter(char letter) {
-            return AsciiText::IsAlpha(letter) || AsciiText::IsDigit(letter) || letter == '_' || letter == '-';
-        }
-
         /// Letters, digits, `_` and `-`, the first a letter or a digit
         bool IsName(StringView text) {
             if (text.empty() || text.front() == '_' || text.front() == '-') {
                 return false;
             }
             for (const char letter : text) {
-                if (!IsNameCharacter(letter)) {
+                if (!AsciiText::IsNameCharacter(letter)) {
                     return false;
                 }
             }
