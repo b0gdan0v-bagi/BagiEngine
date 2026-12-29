@@ -9,8 +9,12 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+// <mstcpip.h> uses the types of <winsock2.h> without including it, and the formatter would sort it first
+// clang-format off
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mstcpip.h>
+// clang-format on
 #else
 #include <arpa/inet.h>
 #include <cerrno>
@@ -29,8 +33,14 @@ namespace BECore {
 
         constexpr std::chrono::milliseconds kAcceptPollInterval{50};  // one wait of RunAcceptLoop()
 
-        constexpr int kLoopbackListenBacklog = 8;
         constexpr int kPublicListenBacklog = 128;
+#ifdef PLATFORM_WINDOWS
+        // Connect() sends no SYN again to a loopback address here, so a burst of the engine's own clients beyond the backlog
+        // is refused at once instead of getting in on a later try
+        constexpr int kLoopbackListenBacklog = kPublicListenBacklog;
+#else
+        constexpr int kLoopbackListenBacklog = 8;
+#endif
         constexpr std::chrono::milliseconds kLoopbackConnectTimeout{10'000};
         constexpr const char* kUnknownPeerAddress = "?";
         constexpr std::chrono::seconds kAcceptWarningInterval{5};
@@ -93,6 +103,19 @@ namespace BECore {
             return error == WSAEWOULDBLOCK;
         }
 
+        /// Windows sends a SYN again when a reset answers it, on this machine too, where nothing can be lost on the way, so
+        /// a connect to a closed port is reported only after those retries. Before connect()
+        void DisableSynRetransmission(NativeSocket handle) {
+            TCP_INITIAL_RTO_PARAMETERS parameters{};
+            parameters.Rtt = TCP_INITIAL_RTO_UNSPECIFIED_RTT;
+            parameters.MaxSynRetransmissions = TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS;
+            DWORD returned = 0;
+            if (WSAIoctl(handle, SIO_TCP_INITIAL_RTO, &parameters, sizeof(parameters), nullptr, 0, &returned, nullptr, nullptr) != 0) {
+                // Only how soon a refusal comes depends on it, so the connect goes on
+                LOG_DEBUG("Socket: SIO_TCP_INITIAL_RTO failed (error {}), a refused connect stays slow", WSAGetLastError());
+            }
+        }
+
         constexpr int kSendFlags = 0;
         constexpr int kShutdownBoth = SD_BOTH;
         constexpr int kShutdownSend = SD_SEND;
@@ -142,6 +165,9 @@ namespace BECore {
         bool IsConnectInProgress(int error) {
             return error == EINPROGRESS || IsInterrupted(error);
         }
+
+        /// Nothing to do on POSIX: a reset refuses a connect at once there
+        void DisableSynRetransmission(NativeSocket) {}
 
 #ifdef PLATFORM_MACOS
         constexpr int kSendFlags = 0;  // no MSG_NOSIGNAL on macOS: SO_NOSIGPIPE is set on every socket instead
@@ -341,6 +367,10 @@ namespace BECore {
 #endif
         }
 
+        bool IsLoopbackIPv4(uint32_t host) {
+            return (host & IN_CLASSA_NET) == (INADDR_LOOPBACK & IN_CLASSA_NET);
+        }
+
     }  // namespace Detail
 
     Socket::~Socket() {
@@ -410,6 +440,9 @@ namespace BECore {
             Socket socketGuard(static_cast<intptr_t>(handle));
             if (!EnterConnectRegime(handle)) {
                 return std::unexpected(DescribeError("fcntl() or ioctlsocket()", LastError()));
+            }
+            if (Detail::IsLoopbackIPv4(ntohl(address.sin_addr.s_addr))) {
+                DisableSynRetransmission(handle);
             }
 
             int error = 0;
