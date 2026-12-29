@@ -10,6 +10,7 @@ showcase starts with no flag, which is the first launch: it opens on that scene.
 The meadow scenario shows `DemoMeadow` and clicks a slider of its panel. None of these three logs a Warning or Error.
 The script scenario plays the gem's Luau script over a content overlay: it runs, a Burst moves its node, `script_reload` takes a changed file with the state
 kept, and a broken one leaves the old code running with its error.
+The config schema scenario checks the demo's `config/*.xml` against the XSD of the live schema.
 """
 
 import os
@@ -21,10 +22,13 @@ from pathlib import Path
 ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.environ else Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "control"))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
+sys.path.insert(0, str(ENGINE_DIR / "tools" / "schema"))
 
 from bagi_control_client import BagiControlClient  # noqa: E402
+from schema_to_xsd import check_files, convert_config_dir, find_xmllint  # noqa: E402
 from smoke import SCENARIOS, check, check_state_push, expect_error, find_ui_element, run_smoke  # noqa: E402
 
+DEMO_CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
 DEMO_SCENE = "DemoScene"
 BOARD_SCENE = "BoardScene"
 SWITCHER = "SceneSwitcher"
@@ -280,6 +284,21 @@ def check_script(client: BagiControlClient, overlay: Path) -> None:
     check(len(lines) == 1 and where in lines[0], f"expected the one line of the refused reload: {lines}")
 
 
+def check_config_schema(client: BagiControlClient, headless: bool) -> None:
+    """The demo's config files are valid against the XSD made from the live schema (xmllint judges)."""
+    if find_xmllint() is None:
+        print("config schema: SKIPPED the check of tools/demo/config/*.xml against the schema: xmllint is not on PATH", flush=True)
+        return
+    schema = client.call("schema")
+    with tempfile.TemporaryDirectory() as temp_dir:
+        results = convert_config_dir(schema, DEMO_CONFIG_DIR, Path(temp_dir))
+        covered = sorted(result.stem for result in results if result.xsd is not None)
+        # A type the schema lost would leave its file unchecked without a finding
+        check("SceneConfig" in covered, f"SceneConfig.xml has no XSD, covered: {covered}")
+        for stem, lines in check_files(results, DEMO_CONFIG_DIR).items():
+            check(False, f"tools/demo/config/{stem}.xml does not match its XSD: {lines[0]}")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="bagi-demo-script-") as overlay:
         sys.exit(run_smoke(__doc__, [*SCENARIOS, ("showcase scene", ["--manual-clock"], check_showcase_scene),
@@ -288,4 +307,5 @@ if __name__ == "__main__":
                                          ("meadow scene", [CATALOG_FLAG, "--manual-clock"], check_meadow_scene),
                                          ("stress scenes", [CATALOG_FLAG, "--manual-clock"], check_stress_scenes),
                                          ("script reload", [CATALOG_FLAG, "--manual-clock", f"--content-overlay={overlay}"],
-                                          lambda client, headless: check_script(client, Path(overlay)))]))
+                                          lambda client, headless: check_script(client, Path(overlay))),
+                                         ("config schema", ["--manual-clock"], check_config_schema)]))
