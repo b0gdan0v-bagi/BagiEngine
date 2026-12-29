@@ -787,7 +787,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(Preset().workflows[1].enabled);
         EXPECT_EQ(Preset().workflows[1].tooltip, "no inputs");
         EXPECT_EQ(Preset().workflowIndex, 0);
-        EXPECT_TRUE(Preset().knownWorkflow);
+        EXPECT_FALSE(Preset().unknownWorkflow);
 
         Edit().workflowIndex = 1;
         EXPECT_EQ(Preset().workflowPreview, "sdxl_basic") << "a broken workflow is never set";

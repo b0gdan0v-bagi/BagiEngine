@@ -59,6 +59,17 @@ namespace BECore {
     /// and so are the further pictures unless the mode takes them
     [[nodiscard]] ArtGenReference ArtGenReferenceWithMode(ArtGenReference reference, StringView mode);
 
+    /// What the two controls of a reference hold, or were filled with: the row of the mode combo and the weight slider
+    struct ArtGenReferenceControls {
+        int32_t modeIndex;
+        float weight;
+    };
+
+    /// @p reference with the edit the controls hold against what they were shown with: a mode moved to a row of the table, as
+    /// ArtGenReferenceWithMode, or else a moved weight, clamped to the slider range of the reference's mode. None when neither moved,
+    /// and then nothing is copied: a panel asks this every frame
+    [[nodiscard]] Optional<ArtGenReference> ArtGenReferenceWithEdit(const ArtGenReference& reference, ArtGenReferenceControls now, ArtGenReferenceControls shown);
+
     /// The reference a Generate or a Queue sends from the panel's @p slot to a preset that makes @p kind (`kKindImage` and the like): none
     /// for sounds; for models the slot's picture alone as `source`, whatever mode the slot holds; for images the slot, without its weight
     /// to a provider that has none (@p takesWeight), which refuses one. The slot itself stays as it is
@@ -89,6 +100,19 @@ namespace BECore {
 
     /// The row of @p mode in kArtGenReferenceModes; the first row for a mode the table does not know
     [[nodiscard]] const ArtGenReferenceModeRow& ArtGenReferenceModeOf(StringView mode);
+
+    /// The row of @p mode in kArtGenReferenceModes; -1 for a mode the table does not know
+    [[nodiscard]] int32_t ArtGenReferenceModeIndexOf(StringView mode);
+
+    /// Fills `mode`, `modeIndex`, `modeTip` and `weight` of a view of @p reference (`ArtGenRefView`, `ArtGenPresetRefView`)
+    template <typename TView>
+    void ShowArtGenReference(const ArtGenReference& reference, TView& view) {
+        const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(reference.mode));
+        view.mode = reference.mode;
+        view.modeIndex = ArtGenReferenceModeIndexOf(StringView(reference.mode));
+        view.modeTip = String(row.tip);
+        view.weight = static_cast<float>(reference.weight.value_or(row.defaultWeight));
+    }
 
     /// The weight of a mode when the reference names none (its row's `defaultWeight`)
     [[nodiscard]] double ArtGenReferenceDefaultWeight(StringView mode);

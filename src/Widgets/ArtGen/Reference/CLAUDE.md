@@ -6,7 +6,7 @@ A run may start from a picture: `reference` is `{"mode": "init", "image": "<path
 
 | File | Purpose |
 |------|---------|
-| `ArtGenReference.{h,cpp}` | No ImGui: `ArtGenReference`, `WriteArtGenReference`, `ReadArtGenReference` (the shape check, over a `JsonView`), `ArtGenReferenceWithMode`, `kArtGenReferenceModes` (the table of modes) and `ArtGenReferenceModeOf`, the builders `ArtGenReferenceOfFile` and `ArtGenReferenceOfSprite` (both take the mode, `init` by default), `ArtGenReferenceOfVariant` (none for a sound) and `ArtGenReferenceOfTypedPath`, `ArtGenSlotToSend`, and the panel's helpers (`ArtGenReferenceFilePath`, `ArtGenReferenceFileName`, `ArtGenReferenceDefaultWeight`) |
+| `ArtGenReference.{h,cpp}` | No ImGui: `ArtGenReference`, `WriteArtGenReference`, `ReadArtGenReference` (the shape check, over a `JsonView`), `ArtGenReferenceWithMode`, `ArtGenReferenceWithEdit` (what moved mode and weight controls make of a reference) and `ShowArtGenReference` (fills them), `kArtGenReferenceModes` (the table of modes) and `ArtGenReferenceModeOf`, the builders `ArtGenReferenceOfFile` and `ArtGenReferenceOfSprite` (both take the mode, `init` by default), `ArtGenReferenceOfVariant` (none for a sound) and `ArtGenReferenceOfTypedPath`, `ArtGenSlotToSend`, and the panel's helpers (`ArtGenReferenceFilePath`, `ArtGenReferenceFileName`, `ArtGenReferenceDefaultWeight`) |
 | `ArtGenReferencePanel.{h,cpp}` | ImGui: the slot's picture, the Generate panel's slot `artgenReferencePicture`; the fields around it are `GeneratePanel.xml`'s over `ArtGenPanelModel` (`art.ref`, `art.presetRef`) |
 
 ## What the editor holds

@@ -53,10 +53,6 @@ namespace BECore {
         [[nodiscard]] RebindStage GetStage() const {
             return _stage;
         }
-        /// The title of the command being rebound
-        [[nodiscard]] const String& GetTitle() const {
-            return _title;
-        }
         /// What the Capturing stage asks of the user
         [[nodiscard]] const String& GetPrompt() const {
             return _prompt;

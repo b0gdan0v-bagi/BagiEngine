@@ -18,6 +18,14 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(ExportStreamedTest, AShaderSourceIsToldByItsExtensionAlone) {
+        EXPECT_TRUE(IsExportShaderSource("shaders/Sprite.slang"));
+        EXPECT_TRUE(IsExportShaderSource("streamed/Common.slangh"));
+        EXPECT_FALSE(IsExportShaderSource("shaders/Sprite.shader"));
+        EXPECT_FALSE(IsExportShaderSource("shaders/Sprite.SLANG"));
+        EXPECT_FALSE(IsExportShaderSource("slang/notes.txt"));
+    }
+
     TEST(ExportStreamedTest, TheSplitOfAProjectIsThatOfTheExportScript) {
         const ExportWebCases cases;
         const JsonView list = cases.Section("streamed");

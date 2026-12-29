@@ -68,20 +68,14 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the "New app" dialog and of the folder dialog of the projects: makes a project from a template or takes an existing
-     * folder and opens it, with no ImGui
+     * @brief The model of the "New app" dialog and of the folder dialog of the projects: makes a project from a template or takes an existing folder and opens
+     * it, with no ImGui
      *
-     * The templates are those of ProjectTemplateFolders(), listed at each opening; of two with one id the higher content root's one is taken.
-     * The project folder is set before the application starts, so opening takes another process. With no argument, which is a person's click, a
-     * second program starts with `--editor --project=<folder>` and this one quits only when it had no project open, and then as a person's quit
-     * (`AppLifecycle::RequestQuit`, which the editor holds back to ask about unsaved changes), so no unsaved work is lost.
-     * A command with an argument is an agent's, whose MCP client reaches this editor alone: it asks the application to replace the editor
-     * (`ApplicationEvents::EndEditorRequestEvent`) instead, and `editor_command` refuses that over unsaved edits.
+     * The templates are those of ProjectTemplateFolders(), listed at each opening; of two with one id the higher content root's one is taken. The project folder
+     * is set before the application starts, so opening takes another process: a person's click starts a second program and never drops unsaved work, an agent's
+     * command (one with an argument) replaces this editor, since its MCP client reaches this editor alone (CLAUDE.md here).
      *
-     * Commands (`EditorCommandIds`): `project.new` opens the dialog, `project.new.create` (argument: `ProjectCreateArgs`),
-     * `project.new.chooseFolder` (argument: the folder, else the system dialog) and `project.new.cancel` (also the popup's `closeCommand`) act
-     * on an open one. `project.open` with the folder of a project as argument, `project.lists.folder` (the system dialog for one) and
-     * `project.open.close`, which closes the popup of a refusal, are this model's too.
+     * Commands: `EditorCommandIds::kProjectNew*`, `kProjectOpen*` and `kProjectListsFolder`.
      */
     class NewAppPanelModel : public IPanelModel {
         BE_CLASS(NewAppPanelModel)

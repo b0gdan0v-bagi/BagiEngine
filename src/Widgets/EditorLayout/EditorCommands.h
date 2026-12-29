@@ -95,13 +95,14 @@ namespace BECore {
         BE_EDITOR_COMMAND(kFileRestart, "file.restart", CATEGORY = File);
         /// Opens the "New app" dialog. NewAppPanelModel owns it and the dialog's buttons. `project.new.create` takes `here` or `only`
         /// (`ProjectCreateArgs`) and `project.new.chooseFolder` a folder; a person's button passes neither, and the dialog's checkbox and the
-        /// system folder dialog decide. Only a program that ships project templates offers them (EditorHost.h)
+        /// system folder dialog decide. `create`, `chooseFolder` and `cancel` (also the popup's `closeCommand`) act on an open dialog. Only a program that ships project
+        /// templates offers them (EditorHost.h)
         BE_EDITOR_COMMAND(kProjectNew, "project.new", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewCreate, "project.new.create", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewChooseFolder, "project.new.chooseFolder", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewCancel, "project.new.cancel", CATEGORY = File);
         /// With a folder in the argument opens its project in place of this editor (NewAppPanelModel, as is the window that says why it did
-        /// not); with none opens the dialog of the projects (ProjectsPanelModel). Offered like `project.new`
+        /// not); with none opens the dialog of the projects (ProjectsPanelModel). `project.open.close` closes the popup of a refusal. Offered like `project.new`
         BE_EDITOR_COMMAND(kProjectOpen, "project.open", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectOpenClose, "project.open.close", CATEGORY = File);
         /// Opens or refreshes the dialog of the projects, and closes it. `project.lists.openLocal` starts the program on the folder in the
@@ -260,7 +261,8 @@ namespace BECore {
         /// The chat windows (programs in pseudo-terminals, one dock window per chat: config/panels/TerminalChatPanel.xml). The `terminal.*` rows are the window's
         /// buttons and popups: the window's own TerminalChatModel runs them (a window has no "active chat", the bus cannot say which one clicked), and none takes an
         /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. `insertNode`, `insertAsset` and
-        /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (no Enter); `detach` takes off what
+        /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (bracketed only when it asked, never an
+        /// Enter) and give the screen the keyboard; `detach` takes off what
         /// would go with the next message
         BE_EDITOR_COMMAND(kTerminalCloseConfirm, "terminal.closeConfirm", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalCloseCancel, "terminal.closeCancel", CATEGORY = Agents);
@@ -271,9 +273,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kTerminalInsertAsset, "terminal.insertAsset", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertContext, "terminal.insertContext", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalDetach, "terminal.detach", CATEGORY = Agents);
-        /// The chat's context to the Todo panel: emits TodoNewEntryRequestEvent with the chat's title and program (no argument)
+        /// The chat's context to the Todo panel: emits TodoNewEntryRequestEvent with the chat's title and program (no argument); the Todo panel is never created or opened from here
         BE_EDITOR_COMMAND(kTerminalFileTodo, "terminal.fileTodo", CATEGORY = Agents);
-        /// `begin` starts the chat's program with the MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
+        /// `begin` starts the chat's program with the MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again.
+        /// A begin the server has not answered yet is tried again for `kMcpStartWaitFrames` frames, then a toast says it did not start
         BE_EDITOR_COMMAND(kTerminalBegin, "terminal.begin", CATEGORY = Agents);
         /// Shows or hides the chat column; hidden chats go on running
         BE_EDITOR_COMMAND(kViewAgent, "view.agent", CATEGORY = Agents);
@@ -296,7 +299,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewGenerate, "view.generate", CATEGORY = Assets);
         /// The Generate panel's buttons (config/panels/GeneratePanel.xml names them). ArtGenPanelModel owns them and runs them only while its panel is open.
         /// Each takes a literal argument that names the action (ArtGenPanelArgs in ArtGenPanelModel.h) and does nothing for any other text, except listen
-        /// (play or stop the processed preview) and saveAsOpened (the open command of the Save-as dropdown, which carries none)
+        /// (play or stop the picked sound as Accept would write it) and saveAsOpened (the open command of the Save-as dropdown, which carries none and fills the
+        /// name from the form). The literals: service `start` (the control API first when it is off, the bridge once it listens), `disconnect`; setup `plan`,
+        /// `install`, `start`, `stop`, `cancel`, `dismiss`; preset `new`, `duplicate`, `save`, `saveAs`, `revert`, `resetSize`, `acceptDefaults`, `takeSlot`,
+        /// `removeReference`; reference `useFile`, `clear`, `useSprite`, `useShape`; run `generate`, `cancel`; accept `image`, `sound`, `model`
         BE_EDITOR_COMMAND(kArtGenService, "artgen.service", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenSetup, "artgen.setup", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenPreset, "artgen.preset", CATEGORY = Assets);
@@ -305,7 +311,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtGenRun, "artgen.run", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenAccept, "artgen.accept", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenListen, "artgen.listen", CATEGORY = Assets);
-        /// Sign in to and out of "My GPU machine" in the Generate panel: the token comes from the clipboard. Both are the person's (EditorCommandAccess)
+        /// Sign in to and out of "My GPU machine" in the Generate panel: the address comes from its field, the token from the clipboard. Both are the person's (EditorCommandAccess)
         BE_EDITOR_COMMAND(kArtGenPasteToken, "artgen.pasteToken", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenSignOut, "artgen.signOut", CATEGORY = Assets);
         /// Shows and hides the Art Inbox panel: the `command` of config/panels/ArtInboxPanel.xml
@@ -354,7 +360,8 @@ namespace BECore {
         /// Shows and hides the Todo panel (the `command` of config/panels/TodoPanel.xml); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewTodo, "view.todo", CATEGORY = Agents);
         /// The Todo panel's buttons. TodoPanelModel owns them and runs them only while its panel is open. sendNow, edit and discard take the id of a pending
-        /// entry as the argument and do nothing for one that is not there; the others take none
+        /// entry as the argument and do nothing for one that is not there; the others take none. `edit` copies a refused entry into the form and leaves it in the list;
+        /// `send` then replaces it by the edited one, and `clearForm` or discarding that row ends the edit
         BE_EDITOR_COMMAND(kTodoSend, "todo.send", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoSendNow, "todo.sendNow", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoEdit, "todo.edit", CATEGORY = Agents);
@@ -366,7 +373,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kTodoSignIn, "todo.signIn", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoSignInCancel, "todo.signInCancel", CATEGORY = Agents);
         /// The Todo panel's Entries tab. TodoEntriesModel owns them and runs them only while its panel is open. select takes the id of an entry of the list and does
-        /// nothing for another; the others take none
+        /// nothing for another; the others take none. The tab's refresh button is `todo.refresh`, which TodoPanelModel answers
         BE_EDITOR_COMMAND(kTodoEntriesSelect, "todo.entries.select", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoEntriesClearFilters, "todo.entries.clearFilters", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoEntriesOpenDashboard, "todo.entries.openDashboard", CATEGORY = Agents);

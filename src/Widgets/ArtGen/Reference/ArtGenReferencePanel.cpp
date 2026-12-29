@@ -4,10 +4,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/ArtGenTiles.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
-#include <Widgets/ArtGen/Sets/ArtGenSetPanel.h>
 #include <Widgets/EditorLayout/EditorControls.h>
-#include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -58,21 +57,11 @@ namespace BECore {
     }
 
     void ArtGenReferencePanel::DrawLoadedPicture() {
-        const auto& palette = GetImGuiPalette();
         ImGui::BeginGroup();
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(kPictureSize, kPictureSize));
         ItemTooltip(_path.c_str());
-        ImDrawList* drawList = ImGui::GetWindowDrawList();
-        const ImVec2 corner(origin.x + kPictureSize, origin.y + kPictureSize);
-        const ITexture* texture = _texture.Get();
-        if (texture != nullptr && texture->GetState() == ResourceState::Loaded) {
-            const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
-            DrawArtGenChecker(drawList, origin, kPictureSize, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg));
-            drawList->AddImage(id, origin, corner);
-        } else {
-            drawList->AddRectFilled(origin, corner, ImGui::GetColorU32(palette.frameBg));
-        }
+        DrawArtGenPicture(ImGui::GetWindowDrawList(), origin, kPictureSize, _texture.Get());
         ImGui::EndGroup();
     }
 

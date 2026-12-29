@@ -1,9 +1,8 @@
 #include "ArtInboxPanelSlots.h"
 
+#include <Widgets/ArtGen/ArtGenTiles.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxPanelModel.h>
-#include <Widgets/ArtGen/Inbox/ArtInboxWaveform.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
-#include <Widgets/ArtGen/Sets/ArtGenSetPanel.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -18,9 +17,6 @@ namespace BECore {
         constexpr float kThumbnailSize = 128.0f;
         constexpr float kRejectedShade = 0.65f;
         constexpr float kMarkPadding = 4.0f;
-
-        constexpr float kWaveformWidth = 220.0f;
-        constexpr float kWaveformHeight = 40.0f;
         constexpr float kPreviewHeightEm = 14.0f;
 
         const char* MarkOf(const ArtInboxTile& tile) {
@@ -76,19 +72,13 @@ namespace BECore {
                 _model.NotePick(tile.seed);
             }
             ImDrawList* drawList = ImGui::GetWindowDrawList();
-            if (tile.texture && tile.texture->GetState() == ResourceState::Loaded) {
-                const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(tile.texture->GetNativeHandle()));
-                DrawArtGenChecker(drawList, origin, kThumbnailSize, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg));
-                drawList->AddImage(id, origin, corner);
-            } else {
-                drawList->AddRectFilled(origin, corner, ImGui::GetColorU32(palette.frameBg));
-            }
+            DrawArtGenPicture(drawList, origin, kThumbnailSize, tile.texture.Get());
             if (tile.rejected) {
                 drawList->AddRectFilled(origin, corner, ImGui::GetColorU32(ImVec4(palette.panelBg.x, palette.panelBg.y, palette.panelBg.z, kRejectedShade)));
             }
             DrawMark(drawList, origin, tile);
             if (selected == tile.seed) {
-                drawList->AddRect(origin, corner, ImGui::GetColorU32(palette.accent), 0.0f, 0, kSelectedBorder);
+                DrawArtGenPickFrame(drawList, origin, ImVec2(kThumbnailSize, kThumbnailSize));
             }
             {
                 ScopedMonoFont mono;
@@ -100,22 +90,14 @@ namespace BECore {
     }
 
     void ArtInboxPanelSlots::DrawSounds() {
-        const auto& palette = GetImGuiPalette();
         const Optional<int64_t>& selected = _model.GetSelectedSeed();
         for (const ArtInboxTile& tile : _model.GetTiles()) {
             if (tile.kind != kKindAudio) {
                 continue;
             }
             ImGui::PushID(tile.path.c_str());
-            const ImVec2 origin = ImGui::GetCursorScreenPos();
-            if (ImGui::InvisibleButton("##wave", ImVec2(kWaveformWidth, kWaveformHeight))) {
+            if (DrawArtGenWaveRow(tile.waveform, _model.GetPlayingSeed() == tile.seed, selected == tile.seed)) {
                 _model.NotePick(tile.seed);
-            }
-            ImDrawList* drawList = ImGui::GetWindowDrawList();
-            const ImU32 waveColor = ImGui::GetColorU32(_model.GetPlayingSeed() == tile.seed ? palette.accent : palette.text);
-            DrawArtGenWaveform(drawList, origin, ImVec2(kWaveformWidth, kWaveformHeight), tile.waveform, ImGui::GetColorU32(palette.frameBg), waveColor);
-            if (selected == tile.seed) {
-                drawList->AddRect(origin, ImVec2(origin.x + kWaveformWidth, origin.y + kWaveformHeight), ImGui::GetColorU32(palette.accent), 0.0f, 0, kSelectedBorder);
             }
             ImGui::SameLine();
             {

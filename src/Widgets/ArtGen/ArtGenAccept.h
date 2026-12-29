@@ -109,7 +109,7 @@ namespace BECore {
         Optional<AtlasWritten> repacked;  // engaged when the sprite was packed and its group was repacked
     };
 
-    /// Whether two entries are the same sprite in the same place (name, picture, rect and atlas link with its source and pack record)
+    /// Whether every field of the two entries is equal, the atlas link and the opt-outs too
     [[nodiscard]] bool IsSameSpriteEntry(const SpriteEntry& a, const SpriteEntry& b);
 
     /// Why RepackGroupAndSave failed: the atlas could not be written (@p reason says why; the library and the old atlas file are as they were),
@@ -120,20 +120,22 @@ namespace BECore {
     };
 
     /**
-     * @brief The repack both ways into an atlas share: `WriteAtlas` of @p group with the settings it was last packed with (`PackSettingsOf`),
-     * then @p save once when the repack moved a member. On a failed save the members go back to what the library held before the call.
-     * The returned `AcceptStored` has `saved` set when this call saved and `repacked` set to the atlas written. The callers word the errors.
+     * @brief The repack both ways into an atlas share: `WriteAtlas` of @p group with the settings it was last packed with (`PackSettingsOf`;
+     * the defaults for a new group) first, then @p save once when the repack moved a member.
+     *
+     * When WriteAtlas fails, the library and the old atlas file are as they were. When the save fails, the members go back to what the library
+     * held before the call, and the atlas file is already replaced. The returned `AcceptStored` has `saved` set when this call saved and
+     * `repacked` set to the atlas written. The callers word the errors.
      */
     std::expected<AcceptStored, RepackError> RepackGroupAndSave(TextureLibrary& library, StringView group, const AtlasIo& io, FunctionRef<bool()> save);
 
     /**
      * @brief The library side of Accept of the PNG @p copied as @p sprite: stores `AcceptedSpriteEntry` and, for a packed sprite, repacks its
-     * group with the settings the group was packed with (`PackSettingsOf`) and saves again when the repack moved a member. No services.
+     * group (RepackGroupAndSave, which has the order and what a failure leaves). No services.
      *
-     * A sprite with no atlas link is only stored, as StoreSpriteEntry does. A repack that fails leaves the new `atlas.source` in the saved
-     * library and the old atlas file as it was (the error says the PNG was already written over the game's file and Pack under TextureLibrary.xml in Files finishes it). When the
-     * second save fails the members go back to what the library held before the repack; the atlas file is already replaced then, and the
-     * error says so.
+     * A sprite with no atlas link is only stored, as StoreSpriteEntry does. The new `atlas.source` is saved before the repack, so it stays
+     * when the repack fails; each error says the PNG was already written over the game's file and that Pack under TextureLibrary.xml in Files
+     * finishes it.
      */
     std::expected<AcceptStored, String> AcceptIntoLibrary(TextureLibrary& library, const ArtGenCopied& copied, StringView sprite, const AtlasIo& io, FunctionRef<bool()> save);
 
