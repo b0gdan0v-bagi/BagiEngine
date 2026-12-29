@@ -36,6 +36,9 @@ namespace BECore {
         /// socket cannot be used any more; every other one passes, and Accept() waits it out
         [[nodiscard]] bool IsBrokenListenerError(int error);
 
+        /// Whether @p host, an IPv4 address in host byte order, is one of the loopback block 127.0.0.0/8
+        [[nodiscard]] bool IsLoopbackIPv4(uint32_t host);
+
     }  // namespace Detail
 
     /**
@@ -65,7 +68,8 @@ namespace BECore {
         Socket& operator=(Socket&& other) noexcept;
 
         /// Listens on @p port, on 127.0.0.1 only or on every address (@p scope); port 0 lets the system pick a free one
-        /// (GetLocalPort() tells which). The error is a message for the log and names the address used
+        /// (GetLocalPort() tells which). The error is a message for the log and names the address used.
+        /// On Windows a loopback listener queues as many connections as a public one, for the reason given at Connect()
         [[nodiscard]] static std::expected<Socket, String> Listen(uint16_t port, SocketBind scope = SocketBind::Loopback);
 
         /// Connects to 127.0.0.1:@p port (a loopback client of tests and tools); see the overload below
@@ -74,7 +78,9 @@ namespace BECore {
         /// Connects to @p host (a name or an IPv4 literal) and @p port. The name is resolved by the system (blocking, not
         /// bounded by @p timeout); the connection itself waits in slices of kWakeInterval, so an error "cancelled" follows
         /// within one slice after @p cancel (read from this thread, set from another) became true, and "timed out" after
-        /// @p timeout. The error is a message for the log and names host:port
+        /// @p timeout. The error is a message for the log and names host:port.
+        /// On Windows a connect to a loopback address (127.0.0.0/8) sends no SYN again: a closed port is refused at once,
+        /// and so is a listener whose backlog is full. Other addresses keep the system's retries
         [[nodiscard]] static std::expected<Socket, String> Connect(StringView host, uint16_t port, std::chrono::milliseconds timeout, const std::atomic<bool>* cancel = nullptr);
 
         /// Waits up to @p timeout for a connection: TimedOut when none came, Failed only when the socket is broken or was shut down.
