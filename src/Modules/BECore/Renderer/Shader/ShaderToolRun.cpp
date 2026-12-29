@@ -178,6 +178,27 @@ namespace BECore::ShaderToolRun {
         return arguments;
     }
 
+    Vector<String> SpirvCrossArguments(const ShaderCompileRequest& request, ShaderStage stage, const String& input, const String& output) {
+        Vector<String> arguments;
+        arguments.push_back(request.tools.spirvCross);
+        arguments.push_back(input);
+        arguments.emplace_back("--es");
+        arguments.emplace_back("--version");
+        arguments.emplace_back(kGlslEsVersion);
+        arguments.emplace_back("--flip-vert-y");
+        arguments.emplace_back("--fixup-clipspace");
+        const StringView side = stage == ShaderStage::Vertex ? "out" : "in";
+        for (uint32_t location = 0; location < kGlslEsVaryingCount; ++location) {
+            arguments.emplace_back("--rename-interface-variable");
+            arguments.emplace_back(side);
+            arguments.push_back(Format("{}", location));
+            arguments.push_back(Format("{}{}", kGlslEsVaryingPrefix, location));
+        }
+        arguments.emplace_back("--output");
+        arguments.push_back(output);
+        return arguments;
+    }
+
     WorkFiles::~WorkFiles() {
         for (const String& file : _named) {
             [[maybe_unused]] const auto removed = RemoveFile(file);
