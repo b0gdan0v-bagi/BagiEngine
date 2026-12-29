@@ -3,6 +3,7 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/OpenDocumentList.h>
 
 namespace BECore {
 
@@ -41,14 +42,12 @@ namespace BECore {
     private:
         /// The screen files of the `assets` mount point, as the disk spells them
         [[nodiscard]] Vector<PoolString> ListScreens() const;
-        /// The open document of the virtual path @p path, or null
-        [[nodiscard]] UIFileDocument* FindOpen(StringView path) const;
         void OnSaved(PoolString path, Vector<String>& notes);
 
         const FileSystem& _fileSystem;
         ResourceManager& _resources;
         SceneProvider _activeScene;
-        Vector<UniquePtr<UIFileDocument>> _documents;  // in the order they were opened
+        OpenDocumentList<UIFileDocument> _documents;
     };
 
 }  // namespace BECore
