@@ -22,10 +22,7 @@ namespace BECore {
     }
 
     void LocalLightComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {
-        // Negated, so that a NaN is reported too
-        if (!(_range > 0.0f)) {
-            problems.Add(ContentSeverity::Error, "range", "the range must be above 0: the lamp lights nothing");
-        }
+        problems.RequirePositive(_range, "range", "the range");
     }
 
     LocalLight LocalLightComponent::MakePointLight(const Mat4& world) const {

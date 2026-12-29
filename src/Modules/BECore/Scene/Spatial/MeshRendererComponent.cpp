@@ -28,11 +28,11 @@ namespace BECore {
     }
 
     SpatialMeshKey MeshRendererComponent::GetMeshKey() const {
-        SpatialMeshKey key{_shape, {FiniteOr(_size.x, 0.0f), FiniteOr(_size.y, 0.0f), FiniteOr(_size.z, 0.0f)}};
+        SpatialMeshKey key{_shape, {FiniteOrZero(_size.x), FiniteOrZero(_size.y), FiniteOrZero(_size.z)}};
         if (_shape == MeshShape::Plane) {
             key.size.y = 0.0f;
         } else if (_shape == MeshShape::RoundedBox) {
-            key.radius = FiniteOr(_radius, 0.0f);
+            key.radius = FiniteOrZero(_radius);
             key.segments = _segments;
         } else if (_shape == MeshShape::Sphere) {
             key.segments = _segments;

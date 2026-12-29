@@ -2,7 +2,6 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/Math/NumberUtils.h>
 #include <BECore/Renderer/Environment/EnvironmentFile.h>
 #include <BECore/Renderer/Environment/EnvironmentPair.h>
 #include <BECore/Renderer/Render3D/EnvironmentTexture.h>
@@ -14,12 +13,6 @@
 namespace BECore {
 
     namespace {
-
-        void RequireNotNegative(float value, StringView field, StringView what, ComponentProblems& problems) {
-            if (!IsFiniteAndNotNegative(value)) {
-                problems.Add(ContentSeverity::Error, field, "{} must be a number from 0 up"_format(what));
-            }
-        }
 
         /// The bytes of the cooked file of the image @p source, as far as the cook's own header goes (a stale file is the cook's to report, the
         /// loader never reads the source). Nothing, with a problem of @p field, when there is no such file
@@ -67,9 +60,9 @@ namespace BECore {
     }
 
     void EnvironmentComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {
-        RequireNotNegative(_intensity, "intensity", "the intensity", problems);
-        RequireNotNegative(_skyIntensity, "skyIntensity", "the sky's intensity", problems);
-        RequireNotNegative(_fogDensity, "fogDensity", "the fog's density", problems);
+        problems.RequireNotNegative(_intensity, "intensity", "the intensity");
+        problems.RequireNotNegative(_skyIntensity, "skyIntensity", "the sky's intensity");
+        problems.RequireNotNegative(_fogDensity, "fogDensity", "the fog's density");
         if (_environment.Empty() && !_blendEnvironment.Empty()) {
             problems.Add(ContentSeverity::Warning, "blendEnvironment", "not drawn: environment, the first sky of the blend, is empty");
         }

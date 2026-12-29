@@ -2,6 +2,7 @@
 
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Scene/ComponentProblems.h>
@@ -9,18 +10,13 @@
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <Generated/DecalComponent.gen.hpp>
-#include <cmath>
 
 namespace BECore {
 
     namespace {
 
-        bool IsSide(float value) {
-            return std::isfinite(value) && value > 0.0f;
-        }
-
         bool HasVolume(const Vec3& size) {
-            return IsSide(size.x) && IsSide(size.y) && IsSide(size.z);
+            return IsFiniteAndPositive(size.x) && IsFiniteAndPositive(size.y) && IsFiniteAndPositive(size.z);
         }
 
     }  // namespace

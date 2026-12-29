@@ -31,7 +31,7 @@ namespace BECore {
         }
 
         Rect SanitizeArea(const Rect& area) {
-            return {FiniteOr(area.x, 0.0f), FiniteOr(area.y, 0.0f), FiniteOr(area.w, 0.0f), FiniteOr(area.h, 0.0f)};
+            return {FiniteOrZero(area.x), FiniteOrZero(area.y), FiniteOrZero(area.w), FiniteOrZero(area.h)};
         }
 
         unsigned char MultiplyChannel(unsigned char a, unsigned char b) {

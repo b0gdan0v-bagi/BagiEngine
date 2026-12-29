@@ -69,6 +69,15 @@ namespace BECore {
         return std::isfinite(value) && value >= 0.0f;
     }
 
+    [[nodiscard]] inline bool IsFiniteAndPositive(float value) {
+        return std::isfinite(value) && value > 0.0f;
+    }
+
+    /// @p value, or zero for one that is not finite: what a field read from a file goes through before it is counted with
+    [[nodiscard]] inline float FiniteOrZero(float value) {
+        return FiniteOr(value, 0.0f);
+    }
+
     template <typename T, typename Seed>
     void HashCombine(Seed& seed, const T& v) {
         // The mix of boost::hash_combine. 2^32 / phi whatever the width of Seed: another width would move every combined hash
