@@ -7,8 +7,8 @@
 #include <Rooms/RoomLimits.h>
 
 #if PLATFORM_WEB
+#include <BECore/Threading/BrowserMainThread.h>
 #include <emscripten/em_asm.h>
-#include <emscripten/threading.h>
 #endif
 
 namespace BECore {
@@ -20,9 +20,9 @@ namespace BECore {
 #if PLATFORM_WEB
         constexpr int kPagePending = -1;
 
-        // The requests live in the page, whose script runs on its main thread (a Worker has no window and no session of the visitor)
+        // The requests live in the page, with the visitor's session
         void CheckOwner() {
-            ASSERT(emscripten_is_main_browser_thread(), "RoomPageTicket is used off the main thread");
+            AssertBrowserMainThread("RoomPageTicket");
         }
 
         // The JavaScript of EM_ASM is stringized as it stands, so clang-format must not touch it (it splits === into == =). A comma outside

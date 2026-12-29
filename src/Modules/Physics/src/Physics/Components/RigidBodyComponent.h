@@ -42,10 +42,9 @@ namespace BECore {
      * down to the next body, are its shapes
      *
      * The origin of the body is the pivot of the node's box (the position without a RectComponent); in a 3D world (PhysicsWorld3DComponent) it is the
-     * position of the node, and the box only sizes shapes. The step of the world writes where a dynamic
-     * or kinematic body went into the TransformComponent, without which no body is made; nor is one made below a scale that is not even and
-     * positive, nor a dynamic one below a body that is not static. A write of the transform or of the box from outside teleports the body; a
-     * kinematic body whose parents alone moved is driven after them. The flag of IComponent::IsEnabled() takes the body out of the simulation.
+     * position of the node, and the box only sizes shapes. The step of the world writes where a dynamic or kinematic body went into the
+     * TransformComponent; which node gets no body and what a write from outside does: `Physics/CLAUDE.md`, "What is refused" and "A step".
+     * The flag of IComponent::IsEnabled() takes the body out of the simulation.
      * Velocities are in scene units per second, the angular one in radians per second; a 2D world reads x and y of the first and z of the second,
      * a 3D one all three components of both. A 3D world makes the Jolt body once the node has a collider with a shape, takes it out of the simulation
      * while the component is disabled, and gives a body whose shapes have no density (`density` 0) a mass of 1 kg and no gravity.
@@ -71,7 +70,7 @@ namespace BECore {
         bool WantsInspectorWrites() const override {
             return true;
         }
-        /// In a 3D scene: a body there is a place in the world, so an origin shift moves its node whatever box is on it
+        /// In a 3D scene an origin shift moves a body's node whatever box is on it
         bool IsSpatial() const override;
         bool HasOnDraw() const override {
             return false;

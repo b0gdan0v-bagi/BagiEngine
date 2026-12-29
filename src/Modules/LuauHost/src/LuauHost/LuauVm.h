@@ -188,7 +188,7 @@ namespace BECore {
         /// A full garbage collection
         void CollectGarbage();
 
-        /// A stopped collector frees nothing, so the growth of `heapBytes` is what was made meanwhile
+        /// A stopped collector frees nothing, so the growth of `heapBytes` is what was made meanwhile. For tests
         void SetGarbageCollection(bool running);
 
         [[nodiscard]] LuauMemoryStats GetMemoryStats() const;

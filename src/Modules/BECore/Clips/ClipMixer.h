@@ -93,24 +93,10 @@ namespace BECore {
      *
      * A clip played through `Play` is a **layer**: the same timeline `PlayClip` makes (one `Timeline` of `TweenManager::Play`, so its handle
      * is an ordinary one), but its tracks do not write their fields. Each hands its value to a **channel**, one field of one component
-     * object (two layers whose paths reach the same field share it), and the channel writes the blend of the values of the layers that
-     * count. A layer **counts** on a channel when it has handed a value at least once (a track holds its first key from time 0, so that
-     * is its first frame) and its weight is above 0; a layer whose clip ended keeps counting with its last value until it is removed.
+     * object, and the channel writes the blend of the values of the layers that count (which layers count and how values blend:
+     * `Clips/CLAUDE.md`, "Mixing").
      *
-     * - No layer counts: nothing is written, the field keeps its value.
-     * - One counts: its value, exactly (not divided by its weight).
-     * - Several count: `float`, `Vec2` and the angles of a `Rotation` track take the mean weighted by the weights, `Color` the same per
-     *   channel rounded to the nearest and clamped to 0..255, `bool` the value of the heaviest, a tie to the layer started later. The
-     *   weights need not add up to 1.
-     *
-     * A channel is recomputed after every value a track hands over and after every change of a weight or removal of a layer, so whichever
-     * tween runs last in a frame leaves the right field; a field that two layers write is therefore written twice in a frame, and
-     * `OnPropertyWritten` hears both. Every write is the compiled property's checked `Set` and then `IComponent::OnPropertyWritten`, as in `PlayClip`.
-     *
-     * **Lifetime.** A channel holds its component, a setter holds its slot, so a component removed from its node, or a node destroyed,
-     * while layers play is written to harmlessly. The cycle `owner -> mixer -> channel -> component` (a component that owns the mixer and
-     * is the target of one of its clips) is broken by the owner calling `Clear()` when it is detached; `Remove` drops the layer's slots from
-     * the channels, so a removed layer leaves nothing behind.
+     * **Lifetime.** The owner of a mixer that is also the target of one of its clips breaks that cycle by calling `Clear()` when it is detached.
      *
      * **Re-entrance.** A write calls `OnPropertyWritten`, a cancel calls `onCancel`: both may call `SetWeight`, `Remove`, `Clear` or `Play`
      * on the same mixer. While any write or cancel of the mixer is on the stack a removal only marks the layer (it stops counting at once) and the

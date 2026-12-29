@@ -2,6 +2,7 @@
 #include <BECore/Particles/ParticleSimulation.h>
 #include <BECore/UI/UIColor.h>
 #include <Common/AllocCheck.h>
+#include <Common/ParticleGeometry.h>
 #include <Common/Printers.h>
 #include <TaskSystem/ParallelFor.h>
 #include <TaskSystem/ThreadPool.h>
@@ -200,8 +201,8 @@ namespace BECore::Tests {
         Vector<GeometryVertex> fineVertices;
         Vector<GeometryVertex> coarseVertices;
         Vector<int> indices;
-        const size_t quads = fine.BuildGeometry(effect, Rect{}, Vec2{}, fineVertices, indices);
-        ASSERT_EQ(coarse.BuildGeometry(effect, Rect{}, Vec2{}, coarseVertices, indices), quads);
+        const size_t quads = BuildAllQuads(fine, effect, Rect{}, Vec2{}, fineVertices, indices);
+        ASSERT_EQ(BuildAllQuads(coarse, effect, Rect{}, Vec2{}, coarseVertices, indices), quads);
         for (size_t i = 0; i < quads * 4; ++i) {
             EXPECT_NEAR(fineVertices[i].x, coarseVertices[i].x, kTolerance) << i;
             EXPECT_NEAR(fineVertices[i].y, coarseVertices[i].y, kTolerance) << i;
@@ -442,7 +443,7 @@ namespace BECore::Tests {
         Vector<GeometryVertex> vertices;
         Vector<int> indices;
         ParticleSimulation::ReserveGeometry(effect.maxParticles, vertices, indices);
-        const size_t quads = sim.BuildGeometry(effect, Rect{}, Vec2{}, vertices, indices);
+        const size_t quads = BuildAllQuads(sim, effect, Rect{}, Vec2{}, vertices, indices);
         ASSERT_EQ(quads, 2u);
         ASSERT_EQ(vertices.size(), 8u);
         ASSERT_GE(indices.size(), 12u);
@@ -463,11 +464,11 @@ namespace BECore::Tests {
         EXPECT_EQ(vertices[0].v, 0.0f);
 
         sim.Clear();
-        EXPECT_EQ(sim.BuildGeometry(effect, Rect{}, Vec2{}, vertices, indices), 0u);
+        EXPECT_EQ(BuildAllQuads(sim, effect, Rect{}, Vec2{}, vertices, indices), 0u);
         EXPECT_TRUE(vertices.empty());
     }
 
-    TEST(ParticleSimulationTest, TheRangesGiveTheBytesOfBuildGeometry) {
+    TEST(ParticleSimulationTest, TheRangesGiveTheBytesOfOneRange) {
         const ParticleEffect effect = MakeGeometryEffect();
         const Rect source(8.0f, 4.0f, 32.0f, 16.0f);
         const Vec2 textureSize(64.0f, 32.0f);
@@ -489,7 +490,7 @@ namespace BECore::Tests {
                 ++compactions;  // fewer new than the loop spawns in a step: some died
             }
             previous = sim.GetLiveCount();
-            const size_t quads = sim.BuildGeometry(effect, source, textureSize, whole, wholeIndices);
+            const size_t quads = BuildAllQuads(sim, effect, source, textureSize, whole, wholeIndices);
             ASSERT_GT(quads, 8u);
 
             for (const size_t ranges : splits) {
@@ -511,7 +512,7 @@ namespace BECore::Tests {
         EXPECT_GT(compactions, 0u) << "the effect must retire particles for the test to cover a compacted pool";
     }
 
-    TEST(ParticleSimulationTest, ARangeBuiltOnAnyNumberOfWorkersGivesTheBytesOfBuildGeometry) {
+    TEST(ParticleSimulationTest, ARangeBuiltOnAnyNumberOfWorkersGivesTheBytesOfOneRange) {
         const ParticleEffect effect = MakeGeometryEffect();
         const Rect source(8.0f, 4.0f, 32.0f, 16.0f);
         const Vec2 textureSize(64.0f, 32.0f);
@@ -522,7 +523,7 @@ namespace BECore::Tests {
 
         Vector<GeometryVertex> whole;
         Vector<int> wholeIndices;
-        const size_t quads = sim.BuildGeometry(effect, source, textureSize, whole, wholeIndices);
+        const size_t quads = BuildAllQuads(sim, effect, source, textureSize, whole, wholeIndices);
         ASSERT_GT(quads, 4 * kMinChunk) << "enough particles for every worker count to split them";
 
         const auto build = [&](ThreadPool& pool) {
@@ -569,6 +570,35 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(ParticleSimulationTest, TheDeprecatedWholeCallsGiveWhatTheHalvesGive) {
+        const ParticleEffect effect = MakeGeometryEffect();
+        const Rect source(8.0f, 4.0f, 32.0f, 16.0f);
+        const Vec2 textureSize(64.0f, 32.0f);
+        ParticleSimulation sim;
+        sim.Play();
+        Step(sim, effect, kPointArea, 0.125f, 12);
+
+        Vector<GeometryVertex> halves;
+        Vector<GeometryVertex> whole;
+        Vector<int> halvesIndices;
+        Vector<int> wholeIndices;
+        Vector<Billboard> halvesBillboards;
+        Vector<Billboard> wholeBillboards;
+        const size_t quads = BuildAllQuads(sim, effect, source, textureSize, halves, halvesIndices);
+        const size_t billboards = BuildAllBillboards(sim, effect, source, textureSize, halvesBillboards);
+        ASSERT_GT(quads, 0u);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+        EXPECT_EQ(sim.BuildGeometry(effect, source, textureSize, whole, wholeIndices), quads);
+        EXPECT_EQ(sim.BuildBillboards(effect, source, textureSize, wholeBillboards), billboards);
+#pragma GCC diagnostic pop
+
+        ExpectBytesEqual(halves, whole, "deprecated");
+        EXPECT_EQ(wholeIndices, halvesIndices);
+        ASSERT_EQ(wholeBillboards.size(), halvesBillboards.size());
+        EXPECT_EQ(std::memcmp(wholeBillboards.data(), halvesBillboards.data(), halvesBillboards.size() * sizeof(Billboard)), 0);
+    }
+
     TEST(ParticleSimulationTest, TheUVsAreTheSourceRectOverTheTexture) {
         ParticleEffect effect = MakeFixedEffect();
         ParticleSimulation sim;
@@ -577,7 +607,7 @@ namespace BECore::Tests {
         Vector<GeometryVertex> vertices;
         Vector<int> indices;
 
-        sim.BuildGeometry(effect, Rect(16.0f, 8.0f, 16.0f, 16.0f), Vec2(64.0f, 32.0f), vertices, indices);
+        BuildAllQuads(sim, effect, Rect(16.0f, 8.0f, 16.0f, 16.0f), Vec2(64.0f, 32.0f), vertices, indices);
         EXPECT_FLOAT_EQ(vertices[0].u, 0.25f);
         EXPECT_FLOAT_EQ(vertices[0].v, 0.25f);
         EXPECT_FLOAT_EQ(vertices[1].u, 0.5f);
@@ -587,7 +617,7 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(vertices[3].u, 0.25f);
         EXPECT_FLOAT_EQ(vertices[3].v, 0.75f);
 
-        sim.BuildGeometry(effect, Rect{}, Vec2(64.0f, 32.0f), vertices, indices);
+        BuildAllQuads(sim, effect, Rect{}, Vec2(64.0f, 32.0f), vertices, indices);
         EXPECT_FLOAT_EQ(vertices[0].u, 0.0f);
         EXPECT_FLOAT_EQ(vertices[2].u, 1.0f);
         EXPECT_FLOAT_EQ(vertices[2].v, 1.0f);
@@ -690,7 +720,7 @@ namespace BECore::Tests {
             Step(sim, effect, kPointArea, kStep, 8 * expected.frame + 4);  // the middle of the cell: age (frame + 0.5) / 4
             Vector<GeometryVertex> vertices;
             Vector<int> indices;
-            const size_t quads = sim.BuildGeometry(effect, source, textureSize, vertices, indices);
+            const size_t quads = BuildAllQuads(sim, effect, source, textureSize, vertices, indices);
             ASSERT_EQ(quads, 4u);
             for (size_t quad = 0; quad < quads; ++quad) {
                 ExpectQuadUv(vertices, quad, expected.u0, expected.v0, expected.u0 + 0.125f, expected.v0 + 0.25f);
@@ -713,8 +743,8 @@ namespace BECore::Tests {
         Vector<int> indices;
         const Rect source(16.0f, 8.0f, 16.0f, 16.0f);
         const Vec2 textureSize(64.0f, 32.0f);
-        const size_t quads = sim.BuildGeometry(plain, source, textureSize, plainVertices, indices);
-        ASSERT_EQ(sim.BuildGeometry(single, source, textureSize, singleVertices, indices), quads);
+        const size_t quads = BuildAllQuads(sim, plain, source, textureSize, plainVertices, indices);
+        ASSERT_EQ(BuildAllQuads(sim, single, source, textureSize, singleVertices, indices), quads);
         for (size_t quad = 0; quad < quads; ++quad) {
             ExpectQuadUv(plainVertices, quad, 0.25f, 0.25f, 0.5f, 0.75f);
             ExpectQuadUv(singleVertices, quad, 0.25f, 0.25f, 0.5f, 0.75f);
@@ -740,9 +770,9 @@ namespace BECore::Tests {
         Vector<GeometryVertex> fineVertices;
         Vector<GeometryVertex> coarseVertices;
         Vector<int> indices;
-        const size_t quads = fine.BuildGeometry(effect, source, textureSize, fineVertices, indices);
+        const size_t quads = BuildAllQuads(fine, effect, source, textureSize, fineVertices, indices);
         ASSERT_GT(quads, 3u);
-        ASSERT_EQ(coarse.BuildGeometry(effect, source, textureSize, coarseVertices, indices), quads);
+        ASSERT_EQ(BuildAllQuads(coarse, effect, source, textureSize, coarseVertices, indices), quads);
         for (size_t i = 0; i < quads * 4; ++i) {
             EXPECT_FLOAT_EQ(fineVertices[i].u, coarseVertices[i].u) << i;
             EXPECT_FLOAT_EQ(fineVertices[i].v, coarseVertices[i].v) << i;
@@ -813,10 +843,10 @@ namespace BECore::Tests {
         sim.Update(effect, kPointArea, 0.0f);
         Vector<GeometryVertex> vertices;
         Vector<int> indices;
-        sim.BuildGeometry(effect, Rect{}, Vec2{}, vertices, indices);
+        BuildAllQuads(sim, effect, Rect{}, Vec2{}, vertices, indices);
         EXPECT_EQ(vertices[0].color.a, 255);
         Step(sim, effect, kPointArea, kStep, 32);  // age 1 s of a 2 s life
-        sim.BuildGeometry(effect, Rect{}, Vec2{}, vertices, indices);
+        BuildAllQuads(sim, effect, Rect{}, Vec2{}, vertices, indices);
         EXPECT_EQ(vertices[0].color.a, 128);
     }
 
@@ -836,7 +866,7 @@ namespace BECore::Tests {
 
         Vector<GeometryVertex> vertices;
         Vector<int> indices;
-        sim.BuildGeometry(effect, Rect{}, Vec2{}, vertices, indices);
+        BuildAllQuads(sim, effect, Rect{}, Vec2{}, vertices, indices);
         EXPECT_PRED2(ColorsEqual, vertices[0].color, red);         // the first particle: white times red
         EXPECT_PRED2(ColorsEqual, vertices[3 * 4].color, kWhite);  // the fourth is not tinted
         ExpectNear(sim.PositionOf(sim.GetParticles()[0], effect), 10.0f, 20.0f);
@@ -937,7 +967,7 @@ namespace BECore::Tests {
         ExpectNoAllocations([&] {
             for (int frame = 0; frame < 1000; ++frame) {
                 sim.Update(effect, kPointArea, 1.0f / 60.0f);
-                ASSERT_EQ(sim.BuildGeometry(effect, Rect{}, Vec2(64.0f, 64.0f), vertices, indices), 64u);
+                ASSERT_EQ(BuildAllQuads(sim, effect, Rect{}, Vec2(64.0f, 64.0f), vertices, indices), 64u);
             }
         });
         ExpectNoAllocations([&] {
@@ -956,7 +986,7 @@ namespace BECore::Tests {
         ExpectNoAllocations([&] {
             for (int frame = 0; frame < 100; ++frame) {
                 sim.Update(effect, kPointArea, 1.0f / 60.0f);
-                EXPECT_EQ(sim.BuildGeometry(effect, Rect{}, Vec2{}, vertices, indices), 0u);
+                EXPECT_EQ(BuildAllQuads(sim, effect, Rect{}, Vec2{}, vertices, indices), 0u);
             }
         });
         EXPECT_EQ(sim.GetCapacity(), poolCapacity);
@@ -1021,7 +1051,7 @@ namespace BECore::Tests {
             nanSim.Update(nan, Rect(kNaN, kInfinity, kNaN, 5.0f), kStep);
         }
         nanSim.Burst(nan, Vec2(kNaN, kNaN), 10);
-        const size_t quads = nanSim.BuildGeometry(nan, Rect{}, Vec2{}, vertices, indices);
+        const size_t quads = BuildAllQuads(nanSim, nan, Rect{}, Vec2{}, vertices, indices);
         for (size_t i = 0; i < quads * 4; ++i) {
             ASSERT_TRUE(std::isfinite(vertices[i].x)) << i;
             ASSERT_TRUE(std::isfinite(vertices[i].y)) << i;

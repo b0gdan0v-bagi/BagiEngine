@@ -99,7 +99,9 @@ namespace BECore::Tests {
     TEST_F(FrameDemandTest, AlwaysRunsEveryIterationAndHoldsNothing) {
         FakeLoop loop(FramePacingMode::Always);
         const FrameToken decoration = loop.demand.Hold(AnimationFrameClass::DecorativeLoop);
-        loop.demand.SetLowPower(true);
+        FramePacingParams params = loop.demand.GetParams();
+        params.lowPower = true;
+        loop.demand.Configure(params);
 
         for (int iteration = 0; iteration < 10; ++iteration) {
             EXPECT_EQ(loop.Iterate().kind, FramePlanKind::Frame);
@@ -234,14 +236,31 @@ namespace BECore::Tests {
         loop.RunFor(1h);
         EXPECT_GT(loop.RunFor(1s), FrameDemand::kSettleFrames);
 
-        loop.demand.SetLowPower(true);
+        params.lowPower = true;
+        loop.demand.Configure(params);
         EXPECT_TRUE(loop.demand.IsDecorativeHeld());
         loop.RunUntilWait();
         loop.demand.NoteInput(loop.now);
         EXPECT_EQ(loop.RunFor(10s), 0);
 
-        loop.demand.SetLowPower(false);
+        params.lowPower = false;
+        loop.demand.Configure(params);
         EXPECT_GT(loop.RunFor(1s), FrameDemand::kSettleFrames);
+    }
+
+    TEST_F(FrameDemandTest, TheDeprecatedSetLowPowerAsksForAFrameOnlyWhenItChanges) {
+        FakeLoop loop;
+        loop.RunUntilWait();
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+        loop.demand.SetLowPower(true);
+        EXPECT_TRUE(loop.demand.GetParams().lowPower);
+        EXPECT_GT(loop.RunUntilWait(), 0);
+
+        loop.demand.SetLowPower(true);
+        EXPECT_EQ(loop.RunUntilWait(), 0);
+#pragma GCC diagnostic pop
     }
 
     TEST_F(FrameDemandTest, AWallDeadlineBoundsTheWaitAcrossTheWaitsBeforeIt) {

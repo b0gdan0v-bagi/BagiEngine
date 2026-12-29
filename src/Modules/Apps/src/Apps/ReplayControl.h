@@ -12,16 +12,14 @@ namespace BECore {
     /**
      * @brief Registers the methods of the replay file in @p service: `record_start`, `record_stop` and `replay`.
      *
-     * `record_start` ({path, title?} to {path, app}) starts SessionRecorder on the active app; its errors are no_active_app,
-     * not_controllable, unsupported (the app is not replayable) and invalid_params (a recording runs, or the path cannot be
-     * written). `record_stop` answers {entries} and fails with invalid_params when no recording runs. The path is a path of
-     * the host the app runs on.
+     * `record_start` starts SessionRecorder on the active app; its errors are no_active_app, not_controllable, unsupported (the app is not
+     * replayable) and invalid_params (a recording runs, or the path cannot be written). `record_stop` fails with invalid_params when no recording
+     * runs.
      *
-     * `replay` ({path} to {ok, entries, frames} and the clock of `step`) plays a file into the active app on the manual clock: for every entry it steps
-     * the gap the file holds and applies the entry. A mismatch is a result, {ok: false, mismatch: {...}, entries, frames} (ReplayMismatchAnswer), not an
-     * error, and the first one ends the replay. Errors: invalid_params (no path, a file that cannot be read or parsed with its line, a file of another app,
-     * a recording is running), no_active_app, not_controllable, unsupported (the app is not replayable) and replay_needs_manual_clock. The path is a
-     * path of the host. RegisterAppControl() calls this.
+     * `replay` plays a file into the active app on the manual clock: for every entry it steps the gap the file holds and applies the entry. The
+     * first mismatch ends the replay. Errors: invalid_params (no path, a file that cannot be read or parsed with its line, a file of another app,
+     * a recording is running), no_active_app, not_controllable, unsupported (the app is not replayable) and replay_needs_manual_clock.
+     * RegisterAppControl() calls this.
      */
     void RegisterReplayControl(ControlService& service);
 

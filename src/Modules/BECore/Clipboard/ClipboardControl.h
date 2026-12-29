@@ -12,12 +12,11 @@ namespace BECore {
     /**
      * @brief Registers the clipboard methods of the control API, so a test script can fill and read the clipboard and simulate the paste shortcut.
      *
-     * - `clipboard_set {"text": string}` answers `{"ok": bool}`, what `Clipboard::SetText` returned; a missing or non-string `text` is `invalid_params`.
-     * - `clipboard_get` answers `{"status": "ok" / "empty" / "refused" / "unavailable", "text": string}` once the read has run; `clipboard_timeout` after
-     *   kMaxClipboardWaitFrames.
-     * - `clipboard_paste` answers `{}` once `Clipboard::RequestPaste()` is delivered, so a `PasteEvent` has reached the game.
+     * `clipboard_set` answers in `ok` what `Clipboard::SetText` returned. `clipboard_get` answers once the read has run; `clipboard_paste` once
+     * `Clipboard::RequestPaste()` is delivered, so a `PasteEvent` has reached the game. The waits last frames of zero seconds, so they work with
+     * the manual clock.
      *
-     * The waits last frames of zero seconds, so they work with the manual clock. Registering twice replaces the handlers.
+     * Registering twice replaces the handlers.
      */
     void RegisterClipboardControl(ControlService& service);
 

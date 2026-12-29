@@ -32,7 +32,7 @@ namespace BECore {
             return 0;
         }
 
-        /// The JSON text of the id of a successful response (AppendOkResponse writes it first), kNullId for any other text
+        /// The JSON text of the id of a successful response (TryAppendOkResponse writes it first), kNullId for any other text
         StringView ReadResponseId(StringView response) {
             constexpr StringView kBeforeId = "{\"id\":";
             constexpr StringView kAfterId = ",\"ok\":true,";

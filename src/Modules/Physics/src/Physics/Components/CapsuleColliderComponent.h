@@ -18,7 +18,7 @@ namespace BECore {
      *
      * `height` is the length from end to end. A `radius` of 0 is half the side of the node's box across the axis (the smaller side along Z), a
      * `height` of 0 the side along it. In a 3D world the capsule lies along any of the three axes, Z too (it is no circle there), and a node's
-     * box has no depth: a radius of 0 is half the smaller side of the box, a height of 0 along Z the smaller side.
+     * box has no depth: what a 0 stands for there is in FitRadius3D() and FitHeight3D().
      */
     class CapsuleColliderComponent : public ColliderComponent {
         BE_CLASS(CapsuleColliderComponent, ICON = pill, CATEGORY = physics)

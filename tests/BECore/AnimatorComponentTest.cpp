@@ -278,7 +278,9 @@ namespace BECore::Tests {
         // A held decorative loop neither asks nor moves
         ASSERT_TRUE(animator.Play("bend"_intern, {.fade = 0.0f, .restart = true}));
         animator._frameClass = AnimationFrameClass::DecorativeLoop;
-        demand.SetLowPower(true);
+        FramePacingParams params = demand.GetParams();
+        params.lowPower = true;
+        demand.Configure(params);
         EXPECT_EQ(framesAsked(), FramePlanKind::Sleep);
         EXPECT_FLOAT_EQ(animator.GetTime(), 0.0f);
     }
