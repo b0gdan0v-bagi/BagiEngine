@@ -41,18 +41,9 @@ namespace BECore {
     /**
      * @brief Runs a `ParticleEffect`: the pool, the spawn schedule and the maths. Plain C++, no scene, no renderer, no `CoreManager`.
      *
-     * - **A position is a function of time.** A particle stores its spawn time and what was drawn at birth; at emitter time `t`,
-     *   `age = t - spawnTime` and the position is `origin + velocity * age + gravity * age^2 / 2`. Size, rotation and color are the
-     *   curves of `age / lifetime`. Nothing is integrated, so a lower or an uneven frame rate gives the same picture at the same time.
-     * - **Looping emission is a schedule.** Particle `n` (from 1) is born at `n / rate` of the time since `Play()`; an update spawns
-     *   every one that is due, spawn time backdated. A one-shot effect fires `burstCount` at the update that follows `Play()`.
-     * - **Deterministic.** The numbers of a particle come from `ParticleRandom` by (seed, serial), so the order and the number of
-     *   updates do not change the picture. Emitter time is the sum of the `dt` given to `Update` (game time).
-     * - **A fixed pool.** At most `maxParticles` live; a particle that does not fit is dropped and counted. Dead ones are removed by a
-     *   stable compaction, so spawn order is draw order.
-     *
-     * The effect is sanitized (`ParticleEffect::Sanitize`) on every call that reads it. Serials, pool growth and what is not there:
-     * `Particles/CLAUDE.md`, "The simulation".
+     * A particle's place is a function of its age (nothing is integrated), a seed gives the same picture at any frame rate, and at most
+     * `maxParticles` live (a particle that does not fit is dropped and counted). The effect is sanitized (`ParticleEffect::Sanitize`) on every
+     * call that reads it. The model: `Particles/CLAUDE.md`, "The simulation".
      *
      * **2D and 3D.** The calls that take a `Rect` or a point are the 2D scene's; the ones that take a `Mat4` (an emitter's world
      * matrix) are 3D ("In 3D" there). Schedule, pool, seed and curves are the same; one object is run in one of the two.

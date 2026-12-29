@@ -3,7 +3,8 @@
 // Internal to Clips/ (ClipPlayer.cpp, ClipMixer.cpp): not part of the API, nothing outside this folder includes it.
 //
 // Turns the tracks of an AnimationClip into the clips of one Timeline. Everything that is not "where does a sample go" is here, once, so the
-// plain player and the mixer resolve a path the same way, log the same text and build the same timeline. A sink says where a sample goes.
+// plain player and the mixer resolve a path the same way, log the same text and build the same timeline, and so `CheckClip` says what a play
+// does. A sink says where a sample goes.
 
 #include <BECore/Animation/Timeline.h>
 #include <BECore/Audio/AudioClip.h>
@@ -46,8 +47,7 @@ namespace BECore::ClipBinding {
     };
 
     /// The clip @p subTrack names, or why it is not played: a speed out of bounds, a depth past `ClipLimits::kMaxNestingDepth` (@p depth is the
-    /// nested clip's own), more than `kMaxNestedPerPlay` asked for in this play, or a config that cannot be read. `BindClip` and `CheckClip`
-    /// both ask it, so that what the check says is what the play does. Nothing is logged
+    /// nested clip's own), more than `kMaxNestedPerPlay` asked for in this play, or a config that cannot be read. Nothing is logged
     [[nodiscard]] std::expected<AnimationClip, String> AdmitNestedClip(BindScope& scope, const ClipSubTrack& subTrack, size_t depth);
 
     /// What a sample becomes in its field. A `Rotation` track samples three angles, so that each is interpolated and blended on its own
@@ -117,8 +117,8 @@ namespace BECore::ClipBinding {
         return node;
     }
 
-    /// The emitter of the node @p target names below @p root (`child/<name>[/child/<name>]*`, empty is @p root itself), or why there is none. The
-    /// one resolution of a `Particle` sub-track, so `PlayClip` and `CheckClip` cannot drift. Reads the tree only
+    /// The emitter of the node @p target names below @p root (`child/<name>[/child/<name>]*`, empty is @p root itself), or why there is none. Reads
+    /// the tree only
     inline std::expected<IntrusivePtr<ParticleEmitterBaseComponent>, String> ResolveParticleTarget(const SceneNode& root, StringView target) {
         ClipPathParts parts;
         for (StringView rest = target; !rest.empty();) {
@@ -148,7 +148,7 @@ namespace BECore::ClipBinding {
         return std::unexpected(String("the node has no ParticleEmitterComponent or ParticleEmitter3DComponent"));
     }
 
-    /// Why the sound file @p target cannot be played, or nothing: the one test `PlayClip` and `CheckClip` share (a file is looked for, not decoded)
+    /// Why the sound file @p target cannot be played, or nothing (a file is looked for, not decoded)
     inline Optional<String> SoundTargetProblem(StringView target) {
         if (!CoreManager::GetFileSystem().Exists(target)) {
             return String("there is no such sound file");
@@ -160,8 +160,8 @@ namespace BECore::ClipBinding {
         return property.substr(0, property.find_first_of(".["));
     }
 
-    /// Resolves @p path to the field that takes samples of @p T below @p root: the one place that says what a track can write, shared by `PlayClip`, `CheckClip`
-    /// and the mixer so that they cannot drift. Reads the tree only; the target holds its component
+    /// Resolves @p path to the field that takes samples of @p T below @p root: the one place that says what a track can write. Reads the tree
+    /// only; the target holds its component
     template <typename T>
     std::expected<TrackTarget<T>, String> ResolveTarget(const SceneNode& root, StringView path) {
         const auto parts = ParseClipPath(path);
