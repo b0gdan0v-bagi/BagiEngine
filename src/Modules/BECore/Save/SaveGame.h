@@ -119,7 +119,8 @@ namespace BECore {
          * @brief Write a game state as the slot: the envelope (game id, version) around the state
          *
          * @p writeState fills the object `state` of the file. It is not called when the slot name is bad or the service is
-         * not initialized. @p durability is that of WriteSlot.
+         * not initialized. @p durability is that of WriteSlot. A state past a limit of the reader (ReaderLimits) is
+         * WriteFailed and the old save stays.
          */
         [[nodiscard]] std::expected<void, SaveError> Save(StringView slot, const SaveSchema& schema, FunctionRef<void(ISerializer&)> writeState, WriteDurability durability = WriteDurability::Synced);
 
