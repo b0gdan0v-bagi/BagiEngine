@@ -114,8 +114,8 @@ namespace BECore {
             case ExportState::Idle:
             case ExportState::Running:
                 reading.state = ControlJobState::Running;
-                if (_model._send.IsRunning()) {
-                    reading.fraction = _model._send.GetFraction();
+                if (_model._upload.Send().IsRunning()) {
+                    reading.fraction = _model._upload.Send().GetFraction();
                 }
                 return;
         }

@@ -14,9 +14,8 @@
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Export/ExportLog.h>
 #include <Widgets/Export/ExportSlots.h>
-#include <Widgets/Export/Upload/ExportInputStamp.h>
-#include <Widgets/Export/Upload/ExportSend.h>
 #include <Widgets/Export/Upload/ExportUploadChoice.h>
+#include <Widgets/Export/Upload/ExportUploadPhase.h>
 #include <Widgets/Feedback/EditorProgress.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <cstdint>
@@ -407,13 +406,7 @@ namespace BECore {
         /// Set by `SetUploadTool`
         Optional<String> _uploadTool;
         ExportUploadChoice _uploadChoice;
-        ExportSend _send;
-        /// Why the last send did not take everything
-        String _uploadError;
-        /// The project's files when the run started
-        ExportInputStamp _stamp;
-        /// The targets of a send that waits for `export.uploadAnyway`
-        Vector<size_t> _held;
+        ExportUploadPhase _upload;
         /// Why the export failed
         String _reason;
         /// The targets of the last run
@@ -439,12 +432,6 @@ namespace BECore {
         /// The last export was the package's own, so its app is started without the script
         bool _startedInPackage = false;
         bool _stopRequested = false;
-        /// The run was started to send what succeeds
-        bool _sendWanted = false;
-        /// The operation is a send of an earlier run's packages
-        bool _sendAlone = false;
-        /// The last send brought a package the builds did not have
-        bool _sentNew = false;
         bool _uploadChoiceRead = false;
         /// The operation is a run on a device
         bool _deviceRun = false;

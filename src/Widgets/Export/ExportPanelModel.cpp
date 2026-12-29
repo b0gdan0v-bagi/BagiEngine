@@ -199,8 +199,8 @@ namespace BECore {
             Finish(*code);
         } else {
             _log.Read();
-            if (_send.IsRunning()) {
-                _send.ReadProgress(_log);
+            if (_upload.Send().IsRunning()) {
+                _upload.Send().ReadProgress(_log);
             }
         }
     }
@@ -213,8 +213,8 @@ namespace BECore {
         if (_deviceRun) {
             return EditorProgress{_cancelRequested ? kCancellingDeviceText : kRunningDeviceText, {}};
         }
-        if (_send.IsRunning()) {
-            return EditorProgress{_cancelRequested ? kCancellingUploadText : kUploadingProgressText, _send.GetFraction()};
+        if (_upload.Send().IsRunning()) {
+            return EditorProgress{_cancelRequested ? kCancellingUploadText : kUploadingProgressText, _upload.Send().GetFraction()};
         }
         // The script's output has no reliable total, so there is no fraction
         return EditorProgress{_cancelRequested ? kCancellingProgressText : kExportingProgressText, {}};
@@ -272,16 +272,15 @@ namespace BECore {
         _runNoted = false;
         _view.resultFolder.clear();
         _view.pageUrl.clear();
-        _uploadError.clear();
-        _sendAlone = false;
+        _upload.BeginRun();
         _deviceRun = false;
         Release();
         _log.Follow({});
         RefreshFromEditor();
         // Taken before the first process, so a save during the run counts
-        _stamp = _view.offersUpload ? ReadExportInputStamp(Files().GetProjectFolder()) : ExportInputStamp{};
+        const ExportInputStamp stamp = _view.offersUpload ? ReadExportInputStamp(Files().GetProjectFolder()) : ExportInputStamp{};
         // Chosen at the start: what runs is not changed by the box afterwards
-        _sendWanted = _view.offersUpload && _view.upload;
+        _upload.NoteRunStart(stamp, _view.offersUpload && _view.upload);
         CheckAssets();
         _targets.clear();
         _current = 0;
@@ -335,10 +334,10 @@ namespace BECore {
     }
 
     void ExportPanelModel::FinishTargets() {
-        if (_sendWanted && !_cancelRequested) {
+        if (_upload.IsWanted() && !_cancelRequested) {
             if (Vector<size_t> targets = FindPackages({}); !targets.empty()) {
                 if (IsStale()) {
-                    _uploadError = String(kStaleReason);
+                    _upload.SetError(String(kStaleReason));
                     Hold(std::move(targets));
                 } else if (StartSend(std::move(targets))) {
                     return;
@@ -360,19 +359,19 @@ namespace BECore {
     }
 
     bool ExportPanelModel::IsStale() const {
-        return ReadExportInputStamp(Files().GetProjectFolder()) != _stamp;
+        return _upload.IsStale(Files().GetProjectFolder());
     }
 
     void ExportPanelModel::Hold(Vector<size_t> targets) {
         LOG_WARNING("Export: {}", kStaleUploadText);
-        _held = std::move(targets);
+        _upload.Hold(std::move(targets));
         _view.uploadHeld = true;
         _view.staleUpload = String(kStaleUploadText);
         _viewStale = true;
     }
 
     void ExportPanelModel::Release() {
-        _held.clear();
+        _upload.Release();
         _view.uploadHeld = false;
         _view.staleUpload.clear();
         _viewStale = true;
@@ -402,10 +401,10 @@ namespace BECore {
 
     void ExportPanelModel::UploadHeld() {
         RefreshOffers();
-        if (_process || _held.empty() || !_view.offersUpload) {
+        if (_process || !_upload.HasHeld() || !_view.offersUpload) {
             return;
         }
-        Vector<size_t> targets = std::move(_held);
+        Vector<size_t> targets = _upload.TakeHeld();
         Release();
         SendAlone(std::move(targets));
     }
@@ -413,10 +412,8 @@ namespace BECore {
     void ExportPanelModel::SendAlone(Vector<size_t> targets) {
         _cancelRequested = false;
         _runNoted = false;
-        _sendAlone = true;
+        _upload.BeginAlone();
         _deviceRun = false;
-        _sentNew = false;
-        _uploadError.clear();
         _view.pageUrl.clear();
         // The job of a send has the send's lines only; the export's stay in its file
         _log.Follow({});
@@ -427,8 +424,9 @@ namespace BECore {
     }
 
     void ExportPanelModel::EndSendAlone() {
-        _reason = _uploadError.empty() ? String() : Format("Upload failed: {}", _uploadError);
-        SetState(_uploadError.empty() ? ExportState::Succeeded : _cancelRequested ? ExportState::Cancelled : ExportState::Failed);
+        const String& error = _upload.GetError();
+        _reason = error.empty() ? String() : Format("Upload failed: {}", error);
+        SetState(error.empty() ? ExportState::Succeeded : _cancelRequested ? ExportState::Cancelled : ExportState::Failed);
     }
 
     bool ExportPanelModel::StartSend(Vector<size_t> targets) {
@@ -448,34 +446,32 @@ namespace BECore {
         auto launched = logPath ? Adopt(Launcher().StartUpload({arguments.data(), arguments.size()}, *logPath)) : std::expected<void, String>(std::unexpected(logPath.error()));
         _viewStale = true;
         if (!launched) {
-            _uploadError = std::move(launched.error());
-            LOG_WARNING("Export: could not upload: {}", _uploadError);
+            _upload.SetError(std::move(launched.error()));
+            LOG_WARNING("Export: could not upload: {}", _upload.GetError());
             for (const size_t target : targets) {
                 _targets[target].upload = ExportUploadStatus::Failed;
-                _targets[target].uploadError = _uploadError;
+                _targets[target].uploadError = _upload.GetError();
             }
             return false;
         }
-        _send.Begin(std::move(targets), _log);
+        _upload.Send().Begin(std::move(targets), _log);
         return true;
     }
 
     void ExportPanelModel::FinishSend(int exitCode) {
-        const ExportSendOutcome outcome = _send.ReadOutcome(exitCode, _process->GetReport(), _log);
+        const ExportSendOutcome outcome = _upload.ReadOutcome(exitCode, _process->GetReport(), _log);
         _process.reset();
         for (size_t i = 0; i < outcome.builds.size(); ++i) {
-            ExportTargetRun& target = _targets[_send.GetTargets()[i]];
+            ExportTargetRun& target = _targets[_upload.Send().GetTargets()[i]];
             target.upload = outcome.builds[i].status;
             target.uploadError = outcome.builds[i].error;
-            _sentNew = _sentNew || outcome.builds[i].status == ExportUploadStatus::Sent;
         }
-        _send.Clear();
-        _uploadError = outcome.error;
+        _upload.Send().Clear();
         _view.pageUrl = outcome.page;
-        if (!_uploadError.empty()) {
-            LOG_WARNING("Export: upload failed: {}", _uploadError);
+        if (!_upload.GetError().empty()) {
+            LOG_WARNING("Export: upload failed: {}", _upload.GetError());
         }
-        if (_sendAlone) {
+        if (_upload.IsAlone()) {
             EndSendAlone();
         } else {
             EndRun();
@@ -592,7 +588,7 @@ namespace BECore {
             FinishDeviceRun(exitCode);
             return;
         }
-        if (_send.IsRunning()) {
+        if (_upload.Send().IsRunning()) {
             FinishSend(exitCode);
             return;
         }
@@ -640,12 +636,12 @@ namespace BECore {
             }
             unsent = unsent || (target.state == ExportTargetState::Succeeded && (!target.upload || *target.upload == ExportUploadStatus::Failed));
         }
-        if (!_uploadError.empty()) {
+        if (!_upload.GetError().empty()) {
             failed = true;
-            _reason += Format("{}{}: {}", _reason.empty() ? "" : ". ", _held.empty() ? "Upload failed" : "Not uploaded", _uploadError);
+            _reason += Format("{}{}: {}", _reason.empty() ? "" : ". ", _upload.HasHeld() ? "Not uploaded" : "Upload failed", _upload.GetError());
         }
         // A cancel that came too late for every target still keeps the packages from being sent
-        cancelled = cancelled || (_cancelRequested && _sendWanted && unsent);
+        cancelled = cancelled || (_cancelRequested && _upload.IsWanted() && unsent);
         SetState(cancelled ? ExportState::Cancelled : failed ? ExportState::Failed : ExportState::Succeeded);
     }
 
@@ -716,7 +712,7 @@ namespace BECore {
 
         _cancelRequested = false;
         _runNoted = false;
-        _sendAlone = false;
+        _upload.LeaveAlone();
         _deviceRun = true;
         _device.BeginRun(request.screenshot);
         // The job of a run on a device has its lines only; the export's stay in its file
@@ -960,7 +956,7 @@ namespace BECore {
                     _view.status = "Cancelling...";
                 } else if (_deviceRun) {
                     _view.status = "Running on the device...";
-                } else if (_send.IsRunning()) {
+                } else if (_upload.Send().IsRunning()) {
                     _view.status = "Uploading to builds...";
                 } else if (several && _current < _targets.size()) {
                     _view.status = Format("Exporting {} ({} of {})...", LabelOf(_targets[_current].platform), _current + 1, _targets.size());
@@ -972,8 +968,8 @@ namespace BECore {
             case ExportState::Succeeded:
                 if (_deviceRun) {
                     _view.status = Format("Ran on {}", _device.GetModel().empty() ? String("the device") : _device.GetModel());
-                } else if (_sendAlone) {
-                    _view.status = _sentNew ? "Uploaded to builds" : "Already in builds";
+                } else if (_upload.IsAlone()) {
+                    _view.status = _upload.HasSentNew() ? "Uploaded to builds" : "Already in builds";
                 } else if (several) {
                     _view.status = Format("All {} exports succeeded{}", _targets.size(), SentText(_targets));
                 } else if (_targets.front().platform == ExportPlatform::Android && !_targets.front().upload) {
@@ -984,12 +980,12 @@ namespace BECore {
                 _view.statusStyle = PanelTextStyle::Success;
                 break;
             case ExportState::Failed:
-                if (_deviceRun || _sendAlone) {
+                if (_deviceRun || _upload.IsAlone()) {
                     _view.status = _reason;
                 } else if (several) {
                     const auto succeeded = eastl::count_if(_targets.begin(), _targets.end(), [](const ExportTargetRun& target) { return target.state == ExportTargetState::Succeeded; });
-                    _view.status = Format("{} of {} exports succeeded. {}{}", succeeded, _targets.size(), _reason, _uploadError.empty() ? SentText(_targets) : StringView());
-                } else if (!_uploadError.empty()) {
+                    _view.status = Format("{} of {} exports succeeded. {}{}", succeeded, _targets.size(), _reason, _upload.GetError().empty() ? SentText(_targets) : StringView());
+                } else if (!_upload.GetError().empty()) {
                     _view.status = Format("Export succeeded. {}", _reason);
                 } else {
                     _view.status = Format("Export failed: {}", _reason);
@@ -1034,7 +1030,7 @@ namespace BECore {
                     break;
                 case ExportTargetState::Succeeded:
                     row.style = PanelTextStyle::Success;
-                    if (_send.Holds(i)) {
+                    if (_upload.Send().Holds(i)) {
                         row.status = "Uploading...";
                         row.style = PanelTextStyle::Normal;
                     } else if (!target.upload) {
