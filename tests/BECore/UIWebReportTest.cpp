@@ -163,7 +163,7 @@ namespace BECore::Tests {
         const auto corner = Compile(R"(<div id="e"></div>)", "#e { right: 5px; bottom: 6px }");
         EXPECT_EQ(corner->Attr("e", "anchor"), "BottomRight");
         EXPECT_EQ(corner->Attr("e", "x"), "-5");
-        EXPECT_EQ(Compile(R"(<div id="e"></div>)", "#e { anchor: top; left: 0; right: 0 }")->IssuesMentioning("opposite sides"), 1u);
+        EXPECT_EQ(Compile(R"(<div id="e"></div>)", "#e { anchor: top; left: 0; right: 0 }")->IssuesMentioning("opposite sides"), 2u);
     }
 
     TEST_F(UIWebReportTest, ADeclarationTheElementCannotShowIsReported) {
@@ -246,6 +246,31 @@ namespace BECore::Tests {
             EXPECT_EQ(issue.source, "css");
             EXPECT_EQ(issue.line, i + 1) << issue.message.c_str();
             EXPECT_NE(issue.message.find(Format("'caret-color: {}' on <span>", values[i])), String::npos) << issue.message.c_str();
+        }
+    }
+
+    TEST_F(UIWebReportTest, EachPropertyRefusedForOneReasonIsReportedAtItsOwnPlace) {
+        const auto block = Compile(R"(<div class="k"></div>)", ".k {\n gap: 8px;\n align-items: center;\n padding: 2px }");
+        ASSERT_EQ(block->report.issues.size(), 3u);
+        const Pair<const char*, uint32_t> expected[] = {{"'gap: 8px'", 2}, {"'align-items: center'", 3}, {"'padding: 2px'", 4}};
+        for (const auto& [declaration, line] : expected) {
+            EXPECT_EQ(block->IssuesMentioning(declaration), 1u) << declaration;
+            for (const UIWebIssue& issue : block->report.issues) {
+                if (issue.message.find(declaration) != String::npos) {
+                    EXPECT_EQ(issue.line, line) << issue.message.c_str();
+                }
+            }
+        }
+
+        // An inline declaration wins over the rule, so a note of one winner for all would say nothing of the rule
+        const auto rule = Compile(R"(<div class="k" style="padding: 2px"></div>)", "\n.k:hover { gap: 8px }");
+        ASSERT_EQ(rule->report.issues.size(), 2u);
+        EXPECT_EQ(rule->IssuesMentioning("'gap: 8px' on <div>"), 1u);
+        for (const UIWebIssue& issue : rule->report.issues) {
+            if (issue.message.find("'gap: 8px'") != String::npos) {
+                EXPECT_EQ(issue.source, "css");
+                EXPECT_EQ(issue.line, 2u);
+            }
         }
     }
 

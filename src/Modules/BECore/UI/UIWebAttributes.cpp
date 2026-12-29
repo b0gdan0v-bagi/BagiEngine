@@ -152,8 +152,8 @@ namespace BECore::UIWebDetail {
         const TransitionValue* transition = r.transition ? &*r.transition : nullptr;
         const bool slides = transition != nullptr && transition->transform;
         if (!slides && (r.transitionScale || r.transitionSlide)) {
-            notes.Add({r.transitionScale ? "-be-transition-scale" : "", r.transitionSlide ? "-be-transition-slide" : ""},
-                      "-be-transition-scale and -be-transition-slide only apply with `transform` in transition");
+            notes.AddEach({r.transitionScale ? "-be-transition-scale" : "", r.transitionSlide ? "-be-transition-slide" : ""},
+                          "-be-transition-scale and -be-transition-slide only apply with `transform` in transition");
         }
         if (transition == nullptr || (!transition->fade && !slides)) {
             if (r.transitionInput) {
@@ -264,8 +264,8 @@ namespace BECore::UIWebDetail {
         const bool wraps = attrs.Find("wrapChildren") != nullptr;
         const bool row = r.flex && r.flexDirection == "Horizontal";
         if (aligned || wraps || row) {
-            notes.Add({aligned ? "align-items" : "", wraps ? "flex-wrap" : "", row ? "flex-direction" : ""},
-                      "align-items, flex-wrap and flex-direction: row do not apply to data-widget=\"tree\": its rows are one column, and one with no width fills the view");
+            notes.AddEach({aligned ? "align-items" : "", wraps ? "flex-wrap" : "", row ? "flex-direction" : ""},
+                          "align-items, flex-wrap and flex-direction: row do not apply to data-widget=\"tree\": its rows are one column, and one with no width fills the view");
         }
         for (const StringView key : {"layout", "direction", "crossAlign", "wrapChildren"}) {
             attrs.Remove(key);
@@ -284,8 +284,8 @@ namespace BECore::UIWebDetail {
         const bool padded = attrs.Find("padding") != nullptr;
         const bool wraps = attrs.Find("wrapChildren") != nullptr;
         if (aligned || padded || wraps) {
-            notes.Add({aligned ? "align-items" : "", padded ? "padding" : "", wraps ? "flex-wrap" : ""},
-                      "align-items, padding and flex-wrap do not apply to data-widget=\"table\", its header row or its row template: the table places their elements in its columns");
+            notes.AddEach({aligned ? "align-items" : "", padded ? "padding" : "", wraps ? "flex-wrap" : ""},
+                          "align-items, padding and flex-wrap do not apply to data-widget=\"table\", its header row or its row template: the table places their elements in its columns");
         }
         for (const StringView key : {"layout", "direction", "crossAlign", "padding", "wrapChildren"}) {
             attrs.Remove(key);
@@ -521,17 +521,18 @@ namespace BECore::UIWebDetail {
         const bool aligned = !r.textAlign.empty() && r.textAlign != "Left";
         const bool raised = !r.verticalAlign.empty() && r.verticalAlign != "Center";
         if (aligned || raised) {
-            notes.Add({aligned ? "text-align" : "", raised ? "vertical-align" : ""}, "text-align and vertical-align do not apply to an <input>: its line is left aligned and centred in the height");
+            notes.AddEach({aligned ? "text-align" : "", raised ? "vertical-align" : ""},
+                          "text-align and vertical-align do not apply to an <input>: its line is left aligned and centred in the height");
         }
         const bool outlined = r.textOutline && r.textOutline->width > 0.0f;
         if (r.textShadow || outlined) {
-            notes.Add({r.textShadow ? "text-shadow" : "", outlined ? "-be-text-outline" : ""}, "text-shadow and -be-text-outline do not apply to an <input>");
+            notes.AddEach({r.textShadow ? "text-shadow" : "", outlined ? "-be-text-outline" : ""}, "text-shadow and -be-text-outline do not apply to an <input>");
         }
         const bool elided = r.textOverflow == "Ellipsis";
         const bool fitted = r.textFit.value_or(false);
         if (elided || fitted || r.minFontSize) {
-            notes.Add({elided ? "text-overflow" : "", fitted ? "-be-text-fit" : "", r.minFontSize ? "-be-min-font-size" : ""},
-                      "text-overflow, -be-text-fit and -be-min-font-size do not apply to an <input>: its line scrolls");
+            notes.AddEach({elided ? "text-overflow" : "", fitted ? "-be-text-fit" : "", r.minFontSize ? "-be-min-font-size" : ""},
+                          "text-overflow, -be-text-fit and -be-min-font-size do not apply to an <input>: its line scrolls");
         }
     }
 
@@ -567,6 +568,14 @@ namespace BECore::UIWebDetail {
         }
     }
 
+    void CssNotes::AddEach(std::initializer_list<StringView> properties, StringView reason) const {
+        for (const StringView property : properties) {
+            if (!property.empty()) {
+                Add({property}, reason);
+            }
+        }
+    }
+
     void AddPosition(Attrs& attrs, const Resolved& r, const CssNotes& notes) {
         const bool explicitAnchor = !r.anchor.empty();
         // Without an anchor each axis is read alone: both sides and no size stretch it, both sides and a size keep the first side
@@ -586,10 +595,15 @@ namespace BECore::UIWebDetail {
                 notes.Add({"bottom", "inset"}, "bottom is ignored: the element has a height, so top places it");
             }
         } else if (anchor != "Stretch" && ((pairX && !r.width) || (pairY && !r.height))) {
-            const bool looseX = pairX && !r.width;
-            const bool looseY = pairY && !r.height;
-            notes.Add({looseX ? "left" : "", looseX ? "right" : "", looseY ? "top" : "", looseY ? "bottom" : "", "inset"},
-                      "two opposite sides do not stretch an element with an explicit anchor: give it a size, leave the anchor out or use anchor: stretch");
+            constexpr StringView kNoStretch = "two opposite sides do not stretch an element with an explicit anchor: give it a size, leave the anchor out or use anchor: stretch";
+            if (pairX && !r.width) {
+                notes.Add({"left", "inset"}, kNoStretch);
+                notes.Add({"right", "inset"}, kNoStretch);
+            }
+            if (pairY && !r.height) {
+                notes.Add({"top", "inset"}, kNoStretch);
+                notes.Add({"bottom", "inset"}, kNoStretch);
+            }
         }
         if (anchor != "TopLeft" && (anchor == "Stretch" || (!stretchX && !stretchY))) {
             attrs.Set("anchor", anchor);
@@ -704,20 +718,31 @@ namespace BECore::UIWebDetail {
         }
         if (axis) {
             attrs.Set("scrollAxis", Format("{}", *axis));
-        } else if (x == OverflowMode::Hidden || y == OverflowMode::Hidden) {
-            notes.Add({r.overflowX == OverflowMode::Hidden ? "overflow-x" : "", r.overflowY == OverflowMode::Hidden ? "overflow-y" : "", r.overflow == OverflowMode::Hidden ? "overflow" : ""},
-                      "overflow: hidden is not supported: only a scrolling element (overflow: auto or scroll) cuts its content");
+        } else {
+            constexpr StringView kNoClip = "overflow: hidden is not supported: only a scrolling element (overflow: auto or scroll) cuts its content";
+            if (x == OverflowMode::Hidden) {
+                notes.Add({"overflow-x", "overflow"}, kNoClip);
+            }
+            if (y == OverflowMode::Hidden) {
+                notes.Add({"overflow-y", "overflow"}, kNoClip);
+            }
         }
         if ((r.overflowX || r.overflowY) && x == OverflowMode::Scroll && y == OverflowMode::Scroll) {
-            notes.Add({r.overflowX ? "overflow-x" : "", r.overflowY ? "overflow-y" : ""}, "a scroll view moves along one axis, not both: the one its content runs along is taken");
+            notes.AddEach({r.overflowX ? "overflow-x" : "", r.overflowY ? "overflow-y" : ""}, "a scroll view moves along one axis, not both: the one its content runs along is taken");
         }
         if (kind != WebKind::Scroll && !list) {
             if (axis) {
-                notes.Add({r.overflowX == OverflowMode::Scroll ? "overflow-x" : "", r.overflowY == OverflowMode::Scroll ? "overflow-y" : "", r.overflow == OverflowMode::Scroll ? "overflow" : ""},
-                          Format("overflow is left out on a <{}>: a button, a widget, an image, an input or a text does not scroll (put it in a <div> that does)", tag.c_str()));
+                const String reason = Format("overflow is left out on a <{}>: a button, a widget, an image, an input or a text does not scroll (put it in a <div> that does)", tag.c_str());
+                if (x == OverflowMode::Scroll) {
+                    notes.Add({"overflow-x", "overflow"}, reason);
+                }
+                if (y == OverflowMode::Scroll) {
+                    notes.Add({"overflow-y", "overflow"}, reason);
+                }
             }
             if (r.scrollSnap || r.scrollBar) {
-                notes.Add({r.scrollSnap ? "-be-scroll-snap" : "", r.scrollBar ? "-be-scroll-bar" : ""}, "-be-scroll-snap and -be-scroll-bar apply to a scroll view only (overflow: auto or scroll)");
+                notes.AddEach({r.scrollSnap ? "-be-scroll-snap" : "", r.scrollBar ? "-be-scroll-bar" : ""},
+                              "-be-scroll-snap and -be-scroll-bar apply to a scroll view only (overflow: auto or scroll)");
             }
             return;
         }
@@ -734,9 +759,9 @@ namespace BECore::UIWebDetail {
             // A zero is what there is anyway: a universal reset says it of every element
             const bool padded = r.padding && !(*r.padding == UIEdges{});
             if (r.gap || padded || !r.flexDirection.empty() || r.wrapChildren || !r.alignItems.empty()) {
-                notes.Add({r.gap ? "gap" : "", r.gap ? "row-gap" : "", r.gap ? "column-gap" : "", padded ? "padding" : "", r.flexDirection.empty() ? "" : "flex-direction",
-                           r.wrapChildren ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"},
-                          "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex");
+                notes.AddEach({r.gap ? "gap" : "", r.gap ? "row-gap" : "", r.gap ? "column-gap" : "", padded ? "padding" : "", r.flexDirection.empty() ? "" : "flex-direction",
+                               r.wrapChildren ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"},
+                              "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex");
             }
             return;
         }

@@ -23,8 +23,11 @@ namespace BECore::UIWebDetail {
         /// A null @p report says nothing
         CssNotes(UIWebReport* report, const UICssSheet& sheet, const DeclarationList& declarations, StringView tag) : _report(report), _sheet(sheet), _declarations(declarations), _tag(tag) {}
 
-        /// Names the winner among @p properties, those that offend here; without one nothing is added
+        /// Names the winner among @p properties, the names that set one value; without one nothing is added
         void Add(std::initializer_list<StringView> properties, StringView reason) const;
+
+        /// Add() for each of @p properties, which set values of their own: each offends at its own place. An empty name is no property
+        void AddEach(std::initializer_list<StringView> properties, StringView reason) const;
 
     private:
         UIWebReport* _report;

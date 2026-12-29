@@ -3581,7 +3581,7 @@ button:checked { background: var(--panel); }
         EXPECT_EQ(hidden->Attr("d", "type"), "UIElement");
 
         const auto both = Compile(R"(<div id="d"></div>)", "#d { overflow-x: auto; overflow-y: scroll }");
-        EXPECT_EQ(both->IssuesMentioning("a scroll view moves along one axis"), 1u);
+        EXPECT_EQ(both->IssuesMentioning("a scroll view moves along one axis"), 2u);
         EXPECT_EQ(both->Attr("d", "scrollAxis"), "Vertical");
 
         const auto others = Compile(R"(<button id="b">B</button><img id="i" src="x"><input id="n"><span id="s">S</span><div id="t">text only</div>)"
@@ -3599,7 +3599,7 @@ button:checked { background: var(--panel); }
         EXPECT_EQ(body->IssuesMentioning("overflow does not apply to <body>"), 1u);
 
         const auto stray = Compile(R"(<div id="d"></div>)", "#d { -be-scroll-snap: start; -be-scroll-bar: never }");
-        EXPECT_EQ(stray->IssuesMentioning("apply to a scroll view only"), 1u);
+        EXPECT_EQ(stray->IssuesMentioning("apply to a scroll view only"), 2u);
         EXPECT_FALSE(stray->Has("d", "snap") || stray->Has("d", "scrollBar"));
 
         const auto image = Compile(R"(<div id="d"></div>)", "#d { overflow: auto; background-image: url(Plate) }");

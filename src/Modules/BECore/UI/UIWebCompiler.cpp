@@ -516,8 +516,8 @@ namespace BECore {
                 const bool elided = !r.textOverflow.empty();
                 const bool fitted = r.textFit.value_or(false);
                 if (!IsTextKind(node.kind) && node.kind != WebKind::Input && (raised || elided || fitted || r.minFontSize)) {
-                    notes.Add({raised ? "vertical-align" : "", elided ? "text-overflow" : "", fitted ? "-be-text-fit" : "", r.minFontSize ? "-be-min-font-size" : ""},
-                              Format("vertical-align, text-overflow, -be-text-fit and -be-min-font-size apply to an element with text: a <{}> has none", _document.nodes[node.html].tag.c_str()));
+                    notes.AddEach({raised ? "vertical-align" : "", elided ? "text-overflow" : "", fitted ? "-be-text-fit" : "", r.minFontSize ? "-be-min-font-size" : ""},
+                                  Format("vertical-align, text-overflow, -be-text-fit and -be-min-font-size apply to an element with text: a <{}> has none", _document.nodes[node.html].tag.c_str()));
                 }
                 for (const int series : node.series) {
                     ReportSeriesStyle(series, styles, report);
@@ -532,14 +532,14 @@ namespace BECore {
                 const Resolved style = Resolve(styles[html]);
                 const CssNotes notes = NotesOn(html, styles, report);
                 if (style.displayNone || style.visibilityHidden) {
-                    notes.Add({style.displayNone ? "display" : "", style.visibilityHidden ? "visibility" : ""}, "a series of data-widget=\"chart\" cannot be hidden: it is drawn");
+                    notes.AddEach({style.displayNone ? "display" : "", style.visibilityHidden ? "visibility" : ""}, "a series of data-widget=\"chart\" cannot be hidden: it is drawn");
                 }
                 if (style.gradient || !style.sprite.empty()) {
                     notes.Add({"background", "background-image"}, "a series of data-widget=\"chart\" takes one colour as its background: a gradient or a picture is left out");
                 }
                 if (style.axisColor || style.gridColor || style.lowColor || style.highColor) {
-                    notes.Add({style.axisColor ? "-be-axis-color" : "", style.gridColor ? "-be-grid-color" : "", style.lowColor ? "-be-low-color" : "", style.highColor ? "-be-high-color" : ""},
-                              "-be-axis-color, -be-grid-color, -be-low-color and -be-high-color apply to the element with data-widget=\"chart\", not to its series");
+                    notes.AddEach({style.axisColor ? "-be-axis-color" : "", style.gridColor ? "-be-grid-color" : "", style.lowColor ? "-be-low-color" : "", style.highColor ? "-be-high-color" : ""},
+                                  "-be-axis-color, -be-grid-color, -be-low-color and -be-high-color apply to the element with data-widget=\"chart\", not to its series");
                 }
             }
 
@@ -600,11 +600,9 @@ namespace BECore {
             static void ReportToggleStack(const Resolved& r, const CssNotes& notes) {
                 const bool spaced = r.gap && *r.gap != 0.0f;
                 const bool padded = r.padding && !(*r.padding == UIEdges{});
-                for (const StringView property : {StringView("display"), StringView(r.flexDirection.empty() ? "" : "flex-direction"), StringView(spaced ? "gap" : ""),
-                                                  StringView(spaced ? "row-gap" : ""), StringView(spaced ? "column-gap" : ""), StringView(padded ? "padding" : ""),
-                                                  StringView(r.wrapChildren.value_or(false) ? "flex-wrap" : ""), StringView(r.alignItems.empty() ? "" : "align-items")}) {
-                    notes.Add({property}, "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out");
-                }
+                notes.AddEach({"display", r.flexDirection.empty() ? "" : "flex-direction", spaced ? "gap" : "", spaced ? "row-gap" : "", spaced ? "column-gap" : "", padded ? "padding" : "",
+                               r.wrapChildren.value_or(false) ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"},
+                              "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out");
             }
 
             /// `hidden` wins over the styles; only a rule that comes and goes reads as meant to show the element
