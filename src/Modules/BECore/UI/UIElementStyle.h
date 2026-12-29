@@ -35,6 +35,8 @@ namespace BECore {
         /// A field of edges is one attribute in a file: "8" or "left,top,right,bottom"
         template <>
         struct DataAccessor<UIEdges> {
+            static constexpr bool kAttributeText = true;
+
             static void Save(ISerializer& s, const UIEdges& value, StringView key) {
                 UIAttr::WriteEdges(s, key, value);
             }
@@ -47,6 +49,11 @@ namespace BECore {
         /// The style is flat in a file: it reads and writes the attributes of the object the serializer is in, so there is no @p key element
         template <>
         struct DataAccessor<UIElementStyle> {
+            /// The attributes `UIElementStyle::Serialize` writes
+            static constexpr StringView kFlatMembers[] = {"visible",   "anchor",   "anchorMin", "anchorMax",    "pivot",       "x",          "y",      "width", "height",
+                                                          "minWidth",  "maxWidth", "minHeight", "maxHeight",    "aspectRatio", "aspectMode", "margin", "flex",  "region",
+                                                          "direction", "spacing",  "padding",   "wrapChildren", "crossAlign",  "fontSize"};
+
             static void Save(ISerializer& s, const UIElementStyle& value, StringView /*key*/) {
                 value.Serialize(s);
             }

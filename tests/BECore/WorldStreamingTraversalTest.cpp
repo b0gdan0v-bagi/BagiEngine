@@ -168,6 +168,17 @@ namespace BECore::Tests {
                 return log.Count(LogLevel::Error, {"node 'Probe'"});
             }
 
+            /// Takes a node with a WorldLoadingLeaver out of the root of the scene; the errors the scene logged meanwhile
+            size_t RemoveALeaver(LogRecorder& log) {
+                auto leaver = New<SceneNode>();
+                leaver->SetName("Leaver"_intern);
+                EXPECT_TRUE(leaver->AppendLoadedComponent(New<WorldLoadingLeaver>()));
+                EXPECT_TRUE(Require(Root().TryGetScene()).InsertNode(leaver));
+                Root().RemoveChild(leaver.Get());
+                LogEvent::Flush();
+                return log.Count(LogLevel::Error, {"an insert is refused"});
+            }
+
             /// The `live` member a `scene_get` of the world gives
             String Live() {
                 String text;
@@ -205,6 +216,14 @@ namespace BECore::Tests {
                     break;
             }
             return;
+        }
+    }
+
+    void WorldLoadingLeaver::OnDetached() {
+        for (const auto& node : GetNode().GetParent()->GetChildren()) {
+            if (const IntrusivePtr<WorldStreamingComponent> world = node->GetComponent<WorldStreamingComponent>()) {
+                world->LoadNow();
+            }
         }
     }
 
@@ -313,6 +332,35 @@ namespace BECore::Tests {
         EXPECT_TRUE(piece.IsVisibleInTree());
         EXPECT_EQ(CountSubtreeNodes(piece), kPieceNodes);
         EXPECT_TRUE(World().IsSettled());
+    }
+
+    TEST_F(WorldStreamingTraversalTest, APieceTheSceneRefusesGoesInWholeAtALaterUpdate) {
+        LoadWorld();
+        Add(0.0, "nodes/world_tree");
+        LogRecorder log;
+
+        ASSERT_NE(RemoveALeaver(log), 0u);
+
+        EXPECT_EQ(Pieces(), "");
+        EXPECT_FALSE(World().IsSettled());
+        Settle();
+        EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
+        EXPECT_TRUE(Node("Cell 0").IsVisibleInTree());
+    }
+
+    TEST_F(WorldStreamingTraversalTest, APartTheSceneRefusesStaysWithItsHalfAddedPiece) {
+        LoadWorld(0.0f, {}, R"(nodesPerFrame="1")");
+        Add(0.0, "nodes/world_tree");
+        LogRecorder log;
+        RunUntilHalf("Cell 0", 1);
+
+        ASSERT_NE(RemoveALeaver(log), 0u);
+
+        EXPECT_FALSE(Node("Cell 0").IsVisibleInTree());
+        EXPECT_EQ(Node("Cell 0").GetChildren().size(), 1u);
+        Settle();
+        EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
+        EXPECT_TRUE(Node("Cell 0").IsVisibleInTree());
     }
 
     TEST_F(WorldStreamingTraversalTest, APieceHalfWayInIsFinishedWhenTheFocusIsLost) {

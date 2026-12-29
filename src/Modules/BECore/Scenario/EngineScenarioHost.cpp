@@ -20,7 +20,7 @@ namespace BECore {
         if (frame == nullptr || frame->paused) {
             return std::nullopt;
         }
-        // Not frameMs: on the manual clock that holds the wait for the next request
+        // Not frameMs: that is end to end, the time outside the frame's own work included
         return frame->cpuMs;
     }
 

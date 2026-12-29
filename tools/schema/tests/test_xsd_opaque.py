@@ -1,4 +1,4 @@
-"""A self-serializing field may be written as one attribute or as attributes of its owner; the XSD must not refuse either."""
+"""A self-serializing field whose form the schema says is declared as written; one whose form it does not say is refused in neither form."""
 
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -9,9 +9,16 @@ import schema_to_xsd as xsd
 from schema_common import SCHEMA_VERSION, XS_NAMESPACE
 
 OPAQUE = {"kind": "opaque"}
+TEXT = {"kind": "opaque", "attributeText": True}
+
+
+def flat(*names: str) -> dict:
+    return {"kind": "opaque", "flatMembers": list(names)}
+
+
 UI_FILE = (
     '<root><elements><element type="UIElement" anchor="TopRight" x="-16" width="304" padding="16" color="44,56,92,255" cornerRadius="14"/>'
-    '<element type="UIElement"><color value="1"/><style/></element></elements><tint>1,2,3,4</tint></root>'
+    '<element type="UIElement"><color value="1"/></element></elements><tint>1,2,3,4</tint></root>'
 )
 
 
@@ -24,7 +31,7 @@ def entry(name: str, fields: list[dict], parent: str = "") -> dict:
 
 
 def ui_schema() -> dict:
-    element = entry("UIElement", [field("style", OPAQUE), field("color", OPAQUE), field("box", OPAQUE)])
+    element = entry("UIElement", [field("style", flat("anchor", "x", "width", "padding")), field("color", OPAQUE), field("box", flat("cornerRadius"))])
     panel = entry("Panel", [field("textColor", {"kind": "optional", "element": OPAQUE})])
     owner = entry(
         "Canvas",
@@ -67,28 +74,39 @@ def test_an_opaque_field_is_an_optional_attribute_and_a_child_of_any_content():
     assert named(panel, "element")["textColor"].get("type") == "xs:anyType"
 
 
-def test_an_element_with_a_flat_field_takes_any_attribute_and_keeps_its_children():
+def test_a_flat_field_gives_its_owner_the_members_and_no_name_of_its_own():
     types = complex_types("Canvas")
     for name in ("factory_UIElement", "type_Special"):
-        assert takes_any_attribute(types[name]), name
-        assert {"style", "color", "box"} <= set(named(types[name], "element")), name
-    assert takes_any_attribute(complex_types("UIElement")["root_UIElement"])
+        attributes = named(types[name], "attribute")
+        assert {"anchor", "x", "width", "padding", "cornerRadius"} <= set(attributes), name
+        assert not {"style", "box"} & (set(attributes) | set(named(types[name], "element"))), name
+    assert "anchor" in named(complex_types("UIElement")["root_UIElement"], "attribute")
 
 
-def test_an_element_without_a_flat_field_stays_closed():
-    types = complex_types("Canvas")
-    assert not takes_any_attribute(types["factory_Widget"])
-    assert not takes_any_attribute(types["root_Canvas"])
+def test_no_element_takes_an_attribute_the_schema_does_not_name():
+    for name, node in complex_types("Canvas").items():
+        assert node.find(f"{{{XS_NAMESPACE}}}anyAttribute") is None, name
 
 
-def test_a_factory_takes_any_attribute_when_only_a_derived_type_has_the_flat_field():
-    label = entry("UITextComponent", [field("textEffects", OPAQUE)])
+def test_a_factory_takes_the_flat_members_of_a_derived_type_and_a_typed_attribute_wins():
+    label = entry("UITextComponent", [field("wrap", {"kind": "bool"}), field("textEffects", flat("textOutline", "wrap"))])
     owner = entry("Holder", [field("components", {"kind": "list", "element": {"kind": "pointer", "object": "UIComponent"}})])
     factory = {"base": "UIComponent", "elementName": "component", "derived": ["UITextComponent"]}
     schema = {"version": SCHEMA_VERSION, "types": [entry("UIComponent", []), label, owner], "factories": [factory]}
     root = ET.fromstring(xsd.build_xsd(schema, "Holder", "root"))
     types = {node.get("name"): node for node in root.iter(f"{{{XS_NAMESPACE}}}complexType")}
-    assert takes_any_attribute(types["factory_UIComponent"])
+    attributes = named(types["factory_UIComponent"], "attribute")
+    assert attributes["textOutline"].get("type") == "xs:string"
+    assert attributes["wrap"].get("type") == "xs:boolean"
+
+
+def test_an_attribute_text_field_is_an_attribute_alone():
+    panel = entry("Panel", [field("edges", TEXT), field("colors", {"kind": "list", "element": TEXT})])
+    root = ET.fromstring(xsd.build_xsd({"version": SCHEMA_VERSION, "types": [panel], "factories": []}, "Panel", "root"))
+    types = {node.get("name"): node for node in root.iter(f"{{{XS_NAMESPACE}}}complexType")}
+    assert named(types["root_Panel"], "attribute")["edges"].get("type") == "xs:string"
+    assert "edges" not in named(types["root_Panel"], "element")
+    assert named(types[named(types["root_Panel"], "element")["colors"].get("type")], "element")["item"] is not None
 
 
 @needs_xmllint
@@ -98,3 +116,12 @@ def test_a_ui_element_with_the_attributes_the_reader_takes_is_valid(tmp_path: Pa
     source = tmp_path / "Canvas.xml"
     source.write_text(UI_FILE, encoding="utf-8")
     assert xsd.validate_with_xmllint(target, source) == []
+
+
+@needs_xmllint
+def test_a_typo_in_an_attribute_of_a_flat_element_is_refused(tmp_path: Path):
+    target = tmp_path / "Canvas.xsd"
+    target.write_text(xsd.build_xsd(ui_schema(), "Canvas", "root"), encoding="utf-8")
+    source = tmp_path / "Canvas.xml"
+    source.write_text(UI_FILE.replace("cornerRadius", "cornerRadus"), encoding="utf-8")
+    assert any("cornerRadus" in line for line in xsd.validate_with_xmllint(target, source))

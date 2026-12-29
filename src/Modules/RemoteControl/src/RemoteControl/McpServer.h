@@ -103,8 +103,9 @@ namespace BECore {
         }
 
         /**
-         * @brief Admits a new token for a client named `<prefix>-<n>` (`n` counts from 1 per server and is never reused) until RevokeClient(), an eviction
-         * by one issue more than kMaxIssuedClients or the end of the server. The token is a secret and lives in memory only. Any thread
+         * @brief Admits a new token for a client named `<prefix>-<n>` until RevokeClient(), an eviction by one issue more than kMaxIssuedClients or the
+         * end of the server. `n` is never reused: it goes on from the last number that RestoreClients() was given, which is how McpConnectHost
+         * carries it into the next server of an editor, and counts from 1 without one. The token is a secret and lives in memory only. Any thread
          */
         [[nodiscard]] IssuedClient IssueClient(StringView prefix, McpClientLifetime lifetime = McpClientLifetime::OutlivesEditor);
 

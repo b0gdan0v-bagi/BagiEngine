@@ -94,6 +94,8 @@ namespace BECore {
 
         template <>
         struct DataAccessor<UIColor> {
+            static constexpr bool kAttributeText = true;
+
             static void Save(ISerializer& s, const UIColor& value, StringView key) {
                 const String text = UIText::FormatColorRef(value);
                 s.WriteAttribute(key, StringView(text));

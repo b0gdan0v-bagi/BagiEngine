@@ -643,7 +643,11 @@ namespace BECore {
                 _hold.emplace(GetScene());
             }
             _runs[piece].state = WorldPieceState::Adding;
-            GetScene().InsertNode(node, &GetNode());
+            // Refused while a subtree leaves (a LoadNow() from what runs in it): the piece is not in, so it goes in at a later update
+            if (!GetScene().InsertNode(node, &GetNode())) {
+                _runs[piece].state = WorldPieceState::Ready;
+                return;
+            }
             if (!IsStillAdding(piece, *node)) {
                 // A node that attaches is not yet one the scene can take out, so a component that was removed or disabled by what ran in it could not
                 if (TryGetNode() == nullptr || !IsEnabled()) {
@@ -662,7 +666,11 @@ namespace BECore {
             budget.used += nodes;
             const size_t index = run.nextPart++;
             const IntrusivePtr<SceneNode> part = eastl::move(run.parts[index]);
-            GetScene().InsertNode(part, node.Get(), index);
+            if (!GetScene().InsertNode(part, node.Get(), index)) {
+                run.parts[index] = part;
+                run.nextPart = index;
+                return;
+            }
             if (!IsStillAdding(piece, *node)) {
                 return;
             }
