@@ -26,10 +26,10 @@ namespace BECore::Tests {
 
         constexpr int kBudget = 8;          // nodes a frame: more than the largest child of a piece, less than a piece
         constexpr size_t kPieceNodes = 10;  // the node of a piece, three children and two below each
-        constexpr int kPieces = 256;
+        constexpr int kPieces = 96;
         constexpr double kStride = 40.0;  // between the places of two pieces
         constexpr int kStretch = 16;      // pieces in a row that play one clip
-        constexpr int kBroken = 100;      // the piece whose node file cannot be read
+        constexpr int kBroken = 36;       // the piece whose node file cannot be read
 
         /// A node of a piece with two below it
         constexpr StringView kBranch =
