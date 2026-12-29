@@ -65,7 +65,8 @@
 - **A bare name never means the current folder.** On Windows the OS looks there before System32 and `PATH`, and the current folder may be a project from somebody else. So `ChildProcess`, `RunTool` and `StartDetachedProgram` take the file from `ResolveStartProgram`, and code that starts a program through SDL or the OS itself does the same. What a started program looks up by a bare name is its own lookup.
 - **Own platform code** (`ChildProcessPosix.cpp`, `ChildProcessWindows.cpp`) because SDL 3.2 starts a process in no chosen folder.
 - **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child. A POSIX kill takes the program before its group, so a killed program answers the signal and not a code it exits with on seeing its child die.
-- **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one): a held socket would keep a port of the editor taken after it.
+- **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one, here and in the terminal up to the same limit): a held socket would keep a port of the editor taken after it.
+- **What a starter holds** is in two private headers, so a handle's lifetime is written once: `WindowsProcess.h` (handles, the pipes of a program, the attribute list; no Windows type, the code is in its `.cpp`) and `PosixProcess.h` (descriptors, `argv`, the inheritable descriptors).
 - **The destructor waits** for the end, at most about the kill grace.
 - **A Windows command line and environment block** are made in `WindowsProcessText.h`, for every code that calls `CreateProcessW` with arguments of its own: the quoting is the C runtime's, which `cmd.exe` does not follow.
 

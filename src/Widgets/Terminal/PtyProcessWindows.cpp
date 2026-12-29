@@ -5,6 +5,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/WindowsProcess.h>
 #include <BECore/Utils/WindowsProcessText.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
@@ -21,6 +22,8 @@
 namespace BECore {
 
     namespace {
+
+        using WindowsProcess::Handle;
 
         constexpr size_t kReadChunkBytes = 16 * 1024;
         /// The most one write to the input pipe takes: the piece is copied out of the queue, which `Write` may move meanwhile
@@ -50,33 +53,6 @@ namespace BECore {
             SDL_memcpy(&flags, parameters + kConsoleFlagsOffset, sizeof(flags));
             return (flags & kIgnoresCtrlCFlag) != 0;
         }
-
-        class Handle {
-        public:
-            Handle() = default;
-            Handle(const Handle&) = delete;
-            Handle& operator=(const Handle&) = delete;
-            ~Handle() {
-                Close();
-            }
-
-            void Reset(HANDLE handle) {
-                Close();
-                _handle = handle == INVALID_HANDLE_VALUE ? nullptr : handle;
-            }
-            void Close() {
-                if (_handle != nullptr) {
-                    CloseHandle(_handle);
-                    _handle = nullptr;
-                }
-            }
-            [[nodiscard]] HANDLE Get() const {
-                return _handle;
-            }
-
-        private:
-            HANDLE _handle = nullptr;
-        };
 
         String LastErrorText() {
             return Format("error {}", static_cast<uint32_t>(GetLastError()));
@@ -225,19 +201,15 @@ namespace BECore {
         consoleInput.Close();
         consoleOutput.Close();
 
-        SIZE_T attributeBytes = 0;
-        InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes);
-        Vector<uint8_t> attributeStorage(attributeBytes);
-        auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeStorage.data());
-        if (!InitializeProcThreadAttributeList(attributes, 1, 0, &attributeBytes) ||
-            !UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, console->console, sizeof(console->console), nullptr, nullptr)) {
+        WindowsProcess::AttributeList attributes;
+        if (!attributes.Set(PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, console->console, sizeof(console->console))) {
             return std::unexpected(Format("could not start {}: {}", name, LastErrorText()));
         }
         STARTUPINFOEXW startup{};
         startup.StartupInfo.cb = sizeof(startup);
         // No standard handles of this process: redirected ones (under a test runner, a launcher) would take the program's output past the console
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        startup.lpAttributeList = attributes;
+        startup.lpAttributeList = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.Get());
 
         String commandLine;
         for (const String& argument : options.arguments) {
@@ -262,7 +234,6 @@ namespace BECore {
         if (ignoredCtrlC) {
             SetConsoleCtrlHandler(nullptr, TRUE);
         }
-        DeleteProcThreadAttributeList(attributes);
         if (!started) {
             return std::unexpected(Format("could not start {}: error {}", name, static_cast<uint32_t>(error)));
         }
