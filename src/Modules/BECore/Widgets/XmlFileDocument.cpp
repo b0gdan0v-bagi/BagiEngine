@@ -209,7 +209,9 @@ namespace BECore {
         if (const std::expected<String, String> patched = LoadForm(root, _fileText); !patched || *patched != _current) {
             rewritten = RewriteRoot(root, _current);
             if (!rewritten) {
-                return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does", ClientName())));
+                const String reason = DescribeRewriteRefusal();
+                return std::unexpected(
+                    MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does{}{}", ClientName(), reason.empty() ? "" : ": ", reason)));
             }
         }
         if (FindTooDeepElement(document.GetRoot().GetPugiNode())) {

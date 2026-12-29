@@ -3,6 +3,7 @@
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Math/Vec3d.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
@@ -16,7 +17,7 @@ namespace BECore {
 
     /**
      * @brief What every loaded scene held at one moment, to bring them all back to it: the authored top-level nodes as data (NodeSnapshot), the origin their
-     * positions are counted from, whether a limit cut it (Scene::IsCutByLimit()) and the name of the active scene
+     * positions are counted from, what the scene was built without (Scene::IsCutByLimit(), GetUnloadedReferences()) and the name of the active scene
      *
      * What comes back and what does not: `CLAUDE.md` of this folder, "Play session".
      */
@@ -59,9 +60,10 @@ namespace BECore {
 
         struct KeptScene {
             PoolString name;
-            uint64_t root = 0;        ///< the runtime id of the root node, which a restore leaves in place
-            Vec3d origin;             ///< Scene::GetOrigin()
-            bool cutByLimit = false;  ///< Scene::IsCutByLimit(), which belongs to what the nodes hold
+            uint64_t root = 0;                   ///< the runtime id of the root node, which a restore leaves in place
+            Vec3d origin;                        ///< Scene::GetOrigin()
+            bool cutByLimit = false;             ///< Scene::IsCutByLimit(), which belongs to what the nodes hold
+            Vector<UnloadedReference> unloaded;  ///< Scene::GetUnloadedReferences(), the same
             Vector<KeptNode> nodes;
         };
 
