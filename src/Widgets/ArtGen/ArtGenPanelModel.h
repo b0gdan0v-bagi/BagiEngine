@@ -683,8 +683,6 @@ namespace BECore {
         [[nodiscard]] const Vector<ArtGenWorkflowInput>* FormInputs() const;
         [[nodiscard]] bool FormTakesWeight() const;
 
-        /// The row of @p mode in `kArtGenReferenceModes`; -1 for a mode the table does not know
-        [[nodiscard]] static int32_t ModeIndexOf(StringView mode);
         void InitRunRows();
         /// The reference slot is the session's: Use as reference fills it from anywhere, the next Generate sends it
         void RunReference(StringView argument);

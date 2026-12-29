@@ -4,8 +4,10 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Math/NumberUtils.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Text/Utf8.h>
 #include <Generated/SpriteSheetSlicePanel.gen.hpp>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/TextBuffer.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
@@ -25,22 +27,6 @@ namespace BECore {
             return print;
         }
 
-        constexpr unsigned char kUtf8ContinuationMask = 0xC0;
-        constexpr unsigned char kUtf8Continuation = 0x80;
-
-        /// Cuts @p text to at most @p limit bytes, never inside a UTF-8 sequence; true when it was cut
-        bool CutToBytes(String& text, size_t limit) {
-            if (text.size() <= limit) {
-                return false;
-            }
-            size_t end = limit;
-            while (end > 0 && (static_cast<unsigned char>(text[end]) & kUtf8ContinuationMask) == kUtf8Continuation) {
-                --end;
-            }
-            text.resize(end);
-            return true;
-        }
-
         /// Clamps @p value to the range in place; true when it differs from @p current afterwards
         bool TakeNumber(int32_t& value, int minimum, int maximum, int& current) {
             value = std::clamp(value, minimum, maximum);
@@ -48,18 +34,6 @@ namespace BECore {
                 return false;
             }
             current = value;
-            return true;
-        }
-
-        /// Copies @p text into the buffer @p target when it differs; true when it did
-        template <size_t TSize>
-        bool TakeText(const String& text, char (&target)[TSize]) {
-            if (StringView(text) == StringView(target)) {
-                return false;
-            }
-            const size_t length = std::min(text.size(), TSize - 1);
-            memcpy(target, text.data(), length);
-            target[length] = '\0';
             return true;
         }
 
@@ -92,10 +66,10 @@ namespace BECore {
             changed = true;
         }
         changed |= TakeNumber(view.startIndex, 0, kMaxStartIndex, _startIndex);
-        CutToBytes(view.prefix, kPrefixSize - 1);
-        changed |= TakeText(view.prefix, _prefix);
-        CutToBytes(view.names, kNamesSize - 1);
-        changed |= TakeText(view.names, _names);
+        view.prefix.resize(Utf8::CutToBytes(StringView(view.prefix), kPrefixSize - 1).size());
+        changed |= CopyTextToBuffer(_prefix, StringView(view.prefix));
+        view.names.resize(Utf8::CutToBytes(StringView(view.names), kNamesSize - 1).size());
+        changed |= CopyTextToBuffer(_names, StringView(view.names));
         if (view.policy != _policy) {
             _policy = view.policy;
             changed = true;

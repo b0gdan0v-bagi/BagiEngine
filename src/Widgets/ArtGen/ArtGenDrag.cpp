@@ -4,6 +4,7 @@
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenTiles.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/TextBuffer.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -14,13 +15,6 @@ namespace BECore {
         // "_" and the digits of a suffix: a name cut to kMaxSpriteNameLength - kSuffixRoom still has `_<n>` to spare
         constexpr size_t kSuffixRoom = 6;
         constexpr float kDragPreviewSize = 64.0f;
-
-        template <size_t N>
-        void CopyCut(char (&buffer)[N], StringView text) {
-            const size_t length = std::min(text.size(), N - 1);
-            std::copy_n(text.data(), length, buffer);
-            buffer[length] = '\0';
-        }
 
         ArtGenDropPlan Refuse(String reason) {
             ArtGenDropPlan plan;
@@ -71,9 +65,9 @@ namespace BECore {
         ArtGenDragPayload payload;
         payload.kind = kind;
         payload.seed = seed;
-        CopyCut(payload.set, set);
-        CopyCut(payload.job, job);
-        CopyCut(payload.suggestedName, suggestedName);
+        CopyTextToBuffer(payload.set, set);
+        CopyTextToBuffer(payload.job, job);
+        CopyTextToBuffer(payload.suggestedName, suggestedName);
         return payload;
     }
 
