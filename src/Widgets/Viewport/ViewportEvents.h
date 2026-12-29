@@ -109,8 +109,8 @@ namespace BECore {
      * One drag is a @c Begin (the press, @c after equals @c before), a @c Change per frame in which the pointer moved, and then either a @c Commit (the release, only when
      * a node stores something else than at the press: the whole drag is one undo step) or a @c Cancel (Esc, a scene change, a node that died, the mode flipping to Play:
      * the nodes of @c edits already hold their @c storedBefore again, also in a scene that stopped being the active one, and @c after is the value that was undone; a node that is gone or whose
-     * scene is no longer loaded has no entry). Emitted, not enqueued. The pointers and @c edits are valid for the frame of the event
-     * only: a subscriber that keeps a drag copies the values and finds a node again through the tree before it writes to it.
+     * scene is no longer loaded has no entry; while ViewportDragsHeldBackEvent holds the scene the nodes keep what they hold). Emitted, not enqueued. The pointers and @c edits are valid for the
+     * frame of the event only: a subscriber that keeps a drag copies the values and finds a node again through the tree before it writes to it.
      */
     struct NodeTransformEditEvent : public EventBase<NodeTransformEditEvent> {
         NodeTransformEditPhase phase = NodeTransformEditPhase::Begin;
@@ -119,6 +119,18 @@ namespace BECore {
 
         NodeTransformEditEvent() = default;
         NodeTransformEditEvent(NodeTransformEditPhase editPhase, const Scene* editScene, Span<const NodeTransformEdit> editEdits) : phase(editPhase), scene(editScene), edits(editEdits) {}
+    };
+
+    /**
+     * @brief Whoever records the drags has taken back what they wrote into @c scene, for the time of a control client's call; null: that is over
+     *
+     * The values of before the drag are there already and the call writes over them, so a drag that ends meanwhile gives nothing back: it would take the call's writes.
+     */
+    struct ViewportDragsHeldBackEvent : public EventBase<ViewportDragsHeldBackEvent> {
+        const Scene* scene = nullptr;  ///< compared only
+
+        ViewportDragsHeldBackEvent() = default;
+        explicit ViewportDragsHeldBackEvent(const Scene* heldScene) : scene(heldScene) {}
     };
 
     /// The part of a drag of a collider handle that an event tells

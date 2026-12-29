@@ -7,6 +7,8 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlGroup.h>
+#include <BECore/Scene/SceneControlPut.h>
+#include <BECore/Scene/SceneControlSnapshot.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
@@ -759,6 +761,20 @@ namespace BECore::Tests {
             }
         };
 
+        // Putting the drag back would bind the history to the other scene, which drops the steps of the one left
+        TEST_F(GestureInterruptionClientWriteTest, ASwitchOfSceneByACallUnderADragKeepsTheStepsOfTheSceneLeft) {
+            _service.RegisterHandler("test_switch", [this](ControlCall& call) {
+                _scenes->SetActiveScene("Other"_intern);
+                call.ReplyEmpty();
+            });
+            ASSERT_NO_FATAL_FAILURE(WriteElsewhere());
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::NodeGizmo));
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::NodeGizmo, {}));
+            ASSERT_NO_FATAL_FAILURE(ClientCall("test_switch", "{}"));
+            EXPECT_TRUE(CoreManager::GetSceneEditHistory().IsBoundTo(*_main));
+            EXPECT_EQ(Position(), 1u);
+        }
+
         TEST_F(GestureInterruptionClientWriteTest, AnUndoKeepsTheWriteIntoTheDraggedColliderOfAFinishedDrag) {
             CheckColliderWrite(false);
         }
@@ -938,6 +954,49 @@ namespace BECore::Tests {
 
         TEST_F(GestureInterruptionClientWriteTest, AnAbortedNodeDragLeavesTheClientsWidth) {
             CheckAbortedNodeDrag("RectComponent", "width", "150", false);
+        }
+
+        // One call both writes into a dragged node and removes another one, which ends the drag in the middle of the call
+        TEST_F(GestureInterruptionClientWriteTest, APutThatRemovesADraggedNodeLeavesWhatItWroteIntoAnother) {
+            const auto active = [this] { return _scenes ? _scenes->GetActiveScene() : nullptr; };
+            RegisterSceneSnapshotControl(_service, active);
+            RegisterScenePutControl(_service, active, [] { return true; }, CoreManager::GetSceneEditHistory());
+            const String pristine = SceneText();
+
+            // The snapshot the put takes: the whole scene with the Box moved and no Walls, made and taken back ahead of the drag
+            ASSERT_NO_FATAL_FAILURE(Set("Box", "TransformComponent", "x", "222"));
+            ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Walls"})"));
+            ControlReply reply;
+            _service.Post(MakeRequestText(1, "scene_snapshot", R"({"node":null})"), [&reply](const String& text) { reply = ControlReply(StringView(text)); });
+            _service.Drain();
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+            const String snapshot = RawOf(reply.Result(), "snapshot");
+            Frames(2);
+            ASSERT_NO_FATAL_FAILURE(UndoByClient());
+            ASSERT_NO_FATAL_FAILURE(UndoByClient());
+            Frames(3);
+            ASSERT_EQ(SceneText(), pristine);
+
+            // One gizmo drag of both, held by the Box
+            Click(At(kOnWalls.x, kOnWalls.y));
+            Frames(kFramesBetweenClicks);
+            ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+            Frames(1);
+            Click(At(kOnBox.x, kOnBox.y));
+            ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+            Frames(2);
+            const float walls = PositionOf("Walls").x;
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::NodeGizmo, {}));
+            ASSERT_NE(PositionOf("Walls").x, walls);
+
+            ASSERT_NO_FATAL_FAILURE(ClientCall("scene_put", "{{\"node\":null,\"snapshot\":{}}}"_format(snapshot)));
+            ASSERT_EQ(Node("Walls"), nullptr);
+            Finish(GestureKind::NodeGizmo);
+            EXPECT_EQ(PositionOf("Box").x, 222.0f);
+            ASSERT_EQ(Position(), 1u);
+            ASSERT_NO_FATAL_FAILURE(Undo());
+            EXPECT_EQ(SceneText(), pristine);
+            EXPECT_FALSE(IsDirty());
         }
 
         TEST_F(GestureInterruptionClientWriteTest, AnAbortedColliderDragLeavesTheClientsSize) {

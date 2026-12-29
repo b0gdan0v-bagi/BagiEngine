@@ -356,6 +356,11 @@ namespace BECore {
         Subscribe<SceneEvents::SceneNodeRemovingEvent, &GizmoEditSession::OnSceneNodeRemoving>(this);
         Subscribe<ScenesWillRestoreEvent, &GizmoEditSession::OnScenesWillRestore>(this);
         Subscribe<ScenesWillCaptureEvent, &GizmoEditSession::OnScenesWillCapture>(this);
+        Subscribe<ViewportDragsHeldBackEvent, &GizmoEditSession::OnDragsHeldBack>(this);
+    }
+
+    void GizmoEditSession::OnDragsHeldBack(const ViewportDragsHeldBackEvent& event) {
+        _heldBack = event.scene;
     }
 
     void GizmoEditSession::OnScenesWillCapture() {
@@ -480,10 +485,13 @@ namespace BECore {
         _handle = Gizmo::Handle::None;
         // Only nodes still in the tree of the scene of the drag are written to or told; a scene that is no longer loaded has nothing left to give back
         Scene* const scene = FindDragScene(activeScene, _scene);
+        const bool givenBack = _heldBack == _scene;
         size_t kept = 0;
         for (const NodeTransformEdit& edit : _edits) {
             if (scene != nullptr && HierarchyModel::FindNode(scene->GetRootNode(), edit.node)) {
-                RestoreGeometry(*edit.node, edit.storedBefore);
+                if (!givenBack) {
+                    RestoreGeometry(*edit.node, edit.storedBefore);
+                }
                 _edits[kept++] = edit;
             }
         }

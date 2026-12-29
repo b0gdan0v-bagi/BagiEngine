@@ -238,11 +238,15 @@ namespace BECore {
         if (IsOpen()) {
             Suspend(scene);
             _heldBack = &scene;
+            ViewportDragsHeldBackEvent::Emit(&scene);
         }
     }
 
     void SceneDragRecorder::PutBack(Scene* active) {
         const Scene* const held = eastl::exchange(_heldBack, nullptr);
+        if (held != nullptr) {
+            ViewportDragsHeldBackEvent::Emit(nullptr);
+        }
         if (active != nullptr && active == held && History().IsBoundTo(*active)) {
             Rebase(*active);
         }
