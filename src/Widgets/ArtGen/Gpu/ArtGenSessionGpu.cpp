@@ -1,4 +1,3 @@
-#include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameDemand.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
