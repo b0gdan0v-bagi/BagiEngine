@@ -54,6 +54,7 @@
 
 - **No shell:** `argv` is the program and its arguments as they are, so a path with a space or a quote needs no escaping and no text of a content file can become a command.
 - **Bounded:** a tool that runs past `timeoutMs` or writes past `maxOutputBytes` (each output on its own) is killed and refused, so a hung or runaway compiler ends a cook with a message. The two outputs are polled together; draining one to its end first would hang a tool that fills the other pipe.
+- **The system's own opener** (`OpenWithSystem`) is the one way to show a person a page or a folder. It opens a window on their desktop, so no test calls it: an owner of such a call lets a test put its own in.
 - **A non-zero exit is a result,** not an error: the caller reads the tool's own message. An error is a program that did not start, a limit, a cancel (`limits.cancel`), or a platform with no processes (the web, a phone), which says so and still compiles.
 
 ## Child processes
@@ -69,6 +70,7 @@
 - **What a starter holds** is in two private headers, so a handle's lifetime is written once: `WindowsProcess.h` (handles, the pipes of a program, the attribute list; no Windows type, the code is in its `.cpp`) and `PosixProcess.h` (descriptors, `argv`, the inheritable descriptors).
 - **The destructor waits** for the end, at most about the kill grace.
 - **A Windows command line and environment block** are made in `WindowsProcessText.h`, for every code that calls `CreateProcessW` with arguments of its own: the quoting is the C runtime's, which `cmd.exe` does not follow.
+- **The whole answer of a program** is collected by `ProcessAnswer` (`ProcessAnswer.h`): bounded, with a time limit if asked, and it ends a program past either. It gives the fault, not a sentence, because each caller words it for its own reader.
 
 ## EASTL operators
 

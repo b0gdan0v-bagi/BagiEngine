@@ -4,6 +4,7 @@
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/WindowsProcess.h>
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_stdinc.h>
@@ -329,6 +330,14 @@ namespace BECore {
         SDL_DestroyProcess(process);
         return ToolResult{exitCode, std::move(output.text), std::move(errors.text)};
 #endif
+    }
+
+    std::expected<void, String> OpenWithSystem(StringView url) {
+        const String text(url.data(), url.size());
+        if (!SDL_OpenURL(text.c_str())) {
+            return std::unexpected(String(SDL_GetError()));
+        }
+        return {};
     }
 
     std::expected<void, String> StartDetachedProgram(Span<const String> argv) {

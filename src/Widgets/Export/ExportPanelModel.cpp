@@ -10,11 +10,10 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <Generated/ExportPanelModel.gen.hpp>
-#include <SDL3/SDL_error.h>
-#include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/Console/EditorLauncher.h>
@@ -91,14 +90,6 @@ namespace BECore {
                 already = already || target.upload == ExportUploadStatus::Already;
             }
             return sent ? ". Uploaded to builds" : already ? ". Already in builds" : "";
-        }
-
-        std::expected<void, String> OpenWithSystem(StringView url) {
-            const String text(url.data(), url.size());
-            if (!SDL_OpenURL(text.c_str())) {
-                return std::unexpected(String(SDL_GetError()));
-            }
-            return {};
         }
 
         void ReadRegisteredAppScenes(Vector<PoolString>& names) {
