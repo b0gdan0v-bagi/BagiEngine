@@ -436,7 +436,6 @@ namespace BECore {
         }
 #endif
 
-        // After the servers and the link: a replay that quits when done may end the run at once
         if (!settings.control.replayPath.empty()) {
             PostReplay(settings.control.replayPath, settings.control.replayExit);
         }

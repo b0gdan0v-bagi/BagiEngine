@@ -24,6 +24,7 @@ namespace BECore {
     namespace ApplicationEvents {
         struct EndEditorRequestEvent;
     }
+
     class Application : public Singleton<Application>, public SubscriptionHolder {
     public:
         Application();
@@ -136,11 +137,10 @@ namespace BECore {
         bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
         Optional<std::chrono::steady_clock::time_point> _startedAt;  // when Start() began, until the first frame ends
-
-        bool _headless = false;                  // a headless window gets no keys: the switch chord is ignored
-        bool _skipSteppedPictures = false;       // headless without `--draw-steps`: nobody sees a stepped frame unless a capture asks for it
-        ControlIdleExit _idleExit;               // `--idle-exit`, with the default of an unseen run
-        Color _clearColor = kDefaultClearColor;  // what IRenderer::BeginFrame() opens each frame with
+        bool _headless = false;                                      // a headless window gets no keys: the switch chord is ignored
+        bool _skipSteppedPictures = false;                           // headless without `--draw-steps`: nobody sees a stepped frame unless a capture asks for it
+        ControlIdleExit _idleExit;                                   // `--idle-exit`, with the default of an unseen run
+        Color _clearColor = kDefaultClearColor;                      // what IRenderer::BeginFrame() opens each frame with
         // The key of the title last applied: the selected app's name and the editor mode
         PoolString _titleApp;
         bool _titleEditor = false;
