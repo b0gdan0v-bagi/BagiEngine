@@ -102,28 +102,16 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the Profiler panel asset: the controls' state, the frame history and the ring's snapshot, the memory counters, the spike
-     * capture, the resource cache and the Chrome trace commands, with no ImGui
+     * @brief The model of the Profiler panel asset: the controls' state, the frame history and the ring's snapshot, the memory counters, the spike capture, the
+     * resource cache and the Chrome trace commands, with no ImGui
      *
-     * Each frame the panel is open `Update` takes the collector's history, one snapshot of the frame ring, the arenas, the pools and (where
-     * allocations are counted) the allocation tree together (not while Pause is on: the view keeps its copy; only `profiler.resetZoneAllocs` reads
-     * the tree again then) and the capture judges every fresh snapshot, paused or not. The resource manager is read only while the Assets section is
-     * open, and Pause holds what was read (a section opened under Pause is read once). The ring runs only while the panel is open: `OnOpenChanged` switches it,
-     * and the destructor switches it off, since a widget can die in the middle of the run (a mode switch). The panel's own work (history, lanes, ImGui's
-     * memory) is out of the allocation counts: `Update` pauses them and `EndUpdate` resumes them, which is why a closed pair is never left half open.
+     * Each frame the panel is open `Update` takes the history, one snapshot of the frame ring and the memory counters together (not while Pause is on: the view
+     * keeps its copy) and the capture judges every fresh snapshot, paused or not. The ring runs only while the panel is open, and the destructor switches it off,
+     * since a widget can die in the middle of the run (a mode switch). `Update` pauses the allocation counts and `EndUpdate` resumes them, so the panel's own work
+     * is not in them and a pair is never left half open. The model is alive while the panel is closed, so it reads Ctrl+Shift+P from the raw SDL event. The slots
+     * (`ProfilerSlots`) read from here and report their clicks back.
      *
-     * The model is alive while the panel is closed, so it reads Ctrl+Shift+P from the raw SDL event (it works while a text field has the keyboard) and
-     * sends `view.profiler`, which the asset's `command` turns into the open flag; where the developer chords are off
-     * (WidgetManager::AllowsDeveloperChords) it sends nothing. Commands (`EditorCommandIds`, run only while the panel is open):
-     * `profiler.trace` takes the literal argument `record`, `restart`, `stop`, `write` or `writeFrames`, `profiler.spikeLive`, `profiler.spikeClear` and
-     * `profiler.resetZoneAllocs` take none; an unknown or empty argument does nothing.
-     *
-     * `record` makes the process's Chrome trace the primary backend; `stop` and the destructor give back the one it replaced, and `write` still saves what was recorded until the next `record`. A
-     * recording the panel did not start (`--trace=`, `--profiler=chrome`) is not theirs to end. `write` calls the file `Written` only when the recorder dropped nothing since the session started (the
-     * panel's `record` or `restart`; otherwise since the recorder was made), and else says how many events it lacks.
-     *
-     * The slots (`ProfilerSlots`, registered in `Initialize`) read the history, the snapshot and the capture from here and report their clicks back through `SelectFrame`,
-     * `OpenSpike`, `ShowLive` and `ShowWorstCall`.
+     * Commands: `EditorCommandIds::kProfiler*`, run only while the panel is open. The trace, the spikes, memory and assets: CLAUDE.md here.
      */
     class ProfilerPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(ProfilerPanelModel)

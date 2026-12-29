@@ -347,7 +347,6 @@ namespace BECore::Tests {
         StartRebind("scene.save");
         EXPECT_TRUE(View().rebindOpen);
         EXPECT_FALSE(View().inConflict);
-        EXPECT_EQ(View().rebindTitle, "Save Scene");
         EXPECT_EQ(View().rebindText, "Press the new shortcut for Save Scene. Esc cancels.");
 
         Press(kCtrlK);

@@ -31,21 +31,25 @@ namespace BECore {
         float fontScale = kDefaultFontScale;
         bool viewportGrid = false;
         int32_t viewportGridStep = kDefaultViewportGridStep;
-        /// The viewport's size, rotation, safe area and overlays: the user's choice, kept between runs (never part of a scene)
+        /// The viewport's size, rotation, safe area and overlays: the user's choice, kept between runs (never part of a scene). One object in the file; the
+        /// device is stored by name, and a name this build lacks gives the Free shape, never another device
         PreviewSettings viewportPreview;
-        /// Whether a press in the viewport goes to the game (Play) or to the editor (Edit); stored as "play" or "edit"
+        /// Whether a press in the viewport goes to the game (Play) or to the editor (Edit); stored as "play" or "edit". A file without the key (an older
+        /// build) or with another text reads Play
         ViewportInputMode viewportInputMode = ViewportInputMode::Play;
-        /// The program that opens a file from the Console: a template such as `code -g {file}:{line}`; empty means the system opener
+        /// The program that opens a file from the Console: a template such as `code -g {file}:{line}`; empty means the system opener, as does a wrong type
         String externalEditor;
-        /// The commands typed in the Console, oldest first
+        /// The commands typed in the Console, oldest first; a wrong type reads empty
         Vector<String> consoleHistory;
-        /// The virtual paths of the content files chosen last in the Asset Browser, newest first. A path this content does not list is kept
+        /// The virtual paths of the content files chosen last in the Asset Browser, newest first. A path this content does not list is kept; a wrong type
+        /// reads empty
         Vector<String> recentFiles;
-        /// Start the editor's MCP server when an editor run starts (the MCP panel's Start MCP does it by hand)
+        /// Start the editor's MCP server when an editor run starts (the MCP panel's Start MCP does it by hand); a wrong type reads false
         bool autostartMcp = false;
-        /// Keep what agents change without asking (`Feedback/CLAUDE.md`, "Agent changes"): the person's consent, which no agent gives
+        /// Keep what agents change without asking (`Feedback/CLAUDE.md`, "Agent changes"): the person's consent, which no agent gives; a wrong type reads false
         bool keepAgentChanges = false;
-        /// The layout of the editor's windows; stored as "auto", "desktop" or "phone"
+        /// The layout of the editor's windows; stored as "auto", "desktop" or "phone". A file without the key or with another text reads Auto, with a warning
+        /// but for "chat", which an older build wrote (`TakeLegacyChatLayout`)
         EditorLayoutChoice layout = EditorLayoutChoice::Auto;
 
         [[nodiscard]] bool operator==(const EditorPreferences& other) const = default;
@@ -88,31 +92,20 @@ namespace BECore {
     /**
      * @brief The preferences and the hotkeys of the editor, stored per user, never in the repository.
      *
-     * Two JSON files in one folder (`preferences.json`, `hotkeys.json`, both with `"version": 1`). Needs no ImGui
-     * context and no engine services, so a test can drive it with a folder of its own.
+     * Two JSON files in one folder (`preferences.json`, `hotkeys.json`, both with `"version": 1`). Needs no ImGui context and no engine services.
      *
-     * Load never throws, asserts or writes. A missing file gives the defaults silently. A file that does not parse, or
-     * a value of the wrong type, gives the default for that field and one warning in the log; the file stays as it is
-     * until the user changes something, and the first save after a file that did not parse moves it to
-     * `<name>.json.bad` so the old text is not lost. Keys that this build does not know are kept in memory and written
-     * back, so the file of a newer build survives. `hotkeys.json` holds only the commands whose chord differs from the
-     * command table (`"commandId": "Ctrl+K"`, or `""` for unbound), so a changed default of a later build reaches
-     * users who never rebound the command. An entry of a command this build does not know is not applied but is kept
-     * and written back; an entry with a bad chord, for a fixed command, or that conflicts is dropped with a warning.
+     * Load never throws, asserts or writes. A missing file gives the defaults silently. A file that does not parse, or a value of the wrong type, gives the default
+     * for that field and one warning; the file stays until the user changes something, and the first save over a file that did not parse moves it to
+     * `<name>.json.bad`. Unknown keys are kept and written back, so the file of a newer build survives. `hotkeys.json` holds only the commands whose chord differs
+     * from the command table (`""`: unbound), so a changed default reaches users who never rebound; an entry of an unknown command is kept, not applied, and one
+     * with a bad chord, for a fixed command or in conflict is dropped with a warning.
      *
-     * The viewport's preview choice is one object, `viewportPreview`, in `preferences.json`; its device is stored by name, and a
-     * name this build lacks gives the Free shape, never another device. `viewportInputMode` is `"play"` or `"edit"`; a file without
-     * the key (an older build) or with another text reads Play. `externalEditor` is a string, `consoleHistory` and `recentFiles` arrays of strings;
-     * a wrong type gives the empty default. `autostartMcp` and `keepAgentChanges` are bools (a wrong type gives false). `layout` is `"auto"`, `"desktop"` or `"phone"`; a file without the key or with
-     * another text reads Auto (with a warning, but for `"chat"`, which an older build wrote: that is TakeLegacyChatLayout).
+     * Every running editor saves the same two files (EditorSharedFile): over a file another one changed, a save puts only what this instance changed since its last
+     * one (each preference, member of `viewportPreview` and hotkey binding on its own; added or moved items of the two lists). The values here stay this
+     * instance's own; the next start reads the union.
      *
-     * Every running editor saves the same two files (EditorSharedFile). Over a file another one changed since this instance read or wrote it, a save puts
-     * only what this instance changed since its last save: each preference, each member of `viewportPreview` and each hotkey binding on its own, and of
-     * `consoleHistory` and `recentFiles` the items it added or moved. The values here stay this instance's own; the next start reads the union.
-     *
-     * Save writes atomically (`WriteFileAtomically`, `File/File.h`). On failure it keeps the old file, logs the error and returns false; the
-     * text is in GetLastSaveError(). With an empty directory it returns false with that text and logs nothing: whoever found no folder has
-     * said so, and the editor saves at every changed choice.
+     * Save writes atomically (`WriteFileAtomically`, `File/File.h`). On failure it keeps the old file, logs the error and returns false; the text is in
+     * GetLastSaveError(). With an empty directory it returns false with that text and logs nothing: whoever found no folder has said so.
      */
     class EditorSettings {
     public:

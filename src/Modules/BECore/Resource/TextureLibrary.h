@@ -28,6 +28,8 @@ namespace BECore {
 
         BE_REFLECT_FIELD PoolString texturePath;
         BE_REFLECT_FIELD Rect rect{};
+
+        [[nodiscard]] bool operator==(const SpriteSource&) const = default;
     };
 
     /// The settings a group was last packed with, plain data so the library file does not depend on the editor: `sizeMode` is the
@@ -38,6 +40,8 @@ namespace BECore {
         BE_REFLECT_FIELD int padding = 0;
         BE_REFLECT_FIELD PoolString sizeMode;
         BE_REFLECT_FIELD uint32_t maxSide = 0;
+
+        [[nodiscard]] bool operator==(const AtlasPackRecord&) const = default;
     };
 
     /// The atlas group a sprite belongs to. `source` is engaged exactly when the sprite is packed: the entry's own `texturePath`
@@ -49,6 +53,8 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString name;
         BE_REFLECT_FIELD Optional<SpriteSource> source;
         BE_REFLECT_FIELD Optional<AtlasPackRecord> pack;
+
+        [[nodiscard]] bool operator==(const SpriteAtlasLink&) const = default;
     };
 
     /// One named sprite: a texture and a rectangle of it. Reflected: the fields are the file's attributes (`Resource/CLAUDE.md`,
@@ -70,6 +76,8 @@ namespace BECore {
         [[nodiscard]] PoolString GetAtlasGroup() const {
             return atlas.has_value() ? atlas->name : PoolString();
         }
+
+        [[nodiscard]] bool operator==(const SpriteEntry&) const = default;
     };
 
     /**

@@ -7,6 +7,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
+#include <Widgets/TextBuffer.h>
 
 namespace BECore {
 
@@ -18,12 +19,6 @@ namespace BECore {
         // The keys of a written file in order, `reference` last of the form's own; any other key follows them
         constexpr StringView kFileOrder[] = {"preset", "title", kProviderKey, "workflow", "prompt", "negative", "size", "params", "accept", "atlas", "reference"};
         constexpr StringView kCopySuffix = "_copy";
-
-        void CopyText(char* out, size_t size, StringView text) {
-            const StringView cut = Utf8::CutToBytes(text, size - 1);
-            std::memcpy(out, cut.data(), cut.size());
-            out[cut.size()] = '\0';
-        }
 
         StringView ViewOf(const String& text) {
             return StringView(text.data(), text.size());
@@ -307,7 +302,7 @@ namespace BECore {
 
     void ArtGenPresetForm::Load(const ArtGenPreset& preset) {
         FromText(ViewOf(preset.data));
-        CopyText(name, sizeof(name), ViewOf(preset.name));
+        CopyTextToBuffer(name, ViewOf(preset.name));
         _base = preset.data;
         _baseName = preset.name;
         _baseSource = preset.source;
@@ -317,7 +312,7 @@ namespace BECore {
     void ArtGenPresetForm::New(StringView workflow) {
         FromView(JsonView());
         _holdsPreset = true;
-        CopyText(name, sizeof(name), "new_preset");
+        CopyTextToBuffer(name, "new_preset");
         _workflow = String(workflow);
         prompt = "{subject}";
         _base.clear();
@@ -340,7 +335,7 @@ namespace BECore {
         if (!_base.empty()) {
             const String baseName = _baseName;
             FromText(ViewOf(_base));
-            CopyText(name, sizeof(name), ViewOf(baseName));
+            CopyTextToBuffer(name, ViewOf(baseName));
             Touch();
         }
     }

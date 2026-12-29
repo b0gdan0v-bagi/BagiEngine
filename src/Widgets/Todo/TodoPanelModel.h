@@ -125,42 +125,20 @@ namespace BECore {
     /**
      * @brief The model of the Todo panel asset: the new-entry form over `TodoSession` and `TodoOutbox`, with no ImGui
      *
-     * Every entry the person files goes to the outbox first (written to `todo-outbox.json` before a request is made) and leaves it when the store
-     * has taken it, so a closed editor, an offline store or a refusal loses nothing. Running editors share that file: every change is made by the
-     * entry's id on the file as it is then (`ChangeTodoOutbox`), and the list is replaced by the result, so no editor drops or brings back what
-     * another did. The file is read at Initialize, when the panel opens, with each change and before a send, never per frame.
+     * Every entry goes to the outbox first and leaves it when the store has taken it. Running editors share that file: every change is made by the entry's id on
+     * the file as it is then (`ChangeTodoOutbox`), and the list is replaced by the result, so no editor drops or brings back what another did. It is read at
+     * Initialize, when the panel opens, with each change and before a send, never per frame.
      *
-     * One editor sends at a time. kTodoSendLockFile is taken with one try before a request and held until the answer is in the outbox file; under
-     * it the file is read again and only an entry still waiting there is posted. An editor that finds it taken tries again after
-     * kTodoSendLockRetrySeconds (a person's "send now" or a refresh does not wait). A closed panel sends nothing, but takes the answer of its own
-     * request on `ImGuiNewFrameEvent`, so the lock is not held until it is opened again. An editor that ends lets the lock go with its request
-     * perhaps arrived: the store refuses the used id at the next send.
+     * One editor sends at a time: kTodoSendLockFile is taken with one try before a request and held until the answer is in the file, and under it only an entry
+     * still waiting there is posted. A closed panel sends nothing, but takes the answer of its own request on `ImGuiNewFrameEvent`, so the lock is not held until
+     * the panel is opened again. A taken lock is tried again after kTodoSendLockRetrySeconds, an offline store after kTodoRetrySeconds; a person's "send now" or
+     * a refresh does not wait.
      *
-     * The model sends the oldest waiting entry filed for the signed-in store in `Update` (so only while the panel is open) when the store has not
-     * rejected the sign-in and the session is idle; an entry of another store, or of none, waits for a person's "send now". Before a request the
-     * entry is marked `sent` in the file, so a `409` can be told apart: with no earlier try the entry takes the next id by itself, else it is
-     * refused, since the store may hold this very entry. After a try that found the store offline the next one waits kTodoRetrySeconds (a
-     * person's "send now" or a refresh does not).
+     * The view is rebuilt only when a key moved; a settled frame allocates nothing and never calls `ReadSelection()`, which copies. Send gathers the context
+     * afresh whatever the preview shows. A `TodoNewEntryRequestEvent` (a chat window's File button) is answered with the panel open or closed: it asks for the New
+     * entry tab and adds one line naming the chat to the body, after what the person typed; the title and the context switch are left alone.
      *
-     * `todo.edit` copies a refused entry into the form and leaves it in the list and the file; `todo.send` replaces it by the edited one, under a
-     * new id, in one change of the file, so a closed editor or a failure keeps the old one. `todo.clearForm` and discarding that row end the edit.
-     *
-     * The view is rebuilt only when a key moved: the session's and the outbox's versions and the session's state, a form field, an event of the
-     * selection, the Asset Browser, the scene or the game, or the last viewport capture. A new log record that is not Debug rebuilds the preview only
-     * while the New entry tab is shown, at most once in kTodoLogPreviewSeconds; Send gathers afresh whatever the preview shows. A settled frame
-     * allocates nothing and never calls `ReadSelection()`, which copies.
-     *
-     * Commands (`EditorCommandIds`, run only while the panel is open): `todo.send`, `todo.sendNow`, `todo.edit` and `todo.discard` (the last three
-     * take an entry's id), `todo.refresh`, `todo.clearForm`, `todo.signIn` and `todo.signInCancel`.
-     *
-     * A `TodoNewEntryRequestEvent` (a chat window's File button) is answered with the panel open or closed and never opens it: the model asks for its
-     * New entry tab (taken when the panel is open) and adds one line naming the chat to the body, after what the person typed there. The title and the context switch are left alone.
-     *
-     * `todo.signIn` is the one way in: it takes the sign-in of `todo.py` (stored in the user folder, no request) when there is one and the address
-     * field is empty or names its store, else starts `TodoSession`'s flow with `loginAddress`; with neither it says what to do. Over a sign-in the
-     * store rejected, the CLI's counts only with another token and an empty field means the rejected store. The field is filled for
-     * the person (never over typed text) when the panel opens signed out and when the sign-in goes away. `Update` shows the flow's code and page and
-     * opens the page once (only when the flow says it is the store's own), and a panel that closes cancels a flow that runs.
+     * Commands: `EditorCommandIds::kTodo*`, run only while the panel is open. The outbox, the sign-in and the tab: CLAUDE.md here.
      */
     class TodoPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(TodoPanelModel)

@@ -13,6 +13,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Generated/ArtGenPanelModel.gen.hpp>
+#include <Generated/ArtGenPanelViews.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenAtlasAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
@@ -349,7 +350,6 @@ namespace BECore {
         ArtGenSession& session = GetSession();
         ArtGenServiceView& view = _view.service;
         const ArtGenServiceStatus& status = session.GetServiceStatus();
-        view.controlListening = control.listening;
         view.controlFailed = !control.listening && _bridgeWaitsForControl;
         view.connected = _connected;
         const StringView name(_serviceProvider);

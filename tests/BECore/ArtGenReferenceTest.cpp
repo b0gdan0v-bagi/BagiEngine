@@ -228,4 +228,25 @@ namespace BECore::Tests {
         EXPECT_DOUBLE_EQ(ArtGenReferenceDefaultWeight("depth"), kArtGenReferenceModes[0].defaultWeight);
     }
 
+    TEST(ArtGenReferenceTest, AnEditOfTheControlsIsTheMovedModeOrElseTheClampedWeight) {
+        const ArtGenReference reference{String("init"), String("assets/artgen/rook.png"), 0.4, {}};
+        const int32_t init = ArtGenReferenceModeIndexOf("init");
+        const int32_t style = ArtGenReferenceModeIndexOf("style");
+        const ArtGenReferenceControls shown{init, 0.4f};
+
+        EXPECT_FALSE(ArtGenReferenceWithEdit(reference, shown, shown));
+        EXPECT_FALSE(ArtGenReferenceWithEdit(reference, {-1, 0.4f}, shown));
+
+        const auto moded = ArtGenReferenceWithEdit(reference, {style, 0.9f}, shown);
+        ASSERT_TRUE(moded);
+        EXPECT_EQ(moded->mode, String("style"));
+        EXPECT_FALSE(moded->weight);
+
+        const auto weighed = ArtGenReferenceWithEdit(reference, {init, 5.0f}, shown);
+        ASSERT_TRUE(weighed);
+        EXPECT_EQ(weighed->mode, String("init"));
+        ASSERT_TRUE(weighed->weight);
+        EXPECT_EQ(*weighed->weight, static_cast<double>(ArtGenReferenceModeOf("init").maxWeight));
+    }
+
 }  // namespace BECore::Tests

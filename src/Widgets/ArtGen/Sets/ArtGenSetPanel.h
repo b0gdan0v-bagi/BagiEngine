@@ -17,12 +17,6 @@ namespace BECore {
     class ArtGenSession;
     struct ArtGenSet;
 
-    /// The width of the accent frame around the selected variant, in the Generate grid and in the rows of the Set tab
-    inline constexpr float kSelectedBorder = 3.0f;
-
-    /// A checkerboard over a square, so an image with a transparent background shows as transparent
-    void DrawArtGenChecker(ImDrawList* drawList, ImVec2 origin, float size, ImU32 light, ImU32 dark);
-
     /// The icon of a verdict's mark; null for None, which draws nothing
     [[nodiscard]] const char* ArtGenVerdictIcon(ArtGenVerdictKind kind);
 

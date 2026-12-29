@@ -12,7 +12,7 @@ A send of export folders to the person's own builds, by the program `bagi-ci` fo
 
 ## The last phase of a run
 
-"Upload to builds" (`ExportUploadChoice`, `ExportSend`, `ExportPanelModel`) is offered only with the program found and a project open: the program names a build after its project. It is off until the person ticks it, since it is the one thing of an export that leaves the computer.
+"Upload to builds" (`ExportUploadChoice`, `ExportSend`, `ExportPanelModel`; `ExportUploadPhase` holds what a run was to send, what is held and what became of it) is offered only with the program found and a project open: the program names a build after its project. It is off until the person ticks it, since it is the one thing of an export that leaves the computer.
 
 - The choice is read once from `export.json` of the editor's user folder and written when the box changes, over the file as it is then (`EditorSharedFile`, since every running editor saves it); keys it does not know are written back, and a file that cannot be read means off.
 - Whether a run sends is taken at its start. All targets are made first, then one `put` takes the folders of those that succeeded, named by `name` of `project.xml` and this engine's version. It is the same run: one job, `running`, Cancel stops it.

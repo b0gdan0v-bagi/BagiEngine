@@ -3,6 +3,7 @@
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/Icons/IconsLucide.h>
+#include <Widgets/TextBuffer.h>
 
 namespace BECore {
 
@@ -17,18 +18,6 @@ namespace BECore {
         constexpr StringView kModeNotTaken = "The preset's provider has no such mode";
         constexpr StringView kNoSize = "(the provider's own)";
         constexpr StringView kComfyTitle = "ComfyUI";
-
-        /// Copies a text the view holds into a buffer of the form, cut at a character boundary to fit with its terminator; true when the buffer changed
-        template <size_t TSize>
-        bool CopyIntoBuffer(StringView text, char (&buffer)[TSize]) {
-            if (text == StringView(buffer)) {
-                return false;
-            }
-            const StringView cut = Utf8::CutToBytes(text, TSize - 1);
-            std::copy(cut.begin(), cut.end(), buffer);
-            buffer[cut.size()] = '\0';
-            return true;
-        }
 
         bool AssignIfChanged(StringView text, String& out) {
             if (text == StringView(out)) {
@@ -84,7 +73,7 @@ namespace BECore {
             SetFormMessage(std::move(saved.error()), true);
             return;
         }
-        CopyIntoBuffer(name, _form.name);
+        CopyTextToBuffer(_form.name, name);
         _form.MarkSaved();
         SetFormMessage(Format("Saved {}", *saved), false);
     }
@@ -97,7 +86,7 @@ namespace BECore {
             const String suffix = Format("_{}", number);
             candidate = Format("{}{}", Utf8::CutToBytes(StringView(base), ArtGenPresetForm::kNameSize - 1 - suffix.size()), suffix);
         }
-        if (CopyIntoBuffer(StringView(candidate), _form.name)) {
+        if (CopyTextToBuffer(_form.name, StringView(candidate))) {
             _form.Touch();
         }
     }
@@ -198,7 +187,7 @@ namespace BECore {
             }
             view.index = _shownIndex;
         }
-        bool touched = CopyIntoBuffer(StringView(view.name), _form.name);
+        bool touched = CopyTextToBuffer(_form.name, StringView(view.name));
         touched = AssignIfChanged(StringView(view.title), _form.title) || touched;
         touched = AssignIfChanged(StringView(view.prompt), _form.prompt) || touched;
         touched = AssignIfChanged(StringView(view.negative), _form.negative) || touched;
@@ -253,23 +242,16 @@ namespace BECore {
             return;
         }
         const ArtGenPresetRefView& view = _view.presetRef;
-        const bool modeMoved = view.modeIndex != _shownRefModeIndex && view.modeIndex >= 0 && static_cast<size_t>(view.modeIndex) < kArtGenReferenceModes.size();
-        const bool imageMoved = StringView(view.image) != StringView(own->image);
-        const bool weightMoved = view.weight != _shownRefWeight;
-        if (!modeMoved && !imageMoved && !weightMoved) {
-            return;
+        Optional<ArtGenReference> changed = ArtGenReferenceWithEdit(*own, {view.modeIndex, view.weight}, {_shownRefModeIndex, _shownRefWeight});
+        if (StringView(view.image) != StringView(own->image)) {
+            if (!changed) {
+                changed = *own;
+            }
+            changed->image = view.image;
         }
-        ArtGenReference changed = *own;
-        if (imageMoved) {
-            changed.image = view.image;
+        if (changed) {
+            _form.SetReference(*changed);
         }
-        if (modeMoved) {
-            changed = ArtGenReferenceWithMode(std::move(changed), kArtGenReferenceModes[view.modeIndex].mode);
-        } else if (weightMoved) {
-            const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(own->mode));
-            changed.weight = static_cast<double>(std::clamp(view.weight, row.minWeight, row.maxWeight));
-        }
-        _form.SetReference(changed);
     }
 
     void ArtGenPanelModel::RefreshWorkflowRows(const ArtGenWorkflow* current) {
@@ -345,7 +327,6 @@ namespace BECore {
         RefreshWorkflowRows(workflow);
         _shownWorkflowIndex = view.workflowIndex;
         view.workflowPreview = _form.GetWorkflow();
-        view.knownWorkflow = workflow != nullptr;
         view.unknownWorkflow = view.usesWorkflows && workflow == nullptr;
         view.unknownWorkflowText = view.unknownWorkflow ? Format("The service does not know the workflow '{}'", _form.GetWorkflow()) : String();
         view.hasSettings = !empty && (view.usesWorkflows ? workflow != nullptr : provider != nullptr);
@@ -494,14 +475,10 @@ namespace BECore {
             view.imageTip.clear();
             view.moreText.clear();
         } else {
-            const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(own->mode));
-            view.mode = own->mode;
-            view.modeIndex = ModeIndexOf(StringView(own->mode));
-            view.modeTip = String(row.tip);
+            ShowArtGenReference(*own, view);
             view.image = own->image;
             view.imageTip = String(ArtGenReferenceFileName(StringView(own->image)));
             view.moreText = own->moreImages.empty() ? String() : Format("And {} more picture(s) of the style", own->moreImages.size());
-            view.weight = static_cast<float>(own->weight.value_or(row.defaultWeight));
         }
         view.hasMore = !view.moreText.empty();
         _shownRefModeIndex = view.modeIndex;
