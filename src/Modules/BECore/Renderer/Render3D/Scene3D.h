@@ -112,16 +112,15 @@ namespace BECore {
         Ambient ambient;
         /// The sky as light for the instanced lit shaders, in place of `ambient`, and as the background of the lit pass (`Environment3D::showSky`);
         /// none: the flat `ambient` and the clear colour (an environment Renderer3D finds unusable counts as none, with one warning).
-        /// `EnvironmentComponent` fills it. It reaches the instanced lit pipelines (the plain, surface and skinned ones; not the single-draw
-        /// ones), as `fog` does: its texture is at the last numbered slot of each, the white texture standing in when there is none. A material's
-        /// own shader gets the numbers when it declares that part of the Frame block, and the texture when it declares `environmentMap`
+        /// `EnvironmentComponent` fills it. It reaches the instanced lit pipelines (the plain, surface and skinned ones), as `fog` does: its texture is at the last numbered slot of each, the white
+        /// texture standing in when there is none. A material's own shader gets the numbers when it declares that part of the Frame block, and the texture when it declares `environmentMap`
         Optional<Environment3D> environment;
         /// The fog the instanced lit shaders fade into; the default draws none
         Fog3D fog;
         /// Bends the instances that carry a bend (InstanceBatches::Bend()); the default is still
         Wind3D wind;
         /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection). They reach the
-        /// lit pass and the decals alone, cast no shadow, and the single-draw pipelines have none
+        /// lit pass and the decals alone and cast no shadow
         Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;
         Vector<InstanceSet> instanceSets;

@@ -66,6 +66,33 @@ namespace BECore {
             return {depth, camera.nearPlane, camera.farPlane, std::tan(camera.fovYRadians * 0.5f), aspect};
         }
 
+        /// What every lit pipeline of a mesh starts from; MakeInstancedLit() names its shader and Frame block
+        PipelineDesc MakeLitBase() {
+            PipelineDesc desc;
+            desc.vertexLayout = MakeVertex3DLayout();
+            desc.cullMode = CullMode::Back;
+            desc.depthTest = true;
+            desc.depthWrite = true;
+            desc.depthCompare = DepthCompare::Less;
+            desc.blend = BlendMode::Alpha;
+            desc.depthFormat = DepthFormat::Depth32Float;
+            return desc;
+        }
+
+        /// What every depth-only pipeline of a shadow map starts from; MakeInstanced() names its shader
+        PipelineDesc MakeShadowDepthBase() {
+            PipelineDesc desc;
+            desc.colorAttachment = false;
+            desc.vertexLayout = MakeVertex3DLayout();
+            desc.cullMode = CullMode::Back;
+            desc.depthTest = true;
+            desc.depthWrite = true;
+            desc.depthCompare = DepthCompare::Less;
+            desc.depthFormat = DepthFormat::Depth32Float;
+            desc.frameConstantsSize = sizeof(ShadowPassConstants);
+            return desc;
+        }
+
         PipelineDesc MakeInstanced(PipelineDesc desc, ShaderId shader) {
             desc.shader = shader;
             desc.instanceLayout = MakeInstanceDataLayout();
@@ -247,99 +274,59 @@ namespace BECore {
         GpuFrameInstances decalInstances;
     };
 
-    PipelineDesc Renderer3D::MakeLitPipelineDesc() {
-        PipelineDesc desc;
-        desc.shader = ShaderIds::lit3D;
-        desc.vertexLayout = MakeVertex3DLayout();
-        desc.cullMode = CullMode::Back;
-        desc.depthTest = true;
-        desc.depthWrite = true;
-        desc.depthCompare = DepthCompare::Less;
-        desc.blend = BlendMode::Alpha;
-        desc.depthFormat = DepthFormat::Depth32Float;
-        desc.frameConstantsSize = sizeof(FrameConstants);
-        desc.drawConstantsSize = sizeof(DrawConstants);
-        desc.debugName = ShaderIds::lit3D;
-        return desc;
-    }
-
-    PipelineDesc Renderer3D::MakeShadowedLitPipelineDesc() {
-        PipelineDesc desc = MakeLitPipelineDesc();
-        desc.shader = ShaderIds::lit3DShadowed;
-        desc.frameConstantsSize = sizeof(ShadowedFrameConstants);
-        desc.debugName = ShaderIds::lit3DShadowed;
-        return desc;
-    }
-
-    PipelineDesc Renderer3D::MakeShadowDepthPipelineDesc() {
-        PipelineDesc desc;
-        desc.shader = ShaderIds::shadowDepth3D;
-        desc.colorAttachment = false;
-        desc.vertexLayout = MakeVertex3DLayout();
-        desc.cullMode = CullMode::Back;
-        desc.depthTest = true;
-        desc.depthWrite = true;
-        desc.depthCompare = DepthCompare::Less;
-        desc.depthFormat = DepthFormat::Depth32Float;
-        desc.frameConstantsSize = sizeof(ShadowPassConstants);
-        desc.drawConstantsSize = sizeof(DrawConstants);
-        desc.debugName = ShaderIds::shadowDepth3D;
-        return desc;
-    }
-
     PipelineDesc Renderer3D::MakeInstancedLitPipelineDesc() {
-        return MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DInstanced);
+        return MakeInstancedLit(MakeLitBase(), ShaderIds::lit3DInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedShadowedLitPipelineDesc() {
-        return MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DShadowedInstanced);
+        return MakeInstancedLit(MakeLitBase(), ShaderIds::lit3DShadowedInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedShadowDepthPipelineDesc() {
-        return MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DInstanced);
+        return MakeInstanced(MakeShadowDepthBase(), ShaderIds::shadowDepth3DInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedCutoutShadowDepthPipelineDesc() {
-        PipelineDesc desc = MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DCutoutInstanced);
+        PipelineDesc desc = MakeInstanced(MakeShadowDepthBase(), ShaderIds::shadowDepth3DCutoutInstanced);
         desc.frameConstantsSize = sizeof(ShadowPassWindConstants);
         return desc;
     }
 
     PipelineDesc Renderer3D::MakeInstancedWindShadowDepthPipelineDesc() {
-        PipelineDesc desc = MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DWindInstanced);
+        PipelineDesc desc = MakeInstanced(MakeShadowDepthBase(), ShaderIds::shadowDepth3DWindInstanced);
         desc.frameConstantsSize = sizeof(ShadowPassWindConstants);
         return desc;
     }
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceLitPipelineDesc() {
-        return MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceInstanced);
+        return MakeInstancedLit(MakeLitBase(), ShaderIds::lit3DSurfaceInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() {
-        return MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedInstanced);
+        return MakeInstancedLit(MakeLitBase(), ShaderIds::lit3DSurfaceShadowedInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedFadeLitPipelineDesc() {
-        PipelineDesc desc = MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceFadeInstanced);
+        PipelineDesc desc = MakeInstancedLit(MakeLitBase(), ShaderIds::lit3DSurfaceFadeInstanced);
         desc.drawConstantsSize = sizeof(LodFadeConstants);
         return desc;
     }
 
     PipelineDesc Renderer3D::MakeInstancedShadowedFadeLitPipelineDesc() {
-        PipelineDesc desc = MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedFadeInstanced);
+        PipelineDesc desc = MakeInstancedLit(MakeLitBase(), ShaderIds::lit3DSurfaceShadowedFadeInstanced);
         desc.drawConstantsSize = sizeof(LodFadeConstants);
         return desc;
     }
 
     PipelineDesc Renderer3D::MakeInstancedFadeShadowDepthPipelineDesc() {
-        PipelineDesc desc = MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DFadeInstanced);
+        PipelineDesc desc = MakeInstanced(MakeShadowDepthBase(), ShaderIds::shadowDepth3DFadeInstanced);
         desc.frameConstantsSize = sizeof(ShadowPassWindConstants);
         desc.drawConstantsSize = sizeof(LodFadeConstants);
         return desc;
     }
 
     PipelineDesc Renderer3D::MakeSkinnedLitPipelineDesc() {
-        PipelineDesc desc = MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSkinned);
+        PipelineDesc desc = MakeInstancedLit(MakeLitBase(), ShaderIds::lit3DSkinned);
         desc.vertexLayout = MakeSkinnedVertex3DLayout();
         desc.storageStride = kJointStorageStride;
         return desc;
@@ -360,14 +347,14 @@ namespace BECore {
     }
 
     PipelineDesc Renderer3D::MakeSkinnedShadowedLitPipelineDesc() {
-        PipelineDesc desc = MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSkinnedShadowed);
+        PipelineDesc desc = MakeInstancedLit(MakeLitBase(), ShaderIds::lit3DSkinnedShadowed);
         desc.vertexLayout = MakeSkinnedVertex3DLayout();
         desc.storageStride = kJointStorageStride;
         return desc;
     }
 
     PipelineDesc Renderer3D::MakeSkinnedShadowDepthPipelineDesc() {
-        PipelineDesc desc = MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DSkinned);
+        PipelineDesc desc = MakeInstanced(MakeShadowDepthBase(), ShaderIds::shadowDepth3DSkinned);
         desc.vertexLayout = MakeSkinnedVertex3DLayout();
         desc.storageStride = kJointStorageStride;
         return desc;
@@ -459,10 +446,6 @@ namespace BECore {
             frame.fogColor.w = fog.density;
             frame.fogParams = Vec4(fog.heightFalloff, fog.baseHeight, std::max(fog.startDistance, 0.0f), 0.0f);
         }
-    }
-
-    DrawConstants Renderer3D::MakeDrawConstants(const MeshInstance& instance) {
-        return DrawConstants{instance.model, ColorToLinear(instance.material.tint)};
     }
 
     void Renderer3D::Reset() {
@@ -974,7 +957,7 @@ namespace BECore {
         PassDesc pass;
         pass.colorAttachment = false;
         pass.depth = PassDepth{_shadowMap.Get(), PassLoadOp::Clear, 1.0f};
-        pass.debugName = ShaderIds::shadowDepth3D;
+        pass.debugName = ShaderIds::shadowDepth3DInstanced;
         device.BeginPass(pass);
         const auto drawCasters = [&](const Mat4& viewProjection) {
             DrawDepth(device, instances, joints, sets, cameraPosition, {viewProjection, wind.wind, wind.windPhase}, _batches.ShadowDraws(), _setDraws.ShadowDraws(), costs);

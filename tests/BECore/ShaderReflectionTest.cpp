@@ -105,7 +105,7 @@ namespace BECore::Tests {
         EngineEnvironment::EnsureCoreServices();
         const Vector<String> names = ShippedShaderNames();
         // A walk that finds only a part would pass the loop
-        EXPECT_GE(names.size(), 66u);
+        EXPECT_GE(names.size(), 63u);
         for (const String& name : names) {
             const Optional<ShaderInterface> shader = FindShaderInterface(PoolString::Intern(StringView(name)));
             ASSERT_TRUE(shader.has_value()) << name.c_str();
