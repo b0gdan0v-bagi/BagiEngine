@@ -45,18 +45,22 @@ namespace BECore::UIWebDetail {
         }
 
         /// A table scrolls its columns and its rows by itself, so `overflow` says nothing to it; of the `-be-scroll-*` properties it has the bar
-        void AddTableScroll(Attrs& attrs, const Resolved& r, UIWebReport* report) {
+        void AddTableScroll(Attrs& attrs, const Resolved& r, const CssNotes& notes) {
             if (r.scrollSnap) {
-                Note(report, "-be-scroll-snap does not apply to data-widget=\"table\": it does not snap");
+                notes.Add({"-be-scroll-snap"}, "-be-scroll-snap does not apply to data-widget=\"table\": it does not snap");
             }
             if (r.scrollBar && *r.scrollBar != UIScrollBarMode::Auto) {
                 attrs.Set("scrollBar", Format("{}", *r.scrollBar));
+            }
+            // The optional is set by the longhand only, the shorthand asks for no axis by name
+            if (r.overflowX == OverflowMode::Scroll) {
+                notes.Add({"overflow-x"}, "overflow-x is left out: data-widget=\"table\" scrolls down only");
             }
         }
 
         /// The icon, its placement and its colour, and the tooltip of a button; each only when set (a bad placement was reported when the node was added; a colour without an icon is reported
         /// here). A button has no placement: its icon is always left of the caption
-        void AddIcon(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+        void AddIcon(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, const CssNotes& notes) {
             const String* icon = html.FindAttribute("data-icon");
             if (icon != nullptr && !icon->empty()) {
                 attrs.Set("icon", *icon);
@@ -64,7 +68,7 @@ namespace BECore::UIWebDetail {
                     attrs.Set("iconTint", UIText::FormatColorRef(*r.iconColor));
                 }
             } else if (r.iconColor) {
-                Note(report, "-be-icon-color has no effect on a button without data-icon");
+                notes.Add({"-be-icon-color"}, "-be-icon-color has no effect on a button without data-icon");
             }
             if (const String* tooltip = html.FindAttribute("title"); tooltip != nullptr && !tooltip->empty()) {
                 attrs.Set("tooltip", *tooltip);
@@ -141,18 +145,19 @@ namespace BECore::UIWebDetail {
         return std::nullopt;
     }
 
-    void AddTransition(Attrs& attrs, const Resolved& r, UIWebReport* report) {
+    void AddTransition(Attrs& attrs, const Resolved& r, const CssNotes& notes) {
         if (r.opacity && *r.opacity != 1.0f) {
             attrs.Set("opacity", Number(*r.opacity));
         }
         const TransitionValue* transition = r.transition ? &*r.transition : nullptr;
         const bool slides = transition != nullptr && transition->transform;
         if (!slides && (r.transitionScale || r.transitionSlide)) {
-            Note(report, "-be-transition-scale and -be-transition-slide only apply with `transform` in transition");
+            notes.AddEach({r.transitionScale ? "-be-transition-scale" : "", r.transitionSlide ? "-be-transition-slide" : ""},
+                          "-be-transition-scale and -be-transition-slide only apply with `transform` in transition");
         }
         if (transition == nullptr || (!transition->fade && !slides)) {
             if (r.transitionInput) {
-                Note(report, "-be-transition-input only applies with `opacity` or `transform` in transition");
+                notes.Add({"-be-transition-input"}, "-be-transition-input only applies with `opacity` or `transform` in transition");
             }
         }
         if (transition == nullptr) {
@@ -162,7 +167,7 @@ namespace BECore::UIWebDetail {
             attrs.Set("stateDuration", Number(*transition->state));
         }
         if (slides && !r.transitionScale && !r.transitionSlide) {
-            Note(report, "a `transform` transition needs -be-transition-scale or -be-transition-slide to say where it starts");
+            notes.Add({"transition"}, "a `transform` transition needs -be-transition-scale or -be-transition-slide to say where it starts");
         }
         const float fade = transition->fade.value_or(0.0f);
         const float transform = slides && (r.transitionScale || r.transitionSlide) ? *transition->transform : 0.0f;
@@ -191,11 +196,11 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void AddBadge(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+    void AddBadge(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, const CssNotes& notes) {
         const String* bind = html.FindAttribute("data-badge");
         if (bind == nullptr || bind->empty()) {
             if (r.badgeColor) {
-                Note(report, "-be-badge-color applies to an element with data-badge only");
+                notes.Add({"-be-badge-color"}, "-be-badge-color applies to an element with data-badge only");
             }
             return;
         }
@@ -234,16 +239,16 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void DropListStack(Attrs& attrs, UIWebReport* report) {
+    void DropListStack(Attrs& attrs, const CssNotes& notes) {
         if (const String* align = attrs.Find("crossAlign"); align != nullptr && *align != "Stretch") {
-            Note(report, "align-items does not apply to data-widget=\"list\": its items start at the padding, and one with no size across fills the view");
+            notes.Add({"align-items"}, "align-items does not apply to data-widget=\"list\": its items start at the padding, and one with no size across fills the view");
         }
         for (const StringView key : {"layout", "direction", "crossAlign"}) {
             attrs.Remove(key);
         }
     }
 
-    void AddTree(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+    void AddTree(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, const CssNotes& notes) {
         AddAttribute(attrs, html, "data-select", "selectionBind");
         AddAttribute(attrs, html, "data-select-action", "selectAction");
         AddAttribute(attrs, html, "data-rename-action", "renameAction");
@@ -255,8 +260,12 @@ namespace BECore::UIWebDetail {
             attrs.Set("arrowColor", UIText::FormatColorRef(*r.textColor));
         }
         const String* align = attrs.Find("crossAlign");
-        if ((align != nullptr && *align != "Stretch") || attrs.Find("wrapChildren") != nullptr || (r.flex && r.flexDirection == "Horizontal")) {
-            Note(report, "align-items, flex-wrap and flex-direction: row do not apply to data-widget=\"tree\": its rows are one column, and one with no width fills the view");
+        const bool aligned = align != nullptr && *align != "Stretch";
+        const bool wraps = attrs.Find("wrapChildren") != nullptr;
+        const bool row = r.flex && r.flexDirection == "Horizontal";
+        if (aligned || wraps || row) {
+            notes.AddEach({aligned ? "align-items" : "", wraps ? "flex-wrap" : "", row ? "flex-direction" : ""},
+                          "align-items, flex-wrap and flex-direction: row do not apply to data-widget=\"tree\": its rows are one column, and one with no width fills the view");
         }
         for (const StringView key : {"layout", "direction", "crossAlign", "wrapChildren"}) {
             attrs.Remove(key);
@@ -269,10 +278,14 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void DropTableStack(Attrs& attrs, UIWebReport* report) {
+    void DropTableStack(Attrs& attrs, const CssNotes& notes) {
         const String* align = attrs.Find("crossAlign");
-        if ((align != nullptr && *align != "Stretch") || attrs.Find("padding") != nullptr || attrs.Find("wrapChildren") != nullptr) {
-            Note(report, "align-items, padding and flex-wrap do not apply to data-widget=\"table\", its header row or its row template: the table places their elements in its columns");
+        const bool aligned = align != nullptr && *align != "Stretch";
+        const bool padded = attrs.Find("padding") != nullptr;
+        const bool wraps = attrs.Find("wrapChildren") != nullptr;
+        if (aligned || padded || wraps) {
+            notes.AddEach({aligned ? "align-items" : "", padded ? "padding" : "", wraps ? "flex-wrap" : ""},
+                          "align-items, padding and flex-wrap do not apply to data-widget=\"table\", its header row or its row template: the table places their elements in its columns");
         }
         for (const StringView key : {"layout", "direction", "crossAlign", "padding", "wrapChildren"}) {
             attrs.Remove(key);
@@ -316,7 +329,7 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void AddBox(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
+    void AddBox(Attrs& attrs, const Resolved& r, WebKind kind, const CssNotes& notes) {
         if (r.cornerRadius && !r.cornerRadius->IsZero()) {
             attrs.Set("cornerRadius", UIText::FormatCorners(*r.cornerRadius));
         }
@@ -325,7 +338,7 @@ namespace BECore::UIWebDetail {
             attrs.Set("borderWidth", Number(*r.borderWidth));
             attrs.Set("borderColor", UIText::FormatColorRef(*r.borderColor));
         } else if (borderWanted) {
-            Note(report, "a border needs a color: `border: 1px solid <color>` or `border-color`");
+            notes.Add({"border", "border-width"}, "a border needs a color: `border: 1px solid <color>` or `border-color`");
         }
         if (r.gradient) {
             attrs.Set("gradientDirection", r.gradient->direction == UIGradientDirection::Horizontal ? "Horizontal" : "Vertical");
@@ -349,55 +362,55 @@ namespace BECore::UIWebDetail {
                     attrs.Set("partShape", "Round");
                 }
             } else {
-                Note(report, "-be-shape applies to a toggle, slider or progress bar only");
+                notes.Add({"-be-shape"}, "-be-shape applies to a toggle, slider or progress bar only");
             }
         }
     }
 
-    void AddWidgetColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
+    void AddWidgetColors(Attrs& attrs, const Resolved& r, WebKind kind, const CssNotes& notes) {
         const bool track = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress;
         const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll || kind == WebKind::List || kind == WebKind::Table || kind == WebKind::Tree;
         if (r.trackColor) {
             if (track) {
                 attrs.Set("trackColor", UIText::FormatColorRef(*r.trackColor));
             } else {
-                Note(report, "-be-track-color applies to a toggle, slider or progress bar only");
+                notes.Add({"-be-track-color"}, "-be-track-color applies to a toggle, slider or progress bar only");
             }
         }
         if (r.fillColor) {
             if (track) {
                 attrs.Set("fillColor", UIText::FormatColorRef(*r.fillColor));
             } else {
-                Note(report, "-be-fill-color applies to a toggle, slider or progress bar only");
+                notes.Add({"-be-fill-color"}, "-be-fill-color applies to a toggle, slider or progress bar only");
             }
         }
         if (r.dimColor) {
             if (kind == WebKind::Windows) {
                 attrs.Set("dimColor", UIText::FormatColorRef(*r.dimColor));
             } else {
-                Note(report, "-be-dim-color applies to an element with data-widget=\"windows\" only");
+                notes.Add({"-be-dim-color"}, "-be-dim-color applies to an element with data-widget=\"windows\" only");
             }
         }
         if (r.iconColor && kind != WebKind::Button) {
-            Note(report, "-be-icon-color applies to a button only");
+            notes.Add({"-be-icon-color"}, "-be-icon-color applies to a button only");
         }
         if (r.thumbColor) {
             if (thumb) {
                 attrs.Set("thumbColor", UIText::FormatColorRef(*r.thumbColor));
             } else {
-                Note(report, "-be-thumb-color applies to a toggle, slider or scroll view only (a progress bar has no thumb)");
+                notes.Add({"-be-thumb-color"}, "-be-thumb-color applies to a toggle, slider or scroll view only (a progress bar has no thumb)");
             }
         }
     }
 
-    void AddDerivedSwitchColors(Attrs& attrs, const Resolved& r, UIWebReport* report) {
+    void AddDerivedSwitchColors(Attrs& attrs, const Resolved& r, const CssNotes& notes) {
         if (!r.textColor) {
             return;
         }
         const auto given = [](const Optional<UIColor>& color) { return color && color->IsVisible(); };
         if (r.textColor->HasToken()) {
             if (!given(r.trackColor)) {
-                Note(report, "a toggle whose text color is a theme token needs -be-track-color: its off track cannot be derived from a token");
+                notes.Add({"color"}, "a toggle whose text color is a theme token needs -be-track-color: its off track cannot be derived from a token");
             }
             if (!given(r.thumbColor)) {
                 attrs.Set("thumbColor", UIText::FormatColorRef(*r.textColor));
@@ -415,7 +428,7 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void AddFieldColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
+    void AddFieldColors(Attrs& attrs, const Resolved& r, WebKind kind, const CssNotes& notes) {
         const auto add = [&](const Optional<UIColor>& color, const char* key, const char* property) {
             if (!color) {
                 return;
@@ -423,7 +436,7 @@ namespace BECore::UIWebDetail {
             if (kind == WebKind::Input) {
                 attrs.Set(key, UIText::FormatColorRef(*color));
             } else {
-                Note(report, Format("{} applies to an <input> only", property));
+                notes.Add({property}, Format("{} applies to an <input> only", property));
             }
         };
         add(r.placeholderColor, "placeholderColor", "-be-placeholder-color");
@@ -432,7 +445,7 @@ namespace BECore::UIWebDetail {
         add(r.focusColor, "focusColor", "-be-focus-color");
     }
 
-    void AddChartColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
+    void AddChartColors(Attrs& attrs, const Resolved& r, WebKind kind, const CssNotes& notes) {
         const auto add = [&](const Optional<UIColor>& color, const char* key, const char* property) {
             if (!color) {
                 return;
@@ -440,7 +453,7 @@ namespace BECore::UIWebDetail {
             if (kind == WebKind::Chart) {
                 attrs.Set(key, UIText::FormatColorRef(*color));
             } else {
-                Note(report, Format("{} applies to an element with data-widget=\"chart\" only", property));
+                notes.Add({property}, Format("{} applies to an element with data-widget=\"chart\" only", property));
             }
         };
         add(r.axisColor, "axisColor", "-be-axis-color");
@@ -452,7 +465,7 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void AddChart(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+    void AddChart(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, const CssNotes& notes) {
         for (const ChartAttribute& entry : kChartNumbers) {
             if (const auto number = ReadDouble(html, entry.attribute)) {
                 attrs.Set(entry.field, Format("{}", *number + 0.0));
@@ -477,16 +490,16 @@ namespace BECore::UIWebDetail {
         }
         if (r.pointerEvents && !*r.pointerEvents) {
             if (const String* readout = attrs.Find("readout"); readout != nullptr && *readout == "true") {
-                Note(report, "data-readout=\"true\" has no effect with pointer-events: none");
+                notes.Add({"pointer-events"}, "data-readout=\"true\" has no effect with pointer-events: none");
             }
             attrs.Set("readout", "false");
             if (zoom && *zoom != UIChartZoom::None) {
-                Note(report, "pointer-events: none does not keep the pointer off a chart with data-zoom: it takes the wheel and a drag");
+                notes.Add({"pointer-events"}, "pointer-events: none does not keep the pointer off a chart with data-zoom: it takes the wheel and a drag");
             }
         }
     }
 
-    void AddField(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+    void AddField(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, const CssNotes& notes) {
         if (const String* placeholder = html.FindAttribute("placeholder"); placeholder != nullptr && !placeholder->empty()) {
             attrs.Set("placeholder", *placeholder);
         }
@@ -505,14 +518,21 @@ namespace BECore::UIWebDetail {
         if (r.textColor) {
             attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
         }
-        if ((!r.textAlign.empty() && r.textAlign != "Left") || (!r.verticalAlign.empty() && r.verticalAlign != "Center")) {
-            Note(report, "text-align and vertical-align do not apply to an <input>: its line is left aligned and centred in the height");
+        const bool aligned = !r.textAlign.empty() && r.textAlign != "Left";
+        const bool raised = !r.verticalAlign.empty() && r.verticalAlign != "Center";
+        if (aligned || raised) {
+            notes.AddEach({aligned ? "text-align" : "", raised ? "vertical-align" : ""},
+                          "text-align and vertical-align do not apply to an <input>: its line is left aligned and centred in the height");
         }
-        if (r.textShadow || (r.textOutline && r.textOutline->width > 0.0f)) {
-            Note(report, "text-shadow and -be-text-outline do not apply to an <input>");
+        const bool outlined = r.textOutline && r.textOutline->width > 0.0f;
+        if (r.textShadow || outlined) {
+            notes.AddEach({r.textShadow ? "text-shadow" : "", outlined ? "-be-text-outline" : ""}, "text-shadow and -be-text-outline do not apply to an <input>");
         }
-        if (r.textOverflow == "Ellipsis" || r.textFit.value_or(false) || r.minFontSize) {
-            Note(report, "text-overflow, -be-text-fit and -be-min-font-size do not apply to an <input>: its line scrolls");
+        const bool elided = r.textOverflow == "Ellipsis";
+        const bool fitted = r.textFit.value_or(false);
+        if (elided || fitted || r.minFontSize) {
+            notes.AddEach({elided ? "text-overflow" : "", fitted ? "-be-text-fit" : "", r.minFontSize ? "-be-min-font-size" : ""},
+                          "text-overflow, -be-text-fit and -be-min-font-size do not apply to an <input>: its line scrolls");
         }
     }
 
@@ -522,13 +542,41 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void Note(UIWebReport* report, String message) {
-        if (report != nullptr) {
-            report->AddOnce(kCssSource, 0, std::move(message));
+    const UICssDeclaration* WinnerOf(const DeclarationList& declarations, std::initializer_list<StringView> properties) {
+        for (auto it = declarations.rbegin(); it != declarations.rend(); ++it) {
+            const UICssDeclaration& declaration = **it;
+            Resolved scratch;
+            if (std::find(properties.begin(), properties.end(), StringView(declaration.property)) != properties.end() && ApplyDeclaration(scratch, declaration) == ApplyResult::Applied) {
+                return &declaration;
+            }
+        }
+        return nullptr;
+    }
+
+    StringView SourceOf(const UICssSheet& sheet, const UICssDeclaration& declaration) {
+        return declaration.sourceId == UICssDeclaration::kHtmlSource ? kHtmlSource : StringView(sheet.sources[declaration.sourceId]);
+    }
+
+    void CssNotes::Add(std::initializer_list<StringView> properties, StringView reason) const {
+        if (_report == nullptr) {
+            return;
+        }
+        if (const UICssDeclaration* declaration = WinnerOf(_declarations, properties)) {
+            _report->AddOnce(
+                SourceOf(_sheet, *declaration), declaration->line,
+                Format("'{}: {}' on <{}>: {}", UIText::Excerpt(declaration->property).c_str(), UIText::Excerpt(declaration->value).c_str(), UIText::Excerpt(_tag).c_str(), String(reason).c_str()));
         }
     }
 
-    void AddPosition(Attrs& attrs, const Resolved& r, UIWebReport* report) {
+    void CssNotes::AddEach(std::initializer_list<StringView> properties, StringView reason) const {
+        for (const StringView property : properties) {
+            if (!property.empty()) {
+                Add({property}, reason);
+            }
+        }
+    }
+
+    void AddPosition(Attrs& attrs, const Resolved& r, const CssNotes& notes) {
         const bool explicitAnchor = !r.anchor.empty();
         // Without an anchor each axis is read alone: both sides and no size stretch it, both sides and a size keep the first side
         const bool pairX = r.left && r.right;
@@ -541,13 +589,21 @@ namespace BECore::UIWebDetail {
         if (!explicitAnchor) {
             anchor = stretchX && stretchY ? "Stretch" : toBottom ? (toRight ? "BottomRight" : "BottomLeft") : (toRight ? "TopRight" : "TopLeft");
             if (pairX && r.width) {
-                Note(report, "right is ignored: the element has a width, so left places it");
+                notes.Add({"right", "inset"}, "right is ignored: the element has a width, so left places it");
             }
             if (pairY && r.height) {
-                Note(report, "bottom is ignored: the element has a height, so top places it");
+                notes.Add({"bottom", "inset"}, "bottom is ignored: the element has a height, so top places it");
             }
         } else if (anchor != "Stretch" && ((pairX && !r.width) || (pairY && !r.height))) {
-            Note(report, "two opposite sides do not stretch an element with an explicit anchor: give it a size, leave the anchor out or use anchor: stretch");
+            constexpr StringView kNoStretch = "two opposite sides do not stretch an element with an explicit anchor: give it a size, leave the anchor out or use anchor: stretch";
+            if (pairX && !r.width) {
+                notes.Add({"left", "inset"}, kNoStretch);
+                notes.Add({"right", "inset"}, kNoStretch);
+            }
+            if (pairY && !r.height) {
+                notes.Add({"top", "inset"}, kNoStretch);
+                notes.Add({"bottom", "inset"}, kNoStretch);
+            }
         }
         if (anchor != "TopLeft" && (anchor == "Stretch" || (!stretchX && !stretchY))) {
             attrs.Set("anchor", anchor);
@@ -569,7 +625,7 @@ namespace BECore::UIWebDetail {
             attrs.Set("margin", UIText::FormatEdges(edges));
         }
         if ((!fillX && (margin.left != 0.0f || margin.right != 0.0f)) || (!fillY && (margin.top != 0.0f || margin.bottom != 0.0f))) {
-            Note(report, "margin only applies to an element that fills its parent (inset on all sides, or anchor: stretch); use left, top, right, bottom or gap");
+            notes.Add({"margin"}, "margin only applies to an element that fills its parent (inset on all sides, or anchor: stretch); use left, top, right, bottom or gap");
         }
         if (anchor == "Stretch") {
             return;
@@ -617,13 +673,16 @@ namespace BECore::UIWebDetail {
                 attrs.Set("aspectMode", "Fill");
             }
         }
+        if (r.flexGrow && *r.flexGrow != 0.0f) {
+            attrs.Set("flex", Number(*r.flexGrow));
+        }
     }
 
-    void AddImageFit(Attrs& attrs, const Resolved& r, UIWebReport* report) {
+    void AddImageFit(Attrs& attrs, const Resolved& r, const CssNotes& notes) {
         if (r.objectFit == "fill") {
             attrs.Set("stretch", "true");
         } else if (r.objectFit == "cover") {
-            Note(report, "object-fit: cover is not supported on an <img>: it keeps its proportions inside the box (contain) or fills it (fill)");
+            notes.Add({"object-fit"}, "object-fit: cover is not supported on an <img>: it keeps its proportions inside the box (contain) or fills it (fill)");
         }
     }
 
@@ -639,9 +698,9 @@ namespace BECore::UIWebDetail {
         return ContentAxisOf(r);
     }
 
-    void AddScroll(Attrs& attrs, const Resolved& r, WebKind kind, const String& tag, UIWebReport* report) {
+    void AddScroll(Attrs& attrs, const Resolved& r, WebKind kind, const String& tag, const CssNotes& notes) {
         if (kind == WebKind::Table) {
-            AddTableScroll(attrs, r, report);
+            AddTableScroll(attrs, r, notes);
             return;
         }
         const OverflowMode x = r.overflowX.value_or(r.overflow);
@@ -651,7 +710,7 @@ namespace BECore::UIWebDetail {
         Optional<UIScrollAxis> axis = ScrollAxisOf(r);
         if (tree) {
             if (x == OverflowMode::Scroll && y != OverflowMode::Scroll) {
-                Note(report, "data-widget=\"tree\" scrolls down only: overflow-x is left out");
+                notes.Add({"overflow-x", "overflow"}, "data-widget=\"tree\" scrolls down only: overflow-x is left out");
             }
             axis = UIScrollAxis::Vertical;
         } else if (list && !axis) {
@@ -659,18 +718,31 @@ namespace BECore::UIWebDetail {
         }
         if (axis) {
             attrs.Set("scrollAxis", Format("{}", *axis));
-        } else if (x == OverflowMode::Hidden || y == OverflowMode::Hidden) {
-            Note(report, "overflow: hidden is not supported: only a scrolling element (overflow: auto or scroll) cuts its content");
+        } else {
+            constexpr StringView kNoClip = "overflow: hidden is not supported: only a scrolling element (overflow: auto or scroll) cuts its content";
+            if (x == OverflowMode::Hidden) {
+                notes.Add({"overflow-x", "overflow"}, kNoClip);
+            }
+            if (y == OverflowMode::Hidden) {
+                notes.Add({"overflow-y", "overflow"}, kNoClip);
+            }
         }
         if ((r.overflowX || r.overflowY) && x == OverflowMode::Scroll && y == OverflowMode::Scroll) {
-            Note(report, "a scroll view moves along one axis, not both: the one its content runs along is taken");
+            notes.AddEach({r.overflowX ? "overflow-x" : "", r.overflowY ? "overflow-y" : ""}, "a scroll view moves along one axis, not both: the one its content runs along is taken");
         }
         if (kind != WebKind::Scroll && !list) {
             if (axis) {
-                Note(report, Format("overflow is left out on a <{}>: a button, a widget, an image, an input or a text does not scroll (put it in a <div> that does)", tag.c_str()));
+                const String reason = Format("overflow is left out on a <{}>: a button, a widget, an image, an input or a text does not scroll (put it in a <div> that does)", tag.c_str());
+                if (x == OverflowMode::Scroll) {
+                    notes.Add({"overflow-x", "overflow"}, reason);
+                }
+                if (y == OverflowMode::Scroll) {
+                    notes.Add({"overflow-y", "overflow"}, reason);
+                }
             }
             if (r.scrollSnap || r.scrollBar) {
-                Note(report, "-be-scroll-snap and -be-scroll-bar apply to a scroll view only (overflow: auto or scroll)");
+                notes.AddEach({r.scrollSnap ? "-be-scroll-snap" : "", r.scrollBar ? "-be-scroll-bar" : ""},
+                              "-be-scroll-snap and -be-scroll-bar apply to a scroll view only (overflow: auto or scroll)");
             }
             return;
         }
@@ -682,12 +754,14 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void AddStack(Attrs& attrs, const Resolved& r, UIWebReport* report) {
+    void AddStack(Attrs& attrs, const Resolved& r, const CssNotes& notes) {
         if (!r.flex) {
             // A zero is what there is anyway: a universal reset says it of every element
             const bool padded = r.padding && !(*r.padding == UIEdges{});
             if (r.gap || padded || !r.flexDirection.empty() || r.wrapChildren || !r.alignItems.empty()) {
-                Note(report, "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex");
+                notes.AddEach({r.gap ? "gap" : "", r.gap ? "row-gap" : "", r.gap ? "column-gap" : "", padded ? "padding" : "", r.flexDirection.empty() ? "" : "flex-direction",
+                               r.wrapChildren ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"},
+                              "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex");
             }
             return;
         }
@@ -710,7 +784,7 @@ namespace BECore::UIWebDetail {
         }
     }
 
-    void AddText(Attrs& attrs, const Resolved& r, const WebNode& node, const UIHtmlNode& html, UIWebReport* report) {
+    void AddText(Attrs& attrs, const Resolved& r, const WebNode& node, const UIHtmlNode& html, const CssNotes& notes) {
         attrs.Set("text", node.text);
         AddFont(attrs, r);
         if (r.textOutline && r.textOutline->width > 0.0f) {
@@ -750,7 +824,7 @@ namespace BECore::UIWebDetail {
                 attrs.Set("value", *value);
             }
             AddDisabled(attrs, html);
-            AddIcon(attrs, r, html, report);
+            AddIcon(attrs, r, html, notes);
         }
     }
 

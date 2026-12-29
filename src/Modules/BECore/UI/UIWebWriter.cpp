@@ -327,18 +327,12 @@ namespace BECore {
                 if (!node.name.empty()) {
                     element.append_attribute("name") = node.name.c_str();
                 }
-                bool ownStack = false;
                 for (const auto& [key, value] : attrs.Entries()) {
                     const bool moved = IsKeyOf(kTextComponentKeys, key) || IsKeyOf(kToggleKeys, key) || IsKeyOf(kSwitchKeys, key) || IsComponentKey(key) || key == "disabled" || key == "fontSize";
                     const bool stack = IsKeyOf(kStackKeys, key);  // the row is a stack of its own
-                    ownStack |= stack;
                     if (!moved && !stack) {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
-                }
-                if (ownStack) {
-                    _report.AddOnce(kHtmlSource, _document.nodes[node.html].line,
-                                    "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out");
                 }
                 element.append_attribute("layout") = "Stack";
                 element.append_attribute("direction") = "Horizontal";
