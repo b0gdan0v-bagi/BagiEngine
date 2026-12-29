@@ -155,6 +155,11 @@ namespace BECore {
         return GetInstance()._mainWindowManager->GetMainWindow();
     }
 
+    Scene* CoreManager::FindActiveScene() {
+        const SceneManager* const scenes = FindSceneManager();
+        return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+    }
+
     TaskManager& CoreManager::GetTaskManager() {
         return TaskManager::GetInstance();
     }
@@ -269,10 +274,7 @@ namespace BECore {
         _controlService->SetPause(_pause.get());
         RegisterControlBuiltins(*_controlService);
         RegisterUIControl(*_controlService);
-        const auto activeScene = [] {
-            SceneManager* scenes = FindSceneManager();
-            return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
-        };
+        const auto activeScene = [] { return FindActiveScene(); };
         // A client's new names are content only in the editor; a game keeps the pool closed to it
         const auto authoring = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneControl(*_controlService, activeScene, authoring, _sceneEditHistory.get());

@@ -159,6 +159,9 @@ namespace BECore {
             return GetInstance()._sceneManager.Get();
         }
 
+        /// The scene manager's active scene, or null while there is no manager or no scene
+        static Scene* FindActiveScene();
+
         static TextureLibrary& GetTextureLibrary() {
             return *GetInstance()._textureLibrary;
         }

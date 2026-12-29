@@ -38,9 +38,9 @@ namespace BECore {
     /**
      * @brief The model of the Activity panel asset: the journal of the control API, who did what.
      *
-     * Commands: `activity.clear` empties the journal; `activity.selectNode` asks the scene editor (SelectSceneNodeRequestEvent) to select the node of the
-     * active scene whose runtime id is the argument, and does nothing for a node that is gone, an argument that is no id or no scene. The rows are made
-     * again only when the journal's version moved, so a frame with nothing new allocates nothing.
+     * Commands: `activity.clear` empties the journal; `activity.selectNode` selects the node of the active scene whose runtime id is the argument
+     * (`JumpToSceneNode`, which warns about a node that is gone or no scene); an argument that is no id does nothing. The rows are made again only when
+     * the journal's version moved, so a frame with nothing new allocates nothing.
      */
     class ActivityPanelModel : public IPanelModel {
         BE_CLASS(ActivityPanelModel)

@@ -2,7 +2,7 @@
 
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Scene.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/TerminalChatModel.gen.hpp>
 #include <SDL3/SDL_platform_defines.h>
@@ -312,8 +312,7 @@ namespace BECore {
         }
         // The rule reads the newest steps by reference and allocates nothing, so it is asked each frame: the history's position, an open group, a scene
         // switch and a person's step on top each change the answer, and none of them has a signal of its own
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         _view.canRevert = FindRevertableSteps(CoreManager::GetSceneEditHistory(), scene, chat.clientName) > 0;
     }
 
@@ -384,8 +383,7 @@ namespace BECore {
     }
 
     void TerminalChatModel::RevertChat() {
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
         const size_t count = FindRevertableSteps(history, scene, _view.clientText);
         if (count == 0 || !RevertClientSteps(history, *scene, count)) {

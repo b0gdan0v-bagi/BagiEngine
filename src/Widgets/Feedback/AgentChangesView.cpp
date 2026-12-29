@@ -1,14 +1,13 @@
 #include "AgentChangesView.h"
 
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneNode.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/SceneNodeJump.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -320,20 +319,10 @@ namespace BECore {
             ImGui::PopID();
         }
 
-        void ShowNode(uint64_t id) {
-            Scene* const scene = AgentChanges::GetInstance().GetActiveScene();
-            if (scene == nullptr) {
-                return;
-            }
-            if (const SceneNode* const node = FindNodeByRuntimeId(scene->GetRootNode(), id)) {
-                SelectSceneNodeRequestEvent::Emit(scene, node);
-            }
-        }
-
         void CarryOut(const Press& press) {
             // Each of these is the last use of what the press points at
             if (press.node != nullptr) {
-                ShowNode(press.node->node);
+                JumpToSceneNode(AgentChanges::GetInstance().GetActiveScene(), press.node->node, press.node->nodePath);
             } else if (!press.file.empty()) {
                 AssetRevealRequestEvent::Emit(PoolString::Intern(press.file));
             } else if (press.autoKeep) {

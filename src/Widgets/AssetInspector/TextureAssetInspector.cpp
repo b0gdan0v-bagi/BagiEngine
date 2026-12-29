@@ -7,7 +7,6 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetBrowser/LoadedTerrains.h>
@@ -183,8 +182,7 @@ namespace BECore {
     }
 
     void TextureAssetInspector::DrawSceneUsers() {
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         // The scene of an attached program is not here to be walked
         if (scene == nullptr || RemoteSessionRegistry::GetInstance().GetRemote() != nullptr) {
             return;
