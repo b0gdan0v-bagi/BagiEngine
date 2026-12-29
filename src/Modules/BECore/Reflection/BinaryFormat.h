@@ -86,7 +86,7 @@ namespace BECore::BinaryFormat {
         inline constexpr uint8_t PoolString = 15;  ///< Versions 2 and 3: a u32 index into the string table or the pool section
     }  // namespace Tag
 
-    /// Bool..Double, String and PoolString: entries read by Read() / ReadAttribute().
+    /// Bool..Double, String and PoolString: entries read by ReadAttribute().
     constexpr bool IsScalarTag(uint8_t tag) {
         return (tag >= Tag::Bool && tag <= Tag::String) || tag == Tag::PoolString;
     }
@@ -373,50 +373,46 @@ namespace BECore::BinaryFormat {
         return true;
     }
 
-    namespace Detail {
-
-        /// ParseEntryV2 and ParseEntryV3: the name is index into @p names, a PoolString payload is an index below @p stringCount
-        inline bool ParseTabledEntry(const uint8_t* data, size_t position, size_t scopeEnd, const StringTable& names, size_t stringCount, EntryView& outEntry) {
-            constexpr size_t entryHeaderSize = sizeof(uint8_t) + sizeof(uint32_t);
-            if (position > scopeEnd || scopeEnd - position < entryHeaderSize) {
-                return false;
-            }
-
-            const uint8_t tag = data[position];
-            const uint32_t nameIndex = Load<uint32_t>(data + position + sizeof(uint8_t));
-            if (nameIndex >= names.count) {
-                return false;
-            }
-
-            const size_t payloadBegin = position + entryHeaderSize;
-            size_t end = 0;
-            if (!PayloadEnd(data, tag, payloadBegin, scopeEnd, end)) {
-                return false;
-            }
-            if (tag == Tag::PoolString && Load<uint32_t>(data + payloadBegin) >= stringCount) {
-                return false;
-            }
-
-            outEntry.tag = tag;
-            outEntry.name = names.Get(nameIndex);
-            outEntry.nameIndex = nameIndex;
-            outEntry.payloadBegin = payloadBegin;
-            outEntry.end = end;
-            return true;
+    /**
+     * @brief Parse the entry of a version 2 or 3 stream that starts at @p position inside [position, scopeEnd)
+     *
+     * As ParseEntry, and also checks that the name index is below the count of @p names, which the name is resolved through
+     * and which must outlive the entry, and that the index of a Tag::PoolString payload is below @p stringCount: the
+     * table's count in version 2, the count of the pool section's entries in version 3.
+     *
+     * @return false if the entry is truncated, has an unknown tag or an index outside its table
+     */
+    inline bool ParseTabledEntry(const uint8_t* data, size_t position, size_t scopeEnd, const StringTable& names, size_t stringCount, EntryView& outEntry) {
+        constexpr size_t entryHeaderSize = sizeof(uint8_t) + sizeof(uint32_t);
+        if (position > scopeEnd || scopeEnd - position < entryHeaderSize) {
+            return false;
         }
 
-    }  // namespace Detail
+        const uint8_t tag = data[position];
+        const uint32_t nameIndex = Load<uint32_t>(data + position + sizeof(uint8_t));
+        if (nameIndex >= names.count) {
+            return false;
+        }
 
-    /**
-     * @brief Parse the version 2 entry that starts at @p position inside [position, scopeEnd)
-     *
-     * As ParseEntry, and also checks that the name index (and, for Tag::PoolString, the string index) is below the
-     * table's count; the name is resolved through @p table, which must outlive the entry.
-     *
-     * @return false if the entry is truncated, has an unknown tag or an index outside the table
-     */
-    inline bool ParseEntryV2(const uint8_t* data, size_t position, size_t scopeEnd, const StringTable& table, EntryView& outEntry) {
-        return Detail::ParseTabledEntry(data, position, scopeEnd, table, table.count, outEntry);
+        const size_t payloadBegin = position + entryHeaderSize;
+        size_t end = 0;
+        if (!Detail::PayloadEnd(data, tag, payloadBegin, scopeEnd, end)) {
+            return false;
+        }
+        if (tag == Tag::PoolString && Load<uint32_t>(data + payloadBegin) >= stringCount) {
+            return false;
+        }
+
+        outEntry.tag = tag;
+        outEntry.name = names.Get(nameIndex);
+        outEntry.nameIndex = nameIndex;
+        outEntry.payloadBegin = payloadBegin;
+        outEntry.end = end;
+        return true;
+    }
+
+    [[deprecated("use ParseTabledEntry")]] inline bool ParseEntryV2(const uint8_t* data, size_t position, size_t scopeEnd, const StringTable& table, EntryView& outEntry) {
+        return ParseTabledEntry(data, position, scopeEnd, table, table.count, outEntry);
     }
 
     /**
@@ -550,15 +546,8 @@ namespace BECore::BinaryFormat {
         return state;
     }
 
-    /**
-     * @brief Parse the version 3 entry that starts at @p position inside [position, scopeEnd)
-     *
-     * As ParseEntryV2, but a Tag::PoolString payload is an index of the pool section's entries, so it must be below @p poolCount.
-     *
-     * @return false if the entry is truncated, has an unknown tag or an index outside its table
-     */
-    inline bool ParseEntryV3(const uint8_t* data, size_t position, size_t scopeEnd, const StringTable& nameTable, size_t poolCount, EntryView& outEntry) {
-        return Detail::ParseTabledEntry(data, position, scopeEnd, nameTable, poolCount, outEntry);
+    [[deprecated("use ParseTabledEntry")]] inline bool ParseEntryV3(const uint8_t* data, size_t position, size_t scopeEnd, const StringTable& nameTable, size_t poolCount, EntryView& outEntry) {
+        return ParseTabledEntry(data, position, scopeEnd, nameTable, poolCount, outEntry);
     }
 
 }  // namespace BECore::BinaryFormat

@@ -209,6 +209,9 @@ namespace BECore::Tests {
         }
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlStrictValuesTest, ReadOfAChildElementIsStrictToo) {
         XmlDeserializer deserializer;
         deserializer.SetStrictValues(true);
@@ -250,6 +253,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(b);
         EXPECT_FALSE(deserializer.HasErrors());
     }
+#pragma GCC diagnostic pop
 
     TEST(XmlStrictValuesTest, TheFlagHoldsInsideNestedObjects) {
         XmlDeserializer deserializer;

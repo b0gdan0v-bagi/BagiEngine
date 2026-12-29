@@ -2,8 +2,8 @@
 
 #include <BECore/Config/XmlLineIndex.h>
 #include <BECore/File/Path.h>
-#include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/LinearArena.h>
+#include <BECore/Reflection/AskedNames.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <pugixml.hpp>
 
@@ -68,19 +68,19 @@ namespace BECore {
          */
         bool LoadFromXmlNode(const XmlNode& node, const XmlLineIndex* lines = nullptr);
 
-        bool Read(StringView name, bool& outValue) override;
-        bool Read(StringView name, int8_t& outValue) override;
-        bool Read(StringView name, uint8_t& outValue) override;
-        bool Read(StringView name, int16_t& outValue) override;
-        bool Read(StringView name, uint16_t& outValue) override;
-        bool Read(StringView name, int32_t& outValue) override;
-        bool Read(StringView name, uint32_t& outValue) override;
-        bool Read(StringView name, int64_t& outValue) override;
-        bool Read(StringView name, uint64_t& outValue) override;
-        bool Read(StringView name, float& outValue) override;
-        bool Read(StringView name, double& outValue) override;
-        bool Read(StringView name, String& outValue) override;
-        bool Read(StringView name, PoolString& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, bool& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, int8_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, uint8_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, int16_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, uint16_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, int32_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, uint32_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, int64_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, uint64_t& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, float& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, double& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, String& outValue) override;
+        [[deprecated("use ReadAttribute")]] bool Read(StringView name, PoolString& outValue) override;
 
         bool ReadAttribute(StringView name, bool& outValue) override;
         bool ReadAttribute(StringView name, int8_t& outValue) override;
@@ -195,14 +195,13 @@ namespace BECore {
         /// What one open node was asked for; in lockstep with _nodeStack while the scopes are tracked. The lists and the text of the names sit in
         /// the deserializer's arena from the mark of the scope on, and CloseScope gives them back.
         struct Scope {
-            Scope(pugi::xml_node openNode, LinearArena& arena, const LinearArena::Mark& openMark)
-                : node(openNode), mark(openMark), askedAttributes(ArenaAllocator(arena)), askedElements(ArenaAllocator(arena)), readElements(ArenaAllocator(arena)) {}
+            Scope(pugi::xml_node openNode, LinearArena& arena, const LinearArena::Mark& openMark) : node(openNode), mark(openMark), askedAttributes(arena), askedElements(arena), readElements(arena) {}
 
             pugi::xml_node node;
             LinearArena::Mark mark;
-            ArenaVector<StringView> askedAttributes;
-            ArenaVector<StringView> askedElements;
-            ArenaVector<StringView> readElements;  // under strict layout: the elements a read asked for, not NoteKnownKey; one of each may be there
+            AskedNames askedAttributes;
+            AskedNames askedElements;
+            AskedNames readElements;  // under strict layout: the elements a read asked for, not NoteKnownKey; one of each may be there
             bool isArray = false;
             bool takesEveryElement = false;  // an array of elements of any name: no child element of it is unknown
             bool isSkipped = false;          // SkipScope: no key of it is unknown
@@ -219,9 +218,6 @@ namespace BECore {
 
         /// The arena of the scopes, made when first needed: a deserializer that never tracks scopes holds none
         LinearArena& GetScopeArena() const;
-
-        /// Adds @p name to @p names unless it is there; the text is copied into the arena, because a caller's name may be a temporary
-        void AddAskedName(ArenaVector<StringView>& names, StringView name) const;
 
         /// Notes that a key was asked of the current node, as an attribute and / or as a child element (const: HasKey asks too). The scope of
         /// that node, valid until another one opens; nullptr when scopes are not tracked
@@ -243,8 +239,6 @@ namespace BECore {
 
         /// The finding of one unknown name; @p scope gives the names to suggest from
         void ReportUnknown(const Scope& scope, StringView kind, StringView name);
-
-        bool FindingsFull() const;
 
         /// The strict-layout faults of one scope's node
         void CheckScopeLayout(const Scope& scope);

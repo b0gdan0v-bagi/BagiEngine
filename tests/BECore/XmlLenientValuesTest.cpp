@@ -23,6 +23,9 @@ namespace BECore::Tests {
             EXPECT_TRUE(deserializer.LoadFromString(StringView(xml)));
         }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
         template <typename T, size_t N>
         void ExpectLenient(const LenientCase<T> (&cases)[N]) {
             for (const LenientCase<T>& testCase : cases) {
@@ -83,6 +86,7 @@ namespace BECore::Tests {
             EXPECT_EQ(StringView(root.child("e").text().get()), expected);
             EXPECT_EQ(StringView(root.attribute("a").value()), expected);
         }
+#pragma GCC diagnostic pop
 
     }  // namespace
 
@@ -157,6 +161,9 @@ namespace BECore::Tests {
         ExpectMissingKey<double>();
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlLenientValuesTest, MissingTextKey) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString("<root/>"));
@@ -173,6 +180,7 @@ namespace BECore::Tests {
         EXPECT_EQ(text, "kept");
         EXPECT_EQ(pooled, "kept"_intern);
     }
+#pragma GCC diagnostic pop
 
     TEST(XmlLenientValuesTest, EveryNumberAndBoolIsStrictWhenAsked) {
         ExpectStrictRefusal<bool>();

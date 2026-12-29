@@ -49,6 +49,9 @@ namespace BECore {
     /**
      * @brief Interface for deserialization (reading data)
      *
+     * A value is read with ReadAttribute. The deprecated `Read` is a second form that only an XML document tells apart, as the text of a
+     * child element: by default it is ReadAttribute behind FindsElement, so a reader with one form of a value overrides only those.
+     *
      * Path tracking is maintained automatically when subclasses call
      * PushPathSegment / PushPathArrayIndex / PopPathSegment in their
      * BeginObject / EndObject / BeginArray / EndArray / BeginArrayElement /
@@ -58,32 +61,47 @@ namespace BECore {
     public:
         virtual ~IDeserializer() = default;
 
-        // =================================================================
-        // Primitive types deserialization (from child elements)
-        // =================================================================
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, bool& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, int8_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, uint8_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, int16_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, uint16_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, int32_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, uint32_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, int64_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, uint64_t& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, float& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, double& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, String& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
+        [[deprecated("use ReadAttribute")]] virtual bool Read(StringView name, PoolString& outValue) {
+            return FindsElement(name) && ReadAttribute(name, outValue);
+        }
 
-        virtual bool Read(StringView name, bool& outValue) = 0;
-        virtual bool Read(StringView name, int8_t& outValue) = 0;
-        virtual bool Read(StringView name, uint8_t& outValue) = 0;
-        virtual bool Read(StringView name, int16_t& outValue) = 0;
-        virtual bool Read(StringView name, uint16_t& outValue) = 0;
-        virtual bool Read(StringView name, int32_t& outValue) = 0;
-        virtual bool Read(StringView name, uint32_t& outValue) = 0;
-        virtual bool Read(StringView name, int64_t& outValue) = 0;
-        virtual bool Read(StringView name, uint64_t& outValue) = 0;
-        virtual bool Read(StringView name, float& outValue) = 0;
-        virtual bool Read(StringView name, double& outValue) = 0;
-
-        // =================================================================
-        // String types deserialization (from child elements)
-        // =================================================================
-
-        virtual bool Read(StringView name, String& outValue) = 0;
-        virtual bool Read(StringView name, PoolString& outValue) = 0;
-
-        // =================================================================
-        // Attribute deserialization (from XML attributes, inline for binary)
-        // =================================================================
+        // Read from XML attributes; inline in binary
 
         virtual bool ReadAttribute(StringView name, bool& outValue) = 0;
         virtual bool ReadAttribute(StringView name, int8_t& outValue) = 0;
@@ -108,10 +126,7 @@ namespace BECore {
          */
         virtual bool ReadAttributeView(StringView name, StringView& outView);
 
-        // =================================================================
-        // Links to live objects of a scene (`LinkTraits.h`). A reader that cannot find one reads nothing and answers false, so content that
-        // names one has an unknown key
-        // =================================================================
+        // Links to live objects of a scene (`LinkTraits.h`). A reader that cannot find one reads nothing and answers false, so content that names one has an unknown key
 
         virtual bool ReadNodeLink(StringView /*name*/, SceneNode*& /*outNode*/) {
             return false;
@@ -121,10 +136,6 @@ namespace BECore {
         virtual bool ReadComponentLink(StringView /*name*/, StringView /*typeName*/, IComponent*& /*outComponent*/) {
             return false;
         }
-
-        // =================================================================
-        // Strict values
-        // =================================================================
 
         /**
          * @brief Opt in to strict reading of numbers and booleans from text
@@ -145,10 +156,6 @@ namespace BECore {
             return false;
         }
 
-        // =================================================================
-        // Strict layout
-        // =================================================================
-
         /**
          * @brief Opt in to errors for what a read would pass over in silence: a key written twice, a text nothing reads, a second root
          *
@@ -164,10 +171,6 @@ namespace BECore {
         virtual bool IsStrictLayout() const {
             return false;
         }
-
-        // =================================================================
-        // Names of the input
-        // =================================================================
 
         /**
          * @brief Choose the PoolNameMode; Intern by default
@@ -197,10 +200,6 @@ namespace BECore {
          * an error, a text over ReaderLimits::kMaxPoolStringBytes.
          */
         [[nodiscard]] Optional<PoolString> MakePoolName(StringView key, StringView text);
-
-        // =================================================================
-        // Load diagnostics
-        // =================================================================
 
         /**
          * @brief Choose what ReportFinding does; Off by default, and the same for every format
@@ -330,10 +329,6 @@ namespace BECore {
             RecordFinding(key, message);
         }
 
-        // =================================================================
-        // Unknown types of factory objects
-        // =================================================================
-
         /**
          * @brief Note that an element of the type @p typeName loaded as a plain @p baseName; each pair is kept once
          *
@@ -345,10 +340,6 @@ namespace BECore {
         const Vector<UnknownFactoryType>& GetUnknownTypes() const {
             return _unknownTypes;
         }
-
-        // =================================================================
-        // Purpose filter (asset parts)
-        // =================================================================
 
         /**
          * @brief Load one part of an asset only: a reflected type of another purpose is refused
@@ -380,17 +371,9 @@ namespace BECore {
             return false;
         }
 
-        // =================================================================
-        // Error tracking
-        // =================================================================
-
         virtual bool HasErrors() const = 0;
         virtual const Vector<DeserializeError>& GetErrors() const = 0;
         virtual void ClearErrors() = 0;
-
-        // =================================================================
-        // Path-based error reporting (non-virtual, uses path stack)
-        // =================================================================
 
         /**
          * @brief Build the full path string from the current path stack + key
@@ -433,6 +416,18 @@ namespace BECore {
         IDeserializer& operator=(const IDeserializer&) = default;
         IDeserializer(IDeserializer&&) = default;
         IDeserializer& operator=(IDeserializer&&) = default;
+
+        /**
+         * @brief Whether the deprecated `Read` of @p name goes on to read; on false it reads nothing and answers false
+         *
+         * True by default, which leaves a missing key to ReadAttribute. A reader whose `Read` reports a missing element does it here.
+         */
+        virtual bool FindsElement(StringView /*name*/) {
+            return true;
+        }
+
+        /// Whether the list the findings go to (the warnings under `Warn`, else the errors) holds all it records, so a check may stop looking
+        bool FindingsFull() const;
 
         /**
          * @brief Whether a text of @p length bytes may become a PoolString; when not, reports the limit and the length under @p key

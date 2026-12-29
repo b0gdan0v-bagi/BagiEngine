@@ -100,6 +100,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(HasErrorContaining(missing, "XML file not found"));
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReaderLimitsTest, XmlRefusedLoadLeavesNothingReadable) {
         XmlDeserializer reader;
         ASSERT_TRUE(reader.LoadFromString("<root><a><b x=\"1\"/></a></root>"));
@@ -109,7 +112,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(reader.LoadFromString("<"));
         int32_t value = 0;
         EXPECT_FALSE(reader.BeginObject("a"));
-        EXPECT_FALSE(reader.Read("x", value));
+        EXPECT_FALSE(reader.ReadAttribute("x", value));
         EXPECT_FALSE(reader.BeginObject("b"));
 
         EXPECT_FALSE(reader.LoadFromFile(SystemTempDirectory()));
@@ -124,6 +127,7 @@ namespace BECore::Tests {
         ASSERT_EQ(reader.GetErrors().size(), 1u);
         EXPECT_EQ(reader.GetErrors()[0].path, "a.nothing");
     }
+#pragma GCC diagnostic pop
 
     TEST(ReaderLimitsTest, XmlTextIsUtf8WhateverItStartsWith) {
         // The first bytes of a UTF-16 and of a UTF-32 text: not decoded, and the view into the middle of a buffer is not read as words
@@ -205,6 +209,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(HasErrorContaining(beyond, "more elements than the limit"));
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReaderLimitsTest, XmlErrorsAreBoundedAndCut) {
         XmlDeserializer reader;
         ASSERT_TRUE(reader.LoadFromString("<root/>"));
@@ -225,6 +232,7 @@ namespace BECore::Tests {
         reader.Read("one", value);
         EXPECT_EQ(reader.GetErrors().size(), 1u);
     }
+#pragma GCC diagnostic pop
 
     TEST(ReaderLimitsTest, XmlStrictErrorQuotesAShortPieceOfTheValue) {
         const String junk(1000, 'z');
@@ -282,6 +290,9 @@ namespace BECore::Tests {
 
     }  // namespace
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReaderLimitsTest, XmlPoolStringAtTheCapIsReadAndOneByteOverIsRefused) {
         const String atCap = PoolStringText('p', ReaderLimits::kMaxPoolStringBytes);
         const String overCap = PoolStringText('q', ReaderLimits::kMaxPoolStringBytes + 1);
@@ -326,6 +337,7 @@ namespace BECore::Tests {
         EXPECT_EQ(element, longText);
         EXPECT_FALSE(reader.HasErrors());
     }
+#pragma GCC diagnostic pop
 
     TEST(ReaderLimitsTest, BinaryPoolStringAtTheCapIsReadAndOneByteOverIsRefused) {
         const String atCap = PoolStringText('b', ReaderLimits::kMaxPoolStringBytes);
@@ -333,15 +345,15 @@ namespace BECore::Tests {
         BinarySerializer writer;
         writer.WriteAttribute("attr", atCap);
         writer.WriteAttribute("tooLong", overCap);
-        writer.Write("element", atCap);
-        writer.Write("tooLongElement", overCap);
+        writer.WriteAttribute("element", atCap);
+        writer.WriteAttribute("tooLongElement", overCap);
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromBuffer(writer.GetData()));
 
         PoolString attribute;
         PoolString element;
         ASSERT_TRUE(reader.ReadAttribute("attr", attribute));
-        ASSERT_TRUE(reader.Read("element", element));
+        ASSERT_TRUE(reader.ReadAttribute("element", element));
         EXPECT_EQ(attribute.ToStringView(), StringView(atCap));
         EXPECT_EQ(element, attribute);
         EXPECT_FALSE(reader.HasErrors());
@@ -351,7 +363,7 @@ namespace BECore::Tests {
         PoolString refusedElement = kept;
         const size_t before = PoolString::GetStats().stringCount;
         EXPECT_FALSE(reader.ReadAttribute("tooLong", refusedAttribute));
-        EXPECT_FALSE(reader.Read("tooLongElement", refusedElement));
+        EXPECT_FALSE(reader.ReadAttribute("tooLongElement", refusedElement));
         EXPECT_EQ(PoolString::GetStats().stringCount, before);
         EXPECT_EQ(refusedAttribute, kept);
         EXPECT_EQ(refusedElement, kept);
@@ -378,20 +390,20 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.LoadFromBuffer(bytes));
 
         PoolString atTheCap;
-        ASSERT_TRUE(reader.Read("pooled", atTheCap));
+        ASSERT_TRUE(reader.ReadAttribute("pooled", atTheCap));
         EXPECT_EQ(atTheCap.ToStringView(), StringView(atCap));
 
         const PoolString kept = "kept_by_a_refused_version3_read"_intern;
         PoolString refused = kept;
         const size_t before = PoolString::GetStats().stringCount;
-        EXPECT_FALSE(reader.Read("tooLong", refused));
+        EXPECT_FALSE(reader.ReadAttribute("tooLong", refused));
         EXPECT_EQ(PoolString::GetStats().stringCount, before);
         EXPECT_EQ(refused, kept);
         ASSERT_EQ(reader.GetErrors().size(), 1u);
         EXPECT_NE(reader.GetErrors()[0].errorMessage.find("kMaxPoolStringBytes"), String::npos);
 
         String text;
-        EXPECT_TRUE(reader.Read("tooLong", text));
+        EXPECT_TRUE(reader.ReadAttribute("tooLong", text));
         EXPECT_EQ(text, overCap);
     }
 
@@ -452,6 +464,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(HasErrorContaining(beyond, "more elements than the limit"));
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReaderLimitsTest, BinaryErrorsAreBounded) {
         BinarySerializer writer;
         writer.WriteAttribute("a", int32_t{1});
@@ -484,5 +499,6 @@ namespace BECore::Tests {
         ASSERT_EQ(reader.GetErrors().size(), 1u);
         EXPECT_EQ(reader.GetErrors()[0].path, "nothing");
     }
+#pragma GCC diagnostic pop
 
 }  // namespace BECore::Tests

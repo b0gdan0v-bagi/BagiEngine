@@ -26,7 +26,6 @@ namespace BECore {
          */
         class TableSerializer final : public ISerializer {
         public:
-            using ISerializer::Write;
             using ISerializer::WriteAttribute;
 
             TableSerializer(lua_State* state, const TypeInfo& type, const TypeRegistry& registry, FunctionRef<bool(const LuauLink&)> pushLink)
@@ -109,88 +108,48 @@ namespace BECore {
                 lua_rawseti(_state, -2, ++_scopes.back().count);
             }
 
-            void Write(StringView name, bool value) override {
+            void WriteAttribute(StringView name, bool value) override {
                 SetBool(name, value);
             }
-            void Write(StringView name, int8_t value) override {
+            void WriteAttribute(StringView name, int8_t value) override {
                 SetNumber(name, value);
             }
-            void Write(StringView name, uint8_t value) override {
+            void WriteAttribute(StringView name, uint8_t value) override {
                 SetNumber(name, value);
             }
-            void Write(StringView name, int16_t value) override {
+            void WriteAttribute(StringView name, int16_t value) override {
                 SetNumber(name, value);
             }
-            void Write(StringView name, uint16_t value) override {
+            void WriteAttribute(StringView name, uint16_t value) override {
                 SetNumber(name, value);
             }
-            void Write(StringView name, int32_t value) override {
+            void WriteAttribute(StringView name, int32_t value) override {
                 SetNumber(name, value);
             }
-            void Write(StringView name, uint32_t value) override {
+            void WriteAttribute(StringView name, uint32_t value) override {
                 SetNumber(name, value);
             }
-            void Write(StringView name, int64_t value) override {
+            void WriteAttribute(StringView name, int64_t value) override {
                 SetNumber(name, static_cast<double>(value));
             }
-            void Write(StringView name, uint64_t value) override {
+            void WriteAttribute(StringView name, uint64_t value) override {
                 if (const TypeDesc* const type = FieldType(name); type == nullptr || !type->nodeId) {
                     SetNumber(name, static_cast<double>(value));
                 } else if (value != 0 && _pushLink(LuauLink(NodeId{value}))) {
                     Set(name);
                 }
             }
-            void Write(StringView name, float value) override {
-                SetNumber(name, value);
-            }
-            void Write(StringView name, double value) override {
-                SetNumber(name, value);
-            }
-            void Write(StringView name, StringView value) override {
-                SetText(name, value);
-            }
-            void Write(StringView name, const PoolString& value) override {
-                SetText(name, value.ToStringView());
-            }
-
-            void WriteAttribute(StringView name, bool value) override {
-                Write(name, value);
-            }
-            void WriteAttribute(StringView name, int8_t value) override {
-                Write(name, value);
-            }
-            void WriteAttribute(StringView name, uint8_t value) override {
-                Write(name, value);
-            }
-            void WriteAttribute(StringView name, int16_t value) override {
-                Write(name, value);
-            }
-            void WriteAttribute(StringView name, uint16_t value) override {
-                Write(name, value);
-            }
-            void WriteAttribute(StringView name, int32_t value) override {
-                Write(name, value);
-            }
-            void WriteAttribute(StringView name, uint32_t value) override {
-                Write(name, value);
-            }
-            void WriteAttribute(StringView name, int64_t value) override {
-                Write(name, value);
-            }
-            void WriteAttribute(StringView name, uint64_t value) override {
-                Write(name, value);
-            }
             void WriteAttribute(StringView name, float value) override {
-                Write(name, value);
+                SetNumber(name, value);
             }
             void WriteAttribute(StringView name, double value) override {
-                Write(name, value);
+                SetNumber(name, value);
             }
             void WriteAttribute(StringView name, StringView value) override {
-                Write(name, value);
+                SetText(name, value);
             }
             void WriteAttribute(StringView name, const PoolString& value) override {
-                Write(name, value);
+                SetText(name, value.ToStringView());
             }
 
         private:

@@ -19,6 +19,25 @@ namespace BECore::Tests {
         constexpr size_t kCountedElements = 200;
         constexpr uint64_t kBufferGrowthBlocks = 16;
 
+        /// One value of each type a serializer takes, a `const char*` among them
+        template <typename Put>
+        void PutEveryType(Put&& put) {
+            put("bool", true);
+            put("i8", int8_t{-8});
+            put("u8", uint8_t{8});
+            put("i16", int16_t{-16});
+            put("u16", uint16_t{16});
+            put("i32", int32_t{-32});
+            put("u32", uint32_t{32});
+            put("i64", int64_t{-64});
+            put("u64", uint64_t{64});
+            put("float", 1.5f);
+            put("double", 2.5);
+            put("string", StringView("text"));
+            put("chars", "literal");
+            put("pooled", "pool"_intern);
+        }
+
         struct ParsedTable {
             BinaryFormat::StringTable table;
             Vector<String> texts;
@@ -93,8 +112,8 @@ namespace BECore::Tests {
 
     TEST(BinarySerializerTest, ATextThatIsANameAndAPoolStringValueIsInBothTables) {
         BinarySerializer writer;
-        writer.Write("title", "title"_intern);
-        writer.Write("other", "title"_intern);
+        writer.WriteAttribute("title", "title"_intern);
+        writer.WriteAttribute("other", "title"_intern);
 
         const Vector<uint8_t>& bytes = writer.GetData();
         EXPECT_EQ(ParseTable(bytes).texts, Texts({"other", "title"}));
@@ -103,9 +122,9 @@ namespace BECore::Tests {
 
     TEST(BinarySerializerTest, APoolStringValueIsInThePoolSectionAndAStringValueIsNot) {
         BinarySerializer writer;
-        writer.Write("s", StringView("inline_text_not_in_the_section"));
-        writer.Write("p", "pooled_text_in_the_section"_intern);
-        writer.Write("e", PoolString());
+        writer.WriteAttribute("s", StringView("inline_text_not_in_the_section"));
+        writer.WriteAttribute("p", "pooled_text_in_the_section"_intern);
+        writer.WriteAttribute("e", PoolString());
 
         const Vector<uint8_t>& bytes = writer.GetData();
         EXPECT_EQ(ParseTable(bytes).texts, Texts({"e", "p", "s"}));
@@ -123,15 +142,15 @@ namespace BECore::Tests {
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromBuffer(bytes));
         PoolString emptied = "stale"_intern;
-        EXPECT_TRUE(reader.Read("e", emptied));
+        EXPECT_TRUE(reader.ReadAttribute("e", emptied));
         EXPECT_TRUE(emptied.Empty());
     }
 
     TEST(BinarySerializerTest, TheSectionHoldsTheHashOfEachPoolStringAndTheChecksumOfItsBytes) {
         BinarySerializer writer;
-        writer.Write("a", "alpha"_intern);
-        writer.Write("b", "h\xC3\xA9llo"_intern);
-        writer.Write("c", "gamma"_intern);
+        writer.WriteAttribute("a", "alpha"_intern);
+        writer.WriteAttribute("b", "h\xC3\xA9llo"_intern);
+        writer.WriteAttribute("c", "gamma"_intern);
 
         const Vector<uint8_t>& bytes = writer.GetData();
         const ParsedPool pool = ParsePool(bytes);
@@ -149,10 +168,10 @@ namespace BECore::Tests {
         EXPECT_EQ(writer.PoolSectionStats().count, 0u);
         EXPECT_EQ(writer.PoolSectionStats().bytes, 0u);
 
-        writer.Write("a", "alpha"_intern);
-        writer.Write("b", "alpha"_intern);
-        writer.Write("c", "beta_longer"_intern);
-        writer.Write("d", StringView("inline"));
+        writer.WriteAttribute("a", "alpha"_intern);
+        writer.WriteAttribute("b", "alpha"_intern);
+        writer.WriteAttribute("c", "beta_longer"_intern);
+        writer.WriteAttribute("d", StringView("inline"));
 
         const ParsedPool pool = ParsePool(writer.GetData());
         EXPECT_EQ(writer.PoolSectionStats().count, pool.section.count);
@@ -168,8 +187,8 @@ namespace BECore::Tests {
         const String tooLong = FreshText("ser_long") + String(ReaderLimits::kMaxPoolStringBytes, 'x');
         ASSERT_GT(tooLong.size(), ReaderLimits::kMaxPoolStringBytes);
         BinarySerializer writer;
-        writer.Write("long", PoolString::Intern(StringView(tooLong)));
-        writer.Write("fine", "fits_in_the_pool"_intern);
+        writer.WriteAttribute("long", PoolString::Intern(StringView(tooLong)));
+        writer.WriteAttribute("fine", "fits_in_the_pool"_intern);
 
         const Vector<uint8_t>& bytes = writer.GetData();
         EXPECT_EQ(ParsePool(bytes).texts, Texts({"fits_in_the_pool"}));
@@ -181,31 +200,31 @@ namespace BECore::Tests {
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromBuffer(bytes));
         PoolString kept = "stale"_intern;
-        EXPECT_FALSE(reader.Read("long", kept));
+        EXPECT_FALSE(reader.ReadAttribute("long", kept));
         EXPECT_TRUE(reader.HasErrors());
         EXPECT_EQ(kept, "stale"_intern);
         String text;
-        EXPECT_TRUE(reader.Read("long", text));
+        EXPECT_TRUE(reader.ReadAttribute("long", text));
         EXPECT_EQ(text, tooLong);
     }
 
-    TEST(BinarySerializerTest, WriteAndWriteAttributeMakeTheSameEntries) {
+// Pins the deprecated form until it is removed
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    TEST(BinarySerializerTest, TheDeprecatedWriteMakesTheSameEntriesAsWriteAttribute) {
         BinarySerializer written;
-        written.Write("n", int32_t{7});
-        written.Write("s", StringView("text"));
-        written.Write("p", "pool"_intern);
+        PutEveryType([&written](StringView name, auto value) { written.Write(name, value); });
 
         BinarySerializer attributes;
-        attributes.WriteAttribute("n", int32_t{7});
-        attributes.WriteAttribute("s", StringView("text"));
-        attributes.WriteAttribute("p", "pool"_intern);
+        PutEveryType([&attributes](StringView name, auto value) { attributes.WriteAttribute(name, value); });
 
         EXPECT_EQ(written.GetData(), attributes.GetData());
     }
+#pragma GCC diagnostic pop
 
     TEST(BinarySerializerTest, EntriesHoldTheSortedIndicesNotTheOrderOfFirstUse) {
         BinarySerializer writer;
-        writer.Write("z", "a"_intern);
+        writer.WriteAttribute("z", "a"_intern);
 
         // clang-format off
         Vector<uint8_t> expected = {
@@ -231,14 +250,14 @@ namespace BECore::Tests {
 
     TEST(BinarySerializerTest, TheSameShapeInAnotherFirstUseOrderGivesTheSameTables) {
         BinarySerializer forward;
-        forward.Write("a", "x"_intern);
-        forward.Write("b", "y"_intern);
-        forward.Write("c", "z"_intern);
+        forward.WriteAttribute("a", "x"_intern);
+        forward.WriteAttribute("b", "y"_intern);
+        forward.WriteAttribute("c", "z"_intern);
 
         BinarySerializer backward;
-        backward.Write("c", "z"_intern);
-        backward.Write("b", "y"_intern);
-        backward.Write("a", "x"_intern);
+        backward.WriteAttribute("c", "z"_intern);
+        backward.WriteAttribute("b", "y"_intern);
+        backward.WriteAttribute("a", "x"_intern);
 
         const Vector<uint8_t>& first = forward.GetData();
         const Vector<uint8_t>& second = backward.GetData();
@@ -249,10 +268,10 @@ namespace BECore::Tests {
 
     TEST(BinarySerializerTest, GetDataAfterMoreWritesHasTheNewEntries) {
         BinarySerializer writer;
-        writer.Write("first", int32_t{1});
+        writer.WriteAttribute("first", int32_t{1});
 
         const Vector<uint8_t> before = writer.GetData();
-        writer.Write("second", "later"_intern);
+        writer.WriteAttribute("second", "later"_intern);
         const Vector<uint8_t>& after = writer.GetData();
         EXPECT_NE(before, after);
 
@@ -260,15 +279,15 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.LoadFromBuffer(after));
         int32_t first = 0;
         PoolString second;
-        EXPECT_TRUE(reader.Read("first", first));
-        EXPECT_TRUE(reader.Read("second", second));
+        EXPECT_TRUE(reader.ReadAttribute("first", first));
+        EXPECT_TRUE(reader.ReadAttribute("second", second));
         EXPECT_EQ(first, 1);
         EXPECT_EQ(second, "later"_intern);
     }
 
     TEST(BinarySerializerTest, GetDataWithoutAWriteInBetweenReturnsTheSameBytes) {
         BinarySerializer writer;
-        writer.Write("a", int32_t{1});
+        writer.WriteAttribute("a", int32_t{1});
 
         const Vector<uint8_t>& first = writer.GetData();
         const Vector<uint8_t> copy = first;
@@ -280,7 +299,7 @@ namespace BECore::Tests {
     TEST(BinarySerializerTest, ClosingAScopeAfterAGetDataIsInTheNextImage) {
         BinarySerializer writer;
         ASSERT_TRUE(writer.BeginObject("o"));
-        writer.Write("a", int32_t{1});
+        writer.WriteAttribute("a", int32_t{1});
         const Vector<uint8_t> whileOpen = writer.GetData();
         writer.EndObject();
 
@@ -290,7 +309,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.LoadFromBuffer(writer.GetData()));
         int32_t value = 0;
         ASSERT_TRUE(reader.BeginObject("o"));
-        EXPECT_TRUE(reader.Read("a", value));
+        EXPECT_TRUE(reader.ReadAttribute("a", value));
         EXPECT_EQ(value, 1);
     }
 
@@ -405,18 +424,18 @@ namespace BECore::Tests {
     TEST(BinarySerializerTest, APoolStringIsSavedOnlyAsLongAsAReaderInterns) {
         const String longest(ReaderLimits::kMaxPoolStringBytes, 'a');
         BinarySerializer atLimit;
-        atLimit.Write("key", PoolString::Intern(longest));
+        atLimit.WriteAttribute("key", PoolString::Intern(longest));
         ExpectSavedAndLoadable(atLimit);
 
         BinarySerializer past;
-        past.Write("key", PoolString::Intern(longest + "a"));
+        past.WriteAttribute("key", PoolString::Intern(longest + "a"));
         ExpectRefused(past);
     }
 
     TEST(BinarySerializerTest, AStreamLargerThanAReaderTakesIsNotSaved) {
         const String blob(ReaderLimits::kMaxBinaryStreamBytes, 'a');
         BinarySerializer past;
-        past.Write("blob", StringView(blob));
+        past.WriteAttribute("blob", StringView(blob));
         ExpectRefused(past);
     }
 

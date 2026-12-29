@@ -118,7 +118,7 @@ namespace BECore {
         }
 
         template <typename Ptr>
-        requires(::BECore::Detail::IsIntrusivePtr<Ptr>&& requires(typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type& t, IPropertyVisitor& v) {
+        requires(::BECore::Detail::IsPointerType<Ptr>&& requires(typename ::BECore::Detail::PointerTraits<Ptr>::Pointee& t, IPropertyVisitor& v) {
             {t.AcceptPropertyVisitor(v)}->std::same_as<bool>;
         }) bool Visit(IPropertyVisitor& v, Ptr& ptr, eastl::string_view key) {
             if (!ptr) {
@@ -133,14 +133,14 @@ namespace BECore {
         }
 
         template <typename Ptr, typename Alloc>
-        requires ::BECore::Detail::IsIntrusivePtr<Ptr> bool Visit(IPropertyVisitor& v, eastl::vector<Ptr, Alloc>& vec, StringView key);
+        requires ::BECore::Detail::IsPointerType<Ptr> bool Visit(IPropertyVisitor& v, eastl::vector<Ptr, Alloc>& vec, StringView key);
 
         // Its own overload: through the base above, the room limit of the fixed vector would be lost
         template <typename Ptr, size_t N, bool Overflow, typename OverflowAlloc>
-        requires ::BECore::Detail::IsIntrusivePtr<Ptr> bool Visit(IPropertyVisitor& v, eastl::fixed_vector<Ptr, N, Overflow, OverflowAlloc>& vec, StringView key);
+        requires ::BECore::Detail::IsPointerType<Ptr> bool Visit(IPropertyVisitor& v, eastl::fixed_vector<Ptr, N, Overflow, OverflowAlloc>& vec, StringView key);
 
         template <typename T>
-        requires(!::BECore::Detail::IsIntrusivePtr<T> && !IsReflectedEnum<T> && !std::is_arithmetic_v<T> &&
+        requires(!::BECore::Detail::IsPointerType<T> && !IsReflectedEnum<T> && !std::is_arithmetic_v<T> &&
                  requires(T & t, IPropertyVisitor& v) { {t.AcceptPropertyVisitor(v)}->std::same_as<bool>; }) bool Visit(IPropertyVisitor& v, T& value, eastl::string_view key) {
             bool changed = false;
             if (Detail::OfferCustom(v, value, key, changed)) {
@@ -210,11 +210,11 @@ namespace BECore {
         // type with an editing rule of its own therefore gives it as a member (VisitProperties or AcceptPropertyVisitor).
 
         template <typename T, typename Alloc>
-        requires(!::BECore::Detail::IsIntrusivePtr<T>) bool Visit(IPropertyVisitor& v, eastl::vector<T, Alloc>& items, StringView key);
+        requires(!::BECore::Detail::IsPointerType<T>) bool Visit(IPropertyVisitor& v, eastl::vector<T, Alloc>& items, StringView key);
 
         // Its own overload: through the base above, the room limit of the fixed vector would be lost
         template <typename T, size_t N, bool Overflow, typename OverflowAlloc>
-        requires(!::BECore::Detail::IsIntrusivePtr<T>) bool Visit(IPropertyVisitor& v, eastl::fixed_vector<T, N, Overflow, OverflowAlloc>& items, StringView key);
+        requires(!::BECore::Detail::IsPointerType<T>) bool Visit(IPropertyVisitor& v, eastl::fixed_vector<T, N, Overflow, OverflowAlloc>& items, StringView key);
 
         template <typename T, size_t N>
         bool Visit(IPropertyVisitor& v, eastl::array<T, N>& items, StringView key);
@@ -478,7 +478,7 @@ namespace BECore {
             template <typename Container>
             class PointerListOf final : public IPointerList {
                 using Ptr = typename Container::value_type;
-                using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+                using Pointee = typename ::BECore::Detail::PointerTraits<Ptr>::Pointee;
 
             public:
                 explicit PointerListOf(Container& items) : _items(items) {}
@@ -597,22 +597,22 @@ namespace BECore {
         }  // namespace Detail
 
         template <typename Ptr, typename Alloc>
-        requires ::BECore::Detail::IsIntrusivePtr<Ptr> bool Visit(IPropertyVisitor& v, eastl::vector<Ptr, Alloc>& vec, StringView key) {
+        requires ::BECore::Detail::IsPointerType<Ptr> bool Visit(IPropertyVisitor& v, eastl::vector<Ptr, Alloc>& vec, StringView key) {
             return Detail::VisitPointerSequence(v, vec, key);
         }
 
         template <typename Ptr, size_t N, bool Overflow, typename OverflowAlloc>
-        requires ::BECore::Detail::IsIntrusivePtr<Ptr> bool Visit(IPropertyVisitor& v, eastl::fixed_vector<Ptr, N, Overflow, OverflowAlloc>& vec, StringView key) {
+        requires ::BECore::Detail::IsPointerType<Ptr> bool Visit(IPropertyVisitor& v, eastl::fixed_vector<Ptr, N, Overflow, OverflowAlloc>& vec, StringView key) {
             return Detail::VisitPointerSequence(v, vec, key);
         }
 
         template <typename T, typename Alloc>
-        requires(!::BECore::Detail::IsIntrusivePtr<T>) bool Visit(IPropertyVisitor& v, eastl::vector<T, Alloc>& items, StringView key) {
+        requires(!::BECore::Detail::IsPointerType<T>) bool Visit(IPropertyVisitor& v, eastl::vector<T, Alloc>& items, StringView key) {
             return Detail::VisitSequence<true>(v, items, key);
         }
 
         template <typename T, size_t N, bool Overflow, typename OverflowAlloc>
-        requires(!::BECore::Detail::IsIntrusivePtr<T>) bool Visit(IPropertyVisitor& v, eastl::fixed_vector<T, N, Overflow, OverflowAlloc>& items, StringView key) {
+        requires(!::BECore::Detail::IsPointerType<T>) bool Visit(IPropertyVisitor& v, eastl::fixed_vector<T, N, Overflow, OverflowAlloc>& items, StringView key) {
             return Detail::VisitSequence<true>(v, items, key);
         }
 

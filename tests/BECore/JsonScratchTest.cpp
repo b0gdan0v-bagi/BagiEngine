@@ -46,12 +46,12 @@ namespace BECore::Tests {
         void ReadTree(JsonDeserializer& reader) {
             int32_t value = 0;
             for (size_t i = 0; i < kRootKeys; ++i) {
-                reader.Read(KeyName(i), value);
+                reader.ReadAttribute(KeyName(i), value);
             }
             for (size_t object = 0; object < kNestedObjects; ++object) {
                 if (reader.BeginObject(Format("obj{}", object))) {
                     for (size_t i = 0; i < kNestedKeys; ++i) {
-                        reader.Read(KeyName(i), value);
+                        reader.ReadAttribute(KeyName(i), value);
                     }
                     reader.EndObject();
                 }

@@ -126,6 +126,11 @@ namespace BECore {
         return Format(", did you mean '{}'?", CutText(best, ReaderLimits::kMaxQuotedValueBytes));
     }
 
+    bool IDeserializer::FindingsFull() const {
+        const Vector<DeserializeError>& list = GetDiagnostics() == DiagnosticsMode::Warn ? GetWarnings() : GetErrors();
+        return list.size() >= ReaderLimits::kMaxRecordedErrors;
+    }
+
     String IDeserializer::MakeDidYouMeanHint(StringView unknown, std::initializer_list<const Vector<String>*> askedKeys) {
         return BuildDidYouMeanHint(unknown, askedKeys);
     }

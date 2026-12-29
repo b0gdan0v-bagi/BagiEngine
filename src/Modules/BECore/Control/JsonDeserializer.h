@@ -1,8 +1,8 @@
 #pragma once
 
 #include <BECore/Control/JsonView.h>
-#include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/LinearArena.h>
+#include <BECore/Reflection/AskedNames.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 
@@ -89,20 +89,6 @@ namespace BECore {
             _expectedForm = form;
         }
 
-        bool Read(StringView name, bool& outValue) override;
-        bool Read(StringView name, int8_t& outValue) override;
-        bool Read(StringView name, uint8_t& outValue) override;
-        bool Read(StringView name, int16_t& outValue) override;
-        bool Read(StringView name, uint16_t& outValue) override;
-        bool Read(StringView name, int32_t& outValue) override;
-        bool Read(StringView name, uint32_t& outValue) override;
-        bool Read(StringView name, int64_t& outValue) override;
-        bool Read(StringView name, uint64_t& outValue) override;
-        bool Read(StringView name, float& outValue) override;
-        bool Read(StringView name, double& outValue) override;
-        bool Read(StringView name, String& outValue) override;
-        bool Read(StringView name, PoolString& outValue) override;
-
         bool ReadAttribute(StringView name, bool& outValue) override;
         bool ReadAttribute(StringView name, int8_t& outValue) override;
         bool ReadAttribute(StringView name, uint8_t& outValue) override;
@@ -132,7 +118,7 @@ namespace BECore {
         }
 
         /// With diagnostics on, an object scope that ends holding a key nothing asked for reports "Unknown key 'x'", with "did you mean 'y'?"
-        /// when a key asked in that scope is near. Asked is what counts, not read: Read, ReadAttribute, BeginObject, BeginArray, HasKey and
+        /// when a key asked in that scope is near. Asked is what counts, not read: ReadAttribute, BeginObject, BeginArray, HasKey and
         /// NoteKnownKey name a key, so a value that fails to read is no unknown key. A scope is checked once, when it ends or, for the root,
         /// at FinishLoad; an array scope has no members of its own. Set the mode before the load.
         bool HasKey(StringView name) const override;
@@ -164,9 +150,8 @@ namespace BECore {
             /// Whether the keys asked here are recorded: a scope opened while the diagnostics were off has no complete list
             bool tracking = false;
             bool checked = false;
-            /// The keys asked here, views into the deserializer's arena. Empty until the first key: a list made with the default
-            /// allocator would bind to the thread's scratch arena, so it is made with the arena's allocator when it is needed
-            Optional<ArenaVector<StringView>> asked;
+            /// The keys asked here, in the deserializer's arena; empty until the first key
+            Optional<AskedNames> asked;
             /// The arena as it was when the scope opened, to give the scope's names back at its end; empty when the arena did not exist
             /// yet, which also means no outer scope holds a name
             Optional<LinearArena::Mark> mark;
@@ -218,7 +203,6 @@ namespace BECore {
         /// Checks the innermost scope, pops it and gives its names back
         void CloseScope();
         void CheckScope(Scope& scope);
-        bool FindingsFull() const;
 
         mutable Vector<Scope> _scopes;
         mutable UniquePtr<LinearArena> _namesArena;

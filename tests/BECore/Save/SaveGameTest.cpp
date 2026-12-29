@@ -132,19 +132,19 @@ namespace BECore::Tests {
         };
 
         void ReadSmallState(IDeserializer& deserializer, SmallState& state) {
-            deserializer.Read("answer", state.answer);
-            deserializer.Read("text", state.text);
-            deserializer.Read("pooled", state.pooled);
+            deserializer.ReadAttribute("answer", state.answer);
+            deserializer.ReadAttribute("text", state.text);
+            deserializer.ReadAttribute("pooled", state.pooled);
             if (deserializer.BeginObject("point")) {
-                deserializer.Read("x", state.x);
-                deserializer.Read("y", state.y);
+                deserializer.ReadAttribute("x", state.x);
+                deserializer.ReadAttribute("y", state.y);
                 deserializer.EndObject();
             }
             size_t count = 0;
             if (deserializer.BeginArray("items", "item", count)) {
                 for (size_t i = 0; i < count && deserializer.BeginArrayElement(); ++i) {
                     int32_t id = 0;
-                    deserializer.Read("id", id);
+                    deserializer.ReadAttribute("id", id);
                     state.ids.push_back(id);
                     deserializer.EndArrayElement();
                 }
@@ -267,7 +267,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(Service().WriteSlot("old", bytes).has_value());
         int32_t n = 0;
-        const auto info = Service().Load("old", SaveSchema{"G", 1, 1}, [&n](IDeserializer& deserializer) { deserializer.Read("n", n); });
+        const auto info = Service().Load("old", SaveSchema{"G", 1, 1}, [&n](IDeserializer& deserializer) { deserializer.ReadAttribute("n", n); });
         ASSERT_TRUE(info.has_value()) << info.error().detail.c_str();
         EXPECT_EQ(info->version, 1u);
         EXPECT_EQ(n, 5);
@@ -309,8 +309,8 @@ namespace BECore::Tests {
         int32_t n = 0;
         PoolString hero;
         const auto info = Service().Load("old", SaveSchema{"G", 1, 1}, [&](IDeserializer& deserializer) {
-            deserializer.Read("n", n);
-            deserializer.Read("hero", hero);
+            deserializer.ReadAttribute("n", n);
+            deserializer.ReadAttribute("hero", hero);
         });
         ASSERT_TRUE(info.has_value()) << info.error().detail.c_str();
         EXPECT_EQ(info->version, 1u);
@@ -334,7 +334,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(Service().WriteSlot("slot", Build(tree, options)).has_value());
 
             PoolString hero;
-            const auto info = Service().Load("slot", kSchema, [&hero](IDeserializer& deserializer) { deserializer.Read("hero", hero); });
+            const auto info = Service().Load("slot", kSchema, [&hero](IDeserializer& deserializer) { deserializer.ReadAttribute("hero", hero); });
             ASSERT_TRUE(info.has_value()) << info.error().detail.c_str();
             const Optional<PoolString> found = PoolString::Find(StringView(text));
             ASSERT_TRUE(found.has_value()) << "the lookup uses the hash of the text, not the stale one";
@@ -601,7 +601,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(saved.has_value());
 
         int32_t answer = 0;
-        const auto info = Service().Load("slot", kSchema, [&answer](IDeserializer& deserializer) { deserializer.Read("answer", answer); });
+        const auto info = Service().Load("slot", kSchema, [&answer](IDeserializer& deserializer) { deserializer.ReadAttribute("answer", answer); });
         ASSERT_TRUE(info.has_value()) << info.error().detail.c_str();
         EXPECT_EQ(answer, 42);
     }
@@ -616,7 +616,7 @@ namespace BECore::Tests {
         int32_t calls = 0;
         auto read = [&answer, &calls](IDeserializer& deserializer) mutable {
             ++calls;
-            deserializer.Read("answer", answer);
+            deserializer.ReadAttribute("answer", answer);
         };
         const auto info = Service().Load("slot", kSchema, read);
         ASSERT_TRUE(info.has_value()) << info.error().detail.c_str();
@@ -624,6 +624,9 @@ namespace BECore::Tests {
         EXPECT_EQ(calls, 1);
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST_F(SaveGameTest, ErrorsOfTheReaderAreCorrupt) {
         ASSERT_TRUE(Service().Save("slot", kSchema, MakeState()).has_value());
 
@@ -633,6 +636,7 @@ namespace BECore::Tests {
         });
         ExpectFailure(info, SaveErrorKind::Corrupt);
     }
+#pragma GCC diagnostic pop
 
     TEST_F(SaveGameTest, EveryErrorKindHasADetail) {
         // NotInitialized

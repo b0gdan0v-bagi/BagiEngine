@@ -228,6 +228,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(reader.HasKey("flag"));
     }
 
+// Pins the deprecated form until it is removed
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    TEST(JsonDeserializerTest, TheDeprecatedReadOfAMissingKeyIsNoError) {
+        const String document = R"({"present":7})";
+        JsonDeserializer reader;
+        ASSERT_TRUE(reader.Load(document));
+
+        int32_t value = 5;
+        EXPECT_FALSE(reader.Read("missing", value));
+        EXPECT_FALSE(reader.HasErrors());
+        EXPECT_EQ(value, 5);
+        EXPECT_TRUE(reader.Read("present", value));
+        EXPECT_EQ(value, 7);
+    }
+#pragma GCC diagnostic pop
+
     // -------------------------------------------------------------------------
     // Strict values
     // -------------------------------------------------------------------------
@@ -513,17 +530,17 @@ namespace BECore::Tests {
         reader.SetDiagnostics(DiagnosticsMode::Warn);
 
         int32_t value = 0;
-        EXPECT_TRUE(reader.Read("alpha", value));
+        EXPECT_TRUE(reader.ReadAttribute("alpha", value));
         ASSERT_TRUE(reader.BeginObject("first"));
-        EXPECT_TRUE(reader.Read("inner", value));
+        EXPECT_TRUE(reader.ReadAttribute("inner", value));
         reader.EndObject();
         // The parent keeps asking after a child came and went; its older names must still be there
-        EXPECT_TRUE(reader.Read("beta", value));
+        EXPECT_TRUE(reader.ReadAttribute("beta", value));
         ASSERT_TRUE(reader.BeginObject("second"));
-        EXPECT_TRUE(reader.Read("other", value));
+        EXPECT_TRUE(reader.ReadAttribute("other", value));
         reader.EndObject();
         ASSERT_TRUE(reader.BeginObject("first2"));
-        EXPECT_TRUE(reader.Read("inner", value));
+        EXPECT_TRUE(reader.ReadAttribute("inner", value));
         reader.EndObject();
         reader.FinishLoad();
 

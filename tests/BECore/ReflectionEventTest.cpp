@@ -59,6 +59,8 @@ namespace BECore::Tests {
         EXPECT_EQ(TestMessageEvent::GetStaticTypeHash(), meta3.typeHash);
     }
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReflectionEventTest, EventFields) {
         EXPECT_EQ(FieldCount<TestEmptyEvent>(), 0u) << "Empty event should have no fields";
         EXPECT_EQ(FieldCount<TestDataEvent>(), 2u);
@@ -70,7 +72,10 @@ namespace BECore::Tests {
         auto field1 = GetFieldInfo<TestDataEvent, 1>();
         EXPECT_EQ(field1.name, "multiplier");
     }
+#pragma GCC diagnostic pop
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReflectionEventTest, FieldIteration) {
         TestEmptyEvent emptyEvent;
         int emptyCount = 0;
@@ -118,5 +123,6 @@ namespace BECore::Tests {
         EXPECT_EQ(capturedMessage.ToStringView(), "Hello");
         EXPECT_EQ(capturedCode, 123);
     }
+#pragma GCC diagnostic pop
 
 }  // namespace BECore::Tests

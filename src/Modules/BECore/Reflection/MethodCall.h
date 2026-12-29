@@ -71,9 +71,6 @@ namespace BECore {
      * hold no error before the call, or the call is refused with that error. A non-const method of a const @p object is
      * `const_object`, a method that is listed but not `callable` is `not_callable` (it is never invoked), an unknown name is
      * `unknown_method`. Client text: nothing is interned by the lookup, nothing asserts.
-     *
-     * Use `InvokeMethod` (`TypeTraits.h`) where the type and the arguments are known at compile time; this is for a name that
-     * arrives at run time.
      */
     [[nodiscard]] std::expected<void, CallError> CallMethod(TypedRef object, StringView name, IDeserializer& args, ISerializer& result, const TypeRegistry& registry = TypeRegistry::GetInstance());
 

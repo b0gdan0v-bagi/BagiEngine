@@ -126,6 +126,9 @@ namespace BECore::Fuzz {
             }
         }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
         /// Reads one name with one overload and checks the answer against the text it has to read. Under strict layout a read may add errors of the
         /// layout too, and the list may be full of them, so the number of errors says nothing there
         template <typename T>
@@ -172,6 +175,7 @@ namespace BECore::Fuzz {
                 }
             }
         }
+#pragma GCC diagnostic pop
 
         void CheckAllReads(XmlDeserializer& reader, StringView name, bool asAttribute, StringView text, bool strict) {
             CheckRead<bool>(reader, name, asAttribute, text, strict);
@@ -320,7 +324,7 @@ namespace BECore::Fuzz {
         void ExpectNothingReadable(XmlDeserializer& reader, pugi::xml_node earlierRoot) {
             int32_t number = 0;
             size_t count = 0;
-            FUZZ_CHECK(!reader.Read("fuzz-no-such-name", number));
+            FUZZ_CHECK(!reader.ReadAttribute("fuzz-no-such-name", number));
             FUZZ_CHECK(!reader.BeginObject("fuzz-no-such-name"));
             FUZZ_CHECK(!reader.BeginArray("fuzz-no-such-name", "item", count));
             size_t checked = 0;

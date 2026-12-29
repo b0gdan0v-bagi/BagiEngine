@@ -22,9 +22,9 @@ namespace BECore {
     /**
      * @brief Reads the fields of a reflected struct from the `--name` and `--name=value` arguments of a CommandLine
      *
-     * One flag is one flat value: the key of a field is the name of the flag (MakeFlagName), `Read` and `ReadAttribute` are the same, and a
-     * struct or an array is no flag (`BeginObject` and `BeginArray` fail). A flag that is not on the command line leaves the field as it
-     * is and is no error, so the reader can run over a struct that a file already filled: the command line then wins field by field.
+     * One flag is one flat value: the key of a field is the name of the flag (MakeFlagName), and a struct or an array is no flag
+     * (`BeginObject` and `BeginArray` fail). A flag that is not on the command line leaves the field as it is and is no error, so the
+     * reader can run over a struct that a file already filled: the command line then wins field by field.
      *
      * Values are always strict, with the grammar of XmlDeserializer (StrictText): a bool is a bare `--x` (true) or `--x=true|false|1|0`; a
      * number is `--x=<number>` of the field's type, and a bare number flag is the error `needs a value`; a `String` or `PoolString` takes
@@ -50,46 +50,6 @@ namespace BECore {
         CommandLineDeserializer& operator=(const CommandLineDeserializer&) = delete;
         CommandLineDeserializer(CommandLineDeserializer&&) = delete;
         CommandLineDeserializer& operator=(CommandLineDeserializer&&) = delete;
-
-        bool Read(StringView name, bool& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, int8_t& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, uint8_t& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, int16_t& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, uint16_t& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, int32_t& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, uint32_t& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, int64_t& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, uint64_t& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, float& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, double& outValue) override {
-            return ReadFlag(name, outValue);
-        }
-        bool Read(StringView name, String& outValue) override {
-            return ReadText(name, outValue);
-        }
-        bool Read(StringView name, PoolString& outValue) override {
-            return ReadPoolText(name, outValue);
-        }
 
         bool ReadAttribute(StringView name, bool& outValue) override {
             return ReadFlag(name, outValue);
@@ -172,7 +132,6 @@ namespace BECore {
         Optional<CommandLineArgument> Lookup(StringView key);
 
         bool IsAsked(StringView flag) const;
-        bool FindingsFull() const;
 
         template <typename T>
         bool ReadFlag(StringView key, T& outValue);

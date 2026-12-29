@@ -268,7 +268,7 @@ namespace BECore::Tests {
         const auto writePart = [&serializer](StringView part, StringView object, int32_t value) {
             ASSERT_TRUE(serializer.BeginObject(part));
             ASSERT_TRUE(serializer.BeginObject(object));
-            serializer.Write("value", value);
+            serializer.WriteAttribute("value", value);
             serializer.EndObject();
             serializer.EndObject();
         };

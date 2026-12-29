@@ -14,8 +14,8 @@ namespace BECore {
     /**
      * @brief Writes what `Ser::Save` and the generated `Serialize` give straight into a `JsonWriter`
      *
-     * The shapes are the ones of the reflection pair (Reflection/CLAUDE.md, "JSON shapes of the reflection pair"): Write and WriteAttribute are the same
-     * member, BeginObject a member object, BeginArray an array member whose elements are objects, and an element that holds only a scalar `value`
+     * The shapes are the ones of the reflection pair (Reflection/CLAUDE.md, "JSON shapes of the reflection pair"): a value (`WriteAttribute`) is a member,
+     * BeginObject a member object, BeginArray an array member whose elements are objects, and an element that holds only a scalar `value`
      * is that scalar. The document is one object written into the place the writer is at; Finish() closes it.
      *
      * Two things follow from a stream that cannot go back:
@@ -56,22 +56,7 @@ namespace BECore {
         void WriteNodeLink(StringView name, const SceneNode* node) override;
         void WriteComponentLink(StringView name, const IComponent* component) override;
 
-        using ISerializer::Write;
         using ISerializer::WriteAttribute;
-
-        void Write(StringView name, bool value) override;
-        void Write(StringView name, int8_t value) override;
-        void Write(StringView name, uint8_t value) override;
-        void Write(StringView name, int16_t value) override;
-        void Write(StringView name, uint16_t value) override;
-        void Write(StringView name, int32_t value) override;
-        void Write(StringView name, uint32_t value) override;
-        void Write(StringView name, int64_t value) override;
-        void Write(StringView name, uint64_t value) override;
-        void Write(StringView name, float value) override;
-        void Write(StringView name, double value) override;
-        void Write(StringView name, StringView value) override;
-        void Write(StringView name, const PoolString& value) override;
 
         void WriteAttribute(StringView name, bool value) override;
         void WriteAttribute(StringView name, int8_t value) override;
