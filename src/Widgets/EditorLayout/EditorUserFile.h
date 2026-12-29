@@ -1,12 +1,16 @@
 #pragma once
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonMemberMap.h>
 #include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/UserFile.h>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -36,6 +40,40 @@ namespace BECore {
      * With @p copyDue given and set, the text this write replaces is kept (KeepReplacedText), and the first write that changes the file clears the flag.
      */
     [[nodiscard]] std::expected<void, String> WriteEditorJsonFile(const Path& path, const JsonMemberMap& content, bool* copyDue = nullptr);
+
+    /**
+     * @brief The members of the editor's JSON files
+     *
+     * A reader leaves @p value when the member @p key is absent, and also, with a warning that names @p file, when it is of another type.
+     */
+    namespace EditorJson {
+
+        void WarnWrongType(StringView file, StringView key, StringView expected);
+
+        template <typename T>
+        void SetValue(JsonMemberMap& map, StringView key, T value) {
+            map.SetWith(key, [&](JsonWriter& writer) { writer.Value(value); });
+        }
+
+        void ReadBool(JsonView object, StringView file, StringView key, bool& value);
+
+        /// An integer outside `[min, max]` is clamped into it
+        template <typename T>
+        void ReadClampedInt(JsonView object, StringView file, StringView key, int64_t min, int64_t max, T& value) {
+            if (!FindParam(object, key)) {
+                return;
+            }
+            if (const Optional<int64_t> read = GetParamInt(object, key)) {
+                value = static_cast<T>(std::clamp<int64_t>(*read, min, max));
+            } else {
+                WarnWrongType(file, key, "an integer");
+            }
+        }
+
+        /// A number outside `[min, max]` is clamped into it, one past what a double holds included
+        void ReadClampedNumber(JsonView object, StringView file, StringView key, float min, float max, float& value);
+
+    }  // namespace EditorJson
 
     /**
      * @brief How a save over another editor's text puts a changed member on it

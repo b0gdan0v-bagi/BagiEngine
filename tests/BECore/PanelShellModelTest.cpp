@@ -200,7 +200,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(PanelShellModelTest, UnknownKeysAreKeptAndAValueOfAWrongTypeGivesTheDefault) {
-        WriteFile(File(), R"({"future": 1, "chat": "yes", "leftWidth": "wide", "bottomHeight": 7, "panels": {
+        WriteFile(File(), R"({"future": 1, "chat": "yes", "leftWidth": "wide", "bottomHeight": 7, "chatWidth": 1e999, "panels": {
             "Console": {"open": "yes", "place": "Default", "pin": -1, "colour": "red"}, "Later": {"open": true}, "Broken": 3}})");
 
         PanelShellModel model(_directory);
@@ -210,6 +210,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(model.IsChatShown());
         EXPECT_FLOAT_EQ(model.GetLeftWidth(), kDockLeftWidth);
         EXPECT_FLOAT_EQ(model.GetBottomHeight(), kMaxDockShare);
+        EXPECT_FLOAT_EQ(model.GetChatWidth(), kMaxDockShare);
         EXPECT_FALSE(model.FindOpen(kConsole));
         EXPECT_EQ(model.GetPlace(kConsole), PanelPlace::Bottom);
         EXPECT_EQ(Rail(model), (Vector<PoolString>{kScene, kFiles, kConsole, kTodo}));
