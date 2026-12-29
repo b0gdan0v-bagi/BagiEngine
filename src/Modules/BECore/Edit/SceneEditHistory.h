@@ -143,6 +143,31 @@ namespace BECore {
          */
         bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
 
+        /**
+         * @brief For an edit open while steps are about to be undone, redone or rolled back under it (SceneEditApplyingEvent): the components of @p capture
+         * get back what it took, so that nothing the edit has written so far passes for a value of the steps
+         *
+         * A field that a step recorded since then, or the open group, names keeps the value of that step. Nothing when no edit of @p scene is open on
+         * @p capture.
+         */
+        void SuspendEdit(Scene& scene, SceneEditCapture& capture);
+
+        /**
+         * @brief The other half, after the steps: takes the components as they are now, so that CommitEdit() records what changes from here on, and then
+         * writes again what SuspendEdit() took back, over what the steps left
+         *
+         * Without a SuspendEdit() ahead of the steps it would take over what the edit has written too.
+         */
+        void RebaseEdit(Scene& scene, SceneEditCapture& capture);
+
+        /**
+         * @brief Closes an edit whose editor has put back the values it began from
+         *
+         * After a RebaseEdit() those are older than the steps applied under the edit, so what holds them again gets what the rebase took instead. What
+         * was written since by others stays.
+         */
+        void CancelEdit(Scene& scene, SceneEditCapture& capture);
+
         /// While one is alive nothing the history records goes into the edit journal: a revert writes the prefab's values, which no person edited
         class JournalPause {
         public:
@@ -329,6 +354,9 @@ namespace BECore {
         void TakeBackKeys(const Optional<EditStep>& step);
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
         bool EndWholeGroup();
+        /// In @p edit, the fields of @p component that are about to be written back to their `before`: one that a step from the number @p stepNumber on, or
+        /// the open group, names is to get the value of that step, and leaves @p edit when it holds that
+        void KeepRecorded(const IComponent& component, size_t stepNumber, ComponentEdit& edit) const;
         /// Runs @p run over the steps with the apply function of a scene edit, and announces what it did; the common part of JumpTo and RollbackGroup
         EditResult ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run);
         /// Makes Version() answer more than @p previous, whichever steps are held now

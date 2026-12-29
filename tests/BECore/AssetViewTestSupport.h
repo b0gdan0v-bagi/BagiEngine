@@ -38,10 +38,14 @@ namespace BECore::Tests {
             EngineEnvironment::EnsureCoreServices();
         }
 
+        /// What the content root holds before the file system reads it
+        virtual void PopulateContent() {}
+
         void SetUp() override {
             _dir = TestTempDirectory("assetview");
             MakeEmptyDirectory(_dir);
             MakeDirectory(_dir / "assets");
+            PopulateContent();
             _fileSystem.AddContentRoot(_dir);
             _fileSystem.Initialize();
 

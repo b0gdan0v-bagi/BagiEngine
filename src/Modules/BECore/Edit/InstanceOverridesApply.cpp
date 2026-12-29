@@ -15,6 +15,7 @@
 #include <BECore/Scene/NodeFileStructure.h>
 #include <BECore/Scene/NodeFileWrites.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneNodePath.h>
@@ -457,12 +458,9 @@ namespace BECore {
             // What a draw wrote over authored values is not an edit: the live objects hold the authored values while the writes are made
             UniquePtr<AuthoredView> authored = MakeUnique<AuthoredView>(_scene);
             Vector<PrefabApplyUndo::Instance> instances = SnapshotBases();
-            Vector<PoolString> done;
-            for (const Target& target : _targets) {
-                if (eastl::find(done.begin(), done.end(), target.ref) == done.end()) {
-                    done.push_back(target.ref);
-                    WriteFile(target.ref);
-                }
+            Vector<PrefabApplyUndo::Instance> others = SnapshotAllInstances();
+            for (const PoolString ref : FilesNestedFirst()) {
+                WriteFile(ref);
             }
             authored.reset();
             size_t applied = 0;
@@ -494,6 +492,20 @@ namespace BECore {
                         undo._instances.push_back(eastl::move(instance));
                     }
                 }
+                for (auto& other : others) {
+                    if (eastl::find(appliedFrom.begin(), appliedFrom.end(), other.id) != appliedFrom.end()) {
+                        continue;
+                    }
+                    Scene* const scene = FindLoadedScene(other.scene);
+                    if (scene == nullptr) {
+                        continue;
+                    }
+                    const AuthoredView authoredThere(*scene);
+                    if (const SceneNode* const instance = FindNodeByRuntimeId(scene->GetRootNode(), other.id); instance != nullptr && instance->GetParent() != nullptr) {
+                        other.left = NodeSnapshot::Of(*instance);
+                        undo._others.push_back(eastl::move(other));
+                    }
+                }
                 undo._forgotten = eastl::move(_forgotten);
             } else {
                 _result.undo = PrefabApplyUndo();
@@ -514,6 +526,75 @@ namespace BECore {
                 }
             }
             return instances;
+        }
+
+        /// A snapshot of each outermost instance of a loaded scene that a file about to be written is part of, before anything is written
+        Vector<PrefabApplyUndo::Instance> SnapshotAllInstances() const {
+            Vector<PrefabApplyUndo::Instance> instances;
+            if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
+                for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+                    if (scene) {
+                        const AuthoredView authored(*scene);
+                        SnapshotInstances(scene->GetRootNode(), scene->GetRootNode().GetRuntimeId(), instances);
+                    }
+                }
+            }
+            return instances;
+        }
+
+        void SnapshotInstances(const SceneNode& parent, uint64_t scene, Vector<PrefabApplyUndo::Instance>& out) const {
+            for (const IntrusivePtr<SceneNode>& child : parent.GetChildren()) {
+                if (child->IsGenerated()) {
+                    continue;
+                }
+                if (child->GetSourceRef().Empty()) {
+                    SnapshotInstances(*child, scene, out);
+                } else if (HoldsWrittenInstance(*child)) {
+                    out.push_back({child->GetRuntimeId(), NodeSnapshot::Of(*child), {}, scene});
+                }
+            }
+        }
+
+        /// Whether a file of a target is that of @p node or of an instance below it
+        bool HoldsWrittenInstance(const SceneNode& node) const {
+            const PoolString ref = node.GetSourceRef();
+            return eastl::any_of(_targets.begin(), _targets.end(), [ref](const Target& target) { return target.ref == ref; }) ||
+                   eastl::any_of(node.GetChildren().begin(), node.GetChildren().end(), [this](const IntrusivePtr<SceneNode>& child) { return !child->IsGenerated() && HoldsWrittenInstance(*child); });
+        }
+
+        /// The files to write, one ahead of whatever nests it or comes to: a nested file saved after the nesting one is another writer's change to that document,
+        /// which drops the steps the way back needs
+        Vector<PoolString> FilesNestedFirst() const {
+            Vector<PoolString> pending;
+            for (const Target& target : _targets) {
+                if (eastl::find(pending.begin(), pending.end(), target.ref) == pending.end()) {
+                    pending.push_back(target.ref);
+                }
+            }
+            Vector<PoolString> ordered;
+            while (!pending.empty()) {
+                auto next = eastl::find_if(pending.begin(), pending.end(), [this, &pending](PoolString ref) {
+                    return eastl::none_of(_targets.begin(), _targets.end(), [this, &pending, ref](const Target& target) {
+                        const SceneNode* const base = target.ref == ref ? FindNodeByRuntimeId(_scene.GetRootNode(), target.base) : nullptr;
+                        return base != nullptr && HoldsInstanceOfAnother(*base, ref, pending);
+                    });
+                });
+                // Files that would nest each other: the writes refuse that themselves
+                if (next == pending.end()) {
+                    next = pending.begin();
+                }
+                ordered.push_back(*next);
+                pending.erase(next);
+            }
+            return ordered;
+        }
+
+        /// Whether an instance below @p node is of one of @p files other than @p own
+        static bool HoldsInstanceOfAnother(const SceneNode& node, PoolString own, const Vector<PoolString>& files) {
+            return eastl::any_of(node.GetChildren().begin(), node.GetChildren().end(), [own, &files](const IntrusivePtr<SceneNode>& child) {
+                const PoolString ref = child->GetSourceRef();
+                return !child->IsGenerated() && ((ref != own && eastl::find(files.begin(), files.end(), ref) != files.end()) || HoldsInstanceOfAnother(*child, own, files));
+            });
         }
 
         void Fail(PoolString ref, StringView why) {

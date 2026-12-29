@@ -42,6 +42,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 - **Components of a class that allows several** (`IComponent::AllowsSeveral()`) are added beside the others, and each is removed (`RemoveComponent` by the component) and moved (`MoveComponent`) alone.
 - **A list element** insert or removal is one step. In a canvas's element tree the step holds saved data and brings back a new object; any other list is a change of the field that holds it.
 - **Unsaved** (`IsDirty`): away from the saved point, a group holding a command, or `MarkChangedOutside` (a write that is no step) since the last `MarkSaved`. Ask and save a scene by name (`IsDirty(scene)`, `MarkSaved(scene)`); `IsDirty()` is for whoever leaves or reloads everything. A deleted scene needs `Forget`, or no save ever clears its mark.
+- **An edit open under an undo, a redo or a rollback** (a drag) takes its writes back at `SceneEditApplyingEvent` (`SuspendEdit`), and at `SceneEditAppliedEvent` captures anew and writes them again (`RebaseEdit`): only so are its half-made values told from what the steps wrote, while it goes on showing them. Neither that write-back nor the one of an abort (`CancelEdit`) takes what a step recorded since the capture, or another writer, put there.
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, hence `CollectUnsavedRects`.
 
 ## What a draw writes
@@ -69,6 +70,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **A unit that cannot take the change keeps all its values**, with one warning: no reference can say its difference and keep every link below, the new files make its reference unusable, a nested instance would be dropped, or a `patch-set` / `patch-add` would be skipped and the node differ. A skipped `patch-remove` or a missing anchor only warns. The images move on all the same, so the unit's next save writes its difference to the new file.
 - **The swap** makes every new node before the first old one goes, between `ScenesWillRestoreEvent` and `ScenesRestoredEvent`. A new node takes the runtime id and editor flags of the old one it pairs with by name; the rest is new.
 - **History:** a replacement drops the steps (in a Play those of the trial) and keeps the unsaved mark, since a list step addresses by index, which may name another element now. A change that replaces nothing keeps them, as an editor's own save of a value does, unless they hold removed content read from a changed file (`CollectHeldSources`): brought back, its old values would be saved as overrides of the new one.
+- **The unsaved mark:** a clean scene gets it when a save would now write its `<scene>` otherwise, an unsaved one when that element loads as something else.
 
 ## What an instance overrides
 
@@ -80,7 +82,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **Revert** is one step of the scene history. Drawn values give way to authored ones first, so an undo brings back no drawn value.
 - **Refused** (`InstanceOverride::refusal`): a second component, which only a file can hold, of a class that allows one per node; an own field of a node but name and layer; what was removed while something added holds its type or name, until that is reverted.
 - **Apply to prefab** (`ApplyToPrefab`) writes what a person edited into the node file; **its undo** (`UndoApplyToPrefab`) is a record, no scene step. What each takes, skips and refuses: `.claude/rules/edit-prefab-apply.md`.
-- **An undo of an apply loses no later work.** An instance changed since keeps what it is now, the applied values among it as overrides of the old file; one that was moved stays where it is. While an instance of the record is gone the undo is refused, since going on would drop the steps that can bring it back. Both calls mark the scene changed: a save made before them holds other overrides.
+- **An undo of an apply keeps later work.** An instance changed since stays as it is, applied values as overrides of the old file; a moved one stays put. Other instances of the file, in any loaded scene, keep their own values, but one the apply also changed, if changed since, follows the file back and loses an override equal to what was written. A gone instance of the record refuses the undo: going on drops the steps that bring it back. Both calls mark the scene changed: an earlier save holds other overrides.
 
 ## Play session
 
