@@ -465,6 +465,7 @@ The block below is again from a run through the control API: the font size of `P
 
 - The change inside the nested badge is a patch of the pair, through `children[Upper]`. `Pair.xml` is not written.
 - `BadgeThree` is still a `<node ref>`, now inside a `patch-add`. A move keeps the numbers of a node, so its `x` and `y` count from the pair's corner now.
+- A field that names a node still names it after a move: the hierarchy, `scene_move_node`, `scene_put` and a layout import write a new text in the same step, or refuse the move and name the node that holds the field.
 
 Now take the scene as it was before that save, move `Lower` above `Upper` inside `PairOne` (`scene_move_node` with `index` 0) and save. No override can say that order, so the pair is written out in full, and the log says so:
 

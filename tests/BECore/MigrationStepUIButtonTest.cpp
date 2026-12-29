@@ -230,7 +230,7 @@ namespace BECore::Tests {
         // The icon child needs four levels under the button, a plain button two
         String open;
         String close;
-        for (size_t depth = 1; depth + 2 < Migrate::kMaxXmlDepth; ++depth) {
+        for (size_t depth = 1; depth + 2 < ReaderLimits::kMaxXmlNesting; ++depth) {
             open += "<a>";
             close += "</a>";
         }

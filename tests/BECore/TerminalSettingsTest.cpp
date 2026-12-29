@@ -32,7 +32,7 @@ namespace BECore::Tests {
         }
         const Path bad(folder.Write("bad.json", "{not json"));
         EXPECT_EQ(LoadTerminalSettings(bad).launcher, TerminalLauncherKind::Shell);
-        EXPECT_TRUE(LoadTerminalSettings(bad).unreadable);
+        EXPECT_TRUE(LoadTerminalSettings(bad).broken);
     }
 
     TEST(TerminalSettingsTest, ReadsAKeyAndAByteOrderMark) {
@@ -59,11 +59,11 @@ namespace BECore::Tests {
         const TestTempFolder folder("terminal_settings");
         const Path file(folder.Write("terminal.json", "{not json"));
         TerminalSettings settings = LoadTerminalSettings(file);
-        ASSERT_TRUE(settings.unreadable);
+        ASSERT_TRUE(settings.broken);
         settings.launcher = TerminalLauncherKind::Claude;
         ASSERT_TRUE(WriteTerminalSettings(file, settings));
         EXPECT_TRUE(GetFileInfo(Path(folder.PathOf("terminal.json.bad"))));
-        EXPECT_FALSE(settings.unreadable);
+        EXPECT_FALSE(settings.broken);
         EXPECT_EQ(LoadTerminalSettings(file).launcher, TerminalLauncherKind::Claude);
 
         settings.launcher = TerminalLauncherKind::Gemini;

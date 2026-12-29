@@ -10,17 +10,11 @@ namespace BECore {
     namespace {
 
         constexpr int kJsonIndent = 2;
-        constexpr StringView kBadFileSuffix = ".bad";
         constexpr StringView kReplacedFileSuffix = ".bak";
         constexpr StringView kLockFileSuffix = ".lock";
-        // A UTF-8 byte order mark that Notepad writes: the tape refuses it, and a file the user edited by hand must not be moved to `.bad` for it
-        constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
 
         /// Whether @p text is one JSON object; @p tape borrows it
         bool ParseObject(StringView text, JsonTape& tape) {
-            if (text.starts_with(kUtf8Bom)) {
-                text.remove_prefix(kUtf8Bom.size());
-            }
             return tape.Parse(text) && JsonView(tape, 0).IsObject();
         }
 
@@ -174,26 +168,42 @@ namespace BECore {
             }
         }
 
+        /// The write of WriteEditorJsonFile over what @p now says of the file
+        std::expected<void, String> WriteOver(const Path& path, const UserFileRead& now, const JsonMemberMap& content, bool* copyDue) {
+            if (now.state == UserFileState::Unreadable) {
+                return std::unexpected(Format("'{}' is not saved: {}", path.View(), now.error));
+            }
+            JsonTape tape;
+            if (now.state == UserFileState::Broken || (now.state == UserFileState::Text && !ParseObject(now.text, tape))) {
+                const std::expected<Path, String> kept = MoveUserFileAside(path);
+                if (!kept) {
+                    return std::unexpected(Format("'{}' is not saved: {}", path.View(), kept.error()));
+                }
+                LOG_WARNING("Editor settings: the broken '{}' was kept as '{}'", path.View(), kept->View());
+            }
+
+            const String text = FormatFileText(content);
+            const bool changes = copyDue != nullptr && *copyDue && KeepReplacedText(path, text);
+            std::expected<void, String> written = WriteFileAtomically(path, text);
+            if (written && changes) {
+                *copyDue = false;
+            }
+            return written;
+        }
+
     }  // namespace
 
-    bool ReadEditorJsonFile(const Path& path, String& text, JsonTape& tape, bool& unreadable) {
-        unreadable = false;
-        if (!GetFileInfo(path)) {
-            return false;
+    UserFileState ReadEditorJsonFile(const Path& path, String& text, JsonTape& tape) {
+        UserFileRead read = ReadUserFile(path);
+        text = std::move(read.text);
+        if (read.state == UserFileState::Text && !ParseObject(text, tape)) {
+            read.state = UserFileState::Broken;
+            read.error = Format("'{}' is not a JSON object", path.View());
         }
-        unreadable = true;
-        std::expected<String, String> read = ReadTextFile(path);
-        if (!read) {
-            LOG_WARNING("Editor settings: {}; using the defaults", read.error());
-            return false;
+        if (read.state == UserFileState::Unreadable || read.state == UserFileState::Broken) {
+            LOG_WARNING("Editor settings: {}; using the defaults", read.error);
         }
-        text = std::move(*read);
-        if (!ParseObject(text, tape)) {
-            LOG_WARNING("Editor settings: '{}' is not a JSON object; using the defaults", path.View());
-            return false;
-        }
-        unreadable = false;
-        return true;
+        return read.state;
     }
 
     bool KeepReplacedText(const Path& path, StringView replacement) {
@@ -212,56 +222,38 @@ namespace BECore {
         return true;
     }
 
-    std::expected<void, String> WriteEditorJsonFile(const Path& path, const JsonMemberMap& content, bool& unreadable, bool* copyDue) {
-        // Moved aside once: the next write replaces a file the editor wrote itself
-        if (unreadable) {
-            const Path backup(Format("{}{}", path.View(), kBadFileSuffix));
-            if (GetFileInfo(path)) {
-                if (const std::expected<void, String> moved = RenameFile(path, backup); !moved) {
-                    return std::unexpected(Format("The unreadable '{}' is not replaced: {}", path.View(), moved.error()));
-                }
-                LOG_WARNING("Editor settings: the unreadable '{}' was kept as '{}'", path.View(), backup.View());
-            }
-            unreadable = false;
-        }
-
-        const String text = FormatFileText(content);
-        const bool changes = copyDue != nullptr && *copyDue && KeepReplacedText(path, text);
-        std::expected<void, String> written = WriteFileAtomically(path, text);
-        if (written && changes) {
-            *copyDue = false;
-        }
-        return written;
+    std::expected<void, String> WriteEditorJsonFile(const Path& path, const JsonMemberMap& content, bool* copyDue) {
+        return WriteOver(path, ReadUserFile(path), content, copyDue);
     }
 
-    bool EditorSharedFile::Read(const Path& path, String& text, JsonTape& tape) {
-        const bool read = ReadEditorJsonFile(path, text, tape, _unreadable);
+    UserFileState EditorSharedFile::Read(const Path& path, String& text, JsonTape& tape) {
+        const UserFileState state = ReadEditorJsonFile(path, text, tape);
         _seen.reset();
-        if (read || _unreadable) {
+        if (state == UserFileState::Text || state == UserFileState::Broken) {
             _seen = text;
         }
         _diverged = false;
-        return read;
+        return state;
     }
 
     void EditorSharedFile::SetBase(const JsonMemberMap& own) {
         _base = FormatBaseText(own);
     }
 
-    std::expected<void, String> EditorSharedFile::Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue) {
-        const std::expected<EditorFileLock, String> lock = EditorFileLock::Acquire(Path(Format("{}{}", path.View(), kLockFileSuffix)));
+    bool EditorSharedFile::IsChanged(const JsonMemberMap& own) const {
+        return FormatBaseText(own) != _base;
+    }
+
+    std::expected<void, String> EditorSharedFile::Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue,
+                                                        uint32_t lockWaitMs) {
+        const std::expected<EditorFileLock, String> lock = EditorFileLock::Acquire(Path(Format("{}{}", path.View(), kLockFileSuffix)), lockWaitMs);
         if (!lock) {
             return std::unexpected(Format("'{}' is not saved: {}", path.View(), lock.error()));
         }
+        const UserFileRead now = ReadUserFile(path);
         Optional<String> current;
-        if (GetFileInfo(path)) {
-            std::expected<String, String> read = ReadTextFile(path);
-            if (read) {
-                current = std::move(*read);
-            } else if (!_unreadable) {
-                // What another editor wrote is not known, so it cannot be kept
-                return std::unexpected(Format("'{}' is not saved: {}", path.View(), read.error()));
-            }
+        if (now.state == UserFileState::Text || now.state == UserFileState::Broken) {
+            current = now.text;
         }
         _diverged = _diverged || current != _seen;
 
@@ -280,14 +272,11 @@ namespace BECore {
                     MergeMembers(merged, hasBase ? JsonView(base, 0) : JsonView(), JsonView(mine, 0), rules, false);
                 }
                 written = &merged;
-                // Another editor made it a good file again: nothing to move aside
-                _unreadable = false;
-            } else {
-                _unreadable = true;
             }
         }
 
-        std::expected<void, String> result = WriteEditorJsonFile(path, *written, _unreadable, copyDue);
+        // What another editor wrote into a file that cannot be read is not known: WriteOver refuses it
+        std::expected<void, String> result = WriteOver(path, now, *written, copyDue);
         if (result) {
             _seen = FormatFileText(*written);
             _base = ownText;

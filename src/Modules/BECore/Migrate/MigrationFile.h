@@ -58,7 +58,8 @@ namespace BECore::Migrate {
      * @brief The stamp of a project manifest, which no step edits
      *
      * None for a document that is no manifest, and for one that does not parse and so cannot say which it is (the engine reports
-     * it). Whether the project's content files came through, and so whether to write the stamp, is the caller's to check.
+     * it). Bytes over the size limit of an XML document are an error all the same: the engine refuses such a manifest. Whether
+     * the project's content files came through, and so whether to write the stamp, is the caller's to check.
      */
     [[nodiscard]] Optional<MigrationFileResult> ProcessManifest(StringView rel, StringView bytes, const MigrationRegistry& registry);
 

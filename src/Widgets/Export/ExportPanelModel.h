@@ -217,6 +217,7 @@ namespace BECore {
         using GameScenes = MoveOnlyFunction<void(Vector<PoolString>& names)>;
 
         ExportPanelModel();
+        ~ExportPanelModel() override;
 
         /// Registers the slot that draws the output, the progress source, the job kind `export` and `device_screenshot`; called once by the widget that hosts the model
         void Initialize() override;
@@ -367,6 +368,8 @@ namespace BECore {
         void SyncStatus();
         void SyncResultRows();
         void SyncServerView();
+        /// The box of "Upload to builds" and its file, also while the window is closed: a file that was held is tried again
+        void SyncUploadChoice();
         /// The file the export writes its output to; an error when there is no folder for it
         [[nodiscard]] std::expected<String, String> ExportLogPath() const;
         /// Reads again what the user may have changed elsewhere in the editor: the project, the unsaved documents and the scenes

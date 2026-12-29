@@ -67,6 +67,10 @@ namespace BECore {
             return std::unexpected(MakeLayoutError(LayoutErrorKind::EmptyText, "A layout with no text would not load back"));
         }
         const Path path = PathOf(name);
+        // Its text could not be copied to `.bak`, so it is not replaced
+        if (const UserFileRead now = ReadUserFile(path); now.state == UserFileState::Unreadable) {
+            return std::unexpected(MakeLayoutError(LayoutErrorKind::WriteFailed, Format("Layout '{}' is not saved: {}", name, now.error)));
+        }
         // Every save that changes the file takes a copy, so there is nothing to remember about this one
         static_cast<void>(KeepReplacedText(path, text));
         const std::expected<void, String> written = WriteFileAtomically(path, text);

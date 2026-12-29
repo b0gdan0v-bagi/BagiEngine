@@ -38,6 +38,7 @@
 #include <Widgets/EditorLayout/PanelShell/PanelHeader.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/EditorLayout/SaveAllModel.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/AgentChangesControl.h>
 #include <Widgets/Feedback/ProjectHistoryControl.h>
@@ -154,6 +155,22 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// ImGui reads its ini file in the first NewFrame. From one that cannot be read now it would take nothing and write that over the person's dock layout
+        /// later, so ImGui gets no file then; true in that case
+        bool DropUnreadableImGuiIni() {
+            if (ImGui::GetCurrentContext() == nullptr || ImGui::GetIO().IniFilename == nullptr) {
+                return false;
+            }
+            ImGuiIO& io = ImGui::GetIO();
+            const UserFileRead ini = ReadUserFile(Path(io.IniFilename));
+            if (ini.state != UserFileState::Unreadable) {
+                return false;
+            }
+            LOG_WARNING("Editor: {}", ini.error);
+            io.IniFilename = nullptr;
+            return true;
+        }
+
         /// Moves the cursor back over the gap ImGui leaves after an item, so the bars and the dock space touch
         void CloseItemGap() {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);
@@ -180,6 +197,9 @@ namespace BECore {
             UnregisterAgentChangesControl(CoreManager::GetControlService());
             UnregisterProjectHistoryControl(CoreManager::GetControlService());
         }
+        if (_settings) {
+            _settings->Flush();
+        }
         if (_dock) {
             _dock->Shutdown();
         }
@@ -197,6 +217,8 @@ namespace BECore {
     }
 
     bool EditorLayoutWidget::Initialize(IDeserializer& /*deserializer*/) {
+        // Before ApplyPreferences: a paged layout keeps the name of the file to give it back to ImGui
+        const bool iniDropped = DropUnreadableImGuiIni();
         const Path userDirectory = EditorUserDirectory();
         if (userDirectory.Empty()) {
             LOG_WARNING("Editor: there is no per-user folder, so preferences, hotkeys, layouts and workspaces are not stored");
@@ -262,6 +284,9 @@ namespace BECore {
 
         _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*this);
         _toasts.Connect(CoreManager::GetControlService().Activity());
+        if (iniDropped) {
+            EditorToastEvent::Emit(ToastLevel::Warning, "imgui.ini cannot be read now, so this session neither reads nor saves the dock layout");
+        }
         SayWorkspacesAreTabs(layoutDirectory);
         TouchHighlights::GetInstance().Connect(CoreManager::GetControlService().Touches());
 
@@ -606,6 +631,12 @@ namespace BECore {
         _startDocument->Update();
         // The control API and the manual clock change the game too
         _playModel = ReadEditorPlayModel();
+        // A user file that could not be read or written is tried again; values read only now reach the panels as a change of the preferences
+        const UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now();
+        if (_settings->Retry(now)) {
+            NotifyPreferencesChanged();
+        }
+        _dock->RetryFile(now);
         // Before the panels that draw them, which come after this widget
         TouchHighlights::GetInstance().Update(ImGui::GetIO().DeltaTime);
         AgentChanges::GetInstance().Update();

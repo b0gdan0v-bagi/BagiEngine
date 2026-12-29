@@ -3,6 +3,7 @@
 #include <BECore/File/File.h>
 #include <BECore/TestAppDocument.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LockedFile.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -92,6 +93,28 @@ namespace BECore::Tests {
         EXPECT_EQ(_document->GetDocumentName(), "first");
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Warning, {"number/gone"}), 1u);
+    }
+
+    TEST_F(StartDocumentTest, AFileHeldAtTheStartKeepsItsOtherKeysWhenItIsWrittenLater) {
+        const Path file = _directory / kStartDocumentFileName;
+        const String text = R"({"version": 1, "last": "number/second", "later": 7})";
+        WriteFile(file, text);
+        LockedFile lock(file);
+        if (!lock.IsLocked()) {
+            GTEST_SKIP() << kCannotLockMessage;
+        }
+        StartDocument start = MakeStart();
+        start.Update();
+        lock.Unlock();
+        EXPECT_EQ(*ReadTextFile(file), text);
+
+        ASSERT_TRUE(AppDocuments::GetInstance().RequestClose().has_value());
+        ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen("number/second").has_value());
+        start.Update();
+
+        const String written = *ReadTextFile(file);
+        EXPECT_NE(written.find("number/second"), String::npos);
+        EXPECT_NE(written.find("later"), String::npos);
     }
 
     TEST_F(StartDocumentTest, ANewDocumentIsRememberedOnceItIsSaved) {

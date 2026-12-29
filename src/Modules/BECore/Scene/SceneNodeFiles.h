@@ -36,6 +36,11 @@ namespace BECore {
      * game: it is one error in NodeExpansion::errors, the reference element is dropped and the rest of the scene stays,
      * the rest of the instance it is nested in too. A patch whose target the file does not have is only a warning
      * (NodeExpansion::warnings) and the instance stays.
+     *
+     * A content file is untrusted input, so two limits hold besides those of the nesting: a file over
+     * ReaderLimits::kMaxXmlDocumentBytes or nested deeper than ReaderLimits::kMaxXmlNesting elements is refused whole, and
+     * what files or patches compose deeper than that is cut out of the result. Both set `cutByLimit`: the result then holds
+     * less than its files say, and must not be saved over them.
      */
 
     /// Name of the element that is a node and of the one that may be a reference
@@ -98,6 +103,9 @@ namespace BECore {
     /// The cooked form of a node file (`BECore/Config/CLAUDE.md`, "Binary configs"): a stamped binary document whose root is a SceneNode
     inline constexpr StringView kNodeBinaryExtension = ".bin";
 
+    /// What a loader's error starts with when it refused a node file for its size or depth, and not for what the file says
+    inline constexpr StringView kNodeFileLimitError = "the node file is past a limit: ";
+
     /// The most node files that may be open one inside the other; a content file is untrusted input
     inline constexpr size_t kMaxNodeNestingDepth = 16;
 
@@ -108,7 +116,8 @@ namespace BECore {
     /**
      * @brief Fills @p out (document element: the `<node>`) with the parsed node file of @p ref, which passed IsValidNodeRef
      *
-     * @return false, with the reason in @p error, when the file cannot be read, parsed or is not a node file
+     * @return false, with the reason in @p error, when the file cannot be read, parsed or is not a node file. A reason that
+     * starts with kNodeFileLimitError marks the expansion as cut by a limit
      */
     using NodeFileLoaderSignature = bool(StringView ref, pugi::xml_document& out, String& error);
 
@@ -136,14 +145,17 @@ namespace BECore {
         Vector<String> warnings;  // of patches written in node files, which the reference only brings with it
         // Again those warnings of the reference's own text whose `patch-set` or `patch-add` was skipped: what it writes is not in the result
         Vector<String> skippedWrites;
+        bool cutByLimit = false;  // NodeExpansion::cutByLimit
     };
 
     /// The result of an expansion: how many references were replaced, one message per reference that was not and per patch
     /// that was skipped or placed elsewhere
     struct NodeExpansion {
-        size_t expanded = 0;      // of the references written where the expansion was asked to look, not of those node files bring
-        Vector<String> errors;    // each names the reference, and the scene where there is one
-        Vector<String> warnings;  // the same, of references that were replaced
+        size_t expanded = 0;       // of the references written where the expansion was asked to look, not of those node files bring
+        Vector<String> errors;     // each names the reference, and the scene where there is one
+        Vector<String> warnings;   // the same, of references that were replaced
+        bool cutByLimit = false;   // something is missing from the result for a size or depth limit (an error says what)
+        Vector<String> cutScenes;  // the names of the scenes ExpandNodeReferences cut something from
 
         bool Ok() const {
             return errors.empty();
@@ -235,7 +247,7 @@ namespace BECore {
     NodeExpansion ExpandNodeReferences(pugi::xml_node configRoot, NodeFileLoaderRef loader, bool markSource = false);
 
     /**
-     * @brief Loader that reads `<baseDirectory>/<ref>.xml`, for tools and tests that have only a folder
+     * @brief Loader that reads `<baseDirectory>/<ref>.xml`, for tools and tests that have only a folder, with the limits of a content file
      *
      * Checks IsValidNodeRef and that the document element is `node` without a `ref` attribute. It does **not** check the
      * content version (`BECore/Config/ContentVersion.h`): tools and tests with a folder read files of any version.
@@ -288,7 +300,8 @@ namespace BECore {
      * @brief Parses a `SceneConfig.xml` and expands its node references next to it (`<folder of the file>/<ref>.xml`)
      *
      * What a test or a tool that reads the file calls instead of `pugi::xml_document::load_file`. A file that does not
-     * exist or does not parse is an error in the result and leaves @p out empty.
+     * exist, does not parse or is past the size or depth limit of a content file is an error in the result and leaves @p out
+     * empty.
      */
     NodeExpansion LoadSceneDocument(const Path& sceneConfigFile, pugi::xml_document& out);
 

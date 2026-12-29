@@ -33,6 +33,8 @@ The editor's "New app" dialog (a project made from a template, without an agent 
 
 `ProjectLibrary` (`projects.json` of the editor's user folder, so it is personal and never travels with a project) holds the folders this editor opened, fetched or sent, and nothing else about them: which sent build a folder came from is the folder's own record (`BECore/FileSystem/SentProject.h`), so it moves and is deleted with the folder. The list is those folders plus the ones directly below `Bagi/` (`ProjectFolders.h`).
 
+A `projects.json` not readable now takes no write (`EditorLayout/UserFile.h`): the dialog says so and lists `Bagi/` alone, and `ProjectsPanelModel` records the open project later. The row of a fetch or a send that was refused is not tried again: the folder has its record, and opening it records the row.
+
 `Builds/ProjectFetch` makes a sent build one of them: a folder that records that build is opened as it is, newer content is refused before the download, anything else goes into a new folder, never over one, since what a folder holds may be the person's own edits. It answers only after the downloaded files were read for the record (`ProjectFingerprintJob`, off the main thread), a cancel that came after the download included, so no downloaded project lacks its record. The program itself: `Builds/CLAUDE.md`.
 
 Tests: `ProjectsPanelTest`, `ProjectSidesTest`, `SendProjectPanelTest`, `NewProjectPanelTest` (the models, with a fake launcher and folder dialog), `EditorCommandControlTest` (the ending rows), `ProjectFolderTest` (the check) and the "new app dialog" case of `BagiPlayerControlSmoke`. Not covered: the system folder dialog and the program that opens.

@@ -1,5 +1,6 @@
 #include "NodeOverridePatch.h"
 
+#include <BECore/Config/XmlDepth.h>
 #include <BECore/Scene/Overrides/NodeOverridePath.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 
@@ -249,7 +250,7 @@ namespace BECore {
             if (patch.kind == NodePatchKind::Set) {
                 ApplySet(target, found, patch, warnings, placed);
             } else {
-                found.parent().remove_child(found);
+                RemoveSubtree(found);
             }
             return true;
         }
@@ -282,7 +283,9 @@ namespace BECore {
             if (StringView{attr.name()} == keyAttribute) {
                 continue;
             }
-            while (target.remove_child(attr.name())) {
+            // RemoveSubtree and not remove_child: patches can compose a tree deeper than the files they are written in
+            while (const pugi::xml_node old = target.child(attr.name())) {
+                RemoveSubtree(old);
             }
             SetXmlAttribute(target, attr.name(), attr.value());
         }
@@ -307,7 +310,7 @@ namespace BECore {
             }
             for (pugi::xml_node old = first; old;) {
                 const pugi::xml_node next = old.next_sibling(field.name());
-                target.remove_child(old);
+                RemoveSubtree(old);
                 old = next;
             }
         }

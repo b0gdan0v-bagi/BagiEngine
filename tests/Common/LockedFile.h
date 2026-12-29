@@ -4,6 +4,11 @@
 
 namespace BECore::Tests {
 
+#if defined(_WIN32)
+    /// Gives the file the attribute a cloud placeholder has, which GetFileInfo answers with FileKind::Other; it still reads
+    void MarkFileOffline(const Path& path);
+#endif
+
     /// The reason of a case that skips because !LockedFile::IsLocked()
     inline constexpr const char* kCannotLockMessage = "what has no rights is still read here (root)";
 

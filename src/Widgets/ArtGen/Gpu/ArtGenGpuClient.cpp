@@ -4,6 +4,7 @@
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <random>
 
 namespace BECore {
@@ -75,6 +76,17 @@ namespace BECore {
 
     ArtGenGpuClient::ArtGenGpuClient(UniquePtr<IArtGenGpuTransport> transport, Path userDirectory) : _transport(std::move(transport)), _userDirectory(std::move(userDirectory)) {}
 
+    ArtGenGpuClient::~ArtGenGpuClient() {
+        if (_unsaved && !Write()) {
+            LOG_WARNING("ArtGen GPU: what changed of the order of '{}' is lost", _root.View());
+        }
+        for (const auto& [root, orders] : _unkept) {
+            if (!SaveArtGenGpuOrders(_userDirectory, StringView(root), orders)) {
+                LOG_WARNING("ArtGen GPU: what changed of the order of '{}' is lost", root);
+            }
+        }
+    }
+
     void ArtGenGpuClient::SetLogin(Optional<ArtGenGpuLogin> login) {
         DropRequest();
         _login = std::move(login);
@@ -95,6 +107,9 @@ namespace BECore {
             return;
         }
         DropRequest();
+        if (_unsaved && !Write()) {
+            _unkept[String(_root.View())] = std::move(_orders);
+        }
         _root = appRoot;
         _orders = {};
         _fetch.clear();
@@ -102,13 +117,19 @@ namespace BECore {
         _failures = 0;
         _nextRequest = {};
         _storeNotice.clear();
+        _storeTrouble.clear();
+        _unread = false;
+        _unsaved = false;
+        _restored = false;
+        _nextStoreTry.reset();
         if (!_root.Empty()) {
-            if (auto load = LoadArtGenGpuOrders(_userDirectory, _root.View())) {
-                _orders = std::move(load->orders);
-                _storeNotice = std::move(load->notice);
+            // What memory holds is newer than the file
+            if (const auto left = _unkept.find(String(_root.View())); left != _unkept.end()) {
+                _orders = std::move(left->second);
+                _unkept.erase(left);
+                Save();
             } else {
-                LOG_WARNING("ArtGen GPU: {}", load.error());
-                _storeNotice = std::move(load.error());
+                Read();
             }
         }
         ShowSaved();
@@ -123,6 +144,10 @@ namespace BECore {
         }
         if (_root.Empty()) {
             return std::unexpected(String("there is no project to order for"));
+        }
+        // The file may hold an open order, and an order is never sent twice
+        if (_unread) {
+            return std::unexpected(_storeTrouble);
         }
         if (_orders.open) {
             return std::unexpected(String("an order of this project is on its way already"));
@@ -145,11 +170,14 @@ namespace BECore {
         order.count = ask.count;
         order.order = std::move(ask.order);
         _orders.open = std::move(order);
+        if (const auto written = Write(); !written) {
+            _orders.open.reset();
+            return std::unexpected(Format("nothing is ordered, as the order cannot be kept: {}", written.error()));
+        }
         _statusChecked = false;
         _failures = 0;
         _nextRequest = {};
         ShowSaved();
-        Save();
         return {};
     }
 
@@ -178,7 +206,7 @@ namespace BECore {
         ++_version;
     }
 
-    void ArtGenGpuClient::Tick(ArtGenGpuClock::time_point now) {
+    void ArtGenGpuClient::Tick(ArtGenGpuClock::time_point now, bool mayRead) {
         while (Optional<ArtGenGpuReply> reply = _transport->TakeReply()) {
             // The reply of a dropped request may still arrive
             if (_asked == ArtGenGpuAsked::Nothing || reply->tag != _tag) {
@@ -188,14 +216,25 @@ namespace BECore {
             _asked = ArtGenGpuAsked::Nothing;
             OnReply(asked, *reply, now);
         }
+        TickStore(now, mayRead);
         StartNext(now);
     }
 
     Optional<ArtGenGpuClock::time_point> ArtGenGpuClient::GetNextRequestTime() const {
-        if (_asked != ArtGenGpuAsked::Nothing || !_orders.open || !CanReach(*_orders.open)) {
-            return std::nullopt;
+        Optional<ArtGenGpuClock::time_point> next;
+        if (_asked == ArtGenGpuAsked::Nothing && _orders.open && CanReach(*_orders.open) && !IsHeldByStore()) {
+            next = _nextRequest;
         }
-        return _nextRequest;
+        if (IsStorePending()) {
+            // The epoch: the next Tick() sets the time
+            const ArtGenGpuClock::time_point store = _nextStoreTry.value_or(ArtGenGpuClock::time_point{});
+            next = next ? std::min(*next, store) : store;
+        }
+        return next;
+    }
+
+    bool ArtGenGpuClient::IsHeldByStore() const {
+        return _unsaved && _statusChecked && _orders.open && !_orders.open->sent && _orders.open->id.empty();
     }
 
     bool ArtGenGpuClient::CanReach(const ArtGenGpuSavedOrder& order) const {
@@ -228,13 +267,88 @@ namespace BECore {
         ++_version;
     }
 
-    void ArtGenGpuClient::Save() {
+    bool ArtGenGpuClient::Read() {
+        auto load = LoadArtGenGpuOrders(_userDirectory, _root.View());
+        if (!load) {
+            String trouble = Format("{}; nothing is ordered until it reads", load.error());
+            if (_storeTrouble != trouble) {
+                LOG_WARNING("ArtGen GPU: {}", trouble);
+                _storeTrouble = std::move(trouble);
+                ++_version;
+            }
+            _unread = true;
+            return false;
+        }
+        _orders = std::move(load->orders);
+        _storeNotice = std::move(load->notice);
+        _storeTrouble.clear();
+        _unread = false;
+        return true;
+    }
+
+    std::expected<void, String> ArtGenGpuClient::Write() {
+        auto saved = SaveArtGenGpuOrders(_userDirectory, _root.View(), _orders);
+        if (!saved) {
+            return std::unexpected(std::move(saved.error()));
+        }
+        if (!saved->empty()) {
+            _storeNotice = std::move(*saved);
+            ++_version;
+        }
+        if (_unsaved) {
+            _unsaved = false;
+            _storeTrouble.clear();
+            ++_version;
+        }
+        return {};
+    }
+
+    bool ArtGenGpuClient::Save() {
         if (_root.Empty()) {
+            return true;
+        }
+        const auto written = Write();
+        if (written) {
+            return true;
+        }
+        if (!_unsaved) {
+            LOG_WARNING("ArtGen GPU: the orders are not kept: {}", written.error());
+            _unsaved = true;
+            _storeTrouble = Format("the order is not saved yet and the editor tries again: {}", written.error());
+            ++_version;
+        }
+        return false;
+    }
+
+    void ArtGenGpuClient::TickStore(ArtGenGpuClock::time_point now, bool mayRead) {
+        if (!IsStorePending()) {
+            _nextStoreTry.reset();
             return;
         }
-        if (const auto saved = SaveArtGenGpuOrders(_userDirectory, _root.View(), _orders); !saved) {
-            LOG_WARNING("ArtGen GPU: the orders are not kept: {}", saved.error());
-            _storeNotice = saved.error();
+        if (_nextStoreTry && now < *_nextStoreTry) {
+            return;
+        }
+        const bool due = _nextStoreTry.has_value();
+        _nextStoreTry = now + UserFileRetry::kWait;
+        if (!due) {
+            return;
+        }
+        for (auto left = _unkept.begin(); left != _unkept.end();) {
+            if (SaveArtGenGpuOrders(_userDirectory, StringView(left->first), left->second)) {
+                left = _unkept.erase(left);
+            } else {
+                ++left;
+            }
+        }
+        if (_unsaved) {
+            Save();
+        }
+        if (_unread && mayRead && Read()) {
+            _restored = true;
+            _statusChecked = false;
+            _failures = 0;
+            _nextRequest = {};
+            ShowSaved();
         }
     }
 
@@ -290,9 +404,15 @@ namespace BECore {
                     Send(ArtGenGpuAsked::Status, ArtGenGpuMethod::Get, String(kArtGenGpuStatusPath));
                     return;
                 }
+                if (IsHeldByStore()) {
+                    return;
+                }
                 // Written before the request leaves: a crash after it must not forget that the server may have the order
                 order.sent = true;
-                Save();
+                if (!Save()) {
+                    order.sent = false;
+                    return;
+                }
             }
             const ArtGenGpuNewOrder body{order.key, order.app, order.preset, order.count, order.order};
             Send(ArtGenGpuAsked::Post, ArtGenGpuMethod::Post, String(kArtGenGpuOrdersPath), WriteArtGenGpuNewOrder(body));

@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/EditorLayout/EditorUserFile.h>
 
 namespace BECore {
@@ -18,7 +19,6 @@ namespace BECore {
         constexpr StringView kSlotKey = "slot";
         constexpr StringView kLockSuffix = ".lock";
         constexpr StringView kSlotLockName = "terminal-chats";
-        constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
 
         /// A chat entry, none when it is no object or one of its three members is missing or has the wrong type
         Optional<TerminalRestoredChat> ReadChat(JsonView item) {
@@ -40,12 +40,16 @@ namespace BECore {
             return TerminalRestoredChat{static_cast<TerminalChatId>(*id), *kind, CleanTerminalChatTitle(*title), knownSlot ? static_cast<uint32_t>(slot) : 1};
         }
 
-        std::expected<EditorFileLock, String> LockSettings(const Path& file) {
-            return EditorFileLock::Acquire(Path(Format("{}{}", file.View(), kLockSuffix)));
+        std::expected<EditorFileLock, String> LockSettings(const Path& file, uint32_t waitMs = kEditorFileLockWaitMs) {
+            return EditorFileLock::Acquire(Path(Format("{}{}", file.View(), kLockSuffix)), waitMs);
         }
 
         size_t CountOfSlot(const Vector<TerminalRestoredChat>& chats, uint32_t slot) {
             return static_cast<size_t>(std::count_if(chats.begin(), chats.end(), [slot](const TerminalRestoredChat& chat) { return chat.slot == slot; }));
+        }
+
+        bool HasId(const Vector<TerminalRestoredChat>& chats, TerminalChatId id) {
+            return std::any_of(chats.begin(), chats.end(), [id](const TerminalRestoredChat& chat) { return chat.id == id; });
         }
 
         /// Two editors that ran at once can have given the same id, and an id is a window's
@@ -85,11 +89,8 @@ namespace BECore {
 
     TerminalSettings ParseTerminalSettings(StringView text) {
         TerminalSettings settings;
-        if (text.starts_with(kUtf8Bom)) {
-            text.remove_prefix(kUtf8Bom.size());
-        }
         JsonTape tape;
-        if (!tape.Parse(text)) {
+        if (!tape.Parse(Utf8::WithoutByteOrderMark(text))) {
             return settings;
         }
         const JsonView root(tape, 0);
@@ -106,7 +107,10 @@ namespace BECore {
         }
         String text;
         JsonTape tape;
-        if (ReadEditorJsonFile(file, text, tape, settings.unreadable)) {
+        const UserFileState state = ReadEditorJsonFile(file, text, tape);
+        settings.broken = state == UserFileState::Broken;
+        settings.unread = state == UserFileState::Unreadable;
+        if (state == UserFileState::Text) {
             ReadFrom(JsonView(tape, 0), settings);
         }
         return settings;
@@ -131,7 +135,11 @@ namespace BECore {
             }
             writer.EndArray();
         });
-        return WriteEditorJsonFile(file, content, settings.unreadable);
+        std::expected<void, String> written = WriteEditorJsonFile(file, content);
+        if (written) {
+            settings.broken = false;
+        }
+        return written;
     }
 
     TerminalSettings TerminalChatStore::Open(Path file) {
@@ -142,6 +150,7 @@ namespace BECore {
         // Held over the read and the slots: an editor that ends meanwhile cannot have written after what is read here
         const std::expected<EditorFileLock, String> lock = LockSettings(_file);
         TerminalSettings settings = LoadTerminalSettings(_file);
+        _unread = settings.unread;
         if (lock) {
             for (uint32_t number = 1; number <= kMaxTerminalChatSlots && _ownSlot == 0; ++number) {
                 _ownSlot = TakeSlot(number) ? number : 0;
@@ -162,18 +171,38 @@ namespace BECore {
         }
         eastl::erase_if(settings.chats, [this](const TerminalRestoredChat& chat) { return !Holds(chat.slot); });
         MakeIdsUnique(settings);
+        // A restore would drop what is over the limit, and the next write would then drop it from the file
+        if (settings.chats.size() > kMaxTerminalChats) {
+            const auto over = settings.chats.begin() + static_cast<std::ptrdiff_t>(kMaxTerminalChats);
+            _kept.assign(over, settings.chats.end());
+            settings.chats.erase(over, settings.chats.end());
+        }
         return settings;
     }
 
-    std::expected<void, String> TerminalChatStore::Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked) {
+    std::expected<void, String> TerminalChatStore::Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked, uint32_t lockWaitMs) {
         if (_file.Empty()) {
             return {};
         }
-        const std::expected<EditorFileLock, String> lock = LockSettings(_file);
+        const std::expected<EditorFileLock, String> lock = LockSettings(_file, lockWaitMs);
         if (!lock) {
             return std::unexpected(lock.error());
         }
-        TerminalSettings settings = LoadTerminalSettings(_file);
+        // Read here, not by LoadTerminalSettings: the defaults of a file that cannot be read must not be written, and a caller that tries again and
+        // again must not log at each try
+        const UserFileRead now = ReadUserFile(_file);
+        if (now.state == UserFileState::Unreadable) {
+            return std::unexpected(Format("'{}' is not saved: {}", _file.View(), now.error));
+        }
+        TerminalSettings settings = ParseTerminalSettings(now.text);
+        if (_unread) {
+            _unread = false;
+            for (const TerminalRestoredChat& chat : settings.chats) {
+                if (Holds(chat.slot)) {
+                    _kept.push_back(chat);
+                }
+            }
+        }
         eastl::erase_if(settings.chats, [this](const TerminalRestoredChat& chat) { return Holds(chat.slot); });
         if (_ownSlot != 0) {
             for (const TerminalRestoredChat& chat : snapshot.chats) {
@@ -182,6 +211,16 @@ namespace BECore {
             }
         }
         settings.nextChatId = std::max(settings.nextChatId, snapshot.nextChatId);
+        for (const TerminalRestoredChat& chat : _kept) {
+            settings.nextChatId = std::max(settings.nextChatId, chat.id + 1);
+        }
+        for (TerminalRestoredChat& chat : _kept) {
+            // This run did not know these chats, so it may have given an id of theirs to one of its own
+            if (HasId(settings.chats, chat.id)) {
+                chat.id = settings.nextChatId++;
+            }
+            settings.chats.push_back(chat);
+        }
         if (picked) {
             settings.launcher = *picked;
         }

@@ -6,6 +6,7 @@
 #include <BECore/Math/Angles.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
@@ -358,10 +359,33 @@ namespace BECore {
         return height;
     }
 
+    Vector<PlannedMove> LayoutMoves(SceneNode* root, const LayoutData& layout, const SceneLayoutMatch& match) {
+        Vector<PlannedMove> moves;
+        HashSet<const SceneNode*> moved;  // one scene node may be matched by several of the file
+        // Where in the scene each node of the file comes to stand: itself, or for a new one the nearest node above it
+        Vector<SceneNode*> places(layout.nodes.size(), nullptr);
+        for (size_t i = 0; i < places.size(); ++i) {
+            const Optional<uint32_t> above = layout.nodes[i].parent;
+            SceneNode* const parent = above ? places[*above] : root;
+            SceneNode* const held = match.matched[i];
+            places[i] = held != nullptr ? held : parent;
+            if (held == nullptr) {
+                continue;
+            }
+            const bool isParentNew = above && match.matched[*above] == nullptr;
+            if (isParentNew || moved.find(held) != moved.end() || held->GetParent() != parent) {
+                moves.push_back({held, parent, Scene::kAppend});
+                moved.insert(held);
+            }
+        }
+        return moves;
+    }
+
     SceneLayoutChanges ApplySceneLayout(Scene& scene, SceneEditHistory& history, const SceneLayoutImport& import, String label) {
         SceneLayoutChanges changes;
         history.BeginGroup(scene, label);
         LayoutWriter(scene, history, changes, std::move(label)).Write(import);
+        changes.complete = RewriteReferences(history, scene, import.followed) && changes.complete;
         changes.changed = history.EndGroup();
         return changes;
     }

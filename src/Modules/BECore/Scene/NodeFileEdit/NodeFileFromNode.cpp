@@ -1,6 +1,7 @@
 #include "NodeFileFromNode.h"
 
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDepth.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -119,6 +120,9 @@ namespace BECore {
             return std::unexpected(Format("there is no folder to write '{}' into", virtualPath));
         }
         const Path target = fileSystem.WriteTarget(inLayer);
+        if (FindTooDeepElement(document)) {
+            return std::unexpected(Format("'{}' would be nested deeper than {} elements", ref.ToStringView(), ReaderLimits::kMaxXmlNesting));
+        }
 
         XmlDocument text;
         text.LoadFromNode(document.document_element());

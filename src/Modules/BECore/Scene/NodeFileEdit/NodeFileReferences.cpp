@@ -349,39 +349,68 @@ namespace BECore {
         return references;
     }
 
-    std::expected<bool, String> MoveNodeKeepingReferences(SceneEditHistory& history, Scene& scene, SceneNode& node, SceneNode* newParent, size_t index, NodeFileLoaderRef loader) {
+    std::expected<Vector<FollowedReference>, String> CollectReferencesBrokenByMoves(Scene& scene, Span<const PlannedMove> moves, NodeFileLoaderRef loader,
+                                                                                    FunctionRef<bool(const FollowedReference&)> isDropped) {
         Vector<FollowedReference> references;
         CollectIn(scene.GetRootNode(), nullptr, [](const SceneNode&) { return true; }, references);
+        references.erase(eastl::remove_if(references.begin(), references.end(), isDropped), references.end());
 
-        // Only the moved tree says what a text names there: the node is moved to be asked, and put back before anything is recorded
-        const NodePlace before = PlaceOf(node);
-        SceneNode* const oldParent = node.GetParent();
-        if (!scene.MoveNode(node, newParent, index)) {
-            return false;
+        // Only the moved tree says what a text names there: the nodes are moved to be asked, and put back before anything is recorded
+        SmallVector<PlannedMove, 4> back;
+        for (const PlannedMove& move : moves) {
+            const PlannedMove from{move.node, move.node->GetParent(), PlaceOf(*move.node).index};
+            if (scene.MoveNode(*move.node, move.newParent, move.index)) {
+                back.push_back(from);
+            }
         }
         references.erase(eastl::remove_if(references.begin(), references.end(),
                                           [](const FollowedReference& reference) { return FindReferencedNode(*reference.holder, reference.text.ToStringView()) == reference.target; }),
                          references.end());
         const std::expected<void, String> nameable = CheckNameable(references);
-        scene.MoveNode(node, oldParent, before.index);
+        for (auto move = back.rbegin(); move != back.rend(); ++move) {
+            scene.MoveNode(*move->node, move->newParent, move->index);
+        }
 
         Vector<FileTexts> files;
         for (const FollowedReference& reference : references) {
-            const bool isMoved = reference.holder == &node || reference.holder->IsDescendantOf(node);
-            if (const auto writable = CheckWritable(reference, loader, files, isMoved ? &node : nullptr); !writable) {
-                return std::unexpected(Format("'{}' cannot move: {}", node.GetName().ToStringView(), DescribeStuckReference(reference, writable.error())));
+            // The nearest node at or above the holder that moves, and so takes the holder along
+            const SceneNode* top = reference.holder;
+            while (top != nullptr && eastl::none_of(moves.begin(), moves.end(), [top](const PlannedMove& move) { return move.node == top; })) {
+                top = top->GetParent();
+            }
+            if (const auto writable = CheckWritable(reference, loader, files, top); !writable) {
+                return std::unexpected(DescribeStuckReference(reference, writable.error()));
             }
         }
         if (!nameable) {
-            return std::unexpected(Format("'{}' cannot move: {}", node.GetName().ToStringView(), nameable.error()));
+            return std::unexpected(nameable.error());
+        }
+        return references;
+    }
+
+    bool HoldsReference(IComponent& component, const FollowedReference& reference) {
+        bool holds = false;
+        const auto look = [&](IComponent* /*component*/, StringView field, PoolString& text) {
+            holds = holds || (text == reference.text && FollowedReference::ReflectedFieldOf(field) == reference.GetReflectedField());
+            return false;
+        };
+        ReferenceVisitor(look).VisitComponent(component);
+        return holds;
+    }
+
+    std::expected<bool, String> MoveNodeKeepingReferences(SceneEditHistory& history, Scene& scene, SceneNode& node, SceneNode* newParent, size_t index, NodeFileLoaderRef loader) {
+        const PlannedMove moves[] = {{&node, newParent, index}};
+        const auto references = CollectReferencesBrokenByMoves(scene, {moves, 1}, loader, [](const FollowedReference&) { return false; });
+        if (!references) {
+            return std::unexpected(Format("'{}' cannot move: {}", node.GetName().ToStringView(), references.error()));
         }
 
-        if (references.empty()) {
+        if (references->empty()) {
             return history.MoveNode(scene, node, newParent, index);
         }
         history.BeginGroup(scene, Format("Move {}", node.GetName().ToStringView()));
         const bool isMoved = history.MoveNode(scene, node, newParent, index);
-        [[maybe_unused]] const bool isRewritten = isMoved && RewriteReferences(history, scene, references);
+        [[maybe_unused]] const bool isRewritten = isMoved && RewriteReferences(history, scene, *references);
         history.EndGroup();
         EXPECT(isRewritten, "CheckNameable() answered for every reference");
         return isMoved;
@@ -427,9 +456,9 @@ namespace BECore {
             const auto write = [&](IComponent* /*component*/, StringView field, PoolString& text) {
                 for (size_t i = 0; i < references.size(); ++i) {
                     const FollowedReference& reference = references[i];
-                    if (reference.component.Get() == holder && StringView(reference.field.data(), reference.field.size()) == field && reference.text == text) {
+                    const StringView name = FollowedReference::ReflectedFieldOf(field);
+                    if (reference.component.Get() == holder && reference.GetReflectedField() == name && reference.text == text) {
                         text = texts[i];
-                        const StringView name = field.substr(0, field.find_first_of(".["));
                         written.push_back(String(name.data(), name.size()));
                         return true;
                     }

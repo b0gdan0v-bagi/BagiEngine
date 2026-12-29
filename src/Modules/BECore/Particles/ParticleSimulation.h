@@ -41,18 +41,9 @@ namespace BECore {
     /**
      * @brief Runs a `ParticleEffect`: the pool, the spawn schedule and the maths. Plain C++, no scene, no renderer, no `CoreManager`.
      *
-     * - **A position is a function of time.** A particle stores its spawn time and what was drawn at birth; at emitter time `t`,
-     *   `age = t - spawnTime` and the position is `origin + velocity * age + gravity * age^2 / 2`. Size, rotation and color are the
-     *   curves of `age / lifetime`. Nothing is integrated, so a lower or an uneven frame rate gives the same picture at the same time.
-     * - **Looping emission is a schedule.** Particle `n` (from 1) is born at `n / rate` of the time since `Play()`; an update spawns
-     *   every one that is due, spawn time backdated. A one-shot effect fires `burstCount` at the update that follows `Play()`.
-     * - **Deterministic.** The numbers of a particle come from `ParticleRandom` by (seed, serial), so the order and the number of
-     *   updates do not change the picture. Emitter time is the sum of the `dt` given to `Update` (game time).
-     * - **A fixed pool.** At most `maxParticles` live; a particle that does not fit is dropped and counted. Dead ones are removed by a
-     *   stable compaction, so spawn order is draw order.
-     *
-     * The effect is sanitized (`ParticleEffect::Sanitize`) on every call that reads it. Serials, pool growth and what is not there:
-     * `Particles/CLAUDE.md`, "The simulation".
+     * A particle's place is a function of its age (nothing is integrated), a seed gives the same picture at any frame rate, and at most
+     * `maxParticles` live (a particle that does not fit is dropped and counted). The effect is sanitized (`ParticleEffect::Sanitize`) on every
+     * call that reads it. The model: `Particles/CLAUDE.md`, "The simulation".
      *
      * **2D and 3D.** The calls that take a `Rect` or a point are the 2D scene's; the ones that take a `Mat4` (an emitter's world
      * matrix) are 3D ("In 3D" there). Schedule, pool, seed and curves are the same; one object is run in one of the two.
@@ -160,10 +151,11 @@ namespace BECore {
         };
 
         /**
-         * @brief The serial half of `BuildGeometry`: sanitize @p effect, size @p vertices to four per live particle and make sure
+         * @brief The serial half of the quads: sanitize @p effect, size @p vertices to four per live particle and make sure
          * @p indices holds the pattern for them.
          *
-         * @param source the part of the texture in pixels; empty means the whole texture. A flipbook splits it into its grid
+         * @param source the part of the texture in pixels; empty means the whole texture. A flipbook splits it into its grid and
+         *        each particle gets the UVs of its frame's cell
          * @param textureSize the texture's size in pixels; zero in either component draws untextured (the UVs are 0)
          * @return the frame for `BuildQuads`, valid until the next `Update`, `Burst` or `Clear`. Allocates only when the vectors are
          *         smaller than `ReserveGeometry` makes them
@@ -171,38 +163,28 @@ namespace BECore {
         [[nodiscard]] GeometryFrame PrepareGeometry(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<GeometryVertex>& vertices, Vector<int>& indices) const;
 
         /**
-         * @brief The range half of `BuildGeometry`: write the vertices of the live particles `[begin, end)` to `vertices[4 * begin, 4 * end)`.
+         * @brief The range half of the quads: write the live particles `[begin, end)` to `vertices[4 * begin, 4 * end)`, one rotated
+         * square each (corners in the order top left, top right, bottom right, bottom left, straight-alpha color).
          *
          * Touches nothing else (no member, no allocation, no lock), so ranges may run on several threads at once while nothing calls
          * a non-const method; the bytes do not depend on the split. @p vertices is the data of the vector `PrepareGeometry` sized.
+         * After every range, draw `indices` up to `6 * GetLiveCount()`.
          */
         void BuildQuads(const GeometryFrame& frame, size_t begin, size_t end, GeometryVertex* vertices) const;
 
-        /**
-         * @brief Fill @p vertices with one rotated square per live particle (four vertices each, corners in the order top left,
-         * top right, bottom right, bottom left, straight-alpha color) and make sure @p indices holds the pattern for them:
-         * `PrepareGeometry` and one `BuildQuads` over all of them.
-         *
-         * @param source the part of the texture in pixels; empty means the whole texture. A flipbook splits it into its grid and
-         *        each particle gets the UVs of its frame's cell
-         * @param textureSize the texture's size in pixels; zero in either component draws untextured (the UVs are 0)
-         * @return the number of quads: draw `indices` up to `6 * quads` with `vertices`. Allocates only when the vectors are smaller
-         *         than `ReserveGeometry` makes them
-         */
-        size_t BuildGeometry(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<GeometryVertex>& vertices, Vector<int>& indices) const;
+        /// `PrepareGeometry` and one `BuildQuads` over every live particle; returns their number
+        [[deprecated("use PrepareGeometry and BuildQuads")]] size_t BuildGeometry(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<GeometryVertex>& vertices,
+                                                                                  Vector<int>& indices) const;
 
         /// `PrepareGeometry` of the 3D path: sizes @p billboards to one per live particle. Allocates only when its capacity is smaller
         [[nodiscard]] GeometryFrame PrepareBillboards(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<Billboard>& billboards) const;
 
-        /// Write the billboards of the live particles `[begin, end)` to the same places of @p billboards, under the rules of `BuildQuads`
+        /// Write the billboards of the live particles `[begin, end)`, in spawn order, to the same places of @p billboards, under the
+        /// rules of `BuildQuads`
         void BuildBillboardRange(const GeometryFrame& frame, size_t begin, size_t end, Billboard* billboards) const;
 
-        /**
-         * @brief Fill @p billboards with one per live particle, in spawn order: `PrepareBillboards` and one `BuildBillboardRange`.
-         *
-         * @p source and @p textureSize are those of `BuildGeometry`. Returns their number
-         */
-        size_t BuildBillboards(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<Billboard>& billboards) const;
+        /// `PrepareBillboards` and one `BuildBillboardRange` over every live particle; returns their number
+        [[deprecated("use PrepareBillboards and BuildBillboardRange")]] size_t BuildBillboards(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<Billboard>& billboards) const;
 
     private:
         /// Writes where a particle is born and the velocity it leaves with: all that 2D and 3D do differently at a birth
