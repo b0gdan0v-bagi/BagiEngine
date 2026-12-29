@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Text/Utf8.h>
+#include <Widgets/Export/ExportOutput.h>
 #include <Widgets/Export/ExportScenes.h>
 
 namespace BECore {
@@ -29,7 +30,8 @@ namespace BECore {
         constexpr char32_t kFirstNonAscii = 0x80;
 
         constexpr StringView kConfigFolder = "config";
-        constexpr StringView kShaderExtensions[] = {".shader", ".slang", ".slangh"};
+        /// Refused beside the sources of `kExportShaderSources`
+        constexpr StringView kShaderExtension = ".shader";
 
         constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
         constexpr StringView kUsageKeyPrefixes[] = {"NS", "NFC"};
@@ -189,12 +191,11 @@ namespace BECore {
         /// The package has no shader tools, so a shader of the project would reach it with nothing compiled
         std::expected<void, String> CheckNoShaders(const Path& config) {
             return WalkExportContent(config, [&config](const Path& relative, FileKind kind) -> std::expected<void, String> {
-                const String extension = AsciiLowerText(PathExtension(relative.View()));
-                for (const StringView shader : kShaderExtensions) {
-                    if (kind == FileKind::File && StringView(extension.data(), extension.size()) == shader) {
-                        return std::unexpected(Format("'{}': this editor cannot export a project with shaders of its own, since its package has no shader compiler; a build of the engine can",
-                                                      (config / relative).View()));
-                    }
+                const String lowered = AsciiLowerText(relative.View());
+                const StringView name(lowered.data(), lowered.size());
+                if (kind == FileKind::File && (PathExtension(name) == kShaderExtension || IsExportShaderSource(name))) {
+                    return std::unexpected(
+                        Format("'{}': this editor cannot export a project with shaders of its own, since its package has no shader compiler; a build of the engine can", (config / relative).View()));
                 }
                 return {};
             });

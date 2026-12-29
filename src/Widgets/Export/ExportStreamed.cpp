@@ -205,8 +205,7 @@ namespace BECore {
                 return {};
             }
             return WalkExportContent(folder, [&](const Path& relative, FileKind kind) -> std::expected<void, String> {
-                const StringView extension = PathExtension(relative.View());
-                if (kind != FileKind::File || eastl::find(eastl::begin(kExportShaderSources), eastl::end(kExportShaderSources), extension) != eastl::end(kExportShaderSources)) {
+                if (kind != FileKind::File || IsExportShaderSource(relative.View())) {
                     return {};
                 }
                 const Optional<FileInfo> file = GetFileInfo(folder / relative);

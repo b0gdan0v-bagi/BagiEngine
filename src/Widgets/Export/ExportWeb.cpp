@@ -113,10 +113,9 @@ namespace BECore {
                         return {};
                     }
                     if (kind != FileKind::File) {
-                        return std::unexpected(Format("'{}' cannot be read: is it a link that leads nowhere?", (folder / below).View()));
+                        return UnreadableExportContent(folder / below);
                     }
-                    const StringView extension = PathExtension(name);
-                    if (eastl::find(eastl::begin(kExportShaderSources), eastl::end(kExportShaderSources), extension) != eastl::end(kExportShaderSources)) {
+                    if (IsExportShaderSource(name)) {
                         return {};
                     }
                     const String relative = Format("{}/{}", mount, name);

@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/Export/ExportOutput.h>
 #include <expected>
 
 namespace BECore {
@@ -14,9 +15,6 @@ namespace BECore {
 
     /// A top-level folder of this name in `config/` or `assets/` is published beside the page and not packed
     inline constexpr StringView kExportStreamedName = "streamed";
-
-    /// A page compiles no shader, so no source is packed or published
-    inline constexpr StringView kExportShaderSources[] = {".slang", ".slangh"};
 
     /// Where the published files lie below the page's folder: `<page>/streamed/project/<path>`
     inline constexpr StringView kExportStreamedFolder = "streamed/project";
