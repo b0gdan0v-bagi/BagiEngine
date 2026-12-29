@@ -321,6 +321,7 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 ASSERT_NO_FATAL_FAILURE(AssetViewTest::SetUp());
+                ImGui::GetIO().ConfigMacOSXBehaviors = false;  // ImGuiMod_Ctrl of a key event stays Ctrl on every platform
                 _manager.Initialize();
                 _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, [this] { return &_manager; }, []() -> Scene* { return nullptr; });
                 _nodesHandle = _documents.Add(*_nodes);

@@ -178,6 +178,7 @@ namespace BECore::Tests {
                 RegisterSceneGroupControl(_service, active, CoreManager::GetSceneEditHistory());
 
                 ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+                ImGui::GetIO().ConfigMacOSXBehaviors = false;  // ImGuiMod_Ctrl of a key event stays Ctrl on every platform
                 ImGui::GetIO().DisplaySize = kDisplay;
                 DockAsTabs(kViewport, kBehindViewport, kViewportSize);
                 DockAsTabs(kSceneEditorWindowName, kBehindEditor, kEditorSize, kEditorWindowPos);
