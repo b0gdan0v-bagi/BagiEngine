@@ -2,30 +2,6 @@
 
 namespace BECore {
 
-    EditorChatWindowHandle::~EditorChatWindowHandle() {
-        Reset();
-    }
-
-    EditorChatWindowHandle::EditorChatWindowHandle(EditorChatWindowHandle&& other) noexcept : _token(other._token) {
-        other._token = 0;
-    }
-
-    EditorChatWindowHandle& EditorChatWindowHandle::operator=(EditorChatWindowHandle&& other) noexcept {
-        if (this != &other) {
-            Reset();
-            _token = other._token;
-            other._token = 0;
-        }
-        return *this;
-    }
-
-    void EditorChatWindowHandle::Reset() {
-        if (_token != 0) {
-            EditorChatWindows::GetInstance().Unregister(_token);
-            _token = 0;
-        }
-    }
-
     EditorChatWindowHandle EditorChatWindows::Register(StringView windowId) {
         const uint64_t token = _nextToken++;
         _ids.emplace_back(windowId);

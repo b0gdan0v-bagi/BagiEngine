@@ -2,34 +2,6 @@
 
 namespace BECore {
 
-    PanelBarHandle::~PanelBarHandle() {
-        Reset();
-    }
-
-    PanelBarHandle::PanelBarHandle(PanelBarHandle&& other) noexcept : _name(std::move(other._name)), _token(other._token) {
-        other._token = 0;
-    }
-
-    PanelBarHandle& PanelBarHandle::operator=(PanelBarHandle&& other) noexcept {
-        if (this != &other) {
-            Reset();
-            _name = std::move(other._name);
-            _token = other._token;
-            other._token = 0;
-        }
-        return *this;
-    }
-
-    void PanelBarHandle::Reset() {
-        if (_token != 0) {
-            // The registry may be gone already (a test destroys it); there is then nothing to unregister
-            if (PanelBarsRegistry::IsInstanceCreated()) {
-                PanelBarsRegistry::GetInstance().Unregister(_name, _token);
-            }
-            _token = 0;
-        }
-    }
-
     PanelBarHandle PanelBarsRegistry::Register(StringView name, IPanelBar& bar) {
         const uint64_t token = _nextToken++;
         const auto found = _bars.find(name);
@@ -39,7 +11,7 @@ namespace BECore {
         } else {
             _bars.emplace(String(name), Entry{&bar, token});
         }
-        return PanelBarHandle(String(name), token);
+        return PanelBarHandle(token);
     }
 
     bool PanelBarsRegistry::Draw(StringView name) {
@@ -55,10 +27,12 @@ namespace BECore {
         return true;
     }
 
-    void PanelBarsRegistry::Unregister(StringView name, uint64_t token) {
-        const auto found = _bars.find(name);
-        if (found != _bars.end() && found->second.token == token) {
-            _bars.erase(found);
+    void PanelBarsRegistry::Unregister(uint64_t token) {
+        for (auto it = _bars.begin(); it != _bars.end(); ++it) {
+            if (it->second.token == token) {
+                _bars.erase(it);
+                return;
+            }
         }
     }
 

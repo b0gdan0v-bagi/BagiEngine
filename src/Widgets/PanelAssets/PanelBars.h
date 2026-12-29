@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <cstdint>
 
 namespace BECore {
@@ -17,35 +18,9 @@ namespace BECore {
 
     class PanelBarsRegistry;
 
-    /**
-     * @brief The registration of a bar; the bar is unregistered when the handle ends
-     *
-     * Move-only. A name registered again replaces the first, whose handle then unregisters nothing.
-     */
-    class PanelBarHandle {
-    public:
-        PanelBarHandle() = default;
-        ~PanelBarHandle();
-
-        PanelBarHandle(const PanelBarHandle&) = delete;
-        PanelBarHandle& operator=(const PanelBarHandle&) = delete;
-        PanelBarHandle(PanelBarHandle&& other) noexcept;
-        PanelBarHandle& operator=(PanelBarHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle or one that a later registration replaced)
-        void Reset();
-
-        [[nodiscard]] explicit operator bool() const {
-            return _token != 0;
-        }
-
-    private:
-        friend class PanelBarsRegistry;
-        PanelBarHandle(String name, uint64_t token) : _name(std::move(name)), _token(token) {}
-
-        String _name;
-        uint64_t _token = 0;
-    };
+    /// The registration of a bar (`RegistrationHandle` in EditorLayout/SingleRegistry.h). A name registered again replaces the first, whose handle then
+    /// unregisters nothing
+    using PanelBarHandle = RegistrationHandle<PanelBarsRegistry>;
 
     /**
      * @brief The bars of the editor by the name of their asset, found by the C++ windows that draw them
@@ -66,14 +41,14 @@ namespace BECore {
         static bool Draw(StringView name);
 
     private:
-        friend class PanelBarHandle;
+        friend PanelBarHandle;
 
         struct Entry {
             IPanelBar* bar = nullptr;
             uint64_t token = 0;
         };
 
-        void Unregister(StringView name, uint64_t token);
+        void Unregister(uint64_t token);
 
         Map<String, Entry> _bars;
         uint64_t _nextToken = 1;
