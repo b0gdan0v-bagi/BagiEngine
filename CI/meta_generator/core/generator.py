@@ -31,7 +31,7 @@ def extract_intrusive_inner_type(type_name: str) -> Optional[str]:
 
     Examples:
         'eastl::vector<IntrusivePtr<ILogSink>>' -> 'ILogSink'
-        'Optional<IntrusivePtr<Tests::ITest>>'  -> 'Tests::ITest'
+        'Optional<IntrusivePtr<Probe::IBase>>'  -> 'Probe::IBase'
     """
     m = _INTRUSIVE_PTR_PATTERN.search(type_name)
     return m.group(1) if m else None

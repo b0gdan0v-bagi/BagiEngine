@@ -11,6 +11,14 @@ Entry: `xsd-list-element-names`. Bump: patch.
 - `tools/schema/schema_to_xsd.py`: a list the engine reads under any element name (`<track>`, `<move>`, `<rule>`) accepts `item`, the singular of its field and the names the file already uses. Before, it accepted `item` only and called a right file wrong. A name first written later needs a new export.
 - `build_xsd()` takes `child_names`, the names found in the file.
 
+## 1.97.0 - 2026-12-29 - Remove the runtime ITest layer; its config check becomes a gtest
+
+Entry: `itest-layer-remove`. Bump: minor.
+
+### Changed
+
+- The runtime test layer is removed, with no deprecated step: `ITest`, `TestManager`, `Tests::TestList` (`BECore/Tests/`), `CoreManager::GetTestManager()`, `ConfigNames::tests` and `config/TestsConfig.xml`. The layer was internal, and by the owner's decision the two names and the config that led only to it count as part of it, so the major version stays. An app with an `ITest` of its own no longer builds, and its `TestsConfig.xml` is no longer read; a file left behind does no harm. Adapt: write the check as a gtest of the app's own (`be_add_app_tests`, `EngineEnvironment::EnsureCoreServices()`), delete the `BECore/Tests` includes, `config/TestsConfig.xml` and, in a config files test, its `TestsConfig` reader.
+
 ## 1.96.0 - 2026-12-29 - Lost log lines are counted, a trace session starts empty, the schema says the form of a type
 
 Entry: `win-review-mac-leftovers`. Bump: minor.
@@ -34,6 +42,15 @@ Entry: `room-protocol-split`. Bump: patch.
 ### Changed
 
 - `RoomProtocol.cpp` is now the readers of the client's and the server's messages, the writers and the rules of a player's name, in files of their own. `RoomProtocol.h` and the protocol are the same.
+
+## 1.95.3 - 2026-12-29 - The config editor keeps linked values and their context in step
+
+Entry: `config-editor-linked-fields`. Bump: patch.
+
+### Changed
+
+- `doc_put` of `context` or `formulas` that a value of the document (`from`, `expr`) no longer fits is refused with `invalid_params` and the name of the value. Before, it was taken, every undo step was then dropped and a save wrote a config that did not open. To rename a level: put the new name beside the old one, move the values, take the old one away.
+- `doc_put` and `doc_list_insert` with `value` take fields that hold a `from` or an `expr`; what `doc_snapshot` gave can be put back.
 
 ## 1.95.2 - 2026-12-29 - The script garbage collector keeps its pace after the heap shrank
 
