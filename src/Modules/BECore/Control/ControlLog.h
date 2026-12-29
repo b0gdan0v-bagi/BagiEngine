@@ -29,7 +29,7 @@ namespace BECore {
             Vector<const LogRecord*> lines;  ///< oldest first; point into the history, valid until the next line is added
             uint64_t warnings = 0;           ///< kept lines since the mark of level Warning, whatever the level filter and the cap
             uint64_t errors = 0;             ///< kept lines since the mark of level Error or Fatal, likewise
-            uint64_t dropped = 0;            ///< lines since the mark that the ring has already lost: their level is unknown, so the two counts are lower bounds
+            uint64_t dropped = 0;            ///< lines since the mark that the history or the log ring has lost: their level is unknown, so the two counts are lower bounds
             uint64_t next = 0;               ///< the mark to use afterwards
             bool truncated = false;          ///< `lines` holds only the newest ones that matched
         };
@@ -77,7 +77,13 @@ namespace BECore {
     private:
         void OnLogEvent(const LogEvent& event);
 
+        /// The log ring's losses that a mark of @p wanted does not count
+        [[nodiscard]] uint64_t RingDroppedBefore(uint64_t wanted) const;
+
         LogHistory _history;
+        /// The ring's loss count as of each kept line, by `sequence % size`: one slot more than the history, for the line it rolled out last
+        Vector<uint64_t> _ringDropped;
+        uint64_t _ringDroppedAtStart = 0;
         PushState _push;
         uint64_t _warnings = 0;
         uint64_t _errors = 0;

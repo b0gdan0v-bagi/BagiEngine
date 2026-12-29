@@ -398,6 +398,17 @@ namespace BECore {
         if (desc.constPointee) {
             result->constPointee = true;
         }
+        if (desc.attributeText) {
+            result->attributeText = true;
+        }
+        if (!desc.flatMembers.empty()) {
+            ArenaVector<TextView> names;
+            names.reserve(desc.flatMembers.size());
+            for (const StringView name : desc.flatMembers) {
+                names.push_back(ToText(name));
+            }
+            result->flatMembers = std::move(names);
+        }
         if (desc.element != nullptr) {
             result->element = MakeTypeSchemaDesc(*desc.element);
         }

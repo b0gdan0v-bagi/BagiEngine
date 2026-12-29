@@ -10,7 +10,8 @@ The type of a file is, in this order: a `--bind` for its stem; the type named li
 The XSD follows the XML the serializers write (schema_common.py). XSD 1.0 cannot say "the attributes of this element depend on its
 `type`", so a factory element is declared once per factory base with the union of the attributes and children of its derived types, all
 optional: it catches an unknown name or value, not an attribute that belongs to another derived type. A field the schema describes as
-`opaque` (a class with a hand-written Serialize) is a string attribute and a child of any content. A `value` field (`Value<T>`, Values/CLAUDE.md, "Loading") is typed by
+`opaque` (a class with a hand-written Serialize) is a string attribute and a child of any content, unless the schema says its form:
+`attributeText` is the attribute alone, `flatMembers` are string attributes of the owner and the field has no name of its own. A `value` field (`Value<T>`, Values/CLAUDE.md, "Loading") is typed by
 the forms the loader reads: the plain attribute and an element with `value`, `from`, `expr`, `kind`, `tree` for an attribute type `T`;
 the members of `T` plus the same keys for a reflected `T`; any other attribute and child beside `from`, `expr`, `kind` for an opaque
 `T`. `from` and `expr` are text here, and XSD 1.0 cannot say "`value` or `from`". Standard library only.
@@ -80,11 +81,6 @@ WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z][a-z0-9]*|[A-Z]+|[a-z0-9]+")
 XMLLINT = "xmllint"
 XMLLINT_SUMMARY_ENDINGS = ("validates", "fails to validate")  # the closing line of a report, which says nothing about where
 XMLLINT_ERROR_LIMIT = 5  # lines of xmllint's report that go into a failure message
-# (type, field) whose class writes its members as attributes of the owner's element. The schema only says `opaque` of them and
-# should say this itself; until it does, a type added in C++ with such a field is named here.
-FLAT_FIELDS = frozenset({("UIElement", "style"), ("UIElement", "box"), ("UITextComponent", "textEffects")})
-
-
 @dataclass(frozen=True)
 class Attribute:
     name: str
@@ -108,8 +104,6 @@ class Content:
     `open`: any other attribute and child element too (`lax`); an open content has no children of its own, since a named child beside
     `xs:any` would break the unique particle attribution rule of XSD 1.0.
 
-    `any_attribute`: any other attribute too (`lax`), with the named children kept.
-
     `patchable`: the patch elements of an override too, any number of them anywhere among the children, their content unchecked. XSD 1.0
     lets nothing repeat beside the members of an `xs:all`, so the children are a repeated choice and a child written twice passes.
     """
@@ -119,7 +113,6 @@ class Content:
     repeated: bool = False
     open: bool = False
     patchable: bool = False
-    any_attribute: bool = False
 
 
 @dataclass(frozen=True)
@@ -182,7 +175,7 @@ class XsdBuilder:
     # ---- naming and sharing
 
     def _intern_complex(self, content: Content) -> str:
-        if not content.attributes and not content.children and not content.open and not content.any_attribute:
+        if not content.attributes and not content.children and not content.open:
             content = Content()
         name = self._complex_names.get(content)
         if name is None:
@@ -204,6 +197,8 @@ class XsdBuilder:
 
     def _simple_for(self, desc: dict[str, Any], attributes: dict[str, Any]) -> str | None:
         kind = desc.get("kind")
+        if desc.get("attributeText"):
+            return XS_STRING
         if kind == "enum":
             return self._intern_simple(SimpleRestriction(XS_STRING, enumeration=tuple(desc.get("values", []))), "enum")
         base = SCALAR_XSD_TYPES.get(kind)
@@ -234,9 +229,6 @@ class XsdBuilder:
             current = self.types.get(parent) if parent else None
         return chain
 
-    def _has_flat_field(self, name: str) -> bool:
-        return any((entry["name"], item["name"]) in FLAT_FIELDS for entry in self._chain(name) for item in entry.get("fields", []))
-
     def _members_of_type(self, name: str) -> tuple[list[Attribute], list[Child]]:
         """The attributes and children of a type with those of its parents (the parent's first); a later field of a name replaces an earlier."""
         attributes: dict[str, Attribute] = {}
@@ -245,6 +237,12 @@ class XsdBuilder:
             for item in entry.get("fields", []):
                 attributes.pop(item["name"], None)
                 children.pop(item["name"], None)
+                flat = item["type"].get("flatMembers")
+                if flat:
+                    # never over a typed attribute: the flat names are untyped
+                    for flat_name in flat:
+                        attributes.setdefault(flat_name, Attribute(flat_name, XS_STRING))
+                    continue
                 for member in self._member(item["name"], item["type"], item.get("attributes", {}), item.get("attributes", {}).get("required", False)):
                     if isinstance(member, Attribute):
                         attributes[member.name] = member
@@ -294,7 +292,7 @@ class XsdBuilder:
             reserved = {VALUE_NAME, TREE_ELEMENT, *(key.name for key in keys)}
             literal_attributes = tuple(Attribute(a.name, a.simple, False, a.doc) for a in members[0] if a.name not in reserved)
             literal_children = tuple(Child(c.name, c.complex, False, c.doc) for c in members[1] if c.name not in reserved)
-            return Content((*literal_attributes, *keys), (*literal_children, Child(TREE_ELEMENT, XS_ANY_TYPE)), any_attribute=self._has_flat_field(name))
+            return Content((*literal_attributes, *keys), (*literal_children, Child(TREE_ELEMENT, XS_ANY_TYPE)))
         return Content(keys, open=True)
 
     # ---- element bodies
@@ -304,7 +302,7 @@ class XsdBuilder:
         if type_name not in self.complex_types:
             self.complex_types[type_name] = None
             attributes, children = self._members_of_type(name)
-            self.complex_types[type_name] = Content(tuple(attributes), tuple(children), any_attribute=self._has_flat_field(name))
+            self.complex_types[type_name] = Content(tuple(attributes), tuple(children))
         return type_name
 
     def _factory_type(self, base: str) -> str:
@@ -342,8 +340,7 @@ class XsdBuilder:
                     children[child.name] = optional_child
                 elif known_child.complex != child.complex:
                     children[child.name] = Child(child.name, XS_ANY_TYPE, False, known_child.doc)
-        any_attribute = any(self._has_flat_field(name) for name in derived)
-        return Content(tuple(attributes.values()), tuple(children.values()), patchable=base in PATCHABLE_FACTORIES, any_attribute=any_attribute)
+        return Content(tuple(attributes.values()), tuple(children.values()), patchable=base in PATCHABLE_FACTORIES)
 
     def _pointee(self, desc: dict[str, Any]) -> str | None:
         name = desc.get("object")
@@ -381,7 +378,7 @@ class XsdBuilder:
         content = self._body(desc.get("element") or {}, attributes)
         if content is None:
             return XS_ANY_TYPE
-        return self._intern_complex(Content((key_attribute, *content.attributes), content.children, content.repeated, content.open, any_attribute=content.any_attribute))
+        return self._intern_complex(Content((key_attribute, *content.attributes), content.children, content.repeated, content.open))
 
     def _body_type(self, desc: dict[str, Any], attributes: dict[str, Any]) -> str:
         """The type of an element that holds a value as its own body (an item of a list)."""
@@ -408,7 +405,7 @@ class XsdBuilder:
             if name in self.factories:
                 return self._factory_content(name)
             members = self._members_of_type(name)
-            return Content(tuple(members[0]), tuple(members[1]), any_attribute=self._has_flat_field(name))
+            return Content(tuple(members[0]), tuple(members[1]))
         if kind == "pair":
             members = [*self._member(PAIR_FIRST, desc.get("key") or {}, attributes, False), *self._member(PAIR_SECOND, desc.get("element") or {}, attributes, False)]
             return Content(tuple(m for m in members if isinstance(m, Attribute)), tuple(m for m in members if isinstance(m, Child)))
@@ -442,7 +439,7 @@ class XsdBuilder:
         if root_element in CONTENT_ROOTS:
             attributes.append(Attribute(CONTENT_VERSION_ATTRIBUTE, XS_UNSIGNED_INTEGER))
         name = f"root_{ncname(type_name)}"
-        self.complex_types[name] = Content(tuple(attributes), tuple(children), any_attribute=wrapper is None and self._has_flat_field(type_name))
+        self.complex_types[name] = Content(tuple(attributes), tuple(children))
         return name
 
     def render(self, root_element: str, root_type: str) -> str:
@@ -501,7 +498,7 @@ class XsdBuilder:
             attrs = {"name": attribute.name, "type": attribute.simple, "use": "required" if attribute.required else "optional"}
             element = ET.SubElement(node, f"{{{XS_NAMESPACE}}}attribute", attrs)
             self._annotate(element, attribute.doc)
-        if content.open or content.any_attribute:
+        if content.open:
             ET.SubElement(node, f"{{{XS_NAMESPACE}}}anyAttribute", {"processContents": "lax"})
 
 

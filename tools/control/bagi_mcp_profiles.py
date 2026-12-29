@@ -303,7 +303,7 @@ def make_change_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
     def editor_changes() -> dict[str, Any]:
         """What agents changed that nobody has kept or reverted: {groups: [{id, author, document?, rows, total, revert: {possible, why?}, warnings}], files: [{id, path, author}], total, truncated?}, newest first.
 
-        A group is a run of one author's steps of the scene, or of the document it names; a file row is a file made or deleted.
+        A group is a run of one author's steps of the scene, or of the document it names; a file row is a file made, rewritten or deleted.
         autoKeep: the person keeps changes without asking, and what was kept says kept: it cannot be settled.
         """
         return call("editor_changes", {})
@@ -329,6 +329,7 @@ def make_history_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         """The restore points of the project's files, newest first: {points: [{point, label, author?, added, changed, removed, ageSeconds, timeMs}], total, truncated?}.
 
         A point holds the files as they are after what its label names. point: that one alone, with the paths it changed.
+        problem, leftOut: the last point could not be made, or lacks these entries, which cannot be read; a restore leaves them as they are.
         """
         return call("project_history", bagi_mcp.given(point=point, limit=limit))
 

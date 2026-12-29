@@ -71,6 +71,35 @@ namespace BECore {
             return true;
         }
 
+        /// What the runs of @p request pass to the tools, with every tool and path left out: the builders are those of the runs, so a changed flag
+        /// changes the key
+        void AddToolArguments(KeyBuilder& key, const ShaderCompileRequest& request) {
+            ShaderCompileRequest pathless = request;
+            pathless.tools = {};
+            pathless.sourcePath.clear();
+            pathless.includeFolders.clear();
+            const auto add = [&key](const Vector<String>& arguments) {
+                key.AddNumber(arguments.size());
+                for (const String& argument : arguments) {
+                    key.AddText(argument);
+                }
+            };
+            const auto addStage = [&](ShaderStage stage, const String& entry) {
+                // The reflection of a shader comes from a run of this form, whatever the forms asked for
+                add(ShaderToolRun::SlangArguments(pathless, ShaderForm::VulkanSpirv, stage, entry, {}));
+                for (const ShaderForm form : pathless.forms) {
+                    add(ShaderToolRun::SlangArguments(pathless, form, stage, entry, {}));
+                    if (form == ShaderForm::GlslEs) {
+                        add(ShaderToolRun::SpirvCrossArguments(pathless, stage, {}, {}));
+                    }
+                }
+            };
+            addStage(ShaderStage::Vertex, pathless.descriptor.vertexEntry);
+            if (pathless.descriptor.HasFragmentStage()) {
+                addStage(ShaderStage::Fragment, pathless.descriptor.fragmentEntry);
+            }
+        }
+
         bool IsSafeName(StringView name) {
             return !name.empty() && name.find('/') == StringView::npos && name.find('\\') == StringView::npos;
         }
@@ -119,6 +148,7 @@ namespace BECore {
             key.AddNumber(static_cast<uint64_t>(form));
         }
         key.AddText(toolVersions);
+        AddToolArguments(key, request);
         key.AddNumber(request.includeFolders.size());
         for (const String& folder : request.includeFolders) {
             if (!AddFolder(key, folder)) {

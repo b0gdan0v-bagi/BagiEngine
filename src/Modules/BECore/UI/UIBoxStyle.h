@@ -73,6 +73,9 @@ namespace BECore {
         /// The box style is flat in a file, like UIElementStyle: it reads and writes the attributes of the object the serializer is in
         template <>
         struct DataAccessor<UIBoxStyle> {
+            /// The attributes `UIBoxStyle::Serialize` writes
+            static constexpr StringView kFlatMembers[] = {"cornerRadius", "borderWidth", "borderColor", "gradientColor", "gradientDirection", "shadow", "glow", "highlight"};
+
             static void Save(ISerializer& s, const UIBoxStyle& value, StringView /*key*/) {
                 value.Serialize(s);
             }

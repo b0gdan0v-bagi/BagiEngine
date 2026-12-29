@@ -57,9 +57,9 @@ namespace BECore {
                 const StringView message(record->message.data(), record->message.size());
                 lines.push_back(CutScenarioText("[{}] {}"_format(EnumUtils<LogLevel>::ToString(record->level), message.substr(0, message.find_first_of("\r\n")))));
             }
-            // What the history has lost may have been anything, so it is no clean run
+            // A lost line may have been anything, so it is no clean run
             if (since.dropped > 0) {
-                lines.push_back("{} line(s) were dropped from the history of the log"_format(since.dropped));
+                lines.push_back("{} line(s) of the log were lost"_format(since.dropped));
             }
             return lines;
         }
