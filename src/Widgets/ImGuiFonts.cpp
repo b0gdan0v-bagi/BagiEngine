@@ -2,7 +2,9 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Text/FontCheck.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <cmath>
 #include <imgui.h>
@@ -24,19 +26,54 @@ namespace BECore {
             ImGuiFonts fonts;
         };
 
-        bool ReadFontFile(const char* virtualPath, Vector<uint8_t>& bytes) {
+        /// The bytes of @p file, checked in place: the check may rewrite them, and the parser must get the very bytes it accepted.
+        /// @p bytes is empty after an error.
+        std::expected<void, String> ReadCheckedFont(const Path& file, Vector<uint8_t>& bytes) {
+            auto read = ReadFileBytes(file.View());
+            if (!read) {
+                return std::unexpected(std::move(read.error()));
+            }
+            // ImGui's parser follows the offsets of the file without checking them
+            const auto checked = CheckFontData(Span<uint8_t>(read->data(), read->size()));
+            if (!checked) {
+                return std::unexpected(String(checked.error()));
+            }
+            bytes = std::move(*read);
+            return {};
+        }
+
+        /// Where the engine keeps the file of @p virtualPath: the lowest layer of the `assets` mount. Empty for a path outside that mount
+        Path EngineFontFile(const FileSystem& files, StringView virtualPath) {
+            const PoolString assets = MountPoints::assets;
+            const StringView mount = assets.ToStringView();
+            if (virtualPath.size() <= mount.size() || !virtualPath.starts_with(mount) || virtualPath[mount.size()] != '/') {
+                return {};
+            }
+            const Vector<Path> layers = files.GetMountLayers(assets);
+            return layers.empty() ? Path{} : layers.front() / virtualPath.substr(mount.size() + 1);
+        }
+
+        bool ReadFontFile(const FileSystem& files, const char* virtualPath, Vector<uint8_t>& bytes) {
             bytes.clear();
-            const auto realPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
-            if (realPath.Empty()) {
+            const Path file = files.ResolvePath(virtualPath);
+            if (file.Empty()) {
                 LOG_ERROR("ImGuiFonts: cannot open '{}'", virtualPath);
                 return false;
             }
-            auto read = ReadFileBytes(realPath);
-            if (!read || read->empty()) {
-                LOG_ERROR("ImGuiFonts: cannot read '{}'", virtualPath);
+            const auto read = ReadCheckedFont(file, bytes);
+            if (read) {
+                return true;
+            }
+            const Path engineFile = EngineFontFile(files, virtualPath);
+            if (engineFile.Empty() || engineFile == file) {
+                LOG_ERROR("ImGuiFonts: '{}' is refused: {}", file.View(), read.error());
                 return false;
             }
-            bytes = std::move(*read);
+            LOG_WARNING("ImGuiFonts: '{}' is refused: {}; the engine's file of that name is tried", file.View(), read.error());
+            if (const auto engine = ReadCheckedFont(engineFile, bytes); !engine) {
+                LOG_ERROR("ImGuiFonts: '{}' is refused: {}", engineFile.View(), engine.error());
+                return false;
+            }
             return true;
         }
 
@@ -82,11 +119,15 @@ namespace BECore {
     }
 
     ImGuiFonts LoadImGuiFonts(ImGuiIO& io, ImGuiFontBuffers& buffers, const ImGuiFontPaths& paths) {
+        return LoadImGuiFonts(io, buffers, CoreManager::GetFileSystem(), paths);
+    }
+
+    ImGuiFonts LoadImGuiFonts(ImGuiIO& io, ImGuiFontBuffers& buffers, const FileSystem& files, const ImGuiFontPaths& paths) {
         BE_PROFILE_SCOPE("LoadImGuiFonts");
         ImGuiFonts fonts;
 
-        const bool hasIcons = ReadFontFile(paths.icons, buffers.icons);
-        if (ReadFontFile(paths.ui, buffers.ui)) {
+        const bool hasIcons = ReadFontFile(files, paths.icons, buffers.icons);
+        if (ReadFontFile(files, paths.ui, buffers.ui)) {
             fonts.ui = AddTextFont(io, "Inter", buffers.ui, hasIcons ? &buffers.icons : nullptr);
         }
 
@@ -95,11 +136,11 @@ namespace BECore {
             io.Fonts->AddFontDefault();
         }
 
-        if (ReadFontFile(paths.heading, buffers.heading)) {
+        if (ReadFontFile(files, paths.heading, buffers.heading)) {
             fonts.heading = AddTextFont(io, "Inter SemiBold", buffers.heading, hasIcons ? &buffers.icons : nullptr);
         }
 
-        if (ReadFontFile(paths.mono, buffers.mono)) {
+        if (ReadFontFile(files, paths.mono, buffers.mono)) {
             const ImFontConfig monoConfig = MakeSourceConfig("JetBrains Mono");
             fonts.mono = AddFontSource(io, buffers.mono, kMonoFontSize, monoConfig, io.Fonts->GetGlyphRangesCyrillic());
         }

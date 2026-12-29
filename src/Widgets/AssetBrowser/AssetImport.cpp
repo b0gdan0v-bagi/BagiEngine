@@ -9,6 +9,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Terrain/HeightField.h>
 #include <BECore/Terrain/TerrainShaping.h>
+#include <BECore/Text/FontCheck.h>
 #include <BECore/Utils/AsciiText.h>
 #include <CoreSDL/ImageFile.h>
 #include <EASTL/algorithm.h>
@@ -29,17 +30,8 @@ namespace BECore {
         constexpr StringView kTextureLibraryFile = "config/TextureLibrary.xml";
         constexpr StringView kScriptExtensions[] = {kScriptExtension, ".lua"};
 
-        /// The first bytes of the font files the engine loads
-        constexpr Array<uint8_t, 4> kTrueTypeMagic = {0x00, 0x01, 0x00, 0x00};
-        constexpr Array<uint8_t, 4> kTrueTypeAppleMagic = {'t', 'r', 'u', 'e'};
-        constexpr Array<uint8_t, 4> kOpenTypeMagic = {'O', 'T', 'T', 'O'};
-
         std::unexpected<AssetImportError> Refuse(AssetImportCode code, String message) {
             return std::unexpected(AssetImportError{code, std::move(message)});
-        }
-
-        bool StartsWithMagic(Span<const uint8_t> bytes, const Array<uint8_t, 4>& magic) {
-            return bytes.size() >= magic.size() && eastl::equal(magic.begin(), magic.end(), bytes.begin());
         }
 
         std::expected<FileInfo, AssetImportError> FindSourceFile(StringView source) {
@@ -127,11 +119,15 @@ namespace BECore {
                     }
                     return Judged{};
                 }
-                case AssetKind::Font:
-                    if (!StartsWithMagic(bytes, kTrueTypeMagic) && !StartsWithMagic(bytes, kTrueTypeAppleMagic) && !StartsWithMagic(bytes, kOpenTypeMagic)) {
-                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a TrueType or OpenType font: its first bytes say another format", shown));
+                case AssetKind::Font: {
+                    // The check may rewrite what it is given, and the copy in the project is the source byte for byte
+                    Vector<uint8_t> checkedCopy(bytes.begin(), bytes.end());
+                    const auto font = CheckFontData({checkedCopy.data(), checkedCopy.size()});
+                    if (!font) {
+                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a font the engine reads: {}", shown, font.error()));
                     }
                     return Judged{};
+                }
                 case AssetKind::HeightMap: {
                     const auto side = FindR16Side(bytes);
                     if (!side) {

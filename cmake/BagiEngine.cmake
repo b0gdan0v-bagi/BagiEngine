@@ -166,6 +166,9 @@ target_include_directories(imgui PRIVATE ${BAGI_ENGINE_DIR}/external/SDL/include
 # Without a platform backend (the tests) a copied text stays in the context, as on macOS: the system clipboard of Windows
 # is shared by the tests that run side by side and by the person at the PC. A window takes its functions from SDL
 target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
+# ImGui's parser reads the fonts of a project: the header holds it to what BECore/Text/Font.cpp does for the engine's copy
+target_include_directories(imgui PRIVATE ${BAGI_ENGINE_DIR}/src)
+target_compile_definitions(imgui PRIVATE IMGUI_STB_TRUETYPE_FILENAME="Widgets/ImGuiStbTrueType.h")
 # The renderer backend of the SDL GPU module, named here and not in the vendored file, which stays as it is
 if(ENGINE_WITH_SDL_GPU)
     target_sources(imgui PRIVATE ${BAGI_ENGINE_DIR}/src/Modules/imgui/backends/imgui_impl_sdlgpu3.cpp)

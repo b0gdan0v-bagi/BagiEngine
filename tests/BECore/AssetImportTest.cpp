@@ -5,6 +5,8 @@
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Terrain/TerrainShaping.h>
+#include <Common/DamagedFont.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/GlbBuilder.h>
 #include <Common/PngBuilder.h>
 #include <Common/Printers.h>
@@ -13,6 +15,7 @@
 #include <Common/TestFiles.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Fuzz/FuzzFontSeeds.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/TextureEditor/SpriteImage.h>
@@ -27,9 +30,15 @@ namespace BECore::Tests {
         constexpr uint32_t kSampleRate = 8000;
         constexpr size_t kSampleCount = 80;
 
-        /// The bytes of a file that only begins like a font: an import judges those by their first bytes
+        /// The bytes of a file that only begins like one of the format @p magic names
         String MagicFile(StringView magic) {
             return Format("{}{}", magic, "............");
+        }
+
+        /// The bytes of a small sound font
+        String FontBytes() {
+            const Fuzz::FuzzBytes bytes = Fuzz::MakeFontSeed().Build();
+            return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         }
 
         /// A model of one mesh with one triangle, plus @p extraPrimitives (JSON of more primitives, a point one makes a warning)
@@ -201,7 +210,7 @@ namespace BECore::Tests {
     TEST_F(AssetImportTest, EachKindLandsUnderItsDefaultFolder) {
         const String picture = PictureSource("hero.png");
         const String sound = SoundSource("boom.wav");
-        const String font = Source("serif.ttf", MagicFile(StringView("\0\1\0\0", 4)));
+        const String font = Source("serif.ttf", FontBytes());
         const String model = Source("rock.glb", ModelBytes());
 
         const auto png = Import(Request(picture));
@@ -364,6 +373,12 @@ namespace BECore::Tests {
         ExpectRefused(Request(Source("fake.otf", "")), AssetImportCode::UnsupportedAsset, "font");
         ExpectRefused(Request(Source("fake.glb", "gl")), AssetImportCode::UnsupportedAsset, "model");
         ExpectRefused(Request(Source("magic.glb", MagicFile("glTF"))), AssetImportCode::UnsupportedAsset, "model");
+    }
+
+    TEST_F(AssetImportTest, ADamagedFontIsRefusedWithTheReasonOfTheCheck) {
+        const Vector<uint8_t> bytes = DamageFont(ReadFileBytes(Path(BagiContentRoots::kEngine) / "assets/fonts/Inter-Regular.ttf"));
+        const String font = Source("broken.ttf", StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        ExpectRefused(Request(font), AssetImportCode::UnsupportedAsset, "'broken.ttf' is not a font the engine reads: the units per em are out of range");
     }
 
     TEST_F(AssetImportTest, AHeightMapLandsUnderTheTerrainFolderWithItsSamplesASide) {
