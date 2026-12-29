@@ -193,6 +193,16 @@ float4 fsMain(VertexOutput input) : SV_Target {
         return shader;
     }
 
+    /// MakeCooked() with both stages in every form, which VerifyCooked asks of the `.shaderbin` of a descriptor with a fragment stage
+    inline CompiledShader MakeCookedInEveryForm(StringView name, uint32_t frameConstantsSize) {
+        CompiledShader shader = MakeCooked(name, frameConstantsSize);
+        for (const ShaderForm form : kAllShaderForms) {
+            shader.blobs.Set(form, ShaderStage::Vertex, {1});
+            shader.blobs.Set(form, ShaderStage::Fragment, {2});
+        }
+        return shader;
+    }
+
     /// MakeCooked() of a sprite shader as its reflection would say it, with the parameter `color` and the textures `sprite` and `pattern`
     inline CompiledShader MakeCookedSprite(StringView name, uint32_t drawConstantsSize) {
         CompiledShader shader = MakeCooked(name, static_cast<uint32_t>(sizeof(Draw2DConstants)));

@@ -255,14 +255,14 @@ namespace BECore::Tests {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderGlslEsTest");
         ShaderLibrary library;
-        for (const StringView name : {"Draw2D", "Lit3DInstanced", "ShadowDepth3DInstanced", "EmptyFragment", "SpriteFlash", "SpriteOutline", "SpriteDissolve", "SpriteGrayscale"}) {
+        for (const StringView name : {"Draw2D", "ShadowDepth3DInstanced", "EmptyFragment"}) {
             ShaderCompileRequest request = MakeEngineShaderRequest(ShippedDescriptor(name), work.PathOf("."));
             request.forms = {ShaderForm::GlslEs};
             const auto compiled = CompileShader(name, request);
             library.Add(Require(compiled));
         }
 
-        for (const StringView name : {"Draw2D", "Lit3DInstanced", "ShadowDepth3DInstanced", "SpriteFlash", "SpriteOutline", "SpriteDissolve", "SpriteGrayscale"}) {
+        for (const StringView name : {"Draw2D", "ShadowDepth3DInstanced"}) {
             const auto program = FindGlslEsProgram(library, PoolString::Intern(name));
             const GlslEsProgram& found = Require(program);
             ExpectEsText(found.vertex, name);
@@ -301,8 +301,12 @@ namespace BECore::Tests {
         RemoveDirectory(work);
 
         const ShaderBlobs& blobs = Require(compiled);
+        const Vector<uint8_t>& vertex = Require(blobs.Find(ShaderForm::GlslEs, ShaderStage::Vertex));
         const Vector<uint8_t>& fragment = Require(blobs.Find(ShaderForm::GlslEs, ShaderStage::Fragment));
-        const auto line = FindDerivativeInLeftLoop(StringView(reinterpret_cast<const char*>(fragment.data()), fragment.size()));
+        const StringView fragmentText(reinterpret_cast<const char*>(fragment.data()), fragment.size());
+        ExpectEsText(StringView(reinterpret_cast<const char*>(vertex.data()), vertex.size()), GetParam());
+        ExpectEsText(fragmentText, GetParam());
+        const auto line = FindDerivativeInLeftLoop(fragmentText);
 
         EXPECT_FALSE(line) << GetParam().c_str() << ": line " << line.value_or(0) << " of its GLSL ES fragment stage opens such a loop";
     }
