@@ -232,6 +232,25 @@ namespace BECore {
 
         IntrusivePtr<ResourceRequest> RequestResource(PoolString path, LoadInterest interest);
 
+        /// The handle of the cached resource, empty when there is none or it is not a T
+        template <typename T>
+        ResourceHandle<T> FindCached(PoolString path);
+
+        /// The loader of @p path; a path no loader takes is logged and counted as a failed load
+        IResourceLoader* FindLoaderOrReport(PoolString path);
+
+        /// RecordLoad() and the log of a load that gave nothing
+        /// @return Whether there is a resource
+        bool RecordLoadResult(PoolString path, uint64_t startTicks, const IResource* resource);
+
+        /// What a direct load does with what its loader gave: records it and caches it
+        template <typename T>
+        ResourceHandle<T> FinishLoad(PoolString path, uint64_t startTicks, IntrusivePtr<IResource> loaded);
+
+        /// The object @p T where @p deserializer stands, empty when it is absent; logs what the reader found
+        template <HasReflection T>
+        static Optional<T> ReadObject(StringView path, IDeserializer& deserializer);
+
         /// Notes a load made by a direct call of a loader since @p startTicks, on the thread it ends on
         void RecordLoad(PoolString path, uint64_t startTicks, const IResource* resource);
 
@@ -268,38 +287,43 @@ namespace BECore {
     };
 
     template <typename T>
+    ResourceHandle<T> ResourceManager::FindCached(PoolString path) {
+        const IntrusivePtr<IResource> cached = _cache.Get(path);
+        return ResourceHandle<T>(IntrusivePtr<T>(dynamic_cast<T*>(cached.Get())));
+    }
+
+    template <typename T>
+    ResourceHandle<T> ResourceManager::FinishLoad(PoolString path, uint64_t startTicks, IntrusivePtr<IResource> loaded) {
+        if (!RecordLoadResult(path, startTicks, loaded.Get())) {
+            return ResourceHandle<T>();
+        }
+
+        const IntrusivePtr<IResource> resource = _cache.GetOrPut<T>(path, std::move(loaded));
+
+        if (auto typed = dynamic_cast<T*>(resource.Get())) {
+            return ResourceHandle<T>(IntrusivePtr<T>(typed));
+        }
+
+        LOG_ERROR("Resource type mismatch: {}", path.ToStringView());
+        return ResourceHandle<T>();
+    }
+
+    template <typename T>
     requires std::derived_from<T, IResource> Task<ResourceHandle<T>> ResourceManager::LoadOwnedPathAsync(String path) {
         PoolString pathKey = PoolString::Intern(path);
 
-        if (auto cached = _cache.Get(pathKey)) {
-            if (auto typed = dynamic_cast<T*>(cached.Get())) {
-                co_return ResourceHandle<T>(IntrusivePtr<T>(typed));
-            }
+        if (auto cached = FindCached<T>(pathKey)) {
+            co_return cached;
         }
 
-        auto* loader = FindLoaderForPath(path);
+        auto* loader = FindLoaderOrReport(pathKey);
         if (!loader) {
-            LOG_ERROR("No loader found for: {}", path);
-            _stats.Record(pathKey, 0.0, 0.0, nullptr);
             co_return ResourceHandle<T>();
         }
 
         const uint64_t start = ProfilerClock::Now();
-        auto resourceResult = co_await loader->LoadAsync(pathKey);
-        RecordLoad(pathKey, start, resourceResult.has_value() ? resourceResult.value().Get() : nullptr);
-        if (!resourceResult.has_value() || !resourceResult.value()) {
-            LOG_ERROR("Failed to load resource: {}", path);
-            co_return ResourceHandle<T>();
-        }
-
-        const IntrusivePtr<IResource> resource = _cache.GetOrPut<T>(pathKey, std::move(resourceResult.value()));
-
-        if (auto typed = dynamic_cast<T*>(resource.Get())) {
-            co_return ResourceHandle<T>(IntrusivePtr<T>(typed));
-        }
-
-        LOG_ERROR("Resource type mismatch: {}", path);
-        co_return ResourceHandle<T>();
+        auto result = co_await loader->LoadAsync(pathKey);
+        co_return FinishLoad<T>(pathKey, start, result.has_value() ? std::move(result.value()) : IntrusivePtr<IResource>());
     }
 
     template <typename T>
@@ -307,56 +331,35 @@ namespace BECore {
         BE_MEM_TAG(Resource);  // not in the coroutine forms: a tag belongs to the thread and a coroutine resumes on another
         PoolString pathKey = PoolString::Intern(path);
 
-        if (auto cached = _cache.Get(pathKey)) {
-            if (auto typed = dynamic_cast<T*>(cached.Get())) {
-                return ResourceHandle<T>(IntrusivePtr<T>(typed));
-            }
+        if (auto cached = FindCached<T>(pathKey)) {
+            return cached;
         }
 
-        auto* loader = FindLoaderForPath(path);
+        auto* loader = FindLoaderOrReport(pathKey);
         if (!loader) {
-            LOG_ERROR("No loader found for: {}", path);
-            _stats.Record(pathKey, 0.0, 0.0, nullptr);
             return ResourceHandle<T>();
         }
 
         const uint64_t start = ProfilerClock::Now();
-        auto loaded = loader->LoadSync(pathKey);
-        RecordLoad(pathKey, start, loaded.Get());
-        if (!loaded) {
-            LOG_ERROR("Failed to load resource: {}", path);
-            return ResourceHandle<T>();
+        return FinishLoad<T>(pathKey, start, loader->LoadSync(pathKey));
+    }
+
+    template <HasReflection T>
+    Optional<T> ResourceManager::ReadObject(StringView path, IDeserializer& deserializer) {
+        Optional<T> result;
+        if (deserializer.BeginObject(ReflectionTraits<T>::name)) {
+            result.emplace();
+            result->Deserialize(deserializer);
+            deserializer.EndObject();
         }
-
-        const IntrusivePtr<IResource> resource = _cache.GetOrPut<T>(pathKey, std::move(loaded));
-
-        if (auto typed = dynamic_cast<T*>(resource.Get())) {
-            return ResourceHandle<T>(IntrusivePtr<T>(typed));
-        }
-
-        LOG_ERROR("Resource type mismatch: {}", path);
-        return ResourceHandle<T>();
+        LogDeserializeErrors(path, deserializer);
+        return result;
     }
 
     template <HasReflection T>
     Task<T> ResourceManager::LoadSerializedOwnedPathAsync(String path) {
         co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load serialized resource"));
-
-        auto opened = OpenDeserializer(path);
-        if (!opened) {
-            LOG_ERROR("Failed to load file for deserialization: {}", opened.error());
-            co_return T{};
-        }
-        IDeserializer& deserializer = **opened;
-
-        T result{};
-        if (deserializer.BeginObject(ReflectionTraits<T>::name)) {
-            result.Deserialize(deserializer);
-            deserializer.EndObject();
-        }
-        LogDeserializeErrors(path, deserializer);
-
-        co_return result;
+        co_return LoadSerialized<T>(path);
     }
 
     template <HasReflection T>
@@ -366,16 +369,8 @@ namespace BECore {
             LOG_ERROR("Failed to load file for deserialization: {}", opened.error());
             return T{};
         }
-        IDeserializer& deserializer = **opened;
-
-        T result{};
-        if (deserializer.BeginObject(ReflectionTraits<T>::name)) {
-            result.Deserialize(deserializer);
-            deserializer.EndObject();
-        }
-        LogDeserializeErrors(path, deserializer);
-
-        return result;
+        Optional<T> result = ReadObject<T>(path, **opened);
+        return result ? std::move(*result) : T{};
     }
 
     template <HasReflection T>
@@ -388,16 +383,7 @@ namespace BECore {
         if (!*opened) {
             return {};
         }
-        IDeserializer& deserializer = **opened;
-
-        Optional<T> result;
-        if (deserializer.BeginObject(ReflectionTraits<T>::name)) {
-            result.emplace();
-            result->Deserialize(deserializer);
-            deserializer.EndObject();
-        }
-        LogDeserializeErrors(path, deserializer);
-        return result;
+        return ReadObject<T>(path, **opened);
     }
 
     template <HasReflection T>

@@ -1,11 +1,10 @@
 #include "EnvironmentTexture.h"
 
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Environment/EnvironmentFile.h>
 #include <BECore/Renderer/Environment/EnvironmentPair.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Resource/ContentRead.h>
 
 namespace BECore {
 
@@ -14,13 +13,12 @@ namespace BECore {
         /// The data of the cooked file beside the source @p sourcePath, or why there is none
         std::expected<EnvironmentData, String> ReadCookedEnvironment(PoolString sourcePath) {
             const String cookedPath = CookedEnvironmentPath(sourcePath.ToStringView());
-            const Path realPath = CoreManager::GetFileSystem().ResolveContentPath(cookedPath);
-            if (realPath.Empty()) {
-                return std::unexpected(Format("the environment '{}' has no cooked file '{}': run BagiTextureCook on the content roots", sourcePath.ToStringView(), cookedPath));
-            }
-            const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(realPath, kMaxEnvironmentFileBytes);
+            const auto bytes = ReadContentBytes(CoreManager::GetFileSystem(), cookedPath, kMaxEnvironmentFileBytes);
             if (!bytes) {
-                return std::unexpected(Format("the environment '{}' cannot be read from '{}': {}", sourcePath.ToStringView(), cookedPath, bytes.error()));
+                if (bytes.error().failure == ContentReadFailure::NotAFile) {
+                    return std::unexpected(Format("the environment '{}' has no cooked file '{}': run BagiTextureCook on the content roots", sourcePath.ToStringView(), cookedPath));
+                }
+                return std::unexpected(Format("the environment '{}' cannot be read from '{}': {}", sourcePath.ToStringView(), cookedPath, bytes.error().reason));
             }
             std::expected<EnvironmentData, String> data = ReadEnvironmentFile({bytes->data(), bytes->size()});
             if (!data) {

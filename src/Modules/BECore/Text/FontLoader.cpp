@@ -1,37 +1,28 @@
 #include "FontLoader.h"
 
 #include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ContentRead.h>
 #include <BECore/Text/Font.h>
 #include <Generated/FontLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
+
+    FontLoader::FontLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load font")) {}
 
     bool FontLoader::CanLoad(StringView extension) const {
         return extension == ".ttf" || extension == ".otf";
     }
 
-    Task<IntrusivePtr<IResource>> FontLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load font"));
-        co_return LoadInternal(path);
-    }
-
-    IntrusivePtr<IResource> FontLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
-    }
-
-    IntrusivePtr<Font> FontLoader::LoadInternal(PoolString path) {
+    IntrusivePtr<IResource> FontLoader::Load(PoolString path) {
         BE_PROFILE_SCOPE("FontLoader::Load");
-        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
-        if (realPath.Empty()) {
-            LOG_ERROR("FontLoader: cannot open '{}'", path.ToStringView());
-            return Font::CreateFromMemory(path, {});
-        }
-        auto bytes = ReadFileBytes(realPath);
+        auto bytes = ReadContentBytes(CoreManager::GetFileSystem(), path.ToStringView(), kDefaultMaxFileBytes);
         if (!bytes) {
-            LOG_ERROR("FontLoader: cannot read '{}': {}", path.ToStringView(), bytes.error());
+            if (bytes.error().failure == ContentReadFailure::NotAFile) {
+                LOG_ERROR("FontLoader: cannot open '{}'", path.ToStringView());
+            } else {
+                LOG_ERROR("FontLoader: cannot read '{}': {}", path.ToStringView(), bytes.error().reason);
+            }
             return Font::CreateFromMemory(path, {});
         }
 

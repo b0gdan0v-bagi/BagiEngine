@@ -22,9 +22,8 @@ ResourceManager (CoreManager::GetResourceManager())
          └── MaterialLoader    (.material.xml → MaterialResource, parse only; `Renderer/Material/CLAUDE.md`)
 
 IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
-    ├── XmlResource
-    ├── HeightMapResource
-    └── Font
+    ├── LoadedResource     path and state: XmlResource, UIDocument, HeightMapResource, ModelResource, SkeletonResource, AudioClip, Font
+    └── MaterialResource and textures, directly
 ```
 
 - `ResourceState` (`CORE_ENUM`): `Unloaded` → `Loading` → `Loaded` or `Failed`.
@@ -102,7 +101,9 @@ A `SpriteRendererComponent` with `loadInBackground` requests its texture and fil
 
 ## Adding a loader
 
-Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `LoadAsync` / `LoadSync` (see `SDL/CoreSDL/SDLTextureLoader.h`). A loader of textures overrides `MakesTextures()`, which keeps a pending load of one reloadable. A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
+A loader that takes a whole file as bytes or text reads it through `ContentRead.h`; one with a reader of its own (`XmlConfig`, `OpenDeserializer`, the scratch read of `AudioClipLoader`) resolves with `ResolveContentPath`, which keeps the path inside the content.
+
+A loader whose work runs on any thread derives from `BackgroundResourceLoader` and implements `CanLoad` and `Load`; another derives from `IResourceLoader` and implements `LoadAsync` / `LoadSync` too (`SDL/CoreSDL/SDLTextureLoader.h`). Both declare `BE_CLASS(MyLoader)`. A loader of textures overrides `MakesTextures()`, which keeps a pending load of one reloadable. A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
 
 `LoadAsync` should leave the calling thread (`co_await SwitchToBackground()`, `TaskSystem/Awaitables.h`). A texture loader's does not, because it uploads: `Request` is their background form (`SDL/CoreSDL/ImageLoadJob.h`).
 
@@ -114,4 +115,3 @@ For `Request` the default job runs `LoadSync` in `Finish`, one such load per fra
 - `ResourceCache` takes shared locks for reads and an exclusive lock for `Put()` / `GetOrPut()` / `Clear()`. A holder that keeps a texture for a path (`UISprite`, `ParticleEmitterComponent`, the sprite editor) notices an `Evict` by asking `Holds(path, handle)` and loads the path again; a handle given out stays valid but is the old picture. A reloaded image is no eviction: the same object has the new one.
 - Resources are immutable after loading, so concurrent reads are safe. The exceptions change a cached object in place on the main thread: `ReloadTexture` (the size, levels and native handle of a texture, which another thread must not read while it may run) and `MaterialResource`, which `Prepare`, `Reload`, `SetParameter` and a replaced shader change (`Renderer/Material/CLAUDE.md`, "The resource"). The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
 - The `*Async` calls copy the path before they return, so a temporary string is safe as the argument.
-- `LoadAsync` leaves the calling thread only where the loader does (not for textures).

@@ -12,16 +12,8 @@ namespace BECore {
         return New<UIDocument>();
     }
 
-    ResourceState UIDocument::GetState() const {
-        return _state;
-    }
-
-    PoolString UIDocument::GetPath() const {
-        return _path;
-    }
-
     uint64_t UIDocument::GetMemoryUsage() const {
-        return sizeof(*this) + _path.ToStringView().size();
+        return sizeof(*this) + GetPath().ToStringView().size();
     }
 
     PoolString UIDocument::GetTypeName() const {
@@ -30,19 +22,19 @@ namespace BECore {
 
     bool UIDocument::Instantiate(UIScreenContent& content) const {
         content = UIScreenContent{};
-        if (_state != ResourceState::Loaded) {
+        if (GetState() != ResourceState::Loaded) {
             return false;
         }
 
         XmlDeserializer deserializer;
         if (!deserializer.LoadFromXmlNode(_config.GetRoot())) {
-            LOG_ERROR("UIDocument: '{}' has no root element", _path.ToStringView());
+            LOG_ERROR("UIDocument: '{}' has no root element", GetPath().ToStringView());
             return false;
         }
         content.Deserialize(deserializer);
 
         for (const auto& error : deserializer.GetErrors()) {
-            LOG_ERROR("UIDocument: '{}' line {}: {} ({})", _path.ToStringView(), error.line, error.errorMessage, error.path);
+            LOG_ERROR("UIDocument: '{}' line {}: {} ({})", GetPath().ToStringView(), error.line, error.errorMessage, error.path);
         }
         return !deserializer.HasErrors();
     }
@@ -52,7 +44,7 @@ namespace BECore {
     }
 
     bool UIDocument::HasSameContent(const UIDocument& other) const {
-        return _state == ResourceState::Loaded && other._state == ResourceState::Loaded && GetContentText() == other.GetContentText();
+        return GetState() == ResourceState::Loaded && other.GetState() == ResourceState::Loaded && GetContentText() == other.GetContentText();
     }
 
     String UIDocument::GetContentText() const {
@@ -66,14 +58,12 @@ namespace BECore {
     }
 
     void UIDocument::SetLoaded(PoolString path, XmlConfig config) {
-        _path = path;
         _config = std::move(config);
-        _state = ResourceState::Loaded;
+        MarkLoaded(path);
     }
 
     void UIDocument::SetFailed(PoolString path) {
-        _path = path;
-        _state = ResourceState::Failed;
+        MarkFailed(path);
     }
 
 }  // namespace BECore

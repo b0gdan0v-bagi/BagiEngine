@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
-#include <BECore/Resource/IResource.h>
+#include <BECore/Resource/LoadedResource.h>
 #include <BECore/Skeleton2D/SkeletonData.h>
 
 namespace BECore {
@@ -12,7 +12,7 @@ namespace BECore {
      * Immutable once made, so the pool thread that loads it and its readers never race. `Create` takes data that passed `ValidateSkeleton`;
      * a skeleton that failed to load is Failed with no content.
      */
-    class SkeletonResource : public IResource {
+    class SkeletonResource : public LoadedResource {
         BE_CLASS(SkeletonResource)
     public:
         SkeletonResource() = default;
@@ -21,8 +21,6 @@ namespace BECore {
         [[nodiscard]] static IntrusivePtr<SkeletonResource> Create(PoolString path, SkeletonData data);
         [[nodiscard]] static IntrusivePtr<SkeletonResource> CreateFailed(PoolString path);
 
-        ResourceState GetState() const override;
-        PoolString GetPath() const override;
         uint64_t GetMemoryUsage() const override;
         PoolString GetTypeName() const override;
         /// The files of the sprites of its skins, which the first component that shows it loads
@@ -34,8 +32,6 @@ namespace BECore {
         }
 
     private:
-        PoolString _path;
-        ResourceState _state = ResourceState::Unloaded;
         SkeletonData _data;
     };
 

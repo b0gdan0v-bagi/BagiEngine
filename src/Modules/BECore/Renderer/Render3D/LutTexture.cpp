@@ -1,8 +1,6 @@
 #include "LutTexture.h"
 
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
-#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/ContentImage.h>
 #include <BECore/Renderer/IRenderer.h>
 
 namespace BECore {
@@ -19,17 +17,9 @@ namespace BECore {
     }
 
     std::expected<IntrusivePtr<ITexture>, String> LoadLutTexture(IRenderer& renderer, PoolString path) {
-        const Path realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
-        if (realPath.Empty()) {
-            return std::unexpected(Format("the colour table '{}' is not a file", path.ToStringView()));
-        }
-        const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(realPath, kMaxLutFileBytes);
-        if (!bytes) {
-            return std::unexpected(Format("the colour table '{}' cannot be read: {}", path.ToStringView(), bytes.error()));
-        }
-        std::expected<PixelBuffer, String> pixels = renderer.DecodeImage({bytes->data(), bytes->size()}, kMaxLutWidth);
+        const std::expected<PixelBuffer, String> pixels = DecodeContentImage(renderer, path, "the colour table", kMaxLutFileBytes, kMaxLutWidth);
         if (!pixels) {
-            return std::unexpected(Format("the colour table '{}' is not an image: {}", path.ToStringView(), pixels.error()));
+            return std::unexpected(pixels.error());
         }
         if (!IsLutStrip(pixels->width, pixels->height)) {
             return std::unexpected(Format("the colour table '{}' is {} x {}, not a strip of N slices of N x N colours (N x N wide, N high, N from {} to {})", path.ToStringView(), pixels->width,

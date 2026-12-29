@@ -1,10 +1,8 @@
 #include "ScatterSets.h"
 
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/ModelImpostor.h>
 #include <BECore/Model/ModelPose.h>
+#include <BECore/Renderer/ContentImage.h>
 #include <BECore/Renderer/Gpu/GpuBytes.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -27,22 +25,6 @@ namespace BECore {
 
         constexpr uint32_t kMaxDensityMapSide = 4096;
         constexpr size_t kMaxDensityMapBytes = size_t{16} * 1024 * 1024;  // of the file
-
-        std::expected<PixelBuffer, String> LoadDensityMap(IRenderer& renderer, PoolString path) {
-            const Path realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
-            if (realPath.Empty()) {
-                return std::unexpected(Format("the density map '{}' is not a file", path.ToStringView()));
-            }
-            const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(realPath, kMaxDensityMapBytes);
-            if (!bytes) {
-                return std::unexpected(Format("the density map '{}' cannot be read: {}", path.ToStringView(), bytes.error()));
-            }
-            std::expected<PixelBuffer, String> pixels = renderer.DecodeImage({bytes->data(), bytes->size()}, kMaxDensityMapSide);
-            if (!pixels) {
-                return std::unexpected(Format("the density map '{}' is not an image: {}", path.ToStringView(), pixels.error()));
-            }
-            return pixels;
-        }
 
         /// The base colour images of @p model at their indices, within the limits ModelRenderData has for the images of a model. One that does
         /// not decode is empty, and ModelRenderData::Create() has said so
@@ -87,7 +69,7 @@ namespace BECore {
         Optional<ScatterField> Place(const ModelScatterComponent& component, IRenderer& renderer, FunctionRef<void(const String& reason)> report) {
             Optional<PixelBuffer> pixels;
             if (component._places.empty() && !component._densityMap.Empty()) {
-                std::expected<PixelBuffer, String> loaded = LoadDensityMap(renderer, component._densityMap);
+                std::expected<PixelBuffer, String> loaded = DecodeContentImage(renderer, component._densityMap, "the density map", kMaxDensityMapBytes, kMaxDensityMapSide);
                 if (!loaded) {
                     report(DescribeProblem(component, loaded.error()));
                     return std::nullopt;
