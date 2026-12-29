@@ -1,6 +1,6 @@
 # WebGl Module
 
-`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the browser's renderer on **WebGL 2**, the fallback of the engine's web overlay where WebGPU cannot start, and the renderer of a phone, on **OpenGL ES 3.0** (the same API). It exists in a web and an Android build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 stays beside WebGPU (`../WebGpu/CLAUDE.md`): `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the browser's renderer on **WebGL 2**, the fallback of the engine's web overlay where WebGPU cannot start, and the renderer of a phone, on **OpenGL ES 3.0** (the same API). It exists in a web and an Android build only (`ENGINE_WITH_WEBGL`), so a desktop build and the everyday `ctest` compile none of it: only the full run builds and runs its test page (ctest `BagiWebGlPageTests`). Why WebGL 2 stays beside WebGPU (`../WebGpu/CLAUDE.md`): `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
 
 ## `WebGlRendererBackend`
 
